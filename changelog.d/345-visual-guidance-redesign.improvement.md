@@ -18,4 +18,5 @@ path on the centreline all the way down; straighten the nose with the rudder in 
 at any time to hear where you are ("Joining a 6.4 mile final"); before final it also says where the
 centreline is from you ("Centreline 3.0 miles to your right", or "ahead" on a base leg). Bank
 callouts are said the moment the number changes, with "Matched, level" when you are tracking the
-line.
+line. On the PMDG 777 and the TFDi MD-11 the pitch tone now moves as far for each degree as it does
+on every other aircraft, so a small pitch error is easier to hear there.
