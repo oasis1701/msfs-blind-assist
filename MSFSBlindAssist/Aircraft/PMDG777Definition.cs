@@ -36,14 +36,18 @@ public partial class PMDG777Definition : BaseAircraftDefinition, IPMDGAircraft
     public override FCUControlType GetVerticalSpeedControlType() => FCUControlType.SetValue;
 
     // Heavy widebody — lower approach AoA, slower pitch authority than
-    // A320. All values measured against the PMDG 777's coupled ILS autoland:
+    // A320. The glideslope bias and the flare height were measured against the PMDG 777's
+    // coupled ILS autoland; the wheel offset is read from its file:
     // - GlideslopeAltitudeBiasFt = 80: a correctly-flown glideslope reads near-zero on VG (the
     //   first uncorrected run measured ~80 ft high; corrected residual is ±10 ft, acceptable).
-    // - FlareAltitudeBiasFt = 40: in flare attitude the SimConnect datum sits ~40 ft above the
-    //   wheels. Each in-sim test bumped the value by 10 ft to chase the actual fire-point:
-    //   run 1 (bias=0, trigger=30) → fired at RA 10. run 2 (bias=20, trigger=30) → fired at
-    //   RA 20. run 3 (bias=30, trigger=40) → fired at RA 30. The pattern is linear: each +10
-    //   of bias moves the fire-point up by +10. Real offset = 40, locking the cue at RA 40.
+    // - FlareAltitudeBiasFt = 16: read from the 777-300ER's flight_model.cfg (2026-11-09): the
+    //   main wheels hang 15.8 ft below the datum at 3° of pitch (15.1 level, 16.3 at 5°). The
+    //   -200 variants and the freighter were not read, and no recorded landing has confirmed
+    //   it yet (the recording's last height before the stop is this number). It was 40, chased
+    //   over three in-sim runs that do not agree: bias 0 with the cue at 30 ft fired at RA 10
+    //   (an offset of 20), bias 20 at 30 ft fired at RA 20 (30), bias 30 at 40 ft fired at
+    //   RA 30 (40). With 40 the flare and its calls came about 2 s early at 700 fpm, and the
+    //   flare reached its touchdown rate with the wheels 24 ft up.
     // - FlareTriggerWheelHeightFt = 40: the PMDG 777 autoland begins its flare at ~40 ft RA;
     //   timing VG's cue to match lets a hand-flying pilot mirror the autoland. Since visual
     //   guidance stage 6 it is the backstop: the flare starts about 4.3 s before touchdown or
@@ -57,7 +61,7 @@ public partial class PMDG777Definition : BaseAircraftDefinition, IPMDGAircraft
         MaxPitchRateDegPerSec     = 2.0,
         MaxBankRateDegPerSec      = 3.0,
         GlideslopeAltitudeBiasFt  = 80.0,
-        FlareAltitudeBiasFt       = 40.0,
+        FlareAltitudeBiasFt       = 16.0,
         FlareTriggerWheelHeightFt = 40.0,
         TonePitchRangeDeg         = 10.0
     };

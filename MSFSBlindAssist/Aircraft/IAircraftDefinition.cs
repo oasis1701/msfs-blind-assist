@@ -86,9 +86,11 @@ public sealed class VisualGuidanceProfile
     /// flare", "Flare" and F's height), so the flare starts at a real gear height rather than
     /// one offset late. Touchdown is the sim's on-ground flag, never this height: until
     /// 2026-11-09 a wheel height of 5 ft declared it and levelled the cue, early by however
-    /// much this is set too large. The 777 value (30) is measured against an actual flare attitude
-    /// (pitches up further than approach attitude → larger datum-vs-gear offset than on the
-    /// approach); the A320 default (12) is estimated and should be calibrated in-sim.</summary>
+    /// much this is set too large. Each aircraft's value is read from its flight_model.cfg: the
+    /// lowest main wheel's contact point at 3° of pitch, -vertical × cos 3° - longitudinal × sin 3°
+    /// (<c>VisualGuidanceWheelOffsetTests</c> lists them; docs/visual-guidance.md, "Reading the
+    /// wheel offset"). The default (12, the A320 estimate from before) is for an aircraft not read
+    /// yet. The landing flare assist reads this too.</summary>
     public double FlareAltitudeBiasFt { get; init; } = 12.0;
 
     /// <summary>True main-gear height (ft) by which the flare has started: the backstop of the

@@ -34,6 +34,15 @@ public partial class IFly737MAXDefinition : BaseAircraftDefinition
     // Measured on the PMDG 737 and validated in-sim; same airframe class.
     public override double TaxiTurnLeadSeconds => 0.4;
 
+    // Visual guidance and the landing flare assist: the defaults, with the MAX 8's own wheel
+    // offset. Read from its flight_model.cfg, the same in all four variants (2026-11-09):
+    // the main wheels hang 13.0 ft below the datum at 3° of pitch (12.6 level, 13.2 at 5°).
+    // Until then it used the A320's estimated 12. Not yet checked against a recorded landing.
+    public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
+    {
+        FlareAltitudeBiasFt = 13.0
+    };
+
     /// <summary>The shared-memory SDK client. Owned by the definition; started/bridged by MainForm.</summary>
     public IFlySdkClient Sdk { get; } = new();
 

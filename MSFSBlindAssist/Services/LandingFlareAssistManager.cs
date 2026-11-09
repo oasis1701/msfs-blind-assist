@@ -79,8 +79,8 @@ namespace MSFSBlindAssist.Services;
 /// flare guidance on every touch-and-go without re-opening the dialog.
 ///
 /// AGL note: SimConnect's PLANE ALT ABOVE GROUND is the aircraft DATUM height,
-/// not gear height — on a 777 the datum sits ~40 ft above the wheels in flare
-/// attitude. All height gates here subtract the per-aircraft
+/// not gear height — on a 777 the datum sits about 16 ft above the wheels in the
+/// flare attitude. All height gates here subtract the per-aircraft
 /// VisualGuidanceProfile.FlareAltitudeBiasFt (read via delegate so an aircraft
 /// switch after arming is honored), matching visual guidance's flare math.
 /// </summary>

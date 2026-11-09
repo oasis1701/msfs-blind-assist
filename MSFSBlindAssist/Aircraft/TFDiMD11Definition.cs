@@ -188,8 +188,11 @@ public partial class TFDiMD11Definition : BaseAircraftDefinition, IDisposable
 
     /// <summary>
     /// Heavy three-engine widebody. Numbers mirror the 747/777 class (similar approach attitude
-    /// and inertia). The glidepath/flare biases are ESTIMATES — calibrate against a coupled ILS
-    /// autoland before trusting the flare cue, exactly as the 747 and A330 profiles still need.
+    /// and inertia). The glidepath bias is an ESTIMATE — calibrate against a coupled ILS
+    /// autoland, exactly as the A330 profile still needs. The wheel offset (FlareAltitude) is
+    /// read from the MD-11's flight_model.cfg by danielw97 (2026-11-09): 19.0 ft at 3° of pitch
+    /// (18.0 level, 19.6 at 5°); it was an estimated 35, and is not yet checked against a
+    /// recorded landing.
     /// </summary>
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
@@ -197,7 +200,7 @@ public partial class TFDiMD11Definition : BaseAircraftDefinition, IDisposable
         MaxPitchRateDegPerSec = 2.0,
         MaxBankRateDegPerSec = 3.0,
         GlideslopeAltitudeBiasFt = 75.0,   // estimate — calibrate vs a coupled ILS autoland
-        FlareAltitudeBiasFt = 35.0,   // estimate
+        FlareAltitudeBiasFt = 19.0,   // read from the file: 19.0 at 3°
         FlareTriggerWheelHeightFt = 35.0,
         TonePitchRangeDeg = 10.0
     };

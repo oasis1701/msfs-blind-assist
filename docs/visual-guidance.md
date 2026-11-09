@@ -153,7 +153,7 @@ Approach AoA and the pitch/bank rate caps are aircraft-shaped — A320 numbers d
 | `MaxPitchRateDegPerSec` | 2.5 | 2.0 | Cap on commanded-pitch change rate; heavier aircraft = slower authority. |
 | `MaxBankRateDegPerSec` | 3.0 | 3.0 | Cap on commanded-bank change rate. |
 | `GlideslopeAltitudeBiasFt` | 60 *(est.)* | 80 *(measured)* | Added to the ideal `distance·tan(3°)` glidepath so VG's "on glideslope" matches the real ILS. See below. |
-| `FlareAltitudeBiasFt` | 12 *(est.)* | 30 *(measured)* | Subtracted from measured altitude to get the wheel height the flare is timed by, so it starts at true main-gear height. See below. |
+| `FlareAltitudeBiasFt` | 12 (an aircraft not read yet; the A320s have 11) | 16 (read from its file) | The wheel offset: subtracted from measured altitude to get the wheel height the flare is timed by, so it starts at true main-gear height. Every aircraft has its own, read from its files: see "Reading the wheel offset" below. |
 | `FlareTriggerWheelHeightFt` | 30 (FCTM) | 40 (autoland) | True main-gear height by which the flare has started: the backstop of the time-based start (about 4.3 s before touchdown, VG-27), and of "Flare". A320 follows FCTM 30 ft initiation; PMDG 777 uses 40 to match its autopilot's autoland flare; a light aircraft rounds out at about 5 to 15 ft. The fixed flare pitch (`FlareTargetPitchDeg`, 6° and 4.5°) went in stage 6. |
 | `TonePitchRangeDeg` | 6 | 10 | Pitch saturation. 777 widens to 10° (30 Hz/° matching slope) for gentler beat at small errors during a stabilized approach; A320 keeps the precision-oriented 6°. |
 | `MaxApproachBankDeg` | 25.0° | 25.0° | Largest bank the capture law, vectoring and the pattern ask for; with `MaxBankRateDegPerSec` and the ground speed it sizes the turns BA counts (vectoring's cut, the pattern's base and downwind). |
@@ -187,7 +187,39 @@ VG measures altitude as the SimConnect **reference datum** (`PLANE ALTITUDE − 
 
 `GlideslopeAltitudeBiasFt` fixes (1): `idealAltitudeAGL = distance·tan(3°) + GlideslopeAltitudeBiasFt`. `FlareAltitudeBiasFt` fixes (2): `wheelHeightAGL = measuredAltitude − FlareAltitudeBiasFt`, and the flare's start and its two calls test `wheelHeightAGL`. Touchdown is not a height at all (see "The flare carries on to the ground" below). The two are applied in **different code paths** and were measured separately (on the beam vs. near the ground, different attitudes) — they are deliberately **not** one shared constant. Set either to `0` to disable that correction.
 
-The 777 numbers are measured against a coupled ILS autoland; the A320 numbers are estimates (≈50 ft TCH + a smaller datum offset) pending in-sim calibration.
+The 777's glideslope bias (80) is measured against a coupled ILS autoland; the other aircraft's glideslope biases are estimates (≈50 ft TCH + a smaller datum offset) pending in-sim calibration. The wheel offsets are read from the aircraft's files.
+
+### Reading the wheel offset
+
+`FlareAltitudeBiasFt` is how far the main wheels hang below the flight model's datum with the gear fully extended. It is read from the add-on's `flight_model.cfg`, never estimated (the owner, 2026-11-09).
+
+- In `[CONTACT_POINTS]` each line is `point.N = class, longitudinal, lateral, vertical, ...`, in feet from the datum, longitudinal positive forward and vertical positive up. Class 1 is a wheel. PMDG writes `point.N = Name:Wheel_Left#Properties:1, ...`; the values start after `#Properties:`.
+- The main wheels are every class 1 point except the most forward one. At a pitch of θ, nose up, a wheel's offset is `-vertical × cos θ - longitudinal × sin θ`; the aircraft's is the largest over its main wheels. The value in the code is the 3° figure, rounded to a foot.
+- A modular package splits its flight model over `common\config`, `presets\...` and `attachments\...`; the wheel points are in whichever file has them. Every file read so far has `reference_datum_position = 0, 0, 0`.
+
+| Aircraft | Level | 3° | 5° | In the code | Before |
+| --- | --- | --- | --- | --- | --- |
+| Fenix A320 (CFM and IAE, sharklets and fences) | 10.0 | 10.7 | 11.2 | 11 | 12, estimated |
+| FlyByWire A320neo | 9.8 | 10.6 | 11.0 | 11 | 12, estimated |
+| FlyByWire A380 (the body gear) | 15.8 | 16.0 | 16.2 | 16 | the default 12 |
+| PMDG 777-300ER | 15.1 | 15.8 | 16.3 | 16 | 40 |
+| PMDG 737-800 and -900 (every variant) | 9.4 | 9.9 | 10.3 | 10 | the default 12 |
+| iFly 737 MAX 8 (all four variants) | 12.6 | 13.0 | 13.2 | 13 | the default 12 |
+| Headwind A330-900neo | 16.9 | 18.6 | 19.7 | 19 | 30, estimated |
+| TFDi MD-11 | 18.0 | 19.0 | 19.6 | 19 | 35, estimated |
+| HorizonSim 787-9 | 17.3 | 17.9 | 18.2 | 18 | the default 12 |
+
+The first six were read on the owner's PC (MSFS 2024, 2026-11-09). The last three were read by danielw97 the same day with the same script; his report gave the figures, and that every datum was 0, 0, 0 and each aircraft's main wheels share one vertical position, but not the simulator, the add-on versions or which MD-11 variants.
+
+How far the method is checked:
+
+- The Fenix's three recorded touchdowns (2026-11-06 and 07) read 10.0 to 10.8 ft at 1.5 to 2.9° of pitch, where its file gives 10.4 to 10.7. Parked it read 9.17 ft against the file's 8.9 at full static compression.
+- The COWS DA40's file gives 2.7 ft parked, and 2.7 ft was measured parked on 2026-10-12. Its centre of gravity is 1.1 ft above its datum, so the sim's height is the datum's, not the centre of gravity's. That matters on the 777 (3.3 ft apart) and the A380 (2.8 ft).
+- No other aircraft's number is checked on that aircraft. A landing with visual guidance on checks it: the recording's last `agl` before the `stop` line is the offset.
+- The 777's 40 came from three in-sim runs that do not agree: bias 0 with the cue at 30 ft fired at radio altitude 10 (an offset of 20), bias 20 at 30 ft at 20 (30), bias 30 at 40 ft at 30 (40). The first, with no bias applied, is the nearest to the file's 16, and still 4 ft from it: its first recorded landing settles it.
+- One definition serves every variant the pilot may fly with it: the Fenix A319 and A321, the PMDG 777-200s and freighter and the PMDG 737-600 and -700 were not read.
+
+What the old values did, at 700 fpm: the 777's flare and its two calls came about 2 s early and the flare reached its touchdown rate with the wheels 24 ft up; the MD-11's came about 1.4 s early and the A330's about 1 s; the 787's came about half a second late and the A380's a third. The landing flare assist subtracts the same number (`MainForm`'s `flareAssistManager` delegate), so its flare tones moved by the same heights. Pinned by `VisualGuidanceWheelOffsetTests`.
 
 Override pattern:
 
@@ -198,11 +230,11 @@ public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     MaxPitchRateDegPerSec    = 2.0,
     MaxBankRateDegPerSec     = 3.0,
     GlideslopeAltitudeBiasFt = 80.0,
-    FlareAltitudeBiasFt      = 20.0
+    FlareAltitudeBiasFt      = 16.0
 };
 ```
 
-Every concrete aircraft declares its own `GetVisualGuidanceProfile()` override — `FlyByWireA320Definition`, `FenixA320Definition`, and `PMDG777Definition` each spell out a full profile, so the math is explicitly keyed per airframe and the FBW / Fenix glidepath biases can be calibrated independently. The `BaseAircraftDefinition` default is only a fallback for aircraft with no visual-guidance tuning. The Fenix A320's approach AoA and rate caps are the values validated in earlier flight testing — left unchanged; only its glidepath biases (60 / 12) are still estimates.
+Every concrete aircraft declares its own `GetVisualGuidanceProfile()` override. `FlyByWireA320Definition`, `FenixA320Definition`, `HeadwindA330Definition`, `PMDG777Definition` and `TFDiMD11Definition` each spell out a profile, so the math is explicitly keyed per airframe and the FBW / Fenix glidepath biases can be calibrated independently. The A380, the 787 and both 737s override only the wheel offset and take every other value from the default. The `BaseAircraftDefinition` default is only a fallback for an aircraft with no visual-guidance tuning. The Fenix A320's approach AoA and rate caps are the values validated in earlier flight testing — left unchanged; its glideslope bias (60) is still an estimate.
 
 ## How the guidance law works
 
@@ -416,7 +448,7 @@ The vertical path (stage 5) steers a flight path angle: desired pitch = learned 
 | `typicalApproachAoaDeg` `[profile]` | 6.0° | The trim the learner starts from until its first sample. PMDG 777 overrides to 4.5°. |
 | `maxPitchRateDegPerSec` `[profile]` | 2.5 | Cap on commanded pitch change rate (deg/sec), applied over the measured frame time |
 | `glideslopeAltitudeBiasFt` `[profile]` | 60 *(est.)* | Added to ideal glidepath so VG matches the real ILS (TCH + datum). PMDG 777 = 80 (measured). |
-| `flareAltitudeBiasFt` `[profile]` | 12 *(est.)* | Subtracted from measured altitude before the flare's checks → true gear height. PMDG 777 = 30 (measured). |
+| `flareAltitudeBiasFt` `[profile]` | 12 (an aircraft not read yet) | The wheel offset: subtracted from measured altitude before the flare's checks → true gear height. Each aircraft's is read from its files ("Reading the wheel offset"): 10 to 19 ft. |
 | `flareTriggerWheelHeightFt` `[profile]` | 30 | True gear height by which the flare has started (the backstop of the 4.3 s start). PMDG 777 = 40 (matches autopilot autoland). |
 | `FlareStartS` | 4.3 s | The flare starts this long before touchdown, under `FlareEndWheelFt` (FlyByWire's flare law) |
 | `FlarePrepareLeadS` | 4.0 s | "Prepare to flare" is due this long before the flare starts (about 100 ft at 740 fpm) |
