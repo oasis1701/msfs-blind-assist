@@ -698,6 +698,9 @@ public partial class MainForm
                 settings.VisualGuidanceCurrentToneVolume,
                 settings.VisualGuidanceHardPanTone,
                 currentAircraft.GetVisualGuidanceProfile());
+            // The air/ground state as of now, before the first update (the SIM_ON_GROUND handler
+            // keeps it current): pressed on the ground, there is nothing to flare.
+            visualGuidanceManager.UpdateOnGround(_lastOnGround);
 
             // Start monitoring position variables at 1 Hz
             simConnectManager!.StartVisualGuidanceMonitoring();

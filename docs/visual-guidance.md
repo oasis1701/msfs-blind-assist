@@ -153,7 +153,7 @@ Approach AoA and the pitch/bank rate caps are aircraft-shaped — A320 numbers d
 | `MaxPitchRateDegPerSec` | 2.5 | 2.0 | Cap on commanded-pitch change rate; heavier aircraft = slower authority. |
 | `MaxBankRateDegPerSec` | 3.0 | 3.0 | Cap on commanded-bank change rate. |
 | `GlideslopeAltitudeBiasFt` | 60 *(est.)* | 80 *(measured)* | Added to the ideal `distance·tan(3°)` glidepath so VG's "on glideslope" matches the real ILS. See below. |
-| `FlareAltitudeBiasFt` | 12 *(est.)* | 30 *(measured)* | Subtracted from measured altitude before the flare/touchdown thresholds so they fire at true main-gear height. See below. |
+| `FlareAltitudeBiasFt` | 12 *(est.)* | 30 *(measured)* | Subtracted from measured altitude to get the wheel height the flare is timed by, so it starts at true main-gear height. See below. |
 | `FlareTriggerWheelHeightFt` | 30 (FCTM) | 40 (autoland) | True main-gear height by which the flare has started: the backstop of the time-based start (about 4.3 s before touchdown, VG-27), and of "Flare". A320 follows FCTM 30 ft initiation; PMDG 777 uses 40 to match its autopilot's autoland flare; a light aircraft rounds out at about 5 to 15 ft. The fixed flare pitch (`FlareTargetPitchDeg`, 6° and 4.5°) went in stage 6. |
 | `TonePitchRangeDeg` | 6 | 10 | Pitch saturation. 777 widens to 10° (30 Hz/° matching slope) for gentler beat at small errors during a stabilized approach; A320 keeps the precision-oriented 6°. |
 | `MaxApproachBankDeg` | 25.0° | 25.0° | Largest bank the capture law, vectoring and the pattern ask for; with `MaxBankRateDegPerSec` and the ground speed it sizes the turns BA counts (vectoring's cut, the pattern's base and downwind). |
@@ -183,9 +183,9 @@ The glide path's angle (`glideslopeAngleDeg`, VG-31) is `VisualGuidanceVertical.
 VG measures altitude as the SimConnect **reference datum** (`PLANE ALTITUDE − threshold elevation`). Two facts make a raw `distance × tan(3°)` glidepath wrong:
 
 1. **Threshold Crossing Height.** A bare `distance·tan(3°)` path crosses the runway threshold at **0 ft**. A real ILS glideslope crosses it at the **~50 ft reference datum height** (ICAO Annex 10 — the glideslope *antenna's* threshold crossing height, 50 ft nominal, Cat II/III 50–60 ft). So a perfectly-flown coupled autoland reads as *high* on an uncorrected VG — measured at **~80 ft** on the PMDG 777 — and VG's commanded vertical speed biases into commanding excess descent toward a path one TCH too low.
-2. **Datum vs. wheels.** The SimConnect datum sits above the main gear. Uncorrected, the flare cue fires ~one bias *late* (on the 777, VG's 30 ft reading coincided with the aircraft's radio-altimeter "10" callout), and on a widebody the datum never gets within the 5 ft touchdown threshold of the runway, so the touchdown phase never triggered via altitude at all.
+2. **Datum vs. wheels.** The SimConnect datum sits above the main gear. Uncorrected, the flare cue fires ~one bias *late* (on the 777, VG's 30 ft reading coincided with the aircraft's radio-altimeter "10" callout).
 
-`GlideslopeAltitudeBiasFt` fixes (1): `idealAltitudeAGL = distance·tan(3°) + GlideslopeAltitudeBiasFt`. `FlareAltitudeBiasFt` fixes (2): `wheelHeightAGL = measuredAltitude − FlareAltitudeBiasFt`, and the flare (30 ft) and touchdown (5 ft) phase thresholds test `wheelHeightAGL`. The two are applied in **different code paths** and were measured separately (on the beam vs. near the ground, different attitudes) — they are deliberately **not** one shared constant. Set either to `0` to disable that correction.
+`GlideslopeAltitudeBiasFt` fixes (1): `idealAltitudeAGL = distance·tan(3°) + GlideslopeAltitudeBiasFt`. `FlareAltitudeBiasFt` fixes (2): `wheelHeightAGL = measuredAltitude − FlareAltitudeBiasFt`, and the flare's start and its two calls test `wheelHeightAGL`. Touchdown is not a height at all (see "The flare carries on to the ground" below). The two are applied in **different code paths** and were measured separately (on the beam vs. near the ground, different attitudes) — they are deliberately **not** one shared constant. Set either to `0` to disable that correction.
 
 The 777 numbers are measured against a coupled ILS autoland; the A320 numbers are estimates (≈50 ft TCH + a smaller datum offset) pending in-sim calibration.
 
@@ -335,6 +335,28 @@ Desired pitch = the learned trim − the target descent angle, rate limited at t
     review). A balloon or a bounce stays in the flare; above 100 ft of wheel height (a go-around) it is final
     again, the path's cue leaving from the flare's pitch. Ctrl+V pressed in the flare learns the level
     attitude from its first update, then holds it.
+  - **The flare carries on to the ground.** No height ends it: the cue plays until the sim's on-ground
+    flag switches visual guidance off (VG-11). `VisualGuidanceManager.UpdateOnGround` takes that flag
+    from MainForm's `SIM_ON_GROUND` handler on every value, active or not, and once more right after
+    `Initialize`; only it makes the phase Touchdown, with the cue level, which is Ctrl+V pressed on
+    the ground (without it a parked aircraft is under its flare height and would be told "Flare").
+    At a wheel height of 0 or less the target stays the touchdown rate, 150 fpm.
+    - Until 2026-11-09 a wheel height of 5 ft or less (`TOUCHDOWN_ALTITUDE_FT`) was Touchdown: the
+      word was spoken and the desired pitch went to 0°. In three recorded Fenix landings
+      (2026-11-06 and 07) that came at 17.6 to 18.1 ft on the sim's height, the wheels 7 to 8 ft up,
+      1.2 to 2.4 s before they touched, the desired pitch falling from 2.6 to 3.4° to 0° in one
+      update at 460 to 800 fpm of sink. An aircraft whose `FlareAltitudeBiasFt` is too large by N ft
+      had it N ft higher still.
+    - Measured in the approach harness, whose wheels sit exactly at the profile's offset, so it saw
+      the drop at a true 5 ft: no landing firmer, none ending differently, the touchdown point at
+      most 56 ft further on; the jets' median touchdown 248 to 214 fpm, the light runs' 240 to 155
+      (`approach_refspeed_after` against `approach_touchdown_after`).
+    - The flag is on the 1 Hz batch, so the flare's tone can play for up to a second after the
+      wheels touch, as the level cue did before. Visual guidance itself no longer says
+      "Touchdown"; "Visual guidance off" marks the landing, and the Landing Exit Planner's own
+      sentence starts with the word when an exit is planned.
+    - Pinned by `VisualGuidanceFlareManagerTests` (`The_flare_carries_on_to_the_ground`,
+      `On_the_ground_the_cue_is_level_and_no_flare_is_called`).
 
 The vertical-speed law it replaced (a target rate of the natural descent plus 2 fpm per foot, locked to
 the natural rate inside 1 nm, clamped at `min(−1500, 1.3 × natural)`, flown by a PD controller on the
@@ -394,9 +416,8 @@ The vertical path (stage 5) steers a flight path angle: desired pitch = learned 
 | `typicalApproachAoaDeg` `[profile]` | 6.0° | The trim the learner starts from until its first sample. PMDG 777 overrides to 4.5°. |
 | `maxPitchRateDegPerSec` `[profile]` | 2.5 | Cap on commanded pitch change rate (deg/sec), applied over the measured frame time |
 | `glideslopeAltitudeBiasFt` `[profile]` | 60 *(est.)* | Added to ideal glidepath so VG matches the real ILS (TCH + datum). PMDG 777 = 80 (measured). |
-| `flareAltitudeBiasFt` `[profile]` | 12 *(est.)* | Subtracted from measured altitude before flare/touchdown checks → true gear height. PMDG 777 = 30 (measured). |
+| `flareAltitudeBiasFt` `[profile]` | 12 *(est.)* | Subtracted from measured altitude before the flare's checks → true gear height. PMDG 777 = 30 (measured). |
 | `flareTriggerWheelHeightFt` `[profile]` | 30 | True gear height by which the flare has started (the backstop of the 4.3 s start). PMDG 777 = 40 (matches autopilot autoland). |
-| `TOUCHDOWN_ALTITUDE_FT` | 5.0 | Touchdown phase entry — true main-gear height (`wheelHeightAGL`) |
 | `FlareStartS` | 4.3 s | The flare starts this long before touchdown, under `FlareEndWheelFt` (FlyByWire's flare law) |
 | `FlarePrepareLeadS` | 4.0 s | "Prepare to flare" is due this long before the flare starts (about 100 ft at 740 fpm) |
 | `FlareCallLeadS` | 1.0 s | "Flare" is due this long before the flare starts (about 65 ft at 740 fpm); until 2026-11-06 `FlareCallS`, 2.5 s before touchdown |

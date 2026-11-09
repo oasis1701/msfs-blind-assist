@@ -354,4 +354,47 @@ public class VisualGuidanceFlareManagerTests
         Assert.True(Math.Max(p10, Math.Max(p30, p60)) - Math.Min(p10, Math.Min(p30, p60)) <= 0.02,
             $"10 Hz {p10:0.000}°, 30 Hz {p30:0.000}°, 60 Hz {p60:0.000}°");
     }
+
+    // Until 2026-11-09 the tone went level, and "Touchdown" was said, when the wheels were 5 ft up by this
+    // arithmetic. In three recorded Fenix landings (2026-11-06 and 07) that was with the wheels 7 to 8 ft up,
+    // 1.2 to 2.4 s before they touched: the desired pitch fell from about 3° to 0° in one update while the
+    // aircraft still came down at 460 to 800 fpm. The flare's cue now carries on to the ground, whatever the
+    // wheel height reads (0 or less with the wheels still up, when an aircraft's wheel offset is set too large).
+    [Theory]
+    [InlineData(5)]
+    [InlineData(3)]
+    [InlineData(0)]
+    [InlineData(-2)]
+    public void The_flare_carries_on_to_the_ground(double wheelFt)
+    {
+        var rig = OnFinal();
+        Step(rig, 53);
+        for (double wheel = 52; wheel >= 6; wheel -= 1) Step(rig, wheel);
+        double atSixFeet = rig.Pitch;
+
+        Step(rig, wheelFt);
+        Assert.Equal("Flare", rig.Phase);
+        Assert.True(rig.Pitch >= atSixFeet, $"at {wheelFt} ft the cue went from {atSixFeet:0.00}° to {rig.Pitch:0.00}°");
+        Assert.Equal(0, Count(rig, "Touchdown"));
+    }
+
+    // Ctrl+V pressed on the ground (a check on the ramp; the Fenix's datum reads 9.2 ft parked): the sim's
+    // on-ground flag says so, never a height. There is nothing to flare: the cue is level and only the
+    // activation is spoken. Without the flag a parked aircraft is under its flare height, so it would be
+    // told "Flare" with the tone a few degrees nose up.
+    [Fact]
+    public void On_the_ground_the_cue_is_level_and_no_flare_is_called()
+    {
+        var rig = new VisualGuidanceTestRig();
+        rig.OnGround(true);
+        void Parked() => rig.Place(0.0, 0, 0, vsFpm: 0, altOffsetFt: 9.2 - PathBiasFt, gsKt: 0, pitchDeg: 0);
+        Parked();
+        rig.UpdateAt(0);
+        rig.FlyFor(2, 30, _ => Parked());
+
+        Assert.Equal("Touchdown", rig.Phase);
+        Assert.Equal(0.0, rig.Pitch, 3);
+        Assert.Equal(0, Flares(rig));
+        Assert.Equal(0, Count(rig, "Touchdown"));
+    }
 }

@@ -104,6 +104,9 @@ internal sealed class VisualGuidanceTestRig
         _vg.UpdateAGL(alt - Elev);
     }
 
+    /// <summary>The sim's on-ground flag (SIM ON GROUND), as MainForm passes it on; airborne until a test sets it.</summary>
+    public void OnGround(bool onGround) => _vg.UpdateOnGround(onGround);
+
     /// <summary>Switches visual guidance off, as Ctrl+V or a landing does.</summary>
     public void Stop() => _vg.Stop();
 

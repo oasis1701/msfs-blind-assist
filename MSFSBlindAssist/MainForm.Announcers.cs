@@ -757,6 +757,10 @@ public partial class MainForm
             // etc.) that have a SimConnectManager reference can read the latest
             // air/ground state without a separate MainForm dependency.
             simConnectManager.LastKnownOnGround = onGround;
+            // Visual guidance takes "on the ground" from this flag alone, never from a height.
+            // Passed on here, whether or not it is active, so it never disagrees with the
+            // touchdown edge that switches it off below (VG-11).
+            visualGuidanceManager.UpdateOnGround(onGround);
 
             // Turnaround re-baseline for the route-advisory proximity announcements:
             // a liftoff after landing + ≥5 min on the ground is a NEW flight — reset so

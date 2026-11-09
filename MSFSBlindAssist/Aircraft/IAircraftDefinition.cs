@@ -82,11 +82,11 @@ public sealed class VisualGuidanceProfile
 
     /// <summary>Height (ft) by which VG's datum-referenced altitude sits ABOVE true radio
     /// altitude (main-gear height over the runway) in the flare attitude. Subtracted from the
-    /// measured altitude before the flare and touchdown phase thresholds are tested, so the
-    /// flare cue fires at a real ~30 ft of gear height (Boeing/Airbus FCTM flare initiation)
-    /// rather than ~20 ft late, and "touchdown" actually triggers (on a widebody the datum
-    /// never gets within the 5 ft touchdown threshold of the runway, so the uncorrected check
-    /// never fired at all). The 777 value (30) is measured against an actual flare attitude
+    /// measured altitude to get the wheel height the flare is timed by (its start, "Prepare to
+    /// flare", "Flare" and F's height), so the flare starts at a real gear height rather than
+    /// one offset late. Touchdown is the sim's on-ground flag, never this height: until
+    /// 2026-11-09 a wheel height of 5 ft declared it and levelled the cue, early by however
+    /// much this is set too large. The 777 value (30) is measured against an actual flare attitude
     /// (pitches up further than approach attitude → larger datum-vs-gear offset than on the
     /// approach); the A320 default (12) is estimated and should be calibrated in-sim.</summary>
     public double FlareAltitudeBiasFt { get; init; } = 12.0;

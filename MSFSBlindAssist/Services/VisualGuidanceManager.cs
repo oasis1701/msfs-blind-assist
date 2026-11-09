@@ -178,7 +178,6 @@ public class VisualGuidanceManager : IDisposable
     private const double HOLD_ACTIVATION_S = 4.0;          // "Visual guidance active, runway 27L" 3.31 s
     private const double HOLD_FLARE_S = 0.6;               // "Flare" 0.49 s
     private const double HOLD_FLARE_PREPARE_S = 1.3;       // "Prepare to flare" 1.07 s (2026-11-06)
-    private const double HOLD_TOUCHDOWN_S = 0.9;           // "Touchdown" 0.72 s
     // Joining final's lines, measured 2026-11-04 the same way.
     private const double HOLD_ON_FINAL_S = 0.9;            // "On final" 0.70 s
     private const double HOLD_JOINING_S = 1.1;             // "Joining final" 0.90 s
@@ -212,8 +211,9 @@ public class VisualGuidanceManager : IDisposable
     // line clears the queue, so its own end replaces this.
     private DateTime queuedSpeechEndsUtc = DateTime.MinValue;
 
-    // Guidance constants
-    private const double TOUCHDOWN_ALTITUDE_FT = 5.0;    // Consider touchdown below 5 ft AGL
+    // The sim's on-ground flag (SIM ON GROUND), from MainForm (UpdateOnGround). It is the only thing that
+    // says the aircraft is on the ground; airborne until told otherwise, and kept across Initialize.
+    private bool onGround;
 
     // The glide path angle — usually 3°, but published per runway (LCY 5.5°, Aspen 6.59°,
     // Innsbruck 3.8°). Populated in Initialize() by VisualGuidanceVertical.PathAngleDeg: the ILS
@@ -423,8 +423,8 @@ public class VisualGuidanceManager : IDisposable
         Joining,            // on a heading that crosses final: held until the turn onto final ("Joining final")
         Vectoring,          // BA chose the route onto final, straight in or by the simple pattern ("Vectoring to final")
         Final,              // established on final (or pressed there)
-        Flare,              // the main gear under the profile's flare height
-        Touchdown           // the main gear under 5 ft
+        Flare,              // from the flare's start (by time to touchdown, or the profile's flare height) to the ground
+        Touchdown           // on the ground, by the sim's on-ground flag (UpdateOnGround)
     }
 
     public VisualGuidanceManager(ScreenReaderAnnouncer screenReaderAnnouncer)
@@ -843,6 +843,14 @@ public class VisualGuidanceManager : IDisposable
     /// </summary>
     public void UpdateAoA(double aoaDegrees) => cachedAoaDeg = aoaDegrees;
 
+    /// <summary>
+    /// The sim's on-ground flag (SIM ON GROUND). MainForm passes on every value it receives, whether or
+    /// not visual guidance is active, so this never disagrees with the flag that switches visual guidance
+    /// off at a landing (VG-11). On the ground the phase is Touchdown and the cue level; no height ever
+    /// says so (<see cref="UpdatePhase"/>).
+    /// </summary>
+    public void UpdateOnGround(bool isOnGround) => onGround = isOnGround;
+
     public void UpdateHeading(double headingDegrees) => cachedHeading = headingDegrees;
     public void UpdateGroundTrack(double groundTrackDegrees) => cachedGroundTrack = groundTrackDegrees;
 
@@ -1106,29 +1114,24 @@ public class VisualGuidanceManager : IDisposable
         double calculatedAGL = altMSL - thresholdElevationMSL;
 
         // calculatedAGL is the SimConnect reference-datum height; the main gear sits
-        // flareAltitudeBiasFt below it in the flare attitude. The touchdown (5 ft) and
-        // flare (30 ft) thresholds are true main-gear heights, so test them against the
-        // corrected wheel height — otherwise the flare cue fires ~one bias too late and,
-        // on a widebody, the datum never gets within 5 ft of the runway so the touchdown
-        // phase would never trigger via altitude at all.
+        // flareAltitudeBiasFt below it in the flare attitude. The flare's heights are true
+        // main-gear heights, so test them against the corrected wheel height — otherwise the
+        // flare cue fires ~one bias too late.
         double wheelHeightAGL = calculatedAGL - flareAltitudeBiasFt;
 
         // Diagnostic logging to help identify sensor issues
-        Log.Debug("VisualGuidance", 
+        Log.Debug("VisualGuidance",
             $"AGL: SimConnect={agl:F1}ft, Calculated={calculatedAGL:F1}ft, " +
             $"WheelHeight={wheelHeightAGL:F1}ft, Diff={Math.Abs(agl - calculatedAGL):F1}ft");
 
-        GuidancePhase previousPhase = currentPhase;
-
-        // Check for touchdown first
-        if (wheelHeightAGL <= TOUCHDOWN_ALTITUDE_FT)
+        // On the ground by the sim's own flag (UpdateOnGround), never by a height. Until 2026-11-09 a
+        // wheel height of 5 ft or less was "Touchdown", with the cue level: in three recorded Fenix
+        // landings that came with the wheels 7 to 8 ft up, 1.2 to 2.4 s before they touched, and the
+        // desired pitch fell from about 3° to 0° in one update. In the air the flare carries on to the
+        // ground, and a landing ends visual guidance (VG-11), so this is Ctrl+V pressed on the ground.
+        if (onGround)
         {
             currentPhase = GuidancePhase.Touchdown;
-            if (previousPhase != currentPhase)
-            {
-                Say("Touchdown", immediate: false, HOLD_TOUCHDOWN_S);
-                // Continue guidance for centerline tracking during rollout
-            }
             return;
         }
 
