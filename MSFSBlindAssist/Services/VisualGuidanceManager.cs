@@ -16,7 +16,7 @@ namespace MSFSBlindAssist.Services;
 /// fly) and commanded bank (stereo pan over ±5° by default). The CURRENT tone plays alongside it, mirroring
 /// the same mapping against the aircraft's *actual* pitch and bank, so frequency match
 /// (zero-beat) means correct pitch attitude / vertical speed and pan match means correct bank.
-/// Aircraft-specific tunables (approach AoA, Vref, rate caps, tone frequency range) come from
+/// Aircraft-specific tunables (approach AoA, rate caps, tone frequency range) come from
 /// <see cref="VisualGuidanceProfile"/>.
 /// </summary>
 public class VisualGuidanceManager : IDisposable
@@ -225,9 +225,24 @@ public class VisualGuidanceManager : IDisposable
     private const double LATERAL_GAIN_TRACKING = 120.0;    // Cross-track error (NM) to bank for tracking (increased for faster convergence)
     private const double LATERAL_RATE_DAMPING = 12.0;    // Cross-track rate damping
     private const double LATERAL_HEADING_GAIN = 1.0;     // Track/heading error to bank for alignment (Boeing 747: 1.0-2.8)
+    // The bank scale (BankScale): at 140 kt of ground speed a degree of heading error asks a degree of
+    // bank; faster asks more, slower less, the ground speed taken as at least 80 kt. One fixed scale for
+    // every aircraft, not an aircraft's Vref and not a speed to fly: the speed being flown comes in
+    // through the live ground speed. Until 2026-11-09 it was the profile's ReferenceVrefKnots, and
+    // aircraft were given their own Vref there (the PMDG 777 its FMC's), which cancels the adjustment
+    // between aircraft: a slow aircraft needs less bank for the same turn than a fast one (the owner).
+    private const double BANK_SCALE_SPEED_KT = 140.0;
+    private const double BANK_SCALE_MIN_SPEED_KT = 80.0;
+
+    /// <summary>
+    /// How much bank a degree of heading error asks at this ground speed: the square root of (the ground
+    /// speed, at least 80 kt, ÷ 140 kt). It takes no aircraft: the scale is the same for all of them.
+    /// </summary>
+    internal static double BankScale(double groundSpeedKt)
+        => Math.Sqrt(Math.Max(groundSpeedKt, BANK_SCALE_MIN_SPEED_KT) / BANK_SCALE_SPEED_KT);
+
     // Aircraft-specific tunables — populated from IAircraftDefinition.GetVisualGuidanceProfile() in Initialize().
     // Defaults below are the A320 numbers used historically (preserved when no profile is supplied).
-    private double airspeedReferenceKnots = 140.0;       // Reference Vref for sqrt(GS/Vref) lateral gain scaling
     private double maxBankRateDegPerSec = 3.0;           // Cap on commanded bank change rate (deg/sec)
 
     // Within this of the centreline the precision track flies (unchanged from before the redesign);
@@ -496,7 +511,6 @@ public class VisualGuidanceManager : IDisposable
 
         // Apply aircraft-specific tunables (preserves A320 defaults if profile is the base instance).
         typicalApproachAoaDeg = profile.TypicalApproachAoaDeg;
-        airspeedReferenceKnots = profile.ReferenceVrefKnots;
         maxPitchRateDegPerSec = profile.MaxPitchRateDegPerSec;
         maxBankRateDegPerSec = profile.MaxBankRateDegPerSec;
         glideslopeAltitudeBiasFt = profile.GlideslopeAltitudeBiasFt;
@@ -829,23 +843,6 @@ public class VisualGuidanceManager : IDisposable
     /// </summary>
     public void UpdateAoA(double aoaDegrees) => cachedAoaDeg = aoaDegrees;
 
-    /// <summary>
-    /// Optional live override for the lateral airspeed-compensation Vref. Aircraft models
-    /// that publish their pilot-entered landing Vref (e.g., PMDG 777's FMC_LandingVREF in
-    /// the CDA broadcast) can push it here to replace the profile-default reference. Values
-    /// ≤0 are ignored — the profile default is preserved when no FMC entry exists. Used by
-    /// the lateral PID's sqrt(GS / Vref) scaler; the effect on bank command is second-order
-    /// (a ±10 kt Vref error shifts speedFactor by ~3%), so this is a polish improvement
-    /// rather than a correctness fix.
-    /// </summary>
-    public void UpdateReferenceVref(double knots)
-    {
-        if (knots > 0)
-        {
-            airspeedReferenceKnots = knots;
-            Log.Debug("VisualGuidance", $"ReferenceVref updated to {knots:F0} kt (live override)");
-        }
-    }
     public void UpdateHeading(double headingDegrees) => cachedHeading = headingDegrees;
     public void UpdateGroundTrack(double groundTrackDegrees) => cachedGroundTrack = groundTrackDegrees;
 
@@ -1345,9 +1342,8 @@ public class VisualGuidanceManager : IDisposable
             double trackAngleError = NormalizeHeading(runway.HeadingMag - actualTrackAngle);
             double relativeTrack = VisualGuidanceJoin.Normalize(actualTrackAngle - runway.HeadingMag);
 
-            // Airspeed compensation scaling
-            // Higher speeds need stronger corrections (compensates for larger turn radius)
-            double speedFactor = Math.Sqrt(Math.Max(currentGroundSpeedKnots, 80.0) / airspeedReferenceKnots);
+            // The bank scale: a faster aircraft needs more bank for the same turn (BankScale).
+            double speedFactor = BankScale(currentGroundSpeedKnots);
 
             double absXTE = Math.Abs(signedCrossTrackNM);
             double desiredBank;
@@ -1524,7 +1520,7 @@ public class VisualGuidanceManager : IDisposable
     private readonly record struct JoinPicture(double InterceptDeg, bool CrossesFinal, double? SecondsToTurn,
         double JoinAlongNm, double CentrelineBearingDeg);
 
-    private double SpeedFactor() => Math.Sqrt(Math.Max(currentGroundSpeedKnots, 80.0) / airspeedReferenceKnots);
+    private double SpeedFactor() => BankScale(currentGroundSpeedKnots);
 
     /// <summary>
     /// The join from here, for the heading and speed flown now: the intercept toward final; whether the

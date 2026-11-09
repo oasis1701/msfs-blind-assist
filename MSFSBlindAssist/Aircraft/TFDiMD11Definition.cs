@@ -194,7 +194,6 @@ public partial class TFDiMD11Definition : BaseAircraftDefinition, IDisposable
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
         TypicalApproachAoaDeg = 5.0,
-        ReferenceVrefKnots = 155.0,     // MD-11 Vref is high for its size
         MaxPitchRateDegPerSec = 2.0,
         MaxBankRateDegPerSec = 3.0,
         GlideslopeAltitudeBiasFt = 75.0,   // estimate — calibrate vs a coupled ILS autoland

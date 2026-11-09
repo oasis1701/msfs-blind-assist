@@ -103,15 +103,14 @@ public class HeadwindA330Definition : FlyByWireA320Definition
     public override string FlightInfoMcduView => "A339X_MCDU";
 
     // Visual-guidance profile — A330-900neo (widebody). Heavier and faster on approach
-    // than the A320, but the same Airbus FBW law and ~3° standard glideslope. AoA / Vref
-    // bumped for the widebody; rate caps softened for the larger inertia. The glidepath
+    // than the A320, but the same Airbus FBW law and ~3° standard glideslope. AoA set
+    // for the widebody; rate caps softened for the larger inertia. The glidepath
     // and flare biases are ESTIMATES pending an in-sim coupled-ILS-autoland calibration
     // (same status as the A320's — do not treat as measured). Flare initiation per the
     // A330 FCTM (~40 ft RA).
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
         TypicalApproachAoaDeg     = 4.5,    // widebody approach AoA (lower than the A320's 6°)
-        ReferenceVrefKnots        = 145.0,  // typical A330neo Vref
         MaxPitchRateDegPerSec     = 2.0,    // larger inertia → gentler pitch authority
         MaxBankRateDegPerSec      = 2.5,
         GlideslopeAltitudeBiasFt  = 70.0,   // estimate — calibrate vs a coupled ILS autoland

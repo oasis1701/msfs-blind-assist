@@ -145,12 +145,11 @@ A320, Fenix A320, and PMDG 777 all keep these visual-guidance defaults. Override
 
 ## Aircraft Profile (per-airframe tunables)
 
-Approach AoA, Vref reference, and the pitch/bank rate caps are aircraft-shaped — A320 numbers do not fit a 777 or a 747. They live on the aircraft definition as `VisualGuidanceProfile`, with A320 numbers as the default. Override only the fields that change for your airframe.
+Approach AoA and the pitch/bank rate caps are aircraft-shaped — A320 numbers do not fit a 777 or a 747. They live on the aircraft definition as `VisualGuidanceProfile`, with A320 numbers as the default. Override only the fields that change for your airframe.
 
 | Field | A320 default | PMDG 777 override | Purpose |
 |-------|-------------|-------------------|---------|
 | `TypicalApproachAoaDeg` | 6.0° | 4.5° | The trim (pitch minus flight path) the vertical cue starts from until its first sample: the trim learner replaces it at the first update at 40 kt or more, so it stands for an update or two at most. |
-| `ReferenceVrefKnots` | 140 | 145 | Denominator in lateral airspeed-compensation scaler `sqrt(GS / Vref)`. |
 | `MaxPitchRateDegPerSec` | 2.5 | 2.0 | Cap on commanded-pitch change rate; heavier aircraft = slower authority. |
 | `MaxBankRateDegPerSec` | 3.0 | 3.0 | Cap on commanded-bank change rate. |
 | `GlideslopeAltitudeBiasFt` | 60 *(est.)* | 80 *(measured)* | Added to the ideal `distance·tan(3°)` glidepath so VG's "on glideslope" matches the real ILS. See below. |
@@ -160,6 +159,13 @@ Approach AoA, Vref reference, and the pitch/bank rate caps are aircraft-shaped �
 | `MaxApproachBankDeg` | 25.0° | 25.0° | Largest bank the capture law, vectoring and the pattern ask for; with `MaxBankRateDegPerSec` and the ground speed it sizes the turns BA counts (vectoring's cut, the pattern's base and downwind). |
 | `MinimumFinalNm` | 6.0 | 6.0 | Shortest final BA joins (vectoring, the pattern), and the nearest point an ATC heading may meet final and still count as joining. The owner's starting value for airliners (2026-11-04), to be revisited after testing. |
 | `StableGateFt` | 1,000 | 1,000 | The height above the threshold by which the aircraft should be on the path (the airline gate). Light aircraft take about 300 (the owner, 2026-11-06). |
+
+The bank scale is not in the profile. `VisualGuidanceManager.BankScale` multiplies the bank asked for each degree of track error by √(ground speed ÷ 140 kt), the ground speed taken as at least 80 kt, for every aircraft: 10° off asks 10° of bank at 140 kt, 11.3° at 180 kt, 8.5° at 100 kt. The 140 is a scale, not a speed to fly; the speed being flown comes in through the live ground speed.
+
+- Until 2026-11-09 the 140 was a profile field, `ReferenceVrefKnots`, and aircraft had been given their own Vref there: the A330 and 777 145, the MD-11 155, and the 777 its FMC's landing Vref, read at Ctrl+V.
+- An aircraft's own Vref cancels the adjustment between aircraft. Each then gets a degree of bank for a degree of error at its own approach speed, though a slow aircraft needs less bank for the same turn than a fast one.
+- The owner chose one fixed number. It asks 1.8% more bank per degree on the A330 than before and 5.2% more on the MD-11. On the 777 it is 1.8% more with no Vref in the FMC, else √(that Vref ÷ 140) times the bank before (135 kt: 1.8% less). The other aircraft were on 140 already, as is every run of the approach harness, so the harness has not flown this change on those three.
+- A light aircraft that turns out to need a different scale gets it measured in the harness and a setting of its own, never its Vref: the harness's light runs fly with 140.
 
 ### Where the path starts and how steep it is
 
@@ -189,7 +195,6 @@ Override pattern:
 public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
 {
     TypicalApproachAoaDeg    = 4.5,
-    ReferenceVrefKnots       = 145.0,
     MaxPitchRateDegPerSec    = 2.0,
     MaxBankRateDegPerSec     = 3.0,
     GlideslopeAltitudeBiasFt = 80.0,
@@ -197,7 +202,7 @@ public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
 };
 ```
 
-Every concrete aircraft declares its own `GetVisualGuidanceProfile()` override — `FlyByWireA320Definition`, `FenixA320Definition`, and `PMDG777Definition` each spell out a full profile, so the math is explicitly keyed per airframe and the FBW / Fenix glidepath biases can be calibrated independently. The `BaseAircraftDefinition` default is only a fallback for aircraft with no visual-guidance tuning. The Fenix A320's approach AoA / Vref / rate caps are the values validated in earlier flight testing — left unchanged; only its glidepath biases (60 / 12) are still estimates.
+Every concrete aircraft declares its own `GetVisualGuidanceProfile()` override — `FlyByWireA320Definition`, `FenixA320Definition`, and `PMDG777Definition` each spell out a full profile, so the math is explicitly keyed per airframe and the FBW / Fenix glidepath biases can be calibrated independently. The `BaseAircraftDefinition` default is only a fallback for aircraft with no visual-guidance tuning. The Fenix A320's approach AoA and rate caps are the values validated in earlier flight testing — left unchanged; only its glidepath biases (60 / 12) are still estimates.
 
 ## How the guidance law works
 
@@ -247,10 +252,10 @@ and the capped gain (`ResizePattern`: the base moves in as the aircraft slows, t
 narrows). Only the decision at the press takes the full gain, planning for a pilot who slows down for the
 turns, as the pilot manages the speed.
 
-- Bank is the track error to that desired track × the speed factor √(ground speed / Vref), rate-limited,
-  at most the profile's `MaxApproachBankDeg`.
+- Bank is the track error to that desired track × the bank scale √(ground speed ÷ 140 kt)
+  (`BankScale`, the same for every aircraft), rate-limited, at most the profile's `MaxApproachBankDeg`.
 - Precision track, inside 0.05 nm of the centreline: bank = P on the cross-track (120° per nm) + D on
-  its rate (12) + the track error to the course, each × the speed factor, at most 10°. Unchanged by
+  its rate (12) + the track error to the course, each × the bank scale, at most 10°. Unchanged by
   the redesign.
 - Established on final: within 0.1 nm and 5° for 3 s on the final leg, "Established on final".
 
@@ -353,7 +358,8 @@ Constants and instance fields in `VisualGuidanceManager.cs` and the pure classes
 | `LATERAL_GAIN_TRACKING` | 120.0 | Cross-track error (NM) → bank during precision tracking |
 | `LATERAL_RATE_DAMPING` | 12.0 | Cross-track rate damping (derivative) |
 | `LATERAL_HEADING_GAIN` | 1.0 | Track-error alignment gain |
-| `airspeedReferenceKnots` `[profile]` | 140 | Reference Vref for `sqrt(GS / Vref)` scaling |
+| `BANK_SCALE_SPEED_KT` | 140 kt | The bank scale's speed: every bank term is × √(ground speed ÷ this) (`BankScale`); one number for every aircraft, never an aircraft's Vref |
+| `BANK_SCALE_MIN_SPEED_KT` | 80 kt | The least ground speed the bank scale takes |
 | `maxBankRateDegPerSec` `[profile]` | 3.0 | Cap on commanded bank change rate (deg/sec), applied over the measured frame time |
 | `CROSS_TRACK_RATE_WINDOW_S` | 4.0 s | Time window the cross-track rate (the D term) is measured over, oldest to newest sample |
 | `CROSS_TRACK_RATE_SMOOTHING_PER_SECOND` | 0.85 | Exponential smoothing of that rate, per second (α = 0.85^dt) |

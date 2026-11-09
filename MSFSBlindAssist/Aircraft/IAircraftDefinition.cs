@@ -29,10 +29,6 @@ public sealed class VisualGuidanceProfile
     /// before it. About the airframe's approach angle of attack.</summary>
     public double TypicalApproachAoaDeg { get; init; } = 6.0;
 
-    /// <summary>Reference Vref (knots) used as the denominator in the lateral airspeed-compensation
-    /// scaler sqrt(GS / Vref). Only matters when an airframe's approach speed differs markedly from A320.</summary>
-    public double ReferenceVrefKnots { get; init; } = 140.0;
-
     /// <summary>Cap on commanded-pitch change rate (deg/sec). Heavier aircraft have slower pitch
     /// authority and benefit from a tighter cap so the audio tone does not chase impossible attitudes.</summary>
     public double MaxPitchRateDegPerSec { get; init; } = 2.5;
@@ -535,7 +531,7 @@ public interface IAircraftDefinition
     // Visual Landing Guidance Profile
 
     /// <summary>
-    /// Returns the per-aircraft visual-guidance tunables (approach AoA, reference Vref, pitch/bank rate caps).
+    /// Returns the per-aircraft visual-guidance tunables (approach AoA, pitch/bank rate caps, height offsets).
     /// Default implementation in <c>BaseAircraftDefinition</c> returns A320 numbers; override on heavier
     /// or smaller airframes (e.g., 777, 747) to bias the nominal commanded pitch and rate limits.
     /// </summary>
