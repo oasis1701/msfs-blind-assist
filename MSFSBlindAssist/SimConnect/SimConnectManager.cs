@@ -757,11 +757,9 @@ public partial class SimConnectManager
         // follower tone needs live pitch/bank, and we don't want to gate VG on HandFly anymore.
         public double PitchRadians;
         public double BankRadians;
-        // Angle of attack (radians from SimConnect; consumer converts to degrees). Fed into
-        // VG's nominal-pitch baseline so the desired-tone reflects what the airplane actually
-        // needs to fly given its current weight / flap / speed, instead of a static
-        // TypicalApproachAoaDeg estimate. With autothrust holding Vref this is a near-constant;
-        // gusts and configuration changes shift it transiently.
+        // Angle of attack (radians from SimConnect; consumer converts to degrees). For visual
+        // guidance's flight recording only: the vertical cue has not used it since the redesign
+        // (VG-25); it works from the level attitude it measures.
         public double AlphaRadians;
     }
 

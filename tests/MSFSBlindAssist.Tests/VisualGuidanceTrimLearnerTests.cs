@@ -32,6 +32,15 @@ public class VisualGuidanceTrimLearnerTests
         Assert.Equal(4.997, learner.TrimDeg, 0.01);
     }
 
+    // That first sample comes on the first update after Ctrl+V, before the first tone is worked out, so the
+    // value the learner starts from is never heard in flight. It is one fixed number inside visual guidance.
+    // Until 2026-11-09 each aircraft could set it (the profile's TypicalApproachAoaDeg: 6° on the A320s, 4.5°
+    // on the A330 and 777, 5° on the MD-11), a guess per aircraft for something the guidance measures. An
+    // aircraft that still sets it drops the line; the setting does not come back.
+    [Fact]
+    public void No_aircraft_sets_the_attitude_the_learner_starts_from()
+        => Assert.Null(typeof(MSFSBlindAssist.Aircraft.VisualGuidanceProfile).GetProperty("TypicalApproachAoaDeg"));
+
     // The pilot pushes 1° (pitch 2 to 1); the flight path follows over 2.5 s, as the harness's jet flies.
     [Fact]
     public void A_push_barely_moves_it()

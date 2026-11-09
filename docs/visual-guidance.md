@@ -145,11 +145,10 @@ A320, Fenix A320, and PMDG 777 all keep these visual-guidance defaults. Override
 
 ## Aircraft Profile (per-airframe tunables)
 
-Approach AoA and the pitch/bank rate caps are aircraft-shaped — A320 numbers do not fit a 777 or a 747. They live on the aircraft definition as `VisualGuidanceProfile`, with A320 numbers as the default. Override only the fields that change for your airframe.
+The wheel offset and the pitch/bank rate caps are aircraft-shaped — A320 numbers do not fit a 777 or a 747. They live on the aircraft definition as `VisualGuidanceProfile`, with A320 numbers as the default. Override only the fields that change for your airframe.
 
 | Field | A320 default | PMDG 777 override | Purpose |
 |-------|-------------|-------------------|---------|
-| `TypicalApproachAoaDeg` | 6.0° | 4.5° | The trim (pitch minus flight path) the vertical cue starts from until its first sample: the trim learner replaces it at the first update at 40 kt or more, so it stands for an update or two at most. |
 | `MaxPitchRateDegPerSec` | 2.5 | 2.0 | Cap on commanded-pitch change rate; heavier aircraft = slower authority. |
 | `MaxBankRateDegPerSec` | 3.0 | 3.0 | Cap on commanded-bank change rate. |
 | `GlideslopeAltitudeBiasFt` | 60 *(est.)* | 80 *(measured)* | Added to the ideal `distance·tan(3°)` glidepath so VG's "on glideslope" matches the real ILS. See below. |
@@ -159,6 +158,8 @@ Approach AoA and the pitch/bank rate caps are aircraft-shaped — A320 numbers d
 | `MaxApproachBankDeg` | 25.0° | 25.0° | Largest bank the capture law, vectoring and the pattern ask for; with `MaxBankRateDegPerSec` and the ground speed it sizes the turns BA counts (vectoring's cut, the pattern's base and downwind). |
 | `MinimumFinalNm` | 6.0 | 6.0 | Shortest final BA joins (vectoring, the pattern), and the nearest point an ATC heading may meet final and still count as joining. The owner's starting value for airliners (2026-11-04), to be revisited after testing. |
 | `StableGateFt` | 1,000 | 1,000 | The height above the threshold by which the aircraft should be on the path (the airline gate). Light aircraft take about 300 (the owner, 2026-11-06). |
+
+The level attitude the trim learner starts from is not in the profile either. It is the manager's fixed `STARTING_LEVEL_ATTITUDE_DEG` (6°), and the first reading replaces it on the first update after Ctrl+V, before the first tone is worked out, so it only stands while there is no reading (under 40 kt of ground speed). Until 2026-11-09 it was the profile field `TypicalApproachAoaDeg`: 6° on the A320s, 4.5° on the A330 and 777, 5° on the MD-11, a guess per aircraft for something the guidance measures (the owner removed it). An aircraft that still sets it drops the line (`VisualGuidanceTrimLearnerTests`).
 
 The bank scale is not in the profile. `VisualGuidanceManager.BankScale` multiplies the bank asked for each degree of track error by √(ground speed ÷ 140 kt), the ground speed taken as at least 80 kt, for every aircraft: 10° off asks 10° of bank at 140 kt, 11.3° at 180 kt, 8.5° at 100 kt. The 140 is a scale, not a speed to fly; the speed being flown comes in through the live ground speed.
 
@@ -226,7 +227,6 @@ Override pattern:
 ```csharp
 public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
 {
-    TypicalApproachAoaDeg    = 4.5,
     MaxPitchRateDegPerSec    = 2.0,
     MaxBankRateDegPerSec     = 3.0,
     GlideslopeAltitudeBiasFt = 80.0,
@@ -234,7 +234,7 @@ public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
 };
 ```
 
-Every concrete aircraft declares its own `GetVisualGuidanceProfile()` override. `FlyByWireA320Definition`, `FenixA320Definition`, `HeadwindA330Definition`, `PMDG777Definition` and `TFDiMD11Definition` each spell out a profile, so the math is explicitly keyed per airframe and the FBW / Fenix glidepath biases can be calibrated independently. The A380, the 787 and both 737s override only the wheel offset and take every other value from the default. The `BaseAircraftDefinition` default is only a fallback for an aircraft with no visual-guidance tuning. The Fenix A320's approach AoA and rate caps are the values validated in earlier flight testing — left unchanged; its glideslope bias (60) is still an estimate.
+Every concrete aircraft declares its own `GetVisualGuidanceProfile()` override. `FlyByWireA320Definition`, `FenixA320Definition`, `HeadwindA330Definition`, `PMDG777Definition` and `TFDiMD11Definition` each spell out a profile, so the math is explicitly keyed per airframe and the FBW / Fenix glidepath biases can be calibrated independently. The A380, the 787 and both 737s override only the wheel offset and take every other value from the default. The `BaseAircraftDefinition` default is only a fallback for an aircraft with no visual-guidance tuning. The Fenix A320's rate caps are the values validated in earlier flight testing — left unchanged; its glideslope bias (60) is still an estimate.
 
 ## How the guidance law works
 
@@ -302,8 +302,8 @@ Desired pitch = the learned trim − the target descent angle, rate limited at t
 
 - The learned trim (`VisualGuidanceTrimLearner`) is the aircraft's pitch minus its flight path angle
   (atan(vertical speed / ground speed), smoothed over 1 s), smoothed over 6 s, so a push or a pull
-  barely moves it. The first update at 40 kt or more sets it; before that the profile's
-  `TypicalApproachAoaDeg` stands in. The live angle of attack is not used, nor the vertical speed's
+  barely moves it. The first update at 40 kt or more sets it; before that one fixed value stands
+  in (`STARTING_LEVEL_ATTITUDE_DEG`, 6°, no aircraft's own). The live angle of attack is not used, nor the vertical speed's
   rate of change (VG-25): the old law built on them moved the command away from a pilot who
   followed it.
 - The mode says where the target descent angle comes from, in the order an approach meets them, and the
@@ -445,7 +445,7 @@ The vertical path (stage 5) steers a flight path angle: desired pitch = learned 
 | `VisualGuidanceVertical.TooLowDeg` | 0.5° | "Too low" below the path by this angle, about where the PAPI shows red; "Too high" adds the same at the gate |
 | `VisualGuidanceVertical.WarningFloorFt` | 60 ft | The warnings never come within this of the path, twice the 30 ft "On path" (`OnPathFt`) |
 | `VisualGuidanceVertical.TooLowRepeatS`, `TooLowRearmFraction` | 10 s, 0.8 | "Too low" is said once more after 10 s if still that low, and armed again back within 80 % of its margin |
-| `typicalApproachAoaDeg` `[profile]` | 6.0° | The trim the learner starts from until its first sample. PMDG 777 overrides to 4.5°. |
+| `STARTING_LEVEL_ATTITUDE_DEG` | 6.0° | The level attitude the trim learner starts from until its first sample, which comes on the first update at 40 kt or more. One fixed number, no aircraft's own. |
 | `maxPitchRateDegPerSec` `[profile]` | 2.5 | Cap on commanded pitch change rate (deg/sec), applied over the measured frame time |
 | `glideslopeAltitudeBiasFt` `[profile]` | 60 *(est.)* | Added to ideal glidepath so VG matches the real ILS (TCH + datum). PMDG 777 = 80 (measured). |
 | `flareAltitudeBiasFt` `[profile]` | 12 (an aircraft not read yet) | The wheel offset: subtracted from measured altitude before the flare's checks → true gear height. Each aircraft's is read from its files ("Reading the wheel offset"): 10 to 19 ft. |

@@ -261,9 +261,8 @@ public partial class SimConnectManager
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)9);
         sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "PLANE BANK DEGREES", "radians",
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)10);
-        // Angle of attack — replaces the per-aircraft TypicalApproachAoaDeg constant in VG's
-        // nominal-pitch baseline. Measured AoA inherently encodes weight + flap + speed, so the
-        // nominal converges on the actual stabilized-approach pitch automatically.
+        // Angle of attack: for visual guidance's flight recording only. The vertical cue has not
+        // used it since the redesign (VG-25); it works from the level attitude it measures.
         sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "INCIDENCE ALPHA", "radians",
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)11);
         sc.RegisterDataDefineStruct<VisualGuidanceData>(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA);

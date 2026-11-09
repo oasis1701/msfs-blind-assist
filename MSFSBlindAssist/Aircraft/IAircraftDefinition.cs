@@ -23,12 +23,6 @@ public enum FCUControlType
 /// </summary>
 public sealed class VisualGuidanceProfile
 {
-    /// <summary>The trim (degrees, pitch minus flight path) the vertical cue starts from until its
-    /// first sample: visual guidance learns the aircraft's own trim from the first update at 40 kt
-    /// or more (<c>VisualGuidanceTrimLearner</c>), so this is only the guess for the update or two
-    /// before it. About the airframe's approach angle of attack.</summary>
-    public double TypicalApproachAoaDeg { get; init; } = 6.0;
-
     /// <summary>Cap on commanded-pitch change rate (deg/sec). Heavier aircraft have slower pitch
     /// authority and benefit from a tighter cap so the audio tone does not chase impossible attitudes.</summary>
     public double MaxPitchRateDegPerSec { get; init; } = 2.5;
@@ -533,9 +527,9 @@ public interface IAircraftDefinition
     // Visual Landing Guidance Profile
 
     /// <summary>
-    /// Returns the per-aircraft visual-guidance tunables (approach AoA, pitch/bank rate caps, height offsets).
+    /// Returns the per-aircraft visual-guidance tunables (pitch/bank rate caps, height offsets, tone ranges).
     /// Default implementation in <c>BaseAircraftDefinition</c> returns A320 numbers; override on heavier
-    /// or smaller airframes (e.g., 777, 747) to bias the nominal commanded pitch and rate limits.
+    /// or smaller airframes (e.g., 777, 747) for their own wheel offset and rate limits.
     /// </summary>
     VisualGuidanceProfile GetVisualGuidanceProfile();
 

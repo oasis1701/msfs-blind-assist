@@ -319,7 +319,7 @@ public class VisualGuidanceFlareManagerTests
     }
 
     // Pressed low, the level attitude is still learned from the first update (pitch 2° minus a −3.0° flight
-    // path: 5.0°), not left at the profile's 6° guess for the whole flare (the stage 6 final review): the
+    // path: 5.0°), not left at the starting 6° for the whole flare (the stage 6 final review): the
     // cue starts where the aircraft is.
     [Fact]
     public void Pressed_low_learns_the_level_attitude_from_the_first_update()

@@ -16,7 +16,7 @@ namespace MSFSBlindAssist.Services;
 /// fly) and commanded bank (stereo pan over ±5° by default). The CURRENT tone plays alongside it, mirroring
 /// the same mapping against the aircraft's *actual* pitch and bank, so frequency match
 /// (zero-beat) means correct pitch attitude / vertical speed and pan match means correct bank.
-/// Aircraft-specific tunables (approach AoA, rate caps, tone frequency range) come from
+/// Aircraft-specific tunables (rate caps, height offsets, tone frequency range) come from
 /// <see cref="VisualGuidanceProfile"/>.
 /// </summary>
 public class VisualGuidanceManager : IDisposable
@@ -108,7 +108,7 @@ public class VisualGuidanceManager : IDisposable
 
     // The vertical path (the redesign's piece 4, stage 5). The cue is desired pitch = learned trim − the
     // target descent angle (VG-25); the mode says which reference the target comes from.
-    private VisualGuidanceTrimLearner trimLearner = new(6.0, VisualGuidanceVerticalTuning.Default);
+    private VisualGuidanceTrimLearner trimLearner = new(STARTING_LEVEL_ATTITUDE_DEG, VisualGuidanceVerticalTuning.Default);
     private VisualGuidanceVerticalMode verticalMode = VisualGuidanceVerticalMode.Follow;
     private VisualGuidanceLevelHold levelHold = new(VisualGuidanceVerticalTuning.Default);   // joining only
     // At the decision, on the glide path (within OnPathFt above it, counted as 0) or under it, at the
@@ -250,9 +250,15 @@ public class VisualGuidanceManager : IDisposable
     // the 60° and 45° intercepts and the fixed-gain arc in stage 4.
     private const double ARC_MODE_EXIT_NM = 0.05;
 
+    // The level attitude (pitch minus flight path) the learner starts from, degrees. The first reading
+    // replaces it outright on the first update after Ctrl+V, before the first tone is worked out, so it
+    // is never heard in flight: it only stands while there is no reading, under 40 kt of ground speed.
+    // One fixed number, not an aircraft setting: until 2026-11-09 it was the profile's
+    // TypicalApproachAoaDeg (6° on the A320s, 4.5° on the A330 and 777, 5° on the MD-11), a guess per
+    // aircraft for something the guidance measures.
+    private const double STARTING_LEVEL_ATTITUDE_DEG = 6.0;
+
     // Vertical guidance — aircraft-specific (set from VisualGuidanceProfile in Initialize).
-    // typicalApproachAoaDeg is the trim the learner starts from until its first sample.
-    private double typicalApproachAoaDeg = 6.0;
     private double maxPitchRateDegPerSec = 2.5;          // Cap on commanded pitch change rate (deg/sec)
 
     // Live angle of attack (degrees, SimConnect INCIDENCE ALPHA), for the flight record only: the
@@ -510,7 +516,6 @@ public class VisualGuidanceManager : IDisposable
             destinationRunway.GlideslopeAngleDeg, destinationRunway.PapiAngleDeg);
 
         // Apply aircraft-specific tunables (preserves A320 defaults if profile is the base instance).
-        typicalApproachAoaDeg = profile.TypicalApproachAoaDeg;
         maxPitchRateDegPerSec = profile.MaxPitchRateDegPerSec;
         maxBankRateDegPerSec = profile.MaxBankRateDegPerSec;
         glideslopeAltitudeBiasFt = profile.GlideslopeAltitudeBiasFt;
@@ -563,9 +568,9 @@ public class VisualGuidanceManager : IDisposable
         smoothedCrossTrackRate = null;
         crossTrackRateWindow.Clear();
 
-        // The vertical path: a fresh trim learner from the profile's starting guess, no hold and no target yet.
+        // The vertical path: a fresh trim learner from the fixed starting value, no hold and no target yet.
         previousDesiredPitch = 0.0;
-        trimLearner = new VisualGuidanceTrimLearner(typicalApproachAoaDeg, VerticalTuningForHarness);
+        trimLearner = new VisualGuidanceTrimLearner(STARTING_LEVEL_ATTITUDE_DEG, VerticalTuningForHarness);
         levelHold = new VisualGuidanceLevelHold(VerticalTuningForHarness);
         highAtFinalSaid = tooHighSaid = false;
         vectoredUnderPathFt = null;
@@ -1688,7 +1693,7 @@ public class VisualGuidanceManager : IDisposable
         // The trim is learned on every update outside the flare and touchdown, whatever the mode, from the
         // flight path ProcessUpdate has just read; in the flare the level attitude learned before it is held.
         // Ctrl+V pressed in the flare still takes the first sample, so the flare does not run on the
-        // profile's guess (the stage 6 final review).
+        // starting value (the stage 6 final review).
         if (currentPhase is not (GuidancePhase.Flare or GuidancePhase.Touchdown) || !trimLearner.HasData)
             trimLearner.UpdateTrim(currentPitch, currentGroundSpeedKnots, frameSeconds);
 
