@@ -56,7 +56,9 @@ public sealed class VisualGuidanceProfile
     /// error produces a 5 Hz beat (slow audible wobble); 0.5° produces a 25 Hz beat (clear
     /// fluttering). Wider envelopes (aerobatic, fighter) should raise this; tighter envelopes
     /// can lower it further for even finer resolution near zero (at the cost of earlier
-    /// saturation outside the approach phase).</summary>
+    /// saturation outside the approach phase). Every aircraft uses 6 for now (the owner,
+    /// 2026-11-09, until the tones themselves are redesigned; <c>VisualGuidanceToneSoundTests</c>):
+    /// the 777 and the MD-11 had 10.</summary>
     public double TonePitchRangeDeg { get; init; } = 6.0;
 
     /// <summary>Bank (degrees) at which the tone pan saturates to ±1.0. Default ±10°, a 0.10 pan/°

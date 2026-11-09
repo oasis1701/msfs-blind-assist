@@ -53,17 +53,17 @@ public partial class PMDG777Definition : BaseAircraftDefinition, IPMDGAircraft
     //   timing VG's cue to match lets a hand-flying pilot mirror the autoland. Since visual
     //   guidance stage 6 it is the backstop: the flare starts about 4.3 s before touchdown or
     //   here, whichever comes first, and eases the descent rate instead of asking a fixed pitch.
-    // - TonePitchRangeDeg = 10: the default 6° gave 50 Hz/° of beat (too dissonant at the
-    //   ±0.1° pitch errors a stabilized approach produces). 10° = 30 Hz/° — gentler at small
-    //   errors, still clearly audible when off.
+    // - The pitch tone covers the default 6° (50 Hz/°), as on every aircraft
+    //   (VisualGuidanceToneSoundTests; the owner, 2026-11-09, until the tones themselves are
+    //   redesigned). It was 10° here (30 Hz/°) from May 2026: 6° was found too dissonant at the
+    //   ±0.1° pitch errors a stabilized approach produces. Worth weighing in that redesign.
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
         MaxPitchRateDegPerSec     = 2.5,
         MaxBankRateDegPerSec      = 3.0,
         GlideslopeAltitudeBiasFt  = 80.0,
         FlareAltitudeBiasFt       = 16.0,
-        FlareTriggerWheelHeightFt = 40.0,
-        TonePitchRangeDeg         = 10.0
+        FlareTriggerWheelHeightFt = 40.0
     };
 
     // MEASURED 2026-06-11 (KSFO, B77W, 6 turns): the 1.0 s prior over-led —
