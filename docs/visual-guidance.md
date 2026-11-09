@@ -149,8 +149,8 @@ The wheel offset and the pitch/bank rate caps are aircraft-shaped — A320 numbe
 
 | Field | A320 default | PMDG 777 override | Purpose |
 |-------|-------------|-------------------|---------|
-| `MaxPitchRateDegPerSec` | 2.5 | 2.0 | Cap on commanded-pitch change rate; heavier aircraft = slower authority. |
-| `MaxBankRateDegPerSec` | 3.0 | 3.0 | Cap on commanded-bank change rate. |
+| `MaxPitchRateDegPerSec` | 2.5 | 2.5 | Cap on commanded-pitch change rate, the flare's cue included. 2.5 on every airliner, the value the approach harness measured (`VisualGuidanceToneRateTests`). |
+| `MaxBankRateDegPerSec` | 3.0 | 3.0 | Cap on commanded-bank change rate; it also sizes the room a turn takes. 3 on every airliner, measured the same way. |
 | `GlideslopeAltitudeBiasFt` | 60 *(est.)* | 80 *(measured)* | Added to the ideal `distance·tan(3°)` glidepath so VG's "on glideslope" matches the real ILS. See below. |
 | `FlareAltitudeBiasFt` | 12 (an aircraft not read yet; the A320s have 11) | 16 (read from its file) | The wheel offset: subtracted from measured altitude to get the wheel height the flare is timed by, so it starts at true main-gear height. Every aircraft has its own, read from its files: see "Reading the wheel offset" below. |
 | `FlareTriggerWheelHeightFt` | 30 (FCTM) | 40 (autoland) | True main-gear height by which the flare has started: the backstop of the time-based start (about 4.3 s before touchdown, VG-27), and of "Flare". A320 follows FCTM 30 ft initiation; PMDG 777 uses 40 to match its autopilot's autoland flare; a light aircraft rounds out at about 5 to 15 ft. The fixed flare pitch (`FlareTargetPitchDeg`, 6° and 4.5°) went in stage 6. |
@@ -160,6 +160,8 @@ The wheel offset and the pitch/bank rate caps are aircraft-shaped — A320 numbe
 | `StableGateFt` | 1,000 | 1,000 | The height above the threshold by which the aircraft should be on the path (the airline gate). Light aircraft take about 300 (the owner, 2026-11-06). |
 
 The level attitude the trim learner starts from is not in the profile either. It is the manager's fixed `STARTING_LEVEL_ATTITUDE_DEG` (6°), and the first reading replaces it on the first update after Ctrl+V, before the first tone is worked out, so it only stands while there is no reading (under 40 kt of ground speed). Until 2026-11-09 it was the profile field `TypicalApproachAoaDeg`: 6° on the A320s, 4.5° on the A330 and 777, 5° on the MD-11, a guess per aircraft for something the guidance measures (the owner removed it). An aircraft that still sets it drops the line (`VisualGuidanceTrimLearnerTests`).
+
+The two rate caps are the same on every airliner. Until 2026-11-09 the A330, the 777 and the MD-11 had 2.0 in pitch and the A330 2.5 in bank, guesses that a heavier aircraft wants a slower tone; none was measured. In three recorded Fenix flights (2,251 s of guidance) the desired pitch moved at 2.0° a second or faster for 2 s, so the pitch guesses changed nothing to hear; the desired bank moved at 2.5° a second or faster for 21% of the vectoring time, so the A330's rolled every turn in more slowly than anything measured. The owner set them back. An aircraft gets a different rate once the harness has measured it at that rate, as a light aircraft may need.
 
 The bank scale is not in the profile. `VisualGuidanceManager.BankScale` multiplies the bank asked for each degree of track error by √(ground speed ÷ 140 kt), the ground speed taken as at least 80 kt, for every aircraft: 10° off asks 10° of bank at 140 kt, 11.3° at 180 kt, 8.5° at 100 kt. The 140 is a scale, not a speed to fly; the speed being flown comes in through the live ground speed.
 
@@ -227,7 +229,7 @@ Override pattern:
 ```csharp
 public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
 {
-    MaxPitchRateDegPerSec    = 2.0,
+    MaxPitchRateDegPerSec    = 2.5,
     MaxBankRateDegPerSec     = 3.0,
     GlideslopeAltitudeBiasFt = 80.0,
     FlareAltitudeBiasFt      = 16.0

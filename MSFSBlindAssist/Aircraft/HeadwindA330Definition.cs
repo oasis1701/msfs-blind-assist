@@ -103,8 +103,10 @@ public class HeadwindA330Definition : FlyByWireA320Definition
     public override string FlightInfoMcduView => "A339X_MCDU";
 
     // Visual-guidance profile — A330-900neo (widebody). Heavier and faster on approach
-    // than the A320, but the same Airbus FBW law and ~3° standard glideslope. Rate
-    // caps softened for the larger inertia. The glidepath
+    // than the A320, but the same Airbus FBW law and ~3° standard glideslope. The rate
+    // caps are the measured ones every airliner has (2.5 and 3; VisualGuidanceToneRateTests):
+    // the 2.0 and 2.5 that stood here, softened for the larger inertia, were never measured,
+    // and the bank one rolled every turn in more slowly (2026-11-09). The glidepath
     // bias is an ESTIMATE pending an in-sim coupled-ILS-autoland calibration (same status
     // as the A320's — do not treat as measured). The wheel offset (FlareAltitude) is read
     // from the A330-900's flight_model.cfg by danielw97 (2026-11-09): 18.6 ft at 3° of
@@ -112,8 +114,8 @@ public class HeadwindA330Definition : FlyByWireA320Definition
     // against a recorded landing. Flare initiation per the A330 FCTM (~40 ft RA).
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
-        MaxPitchRateDegPerSec     = 2.0,    // larger inertia → gentler pitch authority
-        MaxBankRateDegPerSec      = 2.5,
+        MaxPitchRateDegPerSec     = 2.5,
+        MaxBankRateDegPerSec      = 3.0,
         GlideslopeAltitudeBiasFt  = 70.0,   // estimate — calibrate vs a coupled ILS autoland
         FlareAltitudeBiasFt       = 19.0,   // read from the file: 18.6 at 3°
         FlareTriggerWheelHeightFt = 40.0    // A330 FCTM: flare initiation ~40 ft RA

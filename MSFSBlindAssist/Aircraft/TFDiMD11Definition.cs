@@ -187,8 +187,9 @@ public partial class TFDiMD11Definition : BaseAircraftDefinition, IDisposable
     public override Dictionary<string, string> GetButtonStateMapping() => new();
 
     /// <summary>
-    /// Heavy three-engine widebody. Numbers mirror the 747/777 class (similar approach attitude
-    /// and inertia). The glidepath bias is an ESTIMATE — calibrate against a coupled ILS
+    /// Heavy three-engine widebody. The rate caps are the measured ones every airliner has (2.5
+    /// and 3; VisualGuidanceToneRateTests): the pitch 2.0 that stood here, mirroring the 777's,
+    /// was never measured and changed nothing to hear (2026-11-09). The glidepath bias is an ESTIMATE — calibrate against a coupled ILS
     /// autoland, exactly as the A330 profile still needs. The wheel offset (FlareAltitude) is
     /// read from the MD-11's flight_model.cfg by danielw97 (2026-11-09): 19.0 ft at 3° of pitch
     /// (18.0 level, 19.6 at 5°); it was an estimated 35, and is not yet checked against a
@@ -196,7 +197,7 @@ public partial class TFDiMD11Definition : BaseAircraftDefinition, IDisposable
     /// </summary>
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
-        MaxPitchRateDegPerSec = 2.0,
+        MaxPitchRateDegPerSec = 2.5,
         MaxBankRateDegPerSec = 3.0,
         GlideslopeAltitudeBiasFt = 75.0,   // estimate — calibrate vs a coupled ILS autoland
         FlareAltitudeBiasFt = 19.0,   // read from the file: 19.0 at 3°

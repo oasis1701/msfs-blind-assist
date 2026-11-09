@@ -23,11 +23,16 @@ public enum FCUControlType
 /// </summary>
 public sealed class VisualGuidanceProfile
 {
-    /// <summary>Cap on commanded-pitch change rate (deg/sec). Heavier aircraft have slower pitch
-    /// authority and benefit from a tighter cap so the audio tone does not chase impossible attitudes.</summary>
+    /// <summary>Cap on commanded-pitch change rate (deg/sec): how fast the desired tone may move in
+    /// pitch, the flare's cue included. 2.5 on every airliner, the value the approach harness measured
+    /// (<c>VisualGuidanceToneRateTests</c>); in three recorded flights the cue reached 2.0 for 2 s of
+    /// 2,251. Give an aircraft another value only once the harness has measured it there.</summary>
     public double MaxPitchRateDegPerSec { get; init; } = 2.5;
 
-    /// <summary>Cap on commanded-bank change rate (deg/sec). Same rationale as the pitch cap.</summary>
+    /// <summary>Cap on commanded-bank change rate (deg/sec): how fast the desired tone may move in
+    /// bank. It also sizes the room a turn takes (<c>VisualGuidanceJoin.TurnOntoCut</c>). 3 on every
+    /// airliner, measured the same way; in the recorded flights the cue was at 2.5 or more for a fifth
+    /// of the vectoring time, so a lower value rolls every turn in more slowly.</summary>
     public double MaxBankRateDegPerSec { get; init; } = 3.0;
 
     /// <summary>Minimum frequency (Hz) of the dual-tone pitch mapping. Saturates here at full

@@ -35,8 +35,9 @@ public partial class PMDG777Definition : BaseAircraftDefinition, IPMDGAircraft
     public override FCUControlType GetSpeedControlType() => FCUControlType.SetValue;
     public override FCUControlType GetVerticalSpeedControlType() => FCUControlType.SetValue;
 
-    // Heavy widebody — slower pitch authority than the
-    // A320. The glideslope bias and the flare height were measured against the PMDG 777's
+    // Heavy widebody. The rate caps are the measured ones every airliner has (2.5 and 3;
+    // VisualGuidanceToneRateTests): the pitch 2.0 that stood here, for a slower pitch
+    // authority, was never measured and changed nothing to hear (2026-11-09). The glideslope bias and the flare height were measured against the PMDG 777's
     // coupled ILS autoland; the wheel offset is read from its file:
     // - GlideslopeAltitudeBiasFt = 80: a correctly-flown glideslope reads near-zero on VG (the
     //   first uncorrected run measured ~80 ft high; corrected residual is ±10 ft, acceptable).
@@ -57,7 +58,7 @@ public partial class PMDG777Definition : BaseAircraftDefinition, IPMDGAircraft
     //   errors, still clearly audible when off.
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
-        MaxPitchRateDegPerSec     = 2.0,
+        MaxPitchRateDegPerSec     = 2.5,
         MaxBankRateDegPerSec      = 3.0,
         GlideslopeAltitudeBiasFt  = 80.0,
         FlareAltitudeBiasFt       = 16.0,
