@@ -247,6 +247,20 @@ public static class GuidanceGeometry
         return errorDeg - lead;
     }
 
+    // A position frame this soon after the yaw tracker's last sample is too close to measure a
+    // yaw rate from: the heading has barely moved and the clock's own jitter dominates.
+    public const double YAW_SAMPLE_MIN_DT_SEC = 0.01;
+
+    /// <summary>
+    /// Whether a position frame <paramref name="dtSec"/> after the yaw tracker's last sample is too
+    /// soon to measure a rate from. The tracker leaves such a frame out AND keeps its baseline, so
+    /// the next frame measures across it. Moving the baseline lost that heading change, and with
+    /// the sim at 100 frames a second or more every frame was too soon: the rate froze at its last
+    /// value, and the tones went on leading by it with the aircraft no longer turning. A clock
+    /// that stepped back (negative) is not too soon: the baseline moves to the new time.
+    /// </summary>
+    public static bool YawSampleTooSoon(double dtSec) => dtSec >= 0.0 && dtSec <= YAW_SAMPLE_MIN_DT_SEC;
+
     // Below this yaw rate the aircraft is not genuinely turning: straight-line heading noise
     // must not move a tone, so the lead is left out altogether.
     public const double TURN_LEAD_MIN_RATE_DEG_SEC = 1.0;

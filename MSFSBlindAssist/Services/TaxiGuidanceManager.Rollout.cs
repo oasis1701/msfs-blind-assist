@@ -4217,6 +4217,15 @@ public partial class TaxiGuidanceManager
                 : toneHeadingError;
             _headingErrorInitialized = true;
 
+            // What the tone is fed: the smoothed error with the yaw-rate lead taken off (STR-25;
+            // the why is with the tone call below). Worked out here so the log row carries it.
+            double lineupToneError = LegacyLineupNoLeadForHarness
+                ? _smoothedHeadingError
+                : GuidanceGeometry.LeadToneError(
+                    _smoothedHeadingError, _yawRateDegSec,
+                    GuidanceGeometry.TurnLeadSeconds(_yawEpisodeTurnDeg, TurnLeadSeconds, SharpTurnLeadSeconds),
+                    TurnLeadMaxDegrees, GuidanceGeometry.LINEUP_FULL_LEAD_RATE_DEG_SEC);
+
             // Diagnostic frame trace for runway lineup. Captures the full lineup-phase
             // state so post-flight analysis can pinpoint bugs like "the system is
             // redirecting me away from the runway." Rate-limited inside LogGuidanceFrame.
@@ -4229,7 +4238,9 @@ public partial class TaxiGuidanceManager
             //   tLat, tLon = threshold      → so a reader can recompute geometry
             //   raw = crossTrackFeet        → signed (+left of CL, -right) — IMPORTANT
             //                                 for diagnosing sign-direction bugs
-            //   smooth = smoothed heading error (degrees) — the actual tone driver
+            //   smooth = smoothed heading error (degrees), before the yaw-rate lead
+            //   fed = what the tone is fed: smooth with the lead taken off (STR-25)
+            //   yaw = the filtered yaw rate the lead read (deg/s, right-positive)
             // gs = the real cached ground speed. It was hardcoded to 0.0 here, so every
             // runway-lineup row in taxi_guidance.log read gs=0.0 while the aircraft was
             // rolling at 11 kt (LEPA 2026-08-16) — which silently removes speed from
@@ -4242,7 +4253,8 @@ public partial class TaxiGuidanceManager
                 /* nxtTurn */ true,
                 _lineupTargetLat, _lineupTargetLon,
                 /* raw = signed crossTrackFeet */ crossTrackFeet,
-                /* smooth = smoothed heading error */ _smoothedHeadingError);
+                /* smooth = smoothed heading error */ _smoothedHeadingError,
+                fedHeadingError: lineupToneError, yawRateDegSec: _yawRateDegSec);
             // PRECISION hysteresis for runway LINEUP. We pass explicit thresholds
             // (bypassing the width-scaling MIN_SCALE clamp at 0.65, which still
             // gave silent ≈1.95° / activation ≈3.9° — too loose). With a 3° dead
@@ -4270,12 +4282,6 @@ public partial class TaxiGuidanceManager
             // (LINEUP_FULL_LEAD_RATE_DEG_SEC): switched on whole at 1 deg/s it stepped the tone
             // by more than these 0.5 / 1 degree thresholds, and the tone cut in and out
             // through the last degrees.
-            double lineupToneError = LegacyLineupNoLeadForHarness
-                ? _smoothedHeadingError
-                : GuidanceGeometry.LeadToneError(
-                    _smoothedHeadingError, _yawRateDegSec,
-                    GuidanceGeometry.TurnLeadSeconds(_yawEpisodeTurnDeg, TurnLeadSeconds, SharpTurnLeadSeconds),
-                    TurnLeadMaxDegrees, GuidanceGeometry.LINEUP_FULL_LEAD_RATE_DEG_SEC);
             if (!_steeringToneSuppressed)
             {
                 _steeringTone.UpdateHeadingErrorWithThresholds(

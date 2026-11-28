@@ -2590,10 +2590,16 @@ public partial class TaxiGuidanceManager : IDisposable
 
         // Yaw-rate tracking for rollout anticipation (wrap-safe, low-passed).
         var nowYaw = MSFSBlindAssist.Utils.SimClock.UtcNow;
+        bool yawSampleTooSoon = false;
         if (_lastYawSampleTime != DateTime.MinValue)
         {
             double dt = (nowYaw - _lastYawSampleTime).TotalSeconds;
-            if (dt > 0.01 && dt < 1.0)
+            // 10 ms or less since the last sample: no rate from this frame, and the baseline
+            // below stays where it is, so the next frame measures across this one
+            // (GuidanceGeometry.YawSampleTooSoon). Moving it froze the rate at its last value
+            // whenever the sim ran at 100 frames a second or more.
+            yawSampleTooSoon = GuidanceGeometry.YawSampleTooSoon(dt);
+            if (dt > GuidanceGeometry.YAW_SAMPLE_MIN_DT_SEC && dt < 1.0)
             {
                 double dHdg = NormalizeAngle(headingTrue - _lastYawHeading);
                 double rate = dHdg / dt;
@@ -2631,8 +2637,11 @@ public partial class TaxiGuidanceManager : IDisposable
                 _yawEpisodeTurnDeg = 0.0;
             }
         }
-        _lastYawSampleTime = nowYaw;
-        _lastYawHeading = headingTrue;
+        if (!yawSampleTooSoon)
+        {
+            _lastYawSampleTime = nowYaw;
+            _lastYawHeading = headingTrue;
+        }
 
         // Handle lineup phase separately
         if (_state == TaxiGuidanceState.LiningUp)
@@ -5163,13 +5172,17 @@ public partial class TaxiGuidanceManager : IDisposable
     /// produce them, rate-limited to roughly 10 Hz. Silent on I/O errors —
     /// must never affect guidance behaviour. The companion `taxi_router.log`
     /// captures route construction; this file captures the per-frame tone-driving
-    /// data needed to diagnose erratic L/R flipping.
+    /// data needed to diagnose erratic L/R flipping. The runway lineup row adds two
+    /// trailing fields, fed (what its tone was fed once the yaw-rate lead is taken
+    /// off, STR-25) and yaw (the filtered yaw rate the lead read); a reader that
+    /// stops at smooth still parses every row.
     /// </summary>
     private void LogGuidanceFrame(
         double lat, double lon, double headingTrue, double groundSpeedKts,
         int segIdx, double segBearing, double pathWidthFeet,
         bool nextIsTurn, double targetLat, double targetLon,
-        double rawHeadingError, double smoothedHeadingError)
+        double rawHeadingError, double smoothedHeadingError,
+        double? fedHeadingError = null, double? yawRateDegSec = null)
     {
         // UTC for rate-limit math (monotonic, immune to DST / clock-change
         // discontinuities). The per-line timestamp is now supplied by the shared
@@ -5187,6 +5200,9 @@ public partial class TaxiGuidanceManager : IDisposable
                 segIdx, segBearing, pathWidthFeet,
                 nextIsTurn ? 1 : 0, targetLat, targetLon,
                 rawHeadingError, smoothedHeadingError);
+            if (fedHeadingError is double fed && yawRateDegSec is double yaw)
+                line += string.Format(
+                    System.Globalization.CultureInfo.InvariantCulture, ",fed={0:F2},yaw={1:F2}", fed, yaw);
             _guidanceLog.Info(line);
         }
         catch { /* diagnostic only — never crash guidance for a log failure */ }

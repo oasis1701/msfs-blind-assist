@@ -93,4 +93,26 @@ public class LineupToneLeadTests
     [InlineData(double.NaN)]
     public void In_lineup_too_a_yaw_below_the_gate_or_unknown_leaves_the_error_alone(double yawRate)
         => Assert.Equal(12.0, GuidanceGeometry.LeadToneError(12.0, yawRate, 1.7, 45.0, Full));
+
+    // The yaw rate the lead reads comes from a tracker fed one position frame per sim frame. A
+    // frame 10 ms or less after the last sample is too soon to measure a rate from: the tracker
+    // leaves it out and KEEPS its baseline, so the next frame measures across it. Moving the
+    // baseline on such a frame lost that heading change, and at 100 frames a second or more every
+    // frame was too soon: the rate froze at its last value and the lineup tone sat to one side by
+    // that stale rate times the lead.
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(0.004)]
+    [InlineData(0.01)]
+    public void A_frame_ten_milliseconds_or_less_after_the_yaw_sample_is_too_soon_and_keeps_the_baseline(double dtSec)
+        => Assert.True(GuidanceGeometry.YawSampleTooSoon(dtSec));
+
+    [Theory]
+    [InlineData(0.0101)]       // 99 frames a second: measured
+    [InlineData(0.033)]
+    [InlineData(1.5)]          // a stale gap: the tracker resets and takes the new baseline
+    [InlineData(-5.0)]         // the clock stepped back: the baseline moves to it, or it would wait 5 s
+    [InlineData(double.NaN)]
+    public void Any_other_frame_moves_the_yaw_baseline(double dtSec)
+        => Assert.False(GuidanceGeometry.YawSampleTooSoon(dtSec));
 }

@@ -94,13 +94,21 @@ if (Environment.GetEnvironmentVariable("VP_TURN_LEADS") is { Length: > 0 } leads
 {
     var lp = leadsText.Split(',');
     var lv = new double[3];
-    if (lp.Length != 3 || !lp.Select((s, k) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out lv[k])).All(ok => ok))
-    { Console.Error.WriteLine("VP_TURN_LEADS wants three numbers: gentle,sharp,ceiling (1.3,1.7,45)"); return 2; }
+    // Leads of 0 or more and a ceiling above 0, all finite: a negative ceiling makes the app's
+    // clamp throw in every flight, and one that is not a number takes the ceiling away.
+    if (lp.Length != 3 || !lp.Select((s, k) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out lv[k])).All(ok => ok)
+        || lv.Any(v => !double.IsFinite(v)) || lv[0] < 0 || lv[1] < 0 || lv[2] <= 0)
+    { Console.Error.WriteLine("VP_TURN_LEADS wants three numbers: gentle,sharp,ceiling (1.3,1.7,45), the leads 0 or more, the ceiling above 0"); return 2; }
     turnLeads = (lv[0], lv[1], lv[2]);
 }
 // A VP_LINEUP_REACTION that is not a positive number would silently fly the standing pilot.
 if (Environment.GetEnvironmentVariable("VP_LINEUP_REACTION") is { Length: > 0 } && PilotModel.LineupReactionSec == null)
 { Console.Error.WriteLine("VP_LINEUP_REACTION wants a positive number of seconds (1.3)"); return 2; }
+#if OLDAPP
+// So would a MainApp=true build, which flies neither variable.
+if (turnLeads != null || PilotModel.LineupReactionSec != null)
+{ Console.Error.WriteLine("VP_TURN_LEADS and VP_LINEUP_REACTION are not flown by a MainApp=true build"); return 2; }
+#endif
 
 if (opt.Trace != null) { captureLog = true; RunTrace(opt.Trace); return 0; }
 
@@ -2094,14 +2102,14 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
             if (trace && lineupTrace && st == TaxiGuidanceState.LiningUp && ((int)Math.Round(t * 10)) % 2 == 0
                 && mgr.LineupDesiredHeadingForHarness is double tgtNow)
                 Console.WriteLine(FormattableString.Invariant(
-                    $"    L {t,6:F1}s hdg={hdg,6:F1} tgt={tgtNow,6:F1} err={Geo.Norm(tgtNow - hdg),7:F1} pan={pan,5:F2} gs={gs,4:F1}")
+                    $"    L {t,6:F1}s hdg={hdg,6:F1} tgt={(tgtNow % 360 + 360) % 360,6:F1} err={Geo.Norm(tgtNow - hdg),7:F1} pan={pan,5:F2} gs={gs,4:F1}")
                     + (plan.Rwy is { } pl ? $" rwy[{new LandingGeometry(pl).Describe(lat, lon, 0)}]" : ""));
 #endif
         }
         if (swing.Any)
         {
             lastLineupLine = swing.ResultsField();
-            if (trace) Console.WriteLine($"  LINEUP first,max,swings5,panFlips,seconds,linedUp = {lastLineupLine}");
+            if (trace) Console.WriteLine($"  LINEUP first,max,swings5,panFlips,seconds,linedUp,bursts,smallBursts = {lastLineupLine}");
         }
         if (done)
             foreach (var hs in stops.Where(x => !x.Used && DepartureRig.MentionsRunway(x.Text)))
