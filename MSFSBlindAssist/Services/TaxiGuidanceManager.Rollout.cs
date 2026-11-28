@@ -4144,6 +4144,18 @@ public partial class TaxiGuidanceManager
     private const double LINEUP_STUB_END_M = 8.0;
     private const double LINEUP_STUB_LOOKAHEAD_M = 15.0;
 
+    /// <summary>
+    /// Virtual-pilot harness only (tools/VirtualPilot, A/B): true feeds the runway lineup tone
+    /// the smoothed error with no yaw-rate lead, as before STR-25. Never set in the app.
+    /// </summary>
+    internal static bool LegacyLineupNoLeadForHarness;
+
+    /// <summary>
+    /// Virtual-pilot harness only: the true heading the runway lineup tone steers to this frame
+    /// (the entry stub, then the centerline intercept); null in gate lineup. Never read in the app.
+    /// </summary>
+    internal double? LineupDesiredHeadingForHarness { get; private set; }
+
     private void UpdateLineup(double lat, double lon, double headingTrue, double headingMag)
     {
         if (_isRunwayLineup)
@@ -4197,6 +4209,7 @@ public partial class TaxiGuidanceManager
             double desiredHeadingTrue = _lineupHeadingTrue + interceptDeg;
             // Still on the entry taxiway short of the runway: follow it onto the pavement first.
             if (LineupStubHeading(lat, lon) is double stubHeading) desiredHeadingTrue = stubHeading;
+            LineupDesiredHeadingForHarness = desiredHeadingTrue;
             double toneHeadingError = NormalizeAngle(desiredHeadingTrue - headingTrue);
 
             _smoothedHeadingError = _headingErrorInitialized
@@ -4244,10 +4257,25 @@ public partial class TaxiGuidanceManager
             // past 1°. Max-pan at 15° (vs old 19.5°) gives stronger feedback
             // sooner. This is precision work at low speed — the tone has to be
             // tighter than the GPS noise floor for runway-takeoff alignment.
+            //
+            // The tone takes the same per-aircraft yaw-rate lead as the Taxiing tone
+            // (GuidanceGeometry.LeadToneError, STR-25), so it centers BEFORE the nose reaches
+            // the target and the pilot can ease off in time. Without it the tone went from
+            // full pan to center in under a second of a normal turn: in the pilot's logs of
+            // 2026-11-22 to 28, 9 of 10 runway lineups swung 5 degrees or more past the
+            // target, KATL 27R by 53, then 23 and 15 back and forth. Only the TONE is led:
+            // "Lined up", the pause and the pulse below still read the raw heading error and
+            // cross-track, because a led value reads near zero in the middle of a turn.
+            double lineupToneError = LegacyLineupNoLeadForHarness
+                ? _smoothedHeadingError
+                : GuidanceGeometry.LeadToneError(
+                    _smoothedHeadingError, _yawRateDegSec,
+                    GuidanceGeometry.TurnLeadSeconds(_yawEpisodeTurnDeg, TurnLeadSeconds, SharpTurnLeadSeconds),
+                    TurnLeadMaxDegrees);
             if (!_steeringToneSuppressed)
             {
                 _steeringTone.UpdateHeadingErrorWithThresholds(
-                    _smoothedHeadingError,
+                    lineupToneError,
                     silentThresholdDeg: 0.5,
                     activationThresholdDeg: 1.0,
                     maxPanThresholdDeg: 15.0);
@@ -4401,6 +4429,7 @@ public partial class TaxiGuidanceManager
                 interceptDeg = MAX_INTERCEPT_DEG * Math.Sqrt(normalized) * Math.Sign(crossTrackFeet);
             }
             double desiredHeadingTrue = _lineupHeadingTrue + interceptDeg;
+            LineupDesiredHeadingForHarness = null;   // gate lineup: no yaw-rate lead, nothing for the harness to meter
             double toneHeadingError = NormalizeAngle(desiredHeadingTrue - headingTrue);
 
             _smoothedHeadingError = _headingErrorInitialized

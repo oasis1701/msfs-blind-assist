@@ -559,7 +559,8 @@ public partial class TaxiGuidanceManager : IDisposable
     // load/switch): FBW Airbuses need ~1.3–1.6 s (1.3 measured from 13 turn
     // rollouts in the 2026-06-10 A20N telemetry), PMDG Boeings ~0.8–1.0 s.
     // 0 disables the projection entirely. Contribution clamped; rate
-    // low-passed; only applied while actually yawing.
+    // low-passed; only applied while actually yawing. The runway lineup
+    // tone takes the same lead (UpdateLineup, STR-25).
     // Cross-thread note: written by the UI thread on aircraft load/switch, read per-frame on the SimConnect thread WITHOUT _stateLock — benign (single aligned double, no coupled invariant). Do not couple a second field to it without taking the lock.
     public double TurnLeadSeconds { get; set; } = 1.2;
     // The lead once a turn has swept past GuidanceGeometry.SHARP_TURN_RAMP_END_DEG
