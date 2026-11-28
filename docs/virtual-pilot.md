@@ -18,8 +18,9 @@ Nothing touches the pilot's machine state:
 
 All three hooks are `internal` and must stay **inert in the app** — never set any of them outside
 the harness. The `Legacy…ForHarness` switches (`LegacyExitAnchorForHarness`,
-`LegacyReversedEntryForHarness`) are the same kind of hook: each restores an earlier rule for A/B
-measurement only.
+`LegacyReversedEntryForHarness`, `LegacyLineupNoLeadForHarness`) are the same kind of hook: each
+restores an earlier rule for A/B measurement only. `LineupDesiredHeadingForHarness` publishes the
+heading the runway lineup tone steers to, for the harness to measure against; the app never reads it.
 
 > **On this branch.** The rounds below were measured on the owner's local build before its fixes
 > were ported onto main (`feat/taxi-landing-port`); main's own designs replaced some of what they
@@ -116,15 +117,50 @@ every finding code that disappeared or appeared. Trace one scenario with
 `--trace ICAO:taxi:N --taxi-per-airport 10` (N as numbered by the run); `VP_ALLLOG=1` adds the
 app's log lines, and the landing trace prints the exit path in the runway frame.
 
+### Runway lineup swing
+
+Every taxi flight that reaches a runway lineup writes a
+`LINEUP|kind|icao|key|first,max,swings5,panFlips,seconds,linedUp` line beside its `CODES` line
+(`LineupSwingMeter`): the first and the largest swing of the nose past the heading the lineup tone
+steers to (degrees), how many swings reached 5 degrees, how often the tone changed side, the
+seconds from the first lineup frame to "Lined up", and whether it came. A swing-through is the nose
+crossing the target while yawing at 3°/s or more; its overshoot is how far past the nose gets
+before that yaw stops. `py tools/VirtualPilot/lineup_report.py runs/BEFORE runs/AFTER` pairs the
+lines of two runs and prints medians, the lined-up counts and the largest swings.
+`py tools/VirtualPilot/lineup_log_stats.py <taxi_guidance logs>` measures the same swings in a
+pilot's own logs (the `seg=-1` rows), with the lead each swing needed (overshoot ÷ turn rate), so
+harness and flight compare.
+
+Three environment variables set up the A/B:
+
+- `VP_LEGACY_LINEUPLEAD=1`: the runway lineup tone without its yaw-rate lead, as before STR-25.
+- `VP_LINEUP_REACTION=<seconds>`: the delayed lineup pilot (below). Unset flies the standing pilot.
+- `VP_TURN_LEADS=<gentle>,<sharp>,<ceiling>`: the aircraft's taxi-turn leads for the flight's
+  manager, which the app wires from the aircraft definition (the Fenix A320: `1.3,1.7,45`). Unset
+  keeps the manager's defaults (1.2, 1.2, 30), as every earlier run flew.
+
 ## The pilot model
 
 `PilotModel`: 0.3 s reaction lag; yaw rate from the pan, limited by speed (0.15 g lateral, max
 15°/s) and yaw acceleration; holds heading when the tone is silent; 15 kt taxi, 9 kt on a hard
 pan, 10 kt after "Slow…". In **lineup** (precision tone: 1° activation / 15° full pan) it reads the
-pan as an error estimate and corrects proportionally — the turn-hard-on-any-pan taxi model
-limit-cycles against a precision tone, which is a harness artefact, not an app bug. It stops at
+pan as an error estimate and corrects proportionally: the turn-hard-on-any-pan taxi model
+limit-cycles against a precision tone. That was first written off as a harness artefact. It is
+not: the pilot's own logs of 2026-11-22 to 28 show real lineups swinging past the target (9 of 10,
+KATL 27R by 53°, then 23° and 15° back and forth), which is what the lineup tone's yaw-rate lead
+([STR-25](invariants/taxi-steering.md#str-25)) answers. It stops at
 hold shorts and presses Continue after 2 s, stops on "Lined up", and follows the rollout tone at a
 decelerating speed (Normal/End exits 18 kt at the junction, High-speed 35 kt).
+
+**The delayed lineup pilot** (`VP_LINEUP_REACTION`, `PilotModel.Delayed`) flies the runway
+lineup's opening swing the way that KATL turn was flown: a full pan commands the maximum yaw rate
+(21°/s, a 10 m turn radius at low speed, 0.20 g), the pan is heard the given seconds late, the yaw
+rate changes by at most 7.3°/s per second (19°/s lost in 2.6 s), and the lineup is taxied at 10 kt.
+Once its first swing past the target has stopped it is the standing careful pilot again, as the
+real corrections shrank. So it reproduces the size of the FIRST swing, not a human's later
+corrections: a pilot who stays that late and that hard never settles on any tone. Fly it at
+`1.3` (that turn) and at `0.4` (a needed lead of about 1.1 s at 10°/s, the median of the 16 logged
+Fenix swings).
 
 ## What it checks, and how much to trust each
 
