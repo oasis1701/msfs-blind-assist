@@ -1,9 +1,9 @@
 """How far the nose swings past the lineup tone's target, read from a pilot's own taxi_guidance logs.
 
-py lineup_log_stats.py %APPDATA%\\MSFSBlindAssist\\logs\\taxi_guidance.log [more logs ...]
+py lineup_log_stats.py [--gate] %APPDATA%\\MSFSBlindAssist\\logs\\taxi_guidance*.log
 
-Read-only. Runway lineup frames are the seg=-1 rows; their segBrg column is the heading the tone
-steers to. A swing-through is the nose crossing that heading while yawing at 3 deg/s or more; its
+Read-only. Runway lineup frames are the seg=-1 rows (gate lineups, with --gate, seg=-2); their
+segBrg column is the heading the tone steers to. A swing-through is the nose crossing that heading while yawing at 3 deg/s or more; its
 overshoot is how far past it the nose gets before the yaw stops. "Lead needed" is overshoot
 divided by the turn rate at the crossing: the lead (IAircraftDefinition.TaxiTurnLeadSeconds) that
 would have put the tone's center where this pilot needed it. The harness measures its simulated
@@ -86,15 +86,18 @@ def swings(run, min_rate=3.0):
     return out, e, r
 
 def main():
+    # --gate: the gate lineups (seg=-2 rows, which start at the arrival radius and are short).
+    gate = '--gate' in sys.argv
+    wanted, min_frames, what = (-2, 15, 'gate') if gate else (-1, 20, 'runway')
     # Windows shells hand a wildcard through unexpanded.
-    paths = sorted((p for a in sys.argv[1:] for p in (glob.glob(a) or [a])), key=os.path.getmtime)
+    paths = sorted((p for a in sys.argv[1:] if a != '--gate' for p in (glob.glob(a) or [a])), key=os.path.getmtime)
     sessions = load(paths)
     print(f'{len(sessions)} guidance sessions in {len(paths)} files')
     all_first, all_sw = [], []
-    n_runs = 0
+    n_runs = n_swung = 0
     for s in sessions:
-        for run in runs(s['frames'], lambda seg: seg == -1):
-            if len(run) < 20: continue
+        for run in runs(s['frames'], lambda seg: seg == wanted):
+            if len(run) < min_frames: continue
             sw, e, r = swings(run)
             moving = [k for k, fr in enumerate(run) if fr[2] > 0.5]
             if not moving: continue
@@ -107,8 +110,9 @@ def main():
                   f"swings>=5deg={len(big)}  " + ' '.join(f"[{x[1]:+.0f}/s over {x[2]:.0f} in {x[3]:.1f}s @{x[4]:.0f}kt]" for x in sw if x[2] >= 2.0))
             if sw: all_first.append(sw[0])
             all_sw.extend(sw)
+            if big: n_swung += 1
     print()
-    print(f'runway lineups with movement: {n_runs}')
+    print(f'{what} lineups with movement: {n_runs}, with a swing of 5 degrees or more: {n_swung}')
     fo = [x for x in all_first if abs(x[1]) >= 5]
     if fo:
         ov = sorted(x[2] for x in fo)

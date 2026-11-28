@@ -575,7 +575,7 @@ When you are lining up on a runway, or at a stand, the tone becomes much more pr
 - It stays on until you are within half a degree of the runway heading, and comes back if you drift more than one degree.
 - It reaches full pan at 15 degrees instead of 30.
 - If you are to the side of the centreline, it does not just point you along the runway; it points you back towards the centreline at an angle (up to 30 degrees), easing off as you get closer, so you arrive on the line already pointing the right way.
-- In a turn onto the runway it allows for the swing, as it does on the taxiways: it comes back to the middle before your nose reaches the heading it is steering you to, the earlier the faster you are turning. Ease off when it does, and unwind if it crosses to the other side. Once you are turning slowly it is exact again. Lining up at a stand does not do this.
+- In a turn onto the runway it allows for the swing, as it does on the taxiways: it comes back to the middle before your nose reaches the heading it is steering you to, the earlier the faster you are turning. Ease off when it does, and unwind if it crosses to the other side. Once you have almost stopped turning it is exact again, and if more than one degree is still left it comes back to tell you. Lining up at a stand does not do this.
 
 **Pulsing tone.** If you stop, or nearly stop (3 knots or less), on the runway while still not lined up, either because you are pointing the wrong way or because you are well off the centreline, the tone pulses on and off three times a second instead of playing steadily. It means "you're stopped and not lined up yet". Follow its direction and roll forward gently; the pulse stops as soon as you are moving.
 
