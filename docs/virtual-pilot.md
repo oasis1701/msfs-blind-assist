@@ -676,3 +676,34 @@ The router alone, on every clearance at those airports whose consecutive taxiway
 Measured and changed along the way, each flown: the seam's out-and-back unwinding first had no floor, and a route that went out to its first cleared taxiway and straight back lost it altogether, so route loading refused the lead-in (ZJHK gate to gate "S2, B, B10" began 430 m away in a straight line); and the route as scored was first kept only for a fallback, which left KABQ "R, Q, P, M, B" 35 m longer with Q undriven.
 
 After review (the same day, the same modes, airports and navdata): the shared-loop test, the leg's beginning read back from `AppendBridgeLeg` and the summary sentence's meeting read from the route. Flown again from that build (its `MSFSBlindAssist.dll` byte for byte the one committed): of 7,314 routes none changed against the first version, every finding line is the same, and against main it is the run above, scenario for scenario. The router alone changes 9 of about 105,000 routes, listed in [RTE-42](invariants/taxi-bridge.md#rte-42). With online names on, the pilot's KEWR departure, replayed from an OSM and X-Plane Gateway snapshot of 2026-11-27 (the harness's `fetchosm` now saves both), built the graph the pilot flew (2,628 nodes, 5,624 edges, the same bridge from A11 node 394 to A12 node 693): "Taxiway A12." … "Curving right." … "Crossing taxiway F2." … "Curving right." … "In 80 metres, continue onto taxiway A.", 1,240 m to the hold, where the pilot heard the turn onto F2 and the turn back; the 21:29 departure "A10, F3, A12, A, AA" needs no bridge and is the pilot's route, 115 segments and 1,783 m.
+
+## Thirteenth round — the runway lineup tone's yaw-rate lead (2026-11-28, 100 busiest fs2024 airports, plain navdata)
+
+The pilot's KATL 27R lineup in the Fenix A320: a turn at 21°/s that went 53° past the tone's target, then 23°, 15° and 3° back and forth; 9 of the 10 runway lineups in the logs of 2026-11-22 to 28 swung 5° or more past ([STR-25](invariants/taxi-steering.md#str-25)). The lineup tone now takes the taxi tone's yaw-rate lead. New in the harness this round: `LineupSwingMeter` and the `LINEUP` result line, `lineup_report.py`, `lineup_log_stats.py`, the delayed lineup pilot (`VP_LINEUP_REACTION`), `VP_TURN_LEADS`, `VP_LINEUPTRACE` and the A/B switch `VP_LEGACY_LINEUPLEAD` (all above).
+
+`taxi departures`, about 2,429 runway lineups, every one paired; only the fs2024 database was installed. Three pilots, each flown on the old tone and with the lead: the standing pilot on the manager's default leads, and the delayed pilot at 1.3 s and at 0.4 s on the Fenix's leads (`1.3,1.7,45`). "Lined up" came in 2,414 of 2,425 lineups (standing) and 2,418 of 2,429 (delayed) in every run, and `LINEUP_NEVER_ALIGNED` is 11 throughout.
+
+| pilot, tone | first swing, median / p75 | lineups with a swing ≥ 10° | with two or more swings ≥ 5° | pan side flips, median / p90 | seconds to "Lined up", median | `LINEUP_WRONG_PLACE` | `LINEUP_LEAVES_MAPPED_PAVEMENT` |
+|---|---|---|---|---|---|---|---|
+| standing, old | 0° / 0° | 77 | 0 | 2 / 4 | 51.5 | 207 | 126 |
+| standing, lead | 0° / 0° | 84 | 0 | 2 / 4 | 51.1 | 218 | 140 |
+| 1.3 s late, old | 46° / 72° | 1,679 | 870 | 3 / 6 | 39.4 | 355 | 513 |
+| 1.3 s late, lead | 12° / 21° | 1,385 | 72 | 4 / 7 | 38.0 | 359 | 291 |
+| 0.4 s late, old | 28° / 37° | 1,681 | 363 | 3 / 4 | 37.9 | 252 | 225 |
+| 0.4 s late, lead | 0° / 0° | 168 | 0 | 3 / 5 | 35.1 | 282 | 182 |
+
+What got worse, traced (`VP_LINEUPTRACE=1`; EGLL IX NB2W to 09R, KLAS IX E to 01R, KIAD IX J to 19L): "Lined up" comes a little farther along the runway. The standing pilot reads the pan as the error, so a tone that centers early makes it finish a large turn 2 to 3 s later, about 9 m at its 6 kt: over all its lineups the median is 0.8 s SOONER with the lead, intersection departures are a median 1.0 s later, and 370 of 2,414 are later by 3 s or more. The new `LINEUP_WRONG_PLACE` lines sit just over the check's 120 m (121 to 147 m); the largest new off-pavement figure (KIAD IX J, 51 m) is an intersection 60 m before the runway's END, where both flights run off the mapped end and the led one goes 9 m farther; the one new `RUNWAY_ENTERED_UNHELD` (KLAS IX E, both delayed pilots) is 251 m after the last hold against the check's 250 m. Read a rise or fall of ten or so in these two codes between lineup-tone runs as that shift, not as a new failure. Most swings past the target in the harness are the entry stub handing over to the centerline intercept while the aircraft is still yawing along the stub (EGLL: the target jumps 97° at the pavement edge); that is the stub's geometry, the same in both runs.
+
+Flown as throwaway variants, never committed, against the same old-tone runs:
+
+| variant | 1.3 s late: first swing median / p75, wrong place, leaves pavement | 0.4 s late: swings ≥ 10°, wrong place, leaves pavement | standing: wrong place, leaves pavement |
+|---|---|---|---|
+| the lead as shipped | 12° / 21°, 359, 291 | 168, 282, 182 | 218, 140 |
+| slower sweep (full-pan band = 2 s of yaw, 15° to 45°) | 7° / 14°, 382, 288 | 159, 294, 187 | 218, 141 |
+| no lead on the entry stub | 18° / 71°, 396, 489 | 668, 324, 235 | 219, 141 |
+| lead on the closing rate (yaw rate minus the target's own rotation) | 16° / 31°, 361, 324 | 199, 252, 171 | 217, 140 |
+| the last two together | 24° / 71°, 381, 488 | 668, 302, 227 | 218, 139 |
+
+No variant removes the standing pilot's rise: it comes from that pilot model, not from the entry path. Leaving the lead off the entry stub loses most of the gain, because the opening swing happens there.
+
+Two harness lessons from this round. A pilot that changes speed with its own behavior confounds a position check: the delayed pilot first taxied at 10 kt only through its opening swing, so with the lead (often no swing at all) it kept 10 kt to the end and "Lined up" moved down the runway for that reason alone; the lineup speed is now one value for the whole lineup. And `compare.py` reads any results line of ten or more pipe fields as a landing, so a new line keeps its values in one comma-joined field.
