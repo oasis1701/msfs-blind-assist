@@ -377,7 +377,7 @@ public class ClearedCrossingHoldsTests
         const string byName = "Runway 09 is not crossed at B3. It is not cleared; you will be stopped there.";
         Assert.Equal(byName, ClearedCrossingHolds.WarningFor(missed));
         Assert.Equal(byName, TestCulture.Run("de-DE", () => ClearedCrossingHolds.WarningFor(missed)));
-        Assert.Equal("Cleared crossings: applied=(none) notOnRoute=(none) elsewhere=09@B3", ClearedCrossingHolds.DescribeForLog(missed));
+        Assert.Equal("Cleared crossings: applied=(none) notOnRoute=(none) elsewhere=09@B3 pastHoldLine=(none)",ClearedCrossingHolds.DescribeForLog(missed));
     }
 
     // A CAT II/III holding point lies further out than the line the pass stops at: "cross runway 09 at B3" names a point
@@ -924,9 +924,9 @@ public class ClearedCrossingHoldsTests
     public void The_log_line_names_what_was_cleared_and_what_was_not()
     {
         var none = Array.Empty<ClearedCrossing>();
-        Assert.Equal("Cleared crossings: applied=09@7 notOnRoute=(none) elsewhere=(none)",
+        Assert.Equal("Cleared crossings: applied=09@7 notOnRoute=(none) elsewhere=(none) pastHoldLine=(none)",
             ClearedCrossingHolds.DescribeForLog(new ClearedCrossingHolds.Outcome(new[] { new ClearedCrossing("09", StopNodeId: 7) }, none, none)));
-        Assert.Equal("Cleared crossings: applied=(none) notOnRoute=18 elsewhere=09@Z",
+        Assert.Equal("Cleared crossings: applied=(none) notOnRoute=18 elsewhere=09@Z pastHoldLine=(none)",
             ClearedCrossingHolds.DescribeForLog(new ClearedCrossingHolds.Outcome(none, new[] { new ClearedCrossing("18") },
                 new[] { new ClearedCrossing("09", At: "Z") })));
     }

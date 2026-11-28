@@ -62,7 +62,24 @@ public static class ClearedCrossingHolds
 {
     public sealed record Outcome(IReadOnlyList<ClearedCrossing> Applied,
                                  IReadOnlyList<ClearedCrossing> NotOnRoute,
-                                 IReadOnlyList<ClearedCrossing> Elsewhere);
+                                 IReadOnlyList<ClearedCrossing> Elsewhere)
+    {
+        /// <summary>
+        /// A Cross step whose runway the route never crosses, but whose hold line it passes (KBOS: "cross runway 15L,
+        /// continue via N", N running beyond the end of 15L): matched to that line, in route order, instead of
+        /// <see cref="NotOnRoute"/>. Filled on a Calculate only. Never a cleared crossing: no stop is added or removed
+        /// and it is said as a passed line, never as a crossing ([HLD-14]). An init property, so every positional
+        /// construction is unchanged.
+        /// </summary>
+        public IReadOnlyList<PastHoldLineMatch> PastHoldLine { get; init; } = Array.Empty<PastHoldLineMatch>();
+    }
+
+    /// <summary>
+    /// A Cross step matched to a hold line the route passes ([HLD-14]): <paramref name="Crossing"/> is the request with
+    /// no stop, its <c>ReachNodeId</c> the line's node and its <c>NearNodeId</c> the route node before it (0: none);
+    /// <paramref name="Label"/> is the line's own label ("runway 15L at N").
+    /// </summary>
+    public sealed record PastHoldLineMatch(ClearedCrossing Crossing, string Label);
 
     // How a pilot's own stop is labelled ("taxiway W", "holding point B3", "end of taxiway D"); the runway pass
     // shares one as "runway 09 at taxiway W" (RouteRunwayCrossings.ComposeCrossingLabel).
@@ -103,6 +120,7 @@ public static class ClearedCrossingHolds
         var applied = new List<ClearedCrossing>();
         var notOnRoute = new List<ClearedCrossing>();
         var elsewhere = new List<ClearedCrossing>();
+        var pastHoldLine = new List<PastHoldLineMatch>();
         if (route is null || requests is null) return new Outcome(applied, notOnRoute, elsewhere);
         var events = route.RunwayEvents ?? new List<TaxiRouteRunwayEvent>();
 
@@ -125,7 +143,10 @@ public static class ClearedCrossingHolds
 
             if (crossings.Count == 0)
             {
-                notOnRoute.Add(request);
+                // The route never crosses it: a hold line of it the route passes is still the line the pilot was
+                // cleared past (spec 2026-11-28, [HLD-14]); else the runway is not on the route.
+                if (HoldLinePassed(route, request) is { } passed) pastHoldLine.Add(passed);
+                else notOnRoute.Add(request);
                 continue;
             }
 
@@ -161,7 +182,44 @@ public static class ClearedCrossingHolds
             }
             // Else passed, or held by the pilot's own stop: nothing cleared, in neither list, and no other crossing tried.
         }
-        return new Outcome(applied, notOnRoute, elsewhere);
+        return new Outcome(applied, notOnRoute, elsewhere) { PastHoldLine = pastHoldLine };
+    }
+
+    /// <summary>
+    /// The first hold line of <paramref name="request"/>'s runway (either end) the route reaches, in route order, for a
+    /// Cross step the route has no crossing of (spec 2026-11-28, [HLD-14]): a segment's end node, never the route's start
+    /// node (the aircraft standing at a line has not reached it), of type HoldShort or ILSHoldShort, whose
+    /// <c>HoldShortName</c> has a part ("runway 15L at N") naming the runway first. With <c>AtNodeId</c> only that node;
+    /// else with an <c>At</c> only a part whose text after " at " is it. Null for none. The match carries the request with
+    /// no stop, the line's node as the reach and the route node before it as the near node. Pure.
+    /// </summary>
+    internal static PastHoldLineMatch? HoldLinePassed(TaxiRoute route, ClearedCrossing request)
+    {
+        if (route is null || request is null || string.IsNullOrWhiteSpace(request.Runway)) return null;
+        bool hasAt = !string.IsNullOrWhiteSpace(request.At);
+        for (int i = 0; i < route.Segments.Count; i++)
+        {
+            var node = route.Segments[i].ToNode;
+            if (node is null || node.Type is not (TaxiNodeType.HoldShort or TaxiNodeType.ILSHoldShort)) continue;
+            if (string.IsNullOrWhiteSpace(node.HoldShortName)) continue;
+            if (request.AtNodeId != 0 && node.NodeId != request.AtNodeId) continue;
+            foreach (string part in LabelParts(node.HoldShortName))
+            {
+                if (RouteRunwayCrossings.ExtractRunwayDesignator(part) is not string first || !SameRunway(first, request.Runway)) continue;
+                if (request.AtNodeId == 0 && hasAt && !SamePlace(PlaceOf(part), request.At!)) continue;
+                return new PastHoldLineMatch(
+                    request with { StopNodeId = 0, ReachNodeId = node.NodeId, NearNodeId = StopNode(route, i)?.NodeId ?? 0 },
+                    node.HoldShortName.Trim());
+            }
+        }
+        return null;
+    }
+
+    // The text after " at " in a label part ("runway 15L at N" -> "N"); null when it has none.
+    private static string? PlaceOf(string part)
+    {
+        int at = part.IndexOf(" at ", StringComparison.OrdinalIgnoreCase);
+        return at < 0 ? null : part[(at + 4)..];
     }
 
     /// <summary>
@@ -927,9 +985,11 @@ public static class ClearedCrossingHolds
         var applied = outcome?.Applied ?? Array.Empty<ClearedCrossing>();
         var notOnRoute = outcome?.NotOnRoute ?? Array.Empty<ClearedCrossing>();
         var elsewhere = outcome?.Elsewhere ?? Array.Empty<ClearedCrossing>();
+        var pastHoldLine = outcome?.PastHoldLine ?? Array.Empty<PastHoldLineMatch>();
         return $"Cleared crossings: applied={ListOrNone(applied.Select(c => $"{c.Runway}@{c.StopNodeId}"))} " +
                $"notOnRoute={ListOrNone(notOnRoute.Select(c => c.Runway))} " +
-               $"elsewhere={ListOrNone(elsewhere.Select(c => string.IsNullOrWhiteSpace(c.At) ? $"{c.Runway}@{c.AtNodeId}" : $"{c.Runway}@{c.At}"))}";
+               $"elsewhere={ListOrNone(elsewhere.Select(c => string.IsNullOrWhiteSpace(c.At) ? $"{c.Runway}@{c.AtNodeId}" : $"{c.Runway}@{c.At}"))} " +
+               $"pastHoldLine={ListOrNone(pastHoldLine.Select(m => m.Crossing.Runway))}";
     }
 
     // ---- matching ----
@@ -1205,6 +1265,17 @@ public static class ClearedCrossingCallouts
                 : $"Cleared across runway {runway} at {e.Location.Trim()}.");
         }
         return string.Join(" ", sentences);
+    }
+
+    /// <summary>
+    /// What the window's one standstill Calculate utterance says of each Cross step matched to a hold line the route only
+    /// passes ([HLD-14], never "Crossing" or "cleared across"): "Past the runway 15L at N hold line.", one sentence per
+    /// match in route order, joined by a space. Empty for none.
+    /// </summary>
+    public static string PastHoldLineAtCalculate(IReadOnlyList<ClearedCrossingHolds.PastHoldLineMatch>? matches)
+    {
+        if (matches is null) return "";
+        return string.Join(" ", matches.Where(m => m is not null).Select(m => $"Past the {m.Label.Trim()} hold line."));
     }
 
     /// <summary>The aircraft is past a stop's line.</summary>
