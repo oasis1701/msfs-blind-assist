@@ -4062,6 +4062,7 @@ public partial class TaxiGuidanceManager
         _userHoldingPointHoldShorts = null;
         // The crossings cleared on the route just dropped go with it, like the pilot's picks above.
         _clearedCrossings = new List<Navigation.ClearedCrossing>();
+        _pastHoldLines = Array.Empty<Navigation.ClearedCrossingHolds.PastHoldLineMatch>();
         _passedClearedLabel = null;
         _passedClearedNodeId = 0;
         _passedClearedAtUtc = DateTime.MinValue;

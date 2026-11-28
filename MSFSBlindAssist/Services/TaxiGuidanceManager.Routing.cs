@@ -172,6 +172,7 @@ public partial class TaxiGuidanceManager
         var priorUserHoldingPointHoldShorts = _userHoldingPointHoldShorts;
         var priorTurnBlockedNodes = _turnBlockedNodes;
         var priorClearedCrossings = _clearedCrossings;
+        var priorPastHoldLines = _pastHoldLines;
         var priorClearRequests = _clearRequests;
         var priorClearedCrossingWarning = LastClearedCrossingWarning;
         var priorClearanceProgress = _clearanceProgress;
@@ -208,8 +209,10 @@ public partial class TaxiGuidanceManager
             _userTaxiwayHoldShorts = priorUserTaxiwayHoldShorts;
             _userHoldingPointHoldShorts = priorUserHoldingPointHoldShorts;
             _turnBlockedNodes = priorTurnBlockedNodes;
-            // The crossings cleared on the route being flown stay cleared when a Calculate is refused.
+            // The crossings cleared on the route being flown stay cleared when a Calculate is refused, and its Cross
+            // steps met at a hold line stay met.
             _clearedCrossings = priorClearedCrossings;
+            _pastHoldLines = priorPastHoldLines;
             _clearRequests = priorClearRequests;
             LastClearedCrossingWarning = priorClearedCrossingWarning;
             // So is what the window's step list is trimmed by: the progress on the route still being flown.
@@ -1757,6 +1760,7 @@ public partial class TaxiGuidanceManager
         long GraphGeneration,
         HashSet<int> TurnBlockedNodes,
         List<Navigation.ClearedCrossing> ClearedCrossings,
+        IReadOnlyList<Navigation.ClearedCrossingHolds.PastHoldLineMatch> PastHoldLines,
         Navigation.ClearanceProgressState ClearanceProgress,
         (int StopNodeId, int RowsBefore)? LegEndAtTurnStart);
 
@@ -1766,7 +1770,7 @@ public partial class TaxiGuidanceManager
         _isRunwayLineup, _progressiveTerminator, _lineupTargetLat, _lineupTargetLon,
         _lineupHeadingMag, _lineupHeadingTrue, _hasLineupTarget, _autoActivateFired,
         _postHighSpeedExitMinBearing, _graph, _graphGeneration, _turnBlockedNodes, _clearedCrossings,
-        _clearanceProgress, _legEndAtTurnStart);
+        _pastHoldLines, _clearanceProgress, _legEndAtTurnStart);
 
     private void RestoreLoadRouteRollback(LoadRouteRollback r)
     {
@@ -1792,6 +1796,7 @@ public partial class TaxiGuidanceManager
         _graphGeneration = r.GraphGeneration;
         _turnBlockedNodes = r.TurnBlockedNodes;
         _clearedCrossings = r.ClearedCrossings;
+        _pastHoldLines = r.PastHoldLines;
         _clearanceProgress = r.ClearanceProgress;
         _legEndAtTurnStart = r.LegEndAtTurnStart;
     }
@@ -3509,6 +3514,14 @@ public partial class TaxiGuidanceManager
             i => _originalTaxiwaySequence is { } seq && i < seq.Count ? FindTaxiwayRunStart(route, seq, i, seq[i]) : -1);
         _clearedCrossingDropNote = recalculation ? ClearedCrossingHolds.DroppedOnRecalculation(route, before, outcome) : "";
         _clearedCrossings = outcome.Applied.ToList();
+        // A Cross step whose runway the route never goes onto, but whose hold line it passes: in a list of its own,
+        // never a cleared crossing [HLD-14]. Matched on the pilot's Calculate only (Apply fills PastHoldLine then);
+        // a recalculation keeps the earlier matches whose line is still a node of the new route, and drops the rest
+        // silently.
+        _pastHoldLines = recalculation
+            ? _pastHoldLines.Where(m => route.Segments.Any(s => s.FromNode?.NodeId == m.Crossing.ReachNodeId
+                                                                || s.ToNode?.NodeId == m.Crossing.ReachNodeId)).ToList()
+            : outcome.PastHoldLine.ToList();
         if (!recalculation) LastClearedCrossingWarning = ClearedCrossingHolds.WarningFor(outcome);
         _guidanceLog.Info(ClearedCrossingHolds.DescribeForLog(outcome));
     }

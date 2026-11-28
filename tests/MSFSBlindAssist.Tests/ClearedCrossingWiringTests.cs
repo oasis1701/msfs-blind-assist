@@ -538,6 +538,116 @@ public class ClearedCrossingWiringTests
         Assert.Single(Regex.Matches(load, @"ForgetPassedClearedLine\(\);"));
     }
 
+    // A Cross step whose runway the route never goes onto, but whose hold line it passes (ClearedCrossingHolds.Apply's
+    // PastHoldLine, unit-tested), is kept in a list of its own, set by the adoption: the pilot's Calculate takes the
+    // matches as found; a recalculation never matches again (Apply fills PastHoldLine on a Calculate only) and keeps the
+    // earlier matches whose line is still a node of the new route, dropping the rest silently.
+    [Fact]
+    public void A_cross_step_met_at_a_hold_line_is_kept_in_its_own_list_by_the_adoption()
+    {
+        Assert.Contains("private IReadOnlyList<Navigation.ClearedCrossingHolds.PastHoldLineMatch> _pastHoldLines = Array.Empty<Navigation.ClearedCrossingHolds.PastHoldLineMatch>();",
+            ManagerSource());
+
+        string pass = Member(RoutingSource(), "private void ApplyAutoHoldShortPasses(");
+        Assert.Matches(@"_pastHoldLines = recalculation\s+\? _pastHoldLines\.Where\(m => route\.Segments\.Any\(s => s\.FromNode\?\.NodeId == m\.Crossing\.ReachNodeId\s+\|\| s\.ToNode\?\.NodeId == m\.Crossing\.ReachNodeId\)\)\.ToList\(\)\s+: outcome\.PastHoldLine\.ToList\(\);", pass);
+        int cleared = pass.IndexOf("_clearedCrossings = outcome.Applied.ToList();", StringComparison.Ordinal);
+        int kept = pass.IndexOf("_pastHoldLines = recalculation", StringComparison.Ordinal);
+        int log = pass.IndexOf("_guidanceLog.Info(ClearedCrossingHolds.DescribeForLog(outcome));", StringComparison.Ordinal);
+        Assert.True(cleared >= 0 && kept > cleared && log > kept, "the matches are kept beside the crossings cleared, before the log line");
+    }
+
+    // [HLD-14] A match is never a cleared crossing: Outcome.PastHoldLine is read once, into its own list, and neither it
+    // nor that list ever reaches _clearedCrossings or the line the Hold short key remembers; the key, the status readout,
+    // the countdown, the incursion watch and the window's in-force crossings never read it.
+    [Fact]
+    public void A_hold_line_match_is_never_a_cleared_crossing()
+    {
+        string all = "";
+        foreach (string file in Directory.GetFiles(Path.Combine(RepoRoot(), "MSFSBlindAssist", "Services"), "TaxiGuidanceManager*.cs"))
+            all += File.ReadAllText(file) + "\n";
+
+        var reads = Regex.Matches(all, @"\.PastHoldLine\b");
+        Assert.Single(reads);
+        Assert.Contains(": outcome.PastHoldLine.ToList();", all);
+        Assert.DoesNotMatch(@"_clearedCrossings\s*=[^;]*(PastHoldLine|_pastHoldLines)", all);
+        Assert.DoesNotMatch(@"_passedClearedCrossings\s*=[^;]*(PastHoldLine|_pastHoldLines)", all);
+        Assert.DoesNotMatch(@"WithCrossing\([^;]*_pastHoldLines", all);
+
+        string manager = ManagerSource();
+        foreach (string member in new[]
+                 {
+                     "public void HoldShortOfNextClearedRunway(", "private void PutClearedStopBack(",
+                     "private void CheckHoldShortCountdown(", "private void CheckRunwayIncursion(",
+                     "private void UseClearedCrossing(string label, int stopNodeId)", "private void PassClearedLine(string label, int stopNodeId)",
+                     "public Navigation.ClearanceProgress GetClearanceProgress(",
+                 })
+            Assert.DoesNotContain("_pastHoldLines", Member(manager, member));
+        Assert.DoesNotContain("_pastHoldLines", Member(ServicesSource("TaxiGuidanceManager.Announcements.cs"), "public string GetStatusAnnouncement("));
+    }
+
+    // [RTE-29] A refused Calculate puts the earlier matches back with everything else: LoadRoute's Fail snapshot, and the
+    // load rollback the rollout retarget restores.
+    [Fact]
+    public void A_refused_load_puts_the_hold_line_matches_back()
+    {
+        string routing = RoutingSource();
+        string fail = FailSnapshot(routing);
+
+        Assert.Contains("var priorPastHoldLines = _pastHoldLines;", fail);
+        Assert.Contains("_pastHoldLines = priorPastHoldLines;", fail);
+        Assert.Contains("IReadOnlyList<Navigation.ClearedCrossingHolds.PastHoldLineMatch> PastHoldLines,", Member(routing, "private readonly record struct LoadRouteRollback("));
+        Assert.Contains("_pastHoldLines", Member(routing, "private LoadRouteRollback CaptureLoadRouteRollback("));
+        Assert.Contains("_pastHoldLines = r.PastHoldLines;", Member(routing, "private void RestoreLoadRouteRollback("));
+    }
+
+    // Wherever the crossings cleared on a route are emptied, the matches go with them: StopGuidance and the rollout reset.
+    [Fact]
+    public void The_hold_line_matches_end_with_the_route()
+    {
+        const string emptied = "_pastHoldLines = Array.Empty<Navigation.ClearedCrossingHolds.PastHoldLineMatch>();";
+        Assert.Contains(emptied, Member(ManagerSource(), "public void StopGuidance("));
+        Assert.Contains(emptied, Member(RolloutSource(), "private void EnterRunwayEndCountdown("));
+    }
+
+    // At Calculate the standstill utterance (TaxiAssistForm.SpeakCalculateUtterance) hears the matches after the crossings
+    // cleared, "Past the runway 15L at N hold line." (ClearedCrossingCallouts.PastHoldLineAtCalculate, unit-tested), one
+    // space between the two and none at either end when one is empty, read under the state lock [STR-13].
+    [Fact]
+    public void Calculate_says_a_cross_step_met_at_a_hold_line()
+    {
+        string describe = Member(ManagerSource(), "public string DescribeClearedCrossings(");
+
+        int locked = describe.IndexOf("lock (_stateLock)", StringComparison.Ordinal);
+        int cleared = describe.IndexOf("string cleared = Navigation.ClearedCrossingCallouts.ClearedAtCalculate(_route.RunwayEvents);", StringComparison.Ordinal);
+        int pastLines = describe.IndexOf("string pastLines = Navigation.ClearedCrossingCallouts.PastHoldLineAtCalculate(_pastHoldLines);", StringComparison.Ordinal);
+        int joined = describe.IndexOf("return cleared.Length == 0 ? pastLines : pastLines.Length == 0 ? cleared : cleared + \" \" + pastLines;", StringComparison.Ordinal);
+        Assert.True(locked >= 0 && cleared > locked && pastLines > cleared && joined > pastLines,
+            "the cleared crossings, then the hold line matches, joined by one space, under the lock");
+    }
+
+    // Once the cursor reaches a match's line it is used, as a crossing with no stop is (WithoutPassedNoStop over the
+    // matches' crossings, which carry no stop and the line's node as the reach): the window's step list drops its Cross
+    // step (ClearanceProgressState.WithUsed), and it leaves the list, a new one. Nothing is said: the line keeps the
+    // incursion watch's "Passing the runway 15L at N hold line." [HLD-14]. One early return, only with both lists empty,
+    // and nothing allocated while there is no match.
+    [Fact]
+    public void A_hold_line_match_is_used_once_its_line_is_passed()
+    {
+        string method = Member(ManagerSource(), "private void UseNoStopCrossingsPassed(");
+
+        Assert.Contains("if (_route == null || (_clearedCrossings.Count == 0 && _pastHoldLines.Count == 0)) return;", method);
+        Assert.Single(Regex.Matches(method, @"\breturn\b"));
+        Assert.Matches(@"if \(_pastHoldLines\.Count > 0\s+&& ClearedCrossingHolds\.WithoutPassedNoStop\(_pastHoldLines\.Select\(m => m\.Crossing\)\.ToList\(\), _route, _currentSegmentIndex\) is \{ \} keptAtLines\)", method);
+        int used = method.IndexOf("_clearanceProgress = _clearanceProgress.WithUsed(usedAtLines);", StringComparison.Ordinal);
+        int dropped = method.IndexOf("_pastHoldLines = stillAhead;", StringComparison.Ordinal);
+        Assert.True(used >= 0 && dropped > used, "the matches passed are recorded used, then leave the list");
+        Assert.Contains("passed, its Cross step used.", method);
+        Assert.DoesNotContain("SpeakNow(", method);
+        Assert.DoesNotContain("Announce", method);
+        // The crossings with no stop are judged as before.
+        Assert.Contains("ClearedCrossingHolds.WithoutPassedNoStop(_clearedCrossings, _route, _currentSegmentIndex) is { } kept", method);
+    }
+
     // LoadRoute's Fail snapshot: from the first prior capture to the end of the Fail local function.
     private static string FailSnapshot(string routing)
     {

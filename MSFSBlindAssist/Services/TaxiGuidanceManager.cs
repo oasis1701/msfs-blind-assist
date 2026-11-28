@@ -269,6 +269,13 @@ public partial class TaxiGuidanceManager : IDisposable
     // rollback [RTE-29], emptied by StopGuidance and the rollout reset. A crossing is used once, at its line (PassClearedLine).
     // Replaced, never mutated in place: LoadRoute's Fail snapshot and the load rollback hold the reference.
     private List<Navigation.ClearedCrossing> _clearedCrossings = new();
+    // The Cross steps the pilot's Calculate matched to a hold line the route only passes, never going onto that runway
+    // (the PastHoldLine of ClearedCrossingHolds.Apply's outcome, KBOS "cross runway 15L, continue via N"), in route
+    // order. Never a cleared crossing, so nothing that says "cleared" or "crossing" (the Hold short key, the status
+    // readout, the countdown, the incursion watch) sees one [HLD-14]: said at Calculate (DescribeClearedCrossings) and
+    // used once the cursor passes its line (UseNoStopCrossingsPassed). Set by the adoption, kept whole by LoadRoute's
+    // Fail and its rollback [RTE-29], emptied with _clearedCrossings. Replaced, never mutated.
+    private IReadOnlyList<Navigation.ClearedCrossingHolds.PastHoldLineMatch> _pastHoldLines = Array.Empty<Navigation.ClearedCrossingHolds.PastHoldLineMatch>();
     // The last cleared line said as passed, its stop node and when (SimClock), for the Hold short key: "Past the hold
     // line of …", or, with the route putting the aircraft still short of that node, the stop put back
     // (HoldShortOfNextClearedRunway). Set only where a crossing is used (UseClearedCrossing), cleared by StopGuidance, the
@@ -4116,12 +4123,15 @@ public partial class TaxiGuidanceManager : IDisposable
     /// <summary>
     /// A crossing with no stop of its own (#355's decision 3) is never at a line, so <see cref="UseClearedCrossing"/>
     /// never uses it: it is used up here once the segment cursor reaches where the route reaches its runway
-    /// (<see cref="ClearedCrossingHolds.WithoutPassedNoStop"/>, a new list: replaced, never mutated). Asked on every
-    /// taxiing frame after the cursor moves; allocates nothing while there is none to use.
+    /// (<see cref="ClearedCrossingHolds.WithoutPassedNoStop"/>, a new list: replaced, never mutated). So is a Cross step
+    /// matched to a hold line the route only passes (<c>_pastHoldLines</c>), once the cursor reaches that line: its
+    /// crossing carries no stop and the line's node as the reach, so the same test judges it, and the window's step
+    /// list drops it. Nothing is said for it: the line keeps the incursion watch's "Passing the runway 15L at N hold
+    /// line." [HLD-14]. Asked on every taxiing frame after the cursor moves; allocates nothing while there is none to use.
     /// </summary>
     private void UseNoStopCrossingsPassed()
     {
-        if (_route == null || _clearedCrossings.Count == 0) return;
+        if (_route == null || (_clearedCrossings.Count == 0 && _pastHoldLines.Count == 0)) return;
         if (ClearedCrossingHolds.WithoutPassedNoStop(_clearedCrossings, _route, _currentSegmentIndex) is { } kept)
         {
             // The ones gone are used, as one at its line is: kept is the list less those, in order, the same records.
@@ -4135,6 +4145,27 @@ public partial class TaxiGuidanceManager : IDisposable
             _clearanceProgress = _clearanceProgress.WithUsed(used);
             _clearedCrossings = kept;
             _guidanceLog.Info($"Cleared crossing with no stop passed at segment {_currentSegmentIndex}.");
+        }
+        // A Cross step met at its runway's hold line: the matches whose crossing is kept stay, in order, the same records.
+        if (_pastHoldLines.Count > 0
+            && ClearedCrossingHolds.WithoutPassedNoStop(_pastHoldLines.Select(m => m.Crossing).ToList(), _route, _currentSegmentIndex) is { } keptAtLines)
+        {
+            var stillAhead = new List<ClearedCrossingHolds.PastHoldLineMatch>(keptAtLines.Count);
+            var usedAtLines = new List<ClearedCrossing>();
+            int j = 0;
+            foreach (var m in _pastHoldLines)
+            {
+                if (j < keptAtLines.Count && ReferenceEquals(keptAtLines[j], m.Crossing))
+                {
+                    stillAhead.Add(m);
+                    j++;
+                    continue;
+                }
+                usedAtLines.Add(m.Crossing);
+                _guidanceLog.Info($"Hold line of runway {m.Crossing.Runway} (\"{m.Label}\", node {m.Crossing.ReachNodeId}) passed, its Cross step used.");
+            }
+            _clearanceProgress = _clearanceProgress.WithUsed(usedAtLines);
+            _pastHoldLines = stillAhead;
         }
     }
 
@@ -5280,15 +5311,20 @@ public partial class TaxiGuidanceManager : IDisposable
     /// Each crossing the route being flown clears, as applied (its runway events after <c>AdoptRoute</c>'s pass), in route
     /// order: "Cleared across runway 24L at P." (<see cref="Navigation.ClearedCrossingCallouts.ClearedAtCalculate"/>),
     /// for the Taxi Guidance window's one standstill Calculate utterance ([HLD-17]). The summary names them too, but it is
-    /// queued and StartGuidance's first callout cuts it, so the pilot never heard a Cross step was applied. Empty when the
-    /// route clears none, or there is no route.
+    /// queued and StartGuidance's first callout cuts it, so the pilot never heard a Cross step was applied. Then each Cross
+    /// step matched to a hold line the route only passes (<c>_pastHoldLines</c>), in route order: "Past the runway 15L at
+    /// N hold line." (<see cref="Navigation.ClearedCrossingCallouts.PastHoldLineAtCalculate"/>), never "cleared across"
+    /// [HLD-14], said where "The route does not cross runway 15L." used to be. One space between the two. Empty when the
+    /// route clears none and meets no such line, or there is no route.
     /// </summary>
     public string DescribeClearedCrossings()
     {
         lock (_stateLock)
         {
             if (_route == null) return "";
-            return Navigation.ClearedCrossingCallouts.ClearedAtCalculate(_route.RunwayEvents);
+            string cleared = Navigation.ClearedCrossingCallouts.ClearedAtCalculate(_route.RunwayEvents);
+            string pastLines = Navigation.ClearedCrossingCallouts.PastHoldLineAtCalculate(_pastHoldLines);
+            return cleared.Length == 0 ? pastLines : pastLines.Length == 0 ? cleared : cleared + " " + pastLines;
         }
     }
 
@@ -5606,6 +5642,7 @@ public partial class TaxiGuidanceManager : IDisposable
         _legEndAtTurnStart = null;
         // A crossing cleared on the route just stopped is never cleared on the next one.
         _clearedCrossings = new List<Navigation.ClearedCrossing>();
+        _pastHoldLines = Array.Empty<Navigation.ClearedCrossingHolds.PastHoldLineMatch>();
         _passedClearedLabel = null;
         _passedClearedNodeId = 0;
         _passedClearedAtUtc = DateTime.MinValue;
