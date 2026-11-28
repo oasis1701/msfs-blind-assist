@@ -569,7 +569,6 @@ public partial class TaxiGuidanceManager : IDisposable
     // that reads one new and one old value only shapes the same bounded term differently once.
     public double SharpTurnLeadSeconds { get; set; } = 1.2;
     public double TurnLeadMaxDegrees { get; set; } = 30.0;
-    private const double TURN_LEAD_MIN_RATE_DEG_SEC = 1.0;
     private const double YAW_RATE_FILTER_ALPHA = 0.3;
     // Taxiing-tone slew-rate limit (degrees of heading-error change per second).
     // The taxiing pan is driven by the heading error to a look-ahead walk target.
@@ -3219,14 +3218,11 @@ public partial class TaxiGuidanceManager : IDisposable
         if (!_steeringToneSuppressed)
         {
             // Rollout anticipation: only while genuinely yawing, so straight-line
-            // sensor noise can't perturb the tone. Runway/gate lineup and docking
-            // keep their own precision profiles — this applies to Taxiing only.
+            // sensor noise can't perturb the tone. The runway lineup tone takes the
+            // same lead (UpdateLineup); gate lineup and docking do not.
             // The leads are per-aircraft (0 = disabled).
-            double toneError = turnLead > 0.0
-                               && Math.Abs(_yawRateDegSec) >= TURN_LEAD_MIN_RATE_DEG_SEC
-                ? GuidanceGeometry.ProjectHeadingError(
-                      _smoothedHeadingError, _yawRateDegSec, turnLead, TurnLeadMaxDegrees)
-                : _smoothedHeadingError;
+            double toneError = GuidanceGeometry.LeadToneError(
+                _smoothedHeadingError, _yawRateDegSec, turnLead, TurnLeadMaxDegrees);
             // Soften discontinuous target jumps (segment-skip on a sharp corner,
             // or a route recalc) into a smooth sweep — see SlewLimitToneError.
             toneError = SlewLimitToneError(toneError);

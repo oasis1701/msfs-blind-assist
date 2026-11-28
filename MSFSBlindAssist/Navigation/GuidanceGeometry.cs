@@ -247,6 +247,25 @@ public static class GuidanceGeometry
         return errorDeg - lead;
     }
 
+    // Below this yaw rate the aircraft is not genuinely turning: straight-line heading noise
+    // must not move a tone, so the lead is left out altogether.
+    public const double TURN_LEAD_MIN_RATE_DEG_SEC = 1.0;
+
+    /// <summary>
+    /// The error a steering tone is fed: <see cref="ProjectHeadingError"/> while the aircraft is
+    /// genuinely yawing (<see cref="TURN_LEAD_MIN_RATE_DEG_SEC"/> or faster) and the aircraft has
+    /// a lead, otherwise the smoothed error unchanged. One helper for the Taxiing tone and the
+    /// runway lineup tone, so the two cannot drift apart. A yaw rate that is not a number (no
+    /// sample yet) reads as not yawing.
+    /// </summary>
+    public static double LeadToneError(
+        double smoothedErrorDeg, double yawRateDegSec, double leadSec, double maxLeadDeg)
+    {
+        return leadSec > 0.0 && Math.Abs(yawRateDegSec) >= TURN_LEAD_MIN_RATE_DEG_SEC
+            ? ProjectHeadingError(smoothedErrorDeg, yawRateDegSec, leadSec, maxLeadDeg)
+            : smoothedErrorDeg;
+    }
+
     // Where a turn stops counting as gentle, by the heading already turned in the current
     // sustained-yaw episode: below the start the gentle lead applies, past the end the sharp one,
     // linear between. Fenix v3, 2026-10-23: of the turns that needed far more lead than 1.3 s,
