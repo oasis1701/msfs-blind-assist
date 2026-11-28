@@ -251,19 +251,32 @@ public static class GuidanceGeometry
     // must not move a tone, so the lead is left out altogether.
     public const double TURN_LEAD_MIN_RATE_DEG_SEC = 1.0;
 
+    // The runway lineup tone's lead is full from this yaw rate and fades in linearly from the gate
+    // above. Its thresholds are 0.5 and 1 degree: a lead that switched on at the gate stepped the
+    // tone by lead x 1 deg/s (1.3 degrees on the Fenix A320), more than that whole band, and the
+    // tone cut in and out through the last degrees of a lineup (STR-25).
+    public const double LINEUP_FULL_LEAD_RATE_DEG_SEC = 3.0;
+
     /// <summary>
     /// The error a steering tone is fed: <see cref="ProjectHeadingError"/> while the aircraft is
     /// genuinely yawing (<see cref="TURN_LEAD_MIN_RATE_DEG_SEC"/> or faster) and the aircraft has
     /// a lead, otherwise the smoothed error unchanged. One helper for the Taxiing tone and the
     /// runway lineup tone, so the two cannot drift apart. A yaw rate that is not a number (no
     /// sample yet) reads as not yawing.
+    /// <para><paramref name="fullLeadRateDegSec"/> above the gate fades the lead in: none at the
+    /// gate, all of it from that rate, linear between, so the fed error has no step. Left at the
+    /// gate (the Taxiing tone) the lead switches on whole, as it was measured.</para>
     /// </summary>
     public static double LeadToneError(
-        double smoothedErrorDeg, double yawRateDegSec, double leadSec, double maxLeadDeg)
+        double smoothedErrorDeg, double yawRateDegSec, double leadSec, double maxLeadDeg,
+        double fullLeadRateDegSec = TURN_LEAD_MIN_RATE_DEG_SEC)
     {
-        return leadSec > 0.0 && Math.Abs(yawRateDegSec) >= TURN_LEAD_MIN_RATE_DEG_SEC
-            ? ProjectHeadingError(smoothedErrorDeg, yawRateDegSec, leadSec, maxLeadDeg)
-            : smoothedErrorDeg;
+        double rate = Math.Abs(yawRateDegSec);
+        if (!(leadSec > 0.0) || !(rate >= TURN_LEAD_MIN_RATE_DEG_SEC)) return smoothedErrorDeg;
+        double fade = fullLeadRateDegSec > TURN_LEAD_MIN_RATE_DEG_SEC
+            ? Math.Min(1.0, (rate - TURN_LEAD_MIN_RATE_DEG_SEC) / (fullLeadRateDegSec - TURN_LEAD_MIN_RATE_DEG_SEC))
+            : 1.0;
+        return ProjectHeadingError(smoothedErrorDeg, yawRateDegSec * fade, leadSec, maxLeadDeg);
     }
 
     // Where a turn stops counting as gentle, by the heading already turned in the current
