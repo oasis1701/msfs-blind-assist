@@ -585,7 +585,7 @@ public partial class TaxiGuidanceManager
             }
 
             firstTwNode = runwayStart == null && firstCleared != null
-                ? SelectFirstTaxiwayEntry(aircraftLat, aircraftLon, firstCleared, destComponentId, destinationNodeId)
+                ? SelectFirstTaxiwayEntry(aircraftLat, aircraftLon, headingTrue, firstCleared, destComponentId, destinationNodeId)
                 : null;
 
             // A clearance can open with taxiways the aircraft is no longer placed to drive (VTBS 02R:
@@ -597,8 +597,7 @@ public partial class TaxiGuidanceManager
             if (clearanceEntry == null && firstTwNode != null
                 && TaxiGraph.FastDistanceMeters(aircraftLat, aircraftLon, firstTwNode.Latitude, firstTwNode.Longitude)
                    > TaxiLeadIn.TriggerMeters
-                && _graph.FindNearestNode(aircraftLat, aircraftLon, requiredComponentId: destComponentId,
-                       excludeBridgeOnlyStandStubs: true) is { } leadInEntry
+                && RouteStartAnchor(aircraftLat, aircraftLon, headingTrue, destComponentId) is { } leadInEntry
                 && leadInEntry.NodeId != firstTwNode.NodeId)
                 clearanceEntry = leadInEntry;
             if (clearanceEntry != null && taxiwaySequence is { Count: > 1 })
@@ -646,7 +645,7 @@ public partial class TaxiGuidanceManager
                     _clearRequests = ClearanceRows.Without(_clearRequests, leftOutRows)!;
                     firstCleared = taxiwaySequence[0];
                     if (runwayStart == null)
-                        firstTwNode = SelectFirstTaxiwayEntry(aircraftLat, aircraftLon, firstCleared, destComponentId, destinationNodeId);
+                        firstTwNode = SelectFirstTaxiwayEntry(aircraftLat, aircraftLon, headingTrue, firstCleared, destComponentId, destinationNodeId);
                 }
             }
 
@@ -666,9 +665,7 @@ public partial class TaxiGuidanceManager
                     // Task 6 Defect A: this becomes routeStartNodeId below, so a bridge-only stand
                     // stub must never win here even though it now shares destComponentId with
                     // everything else — the component filter alone can't tell it apart post-bridge.
-                    var entryNode = _graph.FindNearestNode(
-                        aircraftLat, aircraftLon, requiredComponentId: destComponentId,
-                        excludeBridgeOnlyStandStubs: true);
+                    var entryNode = RouteStartAnchor(aircraftLat, aircraftLon, headingTrue, destComponentId);
                     if (entryNode != null && entryNode.NodeId != firstTwNode.NodeId)
                     {
                         startNode = entryNode;
@@ -2010,7 +2007,7 @@ public partial class TaxiGuidanceManager
     /// call below already does.
     /// </summary>
     private TaxiNode? SelectFirstTaxiwayEntry(
-        double aircraftLat, double aircraftLon, string taxiwayName,
+        double aircraftLat, double aircraftLon, double headingTrue, string taxiwayName,
         int destComponentId, int destinationNodeId)
     {
         var euclideanNearest = _graph!.FindNearestNodeOnTaxiway(
@@ -2022,9 +2019,7 @@ public partial class TaxiGuidanceManager
         // use the nearest one. The hop from the aircraft onto it is the same for
         // every candidate, so it can't affect the ranking. Task 6 Defect A: this is a route-start
         // anchor like any other FindNearestNode call feeding a real path search below.
-        var anchor = _graph.FindNearestNode(
-            aircraftLat, aircraftLon, requiredComponentId: destComponentId,
-            excludeBridgeOnlyStandStubs: true);
+        var anchor = RouteStartAnchor(aircraftLat, aircraftLon, headingTrue, destComponentId);
         if (anchor == null) return euclideanNearest;
 
         int bestId = new TaxiRouter(_graph)
@@ -2036,6 +2031,40 @@ public partial class TaxiGuidanceManager
         double gap = TaxiGraph.FastDistanceMeters(
             aircraftLat, aircraftLon, best.Latitude, best.Longitude);
         return gap <= MAX_PRESNAP_M ? best : euclideanNearest;
+    }
+
+    /// <summary>
+    /// The node a cleared route is measured and led in from: the nearest node to the aircraft —
+    /// unless that node is BEHIND the aircraft (more than 90 degrees off the heading), the
+    /// aircraft is not at a stand (no parking node within <see cref="RouteStartAnchorLaw.StandRadiusMetres"/>),
+    /// and a node ahead is nearly as close (<see cref="RouteStartAnchorLaw.Prefer"/>); then that node ahead.
+    /// Motivating defect (KBOS 2026-11-28, progressive "Left onto B, hold short of C"): the
+    /// aircraft had stopped on K facing south-east; the nearest node was the previous leg's stop,
+    /// 20 m BEHIND it on A, so the route was measured and started from there and opened by turning
+    /// round up A and along E to B ("First taxi via A and E to reach B") instead of 77 m along K.
+    /// At a stand the nearest node stays: before pushback "ahead" is the terminal.
+    /// </summary>
+    private TaxiNode? RouteStartAnchor(double aircraftLat, double aircraftLon, double headingTrue, int destComponentId)
+    {
+        var nearest = _graph!.FindNearestNode(
+            aircraftLat, aircraftLon, requiredComponentId: destComponentId,
+            excludeBridgeOnlyStandStubs: true);
+        if (nearest == null) return null;
+        double nearestM = TaxiGraph.FastDistanceMeters(aircraftLat, aircraftLon, nearest.Latitude, nearest.Longitude);
+        double offNose = Math.Abs(TaxiGraph.NormalizeAngle(
+            NavigationCalculator.CalculateBearing(aircraftLat, aircraftLon, nearest.Latitude, nearest.Longitude) - headingTrue));
+        if (!RouteStartAnchorLaw.NearestIsBehind(nearestM, offNose)) return nearest;
+        bool atStand = _graph.Nodes.Values.Any(n => n.Type == TaxiNodeType.Parking
+            && TaxiGraph.FastDistanceMeters(aircraftLat, aircraftLon, n.Latitude, n.Longitude) <= RouteStartAnchorLaw.StandRadiusMetres);
+        if (atStand) return nearest;
+        var ahead = _graph.FindNearestNodeInDirection(
+            aircraftLat, aircraftLon, headingTrue, requiredComponentId: destComponentId, excludeBridgeOnlyStandStubs: true);
+        if (ahead == null || ahead.NodeId == nearest.NodeId) return nearest;
+        double aheadM = TaxiGraph.FastDistanceMeters(aircraftLat, aircraftLon, ahead.Latitude, ahead.Longitude);
+        if (!RouteStartAnchorLaw.Prefer(nearestM, aheadM)) return nearest;
+        _guidanceLog.Info($"Route start anchor: node {ahead.NodeId} ahead ({aheadM:F0} m) instead of node {nearest.NodeId} " +
+                          $"behind ({nearestM:F0} m, {offNose:F0} deg off the nose)");
+        return ahead;
     }
 
     /// <summary>

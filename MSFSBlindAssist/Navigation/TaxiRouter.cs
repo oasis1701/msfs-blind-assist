@@ -823,7 +823,18 @@ public class TaxiRouter
                 onward = UNREACHABLE_RANK_BASE;
             }
 
-            candidates.Add((nodeId, distToEntry + onward, distToEntry));
+            // The DESTINATION itself is never where the aircraft joins the cleared taxiway
+            // while any other node on it can be reached: its onward cost is zero, so it won
+            // whenever another way to it was shorter than going along the taxiway, and the
+            // clearance was never flown. KBOS 2026-11-28, progressive "via K, hold short of
+            // A" from the pushback: the leg ends at the K/A junction, ON K; the junction
+            // "entry" (800 m via E and A) won by a few metres over joining K 140 m away and
+            // running along it, so the route went 680 m down E and 43 m along A — the taxiway
+            // the pilot was told to hold short of — and never touched K. Kept as the last
+            // resort (ranked behind every other candidate), never dropped.
+            // (The destination is the node the distances are measured FROM: onward 0.)
+            bool isDestination = distToDestination != null && onward == 0.0;
+            candidates.Add((nodeId, distToEntry + onward + (isDestination ? DESTINATION_ENTRY_RANK_BASE : 0.0), distToEntry));
         }
 
         // Bucket the total cost before the tie-break: nodes on one through-path
@@ -843,6 +854,13 @@ public class TaxiRouter
     /// by which one the aircraft reaches first.
     /// </summary>
     private const double ENTRY_COST_TIE_M = 5.0;
+
+    /// <summary>
+    /// Added to the destination node's entry score so it ranks behind every other reachable
+    /// entry (but ahead of unreachable ones, at 1e9): see the KBOS note in
+    /// <see cref="FindNearestNodesOnTaxiway"/>.
+    /// </summary>
+    private const double DESTINATION_ENTRY_RANK_BASE = 1e8;
 
     /// <summary>
     /// Picks the single best node on <paramref name="taxiwayName"/> to enter from
