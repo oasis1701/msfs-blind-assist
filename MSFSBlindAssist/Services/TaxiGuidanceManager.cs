@@ -270,8 +270,8 @@ public partial class TaxiGuidanceManager : IDisposable
     // Replaced, never mutated in place: LoadRoute's Fail snapshot and the load rollback hold the reference.
     private List<Navigation.ClearedCrossing> _clearedCrossings = new();
     // The Cross steps the pilot's Calculate matched to a hold line the route only passes, never going onto that runway
-    // (the PastHoldLine of ClearedCrossingHolds.Apply's outcome, KBOS "cross runway 15L, continue via N"), in route
-    // order. Never a cleared crossing, so nothing that says "cleared" or "crossing" (the Hold short key, the status
+    // (the PastHoldLine of ClearedCrossingHolds.Apply's outcome, KBOS "cross runway 15L, continue via N"), in the order
+    // of the steps. Never a cleared crossing, so nothing that says "cleared" or "crossing" (the Hold short key, the status
     // readout, the countdown, the incursion watch) sees one [HLD-14]: said at Calculate (DescribeClearedCrossings) and
     // used once the cursor passes its line (UseNoStopCrossingsPassed). Set by the adoption, kept whole by LoadRoute's
     // Fail and its rollback [RTE-29], emptied with _clearedCrossings. Replaced, never mutated.
@@ -4127,7 +4127,7 @@ public partial class TaxiGuidanceManager : IDisposable
     /// matched to a hold line the route only passes (<c>_pastHoldLines</c>), once the cursor reaches that line: its
     /// crossing carries no stop and the line's node as the reach, so the same test judges it, and the window's step
     /// list drops it. Nothing is said for it: the line keeps the incursion watch's "Passing the runway 15L at N hold
-    /// line." [HLD-14]. Asked on every taxiing frame after the cursor moves; allocates nothing while there is none to use.
+    /// line." [HLD-14]. Asked on every taxiing frame after the cursor moves; allocates nothing while <c>_pastHoldLines</c> is empty.
     /// </summary>
     private void UseNoStopCrossingsPassed()
     {
@@ -5312,7 +5312,7 @@ public partial class TaxiGuidanceManager : IDisposable
     /// order: "Cleared across runway 24L at P." (<see cref="Navigation.ClearedCrossingCallouts.ClearedAtCalculate"/>),
     /// for the Taxi Guidance window's one standstill Calculate utterance ([HLD-17]). The summary names them too, but it is
     /// queued and StartGuidance's first callout cuts it, so the pilot never heard a Cross step was applied. Then each Cross
-    /// step matched to a hold line the route only passes (<c>_pastHoldLines</c>), in route order: "Past the runway 15L at
+    /// step matched to a hold line the route only passes (<c>_pastHoldLines</c>), in the order of the steps: "Past the runway 15L at
     /// N hold line." (<see cref="Navigation.ClearedCrossingCallouts.PastHoldLineAtCalculate"/>), never "cleared across"
     /// [HLD-14], said where "The route does not cross runway 15L." used to be. One space between the two. Empty when the
     /// route clears none and meets no such line, or there is no route.

@@ -66,7 +66,7 @@ public static class ClearedCrossingHolds
     {
         /// <summary>
         /// A Cross step whose runway the route never crosses, but whose hold line it passes (KBOS: "cross runway 15L,
-        /// continue via N", N running beyond the end of 15L): matched to that line, in route order, instead of
+        /// continue via N", N running beyond the end of 15L): matched to that line, in the order of the steps, instead of
         /// <see cref="NotOnRoute"/>. Filled on a Calculate only. Never a cleared crossing: no stop is added or removed
         /// and it is said as a passed line, never as a crossing ([HLD-14]). An init property, so every positional
         /// construction is unchanged.
@@ -145,7 +145,11 @@ public static class ClearedCrossingHolds
             {
                 // The route never crosses it: a hold line of it the route passes is still the line the pilot was
                 // cleared past (spec 2026-11-28, [HLD-14]); else the runway is not on the route.
-                if (HoldLinePassed(route, request) is { } passed) pastHoldLine.Add(passed);
+                // Only where the route has no event of the runway of EITHER kind: a route that enters it (an Entry) has a
+                // held stop at that line and goes onto the pavement, so it is not "past" the line.
+                if (!events.Any(e => e != null && SameRunway(e.Designator, request.Runway))
+                    && HoldLinePassed(route, request) is { } passed)
+                    pastHoldLine.Add(passed);
                 else notOnRoute.Add(request);
                 continue;
             }
@@ -187,8 +191,9 @@ public static class ClearedCrossingHolds
 
     /// <summary>
     /// The first hold line of <paramref name="request"/>'s runway (either end) the route reaches, in route order, for a
-    /// Cross step the route has no crossing of (spec 2026-11-28, [HLD-14]): a segment's end node, never the route's start
-    /// node (the aircraft standing at a line has not reached it), of type HoldShort or ILSHoldShort, whose
+    /// Cross step the route neither crosses nor enters (<see cref="Apply"/> asks only then; spec 2026-11-28, [HLD-14]): a
+    /// segment's end node, never the route's start node (the aircraft standing at a line has not reached it) nor its last
+    /// node (the destination hold, or a leg's end), of type HoldShort or ILSHoldShort, whose
     /// <c>HoldShortName</c> has a part ("runway 15L at N") naming the runway first. With <c>AtNodeId</c> only that node;
     /// else with an <c>At</c> only a part whose text after " at " is it. Null for none. The match carries the request with
     /// no stop, the line's node as the reach and the route node before it as the near node. Pure.
@@ -197,7 +202,8 @@ public static class ClearedCrossingHolds
     {
         if (route is null || request is null || string.IsNullOrWhiteSpace(request.Runway)) return null;
         bool hasAt = !string.IsNullOrWhiteSpace(request.At);
-        for (int i = 0; i < route.Segments.Count; i++)
+        // Never the last segment's end node: the destination hold, or the end of a leg.
+        for (int i = 0; i < route.Segments.Count - 1; i++)
         {
             var node = route.Segments[i].ToNode;
             if (node is null || node.Type is not (TaxiNodeType.HoldShort or TaxiNodeType.ILSHoldShort)) continue;
@@ -1270,7 +1276,7 @@ public static class ClearedCrossingCallouts
     /// <summary>
     /// What the window's one standstill Calculate utterance says of each Cross step matched to a hold line the route only
     /// passes ([HLD-14], never "Crossing" or "cleared across"): "Past the runway 15L at N hold line.", one sentence per
-    /// match in route order, joined by a space. Empty for none.
+    /// match in the order of the pilot's steps (the order the matches were added), joined by a space. Empty for none.
     /// </summary>
     public static string PastHoldLineAtCalculate(IReadOnlyList<ClearedCrossingHolds.PastHoldLineMatch>? matches)
     {
