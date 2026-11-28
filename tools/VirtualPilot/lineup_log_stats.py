@@ -10,7 +10,7 @@ would have put the tone's center where this pilot needed it. The harness measure
 lineups the same way (LineupSwingMeter, docs/virtual-pilot.md). First used for the runway lineup
 lead, 2026-11-28 (docs/taxi-guidance.md, "Turn rollout anticipation").
 """
-import re, sys, os, statistics
+import re, sys, os, glob, statistics
 from datetime import datetime
 
 RX = re.compile(
@@ -68,11 +68,15 @@ def swings(run, min_rate=3.0):
     i = 1
     while i < len(run):
         # Both frames within 90 degrees of the target: a sign change near +-180 is the wrap, not a crossing.
-        if (e[i-1] * e[i] < 0 and abs(e[i-1]) < 90 and abs(e[i]) < 90
+        # A frame in which the TARGET moved more than 10 degrees is the target jumping (the entry stub
+        # handing over to the centerline intercept), not the nose crossing it: it starts no swing and
+        # ends one being measured.
+        jumped = lambda k: abs(norm(run[k][4] - run[k-1][4])) > 10.0
+        if (e[i-1] * e[i] < 0 and abs(e[i-1]) < 90 and abs(e[i]) < 90 and not jumped(i)
                 and abs(r[i]) >= min_rate and (r[i] > 0) == (e[i-1] > 0)):
             sgn = 1 if r[i] > 0 else -1
             peak, j = 0.0, i
-            while j < len(run) and r[j] * sgn > 0.3:
+            while j < len(run) and r[j] * sgn > 0.3 and not (j > i and jumped(j)):
                 peak = max(peak, -sgn * e[j])
                 j += 1
             out.append((run[i][0], r[i], peak, (run[min(j, len(run)-1)][0] - run[i][0]).total_seconds(), run[i][2]))
@@ -82,7 +86,8 @@ def swings(run, min_rate=3.0):
     return out, e, r
 
 def main():
-    paths = sorted(sys.argv[1:], key=os.path.getmtime)
+    # Windows shells hand a wildcard through unexpanded.
+    paths = sorted((p for a in sys.argv[1:] for p in (glob.glob(a) or [a])), key=os.path.getmtime)
     sessions = load(paths)
     print(f'{len(sessions)} guidance sessions in {len(paths)} files')
     all_first, all_sw = [], []

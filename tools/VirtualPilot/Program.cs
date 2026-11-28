@@ -41,8 +41,7 @@ if (Environment.GetEnvironmentVariable("VP_LEGACY_ANCHOR") == "1") TaxiGuidanceM
 if (Environment.GetEnvironmentVariable("VP_LEGACY_REVENTRY") == "1") TaxiGuidanceManager.LegacyReversedEntryForHarness = true;
 if (Environment.GetEnvironmentVariable("VP_LEGACY_RWYSTART") == "1") TaxiGuidanceManager.LegacyRunwayStartForHarness = true;
 if (Environment.GetEnvironmentVariable("VP_LEGACY_TURNSIDE") == "1") TaxiGuidanceManager.LegacyTurnSideForHarness = true;
-if (Environment.GetEnvironmentVariable("VP_LEGACY_LINEUPLEAD") == "1") TaxiGuidanceManager.LegacyLineupNoLeadForHarness = true;
-#endif
+if (Environment.GetEnvironmentVariable("VP_LEGACY_LINEUPLEAD") == "1") TaxiGuidanceManager.LegacyLineupNoLeadForHarness = true;#endif
 var logSink = new List<string>();
 bool captureLog = false;
 MSFSBlindAssist.Utils.Logging.Log.Redirect = (file, msg) => { if (captureLog) logSink.Add($"[{file}] {msg}"); };
@@ -93,10 +92,14 @@ bool lineupTrace = Environment.GetEnvironmentVariable("VP_LINEUPTRACE") == "1";
 if (Environment.GetEnvironmentVariable("VP_TURN_LEADS") is { Length: > 0 } leadsText)
 {
     var lp = leadsText.Split(',');
-    if (lp.Length != 3) { Console.Error.WriteLine("VP_TURN_LEADS wants gentle,sharp,ceiling"); return 2; }
-    turnLeads = (double.Parse(lp[0], CultureInfo.InvariantCulture), double.Parse(lp[1], CultureInfo.InvariantCulture),
-                 double.Parse(lp[2], CultureInfo.InvariantCulture));
+    var lv = new double[3];
+    if (lp.Length != 3 || !lp.Select((s, k) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out lv[k])).All(ok => ok))
+    { Console.Error.WriteLine("VP_TURN_LEADS wants three numbers: gentle,sharp,ceiling (1.3,1.7,45)"); return 2; }
+    turnLeads = (lv[0], lv[1], lv[2]);
 }
+// A VP_LINEUP_REACTION that is not a positive number would silently fly the standing pilot.
+if (Environment.GetEnvironmentVariable("VP_LINEUP_REACTION") is { Length: > 0 } && PilotModel.LineupReactionSec == null)
+{ Console.Error.WriteLine("VP_LINEUP_REACTION wants a positive number of seconds (1.3)"); return 2; }
 
 if (opt.Trace != null) { captureLog = true; RunTrace(opt.Trace); return 0; }
 
@@ -1637,8 +1640,10 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
     }
     var cap = new Cap(() => simNow);
     var mgr = new TaxiGuidanceManager(cap);
+#if !OLDAPP
     if (turnLeads is { } leads)
     { mgr.TurnLeadSeconds = leads.Gentle; mgr.SharpTurnLeadSeconds = leads.Sharp; mgr.TurnLeadMaxDegrees = leads.MaxDeg; }
+#endif
     lastLineupLine = null;
     try
     {
@@ -1922,13 +1927,15 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
 
 #if !OLDAPP
             // The runway lineup's swing past the tone's target (gate lineups publish no target), and
-            // the delayed pilot of VP_LINEUP_REACTION, who flies the opening swing only.
+            // the delayed pilot of VP_LINEUP_REACTION, who flies the opening turn only: until its yaw
+            // has stopped, whether or not the nose swung past (so the old tone and the new are flown
+            // by the same pilot rule).
             if (linedUp) swing.MarkLinedUp(t);
             else if (st == TaxiGuidanceState.LiningUp && mgr.LineupDesiredHeadingForHarness is double lineupTarget)
                 swing.Step(t, hdg, lineupTarget, pan);
             delayedLineup = st == TaxiGuidanceState.LiningUp && !linedUp && PilotModel.LineupReactionSec != null
                             && mgr.LineupDesiredHeadingForHarness != null;
-            pilot.Delayed = delayedLineup && !swing.FirstSwingStopped;
+            pilot.Delayed = delayedLineup && !swing.OpeningTurnStopped;
 #endif
             double target = st switch
             {
@@ -2503,10 +2510,11 @@ sealed class PilotModel
     public bool Precision;
 
     /// <summary>
-    /// VP_LINEUP_REACTION=seconds: the runway lineup's opening swing is flown by a pilot who hears
+    /// VP_LINEUP_REACTION=seconds: the runway lineup's opening turn is flown by a pilot who hears
     /// the tone this late and turns as hard as the logged one did (<see cref="Delayed"/>). Unset
-    /// (null) changes nothing. Fitted to the KATL 27R lineup turn of 2026-11-28 and to nothing
-    /// else: 21 deg/s at 10 kt, 1.3 s between the tone crossing center and the yaw starting to
+    /// (null) changes nothing; a value that is not a positive number stops the run (top of
+    /// Program.cs). Fitted to the KATL 27R lineup turn of 2026-11-28 and to nothing else:
+    /// 21 deg/s at 11 kt, 1.3 s between the tone crossing center and the yaw starting to
     /// fall, 19 deg/s lost in 2.6 s. A real pilot grows careful after the first swing (KATL: 53,
     /// 23, 15, 3 degrees past the target), so this reproduces the SIZE OF THE FIRST SWING, not the
     /// later corrections; a pilot who stays this late and this hard never settles on any tone.
@@ -2516,7 +2524,7 @@ sealed class PilotModel
                         CultureInfo.InvariantCulture, out double reaction) && reaction > 0 ? reaction : null;
     /// <summary>The speed of a whole runway lineup flown under VP_LINEUP_REACTION (the logged lineups ran at 7 to 17 kt); the standing pilot's is 6.</summary>
     public const double DelayedLineupKt = 10.0;
-    /// <summary>Set by the flight while the runway lineup's first swing past the target has not yet stopped, when <see cref="LineupReactionSec"/> is set.</summary>
+    /// <summary>Set by the flight while the runway lineup's opening turn has not yet stopped (<c>LineupSwingMeter.OpeningTurnStopped</c>), when <see cref="LineupReactionSec"/> is set.</summary>
     public bool Delayed;
     private readonly Queue<float> _late = new();
 
@@ -2533,7 +2541,7 @@ sealed class PilotModel
             if (Delayed) heard = late;
         }
         double v = Math.Max(1.0, gs * 0.5144);
-        // Delayed: 21 deg/s, a 10 m turn radius at low speed, 0.20 g (KATL: 20 deg/s at 8 to 11 kt).
+        // Delayed: 21 deg/s, a 10 m turn radius at low speed, 0.20 g (KATL: 20 to 21 deg/s from 8 to 11 kt).
         double maxRate = Delayed
             ? Math.Min(21.0, Math.Min(v / 10.0, 0.20 * 9.81 / v) * 57.2958)
             : Math.Min(15.0, 0.15 * 9.81 / v * 57.2958);
@@ -2563,21 +2571,31 @@ sealed class PilotModel
 /// lineup_log_stats.py measures it on a pilot's own taxi_guidance.log, so harness and log figures
 /// compare. Stepped once per 0.1 s frame of a runway lineup until "Lined up".
 /// <para>error = target heading minus aircraft heading (+ = target right of the nose). A
-/// swing-through: the error changes sign between two frames, both within 90 degrees of the target,
-/// while the aircraft yaws at 3 deg/s or more the way the error pointed. Its overshoot: the largest
-/// error on the new side until the yaw that way falls to 0.3 deg/s.</para>
+/// swing-through: the NOSE crosses the target, that is the error changes sign between two frames,
+/// both within 90 degrees of the target, while the aircraft yaws at 3 deg/s or more the way the
+/// error pointed. A frame in which the TARGET moved more than 10 degrees is a jump of the target
+/// (the entry stub handing over to the centerline intercept), not a crossing: it starts no swing
+/// and ends one being measured. A swing's overshoot: the largest error on the new side until the
+/// yaw that way falls to 0.3 deg/s.</para>
+/// <para>A tone burst is one stretch of sounding tone (silent to sounding); a small burst starts
+/// with the nose within 3 degrees of the target. They count the tone cutting in and out in the
+/// last degrees, which side flips do not see.</para>
 /// </summary>
 sealed class LineupSwingMeter
 {
-    private bool _havePrev, _inSwing, _linedUp;
-    private double _t0, _tLast, _tLinedUp, _prevHdg, _prevErr, _swingPeak, _first = -1, _max;
-    private int _swingSign, _swings5, _panFlips;
-    private float _prevPan;
+    private const double TargetJumpDeg = 10.0;
+    private bool _havePrev, _inSwing, _linedUp, _turned;
+    private double _t0, _tLast, _tLinedUp, _prevHdg, _prevErr, _prevTarget, _swingPeak, _first = -1, _max;
+    private int _swingSign, _swings5, _panFlips, _bursts, _smallBursts;
+    private float _prevPan, _lastPan;
 
     /// <summary>A runway lineup was flown.</summary>
     public bool Any { get; private set; }
-    /// <summary>The first swing-through has been measured (its yaw has stopped); stays true.</summary>
-    public bool FirstSwingStopped { get; private set; }
+    /// <summary>
+    /// The lineup's opening turn is over: the aircraft has yawed at 3 deg/s or more and its yaw has
+    /// since fallen to 0.3 deg/s, whether or not the nose swung past the target on the way. Stays true.
+    /// </summary>
+    public bool OpeningTurnStopped { get; private set; }
 
     public void Step(double t, double hdg, double targetHeading, float pan)
     {
@@ -2587,23 +2605,28 @@ sealed class LineupSwingMeter
         if (pan != 0f)
         {
             if (_prevPan != 0f && Math.Sign(pan) != Math.Sign(_prevPan)) _panFlips++;
+            if (_lastPan == 0f) { _bursts++; if (Math.Abs(err) < 3.0) _smallBursts++; }
             _prevPan = pan;
         }
+        _lastPan = pan;
         if (_havePrev)
         {
             double rate = Geo.Norm(hdg - _prevHdg) / 0.1;
+            bool targetJumped = Math.Abs(Geo.Norm(targetHeading - _prevTarget)) > TargetJumpDeg;
+            if (Math.Abs(rate) >= 3.0) _turned = true;
+            else if (_turned && Math.Abs(rate) <= 0.3) OpeningTurnStopped = true;
             if (_inSwing)
             {
-                if (rate * _swingSign > 0.3) _swingPeak = Math.Max(_swingPeak, -_swingSign * err);
+                if (!targetJumped && rate * _swingSign > 0.3) _swingPeak = Math.Max(_swingPeak, -_swingSign * err);
                 else EndSwing();
             }
-            if (!_inSwing && _prevErr * err < 0 && Math.Abs(_prevErr) < 90 && Math.Abs(err) < 90
+            if (!_inSwing && !targetJumped && _prevErr * err < 0 && Math.Abs(_prevErr) < 90 && Math.Abs(err) < 90
                 && Math.Abs(rate) >= 3.0 && (rate > 0) == (_prevErr > 0))
             {
                 _inSwing = true; _swingSign = rate > 0 ? 1 : -1; _swingPeak = Math.Max(0.0, -_swingSign * err);
             }
         }
-        _prevHdg = hdg; _prevErr = err; _havePrev = true;
+        _prevHdg = hdg; _prevErr = err; _prevTarget = targetHeading; _havePrev = true;
     }
 
     public void MarkLinedUp(double t)
@@ -2616,18 +2639,18 @@ sealed class LineupSwingMeter
     private void EndSwing()
     {
         _inSwing = false;
-        if (_first < 0) { _first = _swingPeak; FirstSwingStopped = true; }
+        if (_first < 0) _first = _swingPeak;
         _max = Math.Max(_max, _swingPeak);
         if (_swingPeak >= 5.0) _swings5++;
     }
 
-    /// <summary>first swing, largest swing (degrees), swings of 5 degrees or more, pan side flips, seconds to "Lined up" (or flown), lined up 1/0.</summary>
+    /// <summary>first swing, largest swing (degrees), swings of 5 degrees or more, pan side flips, seconds to "Lined up" (or flown), lined up 1/0, tone bursts, small bursts.</summary>
     public string ResultsField()
     {
         if (_inSwing) EndSwing();
         double seconds = (_linedUp ? _tLinedUp : _tLast) - _t0;
         return string.Create(CultureInfo.InvariantCulture,
-            $"{Math.Max(_first, 0.0):F1},{_max:F1},{_swings5},{_panFlips},{seconds:F1},{(_linedUp ? 1 : 0)}");
+            $"{Math.Max(_first, 0.0):F1},{_max:F1},{_swings5},{_panFlips},{seconds:F1},{(_linedUp ? 1 : 0)},{_bursts},{_smallBursts}");
     }
 }
 
