@@ -139,6 +139,9 @@ Three environment variables set up the A/B:
   manager, which the app wires from the aircraft definition (the Fenix A320: `1.3,1.7,45`). Unset
   keeps the manager's defaults (1.2, 1.2, 30), as every earlier run flew.
 
+`VP_LINEUPTRACE=1` adds to a `--trace` the runway lineup five times a second: heading, the heading
+the tone steers to, the error, the pan and the position in the runway frame.
+
 ## The pilot model
 
 `PilotModel`: 0.3 s reaction lag; yaw rate from the pan, limited by speed (0.15 g lateral, max
@@ -155,9 +158,10 @@ decelerating speed (Normal/End exits 18 kt at the junction, High-speed 35 kt).
 **The delayed lineup pilot** (`VP_LINEUP_REACTION`, `PilotModel.Delayed`) flies the runway
 lineup's opening swing the way that KATL turn was flown: a full pan commands the maximum yaw rate
 (21°/s, a 10 m turn radius at low speed, 0.20 g), the pan is heard the given seconds late, the yaw
-rate changes by at most 7.3°/s per second (19°/s lost in 2.6 s), and the lineup is taxied at 10 kt.
-Once its first swing past the target has stopped it is the standing careful pilot again, as the
-real corrections shrank. So it reproduces the size of the FIRST swing, not a human's later
+rate changes by at most 7.3°/s per second (19°/s lost in 2.6 s). Once its first swing past the
+target has stopped it is the standing careful pilot again, as the real corrections shrank. The
+whole runway lineup is taxied at 10 kt under this variable, before and after that swing, so two
+runs differ in the tone alone. So it reproduces the size of the FIRST swing, not a human's later
 corrections: a pilot who stays that late and that hard never settles on any tone. Fly it at
 `1.3` (that turn) and at `0.4` (a needed lead of about 1.1 s at 10°/s, the median of the 16 logged
 Fenix swings).

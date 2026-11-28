@@ -85,6 +85,7 @@ string? lastRouteLine = null;
 // The runway lineup the last FlyTaxi flew, written beside its CODES line as a LINEUP line
 // (lineup_report.py): how far the nose swung past the heading the lineup tone steers to.
 string? lastLineupLine = null;
+bool lineupTrace = Environment.GetEnvironmentVariable("VP_LINEUPTRACE") == "1";
 // VP_TURN_LEADS=gentle,sharp,ceiling: the aircraft's taxi-turn leads for FlyTaxi's manager, which
 // the app wires from the aircraft definition (the Fenix A320: 1.3,1.7,45). Unset keeps the
 // manager's defaults (1.2, 1.2, 30), as every earlier run flew.
@@ -1755,6 +1756,7 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
         double lat = plan.StartLat, lon = plan.StartLon, hdg = plan.StartHeading, gs = 0;
         var pilot = new PilotModel(hdg, 0);
         var swing = new LineupSwingMeter();
+        bool delayedLineup = false;   // a runway lineup flown under VP_LINEUP_REACTION
         double t = 0, odo = 0, maxOff = 0, lastHoldOdo = double.NegativeInfinity, holdWait = 0, offSince = -1;
         string offWhere = "", lineupWhere = ""; int recalcs = 0; double maxOffLineup = 0;
         bool lineupPlaceChecked = false;
@@ -1924,15 +1926,19 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
             if (linedUp) swing.MarkLinedUp(t);
             else if (st == TaxiGuidanceState.LiningUp && mgr.LineupDesiredHeadingForHarness is double lineupTarget)
                 swing.Step(t, hdg, lineupTarget, pan);
-            pilot.Delayed = st == TaxiGuidanceState.LiningUp && !linedUp && PilotModel.LineupReactionSec != null
-                            && mgr.LineupDesiredHeadingForHarness != null && !swing.FirstSwingStopped;
+            delayedLineup = st == TaxiGuidanceState.LiningUp && !linedUp && PilotModel.LineupReactionSec != null
+                            && mgr.LineupDesiredHeadingForHarness != null;
+            pilot.Delayed = delayedLineup && !swing.FirstSwingStopped;
 #endif
             double target = st switch
             {
                 _ when linedUp => 0,
                 TaxiGuidanceState.HoldShort => 0,
                 TaxiGuidanceState.Arrived => 0,
-                TaxiGuidanceState.LiningUp => linedUp ? 0 : pilot.Delayed ? PilotModel.DelayedLineupKt : 6,
+                // One speed for the whole of a VP_LINEUP_REACTION lineup, the opening swing and after it,
+                // so two runs differ in the tone alone (a pilot who never swings past would otherwise keep
+                // the faster speed to the end, and "Lined up" would move down the runway with it).
+                TaxiGuidanceState.LiningUp => linedUp ? 0 : delayedLineup ? PilotModel.DelayedLineupKt : 6,
                 _ => pilot.TaxiTarget(pan, cap),
             };
             pilot.Precision = st == TaxiGuidanceState.LiningUp;
@@ -2075,6 +2081,14 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
             if (trace && ((int)(t * 10)) % 10 == 0)
                 Console.WriteLine($"  {t,6:F1}s {st,-12} seg={mgr.SegmentIndexForHarness} ({lat:F6},{lon:F6}) hdg={hdg:F0} gs={gs:F1} pan={pan:F2} off={off:F0}"
                     + (plan.Rwy is { } pr ? $" rwy[{new LandingGeometry(pr).Describe(lat, lon, 0)}] halfW={new LandingGeometry(pr).HalfWidthM:F0}" : ""));
+#if !OLDAPP
+            // The runway lineup five times a second, with the heading its tone steers to (VP_LINEUPTRACE=1).
+            if (trace && lineupTrace && st == TaxiGuidanceState.LiningUp && ((int)Math.Round(t * 10)) % 2 == 0
+                && mgr.LineupDesiredHeadingForHarness is double tgtNow)
+                Console.WriteLine(FormattableString.Invariant(
+                    $"    L {t,6:F1}s hdg={hdg,6:F1} tgt={tgtNow,6:F1} err={Geo.Norm(tgtNow - hdg),7:F1} pan={pan,5:F2} gs={gs,4:F1}")
+                    + (plan.Rwy is { } pl ? $" rwy[{new LandingGeometry(pl).Describe(lat, lon, 0)}]" : ""));
+#endif
         }
         if (swing.Any)
         {
@@ -2500,7 +2514,7 @@ sealed class PilotModel
     public static readonly double? LineupReactionSec =
         double.TryParse(Environment.GetEnvironmentVariable("VP_LINEUP_REACTION"), NumberStyles.Float,
                         CultureInfo.InvariantCulture, out double reaction) && reaction > 0 ? reaction : null;
-    /// <summary>The delayed pilot's lineup speed (the logged lineups ran at 7 to 17 kt); the careful pilot's is 6.</summary>
+    /// <summary>The speed of a whole runway lineup flown under VP_LINEUP_REACTION (the logged lineups ran at 7 to 17 kt); the standing pilot's is 6.</summary>
     public const double DelayedLineupKt = 10.0;
     /// <summary>Set by the flight while the runway lineup's first swing past the target has not yet stopped, when <see cref="LineupReactionSec"/> is set.</summary>
     public bool Delayed;
