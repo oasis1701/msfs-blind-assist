@@ -721,3 +721,35 @@ Flown as throwaway variants on the step build, never committed, and measured wit
 Leaving the lead off the entry stub loses most of the gain, because the opening turn happens there. None of these removes the standing pilot's rise.
 
 Three harness lessons from this round. A pilot whose rule depends on what the tone made it do confounds the comparison: the delayed pilot first taxied at 10 kt only through its opening swing, and stayed late until a swing had stopped, so with the lead (often no swing at all) it kept the speed and the lateness to the end; the speed is now one value for the whole lineup and the lateness ends with the opening turn. A target that jumps across the nose is not the nose swinging past it: the first meter counted the entry stub's handover as a swing (first swing "46° → 12°" then, 36° → 8° of real crossings now). And `compare.py` reads any results line of ten or more pipe fields as a landing, so a new line keeps its values in one comma-joined field.
+
+### Flown again, 2026-11-29: "Lined up" waits for the nose
+
+The branch review found that "Lined up" could be called, and Takeoff Assist armed, in a turn sweeping through the runway heading; the pilot's takeoff_assist logs showed it in most lineups ([STR-8](invariants/taxi-steering.md#str-8): 163 armings, 113 with the nose turning at 3°/s or more, 93 more than 2° off within 4 s). The app now holds the call until the yaw is under 3°/s. The meter stops at "Lined up", so a pass that used to be called now gets measured to its end, and the tables above, flown on 2026-11-28, read a little differently on this build. The same runs again (the final build writes the same `CODES` and `LINEUP` lines as the throwaway build that flew the condition first):
+
+| pilot, tone | first swing, median / p75 / p90 | lineups with a swing ≥ 10° | with two or more swings ≥ 5° | pan side flips, median / p90 / max | bursts starting within 3° of the target, median / p90 / max | seconds to "Lined up", median | `LINEUP_WRONG_PLACE` | `LINEUP_LEAVES_MAPPED_PAVEMENT` |
+|---|---|---|---|---|---|---|---|---|
+| standing, old | 0° / 0° / 0° | 3 | 0 | 2 / 4 / 16 | 2 / 5 / 20 | 51.6 | 207 | 127 |
+| standing, shipped | 0° / 0° / 0° | 0 | 0 | 2 / 4 / 18 | 2 / 5 / 22 | 50.7 | 216 | 136 |
+| 1.3 s late, old | 42° / 70° / 88° | 1,584 | 657 | 3 / 6 / 14 | 2 / 5 / 15 | 40.8 | 373 | 581 |
+| 1.3 s late, shipped | 8° / 18° / 33° | 1,124 | 71 | 3 / 5 / 18 | 2 / 5 / 14 | 37.3 | 377 | 347 |
+| 0.4 s late, old | 2° / 30° / 44° | 1,039 | 320 | 3 / 4 / 12 | 2 / 4 / 13 | 37.1 | 294 | 324 |
+| 0.4 s late, shipped | 0° / 0° / 0° | 14 | 0 | 2 / 4 / 12 | 2 / 5 / 12 | 36.5 | 366 | 314 |
+
+"Lined up" came in 2,414 of 2,425 and 2,418 of 2,429 lineups in every run, as before. Seconds to "Lined up", shipped minus old, lineup by lineup: standing median −0.9, 90th percentile +2.6; 1.3 s pilot −0.1 and +5.7; 0.4 s pilot +0.2 and +4.8.
+
+**The condition alone**, shipped tone, before against after: the time to "Lined up" changed in 2 lineups for the standing pilot, 85 for the 1.3 s pilot (75 of them 3 s or more later) and 7 for the 0.4 s pilot; no lineup lost. Read with a throwaway meter that followed the nose after the call: a stop more than 5° off after "Lined up" in 15 lineups for the 1.3 s pilot before, none after; on the old tone 63 → 0 and 131 → 0 for the two delayed pilots. A condition at 1°/s, flown and not adopted: nearly every "Lined up" 0.3 s later, `LINEUP_WRONG_PLACE` 217, 390 and 372.
+
+**The delayed pilot's rule.** Its delay ends when the yaw has reached 3°/s once and then fallen to 0.3°/s; a small correction on the entry taxiway does that. Read with the throwaway meter: the delay ended after under 15° of turn in 21% (old tone) and 31% (shipped) of the 1.3 s pilot's lineups, and a turn of 30° or more was then flown without it in 18% and 27% (0.4 s pilot: 25% and 24%). A rule that ends the delay only after a turn of 15° or more, flown as a throwaway variant:
+
+| pilot, tone | first swing, median / p75 | lineups with a swing ≥ 10° | with two or more swings ≥ 5° | `LINEUP_WRONG_PLACE` | `LINEUP_LEAVES_MAPPED_PAVEMENT` | lineups delayed to the end |
+|---|---|---|---|---|---|---|
+| 1.3 s late, old | 46° / 71° | 1,886 | 1,011 | 394 | 593 | 20 |
+| 1.3 s late, shipped | 10° / 19° | 1,490 | 83 | 348 | 292 | 98 |
+| 0.4 s late, old | 24° / 36° | 1,482 | 337 | 285 | 281 | 176 |
+| 0.4 s late, shipped | 0° / 0° | 15 | 0 | 346 | 272 | 546 |
+
+A lineup with no 15° turn in it stays delayed to the end under that rule, more often on the shipped tone. So each rule flies the two tones with a slightly different pilot, in opposite directions, and the lead's gain holds under both; the committed rule stays (the owner's decision).
+
+**A side latch at the start of a turnaround**, flown and left out: the figures are in [STR-25](invariants/taxi-steering.md#str-25).
+
+A harness lesson: one build with the candidate changes behind environment switches, flown beside the unchanged build, costs a minute a run and shows whether a meter changed the flight (it must not: the instrumented and the committed harness wrote the same lines).

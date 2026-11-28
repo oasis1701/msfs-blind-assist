@@ -293,6 +293,19 @@ public static class GuidanceGeometry
         return ProjectHeadingError(smoothedErrorDeg, yawRateDegSec * fade, leadSec, maxLeadDeg);
     }
 
+    // Runway "Lined up" is not called while the nose turns this fast or faster (STR-8).
+    public const double LINEUP_ALIGNED_MAX_YAW_DEG_SEC = 3.0;
+
+    /// <summary>
+    /// Whether the nose has settled enough for the runway "Lined up" call: turning slower than
+    /// <see cref="LINEUP_ALIGNED_MAX_YAW_DEG_SEC"/>. Without it a turn sweeping through the runway
+    /// heading on the centerline met the under-1-degree, under-10-ft test for a few frames, so
+    /// "Lined up" was spoken and Takeoff Assist armed with the nose on its way past. A yaw rate
+    /// that is not a number (no sample yet) reads as settled.
+    /// </summary>
+    public static bool LineupNoseSettled(double yawRateDegSec)
+        => !(Math.Abs(yawRateDegSec) >= LINEUP_ALIGNED_MAX_YAW_DEG_SEC);
+
     // Where a turn stops counting as gentle, by the heading already turned in the current
     // sustained-yaw episode: below the start the gentle lead applies, past the end the sharp one,
     // linear between. Fenix v3, 2026-10-23: of the turns that needed far more lead than 1.3 s,

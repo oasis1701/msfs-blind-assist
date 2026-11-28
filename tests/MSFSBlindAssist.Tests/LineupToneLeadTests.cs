@@ -115,4 +115,28 @@ public class LineupToneLeadTests
     [InlineData(double.NaN)]
     public void Any_other_frame_moves_the_yaw_baseline(double dtSec)
         => Assert.False(GuidanceGeometry.YawSampleTooSoon(dtSec));
+
+    // "Lined up" waits for the nose (STR-8). A turn that swept through the runway heading on the
+    // centerline met the under-1-degree, under-10-ft test for a few frames: "Lined up" was spoken,
+    // Takeoff Assist armed, and the nose went on past. The pilot's takeoff_assist logs of
+    // 2026-08-01 to 11-28: 163 armings on "Lined up", 113 with the nose turning at 3 deg/s or
+    // more, 93 more than 2 degrees off within 4 s, the worst 21.8.
+    [Fact]
+    public void Lined_up_waits_for_a_turn_rate_under_three_degrees_per_second()
+        => Assert.Equal(3.0, GuidanceGeometry.LINEUP_ALIGNED_MAX_YAW_DEG_SEC);
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(1.5)]          // still easing out of the turn: 4 of 33 such calls went past 2 degrees, none past 5
+    [InlineData(-2.99)]
+    [InlineData(double.NaN)]   // no sample yet reads as not turning, as it does for the lead
+    public void A_nose_turning_slower_than_that_counts_as_settled(double yawRate)
+        => Assert.True(GuidanceGeometry.LineupNoseSettled(yawRate));
+
+    [Theory]
+    [InlineData(3.0)]
+    [InlineData(-6.0)]         // all 58 calls made at 6 deg/s or more went past 2 degrees
+    [InlineData(21.0)]
+    public void A_nose_still_swinging_is_not_settled(double yawRate)
+        => Assert.False(GuidanceGeometry.LineupNoseSettled(yawRate));
 }

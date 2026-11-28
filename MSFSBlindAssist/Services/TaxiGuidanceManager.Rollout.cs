@@ -4302,7 +4302,15 @@ public partial class TaxiGuidanceManager
             double enterCtr = 10.0;
             double exitCtr  = 20.0;
 
-            bool enterAligned = Math.Abs(headingError) < enterHdg && absCrossFeet < enterCtr;
+            // "Lined up" also waits for the nose (GuidanceGeometry.LineupNoseSettled, under
+            // 3 deg/s of yaw; STR-8). Heading and cross-track alone are met for a few frames by
+            // a turn that sweeps through the runway heading on the centerline: "Lined up" was
+            // spoken and Takeoff Assist armed with the nose on its way past. The pilot's
+            // takeoff_assist logs of 2026-08-01 to 11-28: of 163 armings on "Lined up", 113
+            // came at 3 deg/s or more and 93 were more than 2 degrees off within 4 s, the
+            // worst 21.8. Entering only: once aligned, a turn does not take it back, drift does.
+            bool enterAligned = Math.Abs(headingError) < enterHdg && absCrossFeet < enterCtr
+                && GuidanceGeometry.LineupNoseSettled(_yawRateDegSec);
             bool stillAligned = Math.Abs(headingError) < exitHdg  && absCrossFeet < exitCtr;
 
             // Stay in LiningUp state even when aligned — just mute the tone.
