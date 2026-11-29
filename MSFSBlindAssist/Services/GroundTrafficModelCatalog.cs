@@ -34,9 +34,11 @@ public sealed partial class GroundTrafficModelCatalog : IDisposable
     /// keyed by the model file alone, so without it a model measured before the change keeps its old
     /// outline for ever. 2: skinned parts placed by their skeleton, rotor discs, parts on merged attach
     /// nodes, see-through light and decals left out (2026-11-26). 3: the stations are laid out from the
-    /// vertices a model draws, and unmeasured models are no longer kept (2026-11-27).
+    /// vertices a model draws, and unmeasured models are no longer kept (2026-11-27). 4: an index written as
+    /// null is no index, a skin's skeleton that is not above its joints is not used, and a word of a preset's
+    /// own name takes no attachment out (2026-11-29: the HorizonSim 787-9, the iniBuilds A300-600 Passenger).
     /// </summary>
-    public const int CacheVersion = 3;
+    public const int CacheVersion = 4;
 
     private const string CacheFileName = "outlines.json";
     private const int MaxScanDepth = 6;
@@ -625,7 +627,9 @@ public sealed partial class GroundTrafficModelCatalog : IDisposable
             wholeAirframe = model.ModelSuffix.Length > 0 && Directory.Exists(named);
             int parent = AddGroups(parts, GroupsOf(wholeAirframe ? named : Vfs(Path.Combine(aircraftRoot, "common", "model"))), -1, null);
             attachedFrom = parts.Count;
-            AddAttachments(parts, attached, packageRoot, parent, depth: 0);
+            // presets/<maker>/<preset>/config: the preset's own folder name is the version it is ("A300-600 Passenger (GE)").
+            string version = Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(model.AircraftDir).TrimEnd(Path.DirectorySeparatorChar)) ?? "");
+            AddAttachments(parts, attached, packageRoot, parent, version, depth: 0);
         }
         catch (Exception) { /* unreadable: whatever was gathered */ }
         // The shared common model alone is a helper with no airframe: with nothing attached there is nothing to measure.
@@ -651,9 +655,17 @@ public sealed partial class GroundTrafficModelCatalog : IDisposable
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NotAirframeAttachment();
 
+    // Whether a name marks an attachment as not airframe. A word the preset's own name has names the aircraft's
+    // VERSION, not a part: the iniBuilds A300-600's passenger presets ("A300-600 Passenger (GE)") attach their
+    // whole exterior as Function_Exterior_Passenger (the freighters', Function_Exterior_Freighter), and with
+    // "passenger" in the list the passenger A300 was its engines alone, 10 m long.
+    private static bool NotAirframeName(string name, string version)
+        => NotAirframeAttachment().Matches(name).Any(m => version.IndexOf(m.Value, StringComparison.OrdinalIgnoreCase) < 0);
+
     private const int MaxAttachmentDepth = 4;
 
-    private static void AddAttachments(List<GroundTrafficModelReader.ModelPart> parts, string attachedCfg, string packageRoot, int parent, int depth)
+    private static void AddAttachments(List<GroundTrafficModelReader.ModelPart> parts, string attachedCfg, string packageRoot, int parent,
+        string version, int depth)
     {
         if (depth > MaxAttachmentDepth || parts.Count > 400) return;
         string section = "";
@@ -662,8 +674,8 @@ public sealed partial class GroundTrafficModelCatalog : IDisposable
         {
             bool exterior = string.Equals(toModel, "exterior", StringComparison.OrdinalIgnoreCase);
             bool attachment = section.StartsWith("SIM_ATTACHMENT.", StringComparison.Ordinal) && root != null && file != null && exterior;
-            if (attachment && (NotAirframeAttachment().IsMatch(Path.GetFileName(root!.TrimEnd('/', '\\')))
-                               || NotAirframeAttachment().IsMatch(Path.GetFileName(file!.Replace('\\', '/')))))
+            if (attachment && (NotAirframeName(Path.GetFileName(root!.TrimEnd('/', '\\')), version)
+                               || NotAirframeName(Path.GetFileName(file!.Replace('\\', '/')), version)))
                 GroundTrafficModelReader.Notes?.Invoke($"attachment left out by its name: {root}/{file}");
             else if (attachment)
             {
@@ -672,12 +684,12 @@ public sealed partial class GroundTrafficModelCatalog : IDisposable
                 // An attachment with no geometry of its own still carries the parts attached to it.
                 int self = AddGroups(parts, groups, parent, toNode);
                 string nested = Vfs(Path.Combine(attachmentDir, "config", "attached_objects.cfg"));
-                if (File.Exists(nested)) AddAttachments(parts, nested, packageRoot, self, depth + 1);
+                if (File.Exists(nested)) AddAttachments(parts, nested, packageRoot, self, version, depth + 1);
                 else if (groups.All(g => g.Count == 0))
                     GroundTrafficModelReader.Notes?.Invoke($"attachment has no model on disk and attaches nothing: {root}/{file}");
             }
             else if (section.StartsWith("MERGE_MODEL.", StringComparison.Ordinal) && mergeFile != null && exterior
-                     && !NotAirframeAttachment().IsMatch(mergeFile))
+                     && !NotAirframeName(mergeFile, version))
             {
                 string merged = Vfs(Path.GetFullPath(Path.Combine(packageRoot, mergeFile.Replace('/', Path.DirectorySeparatorChar))));
                 AddGroups(parts, ModelGroups(merged, Path.GetDirectoryName(merged) ?? packageRoot, 0), parent, null);

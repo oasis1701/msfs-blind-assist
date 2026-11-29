@@ -49,16 +49,21 @@ public static class GroundTrafficAircraftSizes
     // stretch takes the longer airframe (C130: the -30). Helicopters: the overall length with the rotors
     // turning and the rotor diameter, since the disc reaches past the nose and the tail. Folding wingtips
     // (777X) are listed folded, as they are on the ground.
+    // Sources: the Airbus rows are Airbus's own Aircraft Characteristics (airport planning) documents, checked on
+    // 2026-11-29 and listed with their revisions in docs/invariants/ground-traffic.md ([TRF-21]). The length is
+    // the longer of the side view's and the view from above's: from above an aircraft reaches as far back as its
+    // fin tip or its tail cone, whichever is further (the A330-200's fin, 46 cm past its tail cone). Not yet
+    // checked: A30B, A3ST, A359, A35K, A400. The other makers' rows do not yet name a source.
     private static readonly Dictionary<string, (double Length, double Span)> Table = new(StringComparer.OrdinalIgnoreCase)
     {
         // Airbus
-        ["A318"] = (31.44, 34.10), ["A319"] = (33.84, 35.80), ["A320"] = (37.57, 35.80), ["A321"] = (44.51, 35.80),
+        ["A318"] = (31.45, 34.10), ["A319"] = (33.84, 35.80), ["A320"] = (37.57, 35.80), ["A321"] = (44.51, 35.80),
         ["A19N"] = (33.84, 35.80), ["A20N"] = (37.57, 35.80), ["A21N"] = (44.51, 35.80),
         ["A306"] = (54.08, 44.84), ["A30B"] = (53.62, 44.84), ["A310"] = (46.66, 43.90), ["A3ST"] = (56.15, 44.84),
-        ["A332"] = (58.82, 60.30), ["A333"] = (63.67, 60.30), ["A337"] = (63.10, 60.30),
-        ["A338"] = (58.82, 64.00), ["A339"] = (63.66, 64.00),
-        ["A342"] = (59.40, 60.30), ["A343"] = (63.69, 60.30), ["A345"] = (67.93, 63.45), ["A346"] = (75.36, 63.45),
-        ["A359"] = (66.80, 64.75), ["A35K"] = (73.79, 64.75), ["A388"] = (72.72, 79.75),
+        ["A332"] = (58.82, 60.30), ["A333"] = (63.70, 60.30), ["A337"] = (63.10, 60.30),
+        ["A338"] = (58.82, 64.00), ["A339"] = (63.69, 64.00),
+        ["A342"] = (59.42, 60.30), ["A343"] = (63.69, 60.30), ["A345"] = (67.93, 63.45), ["A346"] = (75.36, 63.45),
+        ["A359"] = (66.80, 64.75), ["A35K"] = (73.79, 64.75), ["A388"] = (72.73, 79.75),
         ["A400"] = (45.10, 42.40), ["BCS1"] = (35.00, 35.10), ["BCS3"] = (38.71, 35.10),
         // Boeing
         ["B703"] = (46.61, 44.42), ["B712"] = (37.81, 28.45), ["B721"] = (40.59, 32.92), ["B722"] = (46.69, 32.92),

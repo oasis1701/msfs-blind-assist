@@ -419,6 +419,35 @@ public class GroundTrafficModelEdgeCaseTests : IDisposable
         Assert.Equal(17.0, GroundTrafficModelReader.Measure(path)!.HalfSpanM, 2);
     }
 
+    [Theory]
+    [InlineData("mesh")]        // the HorizonSim 787-9: 73 of its nodes say "mesh": null
+    [InlineData("skin")]
+    [InlineData("material")]
+    [InlineData("scene")]
+    public void An_index_written_as_null_is_no_index_not_an_unreadable_model(string property)
+    {
+        // The babylon.js exporter for 3ds Max writes an index a node does not have as null. Read as a number
+        // it threw, and the one level of detail the 787-9 ships was given up: no outline at all, every
+        // gap to it sized from the table.
+        string path = TestModel.Write(_dir, "nulls-" + property, Body("fuselage", Fuselage), Body("wing", Wing), new TestModel.Node("pivot"));
+        string json = File.ReadAllText(path);
+        string written = property switch
+        {
+            "mesh" => json.Replace("{\"name\":\"pivot\"", "{\"name\":\"pivot\",\"mesh\":null"),
+            "skin" => json.Replace("{\"name\":\"wing\"", "{\"name\":\"wing\",\"skin\":null"),
+            "material" => json.Remove(json.IndexOf("\"material\":0", StringComparison.Ordinal), "\"material\":0".Length)
+                .Insert(json.IndexOf("\"material\":0", StringComparison.Ordinal), "\"material\":null"),
+            _ => json.Replace("\"scene\":0", "\"scene\":null"),
+        };
+        Assert.NotEqual(json, written);
+        File.WriteAllText(path, written);
+
+        var outline = GroundTrafficModelReader.Measure(path);
+        Assert.NotNull(outline);
+        Assert.Equal(17.0, outline!.HalfSpanM, 2);
+        Assert.Equal(40.0, outline.LengthM, 2);
+    }
+
     // ── A model assembled from parts ─────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -516,6 +545,27 @@ public class GroundTrafficModelEdgeCaseTests : IDisposable
 
         Assert.Equal(17.0, outline.HalfSpanM, 2);
         Assert.Equal(18.0, outline.NoseM, 2);            // and nothing was moved 9 m ahead by the mesh's own node
+    }
+
+    [Fact]
+    public void A_skeleton_that_is_not_above_the_skin_s_joints_is_not_where_the_mesh_is_stored()
+    {
+        // The HorizonSim 787-9: its exporter names node 4 (HIPS, under a node 3 m ahead) as the skeleton of
+        // 20 of its 31 skins. For three of them none of the joints hang under it, which glTF does not allow:
+        // the wiper's bones stand under "fwd", at the origin, and its mesh is stored there. Placed under
+        // HIPS the wiper stood 2 m ahead of the nose and the aircraft measured 64.72 m for 62.81.
+        string path = TestModel.Write(_dir, "skeleton-elsewhere", Body("fuselage", Fuselage), Body("wing", Wing),
+            new TestModel.Node("7879", Translation: new[] { 0.0, 0.0, 3.0 }, Children: new[] { 3 }),
+            new TestModel.Node("HIPS"),
+            new TestModel.Node("fwd", Children: new[] { 5 }),
+            new TestModel.Node("HIPSf"),
+            new TestModel.Node("wiper", new[] { new TestModel.Box(0.2, 16, 17.5) }, Skeleton: 3));
+        string json = File.ReadAllText(path);
+        string written = json.Replace("{\"joints\":[3],\"skeleton\":3}", "{\"joints\":[5],\"skeleton\":3}");
+        Assert.NotEqual(json, written);
+        File.WriteAllText(path, written);
+
+        Assert.Equal(18.0, GroundTrafficModelReader.Measure(path)!.NoseM, 2);
     }
 
     [Fact]
@@ -907,6 +957,31 @@ public class GroundTrafficModelEdgeCaseTests : IDisposable
         Assert.Equal(30.0, outline.TailM, 2);         // the merged tail, at the common model's origin
         int widest = Enumerable.Range(0, outline.HalfWidths.Count).First(i => outline.HalfWidths[i] > 16.9f);
         Assert.Equal(-9.0, -outline.TailM + widest * AircraftOutline.StationM, 0);
+    }
+
+    [Theory]
+    [InlineData("A300-600 Passenger (GE)", "Function_Exterior_Passenger")]
+    [InlineData("A300-600 Freighter (GE)", "Function_Exterior_Freighter")]
+    public void A_word_of_the_preset_s_own_name_names_its_version_and_takes_no_attachment_out(string preset, string exterior)
+    {
+        // The iniBuilds A300-600: a passenger preset attaches its whole exterior as Function_Exterior_Passenger,
+        // a freighter as Function_Exterior_Freighter. "passenger" is one of the names that are not airframe,
+        // so the passenger A300 was its engines alone, 10 m long, and sized from the table.
+        string config = Airplanes("a300", "A300-600", "presets", "maker", preset, "config");
+        WriteText(Path.Combine(config, "aircraft.cfg"), $"[FLTSIM.0]\ntitle = \"{preset}\"\n");
+        const string root = "SimObjects/Airplanes/A300-600/attachments/maker/";
+        WriteText(Path.Combine(config, "attached_objects.cfg"),
+            "[SIM_ATTACHMENT.0]\nattachment_root = \"" + root + exterior + "\"\nattachment_file = \"model/Exterior.gltf\"\nattach_to_model = \"exterior\"\n"
+            + "[SIM_ATTACHMENT.1]\nattachment_root = \"" + root + "Part_Exterior_Extras\"\nattachment_file = \"model/A300_EXTRAS_SLIDES.gltf\"\nattach_to_model = \"exterior\"\n");
+        TestModel.Write(Path.Combine(Airplanes("a300", "A300-600", "attachments", "maker", exterior), "model"), "Exterior",
+            Body("fuselage", Fuselage), Body("wing", Wing));
+        TestModel.Write(Path.Combine(Airplanes("a300", "A300-600", "attachments", "maker", "Part_Exterior_Extras"), "model"), "A300_EXTRAS_SLIDES",
+            Body("slide", new TestModel.Box(30, 0, 4)));
+
+        var index = GroundTrafficModelCatalog.BuildIndex(_dir);
+        var outline = GroundTrafficModelReader.Measure(GroundTrafficModelCatalog.Parts(index[preset]))!;
+        Assert.Equal(40.0, outline.LengthM, 2);
+        Assert.Equal(17.0, outline.HalfSpanM, 2);     // the slides are still not airframe
     }
 
     [Fact]

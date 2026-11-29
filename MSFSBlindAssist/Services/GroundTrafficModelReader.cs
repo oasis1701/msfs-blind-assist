@@ -816,6 +816,13 @@ public static partial class GroundTrafficModelReader
         private JsonElement[] Items(string name)
             => _root.TryGetProperty(name, out var a) && a.ValueKind == JsonValueKind.Array ? a.EnumerateArray().ToArray() : Array.Empty<JsonElement>();
 
+        // An index the file gives, else `absent`. One written as null is absent too: the babylon.js exporter
+        // for 3ds Max writes "mesh": null on a node with no mesh (73 nodes of the HorizonSim 787-9), and read
+        // as a number that threw and gave up the aircraft's one level of detail.
+        private static int Index(JsonElement owner, string name, int absent = -1)
+            => owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty(name, out var v)
+               && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n : absent;
+
         private byte[]? LoadBuffer(JsonElement buffer)
         {
             if (!buffer.TryGetProperty("uri", out var u) || u.GetString() is not { Length: > 0 } uri) return null;
@@ -972,7 +979,7 @@ public static partial class GroundTrafficModelReader
 
             var roots = new List<int>();
             var scenes = Items("scenes");
-            int scene = _root.TryGetProperty("scene", out var sc) ? sc.GetInt32() : 0;
+            int scene = Index(_root, "scene", 0);
             if ((uint)scene < (uint)scenes.Length && scenes[scene].TryGetProperty("nodes", out var sceneNodes))
                 roots.AddRange(sceneNodes.EnumerateArray().Select(e => e.GetInt32()));
             else
@@ -1010,13 +1017,14 @@ public static partial class GroundTrafficModelReader
                     if (name.Length > 0) worlds.TryAdd(name, world);
                     if (UniqueId(node) is { Length: > 0 } uid) worlds.TryAdd(uid, world);
                     if (gear.Contains(index) || notAirframe.IsMatch(name)) continue;
-                    if (node.TryGetProperty("mesh", out var meshEl) && (uint)meshEl.GetInt32() < (uint)_meshes.Length)
+                    int mesh = Index(node, "mesh");
+                    if ((uint)mesh < (uint)_meshes.Length)
                     {
-                        if (node.TryGetProperty("skin", out _)) skinned.Add((index, name));
+                        if (Index(node, "skin") >= 0) skinned.Add((index, name));
                         else
                         {
                             int before = parts.Count;
-                            AddMesh(parts, _meshes[meshEl.GetInt32()], world);
+                            AddMesh(parts, _meshes[mesh], world);
                             if (NodeTrace is { } trace) Trace(trace, name, parts, before);
                         }
                     }
@@ -1061,24 +1069,37 @@ public static partial class GroundTrafficModelReader
         // the wing lay along the fuselage, the slats 5 m ahead of the leading edge; the PMDG 777's
         // tailplane sat at the wing, the Fenix's outboard flaps at the fuselage. Placed in the skeleton's
         // frame every one of them lands on the unskinned parts round it.
+        // A skeleton that is not above every one of its skin's joints is not one: glTF has it the joints'
+        // common root or above it. The HorizonSim 787-9's exporter names node 4 (HIPS, under a node 3 m
+        // ahead) as the skeleton of 20 of its 31 skins; three of them, the wiper and two door actuators, have
+        // their joints under "fwd" at the origin, where their meshes are stored. Taken at its word the wiper
+        // stood 2 m ahead of the nose and the 787-9 measured 64.72 m for 62.81. Such a skin is placed by its
+        // topmost joint, as one that names no skeleton.
         private void AddSkinned(List<Part> parts, int index, string name, double[] root, double[]?[] frames, int[] parentOf,
             HashSet<int> gear, Regex notAirframe)
         {
             var node = _nodes[index];
             var skins = Items("skins");
             int skeleton = -1;
-            if (node.TryGetProperty("skin", out var skinEl) && skinEl.TryGetInt32(out int s) && (uint)s < (uint)skins.Length)
+            if (Index(node, "skin") is int s && (uint)s < (uint)skins.Length)
             {
-                if (skins[s].TryGetProperty("skeleton", out var sk) && sk.TryGetInt32(out int named) && (uint)named < (uint)_nodes.Length)
-                    skeleton = named;
-                else if (skins[s].TryGetProperty("joints", out var joints) && joints.ValueKind == JsonValueKind.Array && joints.GetArrayLength() > 0)
+                var set = new HashSet<int>();
+                int top = -1;
+                if (skins[s].TryGetProperty("joints", out var joints) && joints.ValueKind == JsonValueKind.Array && joints.GetArrayLength() > 0)
                 {
-                    var set = new HashSet<int>();
-                    foreach (var j in joints.EnumerateArray()) if (j.TryGetInt32(out int joint)) set.Add(joint);
-                    int top = joints[0].TryGetInt32(out int firstJoint) ? firstJoint : -1;
+                    foreach (var j in joints.EnumerateArray()) if (j.ValueKind == JsonValueKind.Number && j.TryGetInt32(out int joint)) set.Add(joint);
+                    top = joints[0].ValueKind == JsonValueKind.Number && joints[0].TryGetInt32(out int firstJoint) ? firstJoint : -1;
                     for (int guard = 0; (uint)top < (uint)parentOf.Length && set.Contains(parentOf[top]) && guard < _nodes.Length; guard++)
                         top = parentOf[top];
-                    if ((uint)top < (uint)_nodes.Length) skeleton = top;
+                }
+                int named = Index(skins[s], "skeleton");
+                bool namedHolds = (uint)named < (uint)_nodes.Length && set.All(j => IsAbove(named, j, parentOf));
+                if (namedHolds) skeleton = named;
+                else if ((uint)top < (uint)_nodes.Length)
+                {
+                    skeleton = top;
+                    if ((uint)named < (uint)_nodes.Length)
+                        Notes?.Invoke($"skinned mesh '{name}': the skeleton its skin names is not above all its joints, placed by its topmost joint");
                 }
             }
 
@@ -1095,8 +1116,16 @@ public static partial class GroundTrafficModelReader
             else if (skeleton >= 0) Notes?.Invoke($"skinned mesh '{name}': its skeleton is in no scene, taken as stored");
             else Notes?.Invoke($"skinned mesh '{name}': its skin names no skeleton or joint, taken as stored");
 
-            if (node.TryGetProperty("mesh", out var meshEl) && (uint)meshEl.GetInt32() < (uint)_meshes.Length)
-                AddMesh(parts, _meshes[meshEl.GetInt32()], frame);
+            if (Index(node, "mesh") is int mesh && (uint)mesh < (uint)_meshes.Length)
+                AddMesh(parts, _meshes[mesh], frame);
+        }
+
+        // Whether `ancestor` is `node` or one of the nodes it hangs under.
+        private static bool IsAbove(int ancestor, int node, int[] parentOf)
+        {
+            for (int at = node, guard = 0; (uint)at < (uint)parentOf.Length && guard <= parentOf.Length; at = parentOf[at], guard++)
+                if (at == ancestor) return true;
+            return false;
         }
 
         private void Trace(Action<string, string, double, double, double, double> trace, string name, List<Part> parts, int from)
@@ -1133,8 +1162,7 @@ public static partial class GroundTrafficModelReader
                 if (!primitive.TryGetProperty("attributes", out var attributes)
                     || !attributes.TryGetProperty("POSITION", out var positionEl)) continue;
                 // Never seen, so never airframe: see the class remarks.
-                int material = primitive.TryGetProperty("material", out var materialEl) && materialEl.TryGetInt32(out int m)
-                               && (uint)m < (uint)_unseenMaterial.Length ? m : -1;
+                int material = Index(primitive, "material") is int m && (uint)m < (uint)_unseenMaterial.Length ? m : -1;
                 if (material >= 0 && _unseenMaterial[material]) continue;
                 int positionIndex = positionEl.GetInt32();
                 if (!positions.TryGetValue(positionIndex, out double[]? xz))
