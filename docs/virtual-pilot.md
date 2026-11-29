@@ -18,8 +18,9 @@ Nothing touches the pilot's machine state:
 
 All three hooks are `internal` and must stay **inert in the app** — never set any of them outside
 the harness. The `Legacy…ForHarness` switches (`LegacyExitAnchorForHarness`,
-`LegacyReversedEntryForHarness`) are the same kind of hook: each restores an earlier rule for A/B
-measurement only.
+`LegacyReversedEntryForHarness`, `LegacyLineupNoLeadForHarness`) are the same kind of hook: each
+restores an earlier rule for A/B measurement only. `LineupDesiredHeadingForHarness` publishes the
+heading the runway lineup tone steers to, for the harness to measure against; the app never reads it.
 
 > **On this branch.** The rounds below were measured on the owner's local build before its fixes
 > were ported onto main (`feat/taxi-landing-port`); main's own designs replaced some of what they
@@ -49,7 +50,7 @@ tools/VirtualPilot/bin/x64/Release/net10.0-windows/VirtualPilot.exe <mode> [opti
 | `all` | landings + taxi |
 | `departures` | per runway end: named (OSM) holding-point departures (`HP`, flown free and on a clearance), intersection departures (`IX`), full-length backtracks where the runway list would say "(backtrack required)" (`BT`); per airport: gate → gate taxis across the field (`G2G`) and ATC clearances with explicit "hold short of runway X" instructions (`HSCLR`) — each also voiced as a written and a spoken-NATO clearance and fed to the SayIntentions import's own parser (`CLR_*`) |
 | `turnpicks` | per taxi plan, the clearance a controller would give, then, for every row and both sides, the Turn pick a pilot could set on that row: each is loaded as the planner loads it and what became of it is recorded (already made, charted, off-chart leg, or refused and why); a pick that changes the route is flown following the tone, and flown once more with the pilot taking the charted way at the junction instead. `turn_report.py runs/NAME` summarises it |
-| `fetchosm` | downloads the raw Overpass answer for each airport into `runs/_osm/ICAO.json` (one polite request at a time — Overpass rate-limits hard, expect ~1 airport a minute). Every mode then builds the app's OWN OSM-augmented graph from that snapshot (names, holding points); `VP_NOOSM=1` flies plain navdata, `VP_OSMDIR` points elsewhere. The snapshot pins the data so a before/after run measures the code, not OSM churn |
+| `fetchosm` | downloads the raw Overpass answer for each airport into `runs/_osm/ICAO.json` (one polite request at a time — Overpass rate-limits hard, expect ~1 airport a minute), and the X-Plane Gateway's apt.dat for it into `runs/_osm/ICAO.apt.dat`, the app's second online source. Every mode then builds the app's OWN online-augmented graph from that snapshot, the two sources in the app's order (names, holding points); a snapshot without the `.apt.dat` flies OSM alone, `VP_NOOSM=1` flies plain navdata, `VP_OSMDIR` points elsewhere. The snapshot pins the data so a before/after run measures the code, not OSM churn |
 
 Options: `--airports N` (busiest by taxi-path count, default 100), `--icao A,B`, `--shard i/n`
 (run n processes in parallel — the hooks are process-global, so parallelise by process, never by
@@ -97,7 +98,15 @@ then build `tools/VirtualPilot/frozen` against it (its csproj header has the fou
 `VP_EXE=tools/VirtualPilot/frozen/out/VirtualPilot.exe tools/VirtualPilot/runall.sh BEFORE`.
 Scenario keys can still drift when the app's own output feeds scenario selection (the
 intersection list's order picks which intersections are flown) — `compare_codes.py` prints the
-"only before / only after" counts; read those rows as new scenarios, not regressions.
+"only before / only after" counts; read those rows as new scenarios, not regressions. A Turn pick
+whose outcome changes is flown under another kind (`TURN_NO_LEAD` is not flown at all,
+`TURN_CHARTED` and `TURN_MISS` are), so its findings land in those rows: count a code's finding
+lines in both runs as well.
+
+Each taxi scenario also writes a `ROUTE|kind|icao|key|metres|taxiway names|node hash` line beside
+its `CODES` line, and `py tools/VirtualPilot/compare_routes.py runs/BEFORE runs/AFTER [n]` lists
+every route that changed, with its length and taxiway names before and after and the findings
+that went and came on it. A run made before the ROUTE line existed has none to compare.
 
 The usual loop: `tools/VirtualPilot/runall.sh NAME` (landings + taxis + wrong turns, 100 airports,
 6 processes, ~10 min — it BUILDS the harness first, because the harness is not in the solution and
@@ -108,15 +117,61 @@ every finding code that disappeared or appeared. Trace one scenario with
 `--trace ICAO:taxi:N --taxi-per-airport 10` (N as numbered by the run); `VP_ALLLOG=1` adds the
 app's log lines, and the landing trace prints the exit path in the runway frame.
 
+### Runway lineup swing
+
+Every taxi flight that reaches a runway lineup writes a
+`LINEUP|kind|icao|key|first,max,swings5,panFlips,seconds,linedUp,bursts,smallBursts` line beside
+its `CODES` line (`LineupSwingMeter`): the first and the largest swing of the nose past the heading
+the lineup tone steers to (degrees), how many swings reached 5 degrees, how often the tone changed
+side, the seconds from the first lineup frame to "Lined up", whether it came, and the tone bursts
+(stretches of sounding tone), all of them and those that start with the nose within 3 degrees of the
+target. A swing-through is the NOSE crossing the target while yawing at 3°/s or more; its overshoot
+is how far past the nose gets before that yaw stops. A frame in which the TARGET moves more than
+10 degrees (the entry stub handing over to the centerline intercept, 97° at EGLL NB2W) is the
+target jumping across the nose, not a swing: it starts none and ends one being measured. Small
+bursts count the tone cutting in and out through the last degrees, which side flips do not see.
+`py tools/VirtualPilot/lineup_report.py runs/BEFORE runs/AFTER` pairs the lines of two runs and
+prints medians, percentiles, the lined-up counts and the largest swings.
+`py tools/VirtualPilot/lineup_log_stats.py <taxi_guidance logs>` measures the same swings in a
+pilot's own logs (the `seg=-1` rows; `--gate` reads the gate lineups, `seg=-2`), with the lead each
+swing needed (overshoot ÷ turn rate), so harness and flight compare. The log has no aircraft in it:
+which aircraft flew a lineup is read by hand from `registration.log`.
+
+Three environment variables set up the A/B:
+
+- `VP_LEGACY_LINEUPLEAD=1`: the runway lineup tone without its yaw-rate lead, as before STR-25.
+- `VP_LINEUP_REACTION=<seconds>`: the delayed lineup pilot (below). Unset flies the standing pilot.
+- `VP_TURN_LEADS=<gentle>,<sharp>,<ceiling>`: the aircraft's taxi-turn leads for the flight's
+  manager, which the app wires from the aircraft definition (the Fenix A320: `1.3,1.7,45`). Unset
+  keeps the manager's defaults (1.2, 1.2, 30), as every earlier run flew.
+
+`VP_LINEUPTRACE=1` adds to a `--trace` the runway lineup five times a second: heading, the heading
+the tone steers to, the error, the pan and the position in the runway frame.
+
 ## The pilot model
 
 `PilotModel`: 0.3 s reaction lag; yaw rate from the pan, limited by speed (0.15 g lateral, max
 15°/s) and yaw acceleration; holds heading when the tone is silent; 15 kt taxi, 9 kt on a hard
 pan, 10 kt after "Slow…". In **lineup** (precision tone: 1° activation / 15° full pan) it reads the
-pan as an error estimate and corrects proportionally — the turn-hard-on-any-pan taxi model
-limit-cycles against a precision tone, which is a harness artefact, not an app bug. It stops at
+pan as an error estimate and corrects proportionally: the turn-hard-on-any-pan taxi model
+limit-cycles against a precision tone. That was first written off as a harness artifact. It is
+not: the pilot's own logs of 2026-11-22 to 28 show real lineups swinging past the target (9 of 10,
+KATL 27R by 53°, then 23° and 15° back and forth), which is what the lineup tone's yaw-rate lead
+([STR-25](invariants/taxi-steering.md#str-25)) answers. It stops at
 hold shorts and presses Continue after 2 s, stops on "Lined up", and follows the rollout tone at a
 decelerating speed (Normal/End exits 18 kt at the junction, High-speed 35 kt).
+
+**The delayed lineup pilot** (`VP_LINEUP_REACTION`, `PilotModel.Delayed`) flies the runway
+lineup's opening turn the way that KATL turn was flown: a full pan commands the maximum yaw rate
+(21°/s, a 10 m turn radius at low speed, 0.20 g), the pan is heard the given seconds late, the yaw
+rate changes by at most 7.3°/s per second (19°/s lost in 2.6 s). Once that opening turn has
+stopped (the yaw back under 0.3°/s after 3°/s or more, whether or not the nose swung past the
+target) it is the standing careful pilot again, as the real corrections shrank. The whole runway
+lineup is taxied at 10 kt under this variable, so the old tone and the new are flown by the same
+pilot rule at the same speed. It reproduces the size of the FIRST swing, not a human's later
+corrections: a pilot who stays that late and that hard never settles on any tone. Fly it at
+`1.3` (that turn) and at `0.4` (a needed lead of about 1.1 s at 10°/s, the median of the 16 logged
+Fenix swings).
 
 ## What it checks, and how much to trust each
 
@@ -130,6 +185,10 @@ decelerating speed (Normal/End exits 18 kt at the junction, High-speed 35 kt).
 | `UTURN_SPOKEN_ON_RUNWAY` / `UTURN_ON_FLAGGED_TURNBACK_EXIT` | "Make a U-turn" spoken on the runway — on an unlabelled exit (a bug) or one the list labels "(sharp turn back)" (warned) | high |
 | `TOUCHDOWN_NAMES_OTHER_TAXIWAY` | at touchdown the first guidance line names a taxiway that is not the chosen exit ("Taxiway A. Steering guidance active." before "…exit taxiway C9") | high (every landing) |
 | `OFF_ROUTE_WARNING_ON_ROUTE` | "Warning: approaching runway X, off route" with the aircraft ≤ 15 m from its route | high |
+| `HOLD_LINE_CALLED_BEHIND` | "Passing the X hold line." about a line every node of which within 45 m is behind the pilot, or "Crossing X." about one with no runway named X entered in the next 150 m | high for "Passing"; "Crossing" over-reports a route that turns round and crosses through the line, the U-turn taking more than 150 m (KORD 10L P4) |
+| `CROSSING_CALLED_NO_RUNWAY` | "Crossing X." and no runway pavement in the next 200 m of travel | medium: any runway clears it, so a call naming the wrong runway (LTFM "17R at B9B" before 17L) is not caught |
+| `HOLD_LINE_CALL_REPEATED` | the same hold-line call twice within 150 m with no hold stop between | medium: a route through the same line twice by design repeats it (OTHH "P6, P7, P6") |
+| `RUNWAY_CROSSED_UNANNOUNCED` | a runway entered on the way (not the destination) with no "Crossing" naming it from 150 m before the entry to 100 m after | information: hundreds on every build, from routes along a runway with no stop and calls spoken earlier; read the A/B difference |
 | `WRONG_TURN_SILENT` | a deliberate wrong turn reached a runway hold line with no warning | high |
 | `MISSED_TURN_STOPPED_BEHIND_LINE` | `missturn`: stopped for the hold short more than 26 m from its node while more than 10 m farther from the hold's runway than the node is (the harness's own sum against `RunwayIncursionWatch.GuardedRunway`): a stop on the taxiway the pilot never left | high |
 | `MISSED_TURN_STOPPED_AT_LINE` / `_HELD_IN_CIRCLE` / `_REROUTED` / `_NOTHING` | `missturn`: stopped beside the node but as near the runway as it is, or at a hold that guards no runway; stopped inside the 25 m circle; answered by the off-route recalculation ("Route changed", or "Off route." with why the route was kept); neither within 300 m | information |
@@ -151,6 +210,9 @@ decelerating speed (Normal/End exits 18 kt at the junction, High-speed 35 kt).
 | `OFFCHART_NOTE_MISSING`, `TURN_CHARTED_NOT_CONFIRMED` | an off-chart leg, or a charted pick that changed the route, with no word of it at load | high |
 | `TURN_PICK_LOST_WHILE_FOLLOWING` | "was missed" or "could not be kept" while the pilot followed the tone | medium — exit→gate plans start facing away from their route, and a first-row pick at a stand is judged from the harness's arbitrary start heading |
 | `OFFCHART_LEG_NOT_TAXIED`, `OFFCHART_LEG_NOT_ANNOUNCED`, `OFFCHART_LEG_OFF_PAVEMENT` | arrived without coming within 25 m of the middle of the leg; a leg of 40 m or more that is not the route's first segment taxied with no "Off-chart leg" sentence; more than 12 m beyond the nearest taxi edge while on the leg | medium; the last is **low**, as `TAXI_OFF_PAVEMENT` (the app's own pavement map has the aprons this index lacks) |
+| `HOLD_COUNTDOWN_LATE` / `HOLD_COUNTDOWN_MISSING` | the first hold-short countdown line came more than 30 m (along the route) after the outer tier (15 s at the speed then, 300 to 600 ft) was crossed while taxiing, or no countdown line came before the stop at all. The harness measures the distance itself, through every segment to the next segment ending at a hold short (`CountdownTiming`) | high |
+| `HOLD_CALLED_PASSING_BEFORE_STOP` | "Passing the … hold line." or "Crossing runway …" said within 80 m before stopping at a line the countdown names the same way | high for the next stop's own node; the remaining cases are a second hold node of the same line passed before the stop |
+| `TURN_NOW_WITHOUT_ADVANCE` / `TURN_ADVANCE_OTHER_WAY` | a "… now" with no advance notice heard since the previous one though more than 150 m were taxied; an advance notice whose side (left, right, "continue") is not the side of the "… now" that follows it (`TurnTiming`) | high / medium: two junctions close together, and turns near the 20 degree "slight" threshold, read as the other side |
 | `TURN_MISS_SAID_MISSED` / `_SAID_NOT_KEPT` / `_NOT_SAID` / `_NO_REROUTE` / `_NOT_FLOWN` | the miss flight: the route change said so; changed with no word about the pick; never changed in 150 m (the pilot then follows the tone again); the pilot never came within 5 m of the junction | information; `_NOT_SAID` is the known limit (a pick counts as made once the segment index passes its join) |
 
 ## Findings of the first run (2026-09-18, 100 busiest fs2020 airports)
@@ -532,3 +594,187 @@ The fix is [HLD-25](invariants/hold-abeam.md#hld-25): not taken while more than 
 - A plain distance-from-the-runway test with a wider margin: the VHHH stops (22 m behind) and the nearest missed turn (26 m behind, KORD R) are 4 m apart.
 
 **Open:** at KDEN the clearance made of the shortest route's own taxiway names (SC, L, EA, M, EC, P, ED) is routed 1.9 km along ED past the 17L hold line and never reaches the runway, where the shortest route does in 6.6 km. That is the constrained router, on main as well; the route now at least ends as the end of the route. Not flown: a missed turn above 20 kt, and either database with an OSM snapshot.
+
+## Tenth round — hold-line calls about a line already passed (2026-11-27, 100 busiest fs2024 airports, plain navdata)
+
+KIAD, 2026-11-26: stopped at 01C's hold line on Y5 after landing, the pilot planned the route to the gate and, 20 m down Y5 taxiing away from the runway, heard "Crossing runway 01C at Y5." `--trace KIAD:from:38.9538724,-77.4583657,166:B 71:Y5,Y,B` reproduces it on plain fs2024 navdata (the same 23 segments and start node as the app's log). The fix is [HLD-26](invariants/runway-holds.md#hld-26). Four checks are new this round (`HOLD_LINE_CALLED_BEHIND`, `CROSSING_CALLED_NO_RUNWAY`, `HOLD_LINE_CALL_REPEATED`, `RUNWAY_CROSSED_UNANNOUNCED`, in the table above); the "before" is that harness compiled against main 21a22c81d in a scratch worktree.
+
+**The standing modes** (`all wrongturn departures rwystop missedexit`), 14,765 scenarios, every one matched:
+
+| finding | main | after |
+|---|---|---|
+| `HOLD_LINE_CALLED_BEHIND` | 485 | 56 |
+| `CROSSING_CALLED_NO_RUNWAY` | 289 | 101 |
+| `HOLD_LINE_CALL_REPEATED` | 363 | 219 |
+| `RUNWAY_CROSSED_UNANNOUNCED` | 874 | 872 |
+| `OFF_ROUTE_WARNING_ON_ROUTE` | 50 | 51 |
+| wrong turns warned / silent | 384 / 11 | 384 / 11 |
+
+Landings (`compare.py`): nothing better or worse. By scenario, 429, 188, 145 and 3 gone; appeared, one each, all traced:
+
+- `HOLD_LINE_CALL_REPEATED`, OTHH G2G via P6, P7, P6: the route passes the P6 line twice by design. Main spoke "Passing the P7 hold line." about a line behind the aircraft between the two P6 calls; without it the two read as one call repeated.
+- `RUNWAY_CROSSED_UNANNOUNCED`, KATL 26L via D, C, B, D: the second crossing's hold line was already spoken about on the curve before it ("Crossing runway 08R at D.", 39 m off, before its countdown) and is latched, so "Continue" there brings no call. Main's call at that "Continue" was about another line 24 m behind the aircraft on the loop already flown, "Crossing" only through the not-found default. The pre-countdown call is the one in the KEWR AA report (a hold line spoken about before its own countdown), on main as well.
+- `OFF_ROUTE_WARNING_ON_ROUTE`, PHNL 22L vacated at E: the aircraft starts facing the wrong way 5 m short of runway 04L's hold line, which is not on its route, and rolls at it while turning round: "Warning: approaching runway 04L at E, off route." Main said "Crossing runway 04L at E." there, about a line behind the aircraft, on a route that never crosses 04L.
+
+Built in steps, each flown, each step's new findings traced: behind the nose alone lost the crossing call after "Continue" where the hold capture stops an aircraft beside the node (57 `RUNWAY_CROSSED_UNANNOUNCED`, KFLL 28R at A6); then "Passing" said about a start line behind (UUWW 24 at A5), a set-back line guarding no runway (OEJN H1), a node behind the search window called "Crossing" (KMCO 17R exit H7, four flights) and the nose swinging back past a line already flown (KATL 08R at D). The 56 left are main's as well: 46 "Crossing" calls about a line behind the aircraft whose runway the route still runs onto, reached more than the check's 150 m of travel later, after the U-turn at the route start (KORD 10L P4, at the load) or after a stop at the next line for the same runway (UUWW 01 at M1, 20 m into the turn); and 10 "Passing" calls at the load by an aircraft standing on a line its route's first node snapped past (OEJN 16R A2). One of each traced. Extending the 20 m start ignore to cover those was flown and rejected ([HLD-26]).
+
+**Open:** a hold line spoken about before its own countdown, then latched, gets no call after "Continue" (KATL 08R at D; the KEWR AA report); a far-side line called "Crossing" for the next runway rather than its own (LTFM "Crossing runway 17R at B9B." before 17L, `RouteReachesRunwayAfter` takes any runway); and a route whose first node snaps behind an aircraft standing on a hold line (OEJN 16R A2); a line drawn as two nodes a few metres apart can still be spoken about once per node while its crossing is under way (only the node spoken about is latched). Not flown: fs2020, an OSM snapshot.
+
+**Not yet flown, added after this round:** a passed line the aircraft heads back at off its route is spoken about as before (`IsPassedLineBehind`); "passed on the route" needs more than 25 m of route as well as three segments; both route walks test a segment by `RunwayShape.IsRunOntoBy` (a crossing drawn with no node on the pavement counts) and count a segment that starts within 150 m; the start hold is judged first only on the first segment; `HoldLineCall` reads every sentence of the frame's utterance, so the four checks above may count more on both builds. The tables above predate these; re-fly the standing modes before reading them as this branch's.
+
+## Eleventh round — the countdown and the turn notices measured along the route (2026-11-27, 100 busiest fs2024 airports, plain navdata)
+
+A pilot's KEWR departures to 04L via AA heard the hold-short countdown only 84 ft out ("Hold short runway 04L at AA in 75 feet. Stop."), "Passing the runway 04L at AA hold line." about the line they were to stop at, and turns with no advance notice. The FS2024 navdata splits AA into 28, 6.4 and 2.1 m pieces at the hold, and the countdown, the turn notices and "Slow for turn" measured only to the current segment's end. They now measure along the route ([RTE-41](invariants/taxi-position.md#rte-41)). New harness checks: `HOLD_COUNTDOWN_LATE`/`_MISSING`, `HOLD_CALLED_PASSING_BEFORE_STOP`, `TURN_NOW_WITHOUT_ADVANCE`, `TURN_ADVANCE_OTHER_WAY` (table above); `--trace KEWR:pick:40.6873459,-74.1859335,177.4:04L:A10,F3,A12,A,AA` replays the 21:29 departure's start (plain navdata routes it via A11, as A10 and F3 meet only in the online data, but the approach to the 04L hold is the same).
+
+Flown before the tenth round's change ([HLD-26]) reached main: frozen main with the same harness against the change, `taxi wrongturn turnpicks departures missturn`, 19,258 scenarios, every one matched (flights per code):
+
+| code | main | first version | final |
+|---|---|---|---|
+| `HOLD_COUNTDOWN_LATE` | 4,063 | 0 | 0 |
+| `HOLD_COUNTDOWN_MISSING` | 5 | 0 | 0 |
+| `HOLD_CALLED_PASSING_BEFORE_STOP` | 1,586 | 354 | 355 |
+| `TURN_NOW_WITHOUT_ADVANCE` | 647 | 22 | 7 |
+| `TURN_ADVANCE_OTHER_WAY` | 951 | 460 | 403 |
+| `OFF_ROUTE_WARNING_ON_ROUTE` | 67 | 61 | 62 |
+| `SPOKEN_DIRECTION_CONTRADICTS` | 7 | 4 | 4 |
+| `WRONG_TURN_WARNED` / `_SILENT` | 384 / 11 | 375 / 12 | 376 / 12 |
+| `MISSED_TURN_REROUTED` / `_NOTHING` / `_HELD_IN_CIRCLE` / `_STOPPED_AT_LINE` | 1,308 / 151 / 12 / 7 | 1,307 / 153 / 11 / 7 | 1,307 / 153 / 11 / 7 |
+| `RUNWAY_ENTERED_UNHELD` / `HOLD_STOP_ON_RUNWAY_PAVEMENT` | 48 / 27 | 47 / 27 | 47 / 27 |
+| `TAXI_NOT_ARRIVED` | 1 | 3 | 3 |
+
+The final column adds what a review of the first version found: a junction judged on the route over 20 m or more either side and junction points less than 10 m apart taken as one (a corner drawn as two kinks, a piece drawn off the line and back), the "… now" bend measured from the segment the aircraft is on rather than the cursor's, and the incursion guard silent about the next stop only within the countdown's 600 ft along the route or once its countdown has begun. Silencing it only once a countdown line had been said was flown too and dropped: on a curving approach the node comes within the guard's 40 m before the outer tier (EFHK 34, 97 m along the route), and "Passing the runway 34 hold line." came 0.4 s before the countdown's first line, 367 flights. The one more `HOLD_CALLED_PASSING_BEFORE_STOP` (KCLE 10 at E2) is a second hold node of that line, no longer hidden by the cooldown the first version's silent latch opened while the stop was still far along the route; the one more `OFF_ROUTE_WARNING_ON_ROUTE` (ZSPD 34L at F1, between "Slow down" and "Stop") comes with the turn changes, the flight running 2 s apart from the first version's, and is the same with either guard gate.
+
+- `TURN_ADVANCE_OTHER_WAY` by kind (first version): an advance notice on the OPPOSITE side to its "… now" 539 → 247 scenarios, "continue" before a left or right 403 → 205. The remainder is mostly two junctions close together (the notice of the first, the "… now" of the second) and turns just past the 20 degree "slight" threshold.
+- The 354 `HOLD_CALLED_PASSING_BEFORE_STOP` left are a different case: a second hold node of the same line that the route passes before its stop, about 60 m out (LTFM "Crossing runway 17R at B9B." before the stop at B9B's other node). Silencing those would widen the "Crossing …" silence [HLD-21] forbids: not done.
+- The wrong-turn and missed-turn changes are flights that differ in time, not in the guard: the countdown's "Slow down" and the earlier "Slow for turn" change the pilot model's speed. The new silent ones (YPDN 18 at A2, OETF 25 at D) were flown only with the change: main's pilot passed more than 4 m from the junction and never made the wrong turn. Both are silenced by the cooldown an on-route line ("Passing the runway 18 at A2 hold line.", another node of the same line) opens, which is [HLD-19] as it stands; PHNL 26R at S is the harness driving on while guidance holds short. The two new `TAXI_NOT_ARRIVED` (OETF Parking 43 → 07) pass the 07 hold after a 150 degree hairpin 3 m wider than main's flight, outside the 12 m capture.
+
+**Measured and rejected:** skipping the next stop's node in the incursion guard (instead of latching it in silence). It freed the false off-route warnings the wrong "Passing" line's cooldown had masked, for a neighbouring line of the same runway in the countdown's last seconds (KSLC "Warning: approaching runway 16L at G, off route." between "Slow down" and "Stop" at H): `OFF_ROUTE_WARNING_ON_ROUTE` 67 → 98, and silent wrong turns 11 → 15. And the advance notice's word from the aircraft's heading alone, said up to 300 m out: "In 120 metres, continue onto taxiway L." before "Sharp left now, taxiway L." (KATL, a right-hand curve into a sharp left), and from a stand "In 110 metres, sharp right onto taxiway E2, 120 degrees." for a sharp left (KDTW D 3): opposite-side notices fell only to 303.
+
+Replayed from the pilot's own frames through the app's real provider stack (the same online data: 115 segments, 1,783 m), the 21:29 departure now hears "Hold short runway 04L at AA in 300 feet." at 299 ft, "… in 175 feet. Slow down." at 168 ft, "… in 100 feet. Stop." at 90 ft, and "In 400 feet, sharp right onto taxiway F3, 90 degrees." 10 s before F3; the 17:33 one "… in 350 feet." at 338 ft and "In 450 feet, sharp right onto taxiway F2, 90 degrees.".
+
+## Twelfth round — a bridge between cleared taxiways that never meet (2026-11-27, 100 busiest fs2024 airports, plain navdata)
+
+The pilot's KEWR 17:33 departure, "A11, A12, A, AA" to 04L: A11 and A12 share no node, the router's bridge joined A12 at the dead end of a curved branch, and the route turned onto F2 (never cleared) and went 95 m out and back ([RTE-42](invariants/taxi-bridge.md#rte-42)). `--trace KEWR:pick:40.6825084,-74.1851425,94.7:04L:A11,A12,A,AA` replays it on plain navdata, where F2 has no name: before, "In 120 metres, sharp right, 100 degrees. … Sharp right now." onto the link and "In 100 metres, sharp right, 180 degrees." for the turn back, 1,384 m to the hold; after, "Curving right." twice along A12, 1,240 m. New in the harness this round: the `ROUTE` result line and `compare_routes.py` (above); the "before" is that harness compiled against main 2a2d7d648 in a scratch worktree.
+
+`taxi wrongturn turnpicks departures`, 17,480 scenarios matched (304 only before, 496 only after, nearly all Turn-pick scenarios whose pick changed outcome). Of 6,889 routes compared, 325 changed at 65 airports: 259 shorter (median 82 m) and 66 longer (median 50 m). Outside the Turn-pick scenarios 126 changed, 121 of them shorter; the longer ones are RJTT "F9, T, U" to 22 (+992 m: it now reaches the runway, where it stopped at U's far end after going out to U's dead end and back), KSLC "1WN, A4, B, A9, A, A11" to 16R (+566 m: it fell back to the shortest path before and now follows the clearance, with the gap-chained A9/A spur the old routes also have), KEWR gate to gate (+55 m), KABQ (+41 m) and KDAL (+37 m). 208 findings went and 30 came in the matched scenarios, each on a route that changed; none is a stop on runway pavement, an unheld runway entry or a flight that no longer arrives:
+
+| finding | gone | came |
+|---|---|---|
+| `TAXI_OFF_PAVEMENT` | 50 | 0 |
+| `TURN_ADVANCE_OTHER_WAY` | 27 | 3 |
+| `TAXI_RECALC_WHILE_FOLLOWING` | 26 | 2 |
+| `HOLD_WITHOUT_RUNWAY` | 21 | 0 |
+| `LINEUP_LEAVES_MAPPED_PAVEMENT` / `LINEUP_NEVER_ALIGNED` | 16 / 9 | 0 |
+| `CLEARANCE_ROUTE_DETOUR` | 13 | 0 |
+| `RUNWAY_CROSSED_UNANNOUNCED` | 9 | 4 |
+| `HOLD_STOP_ON_RUNWAY_PAVEMENT` / `RUNWAY_ENTERED_UNHELD` | 4 / 1 | 0 |
+| `OFF_ROUTE_WARNING_ON_ROUTE` | 4 | 4 |
+| `HOLD_LINE_CALLED_BEHIND` / `HOLD_LINE_CALL_REPEATED` / `HOLD_CALLED_PASSING_BEFORE_STOP` | 0 / 3 / 4 | 4 / 3 / 1 |
+| `CROSSING_CALLED_NO_RUNWAY` / `HOLD_FAR_BEFORE_RUNWAY` | 5 / 1 | 1 / 1 |
+| `HOLDPICK_NOT_SET`, `HOLD_NAMED_OTHER_RUNWAY`, `TURN_NOW_WITHOUT_ADVANCE`, `RUNWAY_ENTERED_UNHELD_WARNED`, `TURN_PICK_LOST_WHILE_FOLLOWING` | 8 | 0 |
+| `TURN_MISS_*` (information) | 7 | 7 |
+
+The new ones, traced: the routes that lost an out-and-back show guidance's known open cases on their new shape. ORBD 30 exit D to Parking 15 and 16 (164 m shorter, a route change while following gone) now hear "Crossing D, Runway 12." about a line 20 m behind at the start, the tenth round's open case; OTBH 16R exit E (416 m shorter, its stop on 16L/34R pavement gone) and KFLL "B8, A5, A" with a pick hear one hold line drawn as two nodes called twice; OIII gate to gate "D, B" (947 m shorter, four findings gone) hears "Passing" about a second node of the line it then stops at. YPDN 29 exit C4 now drives the cleared Y2 and is warned "off route" 13 m from it, past the 12 m tolerance; WIII and KJFK the same with a pick or a deliberate miss. KMIA, KABQ and KPIT enter a runway with its call spoken outside the check's window (information, hundreds on every build); RKSI holds 221 m before 15R/33L (the check's line is 220 m); MMMX and YBBN with a pick now drive a cleared taxiway they skipped and hear a notice of the other side; EBBR with a pick says "Crossing C6." about a taxiway's hold line. KSLC's route change while following is its A9/A spur.
+
+Turn picks: 298 of 10,182 changed outcome, 250 of them picks refused before as "does not lead to", whose way on went out and back ([TURN-4]) and now does not: 120 honoured with an off-chart leg, 93 charted, 22 refused as a detour and 11 already made. Those are flown for the first time, and their flights bring 6 stops for a hold on runway pavement (LTFM "turn right onto C11" twice, MMMX B6, ZSSS H4, KLAX L twice) and 5 deliberate miss flights entering a runway unheld (KMSP, KATL), the category the Turn-pick round records; the same miss flights bring 16 of the 21 new `OFF_ROUTE_WARNING_ON_ROUTE` lines (the runway warning while the pilot drives the charted way 3 to 15 m off the loaded route, as main's 18 miss-flight lines do: KATL M6 "Warning: approaching runway 09L at M6, off route."); one counts as `TURN_PICK_SILENT` only because the pick's row moved when RTE-39 left the first taxiway out (OMAA "turn left onto K5": the off-chart note is in the summary). Wrong turns 376 warned and 12 silent, before and after.
+
+The router alone, on every clearance at those airports whose consecutive taxiways share no node (64,297 routes), is measured in [RTE-42](invariants/taxi-bridge.md#rte-42): out-and-backs in controller-style clearances 817 → 92.
+
+Measured and changed along the way, each flown: the seam's out-and-back unwinding first had no floor, and a route that went out to its first cleared taxiway and straight back lost it altogether, so route loading refused the lead-in (ZJHK gate to gate "S2, B, B10" began 430 m away in a straight line); and the route as scored was first kept only for a fallback, which left KABQ "R, Q, P, M, B" 35 m longer with Q undriven.
+
+After review (the same day, the same modes, airports and navdata): the shared-loop test, the leg's beginning read back from `AppendBridgeLeg` and the summary sentence's meeting read from the route. Flown again from that build (its `MSFSBlindAssist.dll` byte for byte the one committed): of 7,314 routes none changed against the first version, every finding line is the same, and against main it is the run above, scenario for scenario. The router alone changes 9 of about 105,000 routes, listed in [RTE-42](invariants/taxi-bridge.md#rte-42). With online names on, the pilot's KEWR departure, replayed from an OSM and X-Plane Gateway snapshot of 2026-11-27 (the harness's `fetchosm` now saves both), built the graph the pilot flew (2,628 nodes, 5,624 edges, the same bridge from A11 node 394 to A12 node 693): "Taxiway A12." … "Curving right." … "Crossing taxiway F2." … "Curving right." … "In 80 metres, continue onto taxiway A.", 1,240 m to the hold, where the pilot heard the turn onto F2 and the turn back; the 21:29 departure "A10, F3, A12, A, AA" needs no bridge and is the pilot's route, 115 segments and 1,783 m.
+
+## Thirteenth round — the runway lineup tone's yaw-rate lead (2026-11-28, 100 busiest fs2024 airports, plain navdata)
+
+The pilot's KATL 27R lineup in the Fenix A320: a turn at 21°/s that went 53° past the tone's target, then 23°, 15° and 3° back and forth; 9 of the 10 runway lineups in the logs of 2026-11-22 to 28 swung 5° or more past ([STR-25](invariants/taxi-steering.md#str-25)). The lineup tone now takes the taxi tone's yaw-rate lead, fading in from 1 to 3°/s of yaw as flown in this round (to 6°/s since the round's last section). New in the harness this round: `LineupSwingMeter` and the `LINEUP` result line, `lineup_report.py`, `lineup_log_stats.py`, the delayed lineup pilot (`VP_LINEUP_REACTION`), `VP_TURN_LEADS`, `VP_LINEUPTRACE` and the A/B switch `VP_LEGACY_LINEUPLEAD` (all above).
+
+`taxi departures`, about 2,429 runway lineups, every one paired; only the fs2024 database was installed. Three pilots: the standing pilot on the manager's default leads, and the delayed pilot at 1.3 s and at 0.4 s on the Fenix's leads (`1.3,1.7,45`). Each flew the old tone, the lead as first built (switched on whole at 1°/s of yaw, as the Taxiing tone's is), and the lead as first shipped (fading in from 1 to 3°/s; "shipped" in the tables of this section and the next). "Lined up" came in 2,414 of 2,425 lineups (standing) and 2,418 of 2,429 (delayed) in every run, with none lost against the old tone, and `LINEUP_NEVER_ALIGNED` is 11 throughout.
+
+| pilot, tone | first swing, median / p75 / p90 | lineups with a swing ≥ 10° | with two or more swings ≥ 5° | pan side flips, median / p90 / max | bursts starting within 3° of the target, median / p90 / max | seconds to "Lined up", median | `LINEUP_WRONG_PLACE` | `LINEUP_LEAVES_MAPPED_PAVEMENT` |
+|---|---|---|---|---|---|---|---|---|
+| standing, old | 0° / 0° / 0° | 3 | 0 | 2 / 4 / 16 | 2 / 5 / 20 | 51.5 | 207 | 126 |
+| standing, step at 1°/s | 0° / 0° / 0° | 0 | 0 | 2 / 4 / 10 | 4 / 16 / 28 | 51.1 | 218 | 140 |
+| standing, shipped | 0° / 0° / 0° | 0 | 0 | 2 / 4 / 18 | 2 / 5 / 22 | 50.7 | 216 | 136 |
+| 1.3 s late, old | 36° / 71° / 88° | 1,523 | 657 | 3 / 5 / 14 | 2 / 5 / 15 | 39.4 | 360 | 578 |
+| 1.3 s late, step at 1°/s | 6° / 18° / 33° | 1,048 | 71 | 3 / 6 / 15 | 4 / 8 / 23 | 38.5 | 407 | 344 |
+| 1.3 s late, shipped | 8° / 18° / 33° | 1,096 | 71 | 3 / 5 / 18 | 2 / 5 / 14 | 37.3 | 376 | 347 |
+| 0.4 s late, old | 0° / 28° / 44° | 911 | 320 | 2 / 4 / 12 | 2 / 4 / 13 | 36.5 | 289 | 321 |
+| 0.4 s late, step at 1°/s | 0° / 0° / 0° | 14 | 0 | 2 / 4 / 12 | 4 / 9 / 22 | 37.8 | 392 | 311 |
+| 0.4 s late, shipped | 0° / 0° / 0° | 14 | 0 | 2 / 4 / 12 | 2 / 5 / 12 | 36.5 | 366 | 314 |
+
+**The step at the gate.** The lineup tone's thresholds are 0.5° and 1°. Switched on whole at 1°/s, the lead stepped the fed error by lead × 1°/s (1.3° on the Fenix), more than that whole band, so each time the yaw crossed 1°/s in the last degrees the tone cut out or back in: bursts starting within 3° of the target doubled (90th percentile 5 → 16 for the standing pilot), and that dither moved "Lined up" down the runway (the 0.4 s pilot's `LINEUP_WRONG_PLACE` 289 → 392, a median 1.3 s later). Side flips do not see it; the bursts were added to the meter for it after the branch review. With the fade the bursts are the old tone's again and the swings are those of the step build above 3°/s. A fade as the yaw rate minus 1°/s was flown too: the same bursts, a few fewer wrong-place lines (215, 364, 356), but a 10° median first swing and 1,231 lineups with a swing ≥ 10° for the 1.3 s pilot.
+
+**What still costs.** "Lined up" comes farther along the runway with the lead: `LINEUP_WRONG_PLACE` (more than 120 m from the expected point) 207 → 216 for the standing pilot, 360 → 376 and 289 → 366 for the delayed ones, and the standing pilot's off-pavement lineups 126 → 136. A pilot who reads the pan as the error finishes a turn later on a tone that centers early. Seconds to "Lined up", shipped minus old, lineup by lineup: standing median −0.9 (sooner), 90th percentile +2.7, 189 of 2,414 later by 3 s or more; 1.3 s pilot median +0.1, 90th percentile +5.9; 0.4 s pilot median +0.7, 90th percentile +6.1 (15 m at its 10 kt is 3 s). The eleven backtrack turnarounds, a 180° turn, are a median 1.0 s, 1.9 s and 8.4 s later. Traced with `VP_LINEUPTRACE=1` on the step build (EGLL IX NB2W to 09R, KLAS IX E to 01R, KIAD IX J to 19L): the standing pilot's new wrong-place lines sat just over the check's limit (121 to 147 m), its largest new off-pavement figure (KIAD IX J, 51 m against the check's 12 m) is an intersection 60 m before the runway's END, where both flights run off the mapped end and the led one 9 m farther, and the one new `RUNWAY_ENTERED_UNHELD` (KLAS IX E, both delayed pilots) is 251 m after the last hold against the check's 250 m. The 0.4 s pilot's 77 more wrong-place lines were not traced one by one.
+
+**Not measured: the app's frame rate.** The harness steps guidance at 10 Hz; the app runs it once per sim frame, and the heading-error and yaw-rate filters work per frame. In a steady turn the smoothed error trails the nose by about 0.3 s here and by 0.1 s or less in the app, so the same lead centers the tone about 0.2 s of turn earlier in the sim than in these tables, and the old tone is late by that much more here ([STR-25](invariants/taxi-steering.md#str-25)). None of the nine runs was flown at the app's rate.
+
+Flown as throwaway variants on the step build, never committed, and measured with the FIRST version of the meter and the delayed pilot (target jumps still counted as swings, the delayed pilot late until a swing had stopped), so compare within this table only:
+
+| variant | 1.3 s late: first swing median / p75, wrong place, leaves pavement | 0.4 s late: swings ≥ 10°, wrong place, leaves pavement | standing: wrong place, leaves pavement |
+|---|---|---|---|
+| the step build | 12° / 21°, 359, 291 | 168, 282, 182 | 218, 140 |
+| slower sweep (full-pan band = 2 s of yaw, 15° to 45°) | 7° / 14°, 382, 288 | 159, 294, 187 | 218, 141 |
+| no lead on the entry stub | 18° / 71°, 396, 489 | 668, 324, 235 | 219, 141 |
+| lead on the closing rate (yaw rate minus the target's own rotation) | 16° / 31°, 361, 324 | 199, 252, 171 | 217, 140 |
+| the last two together | 24° / 71°, 381, 488 | 668, 302, 227 | 218, 139 |
+
+Leaving the lead off the entry stub loses most of the gain, because the opening turn happens there. None of these removes the standing pilot's rise.
+
+Three harness lessons from this round. A pilot whose rule depends on what the tone made it do confounds the comparison: the delayed pilot first taxied at 10 kt only through its opening swing, and stayed late until a swing had stopped, so with the lead (often no swing at all) it kept the speed and the lateness to the end; the speed is now one value for the whole lineup and the lateness ends with the opening turn. A target that jumps across the nose is not the nose swinging past it: the first meter counted the entry stub's handover as a swing (first swing "46° → 12°" then, 36° → 8° of real crossings now). And `compare.py` reads any results line of ten or more pipe fields as a landing, so a new line keeps its values in one comma-joined field.
+
+### Flown again, 2026-11-29: "Lined up" waits for the nose
+
+The branch review found that "Lined up" could be called, and Takeoff Assist armed, in a turn sweeping through the runway heading; the pilot's takeoff_assist logs showed it in most lineups ([STR-8](invariants/taxi-steering.md#str-8): 163 armings, 113 with the nose turning at 3°/s or more, 93 more than 2° off within 4 s). The app now holds the call until the yaw is under 3°/s. The meter stops at "Lined up", so a pass that used to be called now gets measured to its end, and the tables above, flown on 2026-11-28, read a little differently on this build. The same runs again (the final build writes the same `CODES` and `LINEUP` lines as the throwaway build that flew the condition first):
+
+| pilot, tone | first swing, median / p75 / p90 | lineups with a swing ≥ 10° | with two or more swings ≥ 5° | pan side flips, median / p90 / max | bursts starting within 3° of the target, median / p90 / max | seconds to "Lined up", median | `LINEUP_WRONG_PLACE` | `LINEUP_LEAVES_MAPPED_PAVEMENT` |
+|---|---|---|---|---|---|---|---|---|
+| standing, old | 0° / 0° / 0° | 3 | 0 | 2 / 4 / 16 | 2 / 5 / 20 | 51.6 | 207 | 127 |
+| standing, shipped | 0° / 0° / 0° | 0 | 0 | 2 / 4 / 18 | 2 / 5 / 22 | 50.7 | 216 | 136 |
+| 1.3 s late, old | 42° / 70° / 88° | 1,584 | 657 | 3 / 6 / 14 | 2 / 5 / 15 | 40.8 | 373 | 581 |
+| 1.3 s late, shipped | 8° / 18° / 33° | 1,124 | 71 | 3 / 5 / 18 | 2 / 5 / 14 | 37.3 | 377 | 347 |
+| 0.4 s late, old | 2° / 30° / 44° | 1,039 | 320 | 3 / 4 / 12 | 2 / 4 / 13 | 37.1 | 294 | 324 |
+| 0.4 s late, shipped | 0° / 0° / 0° | 14 | 0 | 2 / 4 / 12 | 2 / 5 / 12 | 36.5 | 366 | 314 |
+
+"Lined up" came in 2,414 of 2,425 and 2,418 of 2,429 lineups in every run, as before. Seconds to "Lined up", shipped minus old, lineup by lineup: standing median −0.9, 90th percentile +2.6; 1.3 s pilot −0.1 and +5.7; 0.4 s pilot +0.2 and +4.8.
+
+**The condition alone**, shipped tone, before against after: the time to "Lined up" changed in 2 lineups for the standing pilot, 85 for the 1.3 s pilot (75 of them 3 s or more later) and 7 for the 0.4 s pilot; no lineup lost. Read with a throwaway meter that followed the nose after the call: a stop more than 5° off after "Lined up" in 15 lineups for the 1.3 s pilot before, none after; on the old tone 63 → 0 and 131 → 0 for the two delayed pilots. A condition at 1°/s, flown and not adopted: nearly every "Lined up" 0.3 s later, `LINEUP_WRONG_PLACE` 217, 390 and 372.
+
+**The delayed pilot's rule.** Its delay ends when the yaw has reached 3°/s once and then fallen to 0.3°/s; a small correction on the entry taxiway does that. Read with the throwaway meter: the delay ended after under 15° of turn in 21% (old tone) and 31% (shipped) of the 1.3 s pilot's lineups, and a turn of 30° or more was then flown without it in 18% and 27% (0.4 s pilot: 25% and 24%). A rule that ends the delay only after a turn of 15° or more, flown as a throwaway variant:
+
+| pilot, tone | first swing, median / p75 | lineups with a swing ≥ 10° | with two or more swings ≥ 5° | `LINEUP_WRONG_PLACE` | `LINEUP_LEAVES_MAPPED_PAVEMENT` | lineups delayed to the end |
+|---|---|---|---|---|---|---|
+| 1.3 s late, old | 46° / 71° | 1,886 | 1,011 | 394 | 593 | 20 |
+| 1.3 s late, shipped | 10° / 19° | 1,490 | 83 | 348 | 292 | 98 |
+| 0.4 s late, old | 24° / 36° | 1,482 | 337 | 285 | 281 | 176 |
+| 0.4 s late, shipped | 0° / 0° | 15 | 0 | 346 | 272 | 546 |
+
+A lineup with no 15° turn in it stays delayed to the end under that rule, more often on the shipped tone. So each rule flies the two tones with a slightly different pilot, in opposite directions, and the lead's gain holds under both; the committed rule stays (the owner's decision).
+
+**A side latch at the start of a turnaround**, flown and left out: the figures are in [STR-25](invariants/taxi-steering.md#str-25).
+
+A harness lesson: one build with the candidate changes behind environment switches, flown beside the unchanged build, costs a minute a run and shows whether a meter changed the flight (it must not: the instrumented and the committed harness wrote the same lines).
+
+### Flown again, 2026-11-29: the fade ends at 6°/s
+
+The pilot's second flight on the lead (an aircraft with a 1.7 s lead at KBOS 33L, [STR-25](invariants/taxi-steering.md#str-25), "The fade's end") had a clean 124° turn and then a small correction in which the whole lead, reached at 3°/s, put the tone on the far side with 4° still to go; the pilot stopped 1.8° short. The fade's end was flown at 3 (as first shipped), 4.5, 6 and 8°/s with the three pilots, from a throwaway build with the end behind a switch (the setting at 3 wrote the shipped build's lines, and the committed 6 the lines of the switch at 6). A short stop is a turn that dies with 1° to 6° still to go, counted by a throwaway meter.
+
+| pilot | full lead from | first swing, median / p75 | lineups with a swing ≥ 10° | with two or more swings ≥ 5° | short stops | seconds to "Lined up", median | `LINEUP_WRONG_PLACE` | `LINEUP_LEAVES_MAPPED_PAVEMENT` |
+|---|---|---|---|---|---|---|---|---|
+| standing | 3°/s | 0° / 0° | 0 | 0 | 328 | 50.7 | 216 | 136 |
+| standing | 4.5°/s | 0° / 0° | 0 | 0 | 327 | 50.8 | 216 | 134 |
+| standing | 6°/s | 0° / 0° | 0 | 0 | 338 | 50.9 | 215 | 133 |
+| standing | 8°/s | 0° / 0° | 0 | 0 | 364 | 51.0 | 215 | 133 |
+| 1.3 s late | 3°/s | 8° / 18° | 1,124 | 71 | 3,666 | 37.3 | 377 | 347 |
+| 1.3 s late | 4.5°/s | 9° / 18° | 1,185 | 80 | 3,872 | 36.7 | 367 | 348 |
+| 1.3 s late | 6°/s | 10° / 18° | 1,238 | 90 | 4,040 | 36.5 | 357 | 348 |
+| 1.3 s late | 8°/s | 12° / 20° | 1,295 | 112 | 4,107 | 36.4 | 339 | 344 |
+| 0.4 s late | 3°/s | 0° / 0° | 14 | 0 | 2,837 | 36.5 | 366 | 314 |
+| 0.4 s late | 4.5°/s | 0° / 0° | 14 | 0 | 2,706 | 36.0 | 357 | 311 |
+| 0.4 s late | 6°/s | 0° / 0° | 14 | 1 | 2,314 | 35.7 | 347 | 310 |
+| 0.4 s late | 8°/s | 0° / 0° | 14 | 1 | 2,225 | 35.4 | 326 | 306 |
+
+"Lined up" came in 2,414 of 2,425 and 2,418 of 2,429 lineups in every run. Side changes of the tone within 6° of the target and bursts starting within 3° stay about as they were at every setting (within 3%). Seconds to "Lined up", 6 against 3, lineup by lineup: a median 0.8 s sooner for both delayed pilots, 0.1 s later for the standing one. So the later end gives a pilot who reacts in time back some of what the lead cost (position and time, and for the 0.4 s pilot fewer short stops), and takes from the pilot who is 1.3 s late a tenth of the swing gain: 1,238 lineups with a swing of 10° or more against 1,124, where the tone without the lead has 1,584.
+
+The flight's own lineup, replayed row by row through each setting (the turn as logged, so the cue alone, never how the turn would have gone): the tone on the side away from the target for 1.6 s at 3, 0.7 s at 4.5, 0.1 s at 6 and never at 8; but at 8 it also never goes quiet at the end of the main turn (4.7°/s with 5° to go), so there is no cue to ease off there. 6 is the committed value.
+
+A harness lesson: a logged lineup replays offline through `GuidanceGeometry.LeadToneError`, since the lineup rows carry the smoothed error and the yaw rate (`fed`, `yaw`). The replayed value at the flown setting matched the logged one to 0.02°. It is the cheapest check of a change to what the tone is fed, and it sees the real yaw rate, ripple included, which the harness does not.
