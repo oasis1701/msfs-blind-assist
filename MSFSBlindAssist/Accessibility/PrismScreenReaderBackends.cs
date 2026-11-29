@@ -33,10 +33,38 @@ internal sealed class PrismScreenReaderBackends : IScreenReaderBackends
     /// <summary>Whether a Prism backend is a screen reader MSFS Blind Assist speaks through.</summary>
     internal static bool IsScreenReader(PrismBackendId id) => ScreenReaders.Contains(id);
 
+    /// <summary>simdutf's own switch for which of its kernels runs, read once, on its first use inside prism.dll.</summary>
+    internal const string SimdutfKernelVariable = "SIMDUTF_FORCE_IMPLEMENTATION";
+
+    /// <summary>The simdutf kernel to force, or null to leave simdutf's choice. Prism v0.17.3 (Prismatoid 0.4.0) bundles
+    /// simdutf 9.0.0, whose AVX-512 kernel ("icelake") fails valid text in the UTF-8 to UTF-16 conversion every Windows
+    /// reader backend makes before speaking or brailling. Measured 2026-11-29 on a Ryzen 9 9950X3D: "a▶", "a—" and
+    /// "a↑" (a three-byte character at an odd UTF-16 position) came back "Invalid UTF-8", so NVDA refused GSX's menu
+    /// ("Additional Services ▶") and Windows speech spoke it. Its AVX2 kernel ("haswell") converts them all, and on a
+    /// CPU without AVX-512 it is the one simdutf picks anyway. Forced only where it runs (<paramref name="avx2"/>: AVX2,
+    /// BMI1 and BMI2, what simdutf requires of it; elsewhere it would crash on an illegal instruction), never over a
+    /// value the PC already sets (<paramref name="alreadySet"/>). Check this on a Prismatoid upgrade.</summary>
+    internal static string? SimdutfKernelToForce(bool avx2, string? alreadySet) =>
+        avx2 && string.IsNullOrEmpty(alreadySet) ? "haswell" : null;
+
+    // Before the first call into prism.dll. The variable is the process's, so programs BA starts inherit it: only
+    // simdutf reads it, and the kernel runs on this CPU.
+    private static void ForceSimdutfKernel()
+    {
+        string? kernel = SimdutfKernelToForce(
+            System.Runtime.Intrinsics.X86.Avx2.IsSupported && System.Runtime.Intrinsics.X86.Bmi1.IsSupported
+                && System.Runtime.Intrinsics.X86.Bmi2.IsSupported,
+            Environment.GetEnvironmentVariable(SimdutfKernelVariable));
+        if (kernel == null) return;
+        Environment.SetEnvironmentVariable(SimdutfKernelVariable, kernel);
+        Log.Debug("Accessibility", $"Prism converts text with simdutf's {kernel} kernel ({SimdutfKernelVariable})");
+    }
+
     private readonly PrismContext _context;
 
     public PrismScreenReaderBackends()
     {
+        ForceSimdutfKernel();
         RouteLog();
         _context = new PrismContext();
         Candidates = _context.AvailableBackends

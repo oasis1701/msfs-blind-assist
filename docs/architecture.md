@@ -626,6 +626,14 @@ at start-up, only where `prism.dll` sits beside the exe, and only those two file
 - **What each reader is asked.** Only what its Prism backend says it supports, read from its feature flags: a reader
   without `SupportsSpeak` is skipped, one without `SupportsBraille` is never sent braille. The interrupt is each
   reader's own: NVDA cancels its speech then speaks, ZDSR takes its `bInterrupt` flag, JAWS `SayString`'s flush.
+- **simdutf's AVX2 kernel.** Prism v0.17.3 bundles simdutf 9.0.0, and every Windows reader backend converts the text
+  to UTF-16 with it before speaking or brailling. On a CPU with AVX-512 simdutf picks its "icelake" kernel, which
+  fails valid text: measured 2026-11-29 on a Ryzen 9 9950X3D, "a▶", "a—" and "a↑" (a three-byte character at an odd
+  UTF-16 position) came back `PRISM_ERROR_INVALID_UTF8`, so NVDA refused GSX's menu ("Additional Services ▶") and
+  Windows speech spoke it. Forcing the "haswell" kernel converts them all. `PrismScreenReaderBackends` sets simdutf's
+  own `SIMDUTF_FORCE_IMPLEMENTATION=haswell` before its first call into `prism.dll`, only where AVX2, BMI1 and BMI2
+  run and never over a value the PC already sets (`SimdutfKernelToForce`). `PrismUtf8ConversionTests` converts those
+  strings through the real `prism.dll` (SAPI to memory, nothing heard). Check this on a Prismatoid upgrade.
 - **Keeping a reader.** The first reader that starts is kept while it takes messages. `ScreenReaderOutput.Shared` is
   the one instance; Prism itself starts on the first announcement, so the test doubles that subclass the announcer
   never load `prism.dll`.
