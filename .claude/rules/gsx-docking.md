@@ -32,4 +32,4 @@ Mirrored from simconnect-data.md (it governs the heading `DockingGuidanceManager
 - [DCK-34] A SimConnect heading (`PLANE HEADING DEGREES TRUE`/`MAGNETIC`) arrives in the unit its `AddToDataDefinition` asks for: degrees in the position, AI-traffic, visual-guidance and flare definitions, radians in the hotkey, take-off and hand-fly ones, converted once on receipt. Never convert `AircraftPosition.HeadingMagnetic` again. Full: docs/invariants/simconnect-data.md#dck-34
 
 Mirrored from taxi-steering.md (it names the docking tone, which `DockingGuidanceManager` drives; change it there and here together):
-- [STR-26] Gate lineup, docking, the backtracks' centerline phases and the rollout tone take NO yaw-rate lead; never add one unmeasured: 1 of 8 logged gate lineups swung past. Full: docs/invariants/taxi-steering.md#str-26
+- [STR-26] Gate lineup, docking, the backtracks' centerline phases and the rollout tone take NO yaw-rate lead; never add one unmeasured. Full: docs/invariants/taxi-steering.md#str-26
