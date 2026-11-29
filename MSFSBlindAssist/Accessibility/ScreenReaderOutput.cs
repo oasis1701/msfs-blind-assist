@@ -41,13 +41,15 @@ internal interface IScreenReaderBackends
 /// one left out, so it is not lost.</para>
 ///
 /// <para>Otherwise readers are looked for again at most every <see cref="RescanIntervalMs"/>. While none is in use,
-/// all of them (every <see cref="SlowRescanIntervalMs"/> once none has run for <see cref="NoReaderSlowAfterMs"/>:
-/// Prismatoid 0.4.0 leaks about 1 KB per reader that is not running). While one is in use, only those above it: a
-/// reader that has started is given the message first, and the one in use is closed only once that reader has
-/// spoken (closing a connection can drop what the reader has queued), so NVDA started after ZDSR takes over
-/// without costing ZDSR anything while NVDA is still starting. A better reader that keeps failing is tried after
-/// 5, 10, 20, 40 and then every 60 seconds. Prism's own availability watcher is not used: measured 2026-11-24, it
-/// reported NVDA closing and starting but never ZDSR.</para>
+/// all of them (every <see cref="SlowRescanIntervalMs"/> once none has spoken for <see cref="NoReaderSlowAfterMs"/>:
+/// Prismatoid 0.4.0 leaks about 1 KB per reader that is not running). While one is in use, only those above it (every
+/// <see cref="SlowRescanIntervalMs"/> too once none of them has run for <see cref="NoReaderSlowAfterMs"/>: JAWS has
+/// four above it): a reader that has started is given the message first, and the one in use is closed only once
+/// that reader has spoken (closing a connection can drop what the reader has queued), so NVDA started after ZDSR
+/// takes over without costing ZDSR anything while NVDA is still starting. A reader that starts but keeps failing
+/// (one above the one in use, or any while none is) is tried after 5, 10, 20, 40 and then every 60 seconds. Prism's
+/// own availability watcher is not used: measured 2026-11-24, it reported NVDA closing and starting but never
+/// ZDSR.</para>
 ///
 /// <para>Every spoken message is also brailled. A braille failure never fails the message: ZDSR with no braille
 /// display answers 3, which Prism reports as an error, and the speech was still heard.</para>
@@ -57,14 +59,14 @@ public sealed class ScreenReaderOutput
     /// <summary>How long a "no better reader" finding is trusted before readers are looked for again.</summary>
     internal const long RescanIntervalMs = 5000;
 
-    /// <summary>The interval once no reader has run for <see cref="NoReaderSlowAfterMs"/>. Opening Settings
-    /// (<see cref="DetectNow"/>) brings the short one back.</summary>
+    /// <summary>The interval once no reader has spoken (or, with one in use, none above it has run) for
+    /// <see cref="NoReaderSlowAfterMs"/>. Opening Settings (<see cref="DetectNow"/>) brings the short one back.</summary>
     internal const long SlowRescanIntervalMs = 30_000;
 
-    /// <summary>How long no reader has to have run before the slower look.</summary>
+    /// <summary>How long no reader has to have spoken, or none above the one in use to have run, before the slower look.</summary>
     internal const long NoReaderSlowAfterMs = 120_000;
 
-    /// <summary>The longest wait before a reader above the one in use, which started but did not speak, is tried again.</summary>
+    /// <summary>The longest wait before a reader that started but did not speak is tried again.</summary>
     internal const long MaxTrialWaitMs = 60_000;
 
     private readonly object _gate = new();
@@ -72,7 +74,7 @@ public sealed class ScreenReaderOutput
     private readonly Func<long> _clockMs;
     private readonly HashSet<string> _brailleFailuresLogged = new(StringComparer.Ordinal);
     private readonly HashSet<string> _speechFailuresLogged = new(StringComparer.Ordinal);
-    // Readers above the one in use that started but did not speak: how often in a row, and when to try again.
+    // Readers that started but did not speak: how often in a row, and when to try again.
     private readonly Dictionary<ScreenReaderCandidate, (int Failures, long NotBeforeMs)> _trialWaits = new();
 
     private IScreenReaderBackends? _source;
@@ -82,8 +84,11 @@ public sealed class ScreenReaderOutput
     // Whether the connection in use has spoken: only then may a failure be the connection's, worth a fresh one.
     private bool _activeSpoke;
     private long _nextRescanMs = long.MinValue;
-    // When a look first found no reader running, null while one is in use.
+    // When a look first found no reader running, null once one has spoken: a reader that starts but never speaks
+    // does not reset it, so the slow look still comes.
     private long? _noReaderSinceMs;
+    // With a reader in use: when a look first found none above it running, null otherwise.
+    private long? _noBetterReaderSinceMs;
 
     // Prism's readers, every call on one thread of its own: JAWS is reached over COM, and announcements come from
     // the UI thread and from background timers alike.
@@ -112,6 +117,13 @@ public sealed class ScreenReaderOutput
     public string? ActiveReaderName
     {
         get { lock (_gate) { return _activeCandidate?.Name; } }
+    }
+
+    /// <summary>Whether the reader in use has spoken a message on its connection: false for one only just found
+    /// (NVDA in its first seconds connects but does not take speech yet), so Settings does not name it as the voice.</summary>
+    public bool ActiveReaderHasSpoken
+    {
+        get { lock (_gate) { return _activeSpoke; } }
     }
 
     /// <summary>Speaks <paramref name="text"/> through the screen reader (interrupting what it says when
@@ -159,6 +171,8 @@ public sealed class ScreenReaderOutput
                         }
                     }
                     LogSpeechFailure(candidate, ex);
+                    // Started but refused (still starting, or never taking speech): tried less and less often.
+                    if (!spokeBefore) PostponeTrial(candidate, now);
                     (failed ??= new()).Add(candidate);
                     StartFirstRunning(source, now, failed);
                     continue;
@@ -173,7 +187,8 @@ public sealed class ScreenReaderOutput
     /// <summary>Looks for readers now, whatever the throttle says, and names the one in use (null when none):
     /// for the Settings status box. Unlike the look before a message, it checks the reader in use is still
     /// running: a reader that closed since the last message is not named. A reader above the one in use that has
-    /// started is not named yet: it is given the next message, and named once it has spoken.</summary>
+    /// started is not named yet: it is given the next message, and named once it has spoken. A reader named here
+    /// may not have spoken yet (<see cref="ActiveReaderHasSpoken"/>).</summary>
     public string? DetectNow()
     {
         lock (_gate)
@@ -184,6 +199,9 @@ public sealed class ScreenReaderOutput
 
             if (_activeCandidate != null)
             {
+                // A second connection beside the one in use: safe with Prism v0.17.3 (Prismatoid 0.4.0), whose reader
+                // backends free nothing process-wide when closed. Later Prism closes Boy PC Reader with
+                // BoyCtrlUninitialize(), which would cut the connection in use: check this probe when upgrading.
                 var probe = Start(source, _activeCandidate);
                 if (probe == null)
                 {
@@ -199,8 +217,10 @@ public sealed class ScreenReaderOutput
 
             if (_activeCandidate == null)
             {
-                // Opening Settings is the pilot looking for their reader: the short interval again.
+                // Opening Settings is the pilot looking for their reader: the short interval again, and every
+                // reader tried at once, whatever it did before.
                 _noReaderSinceMs = null;
+                _trialWaits.Clear();
                 StartFirstRunning(source, now, skip: null);
                 return _activeCandidate?.Name;
             }
@@ -211,6 +231,7 @@ public sealed class ScreenReaderOutput
                 if (candidate.Priority <= _activeCandidate.Priority) break;
                 _trialWaits.Remove(candidate);
             }
+            _noBetterReaderSinceMs = null;
             _nextRescanMs = now;
             return _activeCandidate.Name;
         }
@@ -232,15 +253,20 @@ public sealed class ScreenReaderOutput
         return _source;
     }
 
-    // With no reader in use: the first reader that starts, leaving out those in skip, becomes the one in use.
-    // Sets when to look next.
+    // With no reader in use: the first reader that starts, leaving out those in skip and those that started but
+    // refused speech not long ago, becomes the one in use. Sets when to look next.
     private void StartFirstRunning(IScreenReaderBackends source, long now, HashSet<ScreenReaderCandidate>? skip)
     {
         foreach (var candidate in source.Candidates)
         {
             if (skip != null && skip.Contains(candidate)) continue;
+            if (_trialWaits.TryGetValue(candidate, out var wait) && now < wait.NotBeforeMs) continue;
             var started = Start(source, candidate);
-            if (started == null) continue;
+            if (started == null)
+            {
+                _trialWaits.Remove(candidate);   // not running: when it starts, it is tried at once
+                continue;
+            }
             Adopt(started, candidate);
             _nextRescanMs = now + RescanIntervalMs;
             return;
@@ -256,16 +282,22 @@ public sealed class ScreenReaderOutput
         ref HashSet<ScreenReaderCandidate>? failed)
     {
         _nextRescanMs = now + RescanIntervalMs;
+        bool betterRunning = false;
         foreach (var candidate in source.Candidates)
         {
             if (candidate.Priority <= _activeCandidate!.Priority) break;
-            if (_trialWaits.TryGetValue(candidate, out var wait) && now < wait.NotBeforeMs) continue;
+            if (_trialWaits.TryGetValue(candidate, out var wait) && now < wait.NotBeforeMs)
+            {
+                betterRunning = true;   // it started not long ago: its own wait says when to try it
+                continue;
+            }
             var started = Start(source, candidate);
             if (started == null)
             {
                 _trialWaits.Remove(candidate);   // not running: when it starts, it is tried at once
                 continue;
             }
+            betterRunning = true;
             try
             {
                 started.Speak(text, interrupt);
@@ -273,9 +305,7 @@ public sealed class ScreenReaderOutput
             catch (Exception ex)
             {
                 Close(started, candidate.Name);
-                int failures = wait.Failures + 1;
-                long waitMs = Math.Min(RescanIntervalMs << Math.Min(failures - 1, 10), MaxTrialWaitMs);
-                _trialWaits[candidate] = (failures, now + waitMs);
+                PostponeTrial(candidate, now);
                 LogSpeechFailure(candidate, ex);
                 (failed ??= new()).Add(candidate);
                 continue;
@@ -284,13 +314,27 @@ public sealed class ScreenReaderOutput
             Spoke(text);
             return true;
         }
+
+        // None above the one in use runs: after NoReaderSlowAfterMs of that, look less often (each look at a reader
+        // that is not running leaks about 1 KB in Prismatoid 0.4.0, and JAWS has four above it).
+        if (betterRunning) _noBetterReaderSinceMs = null;
+        else if (now - (_noBetterReaderSinceMs ??= now) >= NoReaderSlowAfterMs) _nextRescanMs = now + SlowRescanIntervalMs;
         return false;
+    }
+
+    // A reader that started but did not speak: tried again after 5, 10, 20, 40 and then every 60 seconds.
+    private void PostponeTrial(ScreenReaderCandidate candidate, long now)
+    {
+        int failures = (_trialWaits.TryGetValue(candidate, out var wait) ? wait.Failures : 0) + 1;
+        long waitMs = Math.Min(RescanIntervalMs << Math.Min(failures - 1, 10), MaxTrialWaitMs);
+        _trialWaits[candidate] = (failures, now + waitMs);
     }
 
     // The reader in use took the message: remember it speaks, and braille the message.
     private void Spoke(string text)
     {
         _activeSpoke = true;
+        _noReaderSinceMs = null;
         _speechFailuresLogged.Remove(_activeCandidate!.Name);
         _trialWaits.Remove(_activeCandidate);
         Braille(text);
@@ -335,7 +379,8 @@ public sealed class ScreenReaderOutput
         Drop();
         _active = started;
         _activeCandidate = candidate;
-        _noReaderSinceMs = null;
+        // A new reader in use has its own readers above it. _noReaderSinceMs stays until it speaks (Spoke).
+        _noBetterReaderSinceMs = null;
     }
 
     private static void Close(IScreenReaderBackend backend, string name)

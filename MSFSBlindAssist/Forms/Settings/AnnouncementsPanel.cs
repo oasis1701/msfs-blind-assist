@@ -169,6 +169,7 @@ public class AnnouncementsPanel : UserControl, ISettingsPanel
 
     // What the last look found, so a mode change can reword the box without looking again.
     private string? _detectedReader;
+    private bool _readerSpeaking;
     private bool _prismStarted;
     private bool _detectionFailed;
 
@@ -180,13 +181,14 @@ public class AnnouncementsPanel : UserControl, ISettingsPanel
             // same order (NVDA, then PC-Talker, ZDSR and Boy PC Reader, then JAWS and the rest).
             var readers = ScreenReaderOutput.Shared;
             _detectedReader = readers.DetectNow();
+            _readerSpeaking = readers.ActiveReaderHasSpoken;
             _prismStarted = readers.Started;
             ShowScreenReaderStatus();
         }
         catch (Exception ex)
         {
             _detectionFailed = true;
-            _statusBox.Text = $"Error checking screen reader: {ex.Message}{Environment.NewLine}SAPI mode recommended.";
+            _statusBox.Text = $"Error checking screen reader: {ex.Message}{Environment.NewLine}BA speaks with Windows speech.";
             _statusBox.ForeColor = Color.Red;
         }
     }
@@ -198,10 +200,10 @@ public class AnnouncementsPanel : UserControl, ISettingsPanel
         bool sapiChosen = _sapiRadio.Checked
             || (!_screenReaderRadio.Checked && SettingsManager.Current.AnnouncementMode == nameof(AnnouncementMode.SAPI));
         bool sapiAvailable = !ScreenReaderAnnouncer.WindowsSpeechFailedToStart;
-        _statusBox.Text = ScreenReaderAnnouncer.DetectionStatusText(_detectedReader, _prismStarted, sapiChosen, sapiAvailable);
+        _statusBox.Text = ScreenReaderAnnouncer.DetectionStatusText(_detectedReader, _prismStarted, sapiChosen, sapiAvailable, _readerSpeaking);
         // Green: the reader found is the voice. Orange: Windows speech is. Red: nothing can look, or nothing speaks.
         _statusBox.ForeColor = _detectedReader != null
-            ? (ScreenReaderAnnouncer.SpeaksThroughReader(sapiChosen, sapiAvailable) ? Color.DarkGreen : Color.DarkOrange)
+            ? (ScreenReaderAnnouncer.SpeaksThroughReader(sapiChosen, sapiAvailable, _readerSpeaking) ? Color.DarkGreen : Color.DarkOrange)
             : _prismStarted && sapiAvailable ? Color.DarkOrange : Color.Red;
     }
 

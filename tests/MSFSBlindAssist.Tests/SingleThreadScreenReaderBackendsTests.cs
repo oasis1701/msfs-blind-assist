@@ -22,12 +22,15 @@ public class SingleThreadScreenReaderBackendsTests
         private readonly Recorder _recorder;
         public RecordingReader(Recorder recorder) => _recorder = recorder;
         public bool Throw;
+        /// <summary>Speak waits for this: a reader that hangs.</summary>
+        public ManualResetEventSlim? Block;
         public string Name { get { _recorder.Note("Name"); return "JAWS"; } }
         public bool CanSpeak { get { _recorder.Note("CanSpeak"); return true; } }
         public bool CanBraille { get { _recorder.Note("CanBraille"); return true; } }
         public void Speak(string text, bool interrupt)
         {
             _recorder.Note("Speak");
+            Block?.Wait();
             if (Throw) throw new InvalidOperationException("JAWS closed");
         }
         public void Braille(string text) => _recorder.Note("Braille");
@@ -41,6 +44,8 @@ public class SingleThreadScreenReaderBackendsTests
         public readonly ScreenReaderCandidate Jaws = new(3, "JAWS", 100);
         public readonly ScreenReaderCandidate NotRunning = new(1, "NVDA", 103);
         public RecordingReader? Last;
+        /// <summary>TryCreate waits for this: a connection that takes too long to make.</summary>
+        public ManualResetEventSlim? CreateBlock;
         public IReadOnlyList<ScreenReaderCandidate> Candidates
         {
             get { _recorder.Note("Candidates"); return new[] { NotRunning, Jaws }; }
@@ -48,11 +53,13 @@ public class SingleThreadScreenReaderBackendsTests
         public IScreenReaderBackend? TryCreate(ScreenReaderCandidate candidate)
         {
             _recorder.Note("TryCreate");
+            CreateBlock?.Wait();
             return candidate == Jaws ? Last = new RecordingReader(_recorder) : null;
         }
     }
 
-    private static (SingleThreadScreenReaderBackends Backends, RecordingSource Source, Recorder Recorder) Make()
+    private static (SingleThreadScreenReaderBackends Backends, RecordingSource Source, Recorder Recorder) Make(
+        int callTimeoutMs = SingleThreadScreenReaderBackends.CallTimeoutMs)
     {
         var recorder = new Recorder();
         RecordingSource? source = null;
@@ -61,7 +68,7 @@ public class SingleThreadScreenReaderBackendsTests
             recorder.Note("Factory");
             recorder.FactoryApartment = Thread.CurrentThread.GetApartmentState();
             return source = new RecordingSource(recorder);
-        });
+        }, callTimeoutMs);
         return (backends, source!, recorder);
     }
 
@@ -126,6 +133,41 @@ public class SingleThreadScreenReaderBackendsTests
         // ScreenReaderOutput moves to the next reader on this exception, so it must cross the thread.
         var error = Assert.Throws<InvalidOperationException>(() => reader.Speak("Gear down", false));
         Assert.Equal("JAWS closed", error.Message);
+    }
+
+    [Fact]
+    public void A_call_that_hangs_times_out_and_later_calls_fail_at_once_until_it_returns()
+    {
+        // JAWS's COM call while JAWS is busy: the UI thread waits on the same connection, so no wait may be endless.
+        var (backends, source, _) = Make(callTimeoutMs: 200);
+        var reader = backends.TryCreate(source.Jaws)!;
+        using var release = new ManualResetEventSlim();
+        source.Last!.Block = release;
+
+        Assert.Throws<TimeoutException>(() => reader.Speak("Gear down", false));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Throws<TimeoutException>(() => backends.TryCreate(source.Jaws));
+        Assert.True(clock.ElapsedMilliseconds < 150, $"the next call waited {clock.ElapsedMilliseconds} ms");
+
+        release.Set();
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            try { reader.Braille("After"); return true; }
+            catch (TimeoutException) { return false; }
+        }, 5000), "the thread never took a call again");
+    }
+
+    [Fact]
+    public void A_connection_made_after_its_caller_gave_up_is_closed()
+    {
+        var (backends, source, recorder) = Make(callTimeoutMs: 200);
+        using var release = new ManualResetEventSlim();
+        source.CreateBlock = release;
+
+        Assert.Throws<TimeoutException>(() => backends.TryCreate(source.Jaws));
+        release.Set();
+
+        Assert.True(SpinWait.SpinUntil(() => recorder.Calls.Any(c => c.Call == "Dispose"), 5000), "the late connection was left open");
     }
 
     [Fact]

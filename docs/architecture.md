@@ -619,7 +619,10 @@ at start-up, only where `prism.dll` sits beside the exe, and only those two file
   (`SingleThreadScreenReaderBackends`, which `ScreenReaderOutput.Shared` wraps the Prism backends in). Announcements
   come from the UI thread and from background timers (the First Officer managers) and share one connection; JAWS's
   COM connection belongs to the thread that made it, and Tolk failed silently off the UI thread for the same reason.
-  The caller waits for its call and gets its result or its exception.
+  The caller waits for its call and gets its result or its exception, at most 2 s (`CallTimeoutMs`): a reader that
+  hangs (JAWS's COM call while JAWS is busy) gets a `TimeoutException`, like a refusal, so the message falls through
+  to the next reader or SAPI instead of freezing the UI thread, and until the hung call returns every later call
+  fails at once. A connection made after its caller gave up is closed on that thread. Prism's start has no limit.
 - **What each reader is asked.** Only what its Prism backend says it supports, read from its feature flags: a reader
   without `SupportsSpeak` is skipped, one without `SupportsBraille` is never sent braille. The interrupt is each
   reader's own: NVDA cancels its speech then speaks, ZDSR takes its `bInterrupt` flag, JAWS `SayString`'s flush.
@@ -648,9 +651,10 @@ at start-up, only where `prism.dll` sits beside the exe, and only those two file
   in use, all of them, and the first that starts is used. While one is in use, only those above it (NVDA started
   after ZDSR): a reader that has started is given the message first, and the one in use is closed only once that
   reader has spoken, because closing a connection can drop what the reader has queued. So NVDA's own ~8 s start-up
-  costs ZDSR nothing. A better reader that starts but keeps failing is tried again after 5, 10, 20 and 40 s, then
-  every 60 s (`MaxTrialWaitMs`). Prism's availability callback is not used: measured 2026-11-24, it reported NVDA's
-  comings and goings but never ZDSR's.
+  costs ZDSR nothing. A reader that starts but keeps failing (one above the one in use, or any while none is) is
+  tried again after 5, 10, 20 and 40 s, then every 60 s (`MaxTrialWaitMs`), and its starts do not count as a reader
+  having run: only a reader that has spoken restarts the two minutes before the slow look. Prism's availability
+  callback is not used: measured 2026-11-24, it reported NVDA's comings and goings but never ZDSR's.
 - **Braille.** Every spoken message is also sent to `Braille`, separately: never Prism's `Output`, which fails as a
   whole when braille does. ZDSR with no braille display fails every braille call (its API returns 3, Prism reports
   `PRISM_ERROR_INTERNAL`); that is logged once per reader and the message still counts as spoken.
@@ -660,7 +664,9 @@ at start-up, only where `prism.dll` sits beside the exe, and only those two file
   that starts. A reader above the one in use is not named until it has spoken: it gets the next message at once.
   The box's text is `ScreenReaderAnnouncer.DetectionStatusText`, which says the voice the pilot hears: "BA speaks
   through NVDA", "SAPI is chosen, so BA speaks with Windows speech", or, when System.Speech could not start
-  (`WindowsSpeechFailedToStart`), that the reader speaks although SAPI is chosen. The box is three lines high;
+  (`WindowsSpeechFailedToStart`), that the reader speaks although SAPI is chosen. A reader that has not spoken yet
+  (`ActiveReaderHasSpoken`; NVDA in its first seconds) is named as found, not as the voice. With no reader it never
+  recommends SAPI: SAPI mode keeps the Windows voice after a reader starts. The box is three lines high;
   `Every_status_fits_in_the_status_box` measures every status in the real control.
 - **Cost.** Measured live: Prism's start plus the first selection 35 to 105 ms (once); a message 0.2 to 0.5 ms; a
   rescan with no reader running about 10 ms. Prismatoid 0.4.0 leaks about 1 KB of native memory per failed
@@ -669,7 +675,8 @@ at start-up, only where `prism.dll` sits beside the exe, and only those two file
   about 6 MB an hour at one look every 5 s, so once no reader has run for two minutes (`NoReaderSlowAfterMs`) the
   look comes every 30 s (`SlowRescanIntervalMs`, about 1 MB an hour); a reader started then is picked up within 30 s,
   and opening Settings looks at once and brings the 5 s look back. With a reader in use only the readers above it
-  are probed (NVDA alone probes none). Worth an upstream report.
+  are probed (NVDA alone probes none; JAWS four, about 2.9 MB an hour at one look every 5 s), and once none of them
+  has run for two minutes they too are looked for every 30 s. Worth an upstream report.
 - **Tests.** `ScreenReaderOutputTests` drive the selection through a fake `IScreenReaderBackends`,
   `SingleThreadScreenReaderBackendsTests` the one thread, `PrismScreenReaderListTests` the list of readers; the real
   Prism is exercised only live (NVDA, ZDSR, SAPI). JAWS was not available to test live.

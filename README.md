@@ -40,7 +40,7 @@ Once installed, the app checks GitHub for updates at startup and installs them f
 
 Windows 10 or 11 (64-bit) with the **.NET 10 Desktop Runtime (x64)**; see [Download](#download).
 
-A screen reader: announcements are spoken and brailled through [Prism](https://github.com/ethindp/prism), which reaches NVDA, JAWS, ZDSR (Zhengdu Screen Reader), PC-Talker, Boy PC Reader, ZoomText, Sense Reader, System Access and Window-Eyes. With none running, MSFS Blind Assist speaks with Windows' built-in voice (SAPI).
+A screen reader: announcements are spoken (and brailled, where the screen reader supports it) through [Prism](https://github.com/ethindp/prism), which reaches NVDA, JAWS, ZDSR (Zhengdu Screen Reader), PC-Talker, Boy PC Reader, ZoomText, Sense Reader, System Access and Window-Eyes. With none running, MSFS Blind Assist speaks with Windows' built-in voice (SAPI).
 
 ### MobiFlight WASM module
 

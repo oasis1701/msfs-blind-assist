@@ -592,6 +592,74 @@ public class ScreenReaderOutputTests
     }
 
     [Fact]
+    public void With_no_reader_above_the_one_in_use_for_two_minutes_they_are_looked_for_every_thirty_seconds()
+    {
+        // Each look at a reader that is not running leaks about 1 KB in Prismatoid 0.4.0, and JAWS has four above it.
+        var rig = new Rig();
+        rig.Source.Running.Add("JAWS");
+        Assert.True(rig.Output.TrySpeak("At 0", false));
+        for (int seconds = 5; seconds <= 125; seconds += 5)
+        {
+            rig.Advance(5000);
+            Assert.True(rig.Output.TrySpeak($"At {seconds}", false));
+        }
+        Assert.Equal(26, rig.Source.Creates["NVDA"]);   // every 5 s, 0 to 125 s
+
+        for (int seconds = 130; seconds <= 150; seconds += 5)
+        {
+            rig.Advance(5000);
+            Assert.True(rig.Output.TrySpeak($"At {seconds}", false));
+        }
+        Assert.Equal(26, rig.Source.Creates["NVDA"]);
+
+        rig.Advance(5000);
+        rig.Source.Open("NVDA");
+        Assert.True(rig.Output.TrySpeak("At 155", false));
+        Assert.Equal(("NVDA", "At 155", false), rig.Source.Spoken[^1]);
+    }
+
+    [Fact]
+    public void A_reader_that_starts_but_never_speaks_is_tried_less_and_less_often_and_the_slow_look_still_comes()
+    {
+        var rig = new Rig();
+        rig.Source.Open("NVDA");
+        rig.Source.WarmingUp.Add("NVDA");
+        int Tried() => rig.Source.Made.Count(r => r.Name == "NVDA");
+
+        var triedAt = new List<int>();
+        int zdsrLooksAt120 = 0;
+        for (int seconds = 0; seconds <= 145; seconds += 5)
+        {
+            if (seconds > 0) rig.Advance(5000);
+            int before = Tried();
+            Assert.False(rig.Output.TrySpeak($"At {seconds}", false));
+            if (Tried() > before) triedAt.Add(seconds);
+            if (seconds == 120) zdsrLooksAt120 = rig.Source.Creates["ZDSR"];
+        }
+
+        // Tried at once, then after 5, 10, 20 and 40 s more; and its starts never reset the two minutes, so from
+        // 120 s the look comes every 30 s (none from 125 to 145 s).
+        Assert.Equal(new[] { 0, 5, 15, 35, 75 }, triedAt);
+        Assert.Equal(zdsrLooksAt120, rig.Source.Creates["ZDSR"]);
+    }
+
+    [Fact]
+    public void DetectNow_says_when_the_reader_it_names_has_not_spoken_yet()
+    {
+        var rig = new Rig();
+        rig.Source.Open("NVDA");
+        rig.Source.WarmingUp.Add("NVDA");
+
+        Assert.Equal("NVDA", rig.Output.DetectNow());
+        Assert.False(rig.Output.ActiveReaderHasSpoken);
+
+        rig.Source.WarmingUp.Remove("NVDA");
+        Assert.True(rig.Output.TrySpeak("Gear down", false));
+        Assert.Equal("NVDA", rig.Output.DetectNow());
+        Assert.True(rig.Output.ActiveReaderHasSpoken);
+    }
+
+    [Fact]
     public void Concurrent_speakers_do_not_throw()
     {
         var rig = new Rig();

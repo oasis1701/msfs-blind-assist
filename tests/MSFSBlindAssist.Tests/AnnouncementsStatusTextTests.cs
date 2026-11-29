@@ -54,10 +54,24 @@ public class AnnouncementsStatusTextTests
     }
 
     [Fact]
-    public void No_reader_recommends_SAPI()
+    public void No_reader_never_recommends_SAPI()
     {
-        Assert.Equal($"No screen reader detected.{Nl}SAPI mode recommended for speech feedback.",
+        // SAPI mode keeps the Windows voice after a reader starts, so recommending it would lock out a pilot who opened
+        // Settings before NVDA was up; Screen Reader mode already speaks with Windows speech while no reader runs.
+        Assert.Equal($"No screen reader detected.{Nl}BA speaks with Windows speech until one starts.",
             ScreenReaderAnnouncer.DetectionStatusText(null, prismStarted: true, sapiChosen: false, sapiAvailable: true));
+        Assert.Equal($"No screen reader detected.{Nl}SAPI is chosen, so BA speaks with Windows speech.",
+            ScreenReaderAnnouncer.DetectionStatusText(null, prismStarted: true, sapiChosen: true, sapiAvailable: true));
+    }
+
+    [Fact]
+    public void A_reader_that_has_not_spoken_yet_is_not_named_as_the_voice()
+    {
+        // NVDA in its first seconds connects but does not take speech: Windows speech speaks until it does.
+        Assert.Equal($"Screen reader detected: NVDA{Nl}BA speaks through NVDA once it takes speech, and with Windows speech until then.",
+            ScreenReaderAnnouncer.DetectionStatusText("NVDA", prismStarted: true, sapiChosen: false, sapiAvailable: true, readerSpeaking: false));
+        Assert.False(ScreenReaderAnnouncer.SpeaksThroughReader(sapiChosen: false, sapiAvailable: true, readerSpeaking: false));
+        Assert.True(ScreenReaderAnnouncer.SpeaksThroughReader(sapiChosen: false, sapiAvailable: true, readerSpeaking: true));
     }
 
     [Fact]
@@ -91,24 +105,34 @@ public class AnnouncementsStatusTextTests
     [InlineData("Boy PC Reader", false, true)]
     [InlineData(null, true, false)]
     [InlineData(null, false, false)]
+    [InlineData(null, true, true)]
+    [InlineData(null, false, true)]
     public void Every_status_fits_in_the_status_box(string? reader, bool sapiChosen, bool sapiAvailable)
     {
         foreach (bool prismStarted in new[] { true, false })
+        foreach (bool readerSpeaking in new[] { true, false })
         {
-            string text = ScreenReaderAnnouncer.DetectionStatusText(reader, prismStarted, sapiChosen, sapiAvailable);
+            string text = ScreenReaderAnnouncer.DetectionStatusText(reader, prismStarted, sapiChosen, sapiAvailable, readerSpeaking);
             int bottom = 0, room = 0;
+            Exception? error = null;
             var thread = new Thread(() =>
             {
-                using var box = AnnouncementsPanel.BuildStatusBox();
-                box.Text = text;
-                _ = box.Handle;
-                bottom = box.GetPositionFromCharIndex(text.Length - 1).Y + box.Font.Height;
-                room = box.ClientSize.Height;
+                // Caught here and thrown below: an exception left on this thread would kill the test host.
+                try
+                {
+                    using var box = AnnouncementsPanel.BuildStatusBox();
+                    box.Text = text;
+                    _ = box.Handle;
+                    bottom = box.GetPositionFromCharIndex(text.Length - 1).Y + box.Font.Height;
+                    room = box.ClientSize.Height;
+                }
+                catch (Exception ex) { error = ex; }
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
             thread.Join();
 
+            if (error != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
             Assert.True(bottom <= room, $"\"{text}\" needs {bottom} px and the box shows {room}");
         }
     }

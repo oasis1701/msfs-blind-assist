@@ -125,24 +125,36 @@ public class ScreenReaderAnnouncer : IDisposable
         /// (<paramref name="sapiChosen"/>) a found reader is named with why the Windows voice still speaks: before Prism a
         /// running reader overrode a saved SAPI choice, so a pilot updating with SAPI saved learns it here.
         /// It says what the announcer does: with Windows speech unavailable (<paramref name="sapiAvailable"/> false) the
-        /// reader speaks whatever is chosen (<see cref="TriesScreenReader"/>), and with no reader either nothing does.</summary>
-        internal static string DetectionStatusText(string? reader, bool prismStarted, bool sapiChosen, bool sapiAvailable)
+        /// reader speaks whatever is chosen (<see cref="TriesScreenReader"/>), and with no reader either nothing does.
+        /// A found reader that has not spoken yet (<paramref name="readerSpeaking"/> false: NVDA in its first seconds
+        /// connects but does not take speech) is not named as the voice. With no reader it never recommends SAPI:
+        /// SAPI mode keeps the Windows voice after a reader starts, while Screen Reader mode falls back to it anyway.</summary>
+        internal static string DetectionStatusText(string? reader, bool prismStarted, bool sapiChosen, bool sapiAvailable,
+            bool readerSpeaking = true)
         {
             string nl = Environment.NewLine;
             if (reader != null && sapiChosen && sapiAvailable)
                 return $"Screen reader detected: {reader}{nl}SAPI is chosen, so BA speaks with Windows speech. Choose 'Screen Reader' to use {reader}.";
+            if (reader != null && !readerSpeaking)
+                return sapiAvailable
+                    ? $"Screen reader detected: {reader}{nl}BA speaks through {reader} once it takes speech, and with Windows speech until then."
+                    : $"Screen reader detected: {reader}{nl}BA speaks through {reader} once it takes speech; Windows speech could not start.";
             if (reader != null && sapiChosen)
                 return $"Screen reader detected: {reader}{nl}SAPI is chosen, but Windows speech could not start, so BA speaks through {reader}.";
             if (reader != null) return $"Screen reader detected: {reader}{nl}BA speaks through {reader}.";
-            if (prismStarted && sapiAvailable) return $"No screen reader detected.{nl}SAPI mode recommended for speech feedback.";
+            if (prismStarted && sapiAvailable)
+                return sapiChosen
+                    ? $"No screen reader detected.{nl}SAPI is chosen, so BA speaks with Windows speech."
+                    : $"No screen reader detected.{nl}BA speaks with Windows speech until one starts.";
             if (prismStarted) return $"No screen reader detected, and Windows speech could not start.{nl}BA cannot speak until a screen reader is running.";
             if (sapiAvailable) return $"Unable to start screen reader detection.{nl}SAPI mode will be used as fallback.";
             return $"Unable to start screen reader detection, and Windows speech could not start.{nl}BA cannot speak.";
         }
 
-        /// <summary>Whether a detected reader is the voice the pilot hears: Screen Reader is chosen, or SAPI is but
-        /// Windows speech could not start. The Settings status box is green then.</summary>
-        internal static bool SpeaksThroughReader(bool sapiChosen, bool sapiAvailable) => !sapiChosen || !sapiAvailable;
+        /// <summary>Whether a detected reader is the voice the pilot hears: it has spoken (<paramref name="readerSpeaking"/>),
+        /// and Screen Reader is chosen, or SAPI is but Windows speech could not start. The Settings status box is green then.</summary>
+        internal static bool SpeaksThroughReader(bool sapiChosen, bool sapiAvailable, bool readerSpeaking = true) =>
+            readerSpeaking && (!sapiChosen || !sapiAvailable);
 
         /// <summary>True once Windows speech (System.Speech) failed to start in this process: the announcer then
         /// speaks through the screen reader whatever the mode, and the Settings status box says so.</summary>
@@ -199,19 +211,16 @@ public class ScreenReaderAnnouncer : IDisposable
             bool readerFirst = TriesScreenReader(mode, sapiAvailable: sapiSpeak != null);
             if (readerFirst && ReaderTook(readerTrySpeak, message, interrupt))
             {
-                if (interrupt && sapiCancelAll != null)
-                {
-                    try { sapiCancelAll(); }
-                    catch (Exception ex) { Log.Debug("Accessibility", $"Windows speech could not be silenced: {ex.Message}"); }
-                }
+                if (interrupt) CancelWindowsSpeech(sapiCancelAll);
                 return SpokenBy.ScreenReader;
             }
 
             if (sapiSpeak != null)
             {
+                // A cancel that throws must not cost the message: Windows speech may still speak it.
+                if (interrupt) CancelWindowsSpeech(sapiCancelAll);
                 try
                 {
-                    if (interrupt) sapiCancelAll?.Invoke();
                     sapiSpeak(message);
                     return SpokenBy.WindowsSpeech;
                 }
@@ -225,6 +234,13 @@ public class ScreenReaderAnnouncer : IDisposable
             if (!readerFirst && ReaderTook(readerTrySpeak, message, interrupt)) return SpokenBy.ScreenReader;
             Log.Debug("Accessibility", "Warning: All speech methods failed");
             return SpokenBy.Nobody;
+        }
+
+        private static void CancelWindowsSpeech(Action? sapiCancelAll)
+        {
+            if (sapiCancelAll == null) return;
+            try { sapiCancelAll(); }
+            catch (Exception ex) { Log.Debug("Accessibility", $"Windows speech could not be silenced: {ex.Message}"); }
         }
 
         private static bool ReaderTook(Func<string, bool, bool> readerTrySpeak, string message, bool interrupt)

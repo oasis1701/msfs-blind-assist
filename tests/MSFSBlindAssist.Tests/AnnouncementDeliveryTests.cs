@@ -57,6 +57,17 @@ public class AnnouncementDeliveryTests
     }
 
     [Fact]
+    public void A_failing_cancel_does_not_stop_Windows_speech_speaking_an_interrupt()
+    {
+        // The reader refused, so Windows speech is the last voice left: a cancel that throws must not cost the message.
+        var rig = new Rig { ReaderTakes = false, CancelThrows = true };
+
+        Assert.Equal(SpokenBy.WindowsSpeech, rig.Route("Gear down", true, AnnouncementMode.ScreenReader));
+
+        Assert.Equal(new[] { "reader interrupt Gear down", "sapi cancel", "sapi speak Gear down" }, rig.Events);
+    }
+
+    [Fact]
     public void SAPI_mode_never_asks_the_reader_and_an_interrupt_cancels_before_it_speaks()
     {
         var rig = new Rig();
