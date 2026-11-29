@@ -1,0 +1,1 @@
+Taxi guidance: the steering tone now allows for the aircraft's swing when you turn onto the runway, as it already did in taxi turns. It comes back to the middle before the nose reaches the heading, so lining up takes fewer corrections.

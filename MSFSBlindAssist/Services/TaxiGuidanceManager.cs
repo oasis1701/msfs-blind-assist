@@ -559,7 +559,8 @@ public partial class TaxiGuidanceManager : IDisposable
     // load/switch): FBW Airbuses need ~1.3–1.6 s (1.3 measured from 13 turn
     // rollouts in the 2026-06-10 A20N telemetry), PMDG Boeings ~0.8–1.0 s.
     // 0 disables the projection entirely. Contribution clamped; rate
-    // low-passed; only applied while actually yawing.
+    // low-passed; only applied while actually yawing. The runway lineup
+    // tone takes the same lead (UpdateLineup, STR-25).
     // Cross-thread note: written by the UI thread on aircraft load/switch, read per-frame on the SimConnect thread WITHOUT _stateLock — benign (single aligned double, no coupled invariant). Do not couple a second field to it without taking the lock.
     public double TurnLeadSeconds { get; set; } = 1.2;
     // The lead once a turn has swept past GuidanceGeometry.SHARP_TURN_RAMP_END_DEG
@@ -569,7 +570,6 @@ public partial class TaxiGuidanceManager : IDisposable
     // that reads one new and one old value only shapes the same bounded term differently once.
     public double SharpTurnLeadSeconds { get; set; } = 1.2;
     public double TurnLeadMaxDegrees { get; set; } = 30.0;
-    private const double TURN_LEAD_MIN_RATE_DEG_SEC = 1.0;
     private const double YAW_RATE_FILTER_ALPHA = 0.3;
     // Taxiing-tone slew-rate limit (degrees of heading-error change per second).
     // The taxiing pan is driven by the heading error to a look-ahead walk target.
@@ -2590,10 +2590,16 @@ public partial class TaxiGuidanceManager : IDisposable
 
         // Yaw-rate tracking for rollout anticipation (wrap-safe, low-passed).
         var nowYaw = MSFSBlindAssist.Utils.SimClock.UtcNow;
+        bool yawSampleTooSoon = false;
         if (_lastYawSampleTime != DateTime.MinValue)
         {
             double dt = (nowYaw - _lastYawSampleTime).TotalSeconds;
-            if (dt > 0.01 && dt < 1.0)
+            // 10 ms or less since the last sample: no rate from this frame, and the baseline
+            // below stays where it is, so the next frame measures across this one
+            // (GuidanceGeometry.YawSampleTooSoon). Moving it froze the rate at its last value
+            // whenever the sim ran at 100 frames a second or more.
+            yawSampleTooSoon = GuidanceGeometry.YawSampleTooSoon(dt);
+            if (dt > GuidanceGeometry.YAW_SAMPLE_MIN_DT_SEC && dt < 1.0)
             {
                 double dHdg = NormalizeAngle(headingTrue - _lastYawHeading);
                 double rate = dHdg / dt;
@@ -2631,8 +2637,11 @@ public partial class TaxiGuidanceManager : IDisposable
                 _yawEpisodeTurnDeg = 0.0;
             }
         }
-        _lastYawSampleTime = nowYaw;
-        _lastYawHeading = headingTrue;
+        if (!yawSampleTooSoon)
+        {
+            _lastYawSampleTime = nowYaw;
+            _lastYawHeading = headingTrue;
+        }
 
         // Handle lineup phase separately
         if (_state == TaxiGuidanceState.LiningUp)
@@ -3219,14 +3228,11 @@ public partial class TaxiGuidanceManager : IDisposable
         if (!_steeringToneSuppressed)
         {
             // Rollout anticipation: only while genuinely yawing, so straight-line
-            // sensor noise can't perturb the tone. Runway/gate lineup and docking
-            // keep their own precision profiles — this applies to Taxiing only.
+            // sensor noise can't perturb the tone. The runway lineup tone takes the
+            // same lead (UpdateLineup); gate lineup and docking do not.
             // The leads are per-aircraft (0 = disabled).
-            double toneError = turnLead > 0.0
-                               && Math.Abs(_yawRateDegSec) >= TURN_LEAD_MIN_RATE_DEG_SEC
-                ? GuidanceGeometry.ProjectHeadingError(
-                      _smoothedHeadingError, _yawRateDegSec, turnLead, TurnLeadMaxDegrees)
-                : _smoothedHeadingError;
+            double toneError = GuidanceGeometry.LeadToneError(
+                _smoothedHeadingError, _yawRateDegSec, turnLead, TurnLeadMaxDegrees);
             // Soften discontinuous target jumps (segment-skip on a sharp corner,
             // or a route recalc) into a smooth sweep — see SlewLimitToneError.
             toneError = SlewLimitToneError(toneError);
@@ -5166,13 +5172,17 @@ public partial class TaxiGuidanceManager : IDisposable
     /// produce them, rate-limited to roughly 10 Hz. Silent on I/O errors —
     /// must never affect guidance behaviour. The companion `taxi_router.log`
     /// captures route construction; this file captures the per-frame tone-driving
-    /// data needed to diagnose erratic L/R flipping.
+    /// data needed to diagnose erratic L/R flipping. The runway lineup row adds two
+    /// trailing fields, fed (what its tone was fed once the yaw-rate lead is taken
+    /// off, STR-25) and yaw (the filtered yaw rate the lead read); a reader that
+    /// stops at smooth still parses every row.
     /// </summary>
     private void LogGuidanceFrame(
         double lat, double lon, double headingTrue, double groundSpeedKts,
         int segIdx, double segBearing, double pathWidthFeet,
         bool nextIsTurn, double targetLat, double targetLon,
-        double rawHeadingError, double smoothedHeadingError)
+        double rawHeadingError, double smoothedHeadingError,
+        double? fedHeadingError = null, double? yawRateDegSec = null)
     {
         // UTC for rate-limit math (monotonic, immune to DST / clock-change
         // discontinuities). The per-line timestamp is now supplied by the shared
@@ -5190,6 +5200,9 @@ public partial class TaxiGuidanceManager : IDisposable
                 segIdx, segBearing, pathWidthFeet,
                 nextIsTurn ? 1 : 0, targetLat, targetLon,
                 rawHeadingError, smoothedHeadingError);
+            if (fedHeadingError is double fed && yawRateDegSec is double yaw)
+                line += string.Format(
+                    System.Globalization.CultureInfo.InvariantCulture, ",fed={0:F2},yaw={1:F2}", fed, yaw);
             _guidanceLog.Info(line);
         }
         catch { /* diagnostic only — never crash guidance for a log failure */ }
