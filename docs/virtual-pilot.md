@@ -686,9 +686,9 @@ After review (the same day, the same modes, airports and navdata): the shared-lo
 
 ## Thirteenth round — the runway lineup tone's yaw-rate lead (2026-11-28, 100 busiest fs2024 airports, plain navdata)
 
-The pilot's KATL 27R lineup in the Fenix A320: a turn at 21°/s that went 53° past the tone's target, then 23°, 15° and 3° back and forth; 9 of the 10 runway lineups in the logs of 2026-11-22 to 28 swung 5° or more past ([STR-25](invariants/taxi-steering.md#str-25)). The lineup tone now takes the taxi tone's yaw-rate lead, fading in from 1 to 3°/s of yaw. New in the harness this round: `LineupSwingMeter` and the `LINEUP` result line, `lineup_report.py`, `lineup_log_stats.py`, the delayed lineup pilot (`VP_LINEUP_REACTION`), `VP_TURN_LEADS`, `VP_LINEUPTRACE` and the A/B switch `VP_LEGACY_LINEUPLEAD` (all above).
+The pilot's KATL 27R lineup in the Fenix A320: a turn at 21°/s that went 53° past the tone's target, then 23°, 15° and 3° back and forth; 9 of the 10 runway lineups in the logs of 2026-11-22 to 28 swung 5° or more past ([STR-25](invariants/taxi-steering.md#str-25)). The lineup tone now takes the taxi tone's yaw-rate lead, fading in from 1 to 3°/s of yaw as flown in this round (to 6°/s since the round's last section). New in the harness this round: `LineupSwingMeter` and the `LINEUP` result line, `lineup_report.py`, `lineup_log_stats.py`, the delayed lineup pilot (`VP_LINEUP_REACTION`), `VP_TURN_LEADS`, `VP_LINEUPTRACE` and the A/B switch `VP_LEGACY_LINEUPLEAD` (all above).
 
-`taxi departures`, about 2,429 runway lineups, every one paired; only the fs2024 database was installed. Three pilots: the standing pilot on the manager's default leads, and the delayed pilot at 1.3 s and at 0.4 s on the Fenix's leads (`1.3,1.7,45`). Each flew the old tone, the lead as first built (switched on whole at 1°/s of yaw, as the Taxiing tone's is), and the lead as shipped (fading in from 1 to 3°/s). "Lined up" came in 2,414 of 2,425 lineups (standing) and 2,418 of 2,429 (delayed) in every run, with none lost against the old tone, and `LINEUP_NEVER_ALIGNED` is 11 throughout.
+`taxi departures`, about 2,429 runway lineups, every one paired; only the fs2024 database was installed. Three pilots: the standing pilot on the manager's default leads, and the delayed pilot at 1.3 s and at 0.4 s on the Fenix's leads (`1.3,1.7,45`). Each flew the old tone, the lead as first built (switched on whole at 1°/s of yaw, as the Taxiing tone's is), and the lead as first shipped (fading in from 1 to 3°/s; "shipped" in the tables of this section and the next). "Lined up" came in 2,414 of 2,425 lineups (standing) and 2,418 of 2,429 (delayed) in every run, with none lost against the old tone, and `LINEUP_NEVER_ALIGNED` is 11 throughout.
 
 | pilot, tone | first swing, median / p75 / p90 | lineups with a swing ≥ 10° | with two or more swings ≥ 5° | pan side flips, median / p90 / max | bursts starting within 3° of the target, median / p90 / max | seconds to "Lined up", median | `LINEUP_WRONG_PLACE` | `LINEUP_LEAVES_MAPPED_PAVEMENT` |
 |---|---|---|---|---|---|---|---|---|
@@ -753,3 +753,28 @@ A lineup with no 15° turn in it stays delayed to the end under that rule, more 
 **A side latch at the start of a turnaround**, flown and left out: the figures are in [STR-25](invariants/taxi-steering.md#str-25).
 
 A harness lesson: one build with the candidate changes behind environment switches, flown beside the unchanged build, costs a minute a run and shows whether a meter changed the flight (it must not: the instrumented and the committed harness wrote the same lines).
+
+### Flown again, 2026-11-29: the fade ends at 6°/s
+
+The pilot's second flight on the lead (an aircraft with a 1.7 s lead at KBOS 33L, [STR-25](invariants/taxi-steering.md#str-25), "The fade's end") had a clean 124° turn and then a small correction in which the whole lead, reached at 3°/s, put the tone on the far side with 4° still to go; the pilot stopped 1.8° short. The fade's end was flown at 3 (as first shipped), 4.5, 6 and 8°/s with the three pilots, from a throwaway build with the end behind a switch (the setting at 3 wrote the shipped build's lines, and the committed 6 the lines of the switch at 6). A short stop is a turn that dies with 1° to 6° still to go, counted by a throwaway meter.
+
+| pilot | full lead from | first swing, median / p75 | lineups with a swing ≥ 10° | with two or more swings ≥ 5° | short stops | seconds to "Lined up", median | `LINEUP_WRONG_PLACE` | `LINEUP_LEAVES_MAPPED_PAVEMENT` |
+|---|---|---|---|---|---|---|---|---|
+| standing | 3°/s | 0° / 0° | 0 | 0 | 328 | 50.7 | 216 | 136 |
+| standing | 4.5°/s | 0° / 0° | 0 | 0 | 327 | 50.8 | 216 | 134 |
+| standing | 6°/s | 0° / 0° | 0 | 0 | 338 | 50.9 | 215 | 133 |
+| standing | 8°/s | 0° / 0° | 0 | 0 | 364 | 51.0 | 215 | 133 |
+| 1.3 s late | 3°/s | 8° / 18° | 1,124 | 71 | 3,666 | 37.3 | 377 | 347 |
+| 1.3 s late | 4.5°/s | 9° / 18° | 1,185 | 80 | 3,872 | 36.7 | 367 | 348 |
+| 1.3 s late | 6°/s | 10° / 18° | 1,238 | 90 | 4,040 | 36.5 | 357 | 348 |
+| 1.3 s late | 8°/s | 12° / 20° | 1,295 | 112 | 4,107 | 36.4 | 339 | 344 |
+| 0.4 s late | 3°/s | 0° / 0° | 14 | 0 | 2,837 | 36.5 | 366 | 314 |
+| 0.4 s late | 4.5°/s | 0° / 0° | 14 | 0 | 2,706 | 36.0 | 357 | 311 |
+| 0.4 s late | 6°/s | 0° / 0° | 14 | 1 | 2,314 | 35.7 | 347 | 310 |
+| 0.4 s late | 8°/s | 0° / 0° | 14 | 1 | 2,225 | 35.4 | 326 | 306 |
+
+"Lined up" came in 2,414 of 2,425 and 2,418 of 2,429 lineups in every run. Side changes of the tone within 6° of the target and bursts starting within 3° stay about as they were at every setting (within 3%). Seconds to "Lined up", 6 against 3, lineup by lineup: a median 0.8 s sooner for both delayed pilots, 0.1 s later for the standing one. So the later end gives a pilot who reacts in time back some of what the lead cost (position and time, and for the 0.4 s pilot fewer short stops), and takes from the pilot who is 1.3 s late a tenth of the swing gain: 1,238 lineups with a swing of 10° or more against 1,124, where the tone without the lead has 1,584.
+
+The flight's own lineup, replayed row by row through each setting (the turn as logged, so the cue alone, never how the turn would have gone): the tone on the side away from the target for 1.6 s at 3, 0.7 s at 4.5, 0.1 s at 6 and never at 8; but at 8 it also never goes quiet at the end of the main turn (4.7°/s with 5° to go), so there is no cue to ease off there. 6 is the committed value.
+
+A harness lesson: a logged lineup replays offline through `GuidanceGeometry.LeadToneError`, since the lineup rows carry the smoothed error and the yaw rate (`fed`, `yaw`). The replayed value at the flown setting matched the logged one to 0.02°. It is the cheapest check of a change to what the tone is fed, and it sees the real yaw rate, ripple included, which the harness does not.

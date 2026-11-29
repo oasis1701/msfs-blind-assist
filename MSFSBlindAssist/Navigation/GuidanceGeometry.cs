@@ -268,8 +268,12 @@ public static class GuidanceGeometry
     // The runway lineup tone's lead is full from this yaw rate and fades in linearly from the gate
     // above. Its thresholds are 0.5 and 1 degree: a lead that switched on at the gate stepped the
     // tone by lead x 1 deg/s (1.3 degrees on the Fenix A320), more than that whole band, and the
-    // tone cut in and out through the last degrees of a lineup (STR-25).
-    public const double LINEUP_FULL_LEAD_RATE_DEG_SEC = 3.0;
+    // tone cut in and out through the last degrees of a lineup (STR-25). 6, not the 3 it first
+    // shipped with: how far the nose coasts once the pilot eases off grows with the square of the
+    // turn rate (0.8 degrees from 3 deg/s in the second flight on it, 53 from 21 at KATL), so the
+    // whole lead at 3 deg/s (5 degrees at 1.7 s) put the tone on the far side of a small
+    // correction with 4 degrees still to go, and the pilot stopped short.
+    public const double LINEUP_FULL_LEAD_RATE_DEG_SEC = 6.0;
 
     /// <summary>
     /// The error a steering tone is fed: <see cref="ProjectHeadingError"/> while the aircraft is

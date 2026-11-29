@@ -4278,7 +4278,7 @@ public partial class TaxiGuidanceManager
             // target, KATL 27R by 53, then 23 and 15 back and forth. Only the TONE is led:
             // "Lined up", the pause and the pulse below still read the raw heading error and
             // cross-track, because a led value reads near zero in the middle of a turn.
-            // Unlike the Taxiing tone's, this lead FADES IN from 1 to 3 deg/s of yaw
+            // Unlike the Taxiing tone's, this lead FADES IN from 1 to 6 deg/s of yaw
             // (LINEUP_FULL_LEAD_RATE_DEG_SEC): switched on whole at 1 deg/s it stepped the tone
             // by more than these 0.5 / 1 degree thresholds, and the tone cut in and out
             // through the last degrees.

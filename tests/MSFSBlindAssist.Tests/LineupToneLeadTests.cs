@@ -54,16 +54,28 @@ public class LineupToneLeadTests
     private const double Full = GuidanceGeometry.LINEUP_FULL_LEAD_RATE_DEG_SEC;
 
     [Fact]
-    public void The_lineup_lead_is_full_from_three_degrees_per_second()
-        => Assert.Equal(3.0, Full);
+    public void The_lineup_lead_is_full_from_six_degrees_per_second()
+        => Assert.Equal(6.0, Full);
 
     [Fact]
-    public void In_lineup_the_lead_fades_in_between_one_and_three_degrees_per_second()
+    public void In_lineup_the_lead_fades_in_between_one_and_six_degrees_per_second()
     {
-        Assert.Equal(12.0, GuidanceGeometry.LeadToneError(12.0, 1.0, 1.3, 45.0, Full), 9);    // nothing yet at the gate
-        Assert.Equal(10.7, GuidanceGeometry.LeadToneError(12.0, 2.0, 1.3, 45.0, Full), 9);    // half: 2 x 0.5 x 1.3
-        Assert.Equal(8.1, GuidanceGeometry.LeadToneError(12.0, 3.0, 1.3, 45.0, Full), 9);     // all of it: 3 x 1.3
-        Assert.Equal(-10.7, GuidanceGeometry.LeadToneError(-12.0, -2.0, 1.3, 45.0, Full), 9); // a left turn mirrors it
+        Assert.Equal(12.0, GuidanceGeometry.LeadToneError(12.0, 1.0, 1.3, 45.0, Full), 9);     // nothing yet at the gate
+        Assert.Equal(10.44, GuidanceGeometry.LeadToneError(12.0, 3.0, 1.3, 45.0, Full), 9);    // two fifths: 3 x 0.4 x 1.3
+        Assert.Equal(4.2, GuidanceGeometry.LeadToneError(12.0, 6.0, 1.3, 45.0, Full), 9);      // all of it: 6 x 1.3
+        Assert.Equal(-10.44, GuidanceGeometry.LeadToneError(-12.0, -3.0, 1.3, 45.0, Full), 9); // a left turn mirrors it
+    }
+
+    // The pilot's second flight on the lead (KBOS 33L, an aircraft with a 1.7 s lead, 2026-11-29): a small
+    // correction to the right, 4.1 degrees to go, the smoothed error 4.70, the turn rate just past
+    // 3 deg/s. With the lead full from 3 deg/s the tone was fed -0.5: it sat on the far side for
+    // 0.8 s, the pilot eased off and stopped 1.8 degrees short. The nose coasted 0.8 degrees.
+    [Fact]
+    public void A_small_correction_at_three_degrees_per_second_keeps_the_tone_on_the_targets_side()
+    {
+        double fed = GuidanceGeometry.LeadToneError(4.70, 3.08, 1.7, 30.0, Full);
+        Assert.True(fed > 1.0, $"fed {fed}: the tone must still sound on the target's side");
+        Assert.Equal(-0.54, GuidanceGeometry.LeadToneError(4.70, 3.08, 1.7, 30.0, 3.0), 2);   // as it first shipped
     }
 
     [Fact]
@@ -84,8 +96,8 @@ public class LineupToneLeadTests
         var fenix = new FenixA320Definition();
         double lead = fenix.TaxiSharpTurnLeadSeconds, max = fenix.TaxiTurnLeadMaxDegrees;
         Assert.Equal(0.0, GuidanceGeometry.LeadToneError(34.0, 20.0, lead, max, Full), 9);
-        Assert.Equal(GuidanceGeometry.LeadToneError(6.5, 5.0, 1.3, 45.0),
-                     GuidanceGeometry.LeadToneError(6.5, 5.0, 1.3, 45.0, Full), 9);
+        Assert.Equal(GuidanceGeometry.LeadToneError(10.4, 8.0, 1.3, 45.0),
+                     GuidanceGeometry.LeadToneError(10.4, 8.0, 1.3, 45.0, Full), 9);
     }
 
     [Theory]
