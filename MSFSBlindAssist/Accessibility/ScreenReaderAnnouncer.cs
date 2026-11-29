@@ -186,11 +186,13 @@ public class ScreenReaderAnnouncer : IDisposable
             Deliver(message, interrupt: false);
         }
 
-        // One announcement to this announcer's reader and Windows voice (Route). Never throws.
+        // One announcement to this announcer's reader and Windows voice (Route). Never throws. Braille follows the
+        // pilot's BrailleAnnouncements setting, read per message so Settings' OK takes effect at once.
         private void Deliver(string message, bool interrupt)
         {
             var synth = speechSynthesizer;
-            Route(message, interrupt, currentMode, screenReaders.TrySpeak,
+            Route(message, interrupt, currentMode,
+                (text, cut) => screenReaders.TrySpeak(text, cut, braille: SettingsManager.Current.BrailleAnnouncements),
                 synth == null ? null : text => synth.SpeakAsync(text),
                 synth == null ? null : synth.SpeakAsyncCancelAll);
         }

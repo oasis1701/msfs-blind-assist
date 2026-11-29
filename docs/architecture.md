@@ -656,7 +656,9 @@ at start-up, only where `prism.dll` sits beside the exe, and only those two file
   having run: only a reader that has spoken restarts the two minutes before the slow look. Prism's availability
   callback is not used: measured 2026-11-24, it reported NVDA's comings and goings but never ZDSR's.
 - **Braille.** Every spoken message is also sent to `Braille`, separately: never Prism's `Output`, which fails as a
-  whole when braille does. ZDSR with no braille display fails every braille call (its API returns 3, Prism reports
+  whole when braille does. The pilot can turn it off (`UserSettings.BrailleAnnouncements`, default on, the
+  Announcements tab's "Show announcements on the braille display"): the announcer reads it per message and passes it
+  to `TrySpeak`, so speech is unchanged and the braille display keeps what the pilot reads (the MCDU). ZDSR with no braille display fails every braille call (its API returns 3, Prism reports
   `PRISM_ERROR_INTERNAL`); that is logged once per reader and the message still counts as spoken.
 - **Settings.** The Announcements tab's status box calls `DetectNow()` on the same instance, so it names the reader
   the announcer uses. `DetectNow` checks the reader in use is still running (it keeps that connection, closing its

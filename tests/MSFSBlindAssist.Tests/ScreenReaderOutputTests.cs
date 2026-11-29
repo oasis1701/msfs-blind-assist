@@ -300,6 +300,26 @@ public class ScreenReaderOutputTests
     }
 
     [Fact]
+    public void With_braille_off_a_message_is_spoken_but_never_brailled()
+    {
+        // The pilot reading the MCDU on the braille display keeps it: only the speech is sent.
+        var rig = new Rig();
+        rig.Source.Running.UnionWith(new[] { "ZDSR", "NVDA" });
+        rig.Source.WarmingUp.Add("NVDA");
+
+        Assert.True(rig.Output.TrySpeak("Flaps three", false, braille: false));
+        rig.Source.WarmingUp.Remove("NVDA");
+        rig.Advance(ScreenReaderOutput.RescanIntervalMs);
+        Assert.True(rig.Output.TrySpeak("Gear down", true, braille: false));   // NVDA takes over on this one
+
+        Assert.Equal(new[] { ("ZDSR", "Flaps three", false), ("NVDA", "Gear down", true) }, rig.Source.Spoken);
+        Assert.Equal(0, rig.Source.BrailleCalls);
+
+        Assert.True(rig.Output.TrySpeak("Gear up", false));
+        Assert.Equal(new[] { ("NVDA", "Gear up") }, rig.Source.Brailled);
+    }
+
+    [Fact]
     public void A_braille_failure_still_counts_as_spoken()
     {
         var rig = new Rig();

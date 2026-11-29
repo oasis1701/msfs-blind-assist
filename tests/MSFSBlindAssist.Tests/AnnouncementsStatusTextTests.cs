@@ -54,6 +54,15 @@ public class AnnouncementsStatusTextTests
     }
 
     [Fact]
+    public void Braille_announcements_are_on_by_default_also_for_a_settings_file_from_before_the_switch()
+    {
+        Assert.True(new MSFSBlindAssist.Settings.UserSettings().BrailleAnnouncements);
+        var saved = System.Text.Json.JsonSerializer.Deserialize<MSFSBlindAssist.Settings.UserSettings>(
+            "{\"AnnouncementMode\":\"ScreenReader\"}", MSFSBlindAssist.Settings.SettingsManager.JsonOptions)!;
+        Assert.True(saved.BrailleAnnouncements);
+    }
+
+    [Fact]
     public void No_reader_never_recommends_SAPI()
     {
         // SAPI mode keeps the Windows voice after a reader starts, so recommending it would lock out a pilot who opened

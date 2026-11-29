@@ -14,6 +14,7 @@ public class AnnouncementsPanel : UserControl, ISettingsPanel
     private RadioButton _screenReaderRadio = null!;
     private RadioButton _sapiRadio = null!;
     private TextBox _statusBox = null!;
+    private CheckBox _brailleCheck = null!;
     private ComboBox _nearestCityIntervalCombo = null!;
     private CheckBox _timeWithSecondsCheck = null!;
     private CheckBox _gsxBackgroundMonitoring = null!;
@@ -45,7 +46,7 @@ public class AnnouncementsPanel : UserControl, ISettingsPanel
         {
             Text = "General",
             Location = new System.Drawing.Point(12, 12),
-            Size = new System.Drawing.Size(460, 320),
+            Size = new System.Drawing.Size(460, 350),
             AccessibleName = "General",
             AccessibleDescription = "Announcement mode and location announcement settings",
         };
@@ -78,17 +79,28 @@ public class AnnouncementsPanel : UserControl, ISettingsPanel
 
         _statusBox = BuildStatusBox();
 
+        // Braille of every announcement (UserSettings.BrailleAnnouncements, default on). Off for a pilot reading a
+        // display such as the MCDU in braille, where an announcement arriving replaces the line being read.
+        _brailleCheck = new CheckBox
+        {
+            Text = "Show announcements on the braille display",
+            Location = new System.Drawing.Point(12, 180),
+            Size = new System.Drawing.Size(420, 25),
+            AccessibleName = "Show announcements on the braille display",
+            AccessibleDescription = "When checked, every announcement your screen reader speaks also appears on your braille display. Uncheck it to keep the display for what you are reading, such as the MCDU. Speech is unchanged. Default is on."
+        };
+
         var intervalLabel = new Label
         {
             Text = "Announce nearest city automatically:",
-            Location = new System.Drawing.Point(12, 187),
+            Location = new System.Drawing.Point(12, 217),
             Size = new System.Drawing.Size(250, 20),
             AccessibleName = "Announce nearest city automatically label"
         };
 
         _nearestCityIntervalCombo = new ComboBox
         {
-            Location = new System.Drawing.Point(270, 184),
+            Location = new System.Drawing.Point(270, 214),
             Size = new System.Drawing.Size(170, 25),
             DropDownStyle = ComboBoxStyle.DropDownList,
             AccessibleName = "Nearest city announcement interval",
@@ -109,7 +121,7 @@ public class AnnouncementsPanel : UserControl, ISettingsPanel
         _timeWithSecondsCheck = new CheckBox
         {
             Text = "Include seconds in time announcements (Output Z / Shift+Z)",
-            Location = new System.Drawing.Point(12, 227),
+            Location = new System.Drawing.Point(12, 257),
             Size = new System.Drawing.Size(420, 25),
             AccessibleName = "Include seconds in time announcements",
             AccessibleDescription = "When checked, the local-time and Zulu-time hotkeys speak hours, minutes, and seconds. Default is hours and minutes only."
@@ -120,7 +132,7 @@ public class AnnouncementsPanel : UserControl, ISettingsPanel
         _gsxBackgroundMonitoring = new CheckBox
         {
             Text = "Announce GSX tooltips when Access GSX window is closed",
-            Location = new System.Drawing.Point(12, 255),
+            Location = new System.Drawing.Point(12, 285),
             Size = new System.Drawing.Size(440, 30),
             AutoSize = false,
             AccessibleName = "Announce GSX tooltips in background",
@@ -133,7 +145,7 @@ public class AnnouncementsPanel : UserControl, ISettingsPanel
         _altitudeCalloutsCheck = new CheckBox
         {
             Text = "Announce 1,000-foot altitude crossings",
-            Location = new System.Drawing.Point(12, 287),
+            Location = new System.Drawing.Point(12, 317),
             Size = new System.Drawing.Size(440, 25),
             AccessibleName = "Announce 1,000-foot altitude crossings",
             AccessibleDescription = "When checked, each thousand feet crossed in a climb or descent is spoken. Default is on."
@@ -141,7 +153,7 @@ public class AnnouncementsPanel : UserControl, ISettingsPanel
 
         group.Controls.AddRange(new Control[]
         {
-            modeLabel, _screenReaderRadio, _sapiRadio, _statusBox,
+            modeLabel, _screenReaderRadio, _sapiRadio, _statusBox, _brailleCheck,
             intervalLabel, _nearestCityIntervalCombo,
             _timeWithSecondsCheck,
             _gsxBackgroundMonitoring,
@@ -236,6 +248,7 @@ public class AnnouncementsPanel : UserControl, ISettingsPanel
             : AnnouncementMode.ScreenReader;
         _screenReaderRadio.Checked = mode == AnnouncementMode.ScreenReader;
         _sapiRadio.Checked = mode == AnnouncementMode.SAPI;
+        _brailleCheck.Checked = settings.BrailleAnnouncements;
 
         _nearestCityIntervalCombo.SelectedIndex = IntervalToIndex(settings.NearestCityAnnouncementInterval);
         _timeWithSecondsCheck.Checked = settings.AnnounceTimeWithSeconds;
@@ -255,6 +268,7 @@ public class AnnouncementsPanel : UserControl, ISettingsPanel
         settings.AnnouncementMode = (_screenReaderRadio.Checked
             ? AnnouncementMode.ScreenReader
             : AnnouncementMode.SAPI).ToString();
+        settings.BrailleAnnouncements = _brailleCheck.Checked;
         settings.NearestCityAnnouncementInterval = IndexToInterval(_nearestCityIntervalCombo.SelectedIndex);
         settings.AnnounceTimeWithSeconds = _timeWithSecondsCheck.Checked;
         settings.GsxBackgroundMonitoring = _gsxBackgroundMonitoring.Checked;

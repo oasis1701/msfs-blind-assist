@@ -51,8 +51,9 @@ internal interface IScreenReaderBackends
 /// own availability watcher is not used: measured 2026-11-24, it reported NVDA closing and starting but never
 /// ZDSR.</para>
 ///
-/// <para>Every spoken message is also brailled. A braille failure never fails the message: ZDSR with no braille
-/// display answers 3, which Prism reports as an error, and the speech was still heard.</para>
+/// <para>Every spoken message is also brailled, unless the caller turns braille off for it (the pilot's
+/// <c>BrailleAnnouncements</c> setting). A braille failure never fails the message: ZDSR with no braille display
+/// answers 3, which Prism reports as an error, and the speech was still heard.</para>
 /// </summary>
 public sealed class ScreenReaderOutput
 {
@@ -127,9 +128,10 @@ public sealed class ScreenReaderOutput
     }
 
     /// <summary>Speaks <paramref name="text"/> through the screen reader (interrupting what it says when
-    /// <paramref name="interrupt"/>) and brailles it. False when no screen reader took it, so the caller speaks it
-    /// some other way.</summary>
-    public bool TrySpeak(string text, bool interrupt)
+    /// <paramref name="interrupt"/>) and brailles it, unless <paramref name="braille"/> is false (the pilot's
+    /// <c>BrailleAnnouncements</c> setting: off, the braille display is left to what the pilot reads). False when no
+    /// screen reader took it, so the caller speaks it some other way.</summary>
+    public bool TrySpeak(string text, bool interrupt, bool braille = true)
     {
         if (string.IsNullOrEmpty(text)) return false;
         lock (_gate)
@@ -144,7 +146,7 @@ public sealed class ScreenReaderOutput
             if (now >= _nextRescanMs)
             {
                 if (_active == null) StartFirstRunning(source, now, failed);
-                else if (SpeakThroughBetterReader(source, now, text, interrupt, ref failed)) return true;
+                else if (SpeakThroughBetterReader(source, now, text, interrupt, braille, ref failed)) return true;
             }
 
             while (_active != null)
@@ -177,7 +179,7 @@ public sealed class ScreenReaderOutput
                     StartFirstRunning(source, now, failed);
                     continue;
                 }
-                Spoke(text);
+                Spoke(text, braille);
                 return true;
             }
             return false;
@@ -279,7 +281,7 @@ public sealed class ScreenReaderOutput
     // replaces the one in use (true: the message is spoken); one that does not is closed, added to failed and
     // tried again later, and the reader in use is untouched.
     private bool SpeakThroughBetterReader(IScreenReaderBackends source, long now, string text, bool interrupt,
-        ref HashSet<ScreenReaderCandidate>? failed)
+        bool braille, ref HashSet<ScreenReaderCandidate>? failed)
     {
         _nextRescanMs = now + RescanIntervalMs;
         bool betterRunning = false;
@@ -311,7 +313,7 @@ public sealed class ScreenReaderOutput
                 continue;
             }
             Adopt(started, candidate);
-            Spoke(text);
+            Spoke(text, braille);
             return true;
         }
 
@@ -330,14 +332,14 @@ public sealed class ScreenReaderOutput
         _trialWaits[candidate] = (failures, now + waitMs);
     }
 
-    // The reader in use took the message: remember it speaks, and braille the message.
-    private void Spoke(string text)
+    // The reader in use took the message: remember it speaks, and braille the message unless braille is off.
+    private void Spoke(string text, bool braille)
     {
         _activeSpoke = true;
         _noReaderSinceMs = null;
         _speechFailuresLogged.Remove(_activeCandidate!.Name);
         _trialWaits.Remove(_activeCandidate);
-        Braille(text);
+        if (braille) Braille(text);
     }
 
     // Once per run of failures for a reader: one that keeps starting but not speaking would otherwise log at
