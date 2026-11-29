@@ -1543,7 +1543,7 @@ LegendRow FlyLeg(World w, LegPlan lp, bool trace, List<Finding> fs)
         double budget = route.TotalDistanceMeters / 3.0 + 240;
         string countdownLead = $"Hold short taxiway {lp.B} in";
         // VP_LEG_BRAKE_ON_SLOWDOWN=1: the pilot brakes on the leg end's own "… Slow down." too, as the guide lets a pilot
-        // stop after it ("stop where BA tells you to: you do not need to creep up to the end", STR-25).
+        // stop after it ("stop where BA tells you to: you do not need to creep up to the end", STR-27).
         bool brakeOnSlowDown = Environment.GetEnvironmentVariable("VP_LEG_BRAKE_ON_SLOWDOWN") == "1";
         // When the countdown comes to each stop, the leg's end and a cleared crossing included (CountdownTiming:
         // HOLD_COUNTDOWN_LATE, HOLD_COUNTDOWN_MISSING), measured along the route by the harness itself.

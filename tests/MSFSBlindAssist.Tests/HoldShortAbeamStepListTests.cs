@@ -150,7 +150,7 @@ public class HoldShortAbeamStepListTests
     }
 
     // The end of a leg with no destination is the route's last segment, which the capture never takes: the leg end
-    // has its own arrival ([STR-25], ProgressiveLegEnd.Arrived), as the destination's hold has its own captures.
+    // has its own arrival ([STR-27], ProgressiveLegEnd.Arrived), as the destination's hold has its own captures.
     [Fact]
     public void A_leg_end_is_never_taken_by_the_capture()
     {

@@ -5,7 +5,7 @@
 // leg end's "Slow down" (VP_LEG_BRAKE_ON_SLOWDOWN=1, 40 airports, 3 per airport): 96 legs never ended, LTFM "via N5 hold
 // short of T9" standing 47 m short of its end on the 24.6 m piece before a 7.2 m last one. The guide's promise (taxi
 // guidance, Progressive Taxi: "also ends when you stop at any point after Slow down ... you do not need to creep up to
-// the end") and [STR-25].
+// the end") and [STR-27].
 //
 // Characterization, not spec: if a literal ever disagrees with real output, fix the test to match the output.
 
