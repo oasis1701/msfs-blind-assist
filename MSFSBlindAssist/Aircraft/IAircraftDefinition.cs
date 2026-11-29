@@ -547,6 +547,7 @@ public interface IAircraftDefinition
     /// differs sharply: FBW Airbuses overshoot chronically; PMDG Boeings
     /// barely at all. 0 disables the projection. On an aircraft that sets a different
     /// <see cref="TaxiSharpTurnLeadSeconds"/>, this is the lead for gentle turns.
+    /// The runway lineup tone uses the same lead, sharp-turn lead and ceiling.
     /// </summary>
     double TaxiTurnLeadSeconds { get; }
 
