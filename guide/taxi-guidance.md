@@ -61,6 +61,19 @@ After landing it works the same way in reverse: you plan a route from the runway
 
 Taxi guidance works at any airport your navigation database covers, and every name in its lists is what that airport's scenery calls things.
 
+### Words used in this chapter {#taxi-words}
+
+These words mean the same thing everywhere in this chapter.
+
+- **Clearance**: the taxi instruction ATC gave you.
+- **Step**: one instruction of the clearance, as you enter it in the planner: Via, Left onto, Right onto, Cross or Hold short of. Your steps, in order, make up the planner's **Clearance** list.
+- **Route**: the path BA works out over the airport's taxiways from your destination and your steps.
+- **Leg**: the part of the taxi that one press of Calculate Route plans. It ends at your destination, or, in Progressive Taxi, where your steps say.
+- **Leg end**: where a Progressive Taxi leg ends.
+- **Hold line**: the painted line before a runway where you stop. A **holding point** is a painted line with a name, such as "A2".
+- **Stop** (or hold short): a place where guidance stops you and waits until you press Continue (Input Y).
+- **Cleared crossing**: a runway crossing you are cleared for, by a Cross step or by pressing Continue before its hold line. BA does not stop you there, but it still counts you down to the hold line and names the runway as you cross.
+
 ## Before You Start {#taxi-before-you-start}
 
 Taxi guidance needs:
@@ -76,7 +89,9 @@ A few things make the experience better.
 
 ## The Taxi Planner {#taxi-planner}
 
-Open the taxi planner with Input Shift+Y. The window is titled **Taxi Guidance**, and its controls run in the order a controller reads a clearance: where you are, where you are going, and then the clearance itself, one step at a time, in the words ATC used. Some controls appear only when they apply (stand filters for a stand, runway options for a runway, the At box for a runway you cross or hold short of), so the Tab order changes with what you choose.
+Open the taxi planner with Input Shift+Y. The window is titled **Taxi Guidance**. Its controls run in the order a controller reads a clearance: where you are, where you are going, then the clearance itself, one step at a time, in the words ATC used.
+
+Some controls appear only when they apply: the stand filters for a stand, the runway options for a runway, and the At box for a runway you cross or hold short of. So the Tab order changes with what you choose.
 
 Where focus lands when the window opens:
 
@@ -84,7 +99,15 @@ Where focus lands when the window opens:
 - After that, while no route is active, on **Destination type**, so you always hear whether a destination is set.
 - While a route is active, on **Step kind**, ready for the next instruction.
 
-Pressing Escape closes the window, except that in an open drop-down list the first Escape only closes the list, and while you are changing a step it keeps the step as it was (see [Changing a step](#taxi-change-step)). **Closing the window does not stop guidance**; use the **Stop Guidance** button or Input Ctrl+Y for that. While a route is active, the **Clearance** list shows only what is still ahead: the steps you have already completed are gone when you open the planner again, when you come back to it, and while it stays open in front of you, so amending a clearance mid-taxi is quick (see [Changing a Clearance on the Move](#taxi-amend)). The list is emptied when the leg it was calculated for is over: when you arrive, when you stop guidance, and when you land. When a Progressive Taxi leg ends, only the finished leg's steps go: the steps you typed or changed since your last Calculate stay for the next leg (see [Progressive Taxi](#taxi-progressive)); if you stop guidance or land before you calculate it, they go too. The list is also emptied when you change airport.
+**Closing the window.** Press Escape. Two exceptions: in an open drop-down list, the first Escape only closes the list; and while you are changing a step, Escape keeps the step as it was (see [Changing a step](#taxi-change-step)).
+
+**Closing the window does not stop guidance.** Use the **Stop Guidance** button or Input Ctrl+Y for that.
+
+**What the Clearance list shows.** While a route is active, the **Clearance** list shows only the steps still ahead. A step you have completed is gone when you open the planner again, when you come back to it, and while the planner stays open in front of you. That makes amending a clearance mid-taxi quick (see [Changing a Clearance on the Move](#taxi-amend)).
+
+**When the list is emptied.** The list belongs to the leg it was calculated for. It is emptied when that leg is over: when you arrive, when you stop guidance, and when you land. It is also emptied when you change airport.
+
+When a Progressive Taxi leg ends, only the finished leg's steps go. The steps you typed or changed since your last Calculate stay for the next leg (see [Progressive Taxi](#taxi-progressive)). If you stop guidance or land before you calculate that next leg, they go too.
 
 Here is every control, in Tab order.
 
@@ -120,11 +143,14 @@ When you pick a runway and BA has online data for that airport's painted holding
 
 ### Runway entry {#intersection-departure}
 
-Runway only. A list (Alt+I) that says where you enter the runway. It starts on **Full length**, the normal departure from the start of the runway, and choosing a runway, or another destination type, puts it back there. After Full length come every taxiway intersection and every painted holding point of that runway, in order down the runway from its start, each with how much runway you will have ahead of you: *"B3, 2400 metres remaining"*, *"A1 (holding point), 3600 metres remaining"*. Distances are in metres or feet, depending on your setting. Choose the one ATC gave you; when ATC names no entry, leave it on Full length.
+Runway only. A list (Alt+I) that says where you enter the runway. Choose the entry ATC gave you; when ATC names no entry, leave it on Full length.
+
+- **Full length** comes first: the normal departure from the start of the runway. The list starts there, and choosing a runway, or another destination type, puts it back there.
+- After it come every taxiway intersection and every painted holding point of that runway, in order down the runway from its start. Each says how much runway you will have ahead of you: *"B3, 2400 metres remaining"*, *"A1 (holding point), 3600 metres remaining"*. Distances are in metres or feet, depending on your setting.
 
 An intersection is a taxiway that meets the runway partway down. Choose one when ATC clears you to depart from there rather than from the full length, as in "line up runway 27L at B3". The taxiway of the normal full-length entrance is not listed as an intersection: that entrance is Full length. With nothing else to offer, the list holds Full length alone.
 
-The list is brought up to date each time you reach it or open it, and keeps your choice, because what it offers can change after you choose: the distances are measured from your side of the runway, and the holding point names come from online data that can arrive later. If the entry you chose is no longer offered, the list goes back to Full length and you hear it once, for example *"B3 is no longer offered. Full length departure."*
+The list is brought up to date each time you reach it or open it, and keeps your choice. What it offers can change after you choose: the distances are measured from your side of the runway, and the holding point names come from online data that can arrive later. If the entry you chose is no longer offered, the list goes back to Full length and you hear it once, for example *"B3 is no longer offered. Full length departure."*
 
 When you calculate, BA confirms your entry, for example *"Intersection B3 departure, runway 27L. About 2400 metres of runway ahead."* See [Runway, intersection or named holding point](#runway-intersection-or-named-holding-point).
 
@@ -138,30 +164,45 @@ Choose one and BA routes you through that exact painted line, not just to the ru
 
 Runway only. A checkbox (Alt+3); your screen reader calls it "CAT three, low visibility hold". By default BA holds you at the line closest to the runway, which is what a normal clearance means. When low-visibility procedures are in force, ATC holds you further back at the CAT II/III line, to keep you clear of the ILS critical area. Tick this box when ATC says so, or when you hear "low visibility procedures in force" on the ATIS.
 
-If BA knows the name of that line from online data, choosing a runway with this box ticked tells you, for example *"CAT three hold A3."*, or *"CAT three hold not named in online data. Full length holding point A1."* Ticking the box tells you the same while the Runway entry list is on Full length; with another entry chosen, BA says nothing, because that entry is where you are going. After you calculate, the route summary tells you what it actually found: *"Holding at the CAT three ILS hold."*, *"No CAT three ILS hold found at this holding point. Holding at the full-length line."*, or *"No CAT three ILS hold found before the runway."*
+What you hear:
+
+- When you choose a runway with this box ticked, or tick it while the Runway entry list is on Full length, BA names the CAT II/III line if online data names it: *"CAT three hold A3."* If it does not, you hear *"CAT three hold not named in online data. Full length holding point A1."*, or, at an airport with no painted holding point names online, *"CAT three hold not named in online data. Full length entry via N9."*
+- With another entry chosen in the Runway entry list, BA says nothing, because that entry is where you are going.
+- After you calculate, the route summary tells you what it actually found: *"Holding at the CAT three ILS hold."*, *"No CAT three ILS hold found at this holding point. Holding at the full-length line."*, or *"No CAT three ILS hold found before the runway."*
 
 ### Full-length departure (requires backtrack) {#full-length-departure-requires-backtrack}
 
-Runway only. A checkbox. Some runways have no taxiway reaching their very end. To use the full length you enter partway down, taxi along the runway to the end (a backtrack, or "backtaxi"), turn around, and line up. Tick this box when you need that. It is off by default, and nothing about backtracking happens unless you tick it. A backtrack takes priority over an entry chosen in the Runway entry list, so leave that list on Full length. See [Backtracking for a full-length departure](#taxi-backtrack-departure).
+Runway only. A checkbox (Alt+B). Some runways have no taxiway reaching their very end. To use the full length you enter partway down, taxi along the runway to the end (a backtrack, or "backtaxi"), turn around, and line up. Tick this box when you need that. It is off by default, and nothing about backtracking happens unless you tick it. A backtrack takes priority over an entry chosen in the Runway entry list, so leave that list on Full length. See [Backtracking for a full-length departure](#taxi-backtrack-departure).
 
 ### Show fitting only and Hide occupied stands {#show-fitting-only-and-hide-occupied-stands}
 
-Gate, stand or parking and Place only. Two checkboxes that hide stands too small for your aircraft and stands already occupied. Untick them if a stand you need is missing. See [Choosing a Stand](gates-gsx-and-docking.md#gsx-choosing-a-stand).
+Gate, stand or parking and Place only. Two checkboxes: **Show fitting only** (Alt+F) hides stands too small for your aircraft, and **Hide occupied stands** (Alt+O) hides stands already occupied. Untick them if a stand you need is missing. See [Choosing a Stand](gates-gsx-and-docking.md#gsx-choosing-a-stand).
 
 ### Step kind and name {#first-taxiway}
 
-You enter the clearance one step at a time, in the order ATC said it. Each step has a kind and a name.
+You enter the clearance one step at a time, in the order ATC said it. Each step has a kind (what to do) and a name (the taxiway, runway or holding point).
 
-**Step kind** (Alt+K) is a list of five kinds, each starting with its own letter:
+To enter a step:
 
-- **Via taxiway** — a taxiway to follow: "taxi via A", "continue on K", "join B".
-- **Left onto taxiway** and **Right onto taxiway** — a taxiway ATC told you to turn onto in a named direction: "left onto P". See [Left onto and Right onto](#taxi-turn-list).
-- **Cross** — a runway ATC cleared you to cross, or a taxiway ATC said you cross. See [Cross and the At box](#taxi-step-cross).
-- **Hold short of** — a runway, a taxiway or a named holding point to stop before. See [Hold short of](#hold-short-of-runway-after-the-first-taxiway).
+1. Press the key for its kind, from anywhere in the window: **Alt+V** for Via, **Alt+L** for Left onto, **Alt+R** for Right onto, **Alt+X** for Cross, or **Alt+H** for Hold short of. Focus moves to the name box, and your screen reader says its name, for example "Left onto taxiway".
+2. Press the first letter or digit of the name to jump to it. Press it again if another name starting the same way comes first.
+3. Press Enter. BA reads the step back, for example *"Step 2: left onto P."* (see [Add Step](#add-taxiway)).
 
-You rarely need the Step kind list itself: **Alt+V**, **Alt+L**, **Alt+R**, **Alt+X** and **Alt+H** each choose a kind (Via, Left onto, Right onto, Cross, Hold short of) and move you straight to the name box, from anywhere in the window. If you are already in the name box, you stay there and BA says the box's new name, for example *"Hold short of runway, taxiway or holding point"*.
+If you press a kind key while you are already in the name box, you stay there, and BA says the box's new name, for example *"Hold short of runway, taxiway or holding point"*.
 
-The **name box** (Alt+W) comes next. Its name follows the kind, and your screen reader says it: "Taxiway" for Via, "Left onto taxiway" for Left onto, "Right onto taxiway" for Right onto, "Runway or taxiway to cross" for Cross, and "Hold short of runway, taxiway or holding point" for Hold short of. Press the first letter or digit of a name to jump to it, then Enter to add the step (see [Add Step](#add-taxiway)).
+**Step kind** (Alt+K) is the list behind those keys. You rarely need it. It has five kinds, each starting with its own letter:
+
+- **Via taxiway**: a taxiway to follow: "taxi via A", "continue on K", "join B".
+- **Left onto taxiway** and **Right onto taxiway**: a taxiway ATC told you to turn onto in a named direction: "left onto P". See [Left onto and Right onto](#taxi-turn-list).
+- **Cross**: a runway ATC cleared you to cross, or a taxiway ATC said you cross. See [Cross and the At box](#taxi-step-cross).
+- **Hold short of**: a runway, a taxiway or a named holding point to stop before. See [Hold short of](#hold-short-of-runway-after-the-first-taxiway).
+
+The **name box** (Alt+W) comes next. Its name follows the kind, and your screen reader says it:
+
+- "Taxiway" for Via,
+- "Left onto taxiway" and "Right onto taxiway" for Left onto and Right onto,
+- "Runway or taxiway to cross" for Cross,
+- "Hold short of runway, taxiway or holding point" for Hold short of.
 
 For a taxiway, the list is ordered to put the likely names first:
 
@@ -181,80 +222,115 @@ Nothing is chosen in the name box until you choose it, so Enter never adds a nam
 
 Choose **Left onto taxiway** (Alt+L) or **Right onto taxiway** (Alt+R) instead of Via only when ATC names the direction of a turn, as in "taxi via F, H, left on C": enter Via F, Via H, then Left onto C. With Via, BA picks the turn that suits your route, as it always has.
 
-On the first step, left and right are judged from the way your aircraft is facing when you press Calculate Route. The exception is a route that first follows another named taxiway to reach it, or more than 200 metres (about 650 feet) of unnamed taxi lines: then they are judged from the direction you arrive from. At a nose-in stand, calculate after pushback, when you are facing the way you will taxi, or enter the first taxiway as Via; calculated before pushback, the turn would be judged from a heading that points at the terminal. When your position is not connected to the taxiway network, a turn onto the first taxiway is made from where the route starts, never from another point, so the unmapped stretch BA warned you about stays the one you taxi across. On every later step, left and right are from the direction of the taxiway before it.
+**Which way is left.** On every step after the first, left and right are from the direction of the taxiway before it. On the first step, they are judged from the way your aircraft is facing when you press Calculate Route. So at a nose-in stand, calculate after pushback, when you are facing the way you will taxi, or enter the first taxiway as Via. Calculated before pushback, the turn would be judged from a heading that points at the terminal.
 
-A Left onto or Right onto step is part of the clearance like any other step: it goes when the leg it was calculated for is over, so it never turns the next route, and the SayIntentions fill never enters one. Once you have made the turn and are on that taxiway, the planner shows the step as Via, so calculating again never judges the turn a second time.
+Two exceptions on the first step:
+
+- If the route first follows another named taxiway to reach it, or more than 200 metres (about 650 feet) of unnamed taxi lines, left and right are judged from the direction you arrive from.
+- If your position is not connected to the taxiway network, a turn onto the first taxiway is made from where the route starts, never from another point. So the unmapped stretch BA warned you about stays the one you taxi across.
+
+A Left onto or Right onto step is part of the clearance like any other step. It goes when the leg it was calculated for is over, so it never turns the next route. The SayIntentions fill never enters one. Once you have made the turn and are on that taxiway, the planner shows the step as Via, so calculating again never judges the turn a second time.
 
 When BA cannot make the turn you entered, it tells you and keeps its own route. See [Warnings in the summary](#warnings-in-the-summary-and-what-to-do), and [Off-chart legs](#taxi-off-chart-legs) for the case where the airport's taxi data has no link that way.
 
 ### Cross and the At box {#taxi-step-cross}
 
-Choose **Cross** (Alt+X) when ATC clears you across a runway: "cross runway 24L". The name box lists the runways first, those the taxiway of your last Via step crosses at the top, then the taxiways. Press the runway's first digit to jump to it. The step reads *"Cross runway 24L"*.
+Use **Cross** when ATC clears you across a runway: "cross runway 24L". A Cross step is a cleared crossing: BA does not stop you at that runway's hold line. It still counts you down to the line and names the runway as you cross (see [Crossings you are cleared for](#cleared-crossings)).
 
-A Cross runway step clears that one crossing. BA does not stop you at that runway's hold line, but still counts you down to it and names it as you cross (see [Crossings you are cleared for](#cleared-crossings)). Every other runway, and any other crossing of the same runway, keeps its stop. If ATC takes the crossing back, press Input Alt+Y to stop at the hold line after all (see [Holding short after all](#holding-short-after-all)). Where your route only passes that runway's hold line and never goes onto the runway, BA says *"Past the runway 15L at N hold line."* when you calculate and *"Passing the runway 15L at N hold line."* at the line (see [Crossings you are cleared for](#cleared-crossings)); Input Alt+Y has no stop to put back at such a line, so if ATC tells you to hold short there, stop on your own. ATC often tells you to hold short and then clears you across before you get there. A later instruction replaces an earlier one, so when you add a Cross step for a runway the list already holds a Hold short of step for, the Cross step takes that step's place:
+To enter a crossing:
+
+1. Press Alt+X. Focus moves to the name box, "Runway or taxiway to cross". It lists the runways first, with those the taxiway of your last Via step crosses at the top, then the taxiways.
+2. Choose the runway: press its first digit.
+3. If ATC said where ("cross runway 24L at P"), press Tab to reach the **At (optional)** box and choose the place. Otherwise leave it on **(none)**.
+4. Press Enter. You hear, for example, *"Step 3: cross runway 24L at P."* The step reads *"Cross runway 24L at P"*, or *"Cross runway 24L"* with no place.
+
+What a Cross step does:
+
+- It clears only that one crossing. Every other runway, and any other crossing of the same runway, keeps its stop.
+- If ATC takes the crossing back, press Input Alt+Y to stop at the hold line after all (see [Holding short after all](#holding-short-after-all)).
+- If your route only passes that runway's hold line and never goes onto the runway, the step clears nothing; see [A runway your route only passes](#cleared-crossing-hold-line-only).
+
+**The At box.** It appears just after the name box when the name is a runway; Tab reaches it. It lists:
+
+- **(none)**, where it starts: the crossing cleared is the first place your route crosses that runway after the taxiway the step follows.
+- The taxiways that cross that runway.
+- The painted holding points from which you can cross it on your side, each marked "(holding point)".
+
+With a taxiway or holding point chosen, only the crossing there is cleared. If your route crosses the runway only somewhere else, that crossing keeps its stop, and Calculate says so (see [Warnings in the summary](#warnings-in-the-summary-and-what-to-do)). The At never bends the route, except at the end of a Progressive Taxi leg that ends across the runway: there the leg crosses at the taxiway or holding point you chose.
+
+Hold short of a runway has the same At box, for "hold short of runway 27L on B"; see [Hold short of](#hold-short-of-runway-after-the-first-taxiway).
+
+**Crossing a taxiway.** Choose a taxiway for "cross Bravo". It is a check: BA tells you *"The route does not cross taxiway B."* when your route never meets it, and otherwise says nothing. It never changes the route, with one exception at the end of a Progressive Taxi leg: "via A, cross B, hold short of C", entered as Via A, Cross taxiway B, Hold short of taxiway C, holds short of the C beyond B where A meets C more than once. A Progressive leg cannot end on a Cross taxiway step.
+
+### A crossing replaces a hold short {#taxi-step-replaces}
+
+ATC often tells you to hold short of a runway, then clears you across before you get there. A later instruction replaces an earlier one. So when you add a Cross step for a runway the Clearance list already holds a Hold short of step for, the Cross step takes that step's place:
 
 1. Press Alt+X, choose the runway, press Enter.
-2. You hear, for example, *"Step 3: cross runway 15R, replacing hold short of runway 15R."*
-3. Press Calculate Route.
+2. You hear, for example, *"Step 3: cross runway 15R, replacing hold short of runway 15R."* The new step is in the old one's place, and the old one is gone.
+3. Press Calculate Route (Alt+C).
 
-Adding a Hold short of step for a runway the list crosses works the same way: *"Step 2: hold short of runway 15R, replacing cross runway 15R at N."* The new step takes the old one's place in the list, and the old one is gone.
+It works the other way round too. Adding a Hold short of step for a runway the list crosses replaces the Cross step: *"Step 2: hold short of runway 15R, replacing cross runway 15R at N."*
 
-For example, you are cleared to taxi to runway 27 via A, C, N and hold short of runway 15R. The list is Via A, Via C, Via N, Hold short of runway 15R. On C, ATC says "cross runway 15R, continue via N". Switch the destination type to Runway 27 (the steps stay as they are), add Cross runway 15R, which replaces the hold short, add Via N, and calculate. At Boston the list may be Via E1, K, B, N, Hold short of runway 15R, and ATC then says "cross 15R, continue via N, hold short of 15L". Add Cross runway 15R, Via N and Hold short of runway 15L. The first replaces the hold short of 15R; 15L is another runway, so the last is simply added.
+For example, you are cleared to taxi to runway 27 via A, C, N, hold short of runway 15R. The list is Via A, Via C, Via N, Hold short of runway 15R. On C, ATC says "cross runway 15R, continue via N". Add Cross runway 15R, which replaces the hold short. Add Via N, and calculate. At Boston the list may be Via E1, K, B, N, Hold short of runway 15R, and ATC then says "cross 15R, continue via N, hold short of 15L". Add Cross runway 15R, Via N and Hold short of runway 15L. The first replaces the hold short of 15R; 15L is another runway, so the last is simply added.
 
-- A step is replaced only when it names the same runway. Either end counts as the same runway: runway 15R and runway 33L are one. Runway 15L and runway 15R are two.
+When a step is replaced:
+
+- Only when it names the same runway. Either end counts as the same runway: runway 15R and runway 33L are one. Runway 15L and runway 15R are two.
 - Only the first such step is replaced.
 - When both steps have a place in the At box and the places differ, both stay: they are two different crossings.
 - Nothing is replaced for the runway you are taxiing to, for a crossing you have already made, or while you are changing a step (see [Changing a step](#taxi-change-step)).
 
-A runway entered both as a Cross step and as a Hold short of step for the same crossing is refused when you calculate, naming both steps by their number in the Clearance list: *"Steps 2 and 4 both name runway 24L, one as a crossing and one as a hold short. Remove one."* This only happens when a list gets both steps another way: a step you changed, or the SayIntentions fill. The two are the same crossing when their At boxes name the same place, or, when either has none, when they follow the same Via step.
-
-When the name is a runway, an **At (optional)** box appears just after the name box; press Tab to reach it. It starts on **(none)**, then lists the taxiways that cross that runway, then the painted holding points from which you can cross it on your side, each marked "(holding point)". Choose one when ATC says where: "cross runway 24L at P" reads *"Cross runway 24L at P"*.
-
-- With **(none)**, the crossing cleared is the first place your route crosses that runway after the taxiway the step follows.
-- With a taxiway or holding point, only the crossing there is cleared. If your route crosses the runway only somewhere else, that crossing keeps its stop, and Calculate says so (see [Warnings in the summary](#warnings-in-the-summary-and-what-to-do)).
-- The At never bends the route, except at the end of a Progressive Taxi leg that ends across the runway: there the leg crosses at the taxiway or holding point you chose.
-
-Hold short of a runway has the same At box, for "hold short of runway 27L on B"; see [Hold short of](#hold-short-of-runway-after-the-first-taxiway).
-
-Choose a taxiway for "cross Bravo". It is a check: BA tells you *"The route does not cross taxiway B."* when your route never meets it, and otherwise says nothing. It never changes the route, with one exception at the end of a Progressive Taxi leg: "via A, cross B, hold short of C", entered as Via A, Cross taxiway B, Hold short of taxiway C, holds short of the C beyond B where A meets C more than once. A Progressive leg cannot end on a Cross taxiway step.
+**Both in the list.** If the list holds a Cross step and a Hold short of step for the same crossing, Calculate refuses and names both steps by their number in the Clearance list: *"Steps 2 and 4 both name runway 24L, one as a crossing and one as a hold short. Remove one."* The two are the same crossing when their At boxes name the same place, or, when either has none, when they follow the same Via step. Adding the second step with Add Step replaces the first, so this only happens when the list gets both steps another way, such as a step you changed: changing a step never replaces another one.
 
 ### Hold short of {#hold-short-of-runway-after-the-first-taxiway}
 
-Choose **Hold short of** (Alt+H) when ATC tells you to stop before something: "hold short of runway 04R", "hold short of taxiway L", "hold short of L2", or "hold at B2". The name box lists every runway first, those the taxiway of your last Via step crosses at the top, then every taxiway and every named holding point at the airport, together in name order. A taxiway is listed by its name alone, and a holding point has "(holding point)" after its name: "L", "L1 (holding point)", "L2 (holding point)", "M". Press the first letter of a name to jump to it. The step reads *"Hold short of runway 04R"*, *"Hold short of taxiway L"* or *"Hold short of L2 (holding point)"*.
+Use **Hold short of** when ATC tells you to stop before something: "hold short of runway 04R", "hold short of taxiway L", "hold short of L2", or "hold at B2". A Hold short of step is a stop: guidance stops you there and waits for you to press Continue (Input Y). The one exception is the step that ends a Progressive Taxi leg, which is the leg end (see [Where the leg ends](#progressive-leg-end)).
 
-A Hold short of step is a stop: guidance stops you there and waits for you to press Continue (Input Y). The one exception is the step that ends a Progressive Taxi leg, which is where the leg ends (see [Progressive Taxi](#taxi-progressive)). You can enter as many hold shorts after one taxiway as ATC gives you.
+To enter a hold short:
 
-Where a step applies is decided by your route, not by its place in the list. BA looks for the runway, taxiway or holding point from the taxiway of the Via step before it, and if your route does not reach it after that, anywhere along the route. So a hold short a controller gives at the end, although it lies in the middle of the route, can simply be entered last.
+1. Press Alt+H. Focus moves to the name box, "Hold short of runway, taxiway or holding point".
+2. Choose what to hold short of: press its first letter or digit. The list has every runway first, with those the taxiway of your last Via step crosses at the top. Then come every taxiway and every named holding point at the airport, together in name order. A taxiway is listed by its name alone, and a holding point has "(holding point)" after its name: "L", "L1 (holding point)", "L2 (holding point)", "M".
+3. For a runway, if ATC said where ("hold short of runway 27L on B"), press Tab to reach the **At (optional)** box and choose the place, here B.
+4. Press Enter. You hear, for example, *"Step 2: hold short of runway 27L at B."* The step reads, for example, *"Hold short of runway 04R"*, *"Hold short of runway 27L at B"*, *"Hold short of taxiway L"* or *"Hold short of L2 (holding point)"*.
 
-- **A runway.** BA already stops you before every runway your route crosses or enters, so this is optional, but it makes sure the stop is exactly the one ATC named, labelled the way you chose it. When ATC says where, use the At box, below. "Hold short of" your own departure runway, as the built-in MSFS ATC says it, is accepted and adds nothing: BA already holds you there. Its At box changes nothing either: choose where you enter your departure runway in the Runway entry list (see [Holding points in the Runway entry list](#depart-from-named-holding-point)).
-- **A taxiway or a holding point.** See the next section.
+You can enter as many hold shorts after one taxiway as ATC gives you.
 
-When ATC names the place, as in "hold short of runway 27L on B":
+**Where the stop goes.** Your route decides, not the step's place in the list. BA looks for the runway, taxiway or holding point from the taxiway of the Via step before it. If your route does not reach it after that, BA looks anywhere along the route. So a hold short a controller gives at the end, although it lies in the middle of the route, can simply be entered last.
 
-1. Press Alt+H.
-2. Choose the runway, 27L.
-3. Press Tab to reach the **At (optional)** box.
-4. Choose B.
-5. Press Enter. You hear *"Step 2: hold short of runway 27L at B."*, and the step reads *"Hold short of runway 27L at B"*.
+**A runway.** BA already stops you before every runway your route crosses or enters, so this step is optional. It makes sure the stop is exactly the one ATC named, labelled the way you chose it.
 
-This is the At box Cross uses (see [Cross and the At box](#taxi-step-cross)), with the same list: **(none)**, then the taxiways that cross that runway, then the painted holding points on your side of it, each marked "(holding point)". Its description, which your screen reader reads, says what it means for a hold short.
+"Hold short of" your own departure runway, as the built-in MSFS ATC says it, is accepted and adds nothing: BA already holds you there. Its At box changes nothing either: choose where you enter your departure runway in the Runway entry list (see [Holding points in the Runway entry list](#depart-from-named-holding-point)).
+
+**A runway at a place.** The At box is the one Cross uses (see [Cross and the At box](#taxi-step-cross)), with the same list: **(none)**, then the taxiways that cross that runway, then the painted holding points on your side of it, each marked "(holding point)". Its description, which your screen reader reads, says what it means for a hold short.
 
 - With **(none)**, the stop is where your route first meets the runway after the taxiway of the Via step before it, as described above.
 - With a taxiway, the stop is the runway's hold line where your route is on that taxiway, even when the route crosses the runway somewhere else first.
-- With a holding point, the step reads *"Hold short of runway 27L at A2"*, and the stop is the hold line of the crossing that point leads to: your route passes it at most 200 metres before that line, with no other runway in between. If the painted point lies further back than the hold line in your scenery, BA stops you at the scenery's hold line. To stop at the painted point itself, choose it in the name box instead, for example *"Hold short of A2 (holding point)"*.
+- With a holding point, the step reads *"Hold short of runway 27L at A2"*. The stop is the hold line of the crossing that point leads to: your route passes the point at most 200 metres before that line, with no other runway in between. If the painted point lies further back than the hold line in your scenery, BA stops you at the scenery's hold line. To stop at the painted point itself, choose it in the name box instead, for example *"Hold short of A2 (holding point)"*.
 - If your route meets the runway only somewhere else, Calculate says *"Runway 27L is not met at B. You will be stopped where the route meets it."* BA still stops you before that runway, as before every runway. Check the clearance and your steps.
-- The At never bends the route, except at the end of a Progressive Taxi leg (see [Progressive Taxi](#taxi-progressive)).
+- The At never bends the route, except at the end of a Progressive Taxi leg (see [Where the leg ends](#progressive-leg-end)).
 
-Where the online data has no name for a line ATC uses, the list can also offer one read from a sign beside the taxiway, marked *"(holding point, from sign, approximate)"*, such as KK beside taxiway K at Dubai, for "taxi via K, hold short of KK". These appear in every Hold short of list, whatever the destination type, and you can enter one anywhere in the Clearance list, as a stop on the way or as the end of a Progressive Taxi leg. BA stops you at the sign's position, which may not be exactly on a painted line. They are never offered for a runway entry (see [Holding points in the Runway entry list](#depart-from-named-holding-point)) or in the At box (see [Cross and the At box](#taxi-step-cross)).
+**A taxiway or a holding point.** See the next section.
+
+**Holding points read from signs.** Where the online data has no name for a line ATC uses, the list can also offer one read from a sign beside the taxiway, marked *"(holding point, from sign, approximate)"*. An example is KK beside taxiway K at Dubai, for "taxi via K, hold short of KK".
+
+- These appear in every Hold short of list, whatever the destination type.
+- You can enter one anywhere in the Clearance list, as a stop on the way or as the end of a Progressive Taxi leg.
+- BA stops you at the sign's position, which may not be exactly on a painted line.
+- They are never offered for a runway entry (see [Holding points in the Runway entry list](#depart-from-named-holding-point)) or in the At box (see [Cross and the At box](#taxi-step-cross)).
 
 ### Holding short of a taxiway or a holding point {#hold-short-after-the-first-taxiway}
 
-- Choose a taxiway for "via A, hold short of taxiway B". Guidance stops before the place where your route first meets that taxiway, with *"Stop. Hold short of taxiway B. Press continue when cleared."* Where the route leaves room, the stop is far enough back for your whole aircraft to stay clear of taxiway B. When B is closer than that to your turn onto the taxiway of the Via step before it, BA stops you before the turn, on the taxiway before it, whether or not that step is Left onto or Right onto; you make the turn after you press Continue. Where a runway you cross lies just before B, BA stops you close to B: just past the runway, or where your route meets B. The nose of a large aircraft can then be on taxiway B, not just near its edge, and so it can when the taxiway you stop on carries on and meets B just past the turn.
-- Choose a holding point for "via L, hold short of L2". Guidance stops at that point, with *"Stop. Hold short of holding point L2. Press continue when cleared."* The holding points come from online data, so they need the online names setting switched on and the airport's data loaded. One marked *"(holding point, from sign, approximate)"* (explained above) is placed at the sign's position, not on a painted line.
+**A taxiway** ("via A, hold short of taxiway B"). Guidance stops you before the place where your route first meets taxiway B: *"Stop. Hold short of taxiway B. Press continue when cleared."* Where the route leaves room, the stop is far enough back for your whole aircraft to stay clear of B. Two cases put the stop elsewhere:
 
-If your route never reaches the taxiway or holding point you chose, the route still loads and the summary ends with a note such as *"Note: requested hold-short(s) not on route — taxiway B (the route does not meet it)."* or *"Note: requested hold-short(s) not on route — holding point L2 (the route does not pass it)."*
+- If B is too close to your turn onto the taxiway of the Via step before it to stop clear of B after the turn, BA stops you before the turn, on the taxiway before it, whether or not that step is Left onto or Right onto. You make the turn after you press Continue.
+- If a runway you cross lies just before B, BA stops you close to B: just past the runway, or where your route meets B. The nose of a large aircraft can then be on taxiway B, not just near its edge. The same can happen when the taxiway you stop on carries on and meets B just past the turn.
 
-If the first place your route meets the taxiway you chose is on a runway, right beside one, or so close past one that the stop would be called while you are still on or beside it, the note is *"Note: no place to hold short of taxiway B clear of the runway; no stop will be called there."* BA places no stop for that taxiway, not even where the route meets it again further on. A runway the route crosses still gets its own stop before it, but watch for that taxiway yourself.
+**A holding point** ("via L, hold short of L2"). Guidance stops you at that point: *"Stop. Hold short of holding point L2. Press continue when cleared."* The holding points come from online data, so they need the online names setting switched on and the airport's data loaded. One marked *"(holding point, from sign, approximate)"* (see [Hold short of](#hold-short-of-runway-after-the-first-taxiway)) is placed at the sign's position, not on a painted line.
+
+**When the route does not reach it.** The route still loads, and the summary ends with a note such as *"Note: requested hold-short(s) not on route — taxiway B (the route does not meet it)."* or *"Note: requested hold-short(s) not on route — holding point L2 (the route does not pass it)."*
+
+**When there is no safe place.** The first place your route meets the taxiway may be on a runway, right beside one, or so close past one that the stop would be called while you are still on or beside it. The note is then *"Note: no place to hold short of taxiway B clear of the runway; no stop will be called there."* BA places no stop for that taxiway, not even where the route meets it again further on. A runway the route crosses still gets its own stop before it, but watch for that taxiway yourself.
 
 Two more notes tell you a holding point you chose gets no stop of its own:
 
@@ -265,7 +341,9 @@ When the holding point you chose is your runway's own hold line, the countdown n
 
 ### Add Step {#add-taxiway}
 
-**Add Step** (Alt+D) adds the step to the end of the Clearance list. Enter in the Step kind list, the name box or the At box does the same. BA reads the step back once, numbered, for example *"Step 2: cross runway 24L at P."* A Cross or Hold short of step for a runway the list already holds the opposite for replaces that step; see [Cross and the At box](#taxi-step-cross). Focus then stays in, or comes back to, the name box, with the kind back on Via taxiway and no name chosen, so the next taxiway costs a letter and Enter.
+**Add Step** (Alt+D) adds the step to the end of the Clearance list. Enter in the Step kind list, the name box or the At box does the same. BA reads the step back once, numbered, for example *"Step 2: cross runway 24L at P."* Focus then stays in, or comes back to, the name box, with the kind back on Via taxiway and no name chosen, so the next taxiway costs a letter and Enter.
+
+A Cross or Hold short of step for a runway the list already holds the opposite for replaces that step instead of being added at the end; see [A crossing replaces a hold short](#taxi-step-replaces).
 
 While you are changing a step, the button reads **Replace step 3** (still Alt+D) and replaces that step instead of adding one; see [Changing a step](#taxi-change-step).
 
@@ -279,21 +357,35 @@ Delete removes the step you are on, in the same way. While steps remain BA says 
 
 ### Changing a step {#taxi-change-step}
 
-To correct a step, or to follow ATC when they change one ("continue via D instead of C"), select it in the Clearance list and press Enter. Its kind and name, and for a runway crossing or a runway hold short its At, are put into the step boxes, and focus goes to the name box, whose name now ends with "changing step 3": that is how your screen reader tells you which step you are changing, and BA says nothing more. Add Step now reads **Replace step 3**.
+Use this to correct a step, or to follow ATC when they change one ("continue via D instead of C"). You change the step in place, so you do not need to remove it and enter it again.
 
-Change what you need, the kind, the name or the At, and press Enter, or Alt+D. BA puts the new step in place of the old one and reads it back once, with its number: *"Step 3: via D."* Focus is then in the name box with the kind back on Via taxiway, as after Add Step, ready for a new step at the end of the list.
+1. Press Alt+U to go to the Clearance list, and arrow to the step.
+2. Press Enter. The step's kind and name, and for a runway crossing or a runway hold short its At, are put into the step boxes. Focus goes to the name box, whose name now ends with "changing step 3". That is how your screen reader tells you which step you are changing; BA says nothing more. Add Step now reads **Replace step 3**.
+3. Change what you need: the kind, the name or the At.
+4. Press Enter, or Alt+D. BA puts the new step in place of the old one and reads it back once, with its number: *"Step 3: via D."* Focus is then in the name box with the kind back on Via taxiway, as after Add Step, ready for a new step at the end of the list.
 
-The name box lists the names for that place in the clearance, as if the steps above it were the whole list: after a taxiway, the taxiways it meets come first, and the taxiway of the step just above is left out, as usual. If the step's own name is no longer offered, for example a holding point BA no longer has, nothing is chosen in the name box, and Enter says *"Choose a name first."* until you choose one. A runway crossing or a runway hold short keeps its own place in the At box even when that place is no longer offered, as happens once you have crossed there, so a step you do not change stays exactly as it was. Arrowing the name box to another runway and back to the step's runway puts the At box back on the step's own place; another runway starts on **(none)**.
+**To keep the step as it was,** press Escape. Focus goes back to that step in the Clearance list. If a drop-down list is open, the first Escape only closes the list, and the step is still being changed. Pressing Enter on another step starts changing that one instead, and the first stays as it was.
 
-To keep the step as it was, press Escape: focus goes back to that step in the Clearance list. If a drop-down list is open, the first Escape only closes the list, and the step is still being changed. Pressing Enter on another step starts changing that one instead, and the first stays as it was.
+**What the boxes offer.** The name box lists the names for that place in the clearance, as if the steps above it were the whole list. After a taxiway, the taxiways it meets come first, and the taxiway of the step just above is left out, as usual.
 
-While a step is being changed, Calculate Route goes ahead only if the boxes still say what the step says. Otherwise you hear *"Step 3 is still being changed. Press Enter to replace it, or Escape to keep it."*, and nothing is calculated or changed. Anything else that changes the Clearance list ends the change silently, with the step left as it was: Clear Steps, Remove Step, Delete, the end of a leg, a crossing put back with Input Alt+Y, a SayIntentions fill, a change of airport, Stop Guidance, or closing the window.
+- If the step's own name is no longer offered, for example a holding point BA no longer has, nothing is chosen in the name box. Enter then says *"Choose a name first."* until you choose one.
+- A runway crossing or a runway hold short keeps its own place in the At box even when that place is no longer offered, as happens once you have crossed there. So a step you do not change stays exactly as it was.
+- Arrowing the name box to another runway and back to the step's runway puts the At box back on the step's own place. Another runway starts on **(none)**.
 
-A step you have changed keeps its place in the list when BA later drops the steps you have completed. Steps still cannot be moved up or down: to put one in another place, change the steps from that place onwards, or remove them and enter them again.
+**Calculating while you change a step.** Calculate Route goes ahead only if the boxes still say what the step says. Otherwise you hear *"Step 3 is still being changed. Press Enter to replace it, or Escape to keep it."*, and nothing is calculated or changed.
+
+**What ends the change.** Anything else that changes the Clearance list ends the change silently, with the step left as it was: Clear Steps, Remove Step, Delete, the end of a leg, a crossing put back with Input Alt+Y, a SayIntentions fill, a change of airport, Stop Guidance, or closing the window.
+
+A step you have changed keeps its place in the list when BA later drops the steps you have completed. Steps still cannot be moved up or down. To put one in another place, change the steps from that place onwards, or remove them and enter them again.
 
 ### Remove Step and Clear Steps {#taxi-remove-steps}
 
-**Remove Step** (Alt+M) pressed in the Clearance list removes the step you are on, like Delete. Pressed from anywhere else in the window, it removes the step selected in the Clearance list, or the last step when none is selected. From anywhere but the Clearance list it says which step went, for example *"Removed step 3: cross runway 24L."*, and when it leaves the list empty it adds *"Steps cleared."* With no steps it says *"No step to remove."*
+**Remove Step** (Alt+M) removes one step:
+
+- Pressed in the Clearance list, it removes the step you are on, like Delete.
+- Pressed from anywhere else in the window, it removes the step selected in the Clearance list, or the last step when none is selected. It says which step went, for example *"Removed step 3: cross runway 24L."*
+- When it leaves the list empty, you hear *"Steps cleared."*
+- With no steps, it says *"No step to remove."*
 
 **Clear Steps** (Alt+Z) empties the list and says *"Steps cleared."*
 
@@ -301,19 +393,19 @@ To correct a step you do not need to remove it: change it in place instead (see 
 
 ### How a Progressive Taxi leg ends {#progressive-taxi-controls}
 
-Progressive Taxi has no controls of its own. With no destination, the leg ends at its last step, or at a hold short you entered before any taxiway. See [Progressive Taxi](#taxi-progressive).
+Progressive Taxi has no controls of its own. With no destination, the leg ends at its last step, or at a hold short you entered before any taxiway. See [Where the leg ends](#progressive-leg-end).
 
 ### Fill from SayIntentions {#fill-from-sayintentions}
 
-A button that fills the whole planner from your latest SayIntentions taxi clearance: the destination and the Clearance list. It does the same as Input Ctrl+Shift+Y. See [SayIntentions taxi import](#taxi-sayintentions).
+A button (Alt+Y) that fills the whole planner from your latest SayIntentions taxi clearance: the destination and the Clearance list. It does the same as Input Ctrl+Shift+Y. See [SayIntentions taxi import](#taxi-sayintentions).
 
 ### Calculate Route {#calculate-route}
 
-Builds the route from the destination and the steps, and starts guidance immediately. See [Calculating the Route](#taxi-calculating).
+A button (Alt+C) that builds the route from the destination and the steps, and starts guidance immediately. See [Calculating the Route](#taxi-calculating).
 
 ### Stop Guidance {#stop-guidance}
 
-Stops taxi guidance and empties the Clearance list. The status line says *"Guidance stopped."*
+A button (Alt+S) that stops taxi guidance and empties the Clearance list. You hear *"Taxi guidance stopped."*, and the status line says *"Guidance stopped."*
 
 ### Last route summary {#last-route-summary}
 
@@ -398,7 +490,7 @@ Choose **De-icing area** to taxi to a remote de-icing pad. The pads come from GS
 
 ### Place {#place}
 
-Choose **Place** to taxi to a building or facility by name: an FBO after landing, a hangar, a fuel island, a terminal or a cargo area. BA takes you to the stand in front of it, with docking included where the scenery gives a stop. The list depends on what BA knows about the airport, from its database, from online map data and from your installed scenery. While it is being built you may hear *"Loading places for KXYZ."* If nothing can be routed to, you hear *"No places to route to at KXYZ."*, and if the data could not be read, *"Places could not be loaded for KXYZ."* The places themselves are described more in [The Surroundings Window](knowing-where-you-are.md#surroundings).
+Choose **Place** to taxi to a building or facility by name: an FBO after landing, a hangar, a fuel island, a terminal or a cargo area. BA takes you to the stand in front of it, with docking included where the scenery gives a stop; a place with no stand nearby ends at the nearest taxiway point, never on a runway. The list depends on what BA knows about the airport, from its database, from online map data and from your installed scenery. While it is being built you may hear *"Loading places for KXYZ."* If nothing can be routed to, you hear *"No places to route to at KXYZ."*, and if the data could not be read, *"Places could not be loaded for KXYZ."* The places themselves are described more in [The Surroundings Window](knowing-where-you-are.md#surroundings).
 
 ## Entering an ATC Clearance {#taxi-clearances}
 
@@ -581,21 +673,45 @@ If the controller names the runway too, "taxi to holding point A1 runway 27 via 
 
 ## Changing a Clearance on the Move {#taxi-amend}
 
-ATC often amends a clearance while you are taxiing. Open the planner again with Input Shift+Y. Focus is on **Step kind**. The Clearance list shows only what is still ahead, as it does whenever the planner is in front of you:
+ATC often amends a clearance while you are taxiing. To follow the change:
 
-- the taxiways you have finished are gone. On a Progressive leg a finished taxiway can stay, in front of a hold short still ahead that you entered after it, so the hold short does not become where the leg ends. When you calculate, BA does not send you back along that taxiway: you may hear *"Taxiway A is not on the way from here and was left out."*, and the hold short stays wherever your route meets it;
-- a runway you have crossed, and a hold short you have passed, are gone;
-- a Left onto or Right onto step whose turn you have made reads as Via, so the turn is never judged again;
-- a crossing you put back with Input Alt+Y reads as *"Hold short of runway 04L at C"*, with the place you entered for it (with none, *"Hold short of runway 04L"*), so calculating again does not clear it again, and changing it with Enter, then Enter again, keeps it as it was;
-- a step BA cannot be sure about stays. A taxiway the clearance uses twice ("A, C, A") is followed along your route, so on the second A only that A is left. Once BA has recalculated your route after you went off it, and the new route no longer follows the whole clearance from its first taxiway, BA cannot tell which A you are on: every taxiway step stays, while a runway you have crossed and a hold short you have passed still go.
+1. Open the planner again with Input Shift+Y. Focus is on **Step kind**. The Clearance list holds only the steps still ahead (see the list below). If nothing is left, you hear *"Steps cleared."*
+2. Make the change:
+   - For a new instruction, add it. For "cross runway 04L": Alt+X, choose 04L, Enter.
+   - For a step ATC changed, change it in place. For "continue via D instead of C": select Via C in the Clearance list, press Enter, choose D, press Enter (see [Changing a step](#taxi-change-step)).
+   - For a step ATC cancelled, select it in the Clearance list and press Delete or Alt+M (see [Remove Step and Clear Steps](#taxi-remove-steps)).
+3. Press Calculate Route (Alt+C). The new route starts from where you are right now, not from where you were when you first opened the window.
 
-If the planner is already open, you do not have to open it again. When you come back to it with Alt+Tab or a click, the list shows only what is still ahead. While it stays open in front of you, steps drop off as you finish them, about once a second. BA waits while you are changing a step, or while the Step kind, name or At list is open. It catches up as soon as you finish.
+A Cross step still in the list is a fresh clearance for the new route. It clears the first crossing of that runway ahead, or the one at its At, and you hear it named as cleared once guidance starts.
 
-If you are in the Clearance list on a step that finishes, you move to the step now in its place, and your screen reader reads it. If you are somewhere else in the window, the step you had selected stays selected while it is still listed. While BA updates the list, your choice in the name box stays, and BA never picks one for you.
+**What the list keeps and drops.** Whenever the planner is in front of you, the Clearance list shows only what is still ahead:
 
-If nothing is left, you hear *"Steps cleared."* Add the new instruction (for "cross runway 04L", Alt+X, choose 04L, Enter), change any step ATC changed (for "continue via D instead of C", select Via C in the Clearance list, press Enter, choose D, Enter; see [Changing a step](#taxi-change-step)), remove any step ATC cancelled (select it in the Clearance list and press Delete or Alt+M; see [Remove Step and Clear Steps](#taxi-remove-steps)), and press Calculate Route (Alt+C). The new route starts from where you are right now, not from where you were when you first opened the window. A Cross step still in the list is a fresh clearance for the new route: it clears the first crossing of that runway ahead, or the one at its At, and you hear it named as cleared once guidance starts.
+- The taxiways you have finished are gone.
+- A runway you have crossed, and a hold short you have passed, are gone.
+- A Left onto or Right onto step whose turn you have made reads as Via, so the turn is never judged again.
+- A crossing you put back with Input Alt+Y reads as *"Hold short of runway 04L at C"*, with the place you entered for it (with none, *"Hold short of runway 04L"*). So calculating again does not clear it again, and changing it with Enter, then Enter again, keeps it as it was.
+- A step BA cannot be sure about stays (see the exceptions below).
 
-If your Progressive leg ends just across a runway and you calculate again once you are across, before the leg has ended, you hear *"You are already across runway 24L. Add the next step."* Add the steps ATC gave you next and calculate again. Sometimes BA cannot tell which side of the runway you are now on, and says instead *"Could not tell which side of runway 24L you are on. Add the next step."* This happens when the crossing began on the runway itself or right at its edge (the route was calculated while you were on the runway, or with its first point already across it), when the point BA kept for that crossing lies on the runway's pavement in the airport's data, or when the airport's data has no usable outline for that runway.
+Exceptions:
+
+- On a Progressive leg, a finished taxiway can stay, in front of a hold short still ahead that you entered after it. That keeps the hold short from becoming the leg end. When you calculate, BA does not send you back along that taxiway: you may hear *"Taxiway A is not on the way from here and was left out."*, and the hold short stays wherever your route meets it.
+- A taxiway the clearance uses twice ("A, C, A") is followed along your route, so on the second A only that A is left. But once BA has recalculated your route after you went off it, and the new route no longer follows the whole clearance from its first taxiway, BA cannot tell which A you are on. Then every taxiway step stays, while a runway you have crossed and a hold short you have passed still go.
+
+**If the planner is already open,** you do not have to open it again:
+
+- When you come back to it with Alt+Tab or a click, the list shows only what is still ahead.
+- While it stays open in front of you, steps drop off as you finish them, about once a second. BA waits while you are changing a step, or while the Step kind, name or At list is open. It catches up as soon as you finish.
+- If you are in the Clearance list on a step that finishes, you move to the step now in its place, and your screen reader reads it.
+- If you are somewhere else in the window, the step you had selected stays selected while it is still listed.
+- While BA updates the list, your choice in the name box stays, and BA never picks one for you.
+
+**If your Progressive leg ends just across a runway** and you calculate again once you are across, before the leg has ended, you hear *"You are already across runway 24L. Add the next step."* Add the steps ATC gave you next and calculate again.
+
+Sometimes BA cannot tell which side of the runway you are now on, and says instead *"Could not tell which side of runway 24L you are on. Add the next step."* This happens when:
+
+- the crossing began on the runway itself or right at its edge (the route was calculated while you were on the runway, or with its first point already across it),
+- the point BA kept for that crossing lies on the runway's pavement in the airport's data, or
+- the airport's data has no usable outline for that runway.
 
 ## SayIntentions Taxi Import {#taxi-sayintentions}
 
@@ -611,29 +727,85 @@ The details, including how BA reads the clearance and SayIntentions' own ground 
 
 ## Progressive Taxi {#taxi-progressive}
 
-Some controllers give a clearance one piece at a time: "taxi via A, B, hold short of runway 09", then later "cross runway 09, taxi via C, hold short of taxiway D". Progressive Taxi lets you follow each piece without pretending to know where you will end up.
+Some controllers give a clearance one piece at a time: "taxi via A, B, hold short of runway 09", then later "cross runway 09, taxi via C, hold short of taxiway D". Progressive Taxi follows each piece as one leg, with no final destination, so you never have to pretend to know where you will end up.
 
-1. Choose **Progressive Taxi (no destination)** as the destination type. The Destination list and the runway options disappear.
+To taxi one leg:
+
+1. Choose **Progressive Taxi (no destination)** as the destination type (Alt+T). The Destination list and the runway options disappear.
 2. Enter the steps of this leg as usual, for example **Via A**, **Via B**, **Hold short of runway 09**. With no step at all, Calculate says *"Enter a step, or choose a destination."*
-3. Press **Calculate Route**.
+3. Press **Calculate Route** (Alt+C).
+4. Follow guidance. Near the leg end BA counts you down, and at the leg end you hear, for example, *"Hold short of runway 09. Set a new route when cleared."* Stop and hold there.
+5. When ATC gives you the next piece, open the planner (Input Shift+Y; focus is on Step kind), enter its steps, and calculate again.
 
-The leg ends at its last step. In the list below, "your last taxiway" is the taxiway of your last Via, Left onto or Right onto step.
+### Where the leg ends {#progressive-leg-end}
 
-- **Hold short of a runway** ("hold short of runway 09"): guidance ends at that runway's hold line on your side, on your last taxiway. With no taxiway step, it ends at the first of that runway's hold lines on your side that you reach. With a taxiway in the At box ("hold short of runway 09 at C"), it ends at that runway's hold line on C instead; with a holding point ("hold short of runway 09 at A2"), at that point itself.
-- **Hold short of a taxiway or a named holding point** ("hold short of taxiway D", "hold short of L2", "hold at VIKAS"): for a taxiway, guidance ends before the first place along your route where your last taxiway meets it away from a runway; with no taxiway step, at the nearest place on that taxiway that you reach, away from a runway. A place on a runway or right beside one is skipped: the leg then ends before a later place where they meet, so your route crosses that taxiway on the way. When the first place is skipped, Calculate tells you so with the warnings at the start, for example *"Taxiway D meets taxiway C first beside runway 27; you will cross D there and hold short of it further on."* Where the route leaves room, the end is far enough back for your whole aircraft to stay clear of that taxiway; how far depends on your wingspan. When that taxiway is closer than that to your turn onto your last taxiway, the leg ends before the turn, on the taxiway before it, whether or not that step is Left onto or Right onto: you make the turn on your next leg. Where a runway you cross lies just before it, the end is close to that taxiway: just past the runway, or where your route meets it. The nose of a large aircraft can then be on that taxiway, not just near its edge, and so it can when the taxiway you stop on carries on and meets it just past the turn. Where your last taxiway meets that taxiway more than once, a Cross taxiway step entered after your last taxiway step picks the place beyond the taxiway it crosses: Via A, Cross taxiway B, Hold short of taxiway C ends before the C beyond B. For a holding point, guidance ends at that point, and you do not need to enter a taxiway first. The holding points come from online data.
-- **Cross runway** ("cross runway 09"): BA does not stop you at that runway's hold line, but still counts you down to it and names it as you cross (see [Crossings you are cleared for](#cleared-crossings)), and the leg ends just past it. With a taxiway or holding point in the At box, the leg crosses there. Only that one crossing is cleared: the first time the leg crosses that runway, or the crossing at the place in the At box. If you are already past that crossing, or its stop is also a hold short of a taxiway or holding point you entered there, nothing is cleared, and a later crossing of the same runway keeps its stop. If ATC takes the crossing back, press Input Alt+Y to stop at the hold line after all (see [Holding short after all](#holding-short-after-all)). If your route never goes onto that runway but passes one of its hold lines, you hear *"Past the runway 15L at N hold line."* when you calculate, and nothing else changes (see [Crossings you are cleared for](#cleared-crossings)).
-- **Via, Left onto or Right onto** ("taxi via C"): guidance ends at the end of that taxiway, the way you are going along it. If that taxiway runs onto a runway, the leg ends at its last point clear of the runway.
-- **Cross a taxiway**: a leg cannot end there, and Calculate says, for example, *"A leg cannot end on cross taxiway B. Add where to hold short, or the next taxiway."*
+The leg ends at its last step. In this section, "your last taxiway" is the taxiway of your last Via, Left onto or Right onto step.
 
-One exception, for controllers who say the limit first ("taxi to holding point C5 via A"): a Hold short of step entered before any taxiway step is where the leg ends, and the steps after it are the way there. Entered alone, BA finds its own way to it, which also serves "follow the greens". Any other Hold short of step, with steps after it, is a stop on the way: guidance stops you there, and Continue (Input Y) takes you on. See [Example 10](#example-10-a-clearance-with-no-destination) and [Example 11](#example-11-the-limit-first).
+- **Hold short of a runway** ("hold short of runway 09"): at that runway's hold line on your side, on your last taxiway.
+- **Hold short of a taxiway** ("hold short of taxiway D"): before the first place along your route where your last taxiway meets D, away from a runway. Where the route leaves room, the leg end is far enough back for your whole aircraft to stay clear of D; how far depends on your wingspan.
+- **Hold short of a named holding point** ("hold short of L2", "hold at VIKAS"): at that point. You do not need to enter a taxiway first. The holding points come from online data.
+- **Cross runway** ("cross runway 09"): just past that runway. BA does not stop you at its hold line, but still counts you down to it and names it as you cross (see [Crossings you are cleared for](#cleared-crossings)).
+- **Via, Left onto or Right onto** ("taxi via C"): at the end of that taxiway, the way you are going along it. If that taxiway runs onto a runway, the leg ends at its last point clear of the runway.
+- **Cross a taxiway**: a leg cannot end there. Calculate says, for example, *"A leg cannot end on cross taxiway B. Add where to hold short, or the next taxiway."*
 
-When your last taxiway step is Left onto or Right onto, a leg that ends at the end of that taxiway, or at a hold short of a taxiway, ends in the picked direction: at the end of the taxiway that way, never on a runway, or before the first place you meet the other taxiway away from a runway that way, clear of it where the route leaves room, as described above. When that place is too close past the turn for your aircraft to fit between them, the leg ends before the turn, just as it would with a Via step, and you hear no "as picked" note, because you do not make that turn on this leg. A leg that would end on a picked turn's off-chart leg (see [Off-chart legs](#taxi-off-chart-legs)) or at its far end, or on the short connector some picked turns are made over, ends where that turn starts instead, whichever of your taxiways the turn is onto, even when that is well back from the taxiway you hold short of, and it keeps ending there if BA has to recalculate the route. Only when there is nowhere to stop before that turn, because the turn starts where your route does or a runway lies just before it, does the leg end on the off-chart leg or connector; you then hear about that turn as usual, the off-chart leg included. If there is no such point that way, you hear the "does not lead to" note described under [warnings in the summary](#warnings-in-the-summary-and-what-to-do), and BA keeps the charted turn. A leg that ends any other way keeps its usual end point, and gives the same note if the picked turn leads away from it.
+**The limit said first.** One exception, for controllers who say the limit first ("taxi to holding point C5 via A"): a Hold short of step entered before any taxiway step is the leg end, and the steps after it are the way there. Entered alone, BA finds its own way to it, which also serves "follow the greens". Any other Hold short of step, with steps after it, is a stop on the way: guidance stops you there, and Continue (Input Y) takes you on. See [Example 10](#example-10-a-clearance-with-no-destination) and [Example 11](#example-11-the-limit-first).
 
-As you near the end of the leg, BA counts it down with lines like those before a hold short (see [The countdown](#the-countdown)): *"Hold short taxiway D in 120 metres."*, *"Hold short taxiway D in 60 metres. Slow down."* and *"Hold short taxiway D in 30 metres. Stop."* The words name how the leg ends: *"Hold short runway 09"*, *"Hold at VIKAS"*, or *"Route ends"* for a leg that ends across a runway or at the end of your last taxiway. The distances are measured along your route, as before a hold short, so the first line comes at its usual distance however the scenery draws the last stretch before the end, and you usually hear the first two lines. Usually the leg ends before the *"Stop."* line is due: the end-of-leg sentence below is your cue to stop. Unlike a hold short, a leg has no separate *"Stop."* line when you come to a stop early.
+**Hold short of a runway: the details.**
 
-The leg ends when you come within about 25 metres (80 feet) of its end, usually while you are still rolling, or when you stop within about 30 metres (100 feet) of it. A leg that ends at a hold short or a holding point also ends when you stop at any point after *"Slow down."*, so stop where BA tells you to: you do not need to creep up to the end. No leg ends while you are on a runway, and BA never says *"Slow down."* or *"Stop."* for the end of a leg while you are on one: it waits until you are off the runway. A leg that ends across a runway or at the end of your last taxiway also waits while you are right beside a runway.
+- With no taxiway step, the leg ends at the first of that runway's hold lines on your side that you reach.
+- With a taxiway in the At box ("hold short of runway 09 at C"), it ends at that runway's hold line on C instead.
+- With a holding point in the At box ("hold short of runway 09 at A2"), it ends at that point itself.
 
-When the leg ends, the tone stops and you hear one of the sentences listed next. It is your cue to stop: bring the aircraft to a stop and hold there until ATC gives you the next piece.
+**Hold short of a taxiway: the details.**
+
+- With no taxiway step, the leg ends at the nearest place on that taxiway that you reach, away from a runway.
+- A place on a runway or right beside one is skipped. The leg then ends before a later place where they meet, so your route crosses that taxiway on the way. When the first place is skipped, Calculate says so with the warnings at the start, for example *"Taxiway D meets taxiway C first beside runway 27; you will cross D there and hold short of it further on."*
+- If D is too close to your turn onto your last taxiway to stop clear of it after the turn, the leg ends before the turn, on the taxiway before it, whether or not that step is Left onto or Right onto. You make the turn on your next leg.
+- If a runway you cross lies just before D, the leg end is close to D: just past the runway, or where your route meets D. The nose of a large aircraft can then be on D, not just near its edge. The same can happen when the taxiway you stop on carries on and meets D just past the turn.
+- Where your last taxiway meets D more than once, a Cross taxiway step entered after your last taxiway step picks the place beyond the taxiway it crosses: Via A, Cross taxiway B, Hold short of taxiway C ends before the C beyond B.
+
+**Cross runway: the details.**
+
+- With a taxiway or holding point in the At box, the leg crosses there.
+- Only that one crossing is cleared: the first time the leg crosses that runway, or the crossing at the place in the At box.
+- If you are already past that crossing, or its stop is also a hold short of a taxiway or holding point you entered there, nothing is cleared, and a later crossing of the same runway keeps its stop.
+- If ATC takes the crossing back, press Input Alt+Y to stop at the hold line after all (see [Holding short after all](#holding-short-after-all)).
+- If your route never goes onto that runway but passes one of its hold lines, you hear *"Past the runway 15L at N hold line."* when you calculate, and nothing else changes (see [A runway your route only passes](#cleared-crossing-hold-line-only)).
+
+**A last step that is Left onto or Right onto.** A leg that ends at the end of that taxiway, or at a hold short of a taxiway, ends in the picked direction:
+
+- At the end of the taxiway that way, never on a runway; or before the first place you meet the other taxiway away from a runway that way, clear of it where the route leaves room, as described above.
+- When that place is too close past the turn for your aircraft to fit between them, the leg ends before the turn, just as it would with a Via step. You hear no "as picked" note, because you do not make that turn on this leg.
+- A leg that would end on a picked turn's off-chart leg (see [Off-chart legs](#taxi-off-chart-legs)) or at its far end, or on the short connector some picked turns are made over, ends where that turn starts instead. That is so whichever of your taxiways the turn is onto, even when it is well back from the taxiway you hold short of, and it keeps ending there if BA has to recalculate the route.
+- Only when there is nowhere to stop before that turn, because the turn starts where your route does or a runway lies just before it, does the leg end on the off-chart leg or connector. You then hear about that turn as usual, the off-chart leg included.
+- If there is no such point that way, you hear the "does not lead to" note described under [warnings in the summary](#warnings-in-the-summary-and-what-to-do), and BA keeps the charted turn.
+- A leg that ends any other way keeps its usual leg end, and gives the same note if the picked turn leads away from it.
+
+**Other runways are still protected.** If the leg crosses any runway you have not entered a Cross step for, BA still stops you before it. The same goes for any other crossing of a runway you did enter.
+
+### The countdown to the leg end {#progressive-countdown}
+
+As you near the leg end, BA counts it down with lines like those before a hold short (see [The countdown](#the-countdown)):
+
+1. *"Hold short taxiway D in 120 metres."*
+2. *"Hold short taxiway D in 60 metres. Slow down."*
+3. *"Hold short taxiway D in 30 metres. Stop."*
+
+The words name how the leg ends: *"Hold short runway 09"*, *"Hold at VIKAS"*, or *"Route ends"* for a leg that ends across a runway or at the end of your last taxiway.
+
+The distances are measured along your route, as before a hold short. So the first line comes at its usual distance however the scenery draws the last stretch before the end, and you usually hear the first two lines. Usually the leg ends before the *"Stop."* line is due: the end-of-leg sentence below is your cue to stop. Unlike a hold short, a leg has no separate *"Stop."* line when you come to a stop early.
+
+**When the leg counts as ended.**
+
+- When you come within about 25 metres (80 feet) of the leg end, usually while you are still rolling.
+- When you stop within about 30 metres (100 feet) of it.
+- For a leg that ends at a hold short or a holding point, also when you stop at any point after *"Slow down."* So stop where BA tells you to: you do not need to creep up to the end.
+
+No leg ends while you are on a runway. BA never says *"Slow down."* or *"Stop."* for the leg end while you are on one: it waits until you are off the runway. A leg that ends across a runway or at the end of your last taxiway also waits while you are right beside a runway.
+
+### When the leg ends {#progressive-leg-ended}
+
+The tone stops and you hear one of these sentences. It is your cue to stop: bring the aircraft to a stop and hold there until ATC gives you the next piece.
 
 - *"Hold short of runway 09. Set a new route when cleared."*
 - *"Hold short of taxiway D. Set a new route when cleared."*
@@ -641,13 +813,25 @@ When the leg ends, the tone stops and you hear one of the sentences listed next.
 - *"Hold at VIKAS. Set a new route when cleared."*
 - *"Route ended. Hold position. Set a new route when cleared."*
 
-When the leg ends, the steps of the finished leg leave the Clearance list. Steps you added or changed since your last Calculate, for the next piece, stay, in order, and BA says nothing about them. When ATC gives you the next piece, open the planner (focus is on Step kind), add what is still missing and calculate again. Held short of a runway at the leg's last stop, and now cleared across? The hold short went with the finished leg, so there is nothing for a Cross step to replace: add the Cross step and what follows it, then press Calculate, and the next leg starts from where you are. You hear the step read back as usual, for example *"Step 1: cross runway 15R."* Arriving, Stop Guidance and a landing still empty the whole list, the steps kept for the next leg included. Pressing Continue does nothing at the end of a Progressive leg, because there is no further route to continue along.
+Pressing Continue does nothing at the leg end, because there is no further route to continue along. When ATC gives you the next piece, open the planner (focus is on Step kind), add what is still missing and calculate again.
 
-Other runways on a Progressive leg are still protected. If the leg crosses any runway you have not entered a Cross step for, BA still stops you before it, and the same goes for any other crossing of a runway you did enter.
+**What happens to the Clearance list.** The steps of the finished leg leave the list. Steps you added or changed since your last Calculate, for the next piece, stay, in order, and BA says nothing about them. Arriving, Stop Guidance and a landing still empty the whole list, the steps kept for the next leg included.
 
-If BA cannot find the end point you chose, you hear something like *"Could not find taxiway D from C. Check your entry."*, or for a runway with a place in the At box, *"Could not find runway 09 at C from A. Check your entry."*, and for a named holding point you cannot reach, *"Cannot taxi to VIKAS from your position. Check your entry."*
+**Held short of a runway at the leg end, and now cleared across?** The hold short went with the finished leg, so there is nothing for a Cross step to replace. Add the Cross step and what follows it, then press Calculate Route; the next leg starts from where you are. You hear the step read back as usual, for example *"Step 1: cross runway 15R."*
 
-When the end you chose exists, but only on a runway or right beside one, BA says why instead, and calculates nothing: *"There is no place to hold short of taxiway D on C clear of a runway."* when your last taxiway C meets D only there, and *"Taxiway C has no end clear of a runway."* for a leg that ends at the end of C when every end of C is there. Where only some places are there, the leg ends before one that is clear, and when the first place you reach is one of those skipped, Calculate says where you cross the taxiway first, as described above. Check the clearance with ATC. If the stop they mean is that runway's hold line, enter a hold short of that runway instead.
+### If BA cannot find the leg end {#progressive-leg-end-not-found}
+
+BA calculates nothing and says why:
+
+- *"Could not find taxiway D from C. Check your entry."* BA cannot find the leg end you chose.
+- *"Could not find runway 09 at C from A. Check your entry."* The same, for a runway hold short with a place in the At box.
+- *"Cannot taxi to VIKAS from your position. Check your entry."* A named holding point you cannot reach.
+- *"There is no place to hold short of taxiway D on C clear of a runway."* Your last taxiway C meets D, but only on a runway or right beside one.
+- *"Taxiway C has no end clear of a runway."* The leg ends at the end of C, and every end of C is on a runway or right beside one.
+
+Where only some places are on or beside a runway, the leg ends before one that is clear. When the first place you reach is one of those skipped, Calculate says where you cross the taxiway first, as described under [Where the leg ends](#progressive-leg-end).
+
+Check the clearance with ATC. If the stop they mean is that runway's hold line, enter a hold short of that runway instead.
 
 ## Calculating the Route {#taxi-calculating}
 
@@ -703,7 +887,7 @@ When the route ends more than 400 metres to the side of the runway, usually beca
 
 **"Runway 27L is not met at B. You will be stopped where the route meets it."** You entered a Hold short of runway step with B in the At box, and your route meets that runway only somewhere else. BA still stops you before the runway where your route meets it, as before every runway, but not at B. Check the clearance and the taxiways you entered. With a holding point in the At box, the sentence names it.
 
-**"The route does not cross runway 04L."** The route neither crosses the runway of a Cross step you entered nor passes one of its hold lines, so nothing was cleared. (When it only passes a hold line, you hear *"Past the runway 15L at N hold line."* instead; see [Crossings you are cleared for](#cleared-crossings).) Check the runway and the taxiways you entered.
+**"The route does not cross runway 04L."** The route neither crosses the runway of a Cross step you entered nor passes one of its hold lines, so nothing was cleared. (When it only passes a hold line, you hear *"Past the runway 15L at N hold line."* instead; see [A runway your route only passes](#cleared-crossing-hold-line-only).) Check the runway and the taxiways you entered.
 
 **"The route does not cross taxiway B."** You entered a Cross taxiway step, and the route never meets that taxiway. The route is not changed for it. Check the clearance and the taxiways you entered.
 
@@ -739,7 +923,7 @@ If Calculate fails, BA tells you why and puts the same reason in the summary box
 - *"Please select a destination."*
 - *"Enter a step, or choose a destination."* Progressive Taxi with an empty Clearance list.
 - *"A leg cannot end on cross taxiway B. Add where to hold short, or the next taxiway."* A Progressive leg's last step is a Cross taxiway step.
-- *"Steps 2 and 4 both name runway 24L, one as a crossing and one as a hold short. Remove one."* The same crossing is in the list twice, once as Cross and once as Hold short of, at the step numbers given (when the two steps use the runway's two ends, both are named, such as *"runway 24L/06R"*). Remove the one ATC did not say. Adding the second step with Add Step replaces the first instead, so you hear this only for a list built another way: a step you changed, or the SayIntentions fill.
+- *"Steps 2 and 4 both name runway 24L, one as a crossing and one as a hold short. Remove one."* The same crossing is in the list twice, once as Cross and once as Hold short of, at the step numbers given (when the two steps use the runway's two ends, both are named, such as *"runway 24L/06R"*). Remove the one ATC did not say. Adding the second step with Add Step replaces the first instead, so you hear this only for a list built another way, such as a step you changed (see [A crossing replaces a hold short](#taxi-step-replaces)).
 - *"You are already across runway 24L. Add the next step."* Your Progressive leg ends across a runway you have already crossed. Add the steps ATC gave you next.
 - *"Could not tell which side of runway 24L you are on. Add the next step."* The same, but BA cannot tell which side you are on now: the crossing began on the runway itself or right at its edge, the point BA kept for it lies on the runway's pavement in the airport's data, or the data has no usable outline for that runway. Add the steps ATC gave you next.
 - *"Could not find taxiway D from C. Check your entry."*, *"Cannot taxi to VIKAS from your position. Check your entry."* and the reasons in [Progressive Taxi](#taxi-progressive): BA could not find where your Progressive leg ends.
@@ -764,7 +948,7 @@ Straight after that, BA may add, in this order:
 - For a route filled from SayIntentions, its import summary (see [SayIntentions Taxi Import](#taxi-sayintentions)).
 - *"No backtrack entrance found for this runway. Full length departure."*, when you ticked the backtrack box and BA could not plan one.
 - Any warning about the route itself, such as a runway with no stop, a step the route does not follow, or a taxiway left out (see [Warnings in the summary, and what to do](#warnings-in-the-summary-and-what-to-do)).
-- Each runway crossing you entered as a Cross step, in the order you will cross them: *"Cleared across runway 24L at P."* BA will not stop you there (see [Crossings you are cleared for](#cleared-crossings)).
+- Each runway crossing you entered as a Cross step, in the order you will cross them: *"Cleared across runway 24L at P."* BA will not stop you there (see [Crossings you are cleared for](#cleared-crossings)). Then, for each Cross step whose runway your route never goes onto but whose hold line it passes: *"Past the runway 15L at N hold line."* (see [A runway your route only passes](#cleared-crossing-hold-line-only)).
 - Your intersection or holding point, for example *"Intersection B3 departure, runway 27L. About 2400 metres of runway ahead."*
 - Any warning about unmapped ground at the start.
 - A warning that the route does not reach the runway. When you hear it, the turn cue below is not said.
@@ -896,7 +1080,7 @@ The distances are measured along your route to the line, so each step comes at t
 
 When you reach the line, the tone stops and you hear *"Stop. Hold short of runway 22R. Press continue when cleared."* Bring the aircraft to a stop and set the parking brake if you are waiting. Output Y reminds you: *"Holding short of runway 22R. Press continue when cleared."*
 
-You do not have to be on the centreline for this. If you come up to the line off to one side, on a wide taxiway or after cutting a corner, BA stops you as soon as you are level with it and heading the way the taxiway runs. The hold at your departure runway is the exception: there BA stops you only within 12 metres of the middle of the line, or once you have stopped within 30 metres of it, so follow the tone to the line. The end of a Progressive Taxi leg is not caught this way either: it ends as described under [Progressive Taxi](#taxi-progressive).
+You do not have to be on the centreline for this. If you come up to the line off to one side, on a wide taxiway or after cutting a corner, BA stops you as soon as you are level with it and heading the way the taxiway runs. The hold at your departure runway is the exception: there BA stops you only within 12 metres of the middle of the line, or once you have stopped within 30 metres of it, so follow the tone to the line. The leg end of a Progressive Taxi leg is not caught this way either: it ends as described under [The countdown to the leg end](#progressive-countdown).
 
 ### Continue {#continue}
 
@@ -917,9 +1101,9 @@ ATC often clears you across a runway while you are still rolling toward it. You 
 - Before BA has started counting you down, Input Y does nothing, so a key pressed by accident never clears a runway you have not been told about.
 - For about 2 seconds after the Continue that lets you move off from a hold, Input Y does nothing either, and you hear nothing. A second press to be sure therefore never clears the next runway, even when its hold line is close enough for BA to start counting you down to it at once. If ATC has cleared you across that runway too, press Input Y again after that.
 - At a stop that guards two runways, one press clears only the first: *"Cleared across runway 09. Still holding short of runway 01."* If ATC has cleared you across runway 01 as well, press Input Y again: *"Cleared across runway 01. No stop."*, one press per runway. Otherwise BA still stops you at the line for runway 01; when ATC clears you for it, press Continue, and you hear *"Continuing. Crossing runway 09 and runway 01."*, then the taxiway, as you move off.
-- It never works at the last stop of your route: the hold for your departure runway, or the end of a Progressive Taxi leg. At the departure runway, stop and press Continue as usual; at the end of a Progressive leg, stop and plan the next leg.
+- It never works at the last stop of your route: the hold for your departure runway, or the leg end of a Progressive Taxi leg. At the departure runway, stop and press Continue as usual; at a leg end, stop and plan the next leg.
 - If the hold line is also a hold short you entered yourself (a Hold short of step for a taxiway or a holding point, at the same place), the press does nothing, and you hear nothing: your own stop stays.
-- Stopped at the end of a Progressive leg, which is the last stop of your route, and cleared across? Add the Cross step and press Calculate Route (see [Progressive Taxi](#taxi-progressive)).
+- Stopped at a Progressive leg end, which is the last stop of your route, and cleared across? Add the Cross step and press Calculate Route (see [When the leg ends](#progressive-leg-ended)).
 - Pressed by mistake? Press Input Alt+Y to put the stop back (see [Holding short after all](#holding-short-after-all)).
 
 ### Holding short after all {#holding-short-after-all}
@@ -962,14 +1146,42 @@ Every runway your route crosses or enters gets a stop, as described above, inclu
 
 ### Crossings you are cleared for {#cleared-crossings}
 
-A runway crossing you are cleared for has no stop, but BA never lets you cross a runway in silence. A crossing is cleared in two ways only: you enter it as a **Cross** step when you calculate ([Cross and the At box](#taxi-step-cross)), which clears that one crossing, or you press Continue before its hold line ([Continue before the line](#continue-before-the-line)). Nothing else clears one: not the SayIntentions fill, not a recalculation.
+A cleared crossing is a runway crossing you are cleared for. It has no stop, but BA never lets you cross a runway in silence.
 
-- When you calculate, BA names each crossing you entered as cleared, in the order you will cross them, once guidance has started: *"Cleared across runway 04L at C."* The route summary names it too: *"cleared across runway 04L at C"*.
-- As you approach it, BA counts you down at the same distances as a hold short, in its own words, with no "Slow down" and no "Stop": *"Runway 04L at C in 120 metres, cleared to cross."*, then *"Runway 04L at C in 60 metres."* So you always know where the hold line is, and can stop there if ATC takes the crossing back (see [Holding short after all](#holding-short-after-all)). After Continue before the line, the countdown has already begun, so you hear no more of it.
-- At the hold line you hear *"Crossing runway 04L at C."* If your route starts right at that hold line, there is nothing to count down: you hear *"Crossing runway 04L at C."* as you start to move.
-- A clearance is for one crossing, at one place. If your route crosses the same runway again, BA stops you there. If you go off route and the new route crosses that runway somewhere else, BA stops you there too, and "Route changed" says so (see ["Route changed"](#route-changed)).
-- ATC sometimes clears you across a runway your route never goes onto, because your taxiway only passes beyond its end. For example, at Boston ATC says "cross runway 15L, continue via N" to runway 22R, and taxiway N passes the 15L hold lines without touching its pavement. Enter the Cross step as usual. When you calculate, you hear *"Past the runway 15L at N hold line."* in place of "The route does not cross runway 15L." At the line you hear the usual *"Passing the runway 15L at N hold line."*, never "Crossing". Once you are past that line, the Cross step leaves the Clearance list, as a crossing made does. It adds no stop and removes none, so Input Alt+Y has no stop to put back at such a line: if ATC tells you to hold short there, stop on your own. If the route goes onto the runway, or only meets its hold line at the end of the route, this does not apply. If the route neither crosses the runway nor passes one of its hold lines, you still hear *"The route does not cross runway 15L."* BA takes the first such hold line on your route, at either end of the runway, and the one at N when you enter N in the At box. A hold line you are standing at when you calculate never counts.
-- **Output Y** tells you whether BA will stop at the next runway ahead (see [Checking where you are](#checking-where-you-are)).
+A crossing is cleared in two ways only:
+
+- You enter it as a **Cross** step before you calculate ([Cross and the At box](#taxi-step-cross)). That clears that one crossing.
+- You press Continue (Input Y) before its hold line ([Continue before the line](#continue-before-the-line)).
+
+Nothing else clears one: not the SayIntentions fill, not a recalculation.
+
+What you hear for a cleared crossing:
+
+1. When you calculate, once guidance has started, BA names each crossing you entered as cleared, in the order you will cross them: *"Cleared across runway 04L at C."* The route summary names it too: *"cleared across runway 04L at C"*.
+2. As you approach it, BA counts you down at the same distances as a hold short, in its own words, with no "Slow down" and no "Stop": *"Runway 04L at C in 120 metres, cleared to cross."*, then *"Runway 04L at C in 60 metres."* and *"Runway 04L at C in 30 metres."* So you always know where the hold line is, and can stop there if ATC takes the crossing back (see [Holding short after all](#holding-short-after-all)). After Continue before the line, the countdown has already begun, so you hear no more of it.
+3. At the hold line: *"Crossing runway 04L at C."* If your route starts right at that hold line, there is nothing to count down: you hear it as you start to move.
+
+A clearance is for one crossing, at one place:
+
+- If your route crosses the same runway again, BA stops you there.
+- If you go off route and the new route crosses that runway somewhere else, BA stops you there too, and "Route changed" says so (see ["Route changed"](#route-changed)).
+
+**Output Y** tells you whether BA will stop at the next runway ahead (see [Checking where you are](#checking-where-you-are)).
+
+### A runway your route only passes {#cleared-crossing-hold-line-only}
+
+ATC sometimes clears you across a runway your route never goes onto, because your taxiway only passes beyond its end. For example, at Boston ATC says "cross runway 15L, continue via N" to runway 22R, and taxiway N passes the 15L hold lines without touching its pavement.
+
+Enter the Cross step as usual. Then:
+
+- When you calculate, you hear *"Past the runway 15L at N hold line."* in place of "The route does not cross runway 15L."
+- At the line, you hear the usual *"Passing the runway 15L at N hold line."*, never "Crossing".
+- Once you are past that line, the Cross step leaves the Clearance list, as a crossing made does.
+- The step adds no stop and removes none. So Input Alt+Y has no stop to put back at such a line: if ATC tells you to hold short there, stop on your own.
+
+Which hold line counts: BA takes the first such hold line on your route, at either end of the runway, or the one at N when you enter N in the At box. A hold line you are standing at when you calculate never counts.
+
+This does not apply if the route goes onto the runway, or only meets its hold line at the end of the route. If the route neither crosses the runway nor passes one of its hold lines, you still hear *"The route does not cross runway 15L."*
 
 ### Reminders and warnings near hold lines {#reminders-and-warnings-near-hold-lines}
 
@@ -988,7 +1200,7 @@ At the departure runway, guidance takes you from the hold line onto the centreli
 
 1. At the hold: *"Stop. Hold short of Runway 27L. Press continue when cleared."* As you approach the runway you may also hear *"Runway 27L ahead."*
 2. When ATC says "line up and wait" or "cleared for takeoff", press Input Y. You hear *"Entering Runway 27L, heading 268."*, with *"Turn right."* or *"Turn left."* added if you are more than ten degrees off the runway heading. Where the hold line is set back from the runway and the taxiway runs on before meeting it, you hear *"Continue onto the runway, then turn left."* instead: the tone first follows the taxiway onto the runway, and only then turns you onto the centreline, so you never cut across the grass. If the stop before your runway also guards a runway you cross on the way in, both are named at the hold line, for example *"Hold short of Runway 32 and runway 35."*
-3. Follow the precise lineup tone onto the centreline (see [On the runway: lineup precision](#taxi-tone)). Roll forward gently while you turn; if you stop before you are lined up, the tone pulses.
+3. Follow the precise lineup tone onto the centreline (see [On the runway: lineup precision](#on-the-runway-lineup-precision)). Roll forward gently while you turn; if you stop before you are lined up, the tone pulses.
 4. When you are within one degree of the runway heading and within about 10 feet (3 metres) of the centreline, and your nose is no longer swinging (turning slower than about three degrees a second), the tone stops and you hear *"Lined up, Runway 27L. Hold position."* If you swing through the heading, the call waits until you have come back and steadied, so it never comes in the middle of a turn. This is the same position the runway teleport puts you in.
 
 While lining up, Output Y says *"Lining up Runway 27L, runway heading 268. Follow the tone. 40 metres to go."*, and once lined up, *"Lined up Runway 27L, heading 268. Aligned — hold position."*
@@ -1056,7 +1268,7 @@ Where a route ends somewhere with no stand heading, such as the end of a taxiway
 
 ### After landing {#after-landing}
 
-If you used the Landing Exit Planner, exit guidance ends once you have left the runway, with a message such as *"Off the runway at B4. Stop and hold position. Open the taxi planner to set a route to your gate."* That is your cue to open the planner (Input Shift+Y) and enter your taxi-in clearance, as in [Example 7](#taxi-examples). After backtracking off a runway you hear *"Runway vacated. No route set — use the taxi planner for a route to your stand."* See [The Landing Exit Planner](approach-and-landing.md#landing-exit) for everything that happens between touchdown and that point.
+If you used the Landing Exit Planner, exit guidance ends once you have left the runway, with a message such as *"Off the runway at B4. Stop and hold position. Open the taxi planner to set a route to your gate."* That is your cue to open the planner (Input Shift+Y) and enter your taxi-in clearance, as in [Example 7](#example-7-a-gate-after-landing). After backtracking off a runway you hear *"Runway vacated. No route set — use the taxi planner for a route to your stand."* See [The Landing Exit Planner](approach-and-landing.md#landing-exit) for everything that happens between touchdown and that point.
 
 ## Taxi Routes in the Route Briefing {#taxi-briefing}
 
@@ -1126,11 +1338,11 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 | *"Step 3 is still being changed. Press Enter to replace it, or Escape to keep it."* | You pressed Calculate Route while changing step 3, with something else in the step boxes. | Press Enter to replace the step, or Escape to keep it, then calculate. |
 | *"Removed step 3: cross runway 24L."* | Remove Step took that step out of the Clearance list. | Nothing, if that is the one you meant. |
 | *"No step to remove."* | Remove Step found the Clearance list empty. | Nothing. |
-| *"Steps cleared."* | The Clearance list is now empty: you cleared it, removed its last step, opened the planner or came back to it after every step was completed, every step was completed while the planner was open, or, with the planner open, a leg with a destination ended, or you stopped guidance with Input Ctrl+Y or landed after a Progressive leg's end, while it held steps you had not calculated yet. A Progressive leg's end itself never says it: those steps stay. | Enter the next steps when ATC gives them. |
+| *"Steps cleared."* | The Clearance list is now empty. You cleared it or removed its last step; or every step was completed, and you opened the planner, came back to it, or had it in front of you. With the planner in front of you, you also hear it when a leg is over (you arrive, you stop guidance with Input Ctrl+Y, or you land) and the steps you added or changed since your last Calculate go with it, the steps kept from a Progressive leg's end included. A Progressive leg's end itself never says it: those steps stay. | Enter the next steps when ATC gives them. |
 | *"Route to Runway 27L via A, B. 1450 metres, crossing runway 22R."* | The route summary. | Check it matches your clearance. |
 | *"Enter a step, or choose a destination."* | Progressive Taxi with no steps. | Enter the clearance's steps. |
 | *"A leg cannot end on cross taxiway B. Add where to hold short, or the next taxiway."* | A Progressive leg cannot end on a Cross taxiway step. | Add the hold short or taxiway ATC gave you next. |
-| *"Steps 2 and 4 both name runway 24L, one as a crossing and one as a hold short. Remove one."* | The same crossing is a Cross step and a Hold short of step, at those step numbers, in a list built another way (a changed step, the SayIntentions fill): adding one with Add Step replaces the other. | Remove the one ATC did not say. |
+| *"Steps 2 and 4 both name runway 24L, one as a crossing and one as a hold short. Remove one."* | The same crossing is a Cross step and a Hold short of step, at those step numbers, in a list built another way, such as a changed step: adding one with Add Step replaces the other. | Remove the one ATC did not say. |
 | *"You are already across runway 24L. Add the next step."* | Your Progressive leg ends across a runway you have already crossed. | Add the steps ATC gave you next. |
 | *"Could not tell which side of runway 24L you are on. Add the next step."* | Your Progressive leg ends across a runway you have crossed, and BA cannot tell which side you are on now: the crossing began on or right at the runway, or the airport's data does not show which side its point is on. | Add the steps ATC gave you next. |
 | *"The route does not cross taxiway B."* | A Cross taxiway step your route never meets. | Check the clearance and your steps. |
@@ -1180,8 +1392,9 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 | *"Taxi speed, 32 knots."* | Faster than 30 knots. | Slow down. |
 | *"Runway 27L ahead."* | Your destination is close. Not said once the countdown to its hold short has begun. | Get ready to stop. |
 | *"Crossing runway 22R at B."* | A runway crossing on your route is just ahead, or you are at the hold line of a runway you are cleared across. | Make sure you are cleared. |
+| *"Passing the runway 09L at F hold line."* | Your route passes a runway hold line but does not then go onto the runway, for example a line set back to protect an ILS. | Nothing; you are not crossing a runway here. |
 | *"Runway 04L at C in 120 metres, cleared to cross."* | The first countdown call for a runway you are cleared across; BA will not stop you there. | Check the runway is clear as you near it. |
-| *"Runway 04L at C in 60 metres."* | The next countdown call for that runway. | The same. |
+| *"Runway 04L at C in 60 metres."* | A later countdown call for that runway; a third, nearer one may follow. | The same. |
 | *"Warning: approaching runway 36L at M8, off route."* | You are heading for a runway that is not on your route. | Stop, check your position. |
 
 </div>
@@ -1231,8 +1444,8 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 
 | You hear | What it means | What to do |
 |---|---|---|
-| *"Hold short taxiway D in 120 metres."* | The end of the leg is coming. It is named the way the leg ends: *"Hold short runway 09"*, *"Hold at VIKAS"*, or *"Route ends"* across a runway or at the end of your last taxiway. You usually hear one or two of these three lines, sometimes none, rarely all three. | Prepare to stop. |
-| *"Hold short taxiway D in 60 metres. Slow down."* | The end of the leg is close. | Slow down. |
+| *"Hold short taxiway D in 120 metres."* | The leg end is coming. It is named the way the leg ends: *"Hold short runway 09"*, *"Hold at VIKAS"*, or *"Route ends"* across a runway or at the end of your last taxiway. You usually hear one or two of these three lines, sometimes none, rarely all three. | Prepare to stop. |
+| *"Hold short taxiway D in 60 metres. Slow down."* | The leg end is close. | Slow down. |
 | *"Hold short taxiway D in 30 metres. Stop."* | Stop now. Usually the leg ends before this line is due. | Stop. |
 | *"Hold short of runway 09. Set a new route when cleared."* | End of the leg, often while you are still rolling. | Stop and hold; plan the next leg when ATC gives it. |
 | *"Hold short of taxiway D. Set a new route when cleared."* | End of the leg, often while you are still rolling. | Stop and hold; plan the next leg. |
@@ -1313,19 +1526,24 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 
 **My steps were gone when I opened the planner.** The list is emptied when the leg it was calculated for is over (you arrived, you stopped guidance or you landed) and when you change airport, so a clearance never carries over to the next route. When a Progressive leg ends, only that leg's steps go; steps you typed since your last Calculate stay for the next leg, unless you stop guidance or land before you calculate it. Enter the new clearance.
 
-**A taxiway ATC named isn't in the list.** Your scenery's data does not have it under that name. Switch on online taxiway names, rebuild your database if you have changed scenery, or pick the nearest equivalent. See [Taxiway names you can't find](#taxi-clearances).
+**A taxiway ATC named isn't in the list.** Your scenery's data does not have it under that name. Switch on online taxiway names, rebuild your database if you have changed scenery, or pick the nearest equivalent. See [Taxiway names you can't find](#taxiway-names-you-can-t-find).
 
 **The summary says the route does not reach the runway.** The last taxiway you entered runs beside the runway without joining it. Add the short link onto the runway as the last taxiway.
 
 **The summary says it used the shortest path.** Two of your taxiways do not meet in the scenery's data, or they are in the wrong order. Check each pair; the reason names the pair that failed.
 
-**I'm stopped at a hold line and nothing happens.** BA is waiting for you. Press Input Y when cleared. At a Progressive Taxi end point, plan the next leg instead.
+**I'm stopped at a hold line and nothing happens.** BA is waiting for you. Press Input Y when cleared. At the leg end of a Progressive Taxi leg, plan the next leg instead.
 
-**A Progressive leg ended before I reached the taxiway I hold short of.** That is by design: where the route leaves room, BA sets the end far enough back for your whole aircraft to stay clear of that taxiway, and ends the leg about 25 metres (80 feet) before that point, or where you stop near it. When the taxiway you hold short of is very close past your turn onto the last taxiway, the leg ends before the turn, on the taxiway before it, whether that step is Via, Left onto or Right onto. When a runway you cross lies just before it, the end is close to that taxiway, and the nose of a large aircraft can be on it. Either way, the end-of-leg sentence is your cue to stop.
+**A Progressive leg ended before I reached the taxiway I hold short of.** That is by design. Where the route leaves room, BA sets the leg end far enough back for your whole aircraft to stay clear of that taxiway. The leg then ends about 25 metres (80 feet) before that point, or where you stop near it. The end-of-leg sentence is your cue to stop. A taxiway very close past your turn, or a runway just before it, moves the leg end; see [Hold short of a taxiway: the details](#progressive-leg-end).
 
-**BA says there is no place to hold short of a taxiway clear of a runway.** At the end of a Progressive leg (*"There is no place to hold short of taxiway D on C clear of a runway."*), every place your last taxiway C meets D is on a runway or right beside one; where only some are, BA skips those and ends the leg before a later one, and when it skips the first, Calculate says so (*"Taxiway D meets taxiway C first beside runway 27; you will cross D there and hold short of it further on."*). For a Hold short of taxiway step on the way (*"Note: no place to hold short of taxiway B clear of the runway; no stop will be called there."*), the first place your route meets B after the taxiway before that step is on a runway, right beside one, or just past one, and BA places no stop for B at all. Either way, check the clearance with ATC; if the stop they mean is the runway's hold line, enter a hold short of that runway instead.
+**BA says there is no place to hold short of a taxiway clear of a runway.** BA never stops you for a taxiway on a runway or right beside one.
 
-**BA stopped me at a runway ATC had already cleared me across.** That is by design: BA cannot hear ATC. Press Input Y and carry on. Next time, press Input Y as soon as BA has counted you down to that runway (*"Hold short runway 22R in 120 metres."*), and it will not stop you there; see [Continue before the line](#continue-before-the-line). When the crossing is part of the clearance you enter, enter it as a Cross step (Alt+X) before you calculate, and BA does not stop you there at all. If you already hold short of that runway in the list, the Cross step replaces the hold short; see [Cross and the At box](#taxi-step-cross).
+- *"There is no place to hold short of taxiway D on C clear of a runway."* At the end of a Progressive leg: every place your last taxiway C meets D is on a runway or right beside one. Where only some are, BA skips those and ends the leg before a later one, and when it skips the first, Calculate says so (see [If BA cannot find the leg end](#progressive-leg-end-not-found)).
+- *"Note: no place to hold short of taxiway B clear of the runway; no stop will be called there."* For a Hold short of taxiway step on the way: the first place your route meets B after the taxiway before that step is on a runway, right beside one, or just past one, and BA places no stop for B at all (see [Holding short of a taxiway or a holding point](#hold-short-after-the-first-taxiway)).
+
+Either way, check the clearance with ATC. If the stop they mean is the runway's hold line, enter a hold short of that runway instead.
+
+**BA stopped me at a runway ATC had already cleared me across.** That is by design: BA cannot hear ATC. Press Input Y and carry on. Next time, press Input Y as soon as BA has counted you down to that runway (*"Hold short runway 22R in 120 metres."*), and it will not stop you there; see [Continue before the line](#continue-before-the-line). When the crossing is part of the clearance you enter, enter it as a Cross step (Alt+X) before you calculate, and BA does not stop you there at all. If you already hold short of that runway in the list, the Cross step replaces the hold short; see [A crossing replaces a hold short](#taxi-step-replaces).
 
 **Calculate says two steps both name a runway, one as a crossing and one as a hold short.** You have a Cross step and a Hold short of step for the same crossing, at the two step numbers it gives. ATC gave you one or the other: remove the one ATC did not say (select it in the Clearance list and press Delete).
 

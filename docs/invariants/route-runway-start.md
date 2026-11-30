@@ -16,7 +16,7 @@ A node whose straight roll would touch a runway the aircraft is not already on i
 
 Until the aircraft reaches it, the tone aims at the start node itself (`AimsAtStartNode`): the look-ahead walk reads along the first segment and, where that leaves at an angle, lands up the exit, aiming the whole roll beside the runway. The spoken "Join taxiway X in N" counts the roll to the start node (`_routeStartGapMeters`), and the far-start warning is not spoken for it.
 
-A first-row Turn pick works from that start (`TurnPickContext.KeepRouteStart`, as off the destination's network): the node nearest the aircraft, which the applier otherwise starts a first-row pick from, can be the parallel across the infield. Should a pass still rebuild the route from another node, the runway roll goes with it (`_routeStartGapMeters` back to 0): the far-start warning and the tone's ordinary aim return for a start that is no longer on the runway.
+A first-row Turn pick (the pick of the first Via step: a row of the taxiway sequence, the code's word, is a Via step) works from that start (`TurnPickContext.KeepRouteStart`, as off the destination's network): the node nearest the aircraft, which the applier otherwise starts a first-row pick from, can be the parallel across the infield. Should a pass still rebuild the route from another node, the runway roll goes with it (`_routeStartGapMeters` back to 0): the far-start warning and the tone's ordinary aim return for a start that is no longer on the runway.
 
 A recalculation while the aircraft is still on the runway (`TryRecalculateRoute`, plain routes only) chooses its start the same way, from the remaining clearance (or none, RTE-20). Each candidate's route is built as the recalculation builds it, with the committed Turn-pick blocks and a kept tail for a pick still ahead (TURN-3), so the "comes back onto the runway" test judges the route that is adopted, and the chosen route is not built again. A probe built without them judged a different route from the one adopted whenever a Turn pick was in play. The recalculated route is not joined until the aircraft reaches that node, so the tone aims at it and the never-joined escape watches the roll (RTE-7). Before, a pilot who rolled past the start exit, or kept rolling away from a start behind, was re-routed from the parallel taxiway the start had avoided.
 
@@ -60,3 +60,5 @@ The sentence is published in `LastRouteStartWarning` as well as the summary. `St
 A lead-in still starts at the nearest node whatever the heading, so some routes now open with "Taxiway X is behind you" where they used to open with a far-start warning and a straight line.
 
 Measure any change with `VirtualPilot missedexit`, on both navdata sets (`--sim fs2020` and `--sim fs2024`).
+
+Reworded 2026-11-30: the one-line form said "one a Turn pick (or an end-of-row stop, never set today) is keyed to" until the end-of-row stops were removed on 2026-11-29 (above); the rule is unchanged.

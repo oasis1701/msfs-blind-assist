@@ -53,7 +53,7 @@ In order, that is:
 - **Online names**, at the end, when the real-world name differs from your scenery's. For example *"B 6 - Gate Medium, also B04 (online)"* means your scenery calls it B 6 but real-world charts and ATC call it B04. These come from OpenStreetMap and the X-Plane Scenery Gateway; your scenery's own name always stays first.
 - **(no taxi route)** at the very end means the stand exists but BA cannot find a taxiway that reaches it. It stays in the list so you know it is there, but you cannot be guided to it.
 
-When BA knows where your aircraft is, the list is sorted **nearest first**, measured in a straight line, so the stands you are most likely to want are at the top. Before BA has your position, the list is sorted by type (small gates first, then larger gates, then ramps) and then by number.
+When BA knows where your aircraft is, the list is sorted **nearest first**, so the stands you are most likely to want are at the top. Nearest means by taxi distance where BA can measure it, not in a straight line: a stand just across a runway, close as it looks, is listed behind the ones you can reach without going all the way round. Stands you cannot taxi to from where you are, those marked "(no taxi route)" among them, come last. Before BA has your position, the list is sorted by type (small gates first, then larger gates, then ramps) and then by number.
 
 ### Finding a stand quickly {#finding-a-stand-quickly}
 
