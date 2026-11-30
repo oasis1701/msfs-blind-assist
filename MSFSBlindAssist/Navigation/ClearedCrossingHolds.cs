@@ -106,8 +106,8 @@ public static class ClearedCrossingHolds
     /// taxiway before (the binding a pilot's runway pick uses). That match is <see cref="EventAtPlace"/>'s, the rule a Hold
     /// short of runway step's place is matched by too. The match is cleared when it is a candidate, or marked
     /// cleared when it is a crossing with no stop (#355's decision 3: neither held nor passed), so it is not said as
-    /// having "no hold short point". A match already passed, or held by the pilot's own taxiway, holding-point or
-    /// end-of-taxiway stop, keeps the request: nothing is cleared and nothing said, and it is never passed on to
+    /// having "no hold short point". A match already passed, or held by the pilot's own taxiway or holding-point
+    /// stop, keeps the request: nothing is cleared and nothing said, and it is never passed on to
     /// another crossing of the runway. No crossing of the runway at all: <see cref="Outcome.NotOnRoute"/>; candidates
     /// but no match: <see cref="Outcome.Elsewhere"/>.</para>
     ///
@@ -420,7 +420,7 @@ public static class ClearedCrossingHolds
     /// while the aircraft is still rolling): only once the hold-short countdown has named it
     /// (<paramref name="countdownSpoken"/>, any of its tiers), so a stray key never clears a runway the pilot has not
     /// been told about; only at a hold short (<paramref name="isHoldShort"/>) whose <paramref name="label"/> names at
-    /// least one runway, never a taxiway, holding-point or end-of-taxiway stop; never on the route's last segment
+    /// least one runway, never a taxiway or holding-point stop; never on the route's last segment
     /// (<paramref name="isFinalSegment"/>: the departure runway's own hold, the end of a leg). The press clears the first
     /// runway the label names, through <see cref="ClearAt"/>, which can still refuse a stop shared with the pilot's own
     /// taxiway hold; a stop guarding two runways keeps the other, which takes its own Continue ([HLD-11]).
@@ -1147,8 +1147,8 @@ public static class ClearedCrossingHolds
 
     /// <summary>
     /// Whether <see cref="ClearAt"/> would clear <paramref name="runway"/> at a hold short labelled
-    /// <paramref name="label"/>: the label names the runway (either end), and that part is not the pilot's own taxiway,
-    /// holding-point or end-of-taxiway stop shared with it ("runway 28L at taxiway W"), which is never cleared. The
+    /// <paramref name="label"/>: the label names the runway (either end), and that part is not the pilot's own taxiway
+    /// or holding-point stop shared with it ("runway 28L at taxiway W"), which is never cleared. The
     /// paired-crossing offer asks it before it offers a stop, so a "cleared across both" press never meets a stop it
     /// cannot clear.
     /// </summary>

@@ -968,8 +968,8 @@ public class TaxiAssistForm : Form
         y += 25;
 
         // Route summary read-only TextBox. Shows the same text the announcer
-        // speaks when Calculate succeeds (e.g. "Taxi to runway 28L via A,
-        // B, K. Total distance 1.2 miles."). Useful for two reasons:
+        // speaks when Calculate succeeds (TaxiGuidanceManager.BuildRouteSummary, e.g.
+        // "Route to Runway 27L via A, B. 1450 metres, crossing runway 22R."). Useful for two reasons:
         //   1. Screen readers often interrupt the spoken summary with their
         //      own UI announcement (especially after the form closes), so
         //      the text-form is the only reliable record.

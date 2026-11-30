@@ -1,9 +1,9 @@
 namespace MSFSBlindAssist.Navigation;
 
 /// <summary>
-/// How a Progressive Taxi leg ends. The pilot picks this on the last taxiway
-/// row of the planner; <see cref="Target"/> names the runway or taxiway it
-/// refers to (empty for <see cref="ProgressiveTerminatorType.EndOfTaxiway"/>).
+/// How a Progressive Taxi leg ends, from the step that ends the leg in the planner's
+/// Clearance list (<see cref="ClearancePlan.End"/>); <see cref="Target"/> names the
+/// runway or taxiway it refers to (empty for <see cref="ProgressiveTerminatorType.EndOfTaxiway"/>).
 /// </summary>
 public enum ProgressiveTerminatorType
 {

@@ -5139,8 +5139,8 @@ public partial class TaxiGuidanceManager : IDisposable
                     // third runway the pilot never heard named as part of the pair.
                     if (Navigation.RouteRunwayCrossings.ExtractRunwayDesignators(s.HoldShortRunway).Count != 1)
                         break;
-                    // Nor a stop the press could not clear: one shared with the pilot's own taxiway, holding-point or
-                    // end-of-taxiway hold ("runway 28L at taxiway W") stays a stop (ClearedCrossingHolds.ClearAt refuses it).
+                    // Nor a stop the press could not clear: one shared with the pilot's own taxiway or holding-point
+                    // hold ("runway 28L at taxiway W") stays a stop (ClearedCrossingHolds.ClearAt refuses it).
                     if (!ClearedCrossingHolds.CanClearLabel(s.HoldShortRunway, Navigation.RouteRunwayCrossings.ExtractRunwayDesignator(s.HoldShortRunway) ?? ""))
                         break;
                     _pairedCrossingSegIdx = i;

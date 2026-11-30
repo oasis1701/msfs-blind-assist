@@ -5,7 +5,7 @@ namespace MSFSBlindAssist.Navigation;
 
 /// <summary>
 /// Runway hold-shorts along a taxi route: the automatic pass that holds before every runway entry
-/// and crossing (<see cref="InsertRunwayHoldShorts"/>), the pilot's explicit per-row pick
+/// and crossing (<see cref="InsertRunwayHoldShorts"/>), the pilot's explicit Hold short of runway step
 /// (<see cref="ApplyUserRunwayHold"/>), where each hold goes (<see cref="ResolveHoldStop"/>), the
 /// labels those stops carry, and the clause naming every runway a route crosses or enters
 /// (<see cref="DescribeRunwayEvents"/>) — plus the designator helpers every runway comparison uses.
@@ -975,7 +975,7 @@ public static class RouteRunwayCrossings
         return string.Join(" and ", sorted.Select(t => $"runway {t}"));
     }
 
-    /// <summary>What became of an explicit per-row runway pick (<see cref="ApplyUserRunwayHold"/>).</summary>
+    /// <summary>What became of an explicit Hold short of runway step (<see cref="ApplyUserRunwayHold"/>).</summary>
     public enum UserRunwayHoldResult
     {
         /// <summary>The route neither enters nor crosses the runway at or after the taxiway's run.</summary>

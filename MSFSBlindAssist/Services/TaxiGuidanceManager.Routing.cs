@@ -124,7 +124,7 @@ public partial class TaxiGuidanceManager
         // The picked point's LABEL ("A1"), spoken when the route's stop node IS the
         // picked node. Null/empty for every other route.
         string? holdingPointName = null,
-        // A picked INTERSECTION departure (the form's intersection list). The pilot chose that
+        // A picked INTERSECTION departure (an intersection in the form's Runway entry list). The pilot chose that
         // taxiway, so the reversed-entry re-route (TryForwardFacingRunwayEntry) never swaps it
         // for another: VirtualPilot 2026-09-24 moved 135 intersection departures (LTFM A4 → A3B)
         // when it did. Full-length departures only.
@@ -134,8 +134,8 @@ public partial class TaxiGuidanceManager
         // 2026-11-14). The stop goes on the segment ending at the point's own node; a point
         // the route does not pass is reported, never guessed.
         IReadOnlyList<KeyValuePair<int, Navigation.HoldingPointHoldShort>>? userHoldingPointHoldShorts = null,
-        // The planner's per-row Turn picks: sequence index -> the side ATC named for the turn onto
-        // that row's taxiway. Applied to the route once it is built (TurnPickApplier); null or empty
+        // The planner's Turn picks (its Left onto and Right onto steps): sequence index -> the side ATC
+        // named for the turn onto that Via step's taxiway. Applied to the route once it is built (TurnPickApplier); null or empty
         // leaves the route exactly as the router built it.
         Dictionary<int, TurnSide>? userTurnPicks = null,
         // The runway crossings the pilot is cleared for, each at one place (ClearedCrossingHolds.Apply):
@@ -958,7 +958,7 @@ public partial class TaxiGuidanceManager
             if (taxiwaySequence != null)
                 route.TaxiwaySequence = taxiwaySequence;
 
-            // The pilot's own hold-short picks (end-of-taxiway, runway and taxiway flavours) are
+            // The pilot's own hold-short picks (runway, taxiway and holding-point flavours) are
             // applied BELOW, after the two passes that can REPLACE the route object: the named
             // holding-point pin and the forward-facing runway-entry re-route. Both build a fresh
             // TaxiRoute, so a pick placed before them was silently dropped while the event it
@@ -1110,8 +1110,8 @@ public partial class TaxiGuidanceManager
             // the pin before the picks for this reason; the branch inverted that, and the
             // forward-facing re-route is new, so both orderings are restored here.
 
-            // Apply user-requested runway hold-shorts (per-row "Hold short of
-            // runway X" pickers in the form). Runs BEFORE the automatic pass: when
+            // Apply user-requested runway hold-shorts (the form's "Hold short of
+            // runway X" steps). Runs BEFORE the automatic pass: when
             // that pass resolves the same runway to a stop a pick already took, the
             // pilot's label is kept, and another runway held at that stop is added
             // to it (RouteRunwayCrossings.ComposeSharedLabel). If the route neither
@@ -3780,8 +3780,8 @@ public partial class TaxiGuidanceManager
     /// (n+1)-th maximal run of segments tagged <paramref name="taxiwayName"/>,
     /// where n is how many EARLIER sequence entries name the same taxiway.
     /// Returns -1 when the route has no such run (the taxiway never made it onto
-    /// the built route). Shared by every per-row hold-short applier so they
-    /// (runway, taxiway) agree about which traversal a row means.
+    /// the built route). Shared by every hold-short applier keyed to a Via step
+    /// (runway, taxiway) so they agree about which traversal that step means.
     /// </summary>
     private static int FindTaxiwayRunStart(
         TaxiRoute route, List<string> taxiwaySequence, int seqIdx, string taxiwayName)

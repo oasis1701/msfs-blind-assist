@@ -3,7 +3,7 @@ using MSFSBlindAssist.Database.Models;
 namespace MSFSBlindAssist.Navigation;
 
 /// <summary>
-/// A pilot's per-row pick "hold short of holding point L2" on an ordinary (runway, gate or
+/// A pilot's step "hold short of holding point L2" on an ordinary (runway, gate or
 /// place) route: the point's name and the graph node <see cref="NamedHoldingPointResolver"/>
 /// resolved it to.
 ///
