@@ -3,8 +3,13 @@ namespace MSFSBlindAssist.Services;
 /// <summary>A point on the route ahead, with its cumulative route distance.</summary>
 public readonly record struct GroundTrafficRoutePoint(double Lat, double Lon, string Taxiway, double RouteMetres);
 
-/// <summary>Where a traffic aircraft sits relative to the route ahead; <see cref="SegmentBearingDeg"/> is the true bearing of the leg it projects onto, in route order.</summary>
-internal readonly record struct RouteProjection(double LateralMetres, double RouteMetres, string Taxiway, double SegmentBearingDeg);
+/// <summary>
+/// Where a traffic aircraft sits relative to the route ahead; <see cref="SegmentBearingDeg"/> is the true bearing of the leg it projects onto, in route order.
+/// <see cref="SideMetres"/> is how far it is to the SIDE of that leg's line, positive to the right of the leg's
+/// direction: 0 for a point straight beyond the leg's end, whatever its <see cref="LateralMetres"/>.
+/// </summary>
+internal readonly record struct RouteProjection(double LateralMetres, double RouteMetres, string Taxiway, double SegmentBearingDeg,
+    double SideMetres = 0.0);
 
 internal static partial class GroundTrafficLogic
 {
@@ -93,7 +98,8 @@ internal static partial class GroundTrafficLogic
                 bestD = d;
                 double segLen = route[i + 1].RouteMetres - route[i].RouteMetres;
                 double bearing = LocalBearingDeg(dx, dy);
-                best = new RouteProjection(d, route[i].RouteMetres + segLen * t, route[i + 1].Taxiway, bearing);
+                double side = len2 < 1e-6 ? 0.0 : (dy * (px - ax) - dx * (py - ay)) / Math.Sqrt(len2);
+                best = new RouteProjection(d, route[i].RouteMetres + segLen * t, route[i + 1].Taxiway, bearing, side);
             }
         }
         return best;
@@ -131,4 +137,18 @@ internal static partial class GroundTrafficLogic
         }
         return best == double.MaxValue ? double.MaxValue : best - ownHalfSpanM;
     }
+
+    /// <summary>
+    /// How far the own aircraft's present place moves the strip its wings sweep TOWARD an aircraft: its
+    /// sideways offset from its route leg's line (<see cref="RouteProjection.SideMetres"/>) while it rolls
+    /// along that leg (within <see cref="ParallelMaxDeg"/> of it) on the same side of the route as that
+    /// aircraft; else 0. <see cref="RouteClearanceM"/> is measured from the route LINE: a pilot 8 m off it
+    /// toward a parked aircraft has 8 m less than it says ([TRF-17]). Not while it turns or joins the route
+    /// (at its stand the aircraft stands across the taxilane, 30 m from the line), and never for a point
+    /// straight beyond a leg's end, which is to neither side.
+    /// </summary>
+    public static double OwnOffsetTowardM(RouteProjection own, double ownDirectionTrue, RouteProjection traffic)
+        => own.SideMetres * traffic.SideMetres > 0.0
+           && Math.Abs(AngleDiff(ownDirectionTrue, own.SegmentBearingDeg)) <= ParallelMaxDeg
+            ? Math.Abs(own.SideMetres) : 0.0;
 }

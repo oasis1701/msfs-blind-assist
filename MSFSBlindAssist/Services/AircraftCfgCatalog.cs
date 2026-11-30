@@ -246,21 +246,20 @@ namespace MSFSBlindAssist.Services
         /// from the known <c>UserCfg.opt</c> locations (MS-Store Limitless, Steam/standalone,
         /// and the FS2020 equivalents). Returns the first existing root, or null.
         /// </summary>
-        public static string? FindInstalledPackagesPath()
+        public static string? FindInstalledPackagesPath() => FindInstalledPackagesPath(null);
+
+        /// <summary>
+        /// As <see cref="FindInstalledPackagesPath()"/>, for the simulator that is running
+        /// (<c>SimConnectManager.DetectedSimulatorVersion</c>): "FS2020" looks in the MSFS 2020 locations
+        /// first, anything else in the MSFS 2024 ones first. With both simulators installed the first root
+        /// found was always MSFS 2024's, whichever one was flown.
+        /// </summary>
+        public static string? FindInstalledPackagesPath(string? simulatorVersion)
         {
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string appdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            string[] candidates =
-            {
-                // FS2024 MS-Store (Limitless) and Steam/standalone.
-                Path.Combine(local, "Packages", "Microsoft.Limitless_8wekyb3d8bbwe", "LocalCache", "UserCfg.opt"),
-                Path.Combine(appdata, "Microsoft Flight Simulator 2024", "UserCfg.opt"),
-                // FS2020 MS-Store and Steam/standalone.
-                Path.Combine(local, "Packages", "Microsoft.FlightSimulator_8wekyb3d8bbwe", "LocalCache", "UserCfg.opt"),
-                Path.Combine(appdata, "Microsoft Flight Simulator", "UserCfg.opt"),
-            };
 
-            foreach (var cfg in candidates)
+            foreach (var cfg in UserCfgCandidates(local, appdata, simulatorVersion))
             {
                 try
                 {
@@ -284,6 +283,24 @@ namespace MSFSBlindAssist.Services
                 catch { /* try the next candidate */ }
             }
             return null;
+        }
+
+        /// <summary>The <c>UserCfg.opt</c> locations in the order tried: the running simulator's first.</summary>
+        internal static string[] UserCfgCandidates(string local, string appdata, string? simulatorVersion)
+        {
+            string[] fs2024 =
+            {
+                // FS2024 MS-Store (Limitless) and Steam/standalone.
+                Path.Combine(local, "Packages", "Microsoft.Limitless_8wekyb3d8bbwe", "LocalCache", "UserCfg.opt"),
+                Path.Combine(appdata, "Microsoft Flight Simulator 2024", "UserCfg.opt"),
+            };
+            string[] fs2020 =
+            {
+                // FS2020 MS-Store and Steam/standalone.
+                Path.Combine(local, "Packages", "Microsoft.FlightSimulator_8wekyb3d8bbwe", "LocalCache", "UserCfg.opt"),
+                Path.Combine(appdata, "Microsoft Flight Simulator", "UserCfg.opt"),
+            };
+            return simulatorVersion == "FS2020" ? [.. fs2020, .. fs2024] : [.. fs2024, .. fs2020];
         }
 
         // --- safe IO helpers (never throw) ---------------------------------------------

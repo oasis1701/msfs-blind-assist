@@ -216,6 +216,67 @@ public class GroundTrafficPassClearanceTests
         if (!inTheWay) Assert.DoesNotContain(said, IsAlarm);
     }
 
+    // ── Off the taxi line ────────────────────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData(8.0, true)]        // 8 m off the line toward it: the wingtips would overlap by 4 m
+    [InlineData(0.0, false)]       // on the line: 4 m between the wingtips, more than the 3 m to pass with
+    [InlineData(2.0, false)]       // a little off the line: clearance reduced, not used up
+    [InlineData(-8.0, false)]      // 8 m off the line AWAY from it
+    public void An_aircraft_beside_the_route_is_in_the_way_of_a_pilot_who_is_off_the_line_toward_it(double ownNorthM, bool inTheWay)
+    {
+        // An A320 parked parallel to the route on its left, its near wingtip 4 m outside the strip an A320's
+        // wings sweep along the route LINE. Measured from the line alone, a pilot who had drifted 8 m toward
+        // it heard nothing until the outlines were 3 m apart, 0.6 s before they met at 10 kt.
+        var h = OnRoute("A320", 117.5);
+        var ac = Traffic(1, 300, 17.9 + 4.0 + 17.9, 0, "A320", 90);
+        h.Sim.Traffic.Add(ac);
+        double east = 0;
+        for (int s = 0; s < 46; s++)                                   // to 237 m: its wing is at 300, still well ahead
+        {
+            east += 10 * Kt;
+            h.Sim.Position = Own(east, 10, northM: ownNorthM);
+            h.Tick();
+        }
+        var said = h.Said.All;
+        if (inTheWay)
+        {
+            Assert.True(said.Any(m => m.StartsWith("Slow down, Delta A320", StringComparison.Ordinal)), string.Join(" | ", h.Transcript));
+            Assert.True(said.Any(m => m.StartsWith("Stop, Delta A320 very close", StringComparison.Ordinal)), string.Join(" | ", h.Transcript));
+        }
+        else Assert.DoesNotContain(said, IsAlarm);
+    }
+
+    [Theory]
+    // own side, own direction, the leg's bearing 90, its side → how far the strip moves toward it
+    [InlineData(-8.0, 90, -39.8, 8.0)]     // both to the left of the route, rolling along it
+    [InlineData(8.0, 90, 39.8, 8.0)]       // both to the right
+    [InlineData(-8.0, 90, 39.8, 0.0)]      // on opposite sides
+    [InlineData(-8.0, 110, -39.8, 8.0)]    // within 20 degrees of the leg: still rolling along it
+    [InlineData(-30.0, 0, -39.8, 0.0)]     // across the leg: at its stand, joining the route, turning
+    [InlineData(-30.0, 131, -39.8, 0.0)]
+    [InlineData(0.0, 90, -39.8, 0.0)]      // on the line, or straight beyond a leg's end: to neither side
+    [InlineData(-8.0, 90, 0.0, 0.0)]
+    public void The_own_offset_counts_only_along_the_leg_and_toward_the_aircraft(double ownSideM, double ownDirection, double itsSideM, double towardM)
+    {
+        var own = new RouteProjection(Math.Abs(ownSideM), 100, "A", 90, ownSideM);
+        var its = new RouteProjection(Math.Abs(itsSideM), 300, "A", 90, itsSideM);
+        Assert.Equal(towardM, GroundTrafficLogic.OwnOffsetTowardM(own, ownDirection, its));
+    }
+
+    [Fact]
+    public void A_projection_says_which_side_of_its_leg_a_point_is_on()
+    {
+        // East along the equator: north is to the left (negative), south to the right (positive).
+        var route = East(1000);
+        Assert.Equal(-8.0, GroundTrafficLogic.ProjectOntoRoute(route, 8 * North, 400 * M)!.Value.SideMetres, 2);
+        Assert.Equal(12.0, GroundTrafficLogic.ProjectOntoRoute(route, -12 * North, 400 * M)!.Value.SideMetres, 2);
+        // Straight beyond the leg's end it is 50 m from the route and to neither side of it.
+        var beyond = GroundTrafficLogic.ProjectOntoRoute(route, 0, 1050 * M)!.Value;
+        Assert.Equal(50.0, beyond.LateralMetres, 1);
+        Assert.Equal(0.0, beyond.SideMetres, 2);
+    }
+
     // ── Pushed back ──────────────────────────────────────────────────────────────────────────────
 
     [Theory]

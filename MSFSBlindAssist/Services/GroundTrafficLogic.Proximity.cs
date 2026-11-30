@@ -200,7 +200,7 @@ internal static partial class GroundTrafficLogic
     /// travels into (it has gone by, or the pilot has passed it), or it is MOVING, the gap to it is
     /// opening at <see cref="MovingAwayMinOpeningMps"/> or more and is beyond the "Slow down" distance
     /// (<paramref name="cautionGapFt"/>). Never for a stopped aircraft still in that arc, however far
-    /// back the pilot stopped: at 30 kt "Stop" comes with 120 m to go, and the aircraft ahead is no
+    /// back the pilot stopped: at 30 kt "Stop" comes with 195 m to go, and the aircraft ahead is no
     /// clearer for the pilot having braked early.
     /// </summary>
     public static bool IsClearOf(bool inArcOfTravel, double trafficGsKts, double openingMps, double gapFt, double cautionGapFt)

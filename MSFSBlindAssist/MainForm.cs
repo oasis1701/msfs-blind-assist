@@ -923,7 +923,9 @@ public partial class MainForm : Form
         // one's outline: measured from the installed models (kept between runs beside the scenery
         // index), and the pilot's own aircraft named by its title, type and reported wing span.
         groundTrafficMonitor.ModelOutlines = new GroundTrafficModelCatalog(
-            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MSFSBlindAssist", "traffic-models"));
+            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MSFSBlindAssist", "traffic-models"),
+            // The packages of the simulator that is flown: with both installed, MSFS 2024's were read for a 2020 flight.
+            () => AircraftCfgCatalog.FindInstalledPackagesPath(simConnectManager.DetectedSimulatorVersion));
         groundTrafficMonitor.OwnAircraftProvider = () =>
             (simConnectManager.CurrentAircraftTitle, simConnectManager.CurrentAircraftIcaoType, simConnectManager.AircraftWingSpan);
         // Suppress proximity/route/queue callouts in three contexts: during the takeoff roll (pilot's

@@ -23,7 +23,11 @@ internal static partial class GroundTrafficLogic
     /// <summary>Within this of the route line an aircraft is on the route.</summary>
     public const double QueueLateralMaxM = 30.0;
     public const double QueueMinAheadM = 10.0;
-    /// <summary>How far along the route the queue looks (not where one queue ends — that is the gap).</summary>
+    /// <summary>
+    /// How far along the route the queue looks (not where one queue ends — that is the gap). The route the
+    /// monitor is given must reach as far (<c>GroundTrafficRouteContext.RouteAheadMaxMetres</c>): an aircraft
+    /// beyond its cut end is on no leg of it.
+    /// </summary>
     public const double QueueScanM = 3000.0;
     /// <summary>Faster than this an aircraft is taxiing, not queued.</summary>
     public const double QueueTrafficMaxGs = 6.0;
@@ -76,7 +80,7 @@ internal static partial class GroundTrafficLogic
     }
 
     /// <summary>
-    /// Is this aircraft queued on the route ahead? On the route (≤ 30 m), 10–1,500 m ahead, stopped
+    /// Is this aircraft queued on the route ahead? On the route (≤ 30 m), 10–3,000 m ahead, stopped
     /// or creeping (≤ 6 kt), and pointing along the route (±35°) — which leaves out crossing traffic,
     /// head-on creepers, pushbacks moving tail-first, and aircraft parked nose-in beside the route.
     /// <para>An aircraft that WAS queued stays queued while it moves up the line at any taxi speed

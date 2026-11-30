@@ -8,7 +8,7 @@ public enum AircraftSizeSource
 {
     /// <summary>The type was recognised: published dimensions from the table.</summary>
     Table,
-    /// <summary>Type unknown: scaled from the wing span the simulator reports for the model.</summary>
+    /// <summary>Type unknown: scaled from the wing span the simulator reports for the model (traffic: only where that is larger than the default widebody).</summary>
     WingSpan,
     /// <summary>Nothing known: the widebody the monitor's distances always assumed.</summary>
     Default,
@@ -324,26 +324,38 @@ public static class GroundTrafficAircraftSizes
 
     /// <summary>
     /// A traffic aircraft's size: its type's published dimensions when the type is recognised
-    /// (<see cref="ResolveIcao"/>); else scaled from the wing span the simulator reports
-    /// (<paramref name="simWingspanM"/>, believed only inside the plausible range); else <see cref="Default"/>.
+    /// (<see cref="ResolveIcao"/>); else <see cref="Default"/>, enlarged by the wing span the simulator
+    /// reports (<paramref name="simWingspanM"/>, believed only inside the plausible range) when that is
+    /// wider. Never smaller than <see cref="Default"/> on that span's word: it is 15.48 m for most IVAO
+    /// models and for a SayIntentions 777, which sized an unknown widebody as an 18.6 m aircraft and spoke
+    /// every gap to it too large.
     /// </summary>
     public static AircraftSize Resolve(string? type, string? model, string? title, double simWingspanM)
+        => Resolve(type, model, title, simWingspanM, trustSpan: false);
+
+    private static AircraftSize Resolve(string? type, string? model, string? title, double simWingspanM, bool trustSpan)
     {
         string icao = ResolveIcao(type, model, title);
         if (icao.Length > 0 && Table.TryGetValue(icao, out var s))
             return new AircraftSize(s.Length, s.Span, AircraftSizeSource.Table, icao.ToUpperInvariant());
         if (double.IsFinite(simWingspanM) && simWingspanM >= MinPlausibleWingspanM && simWingspanM <= MaxPlausibleWingspanM)
-            return new AircraftSize(simWingspanM * LengthPerWingspan, simWingspanM, AircraftSizeSource.WingSpan, "");
+        {
+            double length = simWingspanM * LengthPerWingspan;
+            if (trustSpan) return new AircraftSize(length, simWingspanM, AircraftSizeSource.WingSpan, "");
+            if (length > Default.LengthM || simWingspanM > Default.WingspanM)
+                return new AircraftSize(Math.Max(length, Default.LengthM), Math.Max(simWingspanM, Default.WingspanM), AircraftSizeSource.WingSpan, "");
+        }
         return Default;
     }
 
     /// <summary>
     /// The pilot's OWN aircraft: the length of its type, and the wing span the simulator reports for it
-    /// when that is plausible — an add-on the pilot flies has a real flight model, unlike traffic.
+    /// when that is plausible — an add-on the pilot flies has a real flight model, unlike traffic, so an
+    /// own aircraft of unknown type is still scaled from that span, small or large.
     /// </summary>
     public static AircraftSize ResolveOwn(string? icaoType, string? title, double simWingspanM)
     {
-        var size = Resolve(icaoType, null, title, simWingspanM);
+        var size = Resolve(icaoType, null, title, simWingspanM, trustSpan: true);
         bool spanOk = double.IsFinite(simWingspanM) && simWingspanM >= MinPlausibleWingspanM && simWingspanM <= MaxPlausibleWingspanM;
         return size.Source == AircraftSizeSource.Table && spanOk ? size with { WingspanM = simWingspanM } : size;
     }

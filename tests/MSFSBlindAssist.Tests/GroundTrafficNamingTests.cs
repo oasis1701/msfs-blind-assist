@@ -77,6 +77,20 @@ public class GroundTrafficNamingTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Delta A320", "Delta A320")]
+    [InlineData("Delta traffic", "Delta traffic")]     // an airline names it
+    [InlineData("DAL 123", "DAL 123")]
+    [InlineData("traffic", "that aircraft")]           // "Clear of traffic." would be an all-clear
+    [InlineData("", "that aircraft")]
+    [InlineData(null, "that aircraft")]
+    public void A_Clear_of_line_never_names_traffic_as_a_whole(string? name, string named)
+        => Assert.Equal(named, GroundTrafficLogic.ClearOfName(name));
+
+    [Fact]
+    public void An_aircraft_of_which_nothing_is_known_is_answered_as_that_aircraft()
+        => Assert.Equal("that aircraft", GroundTrafficLogic.ClearOfName(GroundTrafficLogic.SpokenName("", "", "ZZZZ")));
+
+    [Theory]
     // What the simulator reports, its ATC model, its title, what its package declares → the type named.
     [InlineData("B738", "", "FSLTL_B738_RYR-Ryanair", "A320", "737")]                  // the title's own designator beats a wrong declaration
     [InlineData("Panavia", "", "TORIAF2", "TOR", "Tornado")]                           // IVAO: the ATC type is the maker

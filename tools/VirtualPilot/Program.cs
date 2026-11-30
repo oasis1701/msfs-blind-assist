@@ -1013,8 +1013,11 @@ List<Finding> FlyTraffic(World w, TaxiPlan plan, string sc, bool trace)
         foreach (var x in said)
         {
             // "Clear of Delta A320." answers a "Stop" ([TRF-14]): it says where one AIRCRAFT is, as a controller's
-            // "when clear of the 737" does. A runway, a route or the way ahead is never called clear ([TRF-3]).
-            if (!x.Text.StartsWith("Clear of ", StringComparison.Ordinal)
+            // "when clear of the 737" does. A runway, a route or the way ahead is never called clear ([TRF-3]),
+            // and neither is traffic as a whole: "Clear of traffic." names no aircraft.
+            bool namesOneAircraft = x.Text.StartsWith("Clear of ", StringComparison.Ordinal)
+                                    && !x.Text.StartsWith("Clear of traffic", StringComparison.OrdinalIgnoreCase);
+            if (!namesOneAircraft
                 && System.Text.RegularExpressions.Regex.IsMatch(x.Text, @"\bclear\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                 found.Add(new Finding(w.Icao, "TRAFFIC_SAID_CLEAR", where, x.Text));
             foreach (var a in tr)

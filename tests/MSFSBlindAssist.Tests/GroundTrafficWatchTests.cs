@@ -68,6 +68,37 @@ public class GroundTrafficWatchTests
     }
 
     [Fact]
+    public void A_watch_asked_for_when_the_monitor_cannot_run_is_refused_with_the_reason()
+    {
+        // In flight the monitor does not run: the watch was dropped at the next tick with nothing said, and
+        // the pilot who chose the menu item heard nothing at all.
+        var h = OnRoute();
+        h.Sim.Traffic.Add(A320(1, 200, 0, 0));
+        h.Sim.LastKnownOnGround = false;
+        Assert.Equal("Ground traffic monitor not active in flight.", h.Monitor.WatchUntilPassed(1, "DAL 1"));
+        Assert.Null(h.Monitor.WatchedObjectId);
+
+        h.Sim.LastKnownOnGround = true;
+        h.Sim.IsConnected = false;
+        Assert.Equal("Ground traffic monitor not connected to the simulator.", h.Monitor.WatchUntilPassed(1, "DAL 1"));
+
+        // The takeoff roll or a landing rollout: the callouts are held back for a reason that yields to nothing.
+        h.Sim.IsConnected = true;
+        h.Monitor.SuppressCheck = () => true;
+        h.Monitor.IdleCheck = () => false;
+        Assert.Equal("Cannot watch DAL 1: ground traffic is quiet during takeoff and the landing rollout.",
+            h.Monitor.WatchUntilPassed(1, "DAL 1"));
+        Assert.Null(h.Monitor.WatchedObjectId);
+        h.Tick(3);
+        Assert.Empty(h.Said.All);
+
+        // Taxi guidance merely not engaged is no reason: the watch begins.
+        h.Monitor.IdleCheck = () => true;
+        Assert.Null(h.Monitor.WatchUntilPassed(1, "DAL 1"));
+        Assert.Equal(1u, h.Monitor.WatchedObjectId);
+    }
+
+    [Fact]
     public void A_watched_aircraft_that_goes_out_of_range_ends_the_watch()
     {
         var h = OnRoute();
@@ -276,6 +307,25 @@ public class GroundTrafficWatchTests
         for (int s = 0; s < 70; s++) Step(h, ref own, 10, ac, 400, -30, 0);
 
         Assert.True(h.Said.All.Any(m => m.StartsWith("Stop, Delta A320 very close", StringComparison.Ordinal)), All(h));
+    }
+
+    [Fact]
+    public void An_aircraft_on_a_stand_in_the_way_is_Slow_down_once_a_stopped_pilot_rolls_at_it()
+    {
+        // Stopped with the nose 52 m (171 ft) from an aircraft whose tail is in the way: inside the "Slow
+        // down" distance, but a stopped pilot gets the awareness form of that line, which a stand takes
+        // away. Recorded as Caution with nothing said, "Slow down" was no longer an escalation when the
+        // pilot moved off, and the first word about that aircraft was "Stop".
+        var h = OnRoute();
+        h.Monitor.StandSupplier = _ => new[] { (-30 * M, 400 * M, 20.0) };
+        var ac = A320(1, 400, -30, 0, headingDeg: 180);       // its tail 9.7 m from the route line
+        h.Sim.Traffic.Add(ac);
+        double own = 322;
+        for (int s = 0; s < 6; s++) Step(h, ref own, 0, ac, 400, -30, 0);
+        Assert.Empty(h.Said.All);
+
+        for (int s = 0; s < 2; s++) Step(h, ref own, 3, ac, 400, -30, 0);
+        Assert.True(h.Said.All.Count > 0 && h.Said.All[0].StartsWith("Slow down, Delta A320 ", StringComparison.Ordinal), All(h));
     }
 
     [Fact]

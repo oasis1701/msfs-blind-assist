@@ -71,14 +71,52 @@ public class GroundTrafficAircraftSizesTests
     }
 
     [Fact]
-    public void An_unknown_type_is_scaled_from_a_plausible_wing_span_and_is_the_reference_widebody_without_one()
+    public void An_unknown_type_is_the_reference_widebody_and_a_reported_wing_span_only_ever_enlarges_it()
     {
-        var scaled = GroundTrafficAircraftSizes.Resolve("$$:Generic", "$$:", "Generic Airliner Twin Engines Asobo 00", 30.0);
-        Assert.Equal(AircraftSizeSource.WingSpan, scaled.Source);
-        Assert.Equal(30.0 * GroundTrafficAircraftSizes.LengthPerWingspan, scaled.LengthM, 6);
+        // The span the simulator reports is 15.48 m for most IVAO models and for a SayIntentions 777: scaled
+        // from it, an unknown widebody was an 18.6 m aircraft and every gap to it was spoken too large.
+        Assert.Equal(GroundTrafficAircraftSizes.Default, GroundTrafficAircraftSizes.Resolve("$$:Generic", "$$:", "Generic Airliner Twin Engines Asobo 00", 15.48));
+        Assert.Equal(GroundTrafficAircraftSizes.Default, GroundTrafficAircraftSizes.Resolve("$$:Generic", "$$:", "Generic Airliner Twin Engines Asobo 00", 30.0));
+
+        // Wider than the widebody, it is believed: larger is the safe side.
+        var wide = GroundTrafficAircraftSizes.Resolve("$$:Generic", "$$:", "Generic Airliner Four Engines Asobo 00", 75.0);
+        Assert.Equal(AircraftSizeSource.WingSpan, wide.Source);
+        Assert.Equal(75.0 * GroundTrafficAircraftSizes.LengthPerWingspan, wide.LengthM, 6);
+        Assert.Equal(75.0, wide.WingspanM, 6);
+        // Wider but, scaled, no longer: the length stays the widebody's.
+        var broad = GroundTrafficAircraftSizes.Resolve("", "", "", 62.0);
+        Assert.Equal(62.0 * GroundTrafficAircraftSizes.LengthPerWingspan, broad.LengthM, 6);
+        var stubby = GroundTrafficAircraftSizes.Resolve("", "", "", 61.0);
+        Assert.Equal(61.0, stubby.WingspanM, 6);
+        Assert.True(stubby.LengthM >= GroundTrafficAircraftSizes.Default.LengthM);
 
         Assert.Equal(GroundTrafficAircraftSizes.Default, GroundTrafficAircraftSizes.Resolve("", "", "", 0.0));
         Assert.Equal(GroundTrafficAircraftSizes.Default, GroundTrafficAircraftSizes.Resolve("", "", "", 250.0));
+    }
+
+    [Fact]
+    public void The_own_aircraft_of_an_unknown_type_is_still_scaled_from_its_own_wing_span()
+    {
+        // The aircraft the pilot flies has a real flight model: a light aircraft the table does not know
+        // must not become a widebody.
+        var own = GroundTrafficAircraftSizes.ResolveOwn("", "Some Homebuilt", 9.0);
+        Assert.Equal(AircraftSizeSource.WingSpan, own.Source);
+        Assert.Equal(9.0, own.WingspanM, 6);
+        Assert.Equal(9.0 * GroundTrafficAircraftSizes.LengthPerWingspan, own.LengthM, 6);
+    }
+
+    [Theory]
+    [InlineData("FS2020", "Microsoft.FlightSimulator_8wekyb3d8bbwe")]
+    [InlineData("FS2024", "Microsoft.Limitless_8wekyb3d8bbwe")]
+    [InlineData("Unknown", "Microsoft.Limitless_8wekyb3d8bbwe")]
+    [InlineData(null, "Microsoft.Limitless_8wekyb3d8bbwe")]
+    public void The_packages_of_the_running_simulator_are_looked_for_first(string? simulatorVersion, string firstHolds)
+    {
+        // With both simulators installed the MSFS 2024 packages were indexed for a flight in MSFS 2020.
+        string[] candidates = AircraftCfgCatalog.UserCfgCandidates(@"C:\L", @"C:\R", simulatorVersion);
+        Assert.Equal(4, candidates.Length);
+        Assert.Contains(firstHolds, candidates[0], StringComparison.Ordinal);
+        Assert.Equal(4, candidates.Distinct().Count());
     }
 
     [Fact]
@@ -670,6 +708,25 @@ public class GroundTrafficQueueWordingTests
         Assert.Contains(h.Said.All, m => m.StartsWith("Number 1 in the", StringComparison.Ordinal));
         Assert.DoesNotContain(h.Said.All, m => m.StartsWith("First", StringComparison.Ordinal));
         Assert.Contains("Number 1 in the", h.Monitor.GetNearestTrafficSummary());
+    }
+
+    [Fact]
+    public void Pushed_back_the_summary_no_longer_repeats_the_queue_read_at_the_stand()
+    {
+        // At the stand with the route to the runway loaded, an aircraft waits on the route ahead: "Number 2
+        // in the queue". Then the tug pushes back. Nothing is read about a queue while pushed back, and what
+        // was read before stayed in the Alt+G summary, with that aircraft long gone.
+        var h = new GroundTrafficHarness { Context = RouteContext(East(2000), 2000, departure: true) };
+        h.Sim.Position = Own(0, 0);
+        h.Sim.Traffic.Add(Ac(1, 300 / GroundTrafficLogic.FeetPerMetre, 0, 0, "Delta", "DAL1"));
+        h.Tick(8);
+        Assert.Contains("Number 2 in the", h.Monitor.GetNearestTrafficSummary());
+
+        double east = 0;
+        for (int s = 0; s < 6; s++) { east -= 3 * 0.514444; h.Sim.Position = Own(east, 3); h.Tick(); }
+        h.Sim.Position = Own(east, 0);                                // the tug has stopped
+        h.Tick(3);
+        Assert.DoesNotContain("queue", h.Monitor.GetNearestTrafficSummary(), StringComparison.OrdinalIgnoreCase);
     }
 }
 

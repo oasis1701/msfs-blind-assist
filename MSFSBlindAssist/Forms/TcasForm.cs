@@ -376,15 +376,17 @@ public class TcasForm : Form
         _removeMenuItem.Enabled = tracked;
     }
 
-    // "Tell me when it has passed" for the selected aircraft. Nothing is said here: the monitor's own
-    // first line ("Watching Speedbird A320: behind and to the left, 150 metres, ...") is the confirmation,
-    // with what a screen reader cannot say, within a second or two.
+    // "Tell me when it has passed" for the selected aircraft. Nothing is said here when the watch begins:
+    // the monitor's own first line ("Watching Speedbird A320: behind and to the left, 150 metres, ...") is
+    // the confirmation, with what a screen reader cannot say, within a second or two. When the monitor
+    // cannot run (in flight, not connected, a takeoff or landing roll) it says why, and that is spoken.
     private void WatchUntilPassed()
     {
         var t = GetFocusedTraffic();
         if (t == null || _groundTraffic == null) { _announcer.AnnounceImmediate("No aircraft selected."); return; }
         if (!t.OnGround) { _announcer.AnnounceImmediate("Only an aircraft on the ground can be watched."); return; }
-        _groundTraffic.WatchUntilPassed(t.ObjectId, FormatCallsign(TrafficKey(t)));
+        if (_groundTraffic.WatchUntilPassed(t.ObjectId, FormatCallsign(TrafficKey(t))) is { } whyNot)
+            _announcer.AnnounceImmediate(whyNot);
     }
 
     private void ContextMenu_AddToTrackList(object? sender, EventArgs e)

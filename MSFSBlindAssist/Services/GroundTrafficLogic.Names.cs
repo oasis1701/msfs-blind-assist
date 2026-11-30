@@ -109,8 +109,19 @@ internal static partial class GroundTrafficLogic
         string cs = SpokenCallsign(callsign);
         if (cs.Length > 0)
             return type.Length > 0 ? $"{cs}, {type}" : cs;
-        return type.Length > 0 ? type : "traffic";
+        return type.Length > 0 ? type : Unnamed;
     }
+
+    // What an aircraft is called when nothing is known of it.
+    private const string Unnamed = "traffic";
+
+    /// <summary>
+    /// Whom a "Clear of …" line names: the aircraft's spoken name, but "that aircraft" for one of which
+    /// nothing is known. "Clear of traffic." is an all-clear, and these lines are news of ONE aircraft:
+    /// nothing may call the way clear ([TRF-14], [TRF-3]).
+    /// </summary>
+    public static string ClearOfName(string? name)
+        => string.IsNullOrWhiteSpace(name) || name == Unnamed ? "that aircraft" : name;
 
     /// <summary>
     /// The Alt+G summary's name: the callout name plus the spaced callsign when the airline hid it

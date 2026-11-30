@@ -60,7 +60,11 @@ public sealed class GroundTrafficRouteContext
     /// </summary>
     public double? RouteEndMetres { get; init; }
 
-    public const double RouteAheadMaxMetres = 2500.0;
+    /// <summary>
+    /// As far as the queue looks (<c>GroundTrafficLogic.QueueScanM</c>): an aircraft beyond the route's cut
+    /// end is on no leg of it and cannot be counted. At 2,500 m the 3,000 m scan saw 2,500.
+    /// </summary>
+    public const double RouteAheadMaxMetres = 3000.0;
 }
 
 public partial class TaxiGuidanceManager

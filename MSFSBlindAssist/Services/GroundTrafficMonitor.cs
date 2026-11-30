@@ -1269,7 +1269,11 @@ public sealed class GroundTrafficMonitor : IDisposable
             double routeClearanceM = proj is { } p3 && p3.LateralMetres <= NEAR_ROUTE_SCAN_M
                 ? GroundTrafficLogic.RouteClearanceM(route, ac.Hull, ac.HeadingTrue, ac.Lat, ac.Lon, p3.RouteMetres, ownHull.HalfSpanM)
                 : double.MaxValue;
-            bool nearRoute = aheadM >= -20.0 && routeClearanceM < passClearanceM;
+            // That strip is measured along the route LINE. A pilot who is off the line toward this aircraft
+            // sweeps one that much nearer it, so what the wing would then REACH is in the way too: the
+            // clearance used up, not merely reduced, or a pilot a metre off the line had every stand in it.
+            double towardM = proj is { } p6 && ownProj is { } mine ? GroundTrafficLogic.OwnOffsetTowardM(mine, ownDir, p6) : 0.0;
+            bool nearRoute = aheadM >= -20.0 && (routeClearanceM < passClearanceM || routeClearanceM - towardM < 0.0);
             RouteRelativeMotion? routeMotion = proj is { } p4
                 ? GroundTrafficLogic.ClassifyAlongRoute(direction, ac.GS, p4.SegmentBearingDeg)
                 : null;
@@ -1421,7 +1425,7 @@ public sealed class GroundTrafficMonitor : IDisposable
                 if ((now - stopUtc).TotalSeconds >= GroundTrafficLogic.ClearMinSecondsAfterStop
                     && !GroundTrafficLogic.IsInQueueCone(v.GapFt, v.Rel)
                     && GroundTrafficLogic.IsClearOf(inArc, ac.GS, v.OpeningMps, v.GapFt, cautGapFt))
-                    candidates.Add(new TrafficCallout(TrafficCalloutKind.Clear, v.GapFt, $"Clear of {ac.Name}.",
+                    candidates.Add(new TrafficCallout(TrafficCalloutKind.Clear, v.GapFt, $"Clear of {GroundTrafficLogic.ClearOfName(ac.Name)}.",
                         () => { ac.StopSpokenUtc = null; ac.LastAlertTime = now; }));
             }
 
@@ -1528,7 +1532,10 @@ public sealed class GroundTrafficMonitor : IDisposable
                 // the moment it is in the way). The aircraft the pilot asked about has its own lines.
                 if (ParkedOnStand(ac, ctx) || ac.ObjectId == _watched?.ObjectId)
                 {
-                    ac.CurrentZone = GroundTrafficLogic.ZoneToRecordWhenWithheld(newZone, ac.CurrentZone);
+                    // Recorded as Awareness at most. A pilot below SLOW_DOWN_GS_KTS gets this line for a
+                    // Caution too; recorded as Caution with nothing said, "Slow down" was no longer an
+                    // escalation once the pilot rolled at a tail in the way ([TRF-20]).
+                    ac.CurrentZone = GroundZone.Awareness;
                     continue;
                 }
                 kind = TrafficCalloutKind.Awareness;
@@ -1561,15 +1568,17 @@ public sealed class GroundTrafficMonitor : IDisposable
             {
                 if (gone.StopSpokenUtc is not { } stopUtc || evaluated.Contains(gone.ObjectId)
                     || (now - stopUtc).TotalSeconds < GroundTrafficLogic.ClearMinSecondsAfterStop) continue;
-                candidates.Add(new TrafficCallout(TrafficCalloutKind.Clear, GroundTrafficLogic.TrackRangeFt, $"Clear of {gone.Name}.",
+                candidates.Add(new TrafficCallout(TrafficCalloutKind.Clear, GroundTrafficLogic.TrackRangeFt, $"Clear of {GroundTrafficLogic.ClearOfName(gone.Name)}.",
                     () => { gone.StopSpokenUtc = null; gone.LastAlertTime = now; }));
             }
         }
 
         EvaluateWatched(views, alarmed, useMetres, candidates);
 
-        // Pushed back, the pilot is not in a line: nothing is read or said about a queue.
+        // Pushed back, the pilot is not in a line: nothing is read or said about a queue, and what was
+        // read at the stand is no longer Alt+G's to repeat.
         if (!reversing) EvaluateQueuePosition(ctx, queueCandidates, haveRoute, ownRouteM, ownGS, candidates);
+        else { _queueConfirm = 0; _queueReadingForSummary = null; }
     }
 
     // ── The aircraft the pilot asked about ───────────────────────────────────────
@@ -1601,11 +1610,20 @@ public sealed class GroundTrafficMonitor : IDisposable
     /// (<see cref="GroundTrafficLogic.HasPassed"/>), and if it stops or moves on meanwhile; then the watch
     /// ends. Its opening line ("Watching …") is spoken by the next evaluation that sees it. Replaces
     /// whatever was asked before. <paramref name="label"/> is what the traffic window called it.
+    /// <para>Returns null when the watch has begun, else why it cannot, for the caller to say: with the
+    /// simulator not connected, the own aircraft in the air, or the callouts held back for the takeoff
+    /// roll or a landing rollout ([TRF-19]) the monitor does not run, and a watch begun then was ended
+    /// by the next tick with nothing said.</para>
     /// </summary>
-    public void WatchUntilPassed(uint objectId, string label)
+    public string? WatchUntilPassed(uint objectId, string label)
     {
+        if (!_sim.IsConnected) return "Ground traffic monitor not connected to the simulator.";
+        if (_sim.LastKnownOnGround != true) return "Ground traffic monitor not active in flight.";
+        if (SuppressCheck?.Invoke() == true && IdleCheck?.Invoke() != true)
+            return $"Cannot watch {label}: ground traffic is quiet during takeoff and the landing rollout.";
         lock (_lock) _watched = new TrafficWatch { ObjectId = objectId, Label = label ?? "" };
         _log.Info($"ev=watched start id={objectId} label=\"{Q(label ?? "")}\"");
+        return null;
     }
 
     /// <summary>Ends what the pilot asked for, saying so. False (and nothing said) when nothing was asked.</summary>
@@ -1675,7 +1693,7 @@ public sealed class GroundTrafficMonitor : IDisposable
         }
 
         if (GroundTrafficLogic.HasPassed(v.GapFt, w.MinGapFt, ac.GS, v.OpeningMps))
-            Say($"Clear of {ac.Name}: {dir}, {dist}, moving away.", () => { ac.StopSpokenUtc = null; End("passed"); }, v.GapFt);
+            Say($"Clear of {GroundTrafficLogic.ClearOfName(ac.Name)}: {dir}, {dist}, moving away.", () => { ac.StopSpokenUtc = null; End("passed"); }, v.GapFt);
     }
 
     // Caller holds _lock. Standing on a stand of the route's airport (StandSupplier): looked up again only when it has moved.
