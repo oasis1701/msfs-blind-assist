@@ -1284,6 +1284,8 @@ public class TaxiAssistForm : Form
         string? priorDestination = cmbDestination.SelectedItem?.ToString();
         RunwayEntryItem? priorRunwayEntry = SelectedRunwayEntry;
         bool priorCatIiiHold = chkCatIiiHold.Checked;
+        // Probing a gate leaves runway mode, and OnDestTypeChanged unticks the backtrack box on the way out.
+        bool priorBacktrack = chkFullLengthBacktrack.Checked;
 
         // A gate search left over from a manual lookup filters the gate list, and a
         // filtered-out gate reads exactly like "this airport has no such gate".
@@ -1410,7 +1412,7 @@ public class TaxiAssistForm : Form
 
         RestoreDestinationState(
             priorType, priorSearch, priorDestination,
-            priorRunwayEntry, priorCatIiiHold);
+            priorRunwayEntry, priorCatIiiHold, priorBacktrack);
         return false;
     }
 
@@ -1568,7 +1570,7 @@ public class TaxiAssistForm : Form
 
     private void RestoreDestinationState(
         int priorType, string priorSearch, string? priorDestination,
-        RunwayEntryItem? priorRunwayEntry, bool priorCatIiiHold)
+        RunwayEntryItem? priorRunwayEntry, bool priorCatIiiHold, bool priorBacktrack)
     {
         // Silent throughout: a restore is the probe undoing itself, so it must not
         // speak — nor burn the holding-point dedup key, which would swallow the real
@@ -1608,6 +1610,8 @@ public class TaxiAssistForm : Form
             // call-out.
             RestoreRunwayEntryState(priorRunwayEntry);
             if (chkCatIiiHold.Checked != priorCatIiiHold) chkCatIiiHold.Checked = priorCatIiiHold;
+            // Runway-only too (shown again with the type above); it has no handler, so this speaks nothing.
+            if (chkFullLengthBacktrack.Checked != priorBacktrack) chkFullLengthBacktrack.Checked = priorBacktrack;
         }
         finally
         {
@@ -1873,7 +1877,8 @@ public class TaxiAssistForm : Form
     /// OnDestTypeChanged only resets the runway-only controls when the type CHANGES, so a
     /// runway route imported over a hand-built runway route keeps the old runway entry
     /// (an intersection or a holding point) and CAT III hold — a different lineup point
-    /// with nothing in the announcement to reveal it.</summary>
+    /// with nothing in the announcement to reveal it — and a ticked full-length backtrack,
+    /// a departure the clearance never gave (2026-11-30).</summary>
     private void ResetRouteShapingControls()
     {
         // Silent: this is the import clearing the pilot's leftovers, not a choice they
@@ -1887,6 +1892,9 @@ public class TaxiAssistForm : Form
         // runway-to-runway import would silently move the lineup point.
         SelectFullLengthRunwayEntry();
         if (chkCatIiiHold.Checked) chkCatIiiHold.Checked = false;
+        // A backtrack departure the pilot ticked by hand. OnDestTypeChanged unticks it only on leaving runway mode,
+        // and a runway destination seated over a runway one never changes the type. Silent: the box has no handler.
+        if (chkFullLengthBacktrack.Checked) chkFullLengthBacktrack.Checked = false;
 
         // Repopulates the gate list on its way out, so it has to run BEFORE the
         // destination is selected.
@@ -6071,11 +6079,16 @@ public class TaxiAssistForm : Form
 
     private void OnStopClicked(object? sender, EventArgs e)
     {
+        // What Input Ctrl+Y's leg end says (EmptyStepsAfterLeg): "Steps cleared." when steps added or changed since the
+        // last Calculate go with the leg. Decided before the list is emptied here, which leaves that queued leg end
+        // nothing to empty, so it says nothing and the sentence is never said twice.
+        string? stepsSentence = ClearanceStepEntry.LegEndSentence(_stepOrigins, windowFocused: Visible && ContainsFocus);
         _guidanceManager.StopGuidance();
-        // The leg is over (spec 8.2): its steps go, silently; "Taxi guidance stopped." says what happened.
+        // The leg is over (spec 8.2): its steps go; "Taxi guidance stopped." says what happened.
         ClearSteps();
         _dockingManager?.SetDestinationGate(null);
         _announcer.Announce("Taxi guidance stopped.");
+        if (stepsSentence != null) _announcer.Announce(stepsSentence);
         lblStatus.Text = "Guidance stopped.";
     }
 

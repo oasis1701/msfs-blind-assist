@@ -405,7 +405,7 @@ A button (Alt+C) that builds the route from the destination and the steps, and s
 
 ### Stop Guidance {#stop-guidance}
 
-A button (Alt+S) that stops taxi guidance and empties the Clearance list. You hear *"Taxi guidance stopped."*, and the status line says *"Guidance stopped."*
+A button (Alt+S) that stops taxi guidance and empties the Clearance list. You hear *"Taxi guidance stopped."*, and the status line says *"Guidance stopped."* If the list held steps you added or changed since your last Calculate, you then also hear *"Steps cleared."*, the same as when you stop guidance with Input Ctrl+Y.
 
 ### Last route summary {#last-route-summary}
 
@@ -1338,7 +1338,7 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 | *"Step 3 is still being changed. Press Enter to replace it, or Escape to keep it."* | You pressed Calculate Route while changing step 3, with something else in the step boxes. | Press Enter to replace the step, or Escape to keep it, then calculate. |
 | *"Removed step 3: cross runway 24L."* | Remove Step took that step out of the Clearance list. | Nothing, if that is the one you meant. |
 | *"No step to remove."* | Remove Step found the Clearance list empty. | Nothing. |
-| *"Steps cleared."* | The Clearance list is now empty. You cleared it or removed its last step; or every step was completed, and you opened the planner, came back to it, or had it in front of you. With the planner in front of you, you also hear it when a leg is over (you arrive, you stop guidance with Input Ctrl+Y, or you land) and the steps you added or changed since your last Calculate go with it, the steps kept from a Progressive leg's end included. A Progressive leg's end itself never says it: those steps stay. | Enter the next steps when ATC gives them. |
+| *"Steps cleared."* | The Clearance list is now empty. You cleared it or removed its last step; or every step was completed, and you opened the planner, came back to it, or had it in front of you. With the planner in front of you, you also hear it when a leg is over (you arrive, you stop guidance with Input Ctrl+Y or the Stop Guidance button, or you land) and the steps you added or changed since your last Calculate go with it, the steps kept from a Progressive leg's end included. A Progressive leg's end itself never says it: those steps stay. | Enter the next steps when ATC gives them. |
 | *"Route to Runway 27L via A, B. 1450 metres, crossing runway 22R."* | The route summary. | Check it matches your clearance. |
 | *"Enter a step, or choose a destination."* | Progressive Taxi with no steps. | Enter the clearance's steps. |
 | *"A leg cannot end on cross taxiway B. Add where to hold short, or the next taxiway."* | A Progressive leg cannot end on a Cross taxiway step. | Add the hold short or taxiway ATC gave you next. |
@@ -1508,7 +1508,7 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 | *"No route loaded."* | Output Y when guidance has nothing to follow. |
 | *"No taxi guidance active."* | Output Y or Ctrl+Y with guidance off. |
 | *"No taxi instruction yet."* | Output Ctrl+Y before anything has been said. |
-| *"Taxi guidance stopped."* | Input Ctrl+Y. |
+| *"Taxi guidance stopped."* | Input Ctrl+Y, or the planner's Stop Guidance button (Alt+S). |
 
 </div>
 

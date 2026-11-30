@@ -127,19 +127,26 @@ public class RunwayEntryListWiringTests
         Assert.Contains("SelectedRunwayEntry is { Kind: not RunwayEntryKind.FullLength }", callout);
     }
 
-    // D15 [SI-26], [SI-23]: the reset before a fill selects Full length; a failed probe saves and puts back the runway
-    // entry choice (a holding point too), directly and silently.
+    // D15 [SI-26], [SI-23]: the reset before a fill selects Full length and unticks the backtrack box; a failed probe
+    // saves and puts back the runway entry choice (a holding point too), directly and silently, and the backtrack box.
     [Fact]
     public void SayIntentions_resets_and_restores_the_runway_entry_choice()
     {
         string form = FormSource();
-        Assert.Contains("SelectFullLengthRunwayEntry();", Member(form, "private void ResetRouteShapingControls("));
+        string reset = Member(form, "private void ResetRouteShapingControls(");
+        Assert.Contains("SelectFullLengthRunwayEntry();", reset);
+        // A hand-ticked backtrack never survives a fill (2026-11-30): a runway seated over a runway never changes the
+        // type, so OnDestTypeChanged's untick never runs.
+        Assert.Contains("if (chkFullLengthBacktrack.Checked) chkFullLengthBacktrack.Checked = false;", reset);
 
         string probe = Member(form, "public bool TryResolveExternalDestination(");
         Assert.Contains("RunwayEntryItem? priorRunwayEntry = SelectedRunwayEntry;", probe);
-        Assert.Contains("priorRunwayEntry, priorCatIiiHold);", probe);
+        Assert.Contains("bool priorBacktrack = chkFullLengthBacktrack.Checked;", probe);
+        Assert.Contains("priorRunwayEntry, priorCatIiiHold, priorBacktrack);", probe);
 
-        Assert.Contains("RestoreRunwayEntryState(priorRunwayEntry);", Member(form, "private void RestoreDestinationState("));
+        string restoreState = Member(form, "private void RestoreDestinationState(");
+        Assert.Contains("RestoreRunwayEntryState(priorRunwayEntry);", restoreState);
+        Assert.Contains("if (chkFullLengthBacktrack.Checked != priorBacktrack) chkFullLengthBacktrack.Checked = priorBacktrack;", restoreState);
         string restore = Member(form, "private void RestoreRunwayEntryState(");
         Assert.Contains("RestoredRunwayEntryIndex(", restore);
         Assert.DoesNotContain("_announcer", restore);

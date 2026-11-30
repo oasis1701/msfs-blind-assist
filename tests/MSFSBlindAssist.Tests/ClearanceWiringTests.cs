@@ -538,7 +538,16 @@ public class ClearanceWiringTests
     {
         string form = FormSource();
 
-        Assert.Contains("ClearSteps();", Member(form, "private void OnStopClicked("));
+        string stop = Member(form, "private void OnStopClicked(");
+        Assert.Contains("ClearSteps();", stop);
+        // The button says what Input Ctrl+Y's leg end says: "Steps cleared." when typed steps go, decided BEFORE the list
+        // is emptied, said AFTER "Taxi guidance stopped.".
+        int decided = stop.IndexOf("ClearanceStepEntry.LegEndSentence(_stepOrigins, windowFocused: Visible && ContainsFocus)", StringComparison.Ordinal);
+        int emptied = stop.IndexOf("ClearSteps();", StringComparison.Ordinal);
+        int stopped = stop.IndexOf("_announcer.Announce(\"Taxi guidance stopped.\");", StringComparison.Ordinal);
+        int stepsSaid = stop.IndexOf("if (stepsSentence != null) _announcer.Announce(stepsSentence);", StringComparison.Ordinal);
+        Assert.True(decided >= 0 && emptied > decided && stopped > emptied && stepsSaid > stopped,
+            $"OnStopClicked order: decided {decided}, emptied {emptied}, stopped {stopped}, said {stepsSaid}");
         string load = Member(form, "private async Task LoadAirportDataCoreAsync(");
         Assert.Contains("bool sameAirport = icao.Equals(_currentIcao, StringComparison.OrdinalIgnoreCase);", load);
         Assert.Contains("if (sameAirport) RefreshStepNameList();", load);

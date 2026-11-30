@@ -139,7 +139,7 @@ You can also start the import from inside the taxi planner. The **Fill from SayI
 
 The fill never enters a Cross step, even when the clearance says "cross runway 22R": only you can clear a runway. Add the crossing yourself (Alt+X in the planner) before you calculate, or press Input Y once BA counts you down to that runway. If the fill entered a hold short of that runway, the Cross step you add replaces it (see [A crossing replaces a hold short](taxi-guidance.md#taxi-step-replaces)). The fill never enters a Left onto or Right onto step either: every taxiway it adds is a Via step. The steps are added silently; the summary below is what you hear.
 
-An import starts the route afresh. It replaces the steps you had entered, puts the Runway entry list back on Full length (so an intersection departure you had chosen goes), unticks the CAT III hold and clears the gate search. The clearance is the route.
+An import starts the route afresh. It replaces the steps you had entered, puts the Runway entry list back on Full length (so an intersection departure you had chosen goes), unticks the CAT III hold and the full-length backtrack box, and clears the gate search. The clearance is the route.
 
 ### Where the taxiway list comes from {#si-taxi-source}
 
