@@ -1024,8 +1024,9 @@ static (List<TaxiNode> path, (double lat, double lon) at)? ChartedWayAt(TaxiRout
 
 // ── Leg ends: "hold short of taxiway B" on a leg with no destination ─────────────
 // A Progressive Taxi leg, "via A, hold short of taxiway B", loaded as the form loads it: the junction
-// is the first by taxi distance from the node the aircraft is on (FindTaxiwayIntersectionNodes +
-// NearestByTaxiDistance, which leave out a junction inside a runway's clear margin), the wingspan
+// is the first by taxi distance from the node ahead of the aircraft that it need not turn round for
+// (FindTaxiwayIntersectionNodes, which leaves out a junction inside a runway's clear margin, then
+// ClearanceLegEnd.NearestAhead: FormLegEnd), the wingspan
 // 36 m. Per airport, up to K ordered pairs (A, B) that meet clear of every runway, in a seeded order:
 //   plain: start on A, 250 to 600 m along A from the nearest junction and facing it (only where the
 //          form's own pick is that junction);
@@ -1188,8 +1189,8 @@ LegPlan? CrossLegStart(World w, string a, string b, HashSet<int> junctions, Hash
         if (r == null || other || double.IsNaN(far) || total - far > 150) continue;
         int jn = chain[^1];
         var sn = g.Nodes[id];
-        if (FormLegEnd(g, sn.Latitude, sn.Longitude, a, b) != jn) continue;
         var nx = g.Nodes[toward[id]];
+        if (FormLegEnd(g, sn.Latitude, sn.Longitude, TaxiPlan.Bearing(sn.Latitude, sn.Longitude, nx.Latitude, nx.Longitude), a, b) != jn) continue;
         var lp = new LegPlan
         {
             Icao = w.Icao, Kind = "cross", A = a, B = b, StartNode = id, Dest = jn, AlongM = dist[id],
@@ -1290,9 +1291,9 @@ LegPlan? PlainLegStart(World w, string a, string b, HashSet<int> junctions, Hash
         int j = id;
         for (int guard = 0; !junctions.Contains(j) && guard < 100000; guard++) j = toward[j];
         var sn = g.Nodes[id];
-        // The junction the form would end the leg at: only where it is the one the aircraft faces.
-        if (FormLegEnd(g, sn.Latitude, sn.Longitude, a, b) != j) continue;
         var nx = g.Nodes[toward[id]];
+        // The junction the form would end the leg at: only where it is the one the aircraft faces.
+        if (FormLegEnd(g, sn.Latitude, sn.Longitude, TaxiPlan.Bearing(sn.Latitude, sn.Longitude, nx.Latitude, nx.Longitude), a, b) != j) continue;
         return new LegPlan
         {
             Icao = w.Icao, Kind = "plain", A = a, B = b, StartNode = id, Dest = j, AlongM = dist[id],
@@ -1362,7 +1363,7 @@ LegPlan? TurnLegStart(World w, string a, string b, HashSet<int> junctions, HashS
             var sn = g.Nodes[s]; var nx = g.Nodes[zToward[s]];
             // The form's end is a junction on one of M's two arms, and the clearance's own route (no
             // pick) turns onto A at M: a turn the pilot could be told to make either way.
-            int dest = FormLegEnd(g, sn.Latitude, sn.Longitude, a, b);
+            int dest = FormLegEnd(g, sn.Latitude, sn.Longitude, TaxiPlan.Bearing(sn.Latitude, sn.Longitude, nx.Latitude, nx.Longitude), a, b);
             if (dest != arms[0] && dest != arms[1]) continue;
             var plainWay = new TaxiRouter(g).FindConstrainedPath(s, dest, new List<string> { z, a });
             int atM = plainWay?.Segments.FindIndex(sg => sg.FromNode.NodeId == m) ?? -1;
@@ -1749,14 +1750,24 @@ static bool UsableLegStart(TaxiGraph g, int id)
     return g.FindNearestNode(n.Latitude, n.Longitude, excludeBridgeOnlyStandStubs: true)?.NodeId == id;
 }
 
-/// <summary>The junction the form passes for "hold short of taxiway": the first by taxi distance from the aircraft's node.</summary>
-static int FormLegEnd(TaxiGraph g, double lat, double lon, string lastTaxiway, string target)
+/// <summary>
+/// The junction the window passes for "hold short of taxiway", picked as <c>TaxiAssistForm.CalculateLegWithNoDestination</c>
+/// picks it: from the nearest node ahead of the aircraft (else the nearest), the junctions of the last taxiway with the
+/// target in the aircraft's piece of network, the nearest by taxi distance whose way there does not begin by turning
+/// round (<see cref="ClearanceLegEnd.NearestAhead"/>, <see cref="ClearanceLegEnd.NeedsReversal"/>). Until 2026-11-30 this
+/// took the nearest by taxi distance from the nearest node, with no heading, an older pick than the window's.
+/// </summary>
+static int FormLegEnd(TaxiGraph g, double lat, double lon, double headingTrue, string lastTaxiway, string target)
 {
-    var sn = g.FindNearestNode(lat, lon, excludeBridgeOnlyStandStubs: true);
-    if (sn == null) return -1;
-    var dists = new TaxiRouter(g).ComputeGraphDistancesFrom(sn.NodeId);
-    return TaxiwayHoldPlacement.NearestByTaxiDistance(
-        g.FindTaxiwayIntersectionNodes(g.ResolveTaxiwayName(lastTaxiway), g.ResolveTaxiwayName(target), sn.ComponentId), dists);
+    var nearest = g.FindNearestNode(lat, lon, excludeBridgeOnlyStandStubs: true);
+    if (nearest == null) return -1;
+    var start = g.FindNearestNodeInDirection(lat, lon, headingTrue,
+        requiredComponentId: nearest.ComponentId, excludeBridgeOnlyStandStubs: true) ?? nearest;
+    var dists = new TaxiRouter(g).ComputeGraphDistancesFrom(start.NodeId);
+    var candidates = g.FindTaxiwayIntersectionNodes(
+        g.ResolveTaxiwayName(lastTaxiway), g.ResolveTaxiwayName(target), nearest.ComponentId);
+    return ClearanceLegEnd.NearestAhead(candidates, dists,
+        id => ClearanceLegEnd.NeedsReversal(g, start.NodeId, id, headingTrue));
 }
 
 /// <summary>
