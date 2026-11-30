@@ -599,7 +599,8 @@ Stage 1 of the Taxi UI Redesign: a leg with no destination is counted down and e
 short (`ProgressiveLegEnd`), never on runway pavement, and "hold short of taxiway B" stops a
 wingspan-based setback before the first junction the route reaches, never on, inside or behind a
 runway, nor where the 25 m before it touch a runway's clear margin (`TaxiwayHoldPlacement`; 34.8 m for
-a 36 m wingspan). The setback constants are assumptions the owner has not yet confirmed in the sim.
+a 36 m wingspan). The setback constants are assumptions, not measured in the sim; the owner accepted them as they
+are on 2026-11-30, to be tuned if a flight shows them off.
 
 **Nothing else moved.** The branch before the stage (`f7d5c13ba`) against its end (`61a3e554f`), the
 same harness in both, modes `all wrongturn turnpicks rwystop missedexit`, the 100 busiest airports:
