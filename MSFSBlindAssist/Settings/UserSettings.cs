@@ -48,6 +48,13 @@ public class UserSettings
         /// </summary>
         public bool AnnounceTimeWithSeconds { get; set; } = false;
 
+        /// <summary>
+        /// When true (the default), every announcement a screen reader speaks is also shown on its braille
+        /// display. Off for a pilot who reads a display (the MCDU) in braille, where an announcement arriving
+        /// would replace the line being read. Speech is unchanged. Configurable in Announcement Settings.
+        /// </summary>
+        public bool BrailleAnnouncements { get; set; } = true;
+
         // ── VATSIM (vPilot) announcements ────────────────────────────────────
         // Master switch is OFF by default: turning it on is what installs the plugin
         // into vPilot's Plugins folder, so it must be a deliberate act.
