@@ -226,6 +226,29 @@ public class TaxiwayEntryNodeTests
         Assert.Equal(800.0, route.Segments.Where(s => s.TaxiwayName == "L").Sum(s => s.DistanceMeters), 1.0);
     }
 
+    // The destination ranks last only while another node of the taxiway is reached WITHOUT going
+    // through it. When every other node lies beyond it, entering there runs out past the destination
+    // and back, so the destination is the entry: the route's start anchor can be the destination
+    // itself (the next node ahead on the taxiway), or the start can join the taxiway only there.
+    [Fact]
+    public void Entry_is_the_destination_when_every_other_node_lies_beyond_it()
+    {
+        var g = BuildBypassGraph();
+        int destination = NodeAt(g, 0, 800);
+        Assert.Equal(destination, new TaxiRouter(g).FindBestEntryNodeOnTaxiway(destination, "L", destination));
+
+        // Y joins L only at its east end, the destination; L runs on west from there.
+        var paths = new List<TaxiPath>
+        {
+            Path("L", 0, 0, 0, 100),
+            Path("L", 0, 100, 0, 200),
+            Path("", 100, 200, 0, 200),
+        };
+        var spur = TaxiGraph.Build(paths, new List<ParkingSpot>(), new List<StartPosition>());
+        int end = NodeAt(spur, 0, 200);
+        Assert.Equal(end, new TaxiRouter(spur).FindBestEntryNodeOnTaxiway(NodeAt(spur, 100, 200), "L", end));
+    }
+
     [Fact]
     public void Missing_nodes_or_unknown_taxiway_report_no_entry_rather_than_throwing()
     {

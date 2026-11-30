@@ -734,6 +734,15 @@ public class TaxiAssistForm : Form
         // arrowing a DropDownList never raises DropDown.
         cmbRunwayEntry.Enter += (s, e) => PopulateRunwayEntries(keepSelection: true);
         cmbRunwayEntry.DropDown += (s, e) => PopulateRunwayEntries(keepSelection: true);
+        // The pilot back on Full length (SelectionChangeCommitted: their own change only, never a refill's): say which
+        // painted holding point that departure uses, as unticking "Depart from named holding point" did. Forced past
+        // the repeat guard: the pilot has just changed which entry the route uses, so the same answer is news here.
+        cmbRunwayEntry.SelectionChangeCommitted += (s, e) =>
+        {
+            if (SelectedRunwayEntry is not { Kind: RunwayEntryKind.FullLength }) return;
+            _lastHoldingPointAnnounceKey = "";
+            AnnounceDefaultHoldingPoint();
+        };
         // Never empty: Full length until an airport and a runway give it more.
         PopulateRunwayEntries(keepSelection: false);
         y += 30;
@@ -4113,8 +4122,9 @@ public class TaxiAssistForm : Form
     /// box refilled; the list then holds no leg being flown (<see cref="_calculatedSteps"/>) nor kept steps
     /// (<see cref="_listKeptFromLeg"/>), and a step sentence still waiting is dropped, as it names a step that is gone; a
     /// step being changed goes with the rest, its change closed first. Speaks nothing: Clear Steps speaks for itself
-    /// (<see cref="OnClearStepsClicked"/>).</summary>
-    private void ClearSteps()
+    /// (<see cref="OnClearStepsClicked"/>). <paramref name="preselect"/> false for the end of a leg, a background change:
+    /// the name box is refilled with nothing chosen, so Enter never adds a taxiway the pilot did not pick.</summary>
+    private void ClearSteps(bool preselect = true)
     {
         CancelStepChange(false);
         CancelPendingStepSpeech();
@@ -4125,7 +4135,7 @@ public class TaxiAssistForm : Form
         _listKeptFromLeg = false;
         lstClearance.Items.Clear();
         SetStepKindSilently(ClearanceStepKind.Via);
-        RefreshStepNameList();
+        RefreshStepNameList(preselect: preselect);
     }
 
     // ---- The list follows guidance: focus on opening, emptying, trimming, the Hold short key (Task 7) ----------
@@ -4578,7 +4588,8 @@ public class TaxiAssistForm : Form
         }
 
         string? sentence = ClearanceStepEntry.LegEndSentence(_stepOrigins, windowFocused: Visible && ContainsFocus);
-        ClearSteps();
+        // A background change: never a taxiway chosen for the pilot.
+        ClearSteps(preselect: false);
         if (sentence != null) _announcer.Announce(sentence);
     }
 

@@ -175,9 +175,10 @@ public static class ClearanceStepEntry
     /// <summary>
     /// True when <paramref name="rebuilt"/>, the step the window's boxes make now, says the same as
     /// <paramref name="entered"/>, the step being changed: the same kind, target kind, name and, for a runway crossed or
-    /// held short of, "at" (ordinal, case ignored; a blank "at" is none), and the same node when the target is a holding
-    /// point. Hidden data
-    /// (an at-node, a passed-stop flag) is not compared, as the boxes cannot show it: only a Cross or Hold short of runway
+    /// held short of, "at" (ordinal, case ignored; a blank "at" is none) and whether that place is a holding point or a
+    /// taxiway (the "At" box lists "B3 (holding point)" and "B3" apart), and the same node when the target is a holding
+    /// point. Other hidden data (the at-node itself, a passed-stop flag) is not compared, as the boxes cannot show it, nor
+    /// the kind of place of a crossing already made, whose node is the stop it passed: only a Cross or Hold short of runway
     /// step has an "At" box, and a crossing put back as a hold short shows its place there.
     /// </summary>
     public static bool SameAsEntered(ClearanceStep entered, ClearanceStep rebuilt)
@@ -188,7 +189,9 @@ public static class ClearanceStepEntry
             && entered.TargetKind == rebuilt.TargetKind
             && string.Equals(entered.Name ?? "", rebuilt.Name ?? "", StringComparison.OrdinalIgnoreCase)
             && (!HasAtBox(entered)
-                || string.Equals((entered.At ?? "").Trim(), (rebuilt.At ?? "").Trim(), StringComparison.OrdinalIgnoreCase))
+                || (string.Equals((entered.At ?? "").Trim(), (rebuilt.At ?? "").Trim(), StringComparison.OrdinalIgnoreCase)
+                    && (entered.AtNodeIsPassedStop || entered.AtNodeIsReach
+                        || (entered.AtNodeId != 0) == (rebuilt.AtNodeId != 0))))
             && (entered.TargetKind != ClearanceTargetKind.HoldingPoint || entered.NodeId == rebuilt.NodeId);
     }
 

@@ -461,6 +461,9 @@ public static class ClearanceTrim
     /// force, kept. A record a Continue cleared (<see cref="ClearedBy.Continue"/>) never matches.</item>
     /// <item>A Hold short step is dropped only when matched, the same way, to one of <paramref name="holdsPassed"/> (the
     /// same target, Via-step index and place).</item>
+    /// <item>A Cross taxiway step is dropped once the Via-kind step it was entered after is done (one entered before
+    /// any, once the first is done): no record follows it, and kept it was checked against every later route ("The
+    /// route does not cross taxiway B.") with B long behind.</item>
     /// <item>Every other step stays, and so does any step with no match: its state is unknown.</item>
     /// <item>The step that ends a leg with no destination (<paramref name="hasDestination"/> false), a limit said
     /// first included, is never dropped. A used crossing there stays, pinned to the crossing made
@@ -534,6 +537,12 @@ public static class ClearanceTrim
                 kept.Add((step, i));
                 continue;
             }
+
+            // A Cross taxiway step is a check on the Via-kind step it was entered after (one before any, on the first):
+            // once that Via step is behind, so is the crossing.
+            if (step is { Kind: ClearanceStepKind.Cross, TargetKind: ClearanceTargetKind.Taxiway } && !isEnd
+                && Math.Max(seqIndexOf[i], 0) < viaStepsDone)
+                continue;
 
             var (state, record) = crossings[i];
             if (state == CrossingState.Used)

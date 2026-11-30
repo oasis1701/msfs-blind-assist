@@ -563,7 +563,8 @@ public class ClearanceWiringTests
         // Final review, minor: steps typed since the last Calculate go too; in the focused window that is said once,
         // queued behind guidance's own leg-end sentence, never over it.
         int sentence = empty.IndexOf("ClearanceStepEntry.LegEndSentence(_stepOrigins, windowFocused: Visible && ContainsFocus)", StringComparison.Ordinal);
-        int cleared = empty.IndexOf("ClearSteps();", StringComparison.Ordinal);
+        // A background change: the name box is refilled with nothing chosen for the pilot.
+        int cleared = empty.IndexOf("ClearSteps(preselect: false);", StringComparison.Ordinal);
         int said = empty.IndexOf("if (sentence != null) _announcer.Announce(sentence);", StringComparison.Ordinal);
         Assert.True(sentence >= 0 && cleared > sentence && said > cleared, "judged before the list is emptied, said after");
         Assert.DoesNotContain("AnnounceImmediate", empty);
@@ -999,7 +1000,7 @@ public class ClearanceWiringTests
         Assert.True(cancelOnHide >= 0 && hide > cancelOnHide, "the window hiding closes an open change");
 
         // The paths into ClearSteps stay as pinned above (the leg end, the fill, an airport change, Stop).
-        Assert.Contains("ClearSteps();", Member(form, "private void EmptyStepsAfterLeg("));
+        Assert.Contains("ClearSteps(preselect: false);", Member(form, "private void EmptyStepsAfterLeg("));
         Assert.Contains("ClearSteps()", Member(form, "private void ResetRouteShapingControls("));
     }
 

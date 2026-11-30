@@ -709,6 +709,45 @@ public class ClearedCrossingHoldsTests
     }
 
     [Fact]
+    public void A_recalculation_clears_a_crossing_with_no_stop_again_at_its_place()
+    {
+        // Loaded from inside 09's hold line: the route crosses 09 with no stop of its own, cleared by a Cross step.
+        var aircraft = new AircraftPosition(Lat(35), Lon(1000));
+        var loaded = StartsHeld();
+        Pass(loaded, Runway09(), aircraft: aircraft);
+        var first = Clear(loaded, new ClearedCrossing("09"));
+        var recorded = Assert.Single(first.Applied);
+        Assert.Equal(0, recorded.StopNodeId);
+        Assert.NotEqual(0, recorded.ReachNodeId);
+
+        // The same nodes again: cleared again at that place, with no "no hold short point" and nothing to say.
+        var same = StartsHeld();
+        var ev = Assert.Single(Pass(same, Runway09(), aircraft: aircraft));
+        Assert.False(ev.Held);
+        var again = ClearedCrossingHolds.Apply(same, first.Applied, recalculation: true);
+        Assert.True(ev.Cleared);
+        var kept = Assert.Single(again.Applied);
+        Assert.Equal(recorded.ReachNodeId, kept.ReachNodeId);
+        Assert.Equal(recorded.NearNodeId, kept.NearNodeId);
+        Assert.Equal("", RouteRunwayCrossings.DescribeUnheldRunways(same.RunwayEvents));
+        Assert.Equal("", ClearedCrossingHolds.DroppedOnRecalculation(same, first.Applied, again));
+
+        // A route that crosses 09 with no stop at other nodes: never carried there, by runway name or otherwise.
+        var moved = RouteOf(Node(11, 1400, 35), Node(12, 1400, 10), Node(13, 1400, -60));
+        var movedEvent = Assert.Single(Pass(moved, Runway09(), aircraft: new AircraftPosition(Lat(35), Lon(1400))));
+        Assert.False(movedEvent.Held);
+        Assert.Empty(ClearedCrossingHolds.Apply(moved, first.Applied, recalculation: true).Applied);
+        Assert.False(movedEvent.Cleared);
+
+        // A route that now stops for 09 at that place is never cleared by a recalculation (CLR-1).
+        var held = StartsHeld();
+        Pass(held, Runway09());
+        Assert.Equal("runway 09", held.StartHoldRunway);
+        Assert.Empty(ClearedCrossingHolds.Apply(held, first.Applied, recalculation: true).Applied);
+        Assert.Equal("runway 09", held.StartHoldRunway);
+    }
+
+    [Fact]
     public void A_start_hold_for_the_cleared_runway_is_removed()
     {
         var route = StartsHeld();

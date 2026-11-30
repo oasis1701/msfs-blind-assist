@@ -112,7 +112,9 @@ public static class ClearedCrossingHolds
     /// but no match: <see cref="Outcome.Elsewhere"/>.</para>
     ///
     /// <para>On a <paramref name="recalculation"/> the match is the candidate whose stop node is the request's
-    /// <c>StopNodeId</c>; anything else is dropped and in neither list (<see cref="DroppedOnRecalculation"/>).</para>
+    /// <c>StopNodeId</c>; a crossing with no stop (<c>StopNodeId</c> 0) is matched to the new route's crossing with no
+    /// stop that reaches the runway at its <c>ReachNodeId</c> (or comes from its <c>NearNodeId</c>) and marked cleared
+    /// again, no stop taken off; anything else is dropped and in neither list (<see cref="DroppedOnRecalculation"/>).</para>
     /// </summary>
     public static Outcome Apply(TaxiRoute route, IReadOnlyList<ClearedCrossing> requests, bool recalculation,
                                 Func<int, int>? runStartSegmentOf = null)
@@ -134,9 +136,20 @@ public static class ClearedCrossingHolds
 
             if (recalculation)
             {
-                var kept = request.StopNodeId == 0
-                    ? null
-                    : candidates.FirstOrDefault(e => StopNode(route, e.StopNodeIndex)?.NodeId == request.StopNodeId);
+                if (request.StopNodeId == 0)
+                {
+                    // A crossing with no stop of its own, still on the new route at the same place: cleared again, or it
+                    // left the list of cleared crossings unused, its step stayed, and the next Calculate cleared another
+                    // crossing of the runway with it.
+                    var noStop = crossings.FirstOrDefault(e => HasNoStop(e) && SameNoStopPlace(route, e, request));
+                    if (noStop != null)
+                    {
+                        noStop.Cleared = true;
+                        applied.Add(NoStopMatch(route, noStop, request));
+                    }
+                    continue;
+                }
+                var kept = candidates.FirstOrDefault(e => StopNode(route, e.StopNodeIndex)?.NodeId == request.StopNodeId);
                 if (kept != null) applied.Add(ClearMatch(route, kept, request));
                 continue;
             }
@@ -175,14 +188,7 @@ public static class ClearedCrossingHolds
             else if (HasNoStop(match))
             {
                 match.Cleared = true;
-                // The reach, by which it is used up once passed, and the node before it, its near side, by which the
-                // step list pins it once made (the reach is beyond the runway when one edge jumps across it).
-                applied.Add(request with
-                {
-                    StopNodeId = 0,
-                    ReachNodeId = StopNode(route, match.ReachNodeIndex)?.NodeId ?? 0,
-                    NearNodeId = StopNode(route, match.ReachNodeIndex - 1)?.NodeId ?? 0,
-                });
+                applied.Add(NoStopMatch(route, match, request));
             }
             // Else passed, or held by the pilot's own stop: nothing cleared, in neither list, and no other crossing tried.
         }
@@ -1097,6 +1103,22 @@ public static class ClearedCrossingHolds
     private static bool Between(TaxiRouteRunwayEvent other, int from, int to)
         => (other.StopNodeIndex >= from && other.StopNodeIndex < to)
            || (other.ReachNodeIndex >= from && other.ReachNodeIndex < to);
+
+    // A crossing with no stop, cleared: the reach, by which it is used up once passed, and the node before it, its near
+    // side, by which the step list pins it once made (the reach is beyond the runway when one edge jumps across it).
+    private static ClearedCrossing NoStopMatch(TaxiRoute route, TaxiRouteRunwayEvent match, ClearedCrossing request)
+        => request with
+        {
+            StopNodeId = 0,
+            ReachNodeId = StopNode(route, match.ReachNodeIndex)?.NodeId ?? 0,
+            NearNodeId = StopNode(route, match.ReachNodeIndex - 1)?.NodeId ?? 0,
+        };
+
+    // The crossing with no stop a recalculated route makes where the request's did: the same reach node, or the same
+    // node before the runway. A request that recorded neither matches none.
+    private static bool SameNoStopPlace(TaxiRoute route, TaxiRouteRunwayEvent e, ClearedCrossing request)
+        => (request.ReachNodeId != 0 && StopNode(route, e.ReachNodeIndex)?.NodeId == request.ReachNodeId)
+           || (request.NearNodeId != 0 && StopNode(route, e.ReachNodeIndex - 1)?.NodeId == request.NearNodeId);
 
     private static ClearedCrossing ClearMatch(TaxiRoute route, TaxiRouteRunwayEvent match, ClearedCrossing request)
     {

@@ -50,6 +50,21 @@ public class ClearanceStepEntryTests
         Assert.False(ClearanceStepEntry.SameAsEntered(seven, eight));
     }
 
+    // "Cross runway 24L at B3" entered with holding point B3, changed to the taxiway B3: the same text, another place.
+    // Taken as the same, Replace kept the old record and its node, and Calculate went ahead with the change still open.
+    [Fact]
+    public void SameAsEntered_tells_a_holding_point_from_the_taxiway_of_its_name()
+    {
+        var atPoint = ClearanceStepEntry.Build(ClearanceStepKind.Cross, Runway("24L"), "B3 (holding point)", Point("B3", 42));
+        var atTaxiway = ClearanceStepEntry.Build(ClearanceStepKind.Cross, Runway("24L"), "B3");
+        Assert.Equal(42, atPoint.AtNodeId);
+        Assert.False(ClearanceStepEntry.SameAsEntered(atPoint, atTaxiway));
+        Assert.False(ClearanceStepEntry.SameAsEntered(atTaxiway, atPoint));
+        Assert.True(ClearanceStepEntry.SameAsEntered(atPoint,
+            ClearanceStepEntry.Build(ClearanceStepKind.Cross, Runway("24L"), "B3 (holding point)", Point("B3", 42))));
+        Assert.True(ClearanceStepEntry.SameAsEntered(atTaxiway, ClearanceStepEntry.Build(ClearanceStepKind.Cross, Runway("24L"), "B3")));
+    }
+
     // Review Focus 3: a crossing put back by the Hold short key reads "Hold short of runway 24L at P" and keeps the
     // crossing's place (its At and node, ClearanceTrim.AsHoldShort). The Hold short of runway step has an At box now, so
     // "replacing" it with no place is another step, and with its own place (BuildForChange) the same one: the window keeps
@@ -61,6 +76,9 @@ public class ClearanceStepEntryTests
         Assert.False(ClearanceStepEntry.SameAsEntered(putBack,
             ClearanceStepEntry.Build(ClearanceStepKind.HoldShort, Runway("24L"))));
         Assert.True(ClearanceStepEntry.SameAsEntered(putBack,
+            ClearanceStepEntry.Build(ClearanceStepKind.HoldShort, Runway("24L"), "P (holding point)", Point("P", 9))));
+        // The taxiway of the same name is another place (the At box lists the two apart).
+        Assert.False(ClearanceStepEntry.SameAsEntered(putBack,
             ClearanceStepEntry.Build(ClearanceStepKind.HoldShort, Runway("24L"), "P")));
         Assert.False(ClearanceStepEntry.SameAsEntered(putBack,
             ClearanceStepEntry.Build(ClearanceStepKind.HoldShort, Runway("24R"))));

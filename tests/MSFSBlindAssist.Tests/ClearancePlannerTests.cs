@@ -621,6 +621,26 @@ public class ClearancePlannerTests
     }
 
     [Fact]
+    public void Trim_drops_a_cross_taxiway_step_once_its_via_step_is_done()
+    {
+        // "Via A, cross taxiway B, via C" with the aircraft on C: B is behind, and kept it was checked against the new
+        // route ("The route does not cross taxiway B.").
+        var steps = new[] { Via("A"), CrossTwy("B"), Via("C"), HoldRwy("22R") };
+        Assert.Equal(new[] { Via("C"), HoldRwy("22R") }, Trim(steps, done: 1, destination: true));
+        Assert.Empty(ClearanceRouteChecks.Warnings(Array.Empty<TaxiRouteSegment>(),
+            ClearancePlanner.Build(Trim(steps, done: 1, destination: true), hasDestination: true), (_, _) => false));
+        // Still on A: kept.
+        Assert.Equal(steps, Trim(steps, done: 0, destination: true));
+        // Entered before any Via step: kept until the first one is done.
+        var first = new[] { CrossTwy("B"), Via("A"), Via("C") };
+        Assert.Equal(first, Trim(first, done: 0, destination: true));
+        Assert.Equal(new[] { Via("C") }, Trim(first, done: 1, destination: true));
+        // After the last Via step it breaks the leg end's tie, and that Via step is never done: kept.
+        var tie = new[] { Via("A"), Via("C"), CrossTwy("B"), HoldTwy("L") };
+        Assert.Equal(new[] { Via("C"), CrossTwy("B"), HoldTwy("L") }, Trim(tie, done: 1));
+    }
+
+    [Fact]
     public void Trim_drops_a_passed_hold_by_its_place_not_its_runway()
     {
         // The same runway held short of twice: only the stop passed goes.

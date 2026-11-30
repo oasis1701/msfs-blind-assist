@@ -139,7 +139,7 @@ The list of places you can go, which depends on the destination type.
 - For stands, each item names the stand, its type and its equipment, for example *"Gate A 25 - Gate Medium (Jetway)"*. The stands nearest to you by taxi distance come first, so a stand just across a runway, close as it looks, is listed behind the ones you can reach without going all the way round. If the stand is also known by another name online, the item ends with something like *", also 25 (online)"*. A stand the taxiway network does not reach is still listed, with *"(no taxi route)"* on the end, so you know it exists; BA will tell you it cannot route there if you choose it.
 - For places, each item names the place, its kind and the stand it ends at.
 
-When you pick a runway and BA has online data for that airport's painted holding points, it may also tell you which painted line the normal full-length departure uses, for example *"Full length holding point A1."* Without that data it names the taxiway the full-length departure enters by, for example *"Full length entry via N9."* Either helps you check the default matches your clearance before you calculate.
+When you pick a runway, or go back to Full length in the Runway entry list, and BA has online data for that airport's painted holding points, it may also tell you which painted line the normal full-length departure uses, for example *"Full length holding point A1."* Without that data it names the taxiway the full-length departure enters by, for example *"Full length entry via N9."* Either helps you check the default matches your clearance before you calculate.
 
 ### Runway entry {#intersection-departure}
 
@@ -688,6 +688,7 @@ A Cross step still in the list is a fresh clearance for the new route. It clears
 
 - The taxiways you have finished are gone.
 - A runway you have crossed, and a hold short you have passed, are gone.
+- A Cross taxiway step goes once you have finished the taxiway entered before it: in Via A, Cross taxiway B, Via C, it goes when you are on C.
 - A Left onto or Right onto step whose turn you have made reads as Via, so the turn is never judged again.
 - A crossing you put back with Input Alt+Y reads as *"Hold short of runway 04L at C"*, with the place you entered for it (with none, *"Hold short of runway 04L"*). So calculating again does not clear it again, and changing it with Enter, then Enter again, keeps it as it was.
 - A step BA cannot be sure about stays (see the exceptions below).
@@ -1328,7 +1329,7 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 
 | You hear | What it means | What to do |
 |---|---|---|
-| *"Full length holding point A1."* | The painted line a normal departure from this runway uses (heard when you choose a runway). | Check it matches your clearance; if not, choose the holding point ATC named in the Runway entry list. |
+| *"Full length holding point A1."* | The painted line a normal departure from this runway uses (heard when you choose a runway, or go back to Full length in the Runway entry list). | Check it matches your clearance; if not, choose the holding point ATC named in the Runway entry list. |
 | *"CAT three hold A3."* | With the LVP box ticked, the low-visibility line for this runway. | Nothing; for information. |
 | *"B3 is no longer offered. Full length departure."* | The entry you chose in the Runway entry list is no longer offered, and the list is back on Full length. | Check the list: choose the entry ATC gave you if it is there, or keep Full length. |
 | *"No deicing areas at this airport."* | No GSX de-icing pads here. | Choose another destination type. |
