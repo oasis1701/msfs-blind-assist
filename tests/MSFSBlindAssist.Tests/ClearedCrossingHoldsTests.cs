@@ -923,6 +923,39 @@ public class ClearedCrossingHoldsTests
         Assert.Equal("runway 09 and runway 01", start.StartHoldRunway);
     }
 
+    // What the Hold short key says it put back is the stop as restored, the pick's runway with the rest: the key's
+    // decision read the label the stop was placed with ("runway 09"), and the stop then took two Continues, the second for
+    // a runway never named.
+    [Fact]
+    public void The_hold_short_key_names_every_runway_of_the_stop_it_put_back()
+    {
+        var route = AcrossOnA();
+        Pass(route, Runway09());
+        Clear(route, new ClearedCrossing("09"));
+        var stop = route.Segments[0];
+        stop.IsHoldShortPoint = true;
+        stop.HoldShortRunway = "runway 01";
+        Assert.Equal("runway 09", ClearedCrossingHolds.LineLabel(stop.PlacedHoldLabel, stop.ClearedRunways));
+
+        Assert.True(ClearedCrossingHolds.RestoreAt(route, 0));
+
+        Assert.Equal("runway 09 and runway 01", ClearedCrossingHolds.LabelAfterRestore(route, 0));
+        Assert.Equal("Holding short of runway 09 and runway 01. 80 metres.", TestCulture.Run("de-DE",
+            () => ClearedCrossingCallouts.HoldRestored(ClearedCrossingHolds.LabelAfterRestore(route, 0)!, "80 metres")));
+
+        // A start hold (-1), the same.
+        var start = StartsHeld();
+        Pass(start, Runway09());
+        Clear(start, new ClearedCrossing("09"));
+        start.StartHoldRunway = "runway 01";
+        Assert.True(ClearedCrossingHolds.RestoreStartHold(start));
+        Assert.Equal("runway 09 and runway 01", ClearedCrossingHolds.LabelAfterRestore(start, -1));
+
+        // No label, or a segment the route does not have: none, and the manager falls back to the decision's.
+        Assert.Null(ClearedCrossingHolds.LabelAfterRestore(route, 99));
+        Assert.Null(ClearedCrossingHolds.LabelAfterRestore(route, route.Segments.Count - 1));
+    }
+
     // A stop the Hold short key puts back on the current segment while taxiing: its sentence stands for the countdown's
     // outer call only within that call's distance (the one formula the countdown uses: 15 s at the ground speed, 300 ft
     // to 600 ft), where the outer call would cut it off with the same distance; further out the outer call still comes,

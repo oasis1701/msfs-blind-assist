@@ -139,6 +139,32 @@ public class ClearanceStepEntryTests
             ClearanceStepEntry.BuildForChange(ClearanceStepKind.Cross, Runway("24L"), null, null, MadeAtB3, null));
     }
 
+    // The kind list changed while a runway step is being changed (Cross made Hold short of, or back), its own place still
+    // picked: the new step is at that place, named as the place, never as the box's label ("P1 (holding point)", which
+    // matched no place at Calculate: "Runway 24L is not met at P1 (holding point)."). A holding point keeps its node; a
+    // made crossing's stop node is no place to pin a new step to.
+    [Fact]
+    public void A_kind_changed_on_the_steps_own_place_keeps_the_place_never_its_label()
+    {
+        var crossAtP1 = new ClearanceStep(ClearanceStepKind.Cross, ClearanceTargetKind.Runway, "24L", At: "P1", AtNodeId: 42);
+        string own = ClearanceStepEntry.OwnPlaceLabel(crossAtP1, "24L", placeOffered: false, placeIsHoldingPoint: true)!;
+        Assert.Equal("P1 (holding point)", own);
+
+        var held = ClearanceStepEntry.BuildForChange(ClearanceStepKind.HoldShort, Runway("24L"), own, null, crossAtP1, own);
+        Assert.Equal(new ClearanceStep(ClearanceStepKind.HoldShort, ClearanceTargetKind.Runway, "24L", At: "P1", AtNodeId: 42), held);
+        Assert.Equal("Hold short of runway 24L at P1", held.Sentence());
+        Assert.False(ClearanceStepEntry.SameAsEntered(crossAtP1, held));
+
+        // And back: a hold short at P1 made a crossing there again.
+        var crossed = ClearanceStepEntry.BuildForChange(ClearanceStepKind.Cross, Runway("24L"), own, null, held, own);
+        Assert.Equal(crossAtP1, crossed);
+
+        // A crossing already made, pinned to the stop it passed: the place's name only.
+        string ownMade = ClearanceStepEntry.OwnPlaceLabel(MadeAtB3, "24L", placeOffered: false, placeIsHoldingPoint: true)!;
+        var heldAtB3 = ClearanceStepEntry.BuildForChange(ClearanceStepKind.HoldShort, Runway("24L"), ownMade, null, MadeAtB3, ownMade);
+        Assert.Equal(new ClearanceStep(ClearanceStepKind.HoldShort, ClearanceTargetKind.Runway, "24L", At: "B3"), heldAtB3);
+    }
+
     [Fact]
     public void A_crossings_place_is_a_holding_point_when_pinned_to_one_or_named_only_like_one()
     {

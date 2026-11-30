@@ -928,8 +928,9 @@ public partial class TaxiGuidanceManager : IDisposable
     private bool _holdShortOuterAnnounced = false;
     private bool _holdShortSlowDownAnnounced = false;
     private bool _holdShortStopAnnounced = false;
-    // Whether the aircraft has rolled since "Slow down" was said, for the stopped-in-zone "Stop."
-    // (HoldShortStoppedInZone): started false where "Slow down" is said, so it never needs a reset of its own.
+    // Whether the aircraft has rolled since "Slow down" was said, for the stopped-in-zone "Stop." and a leg end's
+    // standstill arrival (HoldShortStoppedInZone): started false where "Slow down" is said and where a new stop re-arms
+    // the latches, set by any countdown frame the aircraft rolls on.
     private bool _holdShortRolledSinceSlowDown = false;
     // The stop (its hold node) the three latches above belong to: a different next stop re-arms them.
     // A stale value can only ever re-arm latches, never hold one, so the sites that reset the latches
@@ -3081,13 +3082,14 @@ public partial class TaxiGuidanceManager : IDisposable
 
         // A leg's end before its last segment: counted down along the route, its "Slow down" and "Stop." can come while the
         // cursor is short of the last segment, and a pilot who stops where BA said ends the leg there, as on the last
-        // segment, after the leg end's own "Slow down" only (ProgressiveLegEnd.ArrivedBeforeLastSegment): never before a
-        // hold short or a cleared line, never short of a runway still to cross, never on runway pavement, only while
-        // Taxiing. The cursor goes to the last segment first: the leg ends at its end.
+        // segment, after the leg end's own "Slow down" only, and a roll since (ProgressiveLegEnd.ArrivedBeforeLastSegment):
+        // never before a hold short or a cleared line, never short of a runway still to cross, never on runway pavement,
+        // only while Taxiing. The cursor goes to the last segment first: the leg ends at its end.
         if (legEndAheadM is double legEndAlongM && _state == TaxiGuidanceState.Taxiing
             && ProgressiveLegEnd.ArrivedBeforeLastSegment(_progressiveTerminator!.Type, _route.Segments, _currentSegmentIndex,
                    lat, lon, legEndAlongM, groundSpeedKts,
-                   ProgressiveLegEnd.SlowDownSaidForIt(_route.Segments, _holdShortSlowDownAnnounced, _holdShortCountdownNodeId),
+                   ProgressiveLegEnd.SlowDownSaidForIt(_route.Segments, _holdShortSlowDownAnnounced && _holdShortRolledSinceSlowDown,
+                       _holdShortCountdownNodeId),
                    nearARunway, onRunwayPavement, _graph?.RunwayCenterlines))
         {
             _guidanceLog.Info($"Leg end reached {legEndAlongM:F0} m along the route, from segment {_currentSegmentIndex} of {_route.Segments.Count}.");
@@ -3112,9 +3114,11 @@ public partial class TaxiGuidanceManager : IDisposable
             var legEnd = _progressiveTerminator;
             bool legEndTaxiing = legEnd != null && _state == TaxiGuidanceState.Taxiing;
             // The leg end's own "Slow down": the countdown's latches belong to the stop they were set for
-            // (_holdShortCountdownNodeId), now counted down along the route, so another stop's never ends the leg.
-            bool legEndSlowDownSaid = ProgressiveLegEnd.SlowDownSaidForIt(_route.Segments, _holdShortSlowDownAnnounced,
-                _holdShortCountdownNodeId);
+            // (_holdShortCountdownNodeId), now counted down along the route, so another stop's never ends the leg. Only once
+            // the aircraft has rolled since it (HoldShortStoppedInZone.NoteRoll): a leg calculated at a standstill inside
+            // the slow-down tier never ends the frame after "Slow down", short of its point, before the aircraft moves.
+            bool legEndSlowDownSaid = ProgressiveLegEnd.SlowDownSaidForIt(_route.Segments,
+                _holdShortSlowDownAnnounced && _holdShortRolledSinceSlowDown, _holdShortCountdownNodeId);
             bool arrived = legEnd != null
                 ? legEndTaxiing && ProgressiveLegEnd.Arrived(legEnd.Type, distToTarget, groundSpeedKts,
                     legEndSlowDownSaid, nearARunway, onRunwayPavement)
@@ -3957,7 +3961,11 @@ public partial class TaxiGuidanceManager : IDisposable
             _holdShortOuterAnnounced = false;
             _holdShortSlowDownAnnounced = false;
             _holdShortStopAnnounced = false;
+            _holdShortRolledSinceSlowDown = false;
         }
+        // A roll after "Slow down", on any frame: the stopped-in-zone "Stop." and a leg end's standstill arrival
+        // (ProgressiveLegEnd.Arrived) count only a standstill the aircraft came to after it was said.
+        HoldShortStoppedInZone.NoteRoll(_holdShortSlowDownAnnounced, ref _holdShortRolledSinceSlowDown, _lastGroundSpeedKts);
 
         // All three callouts already fired — nothing left to compute. (Without this
         // early-out the live-distance label below was re-formatted ~30×/s for the
@@ -4057,7 +4065,7 @@ public partial class TaxiGuidanceManager : IDisposable
         // and stop thresholds — "slow down" fired but stop never triggered because
         // the aircraft parked above the stop-distance floor. Fire stop so the pilot
         // knows to hold position and await clearance. Not for a leg end: a standstill
-        // there is ProgressiveLegEnd.Arrived's to judge, and after "Slow down" it ends the leg.
+        // there is ProgressiveLegEnd.Arrived's to judge, and after "Slow down" and a roll since it ends the leg.
         // Not for a cleared crossing either: the pilot is cleared across, never told to stop there.
         // Only once the aircraft has rolled since "Slow down" (HoldShortStoppedInZone): a route loaded at a
         // standstill inside the slow-down tier was told "… Stop." 0.1 s after "… Slow down." before it moved.
@@ -5291,10 +5299,12 @@ public partial class TaxiGuidanceManager : IDisposable
         }
         if (_lastIncursionWarnedNodeId == stopNodeId) _lastIncursionWarnedNodeId = -1;
         if (_passedClearedNodeId == stopNodeId) ForgetPassedClearedLine();
-        _guidanceLog.Info($"Hold short key: \"{decision.Label}\" put back at node {stopNodeId}, segment {decision.SegmentIndex}, " +
+        // The stop as put back: a runway a later pick added to it is named too, as it takes its own Continue [HLD-11].
+        string label = ClearedCrossingHolds.LabelAfterRestore(_route, startHold ? -1 : decision.SegmentIndex) ?? decision.Label;
+        _guidanceLog.Info($"Hold short key: \"{label}\" put back at node {stopNodeId}, segment {decision.SegmentIndex}, " +
                           $"cursor {_currentSegmentIndex}{(heldHere ? ", held here" : "")}.");
 
-        AnnounceInstruction(ClearedCrossingCallouts.HoldRestored(decision.Label, FormatDistance(decision.Metres)));
+        AnnounceInstruction(ClearedCrossingCallouts.HoldRestored(label, FormatDistance(decision.Metres)));
         ClearedCrossingsChanged?.Invoke(this, new ClearedCrossingsChangedEventArgs(restoredCrossings));
     }
 

@@ -6,7 +6,8 @@ namespace MSFSBlindAssist.Navigation;
 /// Stop." so they know to hold there. Only for a pilot who has rolled since "Slow down" was said: a route loaded at a
 /// standstill inside the slow-down tier heard "… in 40 metres. Slow down." and, 0.1 s later with the aircraft still
 /// standing, "… Stop.", 38 m short of the line and outside its capture, with nothing after it (VirtualPilot legends,
-/// KHOU "via H, hold short of C", 2026-11-27). Pure.
+/// KHOU "via H, hold short of C", 2026-11-27). The leg end of a leg with no destination reads the same roll
+/// (<see cref="NoteRoll"/>) before a standstill after its "Slow down" ends the leg. Pure.
 /// </summary>
 public static class HoldShortStoppedInZone
 {
@@ -27,5 +28,16 @@ public static class HoldShortStoppedInZone
             return false;
         }
         return !stopSaid && rolledSinceSlowDown;
+    }
+
+    /// <summary>
+    /// One countdown frame of any stop: once "Slow down" is said (<paramref name="slowDownSaid"/>), a frame the aircraft
+    /// rolls sets <paramref name="rolledSinceSlowDown"/>. A leg end's standstill arrival (ProgressiveLegEnd.Arrived) waits
+    /// for it, as the stopped-in-zone "Stop." does: a leg calculated at a standstill inside the slow-down tier heard
+    /// "… Slow down." and, the next frame, ended 30 to 46 m short of its point before the aircraft had moved.
+    /// </summary>
+    public static void NoteRoll(bool slowDownSaid, ref bool rolledSinceSlowDown, double groundSpeedKts)
+    {
+        if (slowDownSaid && groundSpeedKts >= StandstillKts) rolledSinceSlowDown = true;
     }
 }

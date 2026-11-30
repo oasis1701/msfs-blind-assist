@@ -55,7 +55,8 @@ public static class ProgressiveLegEnd
 
     /// <summary>
     /// The leg end's own "Slow down": the countdown's latch, only while its latches belong to the route's last node
-    /// (<paramref name="countdownNodeId"/>), so a hold short's or a cleared line's before it never ends the leg.
+    /// (<paramref name="countdownNodeId"/>), so a hold short's or a cleared line's before it never ends the leg. The manager
+    /// passes the latch only once the aircraft has rolled since it was said (HoldShortStoppedInZone.NoteRoll).
     /// </summary>
     public static bool SlowDownSaidForIt(IReadOnlyList<TaxiRouteSegment> segments, bool slowDownLatched, int countdownNodeId)
         => slowDownLatched && segments.Count > 0 && segments[^1].ToNode?.NodeId == countdownNodeId;

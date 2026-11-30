@@ -53,14 +53,58 @@ public class HoldShortStoppedInZoneTests
         Assert.False(HoldShortStoppedInZone.SaysStop(slowDownSaid: true, stopSaid: true, ref rolled, 0.0));
     }
 
-    // The manager starts the flag afresh where its "Slow down" is said, and asks the one rule for its fallback, a hold
-    // short's only (never a leg end's nor a cleared crossing's).
+    [Fact]
+    public void A_roll_is_noted_only_after_slow_down_and_only_while_moving()
+    {
+        bool rolled = false;
+        HoldShortStoppedInZone.NoteRoll(slowDownSaid: false, ref rolled, 10.0);
+        Assert.False(rolled);
+        HoldShortStoppedInZone.NoteRoll(slowDownSaid: true, ref rolled, 0.5);
+        Assert.False(rolled);
+        HoldShortStoppedInZone.NoteRoll(slowDownSaid: true, ref rolled, 1.0);
+        Assert.True(rolled);
+        // A standstill after it never takes it back.
+        HoldShortStoppedInZone.NoteRoll(slowDownSaid: true, ref rolled, 0.0);
+        Assert.True(rolled);
+    }
+
+    // The end of a leg with no destination at a hold reads the same roll: a standstill after its "Slow down" ends the leg
+    // (ProgressiveLegEnd.Arrived) only once the aircraft has rolled since. Calculated at a standstill 40 m before its point,
+    // inside the slow-down tier, a leg heard "… Slow down." and, the next frame, ended there before the aircraft moved.
+    // Each frame as the manager runs it: the arrival test first, then the countdown notes the roll.
+    private static bool LegEndReachedAt(double distanceM, params double[] groundSpeedsKts)
+    {
+        bool rolled = false;   // started false where "Slow down" is said
+        foreach (double gs in groundSpeedsKts)
+        {
+            if (ProgressiveLegEnd.Arrived(ProgressiveTerminatorType.HoldShortTaxiway, distanceM, gs,
+                    slowDownSpoken: rolled, nearARunway: false, onRunwayPavement: false))
+                return true;
+            HoldShortStoppedInZone.NoteRoll(slowDownSaid: true, ref rolled, gs);
+        }
+        return false;
+    }
+
+    [Fact]
+    public void A_leg_calculated_at_a_standstill_inside_the_slow_down_tier_never_ends_before_the_aircraft_moves()
+    {
+        Assert.False(LegEndReachedAt(40.0, Enumerable.Repeat(0.0, 150).ToArray()));
+        // Rolled after "Slow down", then stopped 40 m short: the leg ends there, as before.
+        Assert.True(LegEndReachedAt(40.0, 0.0, 3.0, 2.5, 1.2, 0.5, 0.0));
+        // Inside the 30 m standstill capture a standstill ends it whatever was said.
+        Assert.True(LegEndReachedAt(28.0, 0.0));
+    }
+
+    // The manager starts the flag afresh where its "Slow down" is said and where a new stop re-arms the latches, notes a
+    // roll on every countdown frame, and asks the one rule for its fallback, a hold short's only (never a leg end's nor a
+    // cleared crossing's).
     [Fact]
     public void The_countdown_asks_HoldShortStoppedInZone()
     {
         string text = File.ReadAllText(Path.Combine(RepoRoot(), "MSFSBlindAssist", "Services", "TaxiGuidanceManager.cs"));
 
         Assert.Matches(@"_holdShortSlowDownAnnounced = true;\s+_holdShortRolledSinceSlowDown = false;\s+return;", text);
+        Assert.Matches(@"_holdShortStopAnnounced = false;\s+_holdShortRolledSinceSlowDown = false;\s+\}", text);
         Assert.Matches(@"if \(legEnd == null && !clearedCrossing\s+&& HoldShortStoppedInZone\.SaysStop\(_holdShortSlowDownAnnounced, _holdShortStopAnnounced,\s+ref _holdShortRolledSinceSlowDown, _lastGroundSpeedKts\)\)", text);
         Assert.DoesNotContain("_holdShortSlowDownAnnounced && !_holdShortStopAnnounced && _lastGroundSpeedKts < 1.0", text);
     }

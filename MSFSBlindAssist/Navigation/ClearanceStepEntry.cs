@@ -260,19 +260,22 @@ public static class ClearanceStepEntry
     /// <summary>
     /// The step the boxes make while <paramref name="changing"/> is being changed: as <see cref="Build"/>, except that
     /// its own place (<paramref name="ownPlaceLabel"/>, from <see cref="OwnPlaceLabel"/>) picked in the "At" box with the
-    /// same runway rebuilds the crossing with the old step's place (its At and AtNodeId), so <see cref="SameAsEntered"/>
-    /// holds and the window keeps the old record, with its pins and origin.
+    /// same runway rebuilds the step with the old step's place. Of the same kind, its At and AtNodeId, so
+    /// <see cref="SameAsEntered"/> holds and the window keeps the old record, with its pins and origin. Of the other kind
+    /// (a Cross made a Hold short of, or back), a new step at the same place: its At, and its node only when that is a
+    /// holding point's (a made crossing's stop or reach pins no new step), never the label, which carries the box's
+    /// "(holding point)" and named no place.
     /// </summary>
     public static ClearanceStep BuildForChange(ClearanceStepKind kind, ClearanceNameLists.Item name, string? atLabel,
         NamedHoldingPoint? atPoint, ClearanceStep changing, string? ownPlaceLabel)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(changing);
-        if (ownPlaceLabel != null && atLabel == ownPlaceLabel && kind == changing.Kind && HasAtBox(changing)
+        if (ownPlaceLabel != null && atLabel == ownPlaceLabel && HasAtBox(changing) && ShowsAtBox(kind, name.Kind)
             && name.Kind == ClearanceTargetKind.Runway
             && string.Equals(name.Name, changing.Name, StringComparison.OrdinalIgnoreCase))
-            return new ClearanceStep(kind, ClearanceTargetKind.Runway, name.Name,
-                At: changing.At, AtNodeId: changing.AtNodeId);
+            return new ClearanceStep(kind, ClearanceTargetKind.Runway, name.Name, At: changing.At,
+                AtNodeId: kind == changing.Kind || PinnedToHoldingPoint(changing) ? changing.AtNodeId : 0);
         return Build(kind, name, atLabel, atPoint);
     }
 

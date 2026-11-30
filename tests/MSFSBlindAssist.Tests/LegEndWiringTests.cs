@@ -51,7 +51,8 @@ public class LegEndWiringTests
 
     // The frame's runway tests are asked whenever the leg end is the countdown's next stop, not only on its last segment:
     // on a leg whose last pieces are short its "Slow down" and "Stop" come before that segment, and BA never asks for a
-    // stop on a runway (ProgressiveLegEnd.MaySpeak). The arrival reads the leg end's own "Slow down" only.
+    // stop on a runway (ProgressiveLegEnd.MaySpeak). The arrival reads the leg end's own "Slow down" only, and only once the
+    // aircraft has rolled since it was said (HoldShortStoppedInZone.NoteRoll, asked on every countdown frame).
     [Fact]
     public void The_leg_end_s_runway_tests_and_slow_down_follow_the_along_route_countdown()
     {
@@ -60,7 +61,9 @@ public class LegEndWiringTests
         Assert.Matches(@"double\? legEndAheadM = _progressiveTerminator != null && !onFinalSegment\s+\? ProgressiveLegEnd\.DistanceAlongTheRoute\(_route\.Segments, _currentSegmentIndex, distToTarget,\s+HOLD_SHORT_COUNTDOWN_LOOKAHEAD_M\)\s+: null;", text);
         Assert.Contains("bool legEndInReach = _progressiveTerminator != null && (onFinalSegment || legEndAheadM != null);", text);
         Assert.Contains("bool nearARunway = legEndInReach", text);
-        Assert.Matches(@"bool legEndSlowDownSaid = ProgressiveLegEnd\.SlowDownSaidForIt\(_route\.Segments, _holdShortSlowDownAnnounced,\s+_holdShortCountdownNodeId\);", text);
+        Assert.Matches(@"bool legEndSlowDownSaid = ProgressiveLegEnd\.SlowDownSaidForIt\(_route\.Segments,\s+_holdShortSlowDownAnnounced && _holdShortRolledSinceSlowDown, _holdShortCountdownNodeId\);", text);
+        string countdown = Member(text, "private void CheckHoldShortCountdown(");
+        Assert.Contains("HoldShortStoppedInZone.NoteRoll(_holdShortSlowDownAnnounced, ref _holdShortRolledSinceSlowDown, _lastGroundSpeedKts);", countdown);
     }
 
     // The leg end is judged before its last segment too, whenever it is the countdown's next stop (ProgressiveLegEnd,
@@ -71,7 +74,7 @@ public class LegEndWiringTests
     {
         string text = File.ReadAllText(Path.Combine(RepoRoot(), "MSFSBlindAssist", "Services", "TaxiGuidanceManager.cs"));
 
-        var block = Regex.Match(text, @"if \(legEndAheadM is double legEndAlongM && _state == TaxiGuidanceState\.Taxiing\s+&& ProgressiveLegEnd\.ArrivedBeforeLastSegment\(_progressiveTerminator!\.Type, _route\.Segments, _currentSegmentIndex,\s+lat, lon, legEndAlongM, groundSpeedKts,\s+ProgressiveLegEnd\.SlowDownSaidForIt\(_route\.Segments, _holdShortSlowDownAnnounced, _holdShortCountdownNodeId\),\s+nearARunway, onRunwayPavement, _graph\?\.RunwayCenterlines\)\)\s+\{");
+        var block = Regex.Match(text, @"if \(legEndAheadM is double legEndAlongM && _state == TaxiGuidanceState\.Taxiing\s+&& ProgressiveLegEnd\.ArrivedBeforeLastSegment\(_progressiveTerminator!\.Type, _route\.Segments, _currentSegmentIndex,\s+lat, lon, legEndAlongM, groundSpeedKts,\s+ProgressiveLegEnd\.SlowDownSaidForIt\(_route\.Segments, _holdShortSlowDownAnnounced && _holdShortRolledSinceSlowDown,\s+_holdShortCountdownNodeId\),\s+nearARunway, onRunwayPavement, _graph\?\.RunwayCenterlines\)\)\s+\{");
         Assert.True(block.Success, "the before-the-last-segment arrival was not found");
         int bodyEnd = text.IndexOf("return;", block.Index + block.Length, StringComparison.Ordinal);
         Assert.True(bodyEnd > 0, "the before-the-last-segment arrival returns");

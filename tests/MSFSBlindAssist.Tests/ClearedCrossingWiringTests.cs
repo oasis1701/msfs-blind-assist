@@ -474,9 +474,13 @@ public class ClearedCrossingWiringTests
         Assert.Contains("ComposeHoldEntry(", back);
         Assert.Contains("if (_lastIncursionWarnedNodeId == stopNodeId) _lastIncursionWarnedNodeId = -1;", back);
         Assert.Contains("if (_passedClearedNodeId == stopNodeId) ForgetPassedClearedLine();", back);
-        int said = back.IndexOf("AnnounceInstruction(ClearedCrossingCallouts.HoldRestored(decision.Label, FormatDistance(decision.Metres)));", StringComparison.Ordinal);
+        // The sentence names the stop as restored (a runway a later pick added with the rest), read after the restore.
+        int labelled = back.IndexOf("string label = ClearedCrossingHolds.LabelAfterRestore(_route, startHold ? -1 : decision.SegmentIndex) ?? decision.Label;", StringComparison.Ordinal);
+        int restoredAt = back.IndexOf("ClearedCrossingHolds.RestoreAt(_route, decision.SegmentIndex)", StringComparison.Ordinal);
+        Assert.True(labelled > restoredAt && restoredAt >= 0, "the spoken label is read after the stop is put back");
+        int said = back.IndexOf("AnnounceInstruction(ClearedCrossingCallouts.HoldRestored(label, FormatDistance(decision.Metres)));", StringComparison.Ordinal);
         int told = back.IndexOf("ClearedCrossingsChanged?.Invoke(this, new ClearedCrossingsChangedEventArgs(restoredCrossings));", StringComparison.Ordinal);
-        Assert.True(said >= 0 && told > said, "the window is told after the sentence");
+        Assert.True(said > labelled && told > said, "the window is told after the sentence");
         Assert.Contains("public event EventHandler<ClearedCrossingsChangedEventArgs>? ClearedCrossingsChanged;", manager);
 
         // It is told WHICH crossings came back (each with its stop node and who cleared it), read before the stop's

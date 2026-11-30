@@ -800,7 +800,7 @@ The distances are measured along your route, as before a hold short. So the firs
 
 - When you come within about 25 metres (80 feet) of the leg end, usually while you are still rolling.
 - When you stop within about 30 metres (100 feet) of it.
-- For a leg that ends at a hold short or a holding point, also when you stop at any point after *"Slow down."* So stop where BA tells you to: you do not need to creep up to the end.
+- For a leg that ends at a hold short or a holding point, also when you come to a stop at any point after *"Slow down."* So stop where BA tells you to: you do not need to creep up to the end. If you were already standing still when you heard it, the leg goes on until you have moved and stopped again.
 
 No leg ends while you are on a runway. BA never says *"Slow down."* or *"Stop."* for the leg end while you are on one: it waits until you are off the runway. A leg that ends across a runway or at the end of your last taxiway also waits while you are right beside a runway.
 

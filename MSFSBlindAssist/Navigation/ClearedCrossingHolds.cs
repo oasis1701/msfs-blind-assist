@@ -325,6 +325,20 @@ public static class ClearedCrossingHolds
         return added.Count == 0 ? placedLabel : placedLabel + " and " + string.Join(" and ", added);
     }
 
+    /// <summary>
+    /// What the Hold short key says it put back: the stop's label as <see cref="RestoreAt"/> or <see cref="RestoreStartHold"/>
+    /// left it (<paramref name="segmentIndex"/> -1 for the start hold), so a runway a later pick added to the stop
+    /// (<see cref="RestoredLabel"/>) is named with the rest, as each takes its own Continue ([HLD-11]). The key's decision
+    /// read the label it was placed with, before the restore. Null when the stop carries no label.
+    /// </summary>
+    public static string? LabelAfterRestore(TaxiRoute route, int segmentIndex)
+    {
+        if (route is null) return null;
+        string? label = segmentIndex < 0 ? route.StartHoldRunway
+            : segmentIndex < route.Segments.Count ? route.Segments[segmentIndex].HoldShortRunway : null;
+        return string.IsNullOrWhiteSpace(label) ? null : label.Trim();
+    }
+
     // Knots to feet per second.
     private const double KtsToFps = 1852.0 * 3.28084 / 3600.0;
     private const double MetresToFeet = 3.28084;
