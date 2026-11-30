@@ -5,7 +5,7 @@ namespace MSFSBlindAssist.Navigation;
 
 /// <summary>
 /// Runway hold-shorts along a taxi route: the automatic pass that holds before every runway entry
-/// and crossing (<see cref="InsertRunwayHoldShorts"/>), the pilot's explicit per-row pick
+/// and crossing (<see cref="InsertRunwayHoldShorts"/>), the pilot's explicit Hold short of runway step
 /// (<see cref="ApplyUserRunwayHold"/>), where each hold goes (<see cref="ResolveHoldStop"/>), the
 /// labels those stops carry, and the clause naming every runway a route crosses or enters
 /// (<see cref="DescribeRunwayEvents"/>) — plus the designator helpers every runway comparison uses.
@@ -23,7 +23,7 @@ public static class RouteRunwayCrossings
     // Matches the runway designator inside every hold-short label shape the route
     // pipeline produces: "runway 10L", "runway 15R at N" (centerline naming),
     // "D5, Runway 22R" (threshold-fallback naming), "Runway 33L" (destination
-    // truncation tag). "end of taxiway B" and bare holding-point names ("A5")
+    // truncation tag). The pilot's taxiway stops ("taxiway B") and bare holding-point names ("A5")
     // deliberately do not match — those are counted as plain hold-short points.
     //
     // The COMPASS-POINT branch is not decoration: fs2024 carries 204 runway ends named
@@ -31,8 +31,8 @@ public static class RouteRunwayCrossings
     // graph. Digits-only, this pattern read none of them — ExtractRunwayDesignator returned null,
     // ComposeCrossingLabel took its "names no runway" branch and prefixed an already-prefixed
     // label a second time, and live 3KS4 and RJSSE spoke "Stop. Hold short of runway N at
-    // runway N."; LabelNamesOnlyRunway was false for every such label, so StripClearedCrossing
-    // could never clear a Progressive Taxi crossing of one. The numeric branch is FIRST so a
+    // runway N.", and a crossing of one could never be cleared: ClearedCrossingHolds reads the
+    // runway a stop guards through this same pattern. The numeric branch is FIRST so a
     // designator that could match both is read as the number, and each compass alternative ends
     // at a word boundary so ordinary prose ("runway North side") is not a designator.
     // CultureInvariant beside IgnoreCase, as [SIC-11] requires of SayIntentions' regexes: tr-TR
@@ -84,7 +84,7 @@ public static class RouteRunwayCrossings
     /// the node does (<c>TaxiNode.HoldShortName</c>, which the label was seeded from).
     ///
     /// <para>The two differ only after a pilot's pick has written its label over the scenery's:
-    /// "holding point B3", "taxiway W", "end of taxiway L". A named holding point resolves ONTO
+    /// "holding point B3", "taxiway W". A named holding point resolves ONTO
     /// the scenery's hold node by design, so runway 11's hold line read "names no runway" once
     /// picked, and <c>TruncateToHoldShort</c>'s <c>CanBeDestinationHold</c> ("naming this runway
     /// or none", [HLD-13]) could take it for the hold of the runway the pilot is taxiing to.</para>
@@ -93,21 +93,6 @@ public static class RouteRunwayCrossings
     {
         var named = ExtractRunwayDesignators(segmentLabel);
         return named.Count > 0 ? named : ExtractRunwayDesignators(sceneryHoldName);
-    }
-
-    /// <summary>
-    /// True when the label names at least one runway and every runway it names is
-    /// <paramref name="designator"/>'s pavement (either end). A stop shared with another runway is
-    /// not "only" this runway's, so clearing this runway must not remove it.
-    /// </summary>
-    public static bool LabelNamesOnlyRunway(string? holdShortLabel, string designator)
-    {
-        var named = ExtractRunwayDesignators(holdShortLabel);
-        if (named.Count == 0 || string.IsNullOrWhiteSpace(designator)) return false;
-        string want = NormalizeDesignator(designator);
-        string recip = Reciprocal(want);
-        return named.All(d => d.Equals(want, StringComparison.OrdinalIgnoreCase) ||
-                              d.Equals(recip, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -225,7 +210,6 @@ public static class RouteRunwayCrossings
     /// (<see cref="InsertRunwayHoldShorts"/>). Returns the
     /// label to write, or null to KEEP the existing label. Rules:
     ///  - empty → "runway {crossedRwy}";
-    ///  - user "end of taxiway …" terminator label → keep (user intent wins);
     ///  - names no runway (bare DB holding-point name, e.g. "A5") → upgrade to
     ///    "runway {crossedRwy} at {name}" so callout + summary name the runway;
     ///  - names THIS pavement (same designator or reciprocal — user picks and
@@ -253,9 +237,6 @@ public static class RouteRunwayCrossings
             ? crossedRwy : preferredDesignator.Trim();
 
         if (string.IsNullOrEmpty(existingLabel)) return $"runway {announceAs}";
-        // User intent always wins, on the destination's own strip as everywhere else.
-        if (existingLabel.StartsWith("end of taxiway", StringComparison.OrdinalIgnoreCase))
-            return null;
         string? named = ExtractRunwayDesignator(existingLabel);
         if (named == null) return $"runway {announceAs} at {existingLabel}";
 
@@ -410,7 +391,8 @@ public static class RouteRunwayCrossings
                 segment.ToNode.Latitude, segment.ToNode.Longitude);
 
     // Equirectangular from the segment's start: 111,132 m per degree of latitude, cos(mid-latitude) for longitude.
-    private static (double Along, double Perpendicular) ProjectOntoSegment(TaxiNode from, TaxiNode to, double lat, double lon)
+    // Along is clamped to the segment. Internal for the Hold short key's own along-route test (ClearedCrossingHolds.MetresPastStop).
+    internal static (double Along, double Perpendicular) ProjectOntoSegment(TaxiNode from, TaxiNode to, double lat, double lon)
     {
         const double MetersPerDegLat = 111132.0;
         double metersPerDegLon = MetersPerDegLat * Math.Cos((from.Latitude + to.Latitude) * 0.5 * (Math.PI / 180.0));
@@ -428,12 +410,11 @@ public static class RouteRunwayCrossings
     /// <summary>
     /// Label for a stop point that is ALREADY a hold-short, when another runway's hold resolves to
     /// it: the label names both runways, in route order. Returns null to keep the existing label
-    /// (it already names this pavement, or it is the pilot's own "end of taxiway" stop).
+    /// (it already names this pavement).
     /// </summary>
     public static string? ComposeSharedLabel(string? existingLabel, string designator)
     {
         if (string.IsNullOrEmpty(existingLabel)) return $"runway {designator}";
-        if (existingLabel.StartsWith("end of taxiway", StringComparison.OrdinalIgnoreCase)) return null;
         var named = ExtractRunwayDesignators(existingLabel);
         if (named.Count == 0) return ComposeCrossingLabel(existingLabel, designator);
         string want = NormalizeDesignator(designator);
@@ -466,10 +447,14 @@ public static class RouteRunwayCrossings
     {
         if (events is null || events.Count == 0) return "";
         var parts = new List<string>();
+        // A crossing the pilot is cleared across (still Held, marked Cleared) is named once, as cleared, never as a stop.
+        string cleared = ComposeRunwayGroup("cleared across",
+            events.Where(e => e.Kind == RunwayEventKind.Crossing && e.Cleared));
         string crossing = ComposeRunwayGroup("crossing",
-            events.Where(e => e.Kind == RunwayEventKind.Crossing));
+            events.Where(e => e.Kind == RunwayEventKind.Crossing && !e.Cleared));
         string entering = ComposeRunwayGroup("entering",
             events.Where(e => e.Kind == RunwayEventKind.Entry));
+        if (cleared.Length > 0) parts.Add(cleared);
         if (crossing.Length > 0) parts.Add(crossing);
         if (entering.Length > 0) parts.Add(entering);
         if (parts.Count == 0) return "";
@@ -497,14 +482,15 @@ public static class RouteRunwayCrossings
     /// "with no hold short point for runway 26R" / "… for runways 09L and 04L" — each pavement
     /// named ONCE however many of its passages went unheld, reciprocals merged onto the first name
     /// seen (the same pavement identity <see cref="ComposeRunwayGroup"/> uses). Empty when every
-    /// passage was held, which is the overwhelmingly common route and must gain no extra words.
+    /// passage was held, which is the overwhelmingly common route and must gain no extra words. A crossing the
+    /// pilot is cleared across (<see cref="TaxiRouteRunwayEvent.Cleared"/>) needs no stop, so it is not one.
     /// </summary>
     private static string ComposeUnheldWarning(IReadOnlyList<TaxiRouteRunwayEvent> events)
     {
         var names = new List<string>();
         foreach (var e in events)
         {
-            if (e.Held || e.Passed || string.IsNullOrWhiteSpace(e.Designator)) continue;
+            if (e.Held || e.Passed || e.Cleared || string.IsNullOrWhiteSpace(e.Designator)) continue;
             string designator = NormalizeDesignator(e.Designator);
             string reciprocal = Reciprocal(designator);
             if (names.Any(n => n.Equals(designator, StringComparison.OrdinalIgnoreCase)
@@ -613,7 +599,7 @@ public static class RouteRunwayCrossings
 
 
     /// <summary>
-    /// Hold-short points whose label names no runway (end of taxiway, bare holding-point names) —
+    /// Hold-short points whose label names no runway (the pilot's taxiway stops, bare holding-point names) —
     /// the "N hold short points" count. <paramref name="excludeLastSegment"/> drops a runway
     /// destination's own countdown rail (see <see cref="ShouldExcludeFinalHold"/>).
     /// </summary>
@@ -683,7 +669,7 @@ public static class RouteRunwayCrossings
     /// Neither walk passes a segment that is already a hold-short: reaching one, or (in walk 2)
     /// reaching this runway's own pavement, ends the walk before a clear node is found — the existing
     /// hold-short is shared; this runway's own pavement leaves no stop at all. The one exception is an
-    /// existing stop on ANOTHER runway's pavement (in practice a pilot's "end of taxiway" stop): like
+    /// existing stop on ANOTHER runway's pavement: like
     /// every node there it is never a stop for this runway, so walk 2 passes it and may still share an
     /// existing stop behind it.
     ///
@@ -840,6 +826,19 @@ public static class RouteRunwayCrossings
     }
 
     /// <summary>
+    /// The runway <see cref="RunwayWithinClearMargin"/> finds at the point, named as the crossing classifier names a
+    /// runway: the designator of its end nearer the point (<see cref="RunwayShape.NameAt"/>, [HLD-7]). Null when the
+    /// point is clear of every runway.
+    /// </summary>
+    public static string? RunwayNameWithinClearMargin(
+        IReadOnlyList<TaxiGraph.RunwayCenterline>? runways, double lat, double lon)
+    {
+        if (RunwayWithinClearMargin(runways, lat, lon) is not { } rwy) return null;
+        var shape = RunwayShape.For(rwy);
+        return shape.NameAt(shape.Project(lat, lon).Along);
+    }
+
+    /// <summary>
     /// The first runway whose pavement (no margin) holds the point, or null.
     /// </summary>
     internal static TaxiGraph.RunwayCenterline? RunwayUnder(
@@ -903,7 +902,8 @@ public static class RouteRunwayCrossings
 
             string? preferred = destinationStrip ? destBare : null;
             bool held = PlaceHold(route, passage, preferred, userLabel: null,
-                runways, aircraft, out string announcedDesignator, out string? stopLabel, out bool passed);
+                runways, aircraft, out string announcedDesignator, out string? stopLabel, out bool passed,
+                out int stopNodeIndex);
             route.RunwayEvents.Add(new TaxiRouteRunwayEvent
             {
                 Kind = passage.Kind,
@@ -916,6 +916,8 @@ public static class RouteRunwayCrossings
                 // crossing invites a stop on the runway (ComposeUnheldWarning skips it).
                 Passed = passed,
                 Location = LocationFor(route.Segments, passage, stopLabel),
+                StopNodeIndex = stopNodeIndex,
+                ReachNodeIndex = passage.ReachIndex,
             });
         }
         ReorderSharedLabels(route, passages);
@@ -973,7 +975,7 @@ public static class RouteRunwayCrossings
         return string.Join(" and ", sorted.Select(t => $"runway {t}"));
     }
 
-    /// <summary>What became of an explicit per-row runway pick (<see cref="ApplyUserRunwayHold"/>).</summary>
+    /// <summary>What became of an explicit Hold short of runway step (<see cref="ApplyUserRunwayHold"/>).</summary>
     public enum UserRunwayHoldResult
     {
         /// <summary>The route neither enters nor crosses the runway at or after the taxiway's run.</summary>
@@ -981,14 +983,25 @@ public static class RouteRunwayCrossings
         /// <summary>It does, but no stop could be placed (already passed, no safe stop, start hold refused).</summary>
         NotHeld,
         Held,
+        /// <summary>A pick with a place: the route meets the runway, but nowhere at that place (<see cref="NotMetAt"/>).</summary>
+        NotAtPlace,
     }
+
+    /// <summary>
+    /// What the pilot is told of a runway hold short at a place the route never meets the runway at
+    /// (<see cref="UserRunwayHoldResult.NotAtPlace"/>): no stop is placed for it, and the automatic hold still stops the
+    /// pilot wherever the route meets the runway [HLD-4]. "there" for a place with no name.
+    /// </summary>
+    public static string NotMetAt(string runwayId, string? at)
+        => string.IsNullOrWhiteSpace(at)
+            ? $"Runway {runwayId.Trim()} is not met there. You will be stopped where the route meets it."
+            : $"Runway {runwayId.Trim()} is not met at {at.Trim()}. You will be stopped where the route meets it.";
 
     /// <summary>
     /// The pilot's explicit "hold short of runway X" pick for one taxiway row: honoured when the route
     /// enters or crosses X at or after <paramref name="runStartSegmentIndex"/> (the start of that
     /// taxiway's run, which is also the index of its first node), placed by the same resolver as the
-    /// automatic pass, labelled "runway X" as the pilot typed it — also at a stop already carrying the
-    /// pilot's own "end of taxiway" label, since the pick names the runway.
+    /// automatic pass, labelled "runway X" as the pilot typed it.
     /// </summary>
     /// <param name="runways">Every runway of the airport: none may carry the stop, and no start hold is set while the aircraft stands on one.</param>
     /// <param name="aircraft">As for <see cref="InsertRunwayHoldShorts"/>.</param>
@@ -1014,6 +1027,11 @@ public static class RouteRunwayCrossings
     /// name a runway: the pilot picked "hold short of runway 04R" on a route to 04R, heard no mention
     /// of it in the summary, and was then stopped by a hold they were never told about.
     /// </param>
+    /// <param name="at">The place the step names ("Hold short of runway 27L at B"): a taxiway, or a holding point's name
+    /// with its node (<paramref name="atNodeId"/>). With either, the pick is about the passage of the runway at that place
+    /// (<see cref="PassageAtPlace"/>), those reached at or after <paramref name="runStartSegmentIndex"/> tried first, and
+    /// is <see cref="UserRunwayHoldResult.NotAtPlace"/> when the route meets the runway only elsewhere. With neither, the
+    /// first passage at or after <paramref name="runStartSegmentIndex"/>, as always.</param>
     public static UserRunwayHoldResult ApplyUserRunwayHold(
         TaxiRoute route,
         TaxiGraph.RunwayCenterline runway,
@@ -1021,7 +1039,9 @@ public static class RouteRunwayCrossings
         string runwayId,
         int runStartSegmentIndex,
         out TaxiRouteRunwayEvent? placed,
-        AircraftPosition? aircraft = null)
+        AircraftPosition? aircraft = null,
+        string? at = null,
+        int atNodeId = 0)
     {
         ArgumentNullException.ThrowIfNull(route);
         ArgumentNullException.ThrowIfNull(runway);
@@ -1029,14 +1049,25 @@ public static class RouteRunwayCrossings
 
         placed = null;
         var nodes = ClassificationNodes(route, aircraft, out bool aircraftPrepended);
-        var passage = RunwayRouteClassifier.Classify(nodes, RunwayShape.For(runway))
+        var passages = RunwayRouteClassifier.Classify(nodes, RunwayShape.For(runway))
             .Select(p => ToRouteIndices(p, aircraftPrepended))
-            .FirstOrDefault(p => p.ReachIndex >= runStartSegmentIndex);
+            .ToList();
+        RunwayPassage? passage;
+        if (string.IsNullOrWhiteSpace(at) && atNodeId == 0)
+        {
+            passage = passages.FirstOrDefault(p => p.ReachIndex >= runStartSegmentIndex);
+        }
+        else
+        {
+            if (passages.Count == 0) return UserRunwayHoldResult.NotOnRoute;
+            passage = PassageAtPlace(route, runway, runways, passages, at, atNodeId, runStartSegmentIndex, aircraft);
+            if (passage is null) return UserRunwayHoldResult.NotAtPlace;
+        }
         if (passage is null) return UserRunwayHoldResult.NotOnRoute;
 
         string pick = runwayId.Trim();
         if (!PlaceHold(route, passage, preferred: pick, userLabel: $"runway {pick}",
-                runways, aircraft, out string announcedDesignator, out string? stopLabel, out _))
+                runways, aircraft, out string announcedDesignator, out string? stopLabel, out _, out int stopNodeIndex))
             return UserRunwayHoldResult.NotHeld;
 
         placed = new TaxiRouteRunwayEvent
@@ -1045,8 +1076,48 @@ public static class RouteRunwayCrossings
             Designator = announcedDesignator,
             Held = true,
             Location = LocationFor(route.Segments, passage, stopLabel),
+            StopNodeIndex = stopNodeIndex,
+            ReachNodeIndex = passage.ReachIndex,
         };
         return UserRunwayHoldResult.Held;
+    }
+
+    /// <summary>
+    /// Of <paramref name="passages"/> (<paramref name="runway"/>'s, on the route), the one at the place a pick names, by
+    /// the ONE at-place rule a Cross step's place is matched by (<see cref="ClearedCrossingHolds.EventAtPlace"/>), among
+    /// the events the automatic pass records: that pass is run on a copy of the route's stops (<see cref="StopsCopy"/>;
+    /// the route itself is never changed here), every passage held as it would be, the destination's own arrival
+    /// included. Null when none is at the place.
+    /// </summary>
+    private static RunwayPassage? PassageAtPlace(TaxiRoute route, TaxiGraph.RunwayCenterline runway,
+        IReadOnlyList<TaxiGraph.RunwayCenterline> runways, IReadOnlyList<RunwayPassage> passages,
+        string? at, int atNodeId, int runStartSegmentIndex, AircraftPosition? aircraft)
+    {
+        var all = runways.Contains(runway) ? runways : runways.Append(runway).ToList();
+        var probe = StopsCopy(route);
+        var events = InsertRunwayHoldShorts(probe, all, destinationName: "", aircraft);
+        var ofRunway = events
+            .Where(e => CenterlineHasDesignator(runway, e.Designator))
+            .OrderBy(e => e.ReachNodeIndex < 0 ? int.MaxValue : e.ReachNodeIndex)
+            .ToList();
+        var match = ClearedCrossingHolds.EventAtPlace(probe, ofRunway, at, atNodeId, events, runStartSegmentIndex);
+        if (match is null) return null;
+        // The same nodes, so the same passage: classified the same way, it reaches the runway at the same node.
+        return passages.OrderBy(p => Math.Abs(p.ReachIndex - match.ReachNodeIndex)).First();
+    }
+
+    // The route's segments as the hold pass reads and writes them (their nodes shared, never changed), so a pass run on
+    // the copy places nothing on the route.
+    private static TaxiRoute StopsCopy(TaxiRoute route)
+    {
+        var copy = new TaxiRoute { StartHoldRunway = route.StartHoldRunway };
+        foreach (var s in route.Segments)
+            copy.Segments.Add(new TaxiRouteSegment
+            {
+                FromNode = s.FromNode, ToNode = s.ToNode, DistanceMeters = s.DistanceMeters, TaxiwayName = s.TaxiwayName,
+                IsHoldShortPoint = s.IsHoldShortPoint, HoldShortRunway = s.HoldShortRunway,
+            });
+        return copy;
     }
 
     /// <summary>
@@ -1132,15 +1203,18 @@ public static class RouteRunwayCrossings
     /// all, this is <c>preferred ?? passage.Designator</c> — unchanged from before this parameter
     /// existed.
     /// </param>
+    /// <param name="stopNodeIndex">The route node the placed stop sits at (<see cref="TaxiRouteRunwayEvent.StopNodeIndex"/>):
+    /// 0 for a start hold, <c>n &gt;= 1</c> for the end node of segment <c>n - 1</c>, -1 when nothing is held.</param>
     private static bool PlaceHold(
         TaxiRoute route, RunwayPassage passage, string? preferred, string? userLabel,
         IReadOnlyList<TaxiGraph.RunwayCenterline> runways, AircraftPosition? aircraft,
-        out string announcedDesignator, out string? stopLabel, out bool passed)
+        out string announcedDesignator, out string? stopLabel, out bool passed, out int stopNodeIndex)
     {
         string announceAs = preferred ?? passage.Designator;
         announcedDesignator = announceAs;
         stopLabel = null;
         passed = false;
+        stopNodeIndex = -1;
         var otherRunways = runways
             .Where(r => r != null && !ReferenceEquals(r, passage.Runway))
             .Select(RunwayShape.For)
@@ -1189,23 +1263,21 @@ public static class RouteRunwayCrossings
                 : ComposeSharedLabel(route.StartHoldRunway, announceAs) ?? route.StartHoldRunway;
             announcedDesignator = LabelDesignatorFor(route.StartHoldRunway, passage.Runway) ?? announceAs;
             stopLabel = route.StartHoldRunway;
+            stopNodeIndex = 0;
             return true;
         }
 
         if (IsPassed(route.Segments, stop.NodeIndex, aircraft)) { passed = true; return false; }
         var holdSeg = route.Segments[stop.NodeIndex - 1];
 
-        // At a stop that is already a hold-short, an explicit pick replaces the pilot's own "end of
-        // taxiway" label with the runway it names; the automatic pass never touches that label.
-        bool pickOverEndOfTaxiway = userLabel != null
-            && (holdSeg.HoldShortRunway?.StartsWith("end of taxiway", StringComparison.OrdinalIgnoreCase) ?? false);
         string? label = holdSeg.IsHoldShortPoint
-            ? (pickOverEndOfTaxiway ? userLabel : ComposeSharedLabel(holdSeg.HoldShortRunway, announceAs))
+            ? ComposeSharedLabel(holdSeg.HoldShortRunway, announceAs)
             : userLabel ?? ComposeCrossingLabel(holdSeg.HoldShortRunway, passage.Designator, preferred);
         holdSeg.IsHoldShortPoint = true;
         if (label != null) holdSeg.HoldShortRunway = label;
         announcedDesignator = LabelDesignatorFor(holdSeg.HoldShortRunway, passage.Runway) ?? announceAs;
         stopLabel = holdSeg.HoldShortRunway;
+        stopNodeIndex = stop.NodeIndex;
         return true;
     }
 
@@ -1218,39 +1290,4 @@ public static class RouteRunwayCrossings
     /// </summary>
     private static string? LabelDesignatorFor(string? label, TaxiGraph.RunwayCenterline runway)
         => ExtractRunwayDesignators(label).FirstOrDefault(d => CenterlineHasDesignator(runway, d));
-
-    /// <summary>
-    /// Progressive Taxi "after crossing runway X": the pilot is cleared across X, so remove every stop
-    /// — including a start hold — that holds short of X ALONE. A stop shared with another runway
-    /// stays, because the other runway is not cleared.
-    ///
-    /// <para>X's recorded EVENTS go with them. The summary is built from events, not from labels, so
-    /// leaving them behind announced "crossing runway X" for a runway the pilot is cleared across —
-    /// and, once an unheld event is flagged, would have read "with no hold short point for runway X"
-    /// over a deliberate clearance. The Progressive terminator already names X. A shared stop's other
-    /// runway keeps both its stop and its event.</para>
-    /// </summary>
-    public static void StripClearedCrossing(TaxiRoute route, string clearedRunway)
-    {
-        if (route is null || string.IsNullOrWhiteSpace(clearedRunway)) return;
-        foreach (var seg in route.Segments)
-        {
-            if (seg.IsHoldShortPoint && LabelNamesOnlyRunway(seg.HoldShortRunway, clearedRunway))
-            {
-                seg.IsHoldShortPoint = false;
-                seg.HoldShortRunway = "";
-            }
-        }
-        if (LabelNamesOnlyRunway(route.StartHoldRunway, clearedRunway))
-            route.StartHoldRunway = null;
-
-        string cleared = NormalizeDesignator(clearedRunway);
-        string reciprocal = Reciprocal(cleared);
-        route.RunwayEvents?.RemoveAll(e =>
-        {
-            string d = NormalizeDesignator(e.Designator);
-            return d.Equals(cleared, StringComparison.OrdinalIgnoreCase)
-                || d.Equals(reciprocal, StringComparison.OrdinalIgnoreCase);
-        });
-    }
 }

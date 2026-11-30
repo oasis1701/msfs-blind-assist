@@ -124,7 +124,7 @@ What each one includes (per tank, centre of gravity) depends on the aircraft; se
 
 ### Output: taxi {#output-taxi}
 
-- **Output Y** — Taxi status: current taxiway, next turn, distance to go (see [Taxi Guidance](taxi-guidance.md)).
+- **Output Y** — Taxi status: current taxiway, next turn, next stop (and for a runway, whether you are cleared across it), distance to go (see [Taxi Guidance](taxi-guidance.md#checking-where-you-are)).
 - **Output Ctrl+Y** — Repeat the last taxi instruction.
 
 ### Output: flying aids {#output-flying-aids}
@@ -180,13 +180,15 @@ Each opens a window where you type a value, with the related mode buttons. The b
 ### Input: taxi, GSX and SayIntentions {#input-taxi-gsx-and-sayintentions}
 
 - **Input Shift+Y** — Open the [Taxi Planner](taxi-guidance.md#taxi-planner).
-- **Input Y** — Continue past the hold-short point you are holding at.
+- **Input Y** — Continue past the hold-short point you are holding at, or, once BA has counted you down to a runway hold line, clear that runway before you reach it (see [Continue before the line](taxi-guidance.md#continue-before-the-line)).
+- **Input Alt+Y** — Hold short of the next cleared runway: put back the stop at the next runway you are cleared across, or hear that you are past its hold line, or what the next stop is (see [Holding short after all](taxi-guidance.md#holding-short-after-all)).
 - **Input Ctrl+Y** — Stop taxi guidance.
 - **Input Alt+G** — Open the Access GSX window.
 - **Input Ctrl+Shift+Y** — Build a taxi route from the last SayIntentions taxi clearance.
 
 ### Keys inside shared windows {#keys-inside-shared-windows}
 
+- **Taxi planner** (Input Shift+Y): **Alt+V**, **Alt+L**, **Alt+R**, **Alt+X** and **Alt+H** choose the step kind (Via, Left onto, Right onto, Cross, Hold short of) and move to the name box, from anywhere in the window; **Enter** in the name box adds the step; in the Clearance list (**Alt+U**), **Enter** changes the step you are on and **Delete** removes it; **Alt+C** calculates the route, **Alt+S** stops guidance and **Alt+N** goes to the last route summary. Every key is in [Keyboard shortcuts in the planner](taxi-guidance.md#keyboard-shortcuts-in-the-planner).
 - **Surroundings window**, Frequencies list: **Enter** tunes the frequency into COM 1 standby, **Shift+Enter** straight into COM 1 active. Not on the A380, which tunes through its RMP window.
 - **Access GSX window**: **F5** opens the GSX menu, **1** to **9**, **0** and **A** to **E** choose a menu option, **C** opens GSX Settings, **Escape** hides the window.
 - **SayIntentions flight information window**: arrow keys read line by line, **Escape** closes.
