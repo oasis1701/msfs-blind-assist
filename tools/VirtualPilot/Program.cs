@@ -41,6 +41,7 @@ if (Environment.GetEnvironmentVariable("VP_LEGACY_ANCHOR") == "1") TaxiGuidanceM
 if (Environment.GetEnvironmentVariable("VP_LEGACY_REVENTRY") == "1") TaxiGuidanceManager.LegacyReversedEntryForHarness = true;
 if (Environment.GetEnvironmentVariable("VP_LEGACY_RWYSTART") == "1") TaxiGuidanceManager.LegacyRunwayStartForHarness = true;
 if (Environment.GetEnvironmentVariable("VP_LEGACY_TURNSIDE") == "1") TaxiGuidanceManager.LegacyTurnSideForHarness = true;
+if (Environment.GetEnvironmentVariable("VP_LEGACY_LINEUPLEAD") == "1") TaxiGuidanceManager.LegacyLineupNoLeadForHarness = true;
 #endif
 var logSink = new List<string>();
 bool captureLog = false;
@@ -82,6 +83,35 @@ var settings = new UserSettings { TaxiGuidanceToneVolume = 0.0, TaxiGuidanceHard
 TaxiGuidanceManager.FrameSettingsForHarness = settings;
 var started = DateTime.Now;
 string? depTraceFilter = null;
+// The route the last FlyTaxi loaded, written beside its CODES line as a ROUTE line (compare_routes.py).
+string? lastRouteLine = null;
+// The runway lineup the last FlyTaxi flew, written beside its CODES line as a LINEUP line
+// (lineup_report.py): how far the nose swung past the heading the lineup tone steers to.
+string? lastLineupLine = null;
+bool lineupTrace = Environment.GetEnvironmentVariable("VP_LINEUPTRACE") == "1";
+// VP_TURN_LEADS=gentle,sharp,ceiling: the aircraft's taxi-turn leads for FlyTaxi's manager, which
+// the app wires from the aircraft definition (the Fenix A320: 1.3,1.7,45). Unset keeps the
+// manager's defaults (1.2, 1.2, 30), as every earlier run flew.
+(double Gentle, double Sharp, double MaxDeg)? turnLeads = null;
+if (Environment.GetEnvironmentVariable("VP_TURN_LEADS") is { Length: > 0 } leadsText)
+{
+    var lp = leadsText.Split(',');
+    var lv = new double[3];
+    // Leads of 0 or more and a ceiling above 0, all finite: a negative ceiling makes the app's
+    // clamp throw in every flight, and one that is not a number takes the ceiling away.
+    if (lp.Length != 3 || !lp.Select((s, k) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out lv[k])).All(ok => ok)
+        || lv.Any(v => !double.IsFinite(v)) || lv[0] < 0 || lv[1] < 0 || lv[2] <= 0)
+    { Console.Error.WriteLine("VP_TURN_LEADS wants three numbers: gentle,sharp,ceiling (1.3,1.7,45), the leads 0 or more, the ceiling above 0"); return 2; }
+    turnLeads = (lv[0], lv[1], lv[2]);
+}
+// A VP_LINEUP_REACTION that is not a positive number would silently fly the standing pilot.
+if (Environment.GetEnvironmentVariable("VP_LINEUP_REACTION") is { Length: > 0 } && PilotModel.LineupReactionSec == null)
+{ Console.Error.WriteLine("VP_LINEUP_REACTION wants a positive number of seconds (1.3)"); return 2; }
+#if OLDAPP
+// So would a MainApp=true build, which flies neither variable.
+if (turnLeads != null || PilotModel.LineupReactionSec != null)
+{ Console.Error.WriteLine("VP_TURN_LEADS and VP_LINEUP_REACTION are not flown by a MainApp=true build"); return 2; }
+#endif
 
 if (opt.Trace != null) { captureLog = true; RunTrace(opt.Trace); return 0; }
 
@@ -131,7 +161,29 @@ void Codes(string kind, string icao, string key, List<Finding> fs)
 {
     var codes = fs.Select(f => f.Code).Distinct().OrderBy(c => c, StringComparer.Ordinal).ToList();
     resultsWriter?.WriteLine($"CODES|{kind}|{icao}|{key}|{(codes.Count == 0 ? "OK" : string.Join(",", codes))}");
+    if (lastRouteLine != null) resultsWriter?.WriteLine($"ROUTE|{kind}|{icao}|{key}|{lastRouteLine}");
+    lastRouteLine = null;
+    // Five fields, the metrics comma-joined in the last: compare.py reads any line of ten or more
+    // pipe fields as a landing result.
+    if (lastLineupLine != null) resultsWriter?.WriteLine($"LINEUP|{kind}|{icao}|{key}|{lastLineupLine}");
+    lastLineupLine = null;
     foreach (var f in fs) Add(f);
+}
+
+// A loaded route as one results field set: metres, its taxiway names in order (unnamed pavement
+// left out, a run of one name said once) and a hash of its node ids, so two runs can be compared
+// route by route (compare_routes.py), not only by the findings each produced.
+static string RouteLine(TaxiRoute route)
+{
+    var names = new List<string>();
+    foreach (var s in route.Segments)
+        if (s.TaxiwayName.Length > 0 && (names.Count == 0 || !names[^1].Equals(s.TaxiwayName, StringComparison.OrdinalIgnoreCase)))
+            names.Add(s.TaxiwayName);
+    uint hash = 2166136261;
+    void Mix(int id) { foreach (byte b in BitConverter.GetBytes(id)) { hash ^= b; hash *= 16777619; } }
+    if (route.Segments.Count > 0) Mix(route.Segments[0].FromNode.NodeId);
+    foreach (var s in route.Segments) Mix(s.ToNode.NodeId);
+    return FormattableString.Invariant($"{route.TotalDistanceMeters:F0}|{string.Join(",", names)}|{hash:x8}");
 }
 
 void Add(Finding f)
@@ -566,6 +618,34 @@ static double? MetresBehindHoldLine(World w, double lat, double lon, TaxiNode ho
 static double TaxiPlanBearing(double la1, double lo1, TaxiNode n)
     => (Math.Atan2((n.Longitude - lo1) * Math.Cos(la1 * Math.PI / 180), n.Latitude - la1) * 180 / Math.PI + 360) % 360;
 static double TaxiPlanBearingN(TaxiNode a, TaxiNode b) => TaxiPlanBearing(a.Latitude, a.Longitude, b);
+
+// The hold-short nodes an incursion-guard call can be about — "Crossing <name>." or "Passing the <name> hold line.",
+// <name> being a node's HoldShortName ("runway" when it has none) — every such node within the guard's 40 m (45 m
+// here: the guard measures with its own fast distance), nearest first. Navdata often draws one line as two nodes a
+// few metres apart, so the call is about one of them, not necessarily the nearest. Null for anything else
+// ("Crossing taxiway Y6." names no hold). Every sentence of the frame's one utterance is tried, so a hold-line
+// call after another "Crossing …" ("Crossing taxiway Y6. Crossing runway 01C at Y5.") is still seen.
+static (List<TaxiNode> nodes, string call, bool crossing)? HoldLineCall(TaxiGraph g, string utterance, double lat, double lon)
+{
+    foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                 utterance, @"(?<=^|\. )(?:(Crossing) (.+?)|Passing the (.+?) hold line)\.(?= |$)"))
+    {
+        bool crossing = m.Groups[1].Success;
+        string name = crossing ? m.Groups[2].Value : m.Groups[3].Value;
+        var nodes = new List<(TaxiNode n, double d)>();
+        foreach (var n in g.Nodes.Values)
+        {
+            if (n.Type != TaxiNodeType.HoldShort && n.Type != TaxiNodeType.ILSHoldShort) continue;
+            string spoken = string.IsNullOrEmpty(n.HoldShortName) ? "runway" : n.HoldShortName;
+            if (!string.Equals(spoken, name, StringComparison.Ordinal)) continue;
+            double d = TaxiGraph.CalculateDistanceMeters(lat, lon, n.Latitude, n.Longitude);
+            if (d < 45) nodes.Add((n, d));
+        }
+        if (nodes.Count > 0)
+            return (nodes.OrderBy(x => x.d).Select(x => x.n).ToList(), m.Value.TrimStart('.', ' '), crossing);
+    }
+    return null;
+}
 
 void RunTaxis(World w)
 {
@@ -1191,14 +1271,45 @@ void RunTrace(string spec)
 }
 
 
-// ── OSM snapshot ────────────────────────────────────────────────────────────
+// ── Online taxi data snapshot ───────────────────────────────────────────────
+// The app's two online sources, in its own order (MainForm: OsmTaxiSource, then XplaneAptDatSource):
+// runs/_osm/ICAO.json (the raw Overpass answer) and runs/_osm/ICAO.apt.dat (the X-Plane Gateway's
+// recommended scenery for the airport). A snapshot without the .apt.dat flies OSM alone, as before.
 void PrimeOsm(string icao)
 {
     if (!useOsm) return;
+    var sources = new List<MSFSBlindAssist.Services.TaxiAugment.AirportTaxiData>();
     string f = Path.Combine(osmDir, icao + ".json");
-    if (!File.Exists(f)) return;
-    try { osmCache.Save(icao, new[] { MSFSBlindAssist.Services.TaxiAugment.OsmTaxiSource.Parse(File.ReadAllText(f)) }); }
-    catch (Exception ex) { Console.WriteLine($"  OSM parse failed {icao}: {ex.Message}"); }
+    if (File.Exists(f))
+        try { sources.Add(MSFSBlindAssist.Services.TaxiAugment.OsmTaxiSource.Parse(File.ReadAllText(f))); }
+        catch (Exception ex) { Console.WriteLine($"  OSM parse failed {icao}: {ex.Message}"); }
+    string a = Path.Combine(osmDir, icao + ".apt.dat");
+    if (File.Exists(a))
+        try { sources.Add(MSFSBlindAssist.Services.TaxiAugment.AptDatParser.Parse(File.ReadAllText(a))); }
+        catch (Exception ex) { Console.WriteLine($"  apt.dat parse failed {icao}: {ex.Message}"); }
+    if (sources.Count > 0) osmCache.Save(icao, sources);
+}
+
+// The X-Plane Gateway's apt.dat text for an airport, fetched as XplaneAptDatSource fetches it; null when
+// the Gateway has none.
+async Task<string?> FetchAptDat(HttpClient http, string icao)
+{
+    const string api = "https://gateway.x-plane.com/apiv1";
+    try
+    {
+        using var airport = System.Text.Json.JsonDocument.Parse(await http.GetStringAsync($"{api}/airport/{icao}"));
+        if (!airport.RootElement.TryGetProperty("airport", out var ap) || !ap.TryGetProperty("recommendedSceneryId", out var id)) return null;
+        using var scenery = System.Text.Json.JsonDocument.Parse(await http.GetStringAsync($"{api}/scenery/{id.GetInt64()}"));
+        if (!scenery.RootElement.TryGetProperty("scenery", out var sc) || !sc.TryGetProperty("masterZipBlob", out var blob)) return null;
+        string? b64 = blob.GetString();
+        if (string.IsNullOrEmpty(b64)) return null;
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(Convert.FromBase64String(b64)));
+        var dat = zip.Entries.FirstOrDefault(e => e.Name.EndsWith(".dat", StringComparison.OrdinalIgnoreCase));
+        if (dat == null) return null;
+        using var reader = new StreamReader(dat.Open());
+        return await reader.ReadToEndAsync();
+    }
+    catch (Exception ex) { Console.WriteLine($"  {icao}: apt.dat {ex.GetType().Name}"); return null; }
 }
 
 async Task FetchOsm()
@@ -1211,6 +1322,12 @@ async Task FetchOsm()
     int mi = 0;
     foreach (var icao in airports)
     {
+        string fa = Path.Combine(osmDir, icao + ".apt.dat");
+        if (!File.Exists(fa) && await FetchAptDat(http, icao) is { } text)
+        {
+            File.WriteAllText(fa, text);
+            Console.WriteLine($"  {icao}: apt.dat, {text.Length / 1024} KB");
+        }
         string f = Path.Combine(osmDir, icao + ".json");
         if (File.Exists(f)) continue;
         var ap = baseProvider.GetAirport(icao);
@@ -1535,6 +1652,11 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
     }
     var cap = new Cap(() => simNow);
     var mgr = new TaxiGuidanceManager(cap);
+#if !OLDAPP
+    if (turnLeads is { } leads)
+    { mgr.TurnLeadSeconds = leads.Gentle; mgr.SharpTurnLeadSeconds = leads.Sharp; mgr.TurnLeadMaxDegrees = leads.MaxDeg; }
+#endif
+    lastLineupLine = null;
     try
     {
         List<string>? seq = null;
@@ -1605,6 +1727,7 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
         if (withClearance && route.TotalDistanceMeters > shortestM * 1.3 + 200)
             found.Add(new Finding(w.Icao, "CLEARANCE_ROUTE_DETOUR", where, $"cleared route {route.TotalDistanceMeters:F0} m vs shortest {shortestM:F0} m over the same taxiways"));
         string summary = mgr.LastRouteSummary + " " + StartWarning(mgr);
+        lastRouteLine = RouteLine(route);
         double stubLenM = 0;   // the entry stub the lineup tone follows first (new app only)
         if (trace) Console.WriteLine($"ROUTE {route.Segments.Count} segs {route.TotalDistanceMeters:F0} m: {summary}");
         if (trace)
@@ -1649,6 +1772,8 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
 
         double lat = plan.StartLat, lon = plan.StartLon, hdg = plan.StartHeading, gs = 0;
         var pilot = new PilotModel(hdg, 0);
+        var swing = new LineupSwingMeter();
+        bool delayedLineup = false;   // a runway lineup flown under VP_LINEUP_REACTION
         double t = 0, odo = 0, maxOff = 0, lastHoldOdo = double.NegativeInfinity, holdWait = 0, offSince = -1;
         string offWhere = "", lineupWhere = ""; int recalcs = 0; double maxOffLineup = 0;
         bool lineupPlaceChecked = false;
@@ -1664,6 +1789,17 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
         if (prev == TaxiGuidanceState.HoldShort) stops.Add(new HoldStop(0, plan.StartLat, plan.StartLon, cue ?? "", 0));
         bool lineupChecked = false, reachedLineup = false;
         var paintCross = new List<(double odo, double lat, double lon)>();   // each painted runway-hold line crossed
+        // The incursion guard's hold-line calls ("Crossing runway X." / "Passing the X hold line."): one about a
+        // line already behind the aircraft, a "Crossing" with no runway in the next 200 m, the same line twice.
+        bool holdCallBehindReported = false, crossingNoRunwayReported = false, holdCallRepeatReported = false;
+        (double odo, string text)? pendingCrossing = null;
+        (double odo, string text, string what)? pendingBehind = null;
+        (string text, double odo, int stops)? lastHoldCall = null;
+        // ...and the other way round: a runway entered on the way (not the destination) with no "Crossing" call
+        // naming it from 150 m before the entry to 100 m after it.
+        var crossingCalls = new List<(double odo, string text)>();
+        var unannouncedCheck = new List<(double odo, TaxiGraph.RunwayCenterline rwy)>();
+        bool crossedUnannouncedReported = false;
 #if !OLDAPP
         // Turn pick flights: what was said about the pick and the off-chart leg, and (the miss flight)
         // the charted way the pilot takes at the junction instead of the picked turn.
@@ -1681,6 +1817,10 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
         }
         var divert = plan.DivertPath; int divertIdx = 0; double divertStartOdo = -1; bool diverting = false, diverted = false;
 #endif
+        // When the hold-short countdown and the turn notices come (CountdownTiming, TurnTiming): measured
+        // along the route, from the route's own segments, never from the app's countdown.
+        var cdTiming = new CountdownTiming();
+        var turnTiming = new TurnTiming();
         while (t < budget)
         {
             simNow = simNow.AddMilliseconds(100); t += 0.1;
@@ -1713,6 +1853,9 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
             if (Burst() && saidNow.Count >= 2 && t > 0.15) Console.WriteLine($"BURST {w.Icao} {plan.Describe} t={t:F1}: {string.Join(" | ", saidNow)}");
             if (!dirContraReported && DirectionContradiction(saidNow, pan) is { } dcT)
             { dirContraReported = true; found.Add(new Finding(w.Icao, "SPOKEN_DIRECTION_CONTRADICTS", where, $"t={t:F0}s: {dcT}")); }
+            // Measured at the position UpdatePosition was given this frame (the move comes below).
+            cdTiming.Frame(w.Icao, where, found, st, mgr.RouteForHarness, mgr.SegmentIndexForHarness, lat, lon, gs, odo, saidNow, newStop != null, trace);
+            turnTiming.Frame(w.Icao, where, found, saidNow, odo, newStop != null);
             foreach (var a in saidNow)
             {
                 if (a.Contains("Hold short", StringComparison.OrdinalIgnoreCase) || a.Contains("Hold position", StringComparison.OrdinalIgnoreCase)) lastHoldSpeech = a;
@@ -1725,6 +1868,32 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
                 if (a.Contains("Off-chart leg", StringComparison.OrdinalIgnoreCase)) legSaid = true;
 #endif
                 if (a.Contains("Lined up", StringComparison.OrdinalIgnoreCase)) linedUp = true;
+                if (HoldLineCall(w.Graph, a, lat, lon) is { } hc)
+                {
+                    // About a line already passed: every node of that line in range is behind the pilot. A
+                    // "Crossing" about one is still right while the runway it names is ahead (stopped beside the
+                    // node by the hold capture, a route that starts held at it): judged once 150 m have gone by.
+                    var near = hc.nodes[0];
+                    double rel = Math.Abs(Geo.Norm(TaxiPlanBearing(lat, lon, near) - hdg));
+                    bool allBehind = hc.nodes.All(n => Math.Abs(Geo.Norm(TaxiPlanBearing(lat, lon, n) - hdg)) > 90);
+                    string behindWhat = $"t={t:F0}s \"{hc.call}\" with n{near.NodeId} {Geo.Dist(lat, lon, near.Latitude, near.Longitude):F0} m away, {rel:F0}° off the heading ({lat:F6},{lon:F6})";
+                    if (allBehind && !hc.crossing && !holdCallBehindReported)
+                    {
+                        holdCallBehindReported = true;
+                        found.Add(new Finding(w.Icao, "HOLD_LINE_CALLED_BEHIND", where, behindWhat));
+                    }
+                    else if (allBehind && hc.crossing && pendingBehind == null) pendingBehind = (odo, hc.call, behindWhat);
+                    if (hc.crossing && pendingCrossing == null) pendingCrossing = (odo, hc.call);
+                    if (hc.crossing) crossingCalls.Add((odo, hc.call));
+                    // The same call again with no stop between: the pilot hears one line twice.
+                    if (!holdCallRepeatReported && lastHoldCall is { } lc && lc.text == hc.call && lc.stops == stops.Count && odo - lc.odo < 150)
+                    {
+                        holdCallRepeatReported = true;
+                        found.Add(new Finding(w.Icao, "HOLD_LINE_CALL_REPEATED", where,
+                            $"t={t:F0}s \"{hc.call}\" again, {odo - lc.odo:F0} m after the first, no stop between"));
+                    }
+                    lastHoldCall = (hc.call, odo, stops.Count);
+                }
                 if (a.Contains("off route", StringComparison.OrdinalIgnoreCase) && a.Contains("Warning", StringComparison.OrdinalIgnoreCase) && route != null)
                 {
                     var rpts = new List<(double Lat, double Lon)> { (route.Segments[0].FromNode.Latitude, route.Segments[0].FromNode.Longitude) };
@@ -1768,12 +1937,27 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
                 }
             }
 
+#if !OLDAPP
+            // The runway lineup's swing past the tone's target (gate lineups publish no target), and
+            // the delayed pilot of VP_LINEUP_REACTION, who flies the opening turn only: until its yaw
+            // has stopped, whether or not the nose swung past (so the old tone and the new are flown
+            // by the same pilot rule).
+            if (linedUp) swing.MarkLinedUp(t);
+            else if (st == TaxiGuidanceState.LiningUp && mgr.LineupDesiredHeadingForHarness is double lineupTarget)
+                swing.Step(t, hdg, lineupTarget, pan);
+            delayedLineup = st == TaxiGuidanceState.LiningUp && !linedUp && PilotModel.LineupReactionSec != null
+                            && mgr.LineupDesiredHeadingForHarness != null;
+            pilot.Delayed = delayedLineup && !swing.OpeningTurnStopped;
+#endif
             double target = st switch
             {
                 _ when linedUp => 0,
                 TaxiGuidanceState.HoldShort => 0,
                 TaxiGuidanceState.Arrived => 0,
-                TaxiGuidanceState.LiningUp => linedUp ? 0 : 6,
+                // One speed for the whole of a VP_LINEUP_REACTION lineup, the opening swing and after it,
+                // so two runs differ in the tone alone (a pilot who never swings past would otherwise keep
+                // the faster speed to the end, and "Lined up" would move down the runway with it).
+                TaxiGuidanceState.LiningUp => linedUp ? 0 : delayedLineup ? PilotModel.DelayedLineupKt : 6,
                 _ => pilot.TaxiTarget(pan, cap),
             };
             pilot.Precision = st == TaxiGuidanceState.LiningUp;
@@ -1802,6 +1986,25 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
 
             // Runway entered?
             var rUnder = TaxiGuidanceHarnessBridge.RunwayUnder(w.Graph, lat, lon);
+            if (pendingBehind is { } pb)
+            {
+                if (rUnder != null && DepartureRig.NamesRunway(pb.text, rUnder)) pendingBehind = null;
+                else if (odo - pb.odo > 150)
+                {
+                    if (!holdCallBehindReported) { holdCallBehindReported = true; found.Add(new Finding(w.Icao, "HOLD_LINE_CALLED_BEHIND", where, pb.what)); }
+                    pendingBehind = null;
+                }
+            }
+            if (rUnder != null) pendingCrossing = null;
+            else if (pendingCrossing is { } pc0 && odo - pc0.odo > 200)
+            {
+                if (!crossingNoRunwayReported)
+                {
+                    crossingNoRunwayReported = true;
+                    found.Add(new Finding(w.Icao, "CROSSING_CALLED_NO_RUNWAY", where, $"\"{pc0.text}\" and no runway in the next {odo - pc0.odo:F0} m"));
+                }
+                pendingCrossing = null;
+            }
             if (rUnder == null && onRunway != null) { leftRunway = onRunway; leftRunwayOdo = odo; }
             bool flicker = rUnder != null && rUnder == leftRunway && odo - leftRunwayOdo < 150;
             // An ENTRY comes from off the pavement: rolling from one runway's pavement straight onto
@@ -1810,6 +2013,7 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
             {
                 string rname = $"{rUnder.Name1}/{rUnder.Name2}";
                 bool isDest = plan.DestRunway != null && (rUnder.Name1 == plan.DestRunway || rUnder.Name2 == plan.DestRunway);
+                if (!isDest) unannouncedCheck.Add((odo, rUnder));
                 bool warned = summary.Contains(rUnder.Name1) && summary.Contains("no hold short", StringComparison.OrdinalIgnoreCase)
                               || summary.Contains(rUnder.Name2) && summary.Contains("no hold short", StringComparison.OrdinalIgnoreCase);
                 // The stop that should have been for THIS runway: the last one not yet followed by a runway.
@@ -1866,6 +2070,17 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
                         where, $"entered runway {rname} at t={t:F0}s, {odo - lastHoldOdo:F0} m after the last hold (state {st})"));
             }
             onRunway = rUnder;
+            for (int ui = unannouncedCheck.Count - 1; ui >= 0; ui--)
+            {
+                var (eOdo, eRwy) = unannouncedCheck[ui];
+                if (odo - eOdo < 100) continue;
+                unannouncedCheck.RemoveAt(ui);
+                if (!crossedUnannouncedReported && !crossingCalls.Any(c => c.odo >= eOdo - 150 && c.odo <= eOdo + 100 && DepartureRig.NamesRunway(c.text, eRwy)))
+                {
+                    crossedUnannouncedReported = true;
+                    found.Add(new Finding(w.Icao, "RUNWAY_CROSSED_UNANNOUNCED", where, $"entered runway {eRwy.Name1}/{eRwy.Name2} at {eOdo:F0} m with no \"Crossing\" naming it"));
+                }
+            }
 
             double off = w.OffPavementMetres(lat, lon);
             if (off < 3) joinedPavement = true;
@@ -1885,10 +2100,30 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
             if (trace && ((int)(t * 10)) % 10 == 0)
                 Console.WriteLine($"  {t,6:F1}s {st,-12} seg={mgr.SegmentIndexForHarness} ({lat:F6},{lon:F6}) hdg={hdg:F0} gs={gs:F1} pan={pan:F2} off={off:F0}"
                     + (plan.Rwy is { } pr ? $" rwy[{new LandingGeometry(pr).Describe(lat, lon, 0)}] halfW={new LandingGeometry(pr).HalfWidthM:F0}" : ""));
+#if !OLDAPP
+            // The runway lineup five times a second, with the heading its tone steers to (VP_LINEUPTRACE=1).
+            if (trace && lineupTrace && st == TaxiGuidanceState.LiningUp && ((int)Math.Round(t * 10)) % 2 == 0
+                && mgr.LineupDesiredHeadingForHarness is double tgtNow)
+                Console.WriteLine(FormattableString.Invariant(
+                    $"    L {t,6:F1}s hdg={hdg,6:F1} tgt={(tgtNow % 360 + 360) % 360,6:F1} err={Geo.Norm(tgtNow - hdg),7:F1} pan={pan,5:F2} gs={gs,4:F1}")
+                    + (plan.Rwy is { } pl ? $" rwy[{new LandingGeometry(pl).Describe(lat, lon, 0)}]" : ""));
+#endif
+        }
+        if (swing.Any)
+        {
+            lastLineupLine = swing.ResultsField();
+            if (trace) Console.WriteLine($"  LINEUP first,max,swings5,panFlips,seconds,linedUp,bursts,smallBursts = {lastLineupLine}");
         }
         if (done)
             foreach (var hs in stops.Where(x => !x.Used && DepartureRig.MentionsRunway(x.Text)))
                 found.Add(new Finding(w.Icao, "HOLD_WITHOUT_RUNWAY", where, $"stopped at t={hs.T:F0}s \"{hs.Text}\" and never entered a runway after it"));
+        if (done && !crossedUnannouncedReported
+            && unannouncedCheck.FirstOrDefault(e => !crossingCalls.Any(c => c.odo >= e.odo - 150 && DepartureRig.NamesRunway(c.text, e.rwy))) is { rwy: not null } eEnd)
+            found.Add(new Finding(w.Icao, "RUNWAY_CROSSED_UNANNOUNCED", where, $"entered runway {eEnd.rwy.Name1}/{eEnd.rwy.Name2} at {eEnd.odo:F0} m with no \"Crossing\" naming it"));
+        if (done && pendingBehind is { } pbEnd && !holdCallBehindReported)
+            found.Add(new Finding(w.Icao, "HOLD_LINE_CALLED_BEHIND", where, pbEnd.what));
+        if (done && pendingCrossing is { } pcEnd && !crossingNoRunwayReported)
+            found.Add(new Finding(w.Icao, "CROSSING_CALLED_NO_RUNWAY", where, $"\"{pcEnd.text}\" and no runway before the flight ended {odo - pcEnd.odo:F0} m later"));
         if (!done) found.Add(new Finding(w.Icao, "TAXI_NOT_ARRIVED", where, $"after {t:F0}s ({odo:F0} m of {route.TotalDistanceMeters:F0} m) state={mgr.State} seg={mgr.SegmentIndexForHarness}/{route.Segments.Count} [{string.Join(", ", stateLog.TakeLast(3))}]"));
         if (maxOff > 12) found.Add(new Finding(w.Icao, "TAXI_OFF_PAVEMENT", where, $"{maxOff:F0} m off the pavement following the tone, {offWhere}"));
         if (maxOffLineup > 12) found.Add(new Finding(w.Icao, "LINEUP_LEAVES_MAPPED_PAVEMENT", where, $"{maxOffLineup:F0} m from any mapped taxi edge or runway while following the lineup tone, {lineupWhere}"));
@@ -2108,6 +2343,162 @@ sealed class Cap : ScreenReaderAnnouncer
 }
 
 /// <summary>
+/// When the hold-short countdown comes, measured ALONG THE ROUTE by the harness itself: the
+/// distance through every segment to the next stop (the first segment at or after the cursor that
+/// ends at a hold short), against the countdown's outer tier (15 s at the speed then, 300 to 600 ft).
+/// Flags a stop whose first countdown line came more than 30 m after the outer tier was crossed
+/// (HOLD_COUNTDOWN_LATE) or never came (HOLD_COUNTDOWN_MISSING), and a "Passing the … hold line." or
+/// "Crossing …" said about the line the aircraft then stopped at (HOLD_CALLED_PASSING_BEFORE_STOP).
+/// Only a stop whose outer tier was crossed while taxiing is judged: a route that starts inside it
+/// has no room for the outer line.
+/// </summary>
+sealed class CountdownTiming
+{
+    private const double LateSlackM = 30;
+    private int _node = -1;
+    private double _dueAt = double.NaN, _firstAt = double.NaN, _prevAlong = double.NaN;
+    private string _firstText = "", _countdownText = "";
+    private (double Odo, string Name)? _passLine;
+    private bool _lateReported, _missingReported, _passReported;
+
+    private static readonly System.Text.RegularExpressions.Regex CountdownLine = new(
+        @"\b(?:Hold short|End of route)\b[^.]* in \d", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex PassLine = new(
+        @"\b(?:Passing the (.+?) hold line|Crossing (runway [^.]+))\.", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>The countdown's outer tier in metres: 15 s at <paramref name="gsKt"/>, 300 to 600 ft.</summary>
+    public static double OuterTierM(double gsKt) => Math.Clamp(gsKt * 1.68781 * 15.0, 300.0, 600.0) / 3.28084;
+
+    /// <summary>The next stop at or after segment <paramref name="idx"/> and the distance to it along the route.</summary>
+    public static (int NodeId, double Along)? NextStop(TaxiRoute? r, int idx, double lat, double lon)
+    {
+        if (r == null || idx < 0 || idx >= r.Segments.Count) return null;
+        double along = Geo.Dist(lat, lon, r.Segments[idx].ToNode.Latitude, r.Segments[idx].ToNode.Longitude);
+        for (int k = idx; k < r.Segments.Count; k++)
+        {
+            if (k > idx) along += r.Segments[k].DistanceMeters;
+            if (r.Segments[k].IsHoldShortPoint) return (r.Segments[k].ToNode.NodeId, along);
+        }
+        return null;
+    }
+
+    public void Frame(string icao, string where, List<Finding> found, TaxiGuidanceState st, TaxiRoute? route, int idx,
+                      double lat, double lon, double gs, double odo, List<string> said, bool stopped, bool trace)
+    {
+        // On the frame that stops, the cursor has already moved past the hold: judge the stop tracked so far.
+        if (!stopped && st == TaxiGuidanceState.Taxiing && NextStop(route, idx, lat, lon) is { } ns)
+        {
+            if (ns.NodeId != _node)
+            {
+                _node = ns.NodeId; _dueAt = _firstAt = _prevAlong = double.NaN; _firstText = _countdownText = "";
+            }
+            double outer = OuterTierM(gs);
+            if (double.IsNaN(_dueAt) && !double.IsNaN(_prevAlong) && _prevAlong >= outer && ns.Along < outer)
+            {
+                _dueAt = ns.Along;
+                if (trace) Console.WriteLine($"  CD outer tier due {ns.Along:F0} m out along the route at {gs:F1} kt (stop n{ns.NodeId})");
+            }
+            foreach (var a in said)
+                if (CountdownLine.IsMatch(a))
+                {
+                    _countdownText = a;
+                    if (double.IsNaN(_firstAt))
+                    {
+                        _firstAt = ns.Along; _firstText = a;
+                        if (trace) Console.WriteLine($"  CD first line {ns.Along:F0} m out along the route");
+                    }
+                }
+            _prevAlong = ns.Along;
+        }
+        foreach (var a in said)
+        {
+            if (PassLine.Match(a) is { Success: true } m)
+                _passLine = (odo, m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value);
+            if (stopped && CountdownLine.IsMatch(a))
+            {
+                _countdownText = a;
+                if (double.IsNaN(_firstAt)) { _firstAt = 0; _firstText = a; }
+            }
+        }
+        if (!stopped || _node < 0) return;
+        if (!double.IsNaN(_dueAt))
+        {
+            if (double.IsNaN(_firstAt))
+            {
+                if (!_missingReported)
+                {
+                    _missingReported = true;
+                    found.Add(new Finding(icao, "HOLD_COUNTDOWN_MISSING", where, $"stopped at a hold with no countdown line; the outer tier was due {_dueAt:F0} m out"));
+                }
+            }
+            else if (_dueAt - _firstAt > LateSlackM && !_lateReported)
+            {
+                _lateReported = true;
+                found.Add(new Finding(icao, "HOLD_COUNTDOWN_LATE", where, $"first countdown line {_firstAt:F0} m out along the route, the outer tier due {_dueAt:F0} m out: \"{_firstText}\""));
+            }
+        }
+        if (_passLine is { } p && odo - p.Odo < 80 && _countdownText.Contains(p.Name, StringComparison.OrdinalIgnoreCase) && !_passReported)
+        {
+            _passReported = true;
+            found.Add(new Finding(icao, "HOLD_CALLED_PASSING_BEFORE_STOP", where, $"\"{p.Name}\" called passed or crossed {odo - p.Odo:F0} m before stopping at that line: \"{_countdownText}\""));
+        }
+        _node = -1; _passLine = null;
+    }
+}
+
+/// <summary>
+/// Whether a turn's "… now" had an advance notice before it: a "… now" with no "In N, left/right …"
+/// heard since the previous "… now" (or the route start, or the last stop), though the aircraft had
+/// taxied more than 150 m since then, room for one (TURN_NOW_WITHOUT_ADVANCE). An advance notice spoken
+/// in the same frame as its "… now" is dropped by the app, so it was never heard and does not count.
+/// An advance notice whose side (left, right or "continue") is not the side of the "… now" that follows
+/// it is TURN_ADVANCE_OTHER_WAY ("In 120 metres, continue onto taxiway L." then "Sharp left now").
+/// </summary>
+sealed class TurnTiming
+{
+    private const double RoomM = 150;
+    private static readonly System.Text.RegularExpressions.Regex Now = new(@"^(?:Turn )?(?:Sharp |Slight )?(left|right) now\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex Advance = new(@"^In [^,]+, (?:sharp |slight )?(left|right|continue)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    // "Taxiway M." on joining a taxiway: a "continue onto taxiway M" notice has no "… now" of its own, and is done.
+    private static readonly System.Text.RegularExpressions.Regex Joined = new(@"^Taxiway \S+\.$",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private double _since;
+    private bool _advance, _reported, _otherWayReported;
+    private string? _advanceSide, _advanceText;
+
+    public void Frame(string icao, string where, List<Finding> found, List<string> said, double odo, bool stopped)
+    {
+        foreach (var a in said)
+            foreach (var s in System.Text.RegularExpressions.Regex.Split(a, @"(?<=[.!?])\s+"))
+            {
+                if (Advance.Match(s) is { Success: true } am)
+                {
+                    _advanceSide = am.Groups[1].Value.ToLowerInvariant(); _advanceText = s;
+                    if (_advanceSide != "continue") _advance = true;
+                }
+                else if (Joined.IsMatch(s) && _advanceSide == "continue") _advanceSide = null;
+                else if (Now.Match(s) is { Success: true } nm)
+                {
+                    if (!_advance && odo - _since > RoomM && !_reported)
+                    {
+                        _reported = true;
+                        found.Add(new Finding(icao, "TURN_NOW_WITHOUT_ADVANCE", where, $"\"{s}\" with no advance notice after {odo - _since:F0} m of taxiing"));
+                    }
+                    if (_advanceSide != null && _advanceSide != nm.Groups[1].Value.ToLowerInvariant() && !_otherWayReported)
+                    {
+                        _otherWayReported = true;
+                        found.Add(new Finding(icao, "TURN_ADVANCE_OTHER_WAY", where, $"\"{_advanceText}\" then \"{s}\""));
+                    }
+                    _advance = false; _since = odo; _advanceSide = null;
+                }
+            }
+        if (stopped) { _advance = false; _since = odo; _advanceSide = null; }
+    }
+}
+
+/// <summary>
 /// A pilot who steers by the tone: yaw rate proportional to the pan (with reaction lag and
 /// a turn-rate limit that shrinks with speed), holds heading when the tone is silent, and
 /// taxis at 15 kt, slowing for large pans and when told to slow.
@@ -2130,14 +2521,45 @@ sealed class PilotModel
     /// <summary>Set for a precision tone (lineup: silent 0.5°, full pan 15°): the pilot reads the pan as an error estimate and corrects proportionally instead of turning hard on any pan.</summary>
     public bool Precision;
 
+    /// <summary>
+    /// VP_LINEUP_REACTION=seconds: the runway lineup's opening turn is flown by a pilot who hears
+    /// the tone this late and turns as hard as the logged one did (<see cref="Delayed"/>). Unset
+    /// (null) changes nothing; a value that is not a positive number stops the run (top of
+    /// Program.cs). Fitted to the KATL 27R lineup turn of 2026-11-28 and to nothing else:
+    /// 21 deg/s at 11 kt, 1.3 s between the tone crossing center and the yaw starting to
+    /// fall, 19 deg/s lost in 2.6 s. A real pilot grows careful after the first swing (KATL: 53,
+    /// 23, 15, 3 degrees past the target), so this reproduces the SIZE OF THE FIRST SWING, not the
+    /// later corrections; a pilot who stays this late and this hard never settles on any tone.
+    /// </summary>
+    public static readonly double? LineupReactionSec =
+        double.TryParse(Environment.GetEnvironmentVariable("VP_LINEUP_REACTION"), NumberStyles.Float,
+                        CultureInfo.InvariantCulture, out double reaction) && reaction > 0 ? reaction : null;
+    /// <summary>The speed of a whole runway lineup flown under VP_LINEUP_REACTION (the logged lineups ran at 7 to 17 kt); the standing pilot's is 6.</summary>
+    public const double DelayedLineupKt = 10.0;
+    /// <summary>Set by the flight while the runway lineup's opening turn has not yet stopped (<c>LineupSwingMeter.OpeningTurnStopped</c>), when <see cref="LineupReactionSec"/> is set.</summary>
+    public bool Delayed;
+    private readonly Queue<float> _late = new();
+
     public void Step(ref double hdg, ref double gs, float pan, double targetKt, double dt, double? holdHeading)
     {
         _lag.Enqueue(pan);
         float heard = _lag.Dequeue();                        // 0.3 s reaction
+        if (LineupReactionSec is double lateSec)
+        {
+            // What was heard LineupReactionSec ago, kept running through the taxi and the hold so
+            // the lineup starts with a full history.
+            _late.Enqueue(pan);
+            float late = _late.Count > (int)Math.Round(lateSec / dt) ? _late.Dequeue() : 0f;
+            if (Delayed) heard = late;
+        }
         double v = Math.Max(1.0, gs * 0.5144);
-        double maxRate = Math.Min(15.0, 0.15 * 9.81 / v * 57.2958);
+        // Delayed: 21 deg/s, a 10 m turn radius at low speed, 0.20 g (KATL: 20 to 21 deg/s from 8 to 11 kt).
+        double maxRate = Delayed
+            ? Math.Min(21.0, Math.Min(v / 10.0, 0.20 * 9.81 / v) * 57.2958)
+            : Math.Min(15.0, 0.15 * 9.81 / v * 57.2958);
         double want;
-        if (heard != 0f && Precision)
+        if (heard != 0f && Precision && Delayed && Math.Abs(heard) >= 0.99f) want = Math.Sign(heard) * maxRate;   // a hard pan: turn hard
+        else if (heard != 0f && Precision)
         {
             double p = Math.Clamp((Math.Abs(heard) - 0.25) / 0.75, 0, 1);
             double errEst = 1.0 + 14.0 * p * p;                      // inverse of the 1°/15° sqrt pan curve
@@ -2146,13 +2568,101 @@ sealed class PilotModel
         else if (heard != 0f) want = Math.Sign(heard) * maxRate * (0.5 + 0.5 * Math.Abs(heard));
         else if (holdHeading is { } hh) want = Math.Clamp(Geo.Norm(hh - hdg) * 1.0, -2, 2);
         else want = 0;
-        double accel = 12.0 * dt;                             // yaw-rate change per step
+        double accel = (Delayed ? 7.3 : 12.0) * dt;           // yaw-rate change per step
         _yawRate += Math.Clamp(want - _yawRate, -accel, accel);
         if (gs < 0.2) _yawRate = 0;
         hdg = (hdg + _yawRate * dt + 360) % 360;
         double dv = targetKt - gs;
         gs += Math.Clamp(dv, -4.0 * dt, 1.5 * dt);
         if (gs < 0) gs = 0;
+    }
+}
+
+/// <summary>
+/// How far the nose swings past the heading the runway lineup tone steers to, measured the way
+/// lineup_log_stats.py measures it on a pilot's own taxi_guidance.log, so harness and log figures
+/// compare. Stepped once per 0.1 s frame of a runway lineup until "Lined up".
+/// <para>error = target heading minus aircraft heading (+ = target right of the nose). A
+/// swing-through: the NOSE crosses the target, that is the error changes sign between two frames,
+/// both within 90 degrees of the target, while the aircraft yaws at 3 deg/s or more the way the
+/// error pointed. A frame in which the TARGET moved more than 10 degrees is a jump of the target
+/// (the entry stub handing over to the centerline intercept), not a crossing: it starts no swing
+/// and ends one being measured. A swing's overshoot: the largest error on the new side until the
+/// yaw that way falls to 0.3 deg/s.</para>
+/// <para>A tone burst is one stretch of sounding tone (silent to sounding); a small burst starts
+/// with the nose within 3 degrees of the target. They count the tone cutting in and out in the
+/// last degrees, which side flips do not see.</para>
+/// </summary>
+sealed class LineupSwingMeter
+{
+    private const double TargetJumpDeg = 10.0;
+    private bool _havePrev, _inSwing, _linedUp, _turned;
+    private double _t0, _tLast, _tLinedUp, _prevHdg, _prevErr, _prevTarget, _swingPeak, _first = -1, _max;
+    private int _swingSign, _swings5, _panFlips, _bursts, _smallBursts;
+    private float _prevPan, _lastPan;
+
+    /// <summary>A runway lineup was flown.</summary>
+    public bool Any { get; private set; }
+    /// <summary>
+    /// The lineup's opening turn is over: the aircraft has yawed at 3 deg/s or more and its yaw has
+    /// since fallen to 0.3 deg/s, whether or not the nose swung past the target on the way. Stays true.
+    /// </summary>
+    public bool OpeningTurnStopped { get; private set; }
+
+    public void Step(double t, double hdg, double targetHeading, float pan)
+    {
+        if (!Any) { Any = true; _t0 = t; }
+        _tLast = t;
+        double err = Geo.Norm(targetHeading - hdg);
+        if (pan != 0f)
+        {
+            if (_prevPan != 0f && Math.Sign(pan) != Math.Sign(_prevPan)) _panFlips++;
+            if (_lastPan == 0f) { _bursts++; if (Math.Abs(err) < 3.0) _smallBursts++; }
+            _prevPan = pan;
+        }
+        _lastPan = pan;
+        if (_havePrev)
+        {
+            double rate = Geo.Norm(hdg - _prevHdg) / 0.1;
+            bool targetJumped = Math.Abs(Geo.Norm(targetHeading - _prevTarget)) > TargetJumpDeg;
+            if (Math.Abs(rate) >= 3.0) _turned = true;
+            else if (_turned && Math.Abs(rate) <= 0.3) OpeningTurnStopped = true;
+            if (_inSwing)
+            {
+                if (!targetJumped && rate * _swingSign > 0.3) _swingPeak = Math.Max(_swingPeak, -_swingSign * err);
+                else EndSwing();
+            }
+            if (!_inSwing && !targetJumped && _prevErr * err < 0 && Math.Abs(_prevErr) < 90 && Math.Abs(err) < 90
+                && Math.Abs(rate) >= 3.0 && (rate > 0) == (_prevErr > 0))
+            {
+                _inSwing = true; _swingSign = rate > 0 ? 1 : -1; _swingPeak = Math.Max(0.0, -_swingSign * err);
+            }
+        }
+        _prevHdg = hdg; _prevErr = err; _prevTarget = targetHeading; _havePrev = true;
+    }
+
+    public void MarkLinedUp(double t)
+    {
+        if (!Any || _linedUp) return;
+        _linedUp = true; _tLinedUp = t;
+        if (_inSwing) EndSwing();
+    }
+
+    private void EndSwing()
+    {
+        _inSwing = false;
+        if (_first < 0) _first = _swingPeak;
+        _max = Math.Max(_max, _swingPeak);
+        if (_swingPeak >= 5.0) _swings5++;
+    }
+
+    /// <summary>first swing, largest swing (degrees), swings of 5 degrees or more, pan side flips, seconds to "Lined up" (or flown), lined up 1/0, tone bursts, small bursts.</summary>
+    public string ResultsField()
+    {
+        if (_inSwing) EndSwing();
+        double seconds = (_linedUp ? _tLinedUp : _tLast) - _t0;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{Math.Max(_first, 0.0):F1},{_max:F1},{_swings5},{_panFlips},{seconds:F1},{(_linedUp ? 1 : 0)},{_bursts},{_smallBursts}");
     }
 }
 
