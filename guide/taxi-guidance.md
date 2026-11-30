@@ -273,9 +273,9 @@ While you are changing a step, the button reads **Replace step 3** (still Alt+D)
 
 The **Clearance** list (Alt+U) holds the steps you have entered, in order, each read as a sentence: *"Left onto P"*, *"Cross runway 24L at P"*, *"Hold short of taxiway L"*. Arrow through it to hear the clearance back.
 
-Enter changes the selected step in place; see [Changing a step](#taxi-change-step).
+Enter changes the step you are on in place, the one your screen reader just read, even when nothing is selected; see [Changing a step](#taxi-change-step).
 
-Delete removes the selected step. While steps remain BA says nothing, because your screen reader reads the step now in its place; when you delete the last one you hear *"Steps cleared."*
+Delete removes the step you are on, in the same way. While steps remain BA says nothing, because your screen reader reads the step now in its place; when you delete the last one you hear *"Steps cleared."*
 
 ### Changing a step {#taxi-change-step}
 
@@ -293,7 +293,7 @@ A step you have changed keeps its place in the list when BA later drops the step
 
 ### Remove Step and Clear Steps {#taxi-remove-steps}
 
-**Remove Step** (Alt+M) removes the step selected in the Clearance list, or the last step when none is selected. From anywhere but the Clearance list it says which step went, for example *"Removed step 3: cross runway 24L."*, and when it leaves the list empty it adds *"Steps cleared."* With no steps it says *"No step to remove."*
+**Remove Step** (Alt+M) pressed in the Clearance list removes the step you are on, like Delete. Pressed from anywhere else in the window, it removes the step selected in the Clearance list, or the last step when none is selected. From anywhere but the Clearance list it says which step went, for example *"Removed step 3: cross runway 24L."*, and when it leaves the list empty it adds *"Steps cleared."* With no steps it says *"No step to remove."*
 
 **Clear Steps** (Alt+Z) empties the list and says *"Steps cleared."*
 
@@ -354,7 +354,7 @@ The planner has Alt shortcuts that jump straight to a control. A button's shortc
 
 </div>
 
-Every letter belongs to one control only, and Alt+V, Alt+L, Alt+R, Alt+X and Alt+H work from anywhere in the window. The At box has no shortcut: Tab reaches it from the name box. In the Clearance list, Enter changes the selected step and Delete removes it; while a step is being changed, Escape keeps it as it was (see [Changing a step](#taxi-change-step)). In this window plain Alt+Y is Fill from SayIntentions, while the Hold short key is Input Alt+Y (left bracket, then Alt+Y; see [Holding short after all](#holding-short-after-all)).
+Every letter belongs to one control only, and Alt+V, Alt+L, Alt+R, Alt+X and Alt+H work from anywhere in the window. The At box has no shortcut: Tab reaches it from the name box. In the Clearance list, Enter changes the step you are on and Delete or Alt+M removes it; while a step is being changed, Escape keeps it as it was (see [Changing a step](#taxi-change-step)). In this window plain Alt+Y is Fill from SayIntentions, while the Hold short key is Input Alt+Y (left bracket, then Alt+Y; see [Holding short after all](#holding-short-after-all)).
 
 ## Choosing Your Destination {#taxi-destination-types}
 
@@ -593,7 +593,7 @@ If the planner is already open, you do not have to open it again. When you come 
 
 If you are in the Clearance list on a step that finishes, you move to the step now in its place, and your screen reader reads it. If you are somewhere else in the window, the step you had selected stays selected while it is still listed. While BA updates the list, your choice in the name box stays, and BA never picks one for you.
 
-If nothing is left, you hear *"Steps cleared."* Add the new instruction (for "cross runway 04L", Alt+X, choose 04L, Enter), change any step ATC changed (for "continue via D instead of C", select Via C in the Clearance list, press Enter, choose D, Enter; see [Changing a step](#taxi-change-step)), remove any step ATC cancelled (select it in the Clearance list and press Delete, or press Alt+M, which removes the selected step, or the last step when none is selected), and press Calculate Route (Alt+C). The new route starts from where you are right now, not from where you were when you first opened the window. A Cross step still in the list is a fresh clearance for the new route: it clears the first crossing of that runway ahead, or the one at its At, and you hear it named as cleared once guidance starts.
+If nothing is left, you hear *"Steps cleared."* Add the new instruction (for "cross runway 04L", Alt+X, choose 04L, Enter), change any step ATC changed (for "continue via D instead of C", select Via C in the Clearance list, press Enter, choose D, Enter; see [Changing a step](#taxi-change-step)), remove any step ATC cancelled (select it in the Clearance list and press Delete or Alt+M; see [Remove Step and Clear Steps](#taxi-remove-steps)), and press Calculate Route (Alt+C). The new route starts from where you are right now, not from where you were when you first opened the window. A Cross step still in the list is a fresh clearance for the new route: it clears the first crossing of that runway ahead, or the one at its At, and you hear it named as cleared once guidance starts.
 
 If your Progressive leg ends just across a runway and you calculate again once you are across, before the leg has ended, you hear *"You are already across runway 24L. Add the next step."* Add the steps ATC gave you next and calculate again. Sometimes BA cannot tell which side of the runway you are now on, and says instead *"Could not tell which side of runway 24L you are on. Add the next step."* This happens when the crossing began on the runway itself or right at its edge (the route was calculated while you were on the runway, or with its first point already across it), when the point BA kept for that crossing lies on the runway's pavement in the airport's data, or when the airport's data has no usable outline for that runway.
 
