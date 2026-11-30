@@ -58,6 +58,40 @@ public static class RouteAhead
         return null;
     }
 
+    /// <summary>What the hold-short countdown counts down to (<see cref="NextCountdownStop"/>).</summary>
+    public enum CountdownStopKind { HoldShort, ClearedCrossing, LegEnd }
+
+    /// <summary>
+    /// The hold-short countdown's next stop, measured along the route as <see cref="NextStop"/> measures a hold short:
+    /// the first segment at or after <paramref name="currentIndex"/> that ends at a hold short, that is the route's last
+    /// segment when it ends a leg with no destination (<paramref name="legEnd"/>; the leg end wins over a hold short or a
+    /// cleared stop on the same segment, and a hold's label then leads its words), or, with <paramref name="cleared"/>
+    /// (while taxiing), that ends at a stop every runway of which the pilot was cleared across
+    /// (<see cref="ClearedCrossingHolds.CountsDownAsCleared"/>), with the distance to its end along the route. Null when
+    /// there is none, or when it is more than <paramref name="lookaheadMetres"/> away (the scan stops there). Counted on
+    /// their own segment alone, a leg end or a cleared line 2 m past the last node before it was first counted down 27 m
+    /// out, inside every tier.
+    /// </summary>
+    public static (int Index, double AlongMetres, CountdownStopKind Kind)? NextCountdownStop(
+        IReadOnlyList<TaxiRouteSegment> segments, int currentIndex, double toCurrentEndMetres, double lookaheadMetres,
+        bool legEnd, bool cleared)
+    {
+        if (currentIndex < 0) return null;
+        int last = segments.Count - 1;
+        double along = toCurrentEndMetres;
+        for (int i = currentIndex; i < segments.Count; i++)
+        {
+            if (i > currentIndex) along += segments[i].DistanceMeters;
+            if (along > lookaheadMetres) return null;
+            bool legEndHere = legEnd && i == last;
+            if (legEndHere) return (i, along, CountdownStopKind.LegEnd);
+            if (segments[i].IsHoldShortPoint) return (i, along, CountdownStopKind.HoldShort);
+            if (cleared && ClearedCrossingHolds.CountsDownAsCleared(segments[i], legEndHere, taxiing: true))
+                return (i, along, CountdownStopKind.ClearedCrossing);
+        }
+        return null;
+    }
+
     /// <summary>
     /// The next junction the turn notices speak about: the end of the first segment at or after
     /// <paramref name="currentIndex"/> where the route turns, or goes onto another named taxiway

@@ -70,12 +70,6 @@ public class RouteRunwayCrossingsTests
     }
 
     [Fact]
-    public void ComposeCrossingLabel_preserves_a_user_end_of_taxiway_hold()
-    {
-        Assert.Null(RouteRunwayCrossings.ComposeCrossingLabel("end of taxiway B", "10L"));
-    }
-
-    [Fact]
     public void ComposeCrossingLabel_preserves_a_label_naming_the_reciprocal_pavement()
     {
         Assert.Null(RouteRunwayCrossings.ComposeCrossingLabel("runway 10R", "28L"));

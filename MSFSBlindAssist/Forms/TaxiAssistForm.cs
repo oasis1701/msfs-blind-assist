@@ -16,11 +16,11 @@ namespace MSFSBlindAssist.Forms;
 ///
 /// Design:
 /// - Airport ICAO input, auto-filled with the airport the aircraft is at (CurrentAirport.Resolve, via MainForm.OpenTaxiForm)
-/// - Destination type selection (Runway / Gate-Parking)
+/// - Destination type selection (Runway; Gate, stand or parking; Progressive Taxi, which has none; De-icing area; Place)
 /// - Destination combo (runways or gates sorted by distance)
-/// - First taxiway combo: all taxiways sorted closest to farthest, with "(None - calculate shortest path)" at top
-/// - "Add Taxiway" button to dynamically add connected taxiway combos
-/// - Each added taxiway shows only connected taxiways from the previous selection
+/// - The clearance as a list of steps, in ATC's words and order: a step kind (Via, Left onto, Right onto, Cross,
+///   Hold short of), a name box whose list follows the kind (ClearanceNameLists), an optional "At" for a runway
+///   crossing, Add Step, the Clearance list (each step read as a sentence), Remove Step and Clear Steps
 /// - Screen reader optimized tab order
 /// </summary>
 public class TaxiAssistForm : Form
@@ -86,27 +86,17 @@ public class TaxiAssistForm : Form
     private Label lblGateSearch = null!;
     private TextBox txtGateSearch = null!;
     private ComboBox cmbDestination = null!;
-    // Intersection departure (runway destinations only): tick chkIntersection to
-    // line up partway down the runway at a taxiway intersection instead of the
-    // full-length threshold. cmbIntersection lists the valid intersections for the
-    // selected runway; _intersectionMap resolves the chosen label back to the graph
-    // node + centerline point + remaining runway.
-    private CheckBox chkIntersection = null!;
-    private ComboBox cmbIntersection = null!;
-    private readonly Dictionary<string, TaxiGraph.RunwayIntersection> _intersectionMap = new();
-    // Named-holding-point departure (runway destinations only): tick chkHoldingPoint
-    // to enter the runway at a PAINTED holding point picked by name (OSM
-    // aeroway=holding_position refs — LSZH "A2"), covering entries whose stub
-    // taxiway is UNNAMED in navdata (where the intersection list can't help).
-    // Resolution is TaxiGraph.ResolveHoldingPointEntries — the painted point only
-    // SELECTS the entry node; hold-short placement stays authoritative from
-    // navdata. Partway entries reuse the intersection lineup semantics (lineup
-    // target moves to the entry's centerline projection); full-length entries
-    // keep the start-table lineup point and just force WHICH stub is used.
-    private CheckBox chkHoldingPoint = null!;
-    private ComboBox cmbHoldingPoint = null!;
-    private readonly Dictionary<string, (TaxiGraph.RunwayIntersection Entry, bool Partway)> _holdingPointMap = new();
-    // Last runway whose default (untick-everything) holding point was announced, so
+    // The Runway entry list (runway destinations only, stage 4 D9): "Full length", then every
+    // taxiway intersection and every PAINTED holding point (OSM aeroway=holding_position refs,
+    // LSZH "A2", covering entries whose stub is UNNAMED in navdata) down the runway, built by
+    // RunwayEntryList.Build (PopulateRunwayEntries). An intersection lines up partway down at
+    // that taxiway; a holding point SELECTS the entry node (hold-short placement stays
+    // navdata's), a partway one moving the lineup target too. _runwayEntries holds the items
+    // in the combo's order (the combo shows their labels); Calculate reads SelectedRunwayEntry.
+    private Label lblRunwayEntry = null!;
+    private ComboBox cmbRunwayEntry = null!;
+    private IReadOnlyList<RunwayEntryItem> _runwayEntries = Array.Empty<RunwayEntryItem>();
+    // Last runway whose default (Full length) holding point was announced, so
     // re-entering the same selection doesn't repeat the call-out. Cleared on airport
     // load. See AnnounceDefaultHoldingPoint.
     private string _lastHoldingPointAnnounceKey = "";
@@ -167,30 +157,76 @@ public class TaxiAssistForm : Form
     // (e.g. iniBuilds EGNM 32 via D1, EGGW). Passed to LoadRoute as
     // fullLengthBacktrack; the entrance node is found via FindBacktrackEntryNode.
     private CheckBox chkFullLengthBacktrack = null!;
-    private Label lblFirstTurn = null!;
-    private ComboBox cmbFirstTurn = null!;
-    private Label lblFirstTaxiway = null!;
-    private ComboBox cmbFirstTaxiway = null!;
-    private CheckBox chkFirstHoldShort = null!;
-    private Label lblFirstHoldShortRunway = null!;
-    private ComboBox cmbFirstHoldShortRunway = null!;
-    private Button btnAddTaxiway = null!;
-    // Progressive Taxi terminator controls. These are form-level (not per-row):
-    // RefreshTerminatorRow() repositions and shows them on whichever taxiway row
-    // is CURRENTLY last, and only when the destination type is Progressive Taxi
-    // (index 2). The chosen terminator therefore "travels with the last row" as
-    // the spec requires. The terminator block is SELF-CONTAINED: it carries its
-    // own target pickers — cmbTerminatorRunway for the runway terminators (Hold
-    // short of runway / After crossing runway) and cmbTerminatorTaxiway for the
-    // taxiway terminator (and the optional cross-at taxiway). The per-row "Hold
-    // short of runway" combos are NOT reused for the terminator target; they keep
-    // their single meaning of an intermediate hold-short on any row.
-    private Label lblTerminatorType = null!;
-    private ComboBox cmbTerminatorType = null!;
-    private Label lblTerminatorRunway = null!;
-    private ComboBox cmbTerminatorRunway = null!;
-    private Label lblTerminatorTaxiway = null!;
-    private ComboBox cmbTerminatorTaxiway = null!;
+    // The step block: the clearance as ATC said it, one step at a time (spec 8.2). The kind
+    // list picks what the name box lists (ClearanceNameLists); the "At" box shows only for a
+    // runway crossing; Add Step puts the step at the end of the Clearance list, which reads
+    // each step as a sentence, or, after Enter on a step there, replaces that step in place
+    // (_changingStepIndex). _steps is the list itself, in the order entered, and the one
+    // thing Calculate reads (ClearancePlanner.Build).
+    private Label lblStepKind = null!;
+    private ComboBox cmbStepKind = null!;
+    private Label lblStepName = null!;
+    private ComboBox cmbStepName = null!;
+    private Label lblStepAt = null!;
+    private ComboBox cmbStepAt = null!;
+    private Button btnAddStep = null!;
+    private Label lblClearance = null!;
+    private ListBox lstClearance = null!;
+    private Button btnRemoveStep = null!;
+    private Button btnClearSteps = null!;
+    private readonly List<ClearanceStep> _steps = new();
+    // What the list is trimmed from while a route is live (spec 8.2): the steps the last successful Calculate used, as
+    // it used them (guidance's progress counts Via steps and numbers crossings by THIS list, so a trim always starts from
+    // it, never from a list already trimmed), and whether that Calculate had a destination. Null when the list holds no
+    // leg being flown: none calculated yet, or emptied since (Clear Steps, the fill, an airport change, a leg's end).
+    private List<ClearanceStep>? _calculatedSteps;
+    private bool _calculatedWithDestination;
+    // True while the list holds the steps a Progressive leg's end kept for the next leg (EmptyStepsAfterLeg): it holds no
+    // calculated leg then, yet the next leg end that reaches it (guidance stopped, a landing) still empties it, so a typed
+    // departure step never reaches the taxi-in. Cleared when a Calculate records its list and when the list is emptied.
+    private bool _listKeptFromLeg;
+    // For each step in _steps, its index in _calculatedSteps; -1 for a step added since. And the indexes of the
+    // calculated steps the pilot removed since (Remove Step, a made crossing dropped by an append): a trim never brings
+    // one back.
+    private readonly List<int> _stepOrigins = new();
+    private readonly HashSet<int> _removedOrigins = new();
+    // The step being changed in place (Enter on it in the Clearance list, BeginStepChange), -1 when none: the step boxes
+    // hold it, Add Step replaces it (ReplaceStepFromInputs), Escape keeps it (CancelStepChange). Anything else that changes
+    // the list closes the change first, so a replacement never lands on a step that has moved. UI thread only.
+    private int _changingStepIndex = -1;
+    // The "At" box's item for the place of the runway crossing being changed when no offered item names it (a crossing
+    // made at a holding point now behind the aircraft): ClearanceStepEntry.OwnPlaceLabel, rebuilt with the At list; a pick
+    // of it keeps the step's place (ClearanceStepEntry.BuildForChange). Null when there is none.
+    private string? _changingOwnAtLabel;
+    // Add Step's own text, name and description, put back when a change closes (EndStepChange): kept here so the button's
+    // text is written as a literal once (ClearanceStepEntryTests reads the access keys from the Text literals).
+    private string _addStepText = "";
+    private string _addStepName = "";
+    private string _addStepDescription = "";
+    private const string ReplaceStepDescription =
+        "Replace the step being changed with the one in the boxes. Enter in the step kind, name or At box does the same. Escape keeps the step as it was.";
+    // Bumped by every successful Calculate. A guidance event queues its action with the number it saw, and the action
+    // is skipped when a Calculate has built a list since: a late leg end never empties the list of the leg just set.
+    private int _calculateGeneration;
+    // How many times the window has been shown (PrepareForOpening: the Airport box the first time only).
+    private int _timesShown;
+    // Where focus lands as the window opens (PrepareForOpening), focused by FocusForOpening if activation has not.
+    private Control? _openingFocusControl;
+    // Whether the "At" box is shown (a Cross or Hold short of step with a runway chosen, ClearanceStepEntry.ShowsAtBox).
+    // A field, not cmbStepAt.Visible, which also reads false whenever the form itself is hidden.
+    private bool _stepAtShown;
+    // Set while the kind is set by code (an access key, Add Step), so the kind list's own
+    // change handler does not refill the name box a second time.
+    private bool _settingStepKind;
+    // Set while the name box is refilled, so the "At" box is rebuilt once, after the fill.
+    private bool _fillingStepName;
+    // The step sentence waiting for the screen reader to finish naming the box focus just
+    // moved to (see SpeakStepAdded), and the one-shot timer that speaks it.
+    private string? _pendingStepSpeech;
+    private System.Windows.Forms.Timer? _stepSpeechTimer;
+    // Once a second while the window is shown (started and stopped in OnVisibleChanged), created once: the step list
+    // follows guidance while this is the active window (OnFollowTimerTick, FollowGuidance).
+    private System.Windows.Forms.Timer? _followTimer;
     // Published NAMED holding points (VIKAS, N2E…) for the loaded airport:
     // online-sourced designators resolved onto navdata graph nodes by
     // NamedHoldingPointResolver. Empty when augmentation is off, the airport has
@@ -199,44 +235,17 @@ public class TaxiAssistForm : Form
     private List<NamedHoldingPoint> _namedHoldingPoints = new();
     // True once ResolveNamedHoldingPoints has actually SEEN online holding-point data
     // for the loaded airport — whether or not any of it resolved. Gates the retry in
-    // PopulateTerminatorTaxiwayList and EnsureHoldingPointsListed: while the async fetch
-    // hasn't landed the raw list is empty and retrying costs nothing (the resolve
+    // RefreshStepNameList, RefreshStepAtList and EnsureHoldingPointsListed: while the async
+    // fetch hasn't landed the raw list is empty and retrying costs nothing (the resolve
     // early-returns before scanning), but once raw data has arrived the O(points × nodes)
-    // scan must not repeat on every dropdown open and every taxiway row add/remove.
+    // scan must not repeat on every list refill.
     private bool _namedHoldingPointsResolved;
-    // "Cross at" HOLDING POINTS offered by the After-crossing-runway terminator
-    // ("cross runway 23R at P1"), keyed by their combo label. Rebuilt with the list
-    // in PopulateTerminatorTaxiwayList and read at Calculate, so a label only ever
-    // resolves to a point that had a genuine crossing when it was offered.
+    // "At" HOLDING POINTS offered for a runway crossing or hold short ("cross runway 23R at P1",
+    // "hold short of runway 27L at A2"), keyed by their label in the "At" box. Rebuilt with that
+    // list (RefreshStepAtList) and read when the step is added, so a label only ever resolves to
+    // a point that had a genuine crossing when it was offered.
     private readonly Dictionary<string, NamedHoldingPoint> _crossAtHoldPoints = new();
     private const string CrossAtHoldPointSuffix = HoldShortTargetList.HoldingPointSuffix;
-    // The holding points listed among the taxiways of the Progressive "Hold short of
-    // taxiway or named holding point" target list, keyed by their combo label ("L2 (holding
-    // point)", HoldShortTargetList). Rebuilt with the list and read at Calculate. (Every
-    // row's "Hold short of" combo lists them too, as the entries themselves.) One list of
-    // things to hold short of, because that is how ATC words it ("hold short of L2", LOWW
-    // 2026-11-14): holding points used to sit under a terminator type of their own.
-    private readonly Dictionary<string, NamedHoldingPoint> _terminatorHoldPoints = new();
-    // Computed height of the terminator block (1-3 visible lines depending on
-    // terminator type), read by UpdateLayout. Always set by RefreshTerminatorRow
-    // before UpdateLayout consumes it (and UpdateLayout only reads it while the
-    // block is visible), so the initial 0 is never observed.
-    private int _terminatorBlockHeightPx;
-    // Display strings for the terminator type combo, index-aligned with the
-    // ProgressiveTerminatorType resolution switch in OnCalculateClicked.
-    private static readonly string[] TerminatorTypeItems =
-    {
-        "Hold short of runway",
-        "Hold short of taxiway or named holding point",
-        "After crossing runway",
-        "End of last taxiway"
-    };
-    // The target picker of the "Hold short of taxiway or named holding point" terminator
-    // (cmbTerminatorTaxiway doubles as the cross-at picker, so RefreshTerminatorRow swaps
-    // these in and out with the terminator type).
-    private const string HoldShortOfTaxiwayOrPointLabel = "Hold short of taxi&way or holding point:";
-    private const string HoldShortOfTaxiwayOrPointDescription =
-        "Pick the taxiway or the named holding point to hold short of. Holding points are listed among the taxiways and marked \"(holding point)\". For a taxiway, guidance stops where it meets the last taxiway in your route. For a holding point, guidance stops at that point.";
     private Button btnSayIntentions = null!;
     private Button btnCalculate = null!;
     private Button btnStop = null!;
@@ -244,64 +253,11 @@ public class TaxiAssistForm : Form
     private Label lblRouteSummary = null!;
     private TextBox txtRouteSummary = null!;
 
-    // Constant entry shown in every "Hold short of runway" combo when no
-    // explicit runway hold-short has been picked. Match exactly when reading
-    // user selections back out so we can distinguish "no selection" from a
-    // genuine runway pick.
-    private const string NO_RUNWAY_HOLDSHORT = "(none)";
-
-    // Sentinel "&Of runway:" mnemonic letter for the per-row dropdown. Picked
-    // because A, T, E, F, H, D, C, S are already burned by other form controls
-    // (see the mnemonic plan at the top of InitializeFormControls). O is free
-    // and reads cleanly: "Hold short OF runway".
-    private const string HOLD_SHORT_RUNWAY_LABEL = "Hold short &of:";
-    // Inside the per-row "Hold short of" combos a runway is plain text ("16") and a taxiway
-    // or named holding point is a HoldShortTargetList.Entry ("B10", "L2 (holding point)"):
-    // the item's TYPE says what a pick is. A taxiway read "Taxiway B10" until 2026-11-14,
-    // which put every taxiway under T for first-letter navigation.
-
-    private Panel pnlTaxiways = null!;
-
-    /// <summary>
-    /// One dynamically-added taxiway row in the planner. Holds a direct reference
-    /// to every control the row owns — including the second-line
-    /// "Hold short of runway:" label — so the row can be removed and its per-row
-    /// controls toggled without scanning the panel by pixel position or label text.
-    /// </summary>
-    private sealed class TaxiwayRow
-    {
-        public Label TurnLabel = null!;             // line 1: "Turn onto taxiway N:" label
-        public ComboBox Turn = null!;               // line 1: Automatic / Left / Right
-        public Label Label = null!;                 // line 2: "Taxiway N:" label
-        public ComboBox Combo = null!;              // line 2: taxiway selector
-        public CheckBox HoldShort = null!;          // line 2: "Hold short" checkbox
-        public Label HoldShortRunwayLabel = null!;  // line 3: "Hold short of runway:" label
-        public ComboBox HoldShortRunway = null!;    // line 3: runway combo
-        public Button RemoveBtn = null!;            // line 2: "Remove" button
-
-        /// <summary>Every control this row owns — used to remove/dispose the row in one pass.
-        /// Named OwnedControls (not Controls) to avoid confusion with WinForms' Control.Controls.</summary>
-        public IEnumerable<Control> OwnedControls =>
-            new Control[] { TurnLabel, Turn, Label, Combo, HoldShort, HoldShortRunwayLabel, HoldShortRunway, RemoveBtn };
-    }
-
-    private List<TaxiwayRow> _additionalTaxiways = new();
-    private const int MAX_ADDITIONAL_TAXIWAYS = 20;
-
-    // Vertical pixel height of one dynamic taxiway row inside pnlTaxiways.
-    // Three-line layout: line 1 holds the Turn list; line 2 the taxiway combo +
-    // Hold-short checkbox + Remove button; line 3 the "Hold short of runway" combo.
-    private const int DYNAMIC_ROW_HEIGHT_PX = 108;
-
-    // The Turn list items, by index: 0 Automatic, 1 Left, 2 Right (the numbering
-    // TurnPickCarryOver.FromRows reads). Shared by the first row and every dynamic row.
-    private static readonly string[] TurnItems = { "Automatic", "Left", "Right" };
-    private const string TURN_LIST_DESCRIPTION =
-        "Optional. Choose Left or Right when ATC names the direction of the turn onto this taxiway, such as left on Charlie. Leave at Automatic to let the route decide. On the first taxiway, left and right are from the way you are facing when you press Calculate; at a stand, set it after pushback.";
+    // The panel that holds the step block (it held the taxiway rows before the step list).
+    private Panel pnlSteps = null!;
 
     // Cached runway designators for the current airport (e.g. ["09L","09R","27L","27R"]).
-    // Populated on airport load; consumed when constructing every Hold-short-of-runway
-    // combo (first row + each dynamically added row).
+    // Populated on airport load; the runways the Cross and Hold short of name lists offer.
     private List<string> _airportRunwayIds = new();
 
     // State
@@ -341,8 +297,10 @@ public class TaxiAssistForm : Form
     private Dictionary<string, double> _destinationHeadingMap = new();
     private Dictionary<string, double> _destinationHeadingTrueMap = new();
     private Dictionary<string, (double lat, double lon)> _destinationThresholdMap = new();
-    // Progressive Taxi: maps "Runway X" display name → Runway, used by the "After crossing runway"
-    // and "Hold short of runway" terminators to resolve the far-side / near-side node at Calculate time.
+    // Maps "Runway X" → Runway for every open runway end of the loaded airport, for every destination
+    // type (a Cross step can come with any destination): the "At" box's crossing places, the name lists'
+    // "runways your last taxiway crosses first", and the far-side / near-side node a leg with no
+    // destination ends at. Filled on airport load (LoadAirportDataCoreAsync).
     private Dictionary<string, Runway> _crossRunwayMap = new();
     // Gate mode: maps the display label (same key as _destinationNodeMap) → ParkingSpot.
     // Populated in the gate branch of PopulateDestinations so OnCalculateClicked can pass the
@@ -476,6 +434,11 @@ public class TaxiAssistForm : Form
         _dockingManager = dockingManager;
         _importFromSayIntentions = importFromSayIntentions;
         InitializeFormControls();
+
+        // The step list follows guidance (spec 8.2, 8.8): emptied when its leg ends, a crossing the Hold short key puts
+        // back shown as its hold short. Form-scoped: unsubscribed in Dispose.
+        _guidanceManager.StateChanged += OnGuidanceStateChanged;
+        _guidanceManager.ClearedCrossingsChanged += OnClearedCrossingsChanged;
     }
 
     /// <summary>
@@ -536,40 +499,42 @@ public class TaxiAssistForm : Form
         this.MaximizeBox = false;
         this.MinimizeBox = false;
         this.KeyPreview = true;
-        this.KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) this.Close(); };
+        this.KeyDown += OnFormKeyDown;
 
         int y = 15;
         int labelX = 15;
         int controlX = 15;
         int controlWidth = 370;
 
-        // Mnemonic plan (must be unique across the form so Alt+letter jumps to one
-        // unambiguous control; duplicates cause Windows to cycle, which is jarring
-        // for blind users):
-        //   Alt+A  Airport (ICAO)
-        //   Alt+T  Destination Type combo
-        //   Alt+E  Destination combo (D&estination)
-        //   Alt+F  First taxiway combo
-        //   Alt+H  First Hold-short checkbox  (dynamic Hold-shorts share Alt+H — cycle)
-        //   Alt+O  Hold short &of runway combo (first row + dynamic — all cycle on Alt+O)
-        //   Alt+D  Add (D)taxiway button
-        //   Alt+N  Progressive-taxi termi&nator type combo (last row only, index 2)
-        //   Alt+U  Progressive-taxi terminator R&unway target combo (last row only,
-        //          types "Hold short of runway" / "After crossing runway")
-        //   Alt+W  Progressive-taxi terminator taxi&way-or-holding-point target combo (last
-        //          row only, type "Hold short of taxiway or named holding point"); the SAME
-        //          combo becomes the optional "Cross at ta&xiway" picker (Alt+X) for type
-        //          "After crossing runway"
-        //   Alt+C  Calculate Route
-        //   Alt+S  Stop Guidance
-        //   Alt+R  Remove (dynamic) — shared across all Remove buttons (cycle)
-        //   Alt+2..9  Dynamic Taxiway label (Taxiway &2 .. Taxiway &9)
+        // Access keys (each letter on one control only: Windows Forms does not cycle a shared
+        // letter, it takes the first match after the focused control, so a shared letter can
+        // press the wrong button; ClearanceStepEntryTests pins one control per letter):
+        //   Alt+A  Airport (ICAO)                  Alt+T  Destination type
+        //   Alt+G  Gate search                     Alt+E  Destination (D&estination)
+        //   Alt+F  Show fitting only               Alt+O  Hide occupied stands
+        //   Alt+I  Runway entry list               Alt+3  CAT III / low-visibility hold
+        //   Alt+B  Full-length departure (backtrack)
+        //   Alt+K  Step kind list                  Alt+W  Name box (its label follows the kind)
+        //   Alt+D  Add Step                        Alt+U  Clearance list
+        //   Alt+M  Remove Step                     Alt+Z  Clear Steps
+        //   Alt+V, Alt+L, Alt+R, Alt+X, Alt+H  pick the step kind (Via, Left onto, Right onto,
+        //          Cross, Hold short of) and put focus in the name box, from anywhere in the
+        //          window (ProcessMnemonic): no control may take these five letters
+        //   Alt+Y  Fill from SayIntentions         Alt+C  Calculate Route
+        //   Alt+S  Stop Guidance                   Alt+N  Last route summary ("(&N)": no letter
+        //          of its own words is free, and it once shared S, which stopped guidance)
+        //   Enter on a step in the Clearance list loads it into the step boxes to change it in
+        //          place: Add Step reads "Replace step N" (still Alt+D, ClearanceStepEntry's
+        //          ReplaceButtonText) and Escape keeps the step; with no change open, Escape
+        //          closes the window (OnFormKeyDown); in a dropped-down combo list Escape
+        //          only closes the list, before either of those
         //
-        // Tab order (top→bottom of form, no jumps to dynamic panel at the end):
-        //   1 txtAirport, 2 cmbDestType, 3 cmbDestination,
-        //   4 cmbFirstTaxiway, 5 chkFirstHoldShort, 6 btnAddTaxiway,
-        //   7 pnlTaxiways (dynamic taxiway groups visit here in insertion order),
-        //   8 btnCalculate, 9 btnStop.
+        // Tab order (top to bottom, explicit TabIndex below; a label with an access key sits
+        // immediately before its control, or the key lands on whatever follows its number):
+        //   Airport, Destination type, Gate search, Destination, the runway options (Runway
+        //   entry, CAT III, backtrack), the stand
+        //   filters, then the step block (Step kind, name box, At, Add Step, Clearance, Remove
+        //   Step, Clear Steps), Fill from SayIntentions, Calculate, Stop, Last route summary.
 
         // Airport ICAO
         lblAirport = new Label
@@ -606,9 +571,11 @@ public class TaxiAssistForm : Form
             Width = controlWidth,
             DropDownStyle = ComboBoxStyle.DropDownList,
             AccessibleName = "Destination type",
-            AccessibleDescription = "Select whether to taxi to a runway, a gate/parking position, a progressive taxi (route to a hold short or across a runway), a deice area, or a place (FBO, hangar, fuel, terminal, or cargo)"
+            AccessibleDescription = "Select whether to taxi to a runway, a gate, stand or parking position, a progressive taxi with no destination (the steps say where the leg ends), a de-icing area, or a place (FBO, hangar, fuel, terminal, or cargo)"
         };
-        cmbDestType.Items.AddRange(new object[] { "Runway", "Gate / Parking", "Progressive Taxi", "Deice Area", "Place" });
+        // Tested by index throughout (0 runway, 1 stand, 2 no destination, 3 de-icing, 4 place):
+        // only the text may change.
+        cmbDestType.Items.AddRange(new object[] { "Runway", "Gate, stand or parking", "Progressive Taxi (no destination)", "De-icing area", "Place" });
         cmbDestType.SelectedIndex = 0;
         cmbDestType.SelectedIndexChanged += OnDestTypeChanged;
         y += 30;
@@ -718,19 +685,12 @@ public class TaxiAssistForm : Form
             AccessibleName = "Destination",
             AccessibleDescription = "Select the destination runway or gate"
         };
-        // Re-list intersections when the runway changes (only matters while the
-        // intersection checkbox is on and a runway destination is selected). Guard
-        // on a real selection (>= 0): repopulating the destination combo fires this
-        // with a transient SelectedIndex of -1, and re-listing then would find no
-        // runway and spuriously announce "no intersections" + untick the box.
+        // A runway picked (by the pilot or a list rebuild) puts the Runway entry list back at
+        // Full length, listing that runway's entries (D12), before the call-out below.
         cmbDestination.SelectedIndexChanged += (s, e) =>
         {
-            if (cmbDestType.SelectedIndex == 0 && chkIntersection.Checked
-                && cmbDestination.SelectedIndex >= 0)
-                ShowIntersectionListOrFallback(focusCombo: false);
-            if (cmbDestType.SelectedIndex == 0 && chkHoldingPoint.Checked
-                && cmbDestination.SelectedIndex >= 0)
-                ShowHoldingPointListOrFallback(focusCombo: false);
+            if (cmbDestType.SelectedIndex == 0)
+                PopulateRunwayEntries(keepSelection: false);
             // Tell the pilot which painted holding point a plain full-length departure
             // from this runway uses, so they can tell it apart from the one ATC named.
             AnnounceDefaultHoldingPoint();
@@ -740,77 +700,63 @@ public class TaxiAssistForm : Form
         cmbDestination.DropDownClosed += OnDestinationDropDownClosed;
         y += 30;
 
-        // Intersection departure. Runway destinations only — hidden for gate /
-        // progressive / deice. When ticked, cmbIntersection lists the taxiways
-        // that meet the selected runway (each with runway remaining ahead), and
-        // Calculate lines the aircraft up at that intersection instead of the
-        // full-length threshold. A permanent slot (like the gate-search row
-        // above) so the layout doesn't jump; the controls just hide/show.
-        chkIntersection = new CheckBox
+        // The Runway entry list (D9). Runway destinations only — hidden for gate /
+        // progressive / deice. "Full length" first, then the taxiway intersections and
+        // painted holding points down the runway, each with the runway remaining ahead; Calculate
+        // enters the runway at the one chosen (an intersection or a partway holding point lines up
+        // there instead of at the full-length threshold). A permanent slot (like the gate-search
+        // row above) so the layout doesn't jump; the controls just hide/show.
+        lblRunwayEntry = new Label
         {
-            Text = "&Intersection departure",
-            Location = new System.Drawing.Point(controlX, y),
+            Text = "Runway entry (&I):",
+            Location = new System.Drawing.Point(labelX, y),
             AutoSize = true,
             // Visible for the default (Runway) destination type. OnDestTypeChanged
             // is wired AFTER cmbDestType.SelectedIndex = 0, so it never fires during
-            // construction — the checkbox must therefore be born in the state that
+            // construction — the list must therefore be born in the state that
             // matches the default selection, or the whole feature is invisible on
             // first open until the user toggles the destination type away and back.
             Visible = cmbDestType.SelectedIndex == 0,
-            AccessibleName = "Intersection departure",
-            AccessibleDescription = "Line up at a runway intersection instead of full length"
+            AccessibleName = "Runway entry label"
         };
-        chkIntersection.CheckedChanged += OnIntersectionToggled;
-        y += 26;
-        cmbIntersection = new ComboBox
+        y += 20;
+        cmbRunwayEntry = new ComboBox
         {
             Location = new System.Drawing.Point(controlX, y),
             Width = controlWidth,
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Visible = false,
-            AccessibleName = "Intersection",
-            AccessibleDescription = "Select the taxiway intersection to depart from, with runway remaining ahead"
-        };
-        y += 30;
-
-        // Named holding-point departure. Runway destinations only (same visibility
-        // rule as chkIntersection — born in the default-selection state because
-        // OnDestTypeChanged is wired after the initial SelectedIndex = 0). When
-        // ticked, cmbHoldingPoint lists the runway's PAINTED holding points by name
-        // (from online augmentation — LSZH A1/A2), and Calculate routes to that
-        // exact entry: hold short there, then the normal lineup flow (and Takeoff
-        // Assist auto-activation) continues from that entry.
-        chkHoldingPoint = new CheckBox
-        {
-            Text = "Depart from named holding &point",
-            Location = new System.Drawing.Point(controlX, y),
-            AutoSize = true,
             Visible = cmbDestType.SelectedIndex == 0,
-            AccessibleName = "Depart from named holding point",
-            AccessibleDescription = "Enter the runway at a painted holding point chosen by name, for example A2, and line up from there"
+            AccessibleName = "Runway entry",
+            AccessibleDescription = "Where to enter the runway: full length, or a taxiway intersection or painted holding point further down, each with the runway remaining ahead"
         };
-        chkHoldingPoint.CheckedChanged += OnHoldingPointToggled;
-        y += 26;
-        cmbHoldingPoint = new ComboBox
+        // Refilled, keeping the choice, when focus arrives or the list opens (D12): the aircraft's
+        // side of the runway and the online holding points can change after it was filled, and
+        // arrowing a DropDownList never raises DropDown.
+        cmbRunwayEntry.Enter += (s, e) => PopulateRunwayEntries(keepSelection: true);
+        cmbRunwayEntry.DropDown += (s, e) => PopulateRunwayEntries(keepSelection: true);
+        // The pilot back on Full length (SelectionChangeCommitted: their own change only, never a refill's): say which
+        // painted holding point that departure uses, as unticking "Depart from named holding point" did. Forced past
+        // the repeat guard: the pilot has just changed which entry the route uses, so the same answer is news here.
+        cmbRunwayEntry.SelectionChangeCommitted += (s, e) =>
         {
-            Location = new System.Drawing.Point(controlX, y),
-            Width = controlWidth,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            Visible = false,
-            AccessibleName = "Holding point",
-            AccessibleDescription = "Select the named holding point to enter the runway at, with runway remaining ahead"
+            if (SelectedRunwayEntry is not { Kind: RunwayEntryKind.FullLength }) return;
+            _lastHoldingPointAnnounceKey = "";
+            AnnounceDefaultHoldingPoint();
         };
+        // Never empty: Full length until an airport and a runway give it more.
+        PopulateRunwayEntries(keepSelection: false);
         y += 30;
 
         // CAT III / low-visibility hold. Runway destinations only (same visibility
-        // rule as chkIntersection — see the note there about being born in the
+        // rule as the Runway entry list — see the note there about being born in the
         // default-selection state because OnDestTypeChanged is wired after the
         // initial SelectedIndex = 0). Default OFF = hold at the full-length line
         // (closest to the runway, a normal clearance); ticked = hold further back
         // at the CAT III / ILS hold to protect the ILS critical area in low vis.
         chkCatIiiHold = new CheckBox
         {
-            Text = "CAT III / low-visibility hold (&LVP)",
+            // Alt+3: Alt+L is "Left onto" (ProcessMnemonic).
+            Text = "CAT &3 / low-visibility hold (LVP)",
             Location = new System.Drawing.Point(controlX, y),
             AutoSize = true,
             Visible = cmbDestType.SelectedIndex == 0,
@@ -822,7 +768,7 @@ public class TaxiAssistForm : Form
         y += 30;
 
         // Full-length backtrack departure. Runway destinations only (same
-        // visibility rule as chkIntersection / chkCatIiiHold — born visible in the
+        // visibility rule as the Runway entry list / chkCatIiiHold — born visible in the
         // default runway selection because OnDestTypeChanged is wired after the
         // initial SelectedIndex = 0). Default OFF. When ticked, guidance takes the
         // pilot onto the runway at an intermediate entrance, backtracks to the
@@ -841,201 +787,135 @@ public class TaxiAssistForm : Form
         };
         y += 30;
 
-        // Turn onto the first taxiway. It comes BEFORE the taxiway list because that is
-        // how a clearance reads ("turn left onto Charlie"). A pilot with no turn to set
-        // picks the taxiway and tabs on; one with a turn presses Shift+Tab from the
-        // taxiway list. The label has no mnemonic and the pair shares the taxiway list's
-        // TabIndex (set with the tab order below), so no Alt shortcut moves.
-        lblFirstTurn = new Label
+        // The step block (spec 8.2): the clearance as ATC said it, in the order said. Every
+        // control sits in pnlSteps, which LayoutStepBlock arranges (the "At" line comes and
+        // goes); tab order and access keys are set with the rest below.
+        lblStepKind = new Label
         {
-            Text = "Turn onto first taxiway:",
-            Location = new System.Drawing.Point(labelX, y + 2),
+            Text = "Step &kind:",
             AutoSize = true,
-            // Explicit, so Add() does not auto-number it "highest + 1" and shift every
-            // label added after it; reassigned to the taxiway list's index below.
-            TabIndex = 0
+            AccessibleName = "Step kind label"
         };
-        cmbFirstTurn = new ComboBox
+        cmbStepKind = new ComboBox
         {
-            TabIndex = 0,
-            Location = new System.Drawing.Point(controlX + 180, y),
-            Width = 110,
+            Width = 250,
             DropDownStyle = ComboBoxStyle.DropDownList,
-            AccessibleName = "Turn onto first taxiway",
-            AccessibleDescription = TURN_LIST_DESCRIPTION
+            AccessibleName = "Step kind",
+            AccessibleDescription = "Alt+V via, Alt+L left onto, Alt+R right onto, Alt+X cross, Alt+H hold short of. Each selects the kind and moves to the name box. Use left onto or right onto only when ATC names the turn; as the first step, left and right are from the way you are facing when you press Calculate, so at a stand calculate after pushback."
         };
-        cmbFirstTurn.Items.AddRange(TurnItems);
-        cmbFirstTurn.SelectedIndex = 0;
-        y += 28;
+        cmbStepKind.Items.AddRange(ClearanceStepEntry.KindItems.Cast<object>().ToArray());
+        cmbStepKind.SelectedIndex = (int)ClearanceStepKind.Via;
+        cmbStepKind.SelectedIndexChanged += (s, e) => { if (!_settingStepKind) RefreshStepNameList(); };
+        cmbStepKind.KeyDown += OnStepBoxKeyDown;
 
-        // First taxiway
-        lblFirstTaxiway = new Label
+        // The name box: its label, accessible name and list follow the kind (RefreshStepNameList).
+        lblStepName = new Label
         {
-            Text = "&First taxiway:",
-            Location = new System.Drawing.Point(labelX, y),
+            Text = ClearanceStepEntry.NameBoxLabel(ClearanceStepKind.Via),
             AutoSize = true,
-            AccessibleName = "First taxiway Label"
+            AccessibleName = "Name box label"
         };
-        y += 20;
-        cmbFirstTaxiway = new ComboBox
+        cmbStepName = new ComboBox
         {
-            Location = new System.Drawing.Point(controlX, y),
-            Width = 280,
+            Width = controlWidth,
             DropDownStyle = ComboBoxStyle.DropDownList,
-            AccessibleName = "First taxiway",
-            AccessibleDescription = "Select the first taxiway to follow, sorted by distance. Select None to calculate the shortest path automatically."
+            AccessibleName = ClearanceStepEntry.NameBoxAccessibleName(ClearanceStepKind.Via),
+            AccessibleDescription = ClearanceStepEntry.NameBoxDescription(ClearanceStepKind.Via)
         };
-        cmbFirstTaxiway.SelectedIndexChanged += OnFirstTaxiwayChanged;
+        cmbStepName.SelectedIndexChanged += (s, e) => { if (!_fillingStepName) RefreshStepAtList(); };
+        cmbStepName.KeyDown += OnStepBoxKeyDown;
+        // The holding points come from an online fetch that can land after the list was filled,
+        // and arrowing a DropDownList never raises DropDown: brought up to date when focus
+        // arrives, but only when they have just been found (never refilled on every focus).
+        cmbStepName.Enter += (s, e) => EnsureHoldingPointsListed();
 
-        chkFirstHoldShort = new CheckBox
+        // "At", for a runway crossed or held short of only: where ATC said (RefreshStepAtList, which
+        // sets the description for the kind). No access key: Tab reaches it from the name box.
+        lblStepAt = new Label
         {
-            Text = "&Hold short",
-            Location = new System.Drawing.Point(controlX + 290, y + 2),
-            Width = 90,
-            AccessibleName = "Hold short after first taxiway",
-            AccessibleDescription = "When checked, guidance will stop at the end of this taxiway and wait for you to continue"
-        };
-        y += 30;
-
-        // Hold-short-of-runway picker for the first taxiway slot. Lets the
-        // user EXPLICITLY annotate an ATC-instructed runway hold-short that
-        // falls between the first taxiway and the next taxiway in the
-        // sequence. Auto-detection still runs over the whole route, so even
-        // when nothing is picked here, every runway crossing on the path
-        // gets an automatic hold-short. The explicit picker is a belt-and-
-        // -suspenders cue — useful when the pilot wants confirmation that
-        // the system flagged the SPECIFIC runway ATC named, and as the
-        // mechanism for the rare case where auto-detect didn't fire.
-        lblFirstHoldShortRunway = new Label
-        {
-            Text = HOLD_SHORT_RUNWAY_LABEL,
-            Location = new System.Drawing.Point(labelX, y),
+            Text = "At (optional):",
             AutoSize = true,
-            AccessibleName = "Hold short after first taxiway label"
+            Visible = false,
+            AccessibleName = "At label"
         };
-        y += 20;
-        cmbFirstHoldShortRunway = new ComboBox
+        cmbStepAt = new ComboBox
         {
-            Location = new System.Drawing.Point(controlX, y),
-            Width = 200,
+            Width = 250,
             DropDownStyle = ComboBoxStyle.DropDownList,
-            AccessibleName = "Hold short of runway, taxiway or holding point after first taxiway",
-            AccessibleDescription = "Optional: pick a runway, a taxiway or a named holding point to hold short of after this taxiway. Use when ATC explicitly assigns a hold-short clearance, such as hold short of runway 27, hold short of taxiway Alpha or hold short of L2. After the runways, taxiways and holding points are listed together by name; a holding point is marked \"(holding point)\". Press a name's first letter to jump to it. Leave at \"(none)\" to rely on automatic runway-crossing detection."
+            Visible = false,
+            AccessibleName = "At taxiway or holding point, optional",
+            AccessibleDescription = ClearanceStepEntry.AtBoxDescription(ClearanceStepKind.Cross)
         };
-        cmbFirstHoldShortRunway.Items.Add(NO_RUNWAY_HOLDSHORT);
-        cmbFirstHoldShortRunway.SelectedIndex = 0;
-        this.Controls.Add(lblFirstHoldShortRunway);
-        y += 30;
-
-        // Add Taxiway button
-        btnAddTaxiway = new Button
+        cmbStepAt.KeyDown += OnStepBoxKeyDown;
+        // Its holding points come from the same online fetch as the name box's, which can land after the list was
+        // filled. Refreshed (keeping the pick) just before the list opens, and when focus arrives if the points have
+        // just been found: arrowing a DropDownList never raises DropDown, and a refill on every focus would lose the
+        // pilot's place.
+        cmbStepAt.DropDown += (s, e) => RefreshStepAtList(keepSelection: true);
+        cmbStepAt.Enter += (s, e) =>
         {
-            Text = "A&dd Taxiway",
-            Location = new System.Drawing.Point(controlX, y),
+            if (_graph == null || _namedHoldingPointsResolved) return;
+            ResolveNamedHoldingPoints();
+            if (_namedHoldingPointsResolved) RefreshStepAtList(keepSelection: true);
+        };
+
+        btnAddStep = new Button
+        {
+            Text = "A&dd Step",
             Width = 140,
             Height = 28,
-            AccessibleName = "Add Taxiway",
-            AccessibleDescription = "Add another taxiway to the route sequence. Only available after selecting a taxiway.",
-            Enabled = false
+            AccessibleName = "Add Step",
+            AccessibleDescription = "Add the step to the end of the clearance. Enter in the step kind, name or At box does the same."
         };
-        btnAddTaxiway.Click += OnAddTaxiwayClicked;
-        y += 35;
+        // While a step is being changed the button reads "Replace step N" (BeginStepChange); these put it back.
+        _addStepText = btnAddStep.Text;
+        _addStepName = btnAddStep.AccessibleName ?? "";
+        _addStepDescription = btnAddStep.AccessibleDescription ?? "";
+        btnAddStep.Click += (s, e) => AddStepFromInputs();
 
-        // Progressive Taxi terminator controls. Created once, hidden by default;
-        // RefreshTerminatorRow() repositions them onto the current last taxiway
-        // row and shows them only in Progressive Taxi mode. They live inside
-        // pnlTaxiways so they sit visually with the last row and stay in the
-        // dynamic-panel tab slot. The taxiway-target combo is only shown for
-        // the "Hold short of taxiway" terminator type.
-        lblTerminatorType = new Label
+        lblClearance = new Label
         {
-            Text = "Termi&nator:",
+            Text = "Clearance (&U):",
             AutoSize = true,
-            Visible = false,
-            AccessibleName = "Progressive taxi terminator type label"
+            AccessibleName = "Clearance label"
         };
-        cmbTerminatorType = new ComboBox
+        lstClearance = new ListBox
         {
-            Width = 200,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            Visible = false,
-            AccessibleName = "Progressive taxi terminator",
-            AccessibleDescription = "Choose how this progressive taxi leg ends: hold short of a runway, hold short of a taxiway or a named holding point such as L2 or VIKAS, after crossing a runway, or at the end of the last taxiway. Pick the target in the combo that appears just below."
+            Width = controlWidth,
+            Height = 84,
+            IntegralHeight = false,
+            AccessibleName = "Clearance",
+            AccessibleDescription = "The steps of the clearance, in the order ATC said them. Enter changes the step you are on in place; Delete removes it."
         };
-        cmbTerminatorType.Items.AddRange(TerminatorTypeItems);
-        cmbTerminatorType.SelectedIndex = 0;
-        cmbTerminatorType.SelectedIndexChanged += (s, ev) => RefreshTerminatorRow();
-        // Runway TARGET for the two runway terminators (Hold short of runway /
-        // After crossing runway). The label text + accessibility strings are set
-        // per-type in RefreshTerminatorRow ("Runway to hold short of:" vs "Runway
-        // to cross:"). Populated from _airportRunwayIds (same source + sentinel as
-        // the per-row hold-short combos) via RebuildHoldShortRunwayCombo.
-        lblTerminatorRunway = new Label
-        {
-            Text = "R&unway to hold short of:",
-            AutoSize = true,
-            Visible = false,
-            AccessibleName = "Progressive taxi terminator runway label"
-        };
-        cmbTerminatorRunway = new ComboBox
-        {
-            Width = 190,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            Visible = false,
-            AccessibleName = "Progressive taxi terminator runway",
-            AccessibleDescription = "Pick the runway this progressive leg holds short of."
-        };
-        cmbTerminatorRunway.Items.Add(NO_RUNWAY_HOLDSHORT);
-        cmbTerminatorRunway.SelectedIndex = 0;
-        // When the target runway changes, refresh the optional cross-at taxiway
-        // list (it is filtered to taxiways that cross the chosen runway for the
-        // After-crossing terminator).
-        cmbTerminatorRunway.SelectedIndexChanged += (s, ev) =>
-        {
-            if (cmbTerminatorType.SelectedIndex == 2)
-                PopulateTerminatorTaxiwayList();
-        };
-        lblTerminatorTaxiway = new Label
-        {
-            Text = HoldShortOfTaxiwayOrPointLabel,
-            AutoSize = true,
-            Visible = false,
-            AccessibleName = "Progressive taxi terminator taxiway label"
-        };
-        cmbTerminatorTaxiway = new ComboBox
-        {
-            Width = 190,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            Visible = false,
-            AccessibleName = "Progressive taxi terminator taxiway or holding point",
-            AccessibleDescription = HoldShortOfTaxiwayOrPointDescription
-        };
-        // For the "After crossing runway" terminator this combo doubles as the
-        // optional "Cross at taxiway" picker, whose list depends on the runway
-        // chosen in cmbTerminatorRunway. Refresh it just before the dropdown opens
-        // so the cross-at options reflect the current runway pick regardless of the
-        // order the user filled the controls in.
-        cmbTerminatorTaxiway.DropDown += (s, ev) => PopulateTerminatorTaxiwayList();
-        // The named holding points in this list come from an online fetch that can land
-        // after the airport loaded. Arrowing a DropDownList never raises DropDown, so the
-        // list is also brought up to date when focus arrives: refilled only when that
-        // fetch has landed since the list was last filled. With online names off, or an
-        // airport that has none, the resolve returns at once and the list is left alone
-        // (it used to be cleared and refilled on every focus).
-        cmbTerminatorTaxiway.Enter += (s, ev) =>
-        {
-            if (_namedHoldingPointsResolved) return;
-            ResolveNamedHoldingPoints();
-            if (_namedHoldingPointsResolved) PopulateTerminatorTaxiwayList();
-        };
-        cmbFirstHoldShortRunway.Enter += (s, ev) => EnsureHoldingPointsListed(cmbFirstHoldShortRunway);
+        lstClearance.KeyDown += OnClearanceListKeyDown;
 
-        // Dynamic taxiway panel (for additional taxiway combos)
-        pnlTaxiways = new Panel
+        btnRemoveStep = new Button
+        {
+            Text = "Re&move Step",
+            Width = 140,
+            Height = 28,
+            AccessibleName = "Remove Step",
+            AccessibleDescription = "In the Clearance list, remove the step you are on. From anywhere else, remove the step selected in the Clearance list, or the last step when none is selected."
+        };
+        btnRemoveStep.Click += (s, e) => RemoveStep();
+
+        btnClearSteps = new Button
+        {
+            Text = "Clear Steps (&Z)",
+            Width = 140,
+            Height = 28,
+            AccessibleName = "Clear Steps",
+            AccessibleDescription = "Remove every step from the clearance."
+        };
+        btnClearSteps.Click += (s, e) => OnClearStepsClicked();
+
+        // The panel that holds the step block, where the taxiway rows used to be. Its height
+        // follows the "At" line (UpdateLayout, LayoutStepBlock).
+        pnlSteps = new Panel
         {
             Location = new System.Drawing.Point(controlX, y),
             Width = controlWidth,
-            Height = 0, // starts empty, grows as taxiways are added
+            Height = 0,
             AutoSize = false
         };
         // y will be adjusted dynamically
@@ -1097,8 +977,8 @@ public class TaxiAssistForm : Form
         y += 25;
 
         // Route summary read-only TextBox. Shows the same text the announcer
-        // speaks when Calculate succeeds (e.g. "Taxi to runway 28L via A,
-        // B, K. Total distance 1.2 miles."). Useful for two reasons:
+        // speaks when Calculate succeeds (TaxiGuidanceManager.BuildRouteSummary, e.g.
+        // "Route to Runway 27L via A, B. 1450 metres, crossing runway 22R."). Useful for two reasons:
         //   1. Screen readers often interrupt the spoken summary with their
         //      own UI announcement (especially after the form closes), so
         //      the text-form is the only reliable record.
@@ -1110,7 +990,9 @@ public class TaxiAssistForm : Form
         // from TaxiGuidanceManager.LastRouteSummary.
         lblRouteSummary = new Label
         {
-            Text = "Last route &summary:",
+            // Alt+N, never S: "&Stop Guidance" holds S, and a shared key takes the first match after
+            // the focused control, so reaching for the summary stopped guidance.
+            Text = "Last route summary (&N):",
             Location = new System.Drawing.Point(labelX, y),
             Width = controlWidth,
             Height = 20,
@@ -1131,9 +1013,8 @@ public class TaxiAssistForm : Form
             AccessibleDescription = "Read-only display of the most recent route summary, including the shortest-path result. Use arrow keys to navigate the text with your screen reader."
         };
 
-        // Add controls (tab order follows add order). cmbFirstHoldShortRunway
-        // is added between chkFirstHoldShort and btnAddTaxiway so it sits in
-        // the linear flow at the right spot.
+        // Add controls. Tab order and access keys come from the explicit TabIndex numbers
+        // set below, not from the order added.
         this.Controls.Add(lblAirport);
         this.Controls.Add(txtAirport);
         this.Controls.Add(lblDestType);
@@ -1144,45 +1025,22 @@ public class TaxiAssistForm : Form
         this.Controls.Add(lblGateSearch);
         this.Controls.Add(txtGateSearch);
         this.Controls.Add(cmbDestination);
-        this.Controls.Add(chkIntersection);
-        this.Controls.Add(cmbIntersection);
-        this.Controls.Add(chkHoldingPoint);
-        this.Controls.Add(cmbHoldingPoint);
+        this.Controls.Add(lblRunwayEntry);
+        this.Controls.Add(cmbRunwayEntry);
         this.Controls.Add(chkCatIiiHold);
         this.Controls.Add(chkFullLengthBacktrack);
-        this.Controls.Add(lblFirstTurn);
-        this.Controls.Add(cmbFirstTurn);
-        this.Controls.Add(lblFirstTaxiway);
-        this.Controls.Add(cmbFirstTaxiway);
-        this.Controls.Add(chkFirstHoldShort);
-        this.Controls.Add(cmbFirstHoldShortRunway);
-        this.Controls.Add(btnAddTaxiway);
-        // Terminator controls live inside the dynamic taxiway panel so they sit
-        // with the last row and share the panel's tab slot. Added after the
-        // first AddTaxiway row's controls would be, but since the panel starts
-        // empty they go in now and RefreshTerminatorRow positions/shows them.
-        pnlTaxiways.Controls.Add(lblTerminatorType);
-        pnlTaxiways.Controls.Add(cmbTerminatorType);
-        pnlTaxiways.Controls.Add(lblTerminatorRunway);
-        pnlTaxiways.Controls.Add(cmbTerminatorRunway);
-        pnlTaxiways.Controls.Add(lblTerminatorTaxiway);
-        pnlTaxiways.Controls.Add(cmbTerminatorTaxiway);
-        // The terminator block belongs to the LAST taxiway row, so it should tab
-        // AFTER every dynamic row inside the panel. Dynamic rows get sequential
-        // TabIndexes starting low (= panel control count at add time); a high base
-        // keeps the terminator combos last in the panel's tab stream.
-        // Tab order within the terminator block: type label → type combo → taxiway
-        // label → taxiway combo. The label's mnemonic (Alt+N / Alt+W) focuses the
-        // NEXT tab-stop after the label, so the label must be immediately before its
-        // paired combo. With high base indices these always tab AFTER every dynamic
-        // taxiway row (which get sequential low indices as rows are added).
-        lblTerminatorType.TabIndex = 8998;
-        cmbTerminatorType.TabIndex = 8999;
-        lblTerminatorRunway.TabIndex = 9000;
-        cmbTerminatorRunway.TabIndex = 9001;
-        lblTerminatorTaxiway.TabIndex = 9002;
-        cmbTerminatorTaxiway.TabIndex = 9003;
-        this.Controls.Add(pnlTaxiways);
+        pnlSteps.Controls.Add(lblStepKind);
+        pnlSteps.Controls.Add(cmbStepKind);
+        pnlSteps.Controls.Add(lblStepName);
+        pnlSteps.Controls.Add(cmbStepName);
+        pnlSteps.Controls.Add(lblStepAt);
+        pnlSteps.Controls.Add(cmbStepAt);
+        pnlSteps.Controls.Add(btnAddStep);
+        pnlSteps.Controls.Add(lblClearance);
+        pnlSteps.Controls.Add(lstClearance);
+        pnlSteps.Controls.Add(btnRemoveStep);
+        pnlSteps.Controls.Add(btnClearSteps);
+        this.Controls.Add(pnlSteps);
         this.Controls.Add(btnSayIntentions);
         this.Controls.Add(btnCalculate);
         this.Controls.Add(btnStop);
@@ -1190,46 +1048,46 @@ public class TaxiAssistForm : Form
         this.Controls.Add(lblRouteSummary);
         this.Controls.Add(txtRouteSummary);
 
-        // Tab order: Airport → Type → Destination → First taxiway → First
-        // hold-short → First hold-short-of-runway → Add Taxiway → DYNAMIC
-        // TAXIWAYS → Calculate → Stop. The dynamic-taxiway panel needs an
-        // explicit TabIndex BETWEEN Add and Calculate; without that, its inner
-        // controls land at the END of the tab order (after Stop), which is
-        // what made adding taxiways feel "illogical" — Tab from Add jumped
-        // past the new combos straight to Calculate, then later wrapped back
-        // through them. Setting pnlTaxiways.TabStop=true and an explicit
-        // TabIndex puts the panel's children where they belong in the linear
-        // flow. Each dynamic group gets sequential tab indices inside the
-        // panel as it is created.
+        // Tab order, top to bottom. EVERY label is numbered here, immediately before its
+        // control: a label's access key moves focus to the control after it in this order, and
+        // a label left to Controls.Add is numbered automatically ("highest + 1" at the time),
+        // which can land its key on some other control. The step block's panel takes its
+        // place in the order; the numbers inside it continue the same sequence, which keeps
+        // their order within the panel. A hidden control (the "At" box, the gate search) is
+        // simply skipped.
         int tabIdx = 0;
+        lblAirport.TabIndex = tabIdx++;
         txtAirport.TabIndex = tabIdx++;
+        lblDestType.TabIndex = tabIdx++;
         cmbDestType.TabIndex = tabIdx++;
+        lblGateSearch.TabIndex = tabIdx++;
         txtGateSearch.TabIndex = tabIdx++;
+        lblDestination.TabIndex = tabIdx++;
         cmbDestination.TabIndex = tabIdx++;
-        chkIntersection.TabIndex = tabIdx++;
-        cmbIntersection.TabIndex = tabIdx++;
-        chkHoldingPoint.TabIndex = tabIdx++;
-        cmbHoldingPoint.TabIndex = tabIdx++;
+        lblRunwayEntry.TabIndex = tabIdx++;
+        cmbRunwayEntry.TabIndex = tabIdx++;
         chkCatIiiHold.TabIndex = tabIdx++;
         chkFullLengthBacktrack.TabIndex = tabIdx++;
         chkFitFilter.TabIndex = tabIdx++;
         chkHideOccupied.TabIndex = tabIdx++;
-        cmbFirstTaxiway.TabIndex = tabIdx++;
-        // The Turn list and its label SHARE the taxiway list's TabIndex: two stops with
-        // one index are visited in Controls order, and Turn was added first. Giving the
-        // Turn controls an index of their own would renumber every later tab stop, and
-        // (via the "highest + 1" auto-number) every later label, moving existing Alt
-        // shortcuts, which resolve through those numbers.
-        cmbFirstTurn.TabIndex = cmbFirstTaxiway.TabIndex;
-        lblFirstTurn.TabIndex = cmbFirstTaxiway.TabIndex;
-        chkFirstHoldShort.TabIndex = tabIdx++;
-        cmbFirstHoldShortRunway.TabIndex = tabIdx++;
-        btnAddTaxiway.TabIndex = tabIdx++;
-        pnlTaxiways.TabStop = true;
-        pnlTaxiways.TabIndex = tabIdx++;
+        pnlSteps.TabStop = true;
+        pnlSteps.TabIndex = tabIdx++;
+        lblStepKind.TabIndex = tabIdx++;
+        cmbStepKind.TabIndex = tabIdx++;
+        lblStepName.TabIndex = tabIdx++;
+        cmbStepName.TabIndex = tabIdx++;
+        lblStepAt.TabIndex = tabIdx++;
+        cmbStepAt.TabIndex = tabIdx++;
+        btnAddStep.TabIndex = tabIdx++;
+        lblClearance.TabIndex = tabIdx++;
+        lstClearance.TabIndex = tabIdx++;
+        btnRemoveStep.TabIndex = tabIdx++;
+        btnClearSteps.TabIndex = tabIdx++;
         btnSayIntentions.TabIndex = tabIdx++;
         btnCalculate.TabIndex = tabIdx++;
         btnStop.TabIndex = tabIdx++;
+        lblStatus.TabIndex = tabIdx++;
+        lblRouteSummary.TabIndex = tabIdx++;
         txtRouteSummary.TabIndex = tabIdx++;
 
         // Load handler for focus
@@ -1240,12 +1098,65 @@ public class TaxiAssistForm : Form
             txtAirport.Focus();
         };
 
-        // Fit the form to its content NOW. UpdateLayout otherwise only runs on
-        // a destination-type change or row add/remove, so at first open the
-        // initial 480 px Size clipped everything below its client area — the
-        // CAT III / LVP checkbox row pushed Calculate/Stop below the fold, and
-        // the status/route-summary block was already down there before it.
+        // The name box's label and list for the starting kind (empty until an airport loads).
+        RefreshStepNameList();
+
+        // Fit the form to its content NOW. UpdateLayout otherwise only runs when the
+        // destination type or the "At" line changes, so at first open the initial 480 px
+        // Size clipped everything below its client area.
         UpdateLayout();
+    }
+
+    /// <summary>The Alt+letter step kinds (Alt+V, Alt+L, Alt+R, Alt+X, Alt+H): pick the kind and put focus
+    /// in the name box, from anywhere in the window. Handled here, on the character message after Windows
+    /// handled the key press, like every access key: from ProcessCmdKey (the key-down message, consumed before
+    /// Windows saw it) the screen reader said nothing after the focus move, while Alt+W to the same box was read
+    /// (owner, 2026-11-28). The form is asked before its controls, so no control's access key takes these
+    /// letters. Alt must be held, without Ctrl: this also runs for a plain letter typed while a button has focus,
+    /// and AltGr is Ctrl+Alt on many keyboard layouts, so a letter typed with AltGr is never a step kind. An Alt
+    /// code typed on the number pad makes no letter here, so the Airport box keeps it.</summary>
+    protected override bool ProcessMnemonic(char charCode)
+    {
+        if ((ModifierKeys & (Keys.Alt | Keys.Control)) == Keys.Alt
+            && ClearanceStepEntry.KindForMnemonic(charCode) is ClearanceStepKind kind)
+        {
+            SelectStepKind(kind, focusName: true);
+            return true;
+        }
+        return base.ProcessMnemonic(charCode);
+    }
+
+    /// <summary>Escape: with a step being changed (Enter on it in the Clearance list), keeps the step as it was and goes
+    /// back to it there (<see cref="CancelStepChange"/>); with none, closes the window, as it always has. The form sees
+    /// every key first (KeyPreview), so no control takes the Escape before this. In an open drop-down list Escape only
+    /// closes the list, as Enter there takes the highlighted item (<see cref="OnStepBoxKeyDown"/>): it is left to the
+    /// list, so a change stays open and the window with it.</summary>
+    private void OnFormKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyCode != Keys.Escape) return;
+        Control? focused = ActiveControl;
+        while (focused is ContainerControl { ActiveControl: { } inner }) focused = inner;
+        if (focused is ComboBox { DroppedDown: true }) return;
+        if (_changingStepIndex >= 0)
+        {
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+            CancelStepChange(true);
+            return;
+        }
+        Close();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _guidanceManager.StateChanged -= OnGuidanceStateChanged;
+            _guidanceManager.ClearedCrossingsChanged -= OnClearedCrossingsChanged;
+            _stepSpeechTimer?.Dispose();
+            _followTimer?.Dispose();
+        }
+        base.Dispose(disposing);
     }
 
     // Non-handler async void (called from the airport textbox's Leave lambda and from
@@ -1264,14 +1175,14 @@ public class TaxiAssistForm : Form
         IReadOnlyList<AppliedHoldShort> AppliedHoldShorts,
         IReadOnlyList<string> SkippedHoldShortRunways);
 
-    /// <summary>A hold-short that actually landed on a row: the runway designator
-    /// spelled the way the combo (and therefore the router) spells it, and the
-    /// taxiway whose row carries it.</summary>
+    /// <summary>A hold-short that became a step: the runway designator spelled the way
+    /// the airport's runway list (and therefore the router) spells it, and the taxiway
+    /// whose Via step it follows.</summary>
     public sealed record AppliedHoldShort(string Runway, string AfterTaxiway);
 
     /// <summary>A hold-short from the clearance, tied to the taxiway it FOLLOWS.
     /// TaxiwayIndex indexes the taxiway list passed to ApplyExternalRoute; -1 means
-    /// the clearance named no taxiway ahead of it, so no row can carry it.</summary>
+    /// the clearance named no taxiway ahead of it, so no Via step can carry it.</summary>
     public readonly record struct ExternalHoldShort(int TaxiwayIndex, string Runway);
 
     /// <summary>One destination an external clearance would accept. Callers pass the
@@ -1349,16 +1260,15 @@ public class TaxiAssistForm : Form
     /// it was found — a failed import must not throw away the destination the pilot
     /// had already selected.
     ///
-    /// "The way it was found" includes the ROUTE-SHAPING boxes, not just the destination.
-    /// Probing a gate candidate sets the destination type, and OnDestTypeChanged unticks
-    /// the intersection-departure and CAT III / LVP boxes on the way out of runway mode
-    /// (the first also empties the intersection list and its map). Restoring the type
-    /// re-SHOWS them, unticked. So a pilot who hand-built "Runway 27L, intersection T4,
-    /// CAT III hold", pressed Ctrl+Shift+Y and heard "SayIntentions route unavailable" —
-    /// i.e. "nothing happened" — silently lost both, and their next Calculate lined them
-    /// up at the full-length threshold holding at the CAT I line. This is the mirror
-    /// image of what ResetRouteShapingControls exists to prevent on a SUCCESSFUL
-    /// import.
+    /// "The way it was found" includes the ROUTE-SHAPING controls, not just the destination.
+    /// Probing a gate candidate sets the destination type, and OnDestTypeChanged puts the
+    /// Runway entry list back at Full length and unticks the CAT III / LVP box on the way
+    /// out of runway mode. Restoring the type re-SHOWS them, reset. So a pilot who
+    /// hand-built "Runway 27L, intersection T4, CAT III hold", pressed Ctrl+Shift+Y and
+    /// heard "SayIntentions route unavailable" — i.e. "nothing happened" — silently lost
+    /// both, and their next Calculate lined them up at the full-length threshold holding
+    /// at the CAT I line. This is the mirror image of what ResetRouteShapingControls
+    /// exists to prevent on a SUCCESSFUL import.
     ///
     /// A GATE CANDIDATE IS RESOLVED IN THREE STEPS: its name, then this scenery's online
     /// ALIASES for that name, then the coordinate SayIntentions published beside it. Each
@@ -1381,9 +1291,10 @@ public class TaxiAssistForm : Form
         int priorType = cmbDestType.SelectedIndex;
         string priorSearch = txtGateSearch.Text;
         string? priorDestination = cmbDestination.SelectedItem?.ToString();
-        bool priorIntersection = chkIntersection.Checked;
-        string? priorIntersectionLabel = cmbIntersection.SelectedItem?.ToString();
+        RunwayEntryItem? priorRunwayEntry = SelectedRunwayEntry;
         bool priorCatIiiHold = chkCatIiiHold.Checked;
+        // Probing a gate leaves runway mode, and OnDestTypeChanged unticks the backtrack box on the way out.
+        bool priorBacktrack = chkFullLengthBacktrack.Checked;
 
         // A gate search left over from a manual lookup filters the gate list, and a
         // filtered-out gate reads exactly like "this airport has no such gate".
@@ -1510,7 +1421,7 @@ public class TaxiAssistForm : Form
 
         RestoreDestinationState(
             priorType, priorSearch, priorDestination,
-            priorIntersection, priorIntersectionLabel, priorCatIiiHold);
+            priorRunwayEntry, priorCatIiiHold, priorBacktrack);
         return false;
     }
 
@@ -1668,7 +1579,7 @@ public class TaxiAssistForm : Form
 
     private void RestoreDestinationState(
         int priorType, string priorSearch, string? priorDestination,
-        bool priorIntersection, string? priorIntersectionLabel, bool priorCatIiiHold)
+        RunwayEntryItem? priorRunwayEntry, bool priorCatIiiHold, bool priorBacktrack)
     {
         // Silent throughout: a restore is the probe undoing itself, so it must not
         // speak — nor burn the holding-point dedup key, which would swallow the real
@@ -1701,13 +1612,15 @@ public class TaxiAssistForm : Form
             // With no load in flight the lookup above was final.
             if (!_placesLoading) _placeToReselect = null;
 
-            // Both boxes are runway-only, and the intersection list is rebuilt against
-            // whichever runway is selected — so this has to run AFTER the destination is
-            // back, or the departure is restored onto the wrong runway's intersections.
-            // Inside the suppression too: restoring the LVP tick raises CheckedChanged,
-            // which speaks the CAT III call-out.
-            RestoreIntersectionState(priorIntersection, priorIntersectionLabel);
+            // Both are runway-only, and the Runway entry list is rebuilt against whichever
+            // runway is selected — so this has to run AFTER the destination is back, or the
+            // departure is restored onto the wrong runway's entries. Inside the suppression
+            // too: restoring the LVP tick raises CheckedChanged, which speaks the CAT III
+            // call-out.
+            RestoreRunwayEntryState(priorRunwayEntry);
             if (chkCatIiiHold.Checked != priorCatIiiHold) chkCatIiiHold.Checked = priorCatIiiHold;
+            // Runway-only too (shown again with the type above); it has no handler, so this speaks nothing.
+            if (chkFullLengthBacktrack.Checked != priorBacktrack) chkFullLengthBacktrack.Checked = priorBacktrack;
         }
         finally
         {
@@ -1716,62 +1629,26 @@ public class TaxiAssistForm : Form
         }
     }
 
-    /// <summary>Puts the intersection-departure box and its selection back after a failed
-    /// destination probe.
-    ///
-    /// Deliberately NOT done by re-ticking the checkbox and letting its handler run:
-    /// OnIntersectionToggled → ShowIntersectionListOrFallback MOVES FOCUS to the
-    /// intersection combo and can announce "No runway intersections available. Full
-    /// length departure." Neither belongs to a silent restore — the pilot performed no
-    /// action here, and the announcement rule [CORE-7] reserves speech for real state
-    /// changes. So the list is rebuilt directly, with the handler detached.</summary>
-    private void RestoreIntersectionState(bool wasChecked, string? priorLabel)
+    /// <summary>Puts the Runway entry choice back after a failed destination probe: an
+    /// intersection or a holding point (D15), set DIRECTLY on the rebuilt list, so nothing
+    /// moves focus or speaks — the pilot performed no action here, and the announcement rule
+    /// [CORE-7] reserves speech for real state changes. Never through the refill that keeps
+    /// the choice, which says when the choice is gone.</summary>
+    private void RestoreRunwayEntryState(RunwayEntryItem? prior)
     {
-        if (!wasChecked)
-        {
-            if (chkIntersection.Checked) chkIntersection.Checked = false;
-            return;
-        }
-
-        chkIntersection.CheckedChanged -= OnIntersectionToggled;
-        try { chkIntersection.Checked = true; }
-        finally { chkIntersection.CheckedChanged += OnIntersectionToggled; }
-
-        PopulateIntersections();
-        int index = RestoredIntersectionIndex(ComboItemTexts(cmbIntersection), priorLabel);
-        if (index >= 0)
-        {
-            cmbIntersection.Visible = true;
-            cmbIntersection.SelectedIndex = index;
-        }
-        else
-        {
-            // Nothing to offer any more. Untick through the handler so the list and its
-            // map are cleared too — a checked box over an empty list is the worse state:
-            // Calculate silently reverts to a full-length departure while the box still
-            // reads as ticked (the bug ShowIntersectionListOrFallback exists to prevent).
-            chkIntersection.Checked = false;
-        }
+        PopulateRunwayEntries(keepSelection: false);
+        int index = RestoredRunwayEntryIndex(_runwayEntries, prior);
+        if (index >= 0 && cmbRunwayEntry.SelectedIndex != index) cmbRunwayEntry.SelectedIndex = index;
     }
 
-    /// <summary>Which intersection entry a restore selects: the one that was selected
-    /// before the probe, the FIRST when that exact intersection is no longer offered (the
-    /// probe can leave a different runway selected), and -1 when the runway offers none
-    /// at all — in which case the caller unticks rather than leaving a checked-but-empty
-    /// control.</summary>
-    internal static int RestoredIntersectionIndex(IReadOnlyList<string> offered, string? priorLabel)
+    /// <summary>Which runway entry a restore selects: the one chosen before the probe
+    /// (<see cref="RunwayEntryList.IndexToKeep"/>), Full length (item 0) when it is no longer
+    /// offered (the probe can leave a different runway selected), and -1 for an empty list.</summary>
+    internal static int RestoredRunwayEntryIndex(IReadOnlyList<RunwayEntryItem> offered, RunwayEntryItem? prior)
     {
         if (offered.Count == 0) return -1;
-
-        if (!string.IsNullOrEmpty(priorLabel))
-        {
-            for (int i = 0; i < offered.Count; i++)
-            {
-                if (string.Equals(offered[i], priorLabel, StringComparison.Ordinal)) return i;
-            }
-        }
-
-        return 0;
+        int kept = RunwayEntryList.IndexToKeep(offered, prior);
+        return kept >= 0 ? kept : 0;
     }
 
     private static List<string> ComboItemTexts(ComboBox combo)
@@ -1782,19 +1659,9 @@ public class TaxiAssistForm : Form
         return texts;
     }
 
-    /// <summary>
-    /// The texts of a "Hold short of" combo's items for the RUNWAY match, index for index:
-    /// the runways (and "(none)") are plain text; the taxiways and named holding points
-    /// listed after them are HoldShortTargetList entries and come back EMPTY. Their names
-    /// carry digits ("A12"), and a runway the airport does not list must be reported as not
-    /// found, never matched to one of them and set as that stop.
-    /// </summary>
-    internal static List<string> RunwayItemTexts(IEnumerable<object?> items)
-        => items.Select(item => item as string ?? "").ToList();
-
-    /// <summary>Index of the "Hold short of runway" entry naming this runway, or -1.
+    /// <summary>Index of the entry naming this runway in a list of the airport's runways, or -1.
     /// BOTH sides go through CleanRunway: a clearance always zero-pads ("05L") while
-    /// the combo carries the raw navdata designator, which need not ("5L"). A literal
+    /// the list carries the raw navdata designator, which need not ("5L"). A literal
     /// match silently drops the hold-short ATC just gave.</summary>
     internal static int FindRunwayItemIndex(IReadOnlyList<string> items, string? runway)
     {
@@ -1813,18 +1680,19 @@ public class TaxiAssistForm : Form
         return -1;
     }
 
-    /// <summary>Fills the route fields from an external clearance. Selection is by
-    /// EXACT combo entry — never a substring match, which for a one-character
-    /// taxiway name would hit almost any entry in the list.
+    /// <summary>Fills the route fields from an external clearance: the destination, by
+    /// EXACT combo entry (never a substring match, which for a one-character name would
+    /// hit almost any entry in the list), and the step list (<see cref="BuildImportedSteps"/>),
+    /// added silently and without moving focus.
     ///
     /// An imported route starts from a CLEAN SLATE (ResetRouteShapingControls): a
-    /// leftover intersection departure, CAT III hold or hold-short from a route the
-    /// pilot built by hand would otherwise reshape the imported one with nothing said
-    /// about it.
+    /// leftover runway entry, CAT III hold or step from a route the pilot
+    /// built by hand would otherwise reshape the imported one with nothing said about it.
+    /// Emptying the list also leaves it holding no calculated leg, so a leg end queued
+    /// before the fill never empties the steps the fill wrote.
     ///
-    /// Each hold-short is seated on the row of the taxiway it FOLLOWS in the
-    /// clearance, and anything that could not be seated comes back in the outcome so
-    /// the caller can say so out loud.
+    /// Anything that could not be seated comes back in the outcome so the caller can
+    /// say so out loud.
     ///
     /// This only FILLS the fields. Starting guidance is a separate call
     /// (<see cref="StartImportedRoute"/>) because the caller's summary is built from the
@@ -1851,83 +1719,71 @@ public class TaxiAssistForm : Form
         var appliedHoldShorts = new List<AppliedHoldShort>();
         var skippedHoldShorts = new List<string>();
 
-        // A hold-short the clearance hung on no taxiway at all has no row to sit on.
-        // Reported first because it precedes every taxiway in the clearance.
+        // An empty list is the shortest path, as "(None - calculate shortest path)" was.
+        var knownTaxiways = _graph?.GetAllTaxiwayNames() ?? new List<string>();
+        foreach (var step in BuildImportedSteps(taxiways, holdShorts, knownTaxiways, _airportRunwayIds,
+                     applied, skipped, appliedHoldShorts, skippedHoldShorts))
+            AppendStep(step, speak: false);
+
+        return new ExternalRouteOutcome(
+            destinationApplied, applied, skipped, appliedHoldShorts, skippedHoldShorts);
+    }
+
+    /// <summary>
+    /// The steps a SayIntentions fill writes (spec 8.7), in the clearance's order: a Via step for each taxiway the
+    /// airport's graph knows (exact name, as the taxiway lists match it); after it, a "Hold short of runway" step for
+    /// each hold short the clearance hung on that taxiway, in the order given, as many as it gave. A runway is looked
+    /// for among <paramref name="runwayIds"/> ALONE, never among taxiway or holding-point names ("A12" is not runway
+    /// 12), and named as the airport spells it. Skipped, and reported for the summary: a taxiway the airport lacks
+    /// with every hold short hung on it, a hold short hung on no taxiway (listed first: it precedes them all), and one
+    /// whose runway the airport lacks. Never a Cross step (a crossing is cleared only by the pilot) and never a turn
+    /// word (the clearance's are not read, as PR #355's import set every Turn list back to Automatic).
+    /// </summary>
+    internal static List<ClearanceStep> BuildImportedSteps(
+        IReadOnlyList<string> taxiways, IReadOnlyList<ExternalHoldShort> holdShorts,
+        IReadOnlyCollection<string> knownTaxiways, IReadOnlyList<string> runwayIds,
+        List<string> appliedTaxiways, List<string> skippedTaxiways,
+        List<AppliedHoldShort> appliedHoldShorts, List<string> skippedHoldShortRunways)
+    {
+        var steps = new List<ClearanceStep>();
+
         foreach (var holdShort in holdShorts)
         {
             if (holdShort.TaxiwayIndex < 0 || holdShort.TaxiwayIndex >= taxiways.Count)
-                skippedHoldShorts.Add(holdShort.Runway);
+                skippedHoldShortRunways.Add(holdShort.Runway);
         }
 
         for (int i = 0; i < taxiways.Count; i++)
         {
-            ComboBox combo;
-            if (applied.Count == 0)
+            bool known = knownTaxiways.Contains(taxiways[i], StringComparer.Ordinal);
+            if (known)
             {
-                combo = cmbFirstTaxiway;
+                steps.Add(new ClearanceStep(ClearanceStepKind.Via, ClearanceTargetKind.Taxiway, taxiways[i]));
+                appliedTaxiways.Add(taxiways[i]);
             }
             else
             {
-                OnAddTaxiwayClicked(btnAddTaxiway, EventArgs.Empty);
-                if (_additionalTaxiways.Count < applied.Count) { SkipTaxiway(i); continue; }
-                combo = _additionalTaxiways[applied.Count - 1].Combo;
+                skippedTaxiways.Add(taxiways[i]);
             }
-
-            int index = combo.Items.IndexOf(taxiways[i]);
-            if (index < 0) { SkipTaxiway(i); continue; }
-
-            combo.SelectedIndex = index;
-            applied.Add(taxiways[i]);
-
-            // Seat this taxiway's hold-short BEFORE the next row is added: the Add
-            // handler only offers the same taxiway a second time when the previous
-            // row already carries a hold-short (the KBOS "N, hold short 15R, N"
-            // clearance), so seating afterwards would lose the repeat.
-            ComboBox holdCombo = applied.Count == 1
-                ? cmbFirstHoldShortRunway
-                : _additionalTaxiways[applied.Count - 2].HoldShortRunway;
-            // Runways only: the taxiways and holding points the combo lists after them
-            // come back empty, so a runway it lacks is never matched to "A12".
-            var holdComboItems = RunwayItemTexts(holdCombo.Items.Cast<object?>());
-            bool rowTaken = false;
 
             foreach (var holdShort in holdShorts)
             {
                 if (holdShort.TaxiwayIndex != i) continue;
 
-                // One hold-short per row is all the form — and the router's
-                // sequence-index map — can carry.
-                int hsIndex = rowTaken ? -1 : FindRunwayItemIndex(holdComboItems, holdShort.Runway);
-                if (hsIndex < 0) { skippedHoldShorts.Add(holdShort.Runway); continue; }
+                int runwayIndex = known ? FindRunwayItemIndex(runwayIds, holdShort.Runway) : -1;
+                if (runwayIndex < 0)
+                {
+                    skippedHoldShortRunways.Add(holdShort.Runway);
+                    continue;
+                }
 
-                holdCombo.SelectedIndex = hsIndex;
-                rowTaken = true;
-                appliedHoldShorts.Add(new AppliedHoldShort(holdComboItems[hsIndex], taxiways[i]));
+                string runway = runwayIds[runwayIndex];
+                steps.Add(new ClearanceStep(ClearanceStepKind.HoldShort, ClearanceTargetKind.Runway, runway));
+                appliedHoldShorts.Add(new AppliedHoldShort(runway, taxiways[i]));
             }
         }
 
-        if (applied.Count == 0)
-        {
-            int noneIndex = cmbFirstTaxiway.Items.IndexOf("(None - calculate shortest path)");
-            if (noneIndex >= 0) cmbFirstTaxiway.SelectedIndex = noneIndex;
-        }
-
-        // Always refreshed — PR #86 skipped this on every early-exit path, leaving
-        // the Add button's enabled state stale.
-        UpdateAddTaxiwayButtonState();
-
-        return new ExternalRouteOutcome(
-            destinationApplied, applied, skipped, appliedHoldShorts, skippedHoldShorts);
-
-        void SkipTaxiway(int taxiwayIndex)
-        {
-            skipped.Add(taxiways[taxiwayIndex]);
-            foreach (var holdShort in holdShorts)
-            {
-                if (holdShort.TaxiwayIndex == taxiwayIndex)
-                    skippedHoldShorts.Add(holdShort.Runway);
-            }
-        }
+        return steps;
     }
 
     /// <summary>The summary an in-progress import wants spoken, as a function of whether
@@ -2027,10 +1883,11 @@ public class TaxiAssistForm : Form
     }
 
     /// <summary>Clears the route-SHAPING controls an imported route must not inherit.
-    /// OnDestTypeChanged only clears the runway-only boxes when the type CHANGES, so a
-    /// runway route imported over a hand-built runway route keeps the old intersection
-    /// departure and CAT III hold — a different lineup point with nothing in the
-    /// announcement to reveal it.</summary>
+    /// OnDestTypeChanged only resets the runway-only controls when the type CHANGES, so a
+    /// runway route imported over a hand-built runway route keeps the old runway entry
+    /// (an intersection or a holding point) and CAT III hold — a different lineup point
+    /// with nothing in the announcement to reveal it — and a ticked full-length backtrack,
+    /// a departure the clearance never gave (2026-11-30).</summary>
     private void ResetRouteShapingControls()
     {
         // Silent: this is the import clearing the pilot's leftovers, not a choice they
@@ -2040,29 +1897,20 @@ public class TaxiAssistForm : Form
         _suppressHoldingPointAnnounce = true;
         try
         {
-        // Unticking fires OnIntersectionToggled, which also empties the intersection
-        // list and its map.
-        if (chkIntersection.Checked) chkIntersection.Checked = false;
-        // Unticking fires OnHoldingPointToggled, which hides + clears the point list.
-        // It belongs here for exactly the reason the other two do: OnDestTypeChanged only
-        // clears it when the destination LEAVES runway mode, so a runway-to-runway import
-        // carried a hand-picked holding point straight through and silently moved the
-        // lineup point — the failure this method exists to prevent, through the one door
-        // it did not cover.
-        if (chkHoldingPoint.Checked) chkHoldingPoint.Checked = false;
+        // Full length (D15): a hand-picked intersection or holding point carried through a
+        // runway-to-runway import would silently move the lineup point.
+        SelectFullLengthRunwayEntry();
         if (chkCatIiiHold.Checked) chkCatIiiHold.Checked = false;
-        if (chkFirstHoldShort.Checked) chkFirstHoldShort.Checked = false;
-        if (cmbFirstHoldShortRunway.SelectedIndex > 0) cmbFirstHoldShortRunway.SelectedIndex = 0;
-        // Only when set, so no change event fires needlessly; the form speaks nothing for it.
-        if (cmbFirstTurn.SelectedIndex != 0) cmbFirstTurn.SelectedIndex = 0;
+        // A backtrack departure the pilot ticked by hand. OnDestTypeChanged unticks it only on leaving runway mode,
+        // and a runway destination seated over a runway one never changes the type. Silent: the box has no handler.
+        if (chkFullLengthBacktrack.Checked) chkFullLengthBacktrack.Checked = false;
 
         // Repopulates the gate list on its way out, so it has to run BEFORE the
         // destination is selected.
         if (txtGateSearch.Text.Length > 0) txtGateSearch.Text = "";
 
-        // Every dynamic row's taxiway, hold-short checkbox and hold-short runway go
-        // with the row itself.
-        ClearAllAdditionalTaxiways();
+        // Every step the pilot entered goes, turn words and hold shorts with it. Silent.
+        ClearSteps();
         }
         finally { _suppressHoldingPointAnnounce = priorSuppressAnnounce; }
 
@@ -2097,7 +1945,7 @@ public class TaxiAssistForm : Form
     /// already running.
     ///
     /// Every caller is on the UI thread, but this method awaits — the augmentation
-    /// prefetch alone can wait seconds — and it CLEARS cmbFirstTaxiway, the dynamic rows
+    /// prefetch alone can wait seconds — and it CLEARS the step list, the name box
     /// and cmbDestination before those awaits and repopulates them after. Two loads
     /// interleaving at an await point therefore leave one of them repopulating combos the
     /// other has just emptied. The SayIntentions import is what makes that reachable and
@@ -2212,23 +2060,25 @@ public class TaxiAssistForm : Form
         _destinationNodeMap.Clear();
         _destinationHeadingMap.Clear();
 
-        // Clear first taxiway and all additional taxiways. Also flush the
-        // cached airport runway list and reset the first row's "Hold short
-        // of runway" combo to "(none)" so we don't show stale runway names
-        // from the previous airport if the new one fails to load below.
-        cmbFirstTaxiway.Items.Clear();
-        ClearAllAdditionalTaxiways();
+        // The previous airport's runways and holding points go BEFORE the step list is
+        // emptied (it refills the name box from them), so a failed load below lists none of
+        // the old airport's names. The steps named the old airport's taxiways and runways:
+        // they go too, silently, as the taxiway rows did (spec 8.2). A same-airport reload
+        // (the GSX gate list arriving) keeps them: the clearance is still this airport's, and
+        // the name box is emptied only until the new graph refills it below.
+        bool sameAirport = icao.Equals(_currentIcao, StringComparison.OrdinalIgnoreCase);
         _airportRunwayIds = new List<string>();
-        // The holding points go BEFORE the combos are rebuilt: a row combo lists them
-        // (RowHoldingPoints), and the previous airport's must not be listed again.
+        _crossRunwayMap.Clear();
+        _crossAtHoldPoints.Clear();
         _namedHoldingPoints = new List<NamedHoldingPoint>();
         _namedHoldingPointsResolved = false;
-        _terminatorHoldPoints.Clear();
-        cmbTerminatorTaxiway.Items.Clear();
-        RebuildHoldShortRunwayCombo(cmbFirstHoldShortRunway, includeTaxiways: true);
-        RebuildHoldShortRunwayCombo(cmbTerminatorRunway);
+        if (sameAirport) RefreshStepNameList();
+        else ClearSteps();
 
         cmbDestination.Items.Clear();
+        // The old graph's runway entries go with it: Full length, until the runway the list
+        // below selects rebuilds it (D12). Nothing kept, nothing said.
+        PopulateRunwayEntries(keepSelection: false);
 
         // Check airport exists
         if (!_dataProvider.AirportExists(icao))
@@ -2315,17 +2165,10 @@ public class TaxiAssistForm : Form
         lblStatus.Text = $"{icao}: {_graph.Nodes.Count} nodes, {paths.Count} paths.";
 
         // Resolve the airport's published named holding points (VIKAS, N2E…)
-        // onto the fresh graph, so the Progressive Taxi "Hold short of taxiway or
-        // named holding point" list has them ready on first open. A fetch that
-        // hasn't landed yet is fine: the hold-short lists re-resolve when focus
-        // reaches them or the dropdown opens.
+        // onto the fresh graph, so the Hold short of list has them ready on first
+        // open. A fetch that hasn't landed yet is fine: the name box re-resolves when
+        // focus reaches it (EnsureHoldingPointsListed) or its list is refilled.
         ResolveNamedHoldingPoints();
-        // Refill the terminator's target combo too — LoadAirportData cleared its Items above
-        // and nothing else repopulates it on an airport change (RefreshTerminatorRow only
-        // runs on terminator-type / destination-type / taxiway-row changes). Without this
-        // the combo reads as EMPTY to a screen reader until the dropdown is opened, and
-        // arrowing a DropDownList does not raise DropDown.
-        PopulateTerminatorTaxiwayList();
 
         // Populate destinations
         PopulateDestinations();
@@ -2336,75 +2179,36 @@ public class TaxiAssistForm : Form
         // likely to have thought about which painted line the route will use.
         AnnounceDefaultHoldingPoint(statusPrefix: lblStatus.Text);
 
-        // Cache the airport's runway designators so every Hold-short-of-runway
-        // combo (first row + each dynamic row) can be populated identically.
-        // Same source as the destination dropdown, but unfiltered by IsTakeoff —
-        // the user might want to hold short of a runway they can't take off
-        // from (perfectly fine; it's still a runway you must hold short of).
+        // Cache the airport's runway designators for the Cross and Hold short of
+        // name lists. Same source as the destination dropdown, but unfiltered by
+        // IsTakeoff — the user might want to hold short of a runway they can't take
+        // off from (perfectly fine; it's still a runway you must hold short of).
         // Closed runways ARE excluded — no point holding short of pavement
-        // that's marked closed.
-        _airportRunwayIds = _dataProvider.GetRunways(icao)
-            .Where(r => !r.IsClosed)
+        // that's marked closed. GetRunways returns BOTH ends as separate entries
+        // ("10R" and "28L"), so the pilot picks whichever designator ATC named.
+        var openRunways = _dataProvider.GetRunways(icao).Where(r => !r.IsClosed).ToList();
+        _airportRunwayIds = openRunways
             .Select(r => r.RunwayID)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        RebuildHoldShortRunwayCombo(cmbFirstHoldShortRunway, includeTaxiways: true);
-        RebuildHoldShortRunwayCombo(cmbTerminatorRunway);
+        // Every destination type: a Cross step can come with any destination (see _crossRunwayMap).
+        foreach (var rwy in openRunways)
+        {
+            string label = $"Runway {rwy.RunwayID}";
+            if (!_crossRunwayMap.ContainsKey(label))
+                _crossRunwayMap[label] = rwy;
+        }
 
-        // Populate first taxiway combobox sorted by distance, closest first
-        PopulateFirstTaxiway();
+        // Fill the name box for the new airport: on an empty list, the nearest taxiway in the
+        // direction the aircraft faces is preselected, as the first-taxiway box did.
+        RefreshStepNameList();
       }
       catch (Exception ex)
       {
           lblStatus.Text = $"Error loading {icao}: {ex.Message}";
           btnCalculate.Enabled = true;
       }
-    }
-
-    /// <summary>
-    /// Resets the given combo to "(none)" + every runway designator at the
-    /// current airport. Called after airport load (for the first row) and
-    /// whenever a new dynamic taxiway row is added (for that row's combo).
-    /// Preserves the current selection by name when possible, so a user that
-    /// switches airports and back doesn't lose their pick.
-    /// </summary>
-    private void RebuildHoldShortRunwayCombo(ComboBox combo, bool includeTaxiways = false)
-    {
-        object? previous = combo.SelectedItem;
-        combo.Items.Clear();
-        combo.Items.Add(NO_RUNWAY_HOLDSHORT);
-        foreach (string r in _airportRunwayIds)
-            combo.Items.Add(r);
-
-        // Per-row combos also offer taxiway hold-shorts ("hold short of taxiway
-        // Alpha" — the standard post-landing instruction at KATL/OMDB/VHHH-class
-        // fields; VATSIM gap analysis 2026-08-31 P2) and, among the taxiways, the
-        // airport's named holding points ("hold short of L2", LOWW 2026-11-14): "L",
-        // "L1 (holding point)", "L2 (holding point)", "M". A taxiway is its bare name,
-        // so the runways above stay plain TEXT and each of these is the ENTRY itself:
-        // what a pick is comes from the item's type, never from its label (a runway
-        // "E" and a taxiway "E" read the same). The Progressive terminator runway
-        // combo stays runway-only — it has its own taxiway-target picker.
-        if (includeTaxiways && _graph != null)
-        {
-            foreach (var entry in HoldShortTargetList.Merge(_graph.GetAllTaxiwayNames(), RowHoldingPoints()))
-                combo.Items.Add(entry);
-        }
-
-        int idx = 0;
-        for (int i = 0; previous != null && i < combo.Items.Count; i++)
-        {
-            // Same kind AND same name: a runway pick never comes back as the taxiway
-            // that shares its text, nor a taxiway as the holding point of its name.
-            bool same = previous is HoldShortTargetList.Entry was
-                ? combo.Items[i] is HoldShortTargetList.Entry now
-                  && (was.HoldingPoint != null) == (now.HoldingPoint != null)
-                  && string.Equals(was.Name, now.Name, StringComparison.OrdinalIgnoreCase)
-                : combo.Items[i] is string text && text.Equals(previous as string, StringComparison.Ordinal);
-            if (same) { idx = i; break; }
-        }
-        combo.SelectedIndex = idx;
     }
 
     /// <summary>Selects a destination without the holding-point call-out — the list rebuild
@@ -2496,7 +2300,6 @@ public class TaxiAssistForm : Form
         _destinationHeadingMap.Clear();
         _destinationHeadingTrueMap.Clear();
         _destinationThresholdMap.Clear();
-        _crossRunwayMap.Clear();
         _destinationSpotMap.Clear();
 
         if (_graph == null) return;
@@ -2648,7 +2451,7 @@ public class TaxiAssistForm : Form
                     _destinationNodeMap[entry.Label] = entry.NodeId;
                     if (entry.HeadingDeg is double heading)
                     {
-                        // A STAND: same target and heading the Gate / Parking type uses for it.
+                        // A STAND: same target and heading the "Gate, stand or parking" type uses for it.
                         _destinationHeadingMap[entry.Label] = heading;
                         _destinationHeadingTrueMap[entry.Label] = heading;   // parking heading is true heading
                         _destinationThresholdMap[entry.Label] = (entry.Lat, entry.Lon);
@@ -2809,30 +2612,9 @@ public class TaxiAssistForm : Form
                                  $"{occupiedHidden} hidden (occupied by traffic).";
         }
 
-        if (cmbDestType.SelectedIndex == 2)
-        {
-            // Progressive Taxi: the gate/runway destination picker is hidden; the
-            // leg ends at a terminator on the last taxiway row. We still build
-            // _crossRunwayMap (name → Runway) here because the "After crossing
-            // runway" and "Hold short of runway" terminators resolve the far-side
-            // / near-side node from it at Calculate time (using the aircraft's
-            // actual position to determine which side of the runway it's on).
-            // GetRunways returns BOTH ends as separate entries (e.g. "10R" and
-            // "28L"); listing both lets the pilot match whichever designator ATC
-            // named without converting to the reciprocal. The runway TARGET is
-            // picked in the terminator block's own cmbTerminatorRunway (populated
-            // from _airportRunwayIds); the taxiway TARGET is cmbTerminatorTaxiway.
-            foreach (var rwy in _dataProvider.GetRunways(_currentIcao).Where(r => !r.IsClosed))
-            {
-                string label = $"Runway {rwy.RunwayID}";
-                if (!_crossRunwayMap.ContainsKey(label))
-                    _crossRunwayMap[label] = rwy;
-            }
-
-            // Taxiway target list — type-aware (hold-short-of-taxiway = all
-            // taxiways; after-crossing = only taxiways crossing the chosen runway).
-            PopulateTerminatorTaxiwayList();
-        }
+        // Progressive Taxi (index 2) lists nothing here: the leg has no destination and ends
+        // where its steps say. The runways its end and the Cross steps resolve against
+        // (_crossRunwayMap) are filled once per airport, for every destination type.
 
         // Silently: in gate mode this runs on every search keystroke. Not while a Place label is
         // waiting to be put back — item 0 is exactly what that must not become.
@@ -3078,7 +2860,7 @@ public class TaxiAssistForm : Form
     /// <see cref="OnVisibleChanged"/> and the top of <see cref="OnCalculateClicked"/>.
     /// <para>
     /// A no-op (one string compare) unless the token differs AND the destination type is
-    /// Gate / Parking AND a graph is loaded — the only combination in which the cache is even
+    /// "Gate, stand or parking" AND a graph is loaded — the only combination in which the cache is even
     /// consulted. When it does rebuild, the pilot's current selection is put back by label
     /// where the new list still carries it; the return value says whether it could NOT be —
     /// which the caller must act on, because <see cref="PopulateDestinations"/> lands the combo
@@ -3163,11 +2945,27 @@ public class TaxiAssistForm : Form
     /// announced QUEUED, never immediate: it is a background state change, not the echo of
     /// anything the pilot just did, and it must not stomp whatever the screen reader is
     /// speaking about the window that just opened.
+    /// <para>
+    /// The follow timer (<see cref="OnFollowTimerTick"/>) runs only while the window is shown:
+    /// started here when it becomes visible, stopped when it hides. A hidden window has no list
+    /// anyone is reading, and its activation catches up when it is shown again.
+    /// </para>
     /// </summary>
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
-        if (!Visible || IsDisposed) return;
+        if (!Visible || IsDisposed)
+        {
+            _followTimer?.Stop();
+            return;
+        }
+        _timesShown++;
+        if (_followTimer == null)
+        {
+            _followTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+            _followTimer.Tick += OnFollowTimerTick;
+        }
+        _followTimer.Start();
 
         try
         {
@@ -3178,38 +2976,6 @@ public class TaxiAssistForm : Form
         {
             // Never let a refresh failure break showing the form.
             _taxiFormLog.Error($"Gate-list refresh on show failed: {ex}");
-        }
-    }
-
-    private void PopulateFirstTaxiway()
-    {
-        if (_graph == null) return;
-
-        cmbFirstTaxiway.Items.Clear();
-
-        // Add "(None - calculate shortest path)" as first option
-        cmbFirstTaxiway.Items.Add("(None - calculate shortest path)");
-
-        // Get taxiways sorted by distance, closest first (TRUE heading — the
-        // graph's bearings are true; see AircraftHeadingTrue).
-        var sorted = _graph.GetTaxiwayNamesSortedByDistance(_aircraftLat, _aircraftLon, AircraftHeadingTrue());
-
-        foreach (var name in sorted)
-            cmbFirstTaxiway.Items.Add(name);
-
-        // Select the closest taxiway in the aircraft's direction
-        string? closest = _graph.GetClosestTaxiwayInDirection(_aircraftLat, _aircraftLon, AircraftHeadingTrue());
-        if (closest != null)
-        {
-            int idx = cmbFirstTaxiway.Items.IndexOf(closest);
-            if (idx >= 0)
-                cmbFirstTaxiway.SelectedIndex = idx;
-            else
-                cmbFirstTaxiway.SelectedIndex = 0;
-        }
-        else
-        {
-            cmbFirstTaxiway.SelectedIndex = 0;
         }
     }
 
@@ -3228,22 +2994,12 @@ public class TaxiAssistForm : Form
         if (!isGate)
             txtGateSearch.Text = string.Empty;
 
-        // Intersection departure applies only to runway destinations. Leaving
-        // runway mode unticks it and hides the list so a stale intersection can't
-        // leak into a gate/progressive/deice route.
-        chkIntersection.Visible = isRunway;
-        if (!isRunway && chkIntersection.Checked)
-            chkIntersection.Checked = false; // fires OnIntersectionToggled → hides + clears
-        else if (!isRunway)
-            cmbIntersection.Visible = false;
-
-        // Named-holding-point departure is runway-only too — same stale-state rule
-        // as the intersection block above.
-        chkHoldingPoint.Visible = isRunway;
-        if (!isRunway && chkHoldingPoint.Checked)
-            chkHoldingPoint.Checked = false; // fires OnHoldingPointToggled → hides + clears
-        else if (!isRunway)
-            cmbHoldingPoint.Visible = false;
+        // The Runway entry list applies only to runway destinations. Any type change puts
+        // it back at Full length (D12), so a stale intersection or holding point can't leak
+        // into a later route; the runway the list below selects rebuilds it for that runway.
+        lblRunwayEntry.Visible = isRunway;
+        cmbRunwayEntry.Visible = isRunway;
+        PopulateRunwayEntries(keepSelection: false);
 
         // CAT III / LVP hold is runway-only too. Leaving runway mode unticks it so
         // a stale low-visibility preference can't leak into a later runway route.
@@ -3258,19 +3014,13 @@ public class TaxiAssistForm : Form
             chkFullLengthBacktrack.Checked = false;
 
         // Progressive Taxi has no final destination — hide the gate/runway
-        // destination picker and route to a terminator on the last taxiway row
-        // instead. Other destination types restore the picker (mirrors the gate
-        // visibility toggling above).
+        // destination picker; the leg ends where its steps say. Other destination
+        // types restore the picker (mirrors the gate visibility toggling above).
         lblDestination.Visible = !isProgressive;
         cmbDestination.Visible = !isProgressive;
 
-        // Progressive Taxi mode hides the per-row "Hold short of runway" combos so
-        // the terminator block is the single runway-hold-short control; other modes
-        // show them. (Resets hidden combos to "(none)" so routing is unaffected.)
-        SetRowRunwayHoldShortVisible(!isProgressive);
-
         PopulateDestinations();
-        RefreshTerminatorRow();
+        UpdateLayout();
 
         // Announce "no deicing areas" immediately after populating so the user
         // knows before pressing Calculate that the airport has nothing to route to.
@@ -3320,7 +3070,7 @@ public class TaxiAssistForm : Form
             _tcasService.PollNow();
             await Task.Delay(600);
             // The pilot may have moved on (closed the form, switched destination type)
-            // while the sweep was in flight. Gate / Parking and Place both filter on it.
+            // while the sweep was in flight. "Gate, stand or parking" and Place both filter on it.
             if (IsDisposed || !IsHandleCreated || cmbDestType.SelectedIndex is not (1 or 4)) return;
 
             // Keep whatever the pilot has selected/typed — PopulateDestinations rebuilds
@@ -3363,62 +3113,71 @@ public class TaxiAssistForm : Form
         return null;
     }
 
-    private void OnIntersectionToggled(object? sender, EventArgs e)
+    /// <summary>The entry chosen in the Runway entry list, or null when it holds nothing chosen.</summary>
+    private RunwayEntryItem? SelectedRunwayEntry =>
+        cmbRunwayEntry.SelectedIndex is int i && i >= 0 && i < _runwayEntries.Count ? _runwayEntries[i] : null;
+
+    /// <summary>Selects Full length (always item 0), without rebuilding the list.</summary>
+    private void SelectFullLengthRunwayEntry()
     {
-        if (chkIntersection.Checked)
-        {
-            ShowIntersectionListOrFallback(focusCombo: true);
-        }
-        else
-        {
-            cmbIntersection.Visible = false;
-            cmbIntersection.Items.Clear();
-            _intersectionMap.Clear();
-        }
+        if (cmbRunwayEntry.Items.Count > 0 && cmbRunwayEntry.SelectedIndex != 0) cmbRunwayEntry.SelectedIndex = 0;
     }
 
     /// <summary>
-    /// Populates the intersection combo for the current runway and either reveals
-    /// it with the first entry selected, or — if the runway has no usable
-    /// intersections — announces the full-length fallback and unticks the box.
-    /// Shared by the checkbox-toggle and runway-change paths so BOTH always leave a
-    /// valid entry selected; without this the runway-change path repopulated the
-    /// combo but never set SelectedIndex, leaving it blank so Calculate silently
-    /// reverted to a full-length departure while the box stayed checked.
+    /// Fills the Runway entry list for the selected runway (D10-D12): Full length, then its
+    /// intersections and painted holding points down the runway. What the refill does is
+    /// <see cref="RunwayEntryList.Refill"/>'s decision: with <paramref name="keepSelection"/> (the
+    /// list getting focus or dropping down) the choice is kept; a choice no longer offered falls
+    /// back to Full length and is said once, as a background change the pilot did not make.
+    /// Without it (a runway picked, a type change, an airport load) the list starts at Full length.
+    /// The same lines leave the combo alone. Builds through
+    /// <see cref="ResolveHoldingPointsForRunway"/>, which can insert graph nodes: UI thread only
+    /// [RTE-30].
     /// </summary>
-    private void ShowIntersectionListOrFallback(bool focusCombo)
+    private void PopulateRunwayEntries(bool keepSelection)
     {
-        PopulateIntersections();
-        if (cmbIntersection.Items.Count > 0)
+        var rebuilt = BuildRunwayEntries();
+        var refill = RunwayEntryList.Refill(_runwayEntries, cmbRunwayEntry.SelectedIndex, rebuilt, keepSelection);
+
+        // The combo shows _runwayEntries' labels, in order; the fresh items always replace the old
+        // ones, behind the same lines when the labels did not change.
+        _runwayEntries = rebuilt;
+        if (refill.Rebuild)
         {
-            cmbIntersection.Visible = true;
-            cmbIntersection.SelectedIndex = 0;
-            if (focusCombo)
-                cmbIntersection.Focus();
+            cmbRunwayEntry.BeginUpdate();
+            try
+            {
+                cmbRunwayEntry.Items.Clear();
+                foreach (var item in rebuilt) cmbRunwayEntry.Items.Add(item.Label);
+            }
+            finally { cmbRunwayEntry.EndUpdate(); }
         }
-        else
-        {
-            // Nothing to offer (sparse navdata, or the taxi graph has no
-            // taxiway node on this runway). Fall back to a full-length
-            // departure rather than leaving a checked-but-empty control.
-            _announcer.AnnounceImmediate("No runway intersections available. Full length departure.");
-            chkIntersection.Checked = false; // re-enters OnIntersectionToggled → hides the list
-        }
+
+        if (refill.SelectIndex >= 0 && cmbRunwayEntry.SelectedIndex != refill.SelectIndex)
+            cmbRunwayEntry.SelectedIndex = refill.SelectIndex;
+
+        // Queued: it follows the screen reader's reading of the list rather than cutting it.
+        if (refill.Speech != null) _announcer.Announce(refill.Speech);
     }
 
     /// <summary>
-    /// Fills the intersection combo with the taxiways that meet the currently
-    /// selected runway, each labelled with distance from the threshold and the
-    /// runway remaining ahead in the takeoff direction.
+    /// The Runway entry list's items for the selected runway: the taxiways that meet it partway
+    /// (<see cref="TaxiGraph.GetRunwayIntersections"/>, the normal full-length entrance left out)
+    /// and its painted holding points (<see cref="ResolveHoldingPointsForRunway"/>, full-length
+    /// stubs included: choosing between two by their painted names, LSZH A2 vs A1, is the point),
+    /// merged by <see cref="RunwayEntryList.Build"/>. Full length alone with no graph, no runway
+    /// destination or nothing to offer.
     /// </summary>
-    private void PopulateIntersections()
+    private IReadOnlyList<RunwayEntryItem> BuildRunwayEntries()
     {
-        cmbIntersection.Items.Clear();
-        _intersectionMap.Clear();
+        static string Distance(double metres) => DistanceFormatter.FromMetres(metres);
+        var fullLengthOnly = RunwayEntryList.Build(
+            Array.Empty<TaxiGraph.RunwayIntersection>(),
+            Array.Empty<(TaxiGraph.RunwayIntersection, string, bool)>(), 0, 0, 0, 0, Distance);
 
-        if (_graph == null || cmbDestType.SelectedIndex != 0) return;
+        if (_graph == null || cmbDestType.SelectedIndex != 0) return fullLengthOnly;
         string? destName = cmbDestination.SelectedItem?.ToString();
-        if (string.IsNullOrEmpty(destName)) return;
+        if (string.IsNullOrEmpty(destName)) return fullLengthOnly;
 
         // "Runway 22R (backtrack required)" → "22R". destName itself stays the full
         // combo label — the _destination*Map lookups below are keyed on it.
@@ -3431,8 +3190,8 @@ public class TaxiAssistForm : Form
         // centerline — the start table sits inside the pavement at displaced
         // thresholds, which would understate the runway length / remaining. The
         // Runway model gives the departure threshold (StartLat/Lon), the far end
-        // (EndLat/Lon), and the width, so distance-from-threshold and remaining
-        // reflect the true runway.
+        // (EndLat/Lon), and the width, so remaining reflects the true runway, and the
+        // list is ordered down this one centreline.
         if (_cachedRunways == null || _cachedRunwaysIcao != _currentIcao)
         {
             _cachedRunways = _dataProvider.GetRunways(_currentIcao);
@@ -3440,7 +3199,7 @@ public class TaxiAssistForm : Form
         }
         var rwy = _cachedRunways
             .FirstOrDefault(r => string.Equals(r.RunwayID, runwayId, StringComparison.OrdinalIgnoreCase));
-        if (rwy == null) return;
+        if (rwy == null) return fullLengthOnly;
 
         // Half-width from the runway width (feet → metres); default 150 ft wide.
         double halfWidthM = (rwy.Width > 0 ? rwy.Width : 150.0) * 0.3048 / 2.0;
@@ -3458,124 +3217,18 @@ public class TaxiAssistForm : Form
         // The aircraft's side of the runway decides where an angled entry reaches the pavement
         // (GetRunwayIntersections); (0,0) = no position yet, and the list is as before.
         bool haveOwnPos = _aircraftLat != 0 || _aircraftLon != 0;
-        foreach (var ix in _graph.GetRunwayIntersections(
-                     rwy.StartLat, rwy.StartLon, rwy.EndLat, rwy.EndLon, halfWidthM,
-                     lineupLat, lineupLon,
-                     haveOwnPos ? _aircraftLat : null, haveOwnPos ? _aircraftLon : null))
-        {
-            string label =
-                $"{ix.TaxiwayName}, {DistanceFormatter.FromMetres(ix.RemainingMeters)} remaining, " +
-                $"{DistanceFormatter.FromMetres(ix.AlongMetersFromThreshold)} from threshold";
-            // Same-named taxiways now legitimately produce MULTIPLE entries (one
-            // per meeting point), distinguished by the distances in the label.
-            // This guard only fires if display rounding collapses two close
-            // meeting points to identical text — then the first (closer to the
-            // threshold) wins and the duplicate is dropped rather than shadowed.
-            if (_intersectionMap.ContainsKey(label)) continue;
-            _intersectionMap[label] = ix;
-            cmbIntersection.Items.Add(label);
-        }
+        var intersections = _graph.GetRunwayIntersections(
+            rwy.StartLat, rwy.StartLon, rwy.EndLat, rwy.EndLon, halfWidthM,
+            lineupLat, lineupLon,
+            haveOwnPos ? _aircraftLat : null, haveOwnPos ? _aircraftLon : null);
+
+        // A set-back hold keeps its kind in its label ("A3 (holding point, ILS hold)"), so a pair
+        // at one entrance (EGKK 26L A1/A3, the same entrance and distances) stays tellable apart.
+        var holdingPoints = ResolveHoldingPointsForRunway(destName);
+
+        return RunwayEntryList.Build(
+            intersections, holdingPoints, rwy.StartLat, rwy.StartLon, rwy.EndLat, rwy.EndLon, Distance);
     }
-
-    private void OnFirstTaxiwayChanged(object? sender, EventArgs e)
-    {
-        // Clear all additional taxiways when first taxiway changes
-        ClearAllAdditionalTaxiways();
-
-        string? selected = cmbFirstTaxiway.SelectedItem?.ToString();
-        bool isTaxiwaySelected = !string.IsNullOrEmpty(selected) && !selected.StartsWith("(None");
-
-        // Enable "Add Taxiway" only when an actual taxiway is selected
-        btnAddTaxiway.Enabled = isTaxiwaySelected;
-    }
-
-    private void OnHoldingPointToggled(object? sender, EventArgs e)
-    {
-        if (chkHoldingPoint.Checked)
-        {
-            ShowHoldingPointListOrFallback(focusCombo: true);
-        }
-        else
-        {
-            cmbHoldingPoint.Visible = false;
-            cmbHoldingPoint.Items.Clear();
-            _holdingPointMap.Clear();
-            // Back to the default entry — say which one that is. Forced past the
-            // repeat-guard: the pilot has just changed which entry the route uses, so
-            // the same answer as before is new information here.
-            _lastHoldingPointAnnounceKey = "";
-            AnnounceDefaultHoldingPoint();
-        }
-    }
-
-    /// <summary>
-    /// Populates the holding-point combo for the current runway and either reveals
-    /// it with the first entry selected, or — when the airport's online data has no
-    /// named holding points resolvable to an entry on this runway — announces the
-    /// fallback and unticks the box. Same always-leave-a-valid-selection contract as
-    /// <see cref="ShowIntersectionListOrFallback"/>.
-    /// </summary>
-    private void ShowHoldingPointListOrFallback(bool focusCombo)
-    {
-        PopulateHoldingPoints();
-        if (cmbHoldingPoint.Items.Count > 0)
-        {
-            cmbHoldingPoint.Visible = true;
-            cmbHoldingPoint.SelectedIndex = 0;
-            if (focusCombo)
-                cmbHoldingPoint.Focus();
-        }
-        else
-        {
-            string? entrance = ResolveFullLengthEntranceName(cmbDestination.SelectedItem?.ToString());
-            _announcer.AnnounceImmediate(
-                entrance == null
-                    ? "No named holding points available for this runway. Full length departure."
-                    : $"No named holding points available for this runway. Full length departure via {entrance}.");
-            chkHoldingPoint.Checked = false; // re-enters OnHoldingPointToggled → hides the list
-        }
-    }
-
-    /// <summary>
-    /// Fills the holding-point combo with the PAINTED holding points (online
-    /// augmentation names — OSM holding_position refs) that resolve to an entry on
-    /// the currently selected runway, each labelled with runway remaining ahead and
-    /// distance from the threshold. Unlike the intersection list this INCLUDES
-    /// full-length entries: choosing between two full-length stubs by their painted
-    /// names (LSZH A2 vs A1) is the point of the feature.
-    /// </summary>
-    private void PopulateHoldingPoints()
-    {
-        cmbHoldingPoint.Items.Clear();
-        _holdingPointMap.Clear();
-
-        foreach (var (entry, kind, partway) in ResolveHoldingPointsForRunway(
-                     cmbDestination.SelectedItem?.ToString()))
-        {
-            // The kind suffix is what separates the two lines of a pair the pilot is
-            // choosing between — EGKK 26L offers A1 and A3 at the SAME entrance and the
-            // same distances, and only "(runway hold)" vs the set-back CAT II/III line
-            // tells them apart. Same wording as NamedHoldingPoint.DisplayLabel.
-            string label =
-                $"{entry.TaxiwayName}{HoldingPointKindSuffix(kind)}, " +
-                $"{DistanceFormatter.FromMetres(entry.RemainingMeters)} remaining, " +
-                $"{DistanceFormatter.FromMetres(entry.AlongMetersFromThreshold)} from threshold";
-            if (_holdingPointMap.ContainsKey(label)) continue;
-            _holdingPointMap[label] = (entry, partway);
-            cmbHoldingPoint.Items.Add(label);
-        }
-    }
-
-    /// <summary>Spoken-friendly suffix for an OSM <c>holding_position:type</c> tag —
-    /// same wording as <see cref="Navigation.NamedHoldingPoint.DisplayLabel"/>.</summary>
-    private static string HoldingPointKindSuffix(string kind) =>
-        kind.Trim().ToLowerInvariant() switch
-        {
-            "runway"       => " (runway hold)",
-            "ils"          => " (ILS hold)",
-            "intermediate" => " (intermediate hold)",
-            _              => "",
-        };
 
     /// <summary>
     /// Resolves this airport's PAINTED holding points onto the entries of the runway
@@ -3583,7 +3236,7 @@ public class TaxiAssistForm : Form
     /// <c>holding_position:type</c> kind and whether its entry sits meaningfully past
     /// the full-length lineup point (Partway ⇒ intersection-style lineup semantics).
     ///
-    /// Shared by the picker (<see cref="PopulateHoldingPoints"/>) and the default-hold
+    /// Shared by the Runway entry list (<see cref="BuildRunwayEntries"/>) and the default-hold
     /// call-out (<see cref="AnnounceDefaultHoldingPoint"/>) so the two can never
     /// describe the runway differently. Empty when augmentation is off/uncached, the
     /// destination is not a runway, or nothing resolves onto it.
@@ -3757,17 +3410,17 @@ public class TaxiAssistForm : Form
     /// <summary>
     /// Speaks (and writes to the status line) WHICH painted holding point a plain
     /// runway departure will use, so the pilot knows before they calculate whether the
-    /// default matches their clearance — and therefore whether they need to tick
-    /// "Depart from named holding point" and choose a different one. At EGKK 26L the
-    /// default is M1 on the starter extension, while a "line up via A1" clearance means
-    /// the A entrance 112 m further down.
+    /// default matches their clearance — and therefore whether they need to choose a
+    /// different entry in the Runway entry list. At EGKK 26L the default is M1 on the
+    /// starter extension, while a "line up via A1" clearance means the A entrance 112 m
+    /// further down.
     ///
-    /// Named from the SAME resolution the picker uses, so the two can never disagree.
+    /// Named from the SAME resolution the list uses, so the two can never disagree.
     /// This is an INDICATION of the full-length entry, not a promise about the exact
     /// stop point: hold-short placement on the route stays navdata-authoritative
     /// (TruncateToHoldShort). Silent when the airport has no online holding-point data,
-    /// when a picker/intersection selection already owns the entry, and on the repeat of
-    /// an already-spoken answer (the combo re-selects itself on every list rebuild).
+    /// when an entry other than Full length is chosen (D14), and on the repeat of an
+    /// already-spoken answer (the combo re-selects itself on every list rebuild).
     /// </summary>
     /// <param name="statusPrefix">When given, the status line keeps this text and the
     /// holding point is appended to it — used by the airport-load path, whose own
@@ -3776,9 +3429,9 @@ public class TaxiAssistForm : Form
     {
         if (_suppressHoldingPointAnnounce) return;
         if (cmbDestType.SelectedIndex != 0) return;
-        // The pilot has named an entry themselves (holding point / intersection) — that
-        // selection is the answer and the screen reader already read it out.
-        if (chkHoldingPoint.Checked || chkIntersection.Checked) return;
+        // The pilot has chosen an entry themselves (holding point / intersection) — that
+        // choice is the answer and the screen reader already read it out.
+        if (SelectedRunwayEntry is { Kind: not RunwayEntryKind.FullLength }) return;
 
         string? destName = cmbDestination.SelectedItem?.ToString();
         if (string.IsNullOrEmpty(destName)) return;
@@ -3789,7 +3442,7 @@ public class TaxiAssistForm : Form
         _lastHoldingPointAnnounceKey = key;
 
         // Full-length entries only: a partway entry is an intersection departure, which
-        // this (untick-everything) route never takes.
+        // this (Full length) route never takes.
         var fullLength = ResolveHoldingPointsForRunway(destName)
             .Where(r => !r.Partway)
             .ToList();
@@ -3853,511 +3506,1203 @@ public class TaxiAssistForm : Form
         _announcer.Announce(message);
     }
 
-    private void OnAddTaxiwayClicked(object? sender, EventArgs e)
+    // ---- The step block -------------------------------------------------------------------
+
+    /// <summary>The kind chosen in the step kind list.</summary>
+    private ClearanceStepKind SelectedStepKind() => ClearanceStepEntry.KindAt(cmbStepKind.SelectedIndex);
+
+    /// <summary>Sets the kind without the kind list's handler refilling the name box.</summary>
+    private void SetStepKindSilently(ClearanceStepKind kind)
     {
-        if (_graph == null) return;
-        if (_additionalTaxiways.Count >= MAX_ADDITIONAL_TAXIWAYS) return;
+        int index = (int)kind;
+        if (cmbStepKind.SelectedIndex == index) return;
+        _settingStepKind = true;
+        try { cmbStepKind.SelectedIndex = index; }
+        finally { _settingStepKind = false; }
+    }
 
-        // Determine which taxiway was selected last (first taxiway or last additional)
-        string? previousTaxiway;
-        if (_additionalTaxiways.Count == 0)
+    /// <summary>
+    /// Picks the step kind (today only the access keys call it, through <c>ProcessMnemonic</c>), refills the name box
+    /// for it and, with <paramref name="focusName"/>, puts focus there [CORE-7]. From anywhere else focus moves to the
+    /// name box with Select(), the way a label's access key moves it, and the screen reader names the box, so the
+    /// window says nothing. When focus is already in the name box nothing moves and the reader says nothing (it
+    /// keeps only the last focus event of a quick burst and ignores one for the object that has focus), so the window
+    /// speaks the box's new name once, at once, dropping any step sentence still waiting.
+    /// </summary>
+    private void SelectStepKind(ClearanceStepKind kind, bool focusName)
+    {
+        bool alreadyInNameBox = cmbStepName.Focused;
+        SetStepKindSilently(kind);
+        RefreshStepNameList();
+        if (!focusName) return;
+        string? readback = ClearanceStepEntry.KindKeyReadback(alreadyInNameBox, cmbStepName.AccessibleName);
+        if (readback != null) SpeakStepBlockNow(readback);
+        else cmbStepName.Select();
+    }
+
+    /// <summary>The taxiway of the last Via, Left onto or Right onto step the name box lists for
+    /// (<see cref="StepsBeforeEntry"/>), or null.</summary>
+    private string? LastViaStepName()
+    {
+        var before = StepsBeforeEntry();
+        for (int i = before.Count - 1; i >= 0; i--)
+            if (before[i].IsVia) return before[i].Name;
+        return null;
+    }
+
+    /// <summary>The steps the name box is listed for: the whole list, or, while a step is being changed, only the steps
+    /// before it (its step above and its last Via), so the change is offered what was offered when it was entered.</summary>
+    private IReadOnlyList<ClearanceStep> StepsBeforeEntry()
+        => _changingStepIndex >= 0 ? _steps.GetRange(0, Math.Min(_changingStepIndex, _steps.Count)) : _steps;
+
+    /// <summary>
+    /// Fills the name box for the chosen kind from <see cref="ClearanceNameLists"/>, likely names first, and sets its
+    /// label and accessible name. Nothing is selected, so Enter never adds a name the pilot did not choose, except on
+    /// an empty list for a Via kind: the nearest taxiway in the direction the aircraft faces, as the first-taxiway box
+    /// did. <paramref name="keepSelection"/> keeps the pick by its label and kind when it is still listed (a late
+    /// holding-point fetch). A holding point read from a sign is listed for every destination type ([HLD-18] since
+    /// 2026-11-24). While a step is being changed the names are those offered after the steps before it
+    /// (<see cref="StepsBeforeEntry"/>), the accessible name says which step, and nothing is preselected. Refreshes the
+    /// "At" box after, keeping its pick with <paramref name="keepSelection"/>: a late holding-point fetch as focus
+    /// reaches the name box (Shift+Tab back from "At") never drops "hold short of runway 27L at B".
+    /// <paramref name="preselect"/> false never makes the nearest-taxiway pick: the list following guidance
+    /// (<see cref="FollowGuidance"/>) refills the box in the background, and a background refill never picks a name the
+    /// pilot did not choose.
+    /// </summary>
+    private void RefreshStepNameList(bool keepSelection = false, bool preselect = true)
+    {
+        var kind = SelectedStepKind();
+        lblStepName.Text = ClearanceStepEntry.NameBoxLabel(kind);
+        cmbStepName.AccessibleName = _changingStepIndex >= 0
+            ? ClearanceStepEntry.NameBoxAccessibleName(kind, _changingStepIndex + 1)
+            : ClearanceStepEntry.NameBoxAccessibleName(kind);
+        cmbStepName.AccessibleDescription = ClearanceStepEntry.NameBoxDescription(kind);
+
+        var previous = keepSelection ? cmbStepName.SelectedItem as ClearanceNameLists.Item : null;
+        _fillingStepName = true;
+        cmbStepName.BeginUpdate();
+        try
         {
-            previousTaxiway = cmbFirstTaxiway.SelectedItem?.ToString();
+            cmbStepName.Items.Clear();
+            foreach (var item in StepNameItems(kind))
+                cmbStepName.Items.Add(item);
+
+            int select = -1;
+            if (previous != null)
+                select = IndexOfStepName(i => i.Kind == previous.Kind
+                    && string.Equals(i.Label, previous.Label, StringComparison.OrdinalIgnoreCase));
+            if (select < 0 && previous == null && preselect && _changingStepIndex < 0 && StepsBeforeEntry().Count == 0 && _graph != null
+                && kind is ClearanceStepKind.Via or ClearanceStepKind.LeftOnto or ClearanceStepKind.RightOnto
+                && _graph.GetClosestTaxiwayInDirection(_aircraftLat, _aircraftLon, AircraftHeadingTrue()) is string closest)
+                select = IndexOfStepName(i => string.Equals(i.Name, closest, StringComparison.Ordinal));
+            cmbStepName.SelectedIndex = select;
         }
-        else
+        finally
         {
-            previousTaxiway = _additionalTaxiways[^1].Combo.SelectedItem?.ToString();
+            cmbStepName.EndUpdate();
+            _fillingStepName = false;
+        }
+        RefreshStepAtList(keepSelection);
+    }
+
+    private int IndexOfStepName(Func<ClearanceNameLists.Item, bool> matches)
+    {
+        for (int i = 0; i < cmbStepName.Items.Count; i++)
+            if (cmbStepName.Items[i] is ClearanceNameLists.Item item && matches(item)) return i;
+        return -1;
+    }
+
+    /// <summary>The name box's items for a kind (TRUE heading for the nearest-first list: the graph's bearings are
+    /// true; see AircraftHeadingTrue). Empty with no airport loaded.</summary>
+    private List<ClearanceNameLists.Item> StepNameItems(ClearanceStepKind kind)
+    {
+        if (_graph == null) return new List<ClearanceNameLists.Item>();
+        var graph = _graph;
+        var all = graph.GetAllTaxiwayNames();
+        var before = StepsBeforeEntry();
+        string? lastVia = LastViaStepName();
+        // The taxiways the last Via taxiway meets (within two named-taxiway crossings), nearest the aircraft first;
+        // the rest of the airport follows them alphabetically in ClearanceNameLists, so a clearance the heuristic
+        // misses can still be entered.
+        IReadOnlyList<string> connected = lastVia == null
+            ? Array.Empty<string>()
+            : SortTaxiwaysByDistance(graph.GetConnectedTaxiwayNames(lastVia));
+
+        // The taxiways crossing each runway, once per refill (the runways the last taxiway crosses come first).
+        var crossers = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyList<string> TaxiwaysCrossing(string runwayId)
+        {
+            if (crossers.TryGetValue(runwayId, out var known)) return known;
+            IReadOnlyList<string> found = _crossRunwayMap.TryGetValue($"Runway {runwayId}", out var runway)
+                ? GetTaxiwaysCrossingRunway(runway)
+                : Array.Empty<string>();
+            crossers[runwayId] = found;
+            return found;
         }
 
-        if (string.IsNullOrEmpty(previousTaxiway) || previousTaxiway.StartsWith("(None"))
+        switch (kind)
+        {
+            case ClearanceStepKind.Cross:
+                return ClearanceNameLists.CrossTargets(_airportRunwayIds, TaxiwaysCrossing, connected, all, before);
+            case ClearanceStepKind.HoldShort:
+                if (!_namedHoldingPointsResolved)
+                    ResolveNamedHoldingPoints();
+                return ClearanceNameLists.HoldTargets(_airportRunwayIds, TaxiwaysCrossing, all, _namedHoldingPoints, before);
+            default:
+                IReadOnlyList<string> nearestFirst = lastVia == null
+                    ? graph.GetTaxiwayNamesSortedByDistance(_aircraftLat, _aircraftLon, AircraftHeadingTrue())
+                    : Array.Empty<string>();
+                return ClearanceNameLists.Taxiways(nearestFirst, connected, all, before);
+        }
+    }
+
+    /// <summary>
+    /// Shows the "At" box only for a Cross or Hold short of step with a runway chosen
+    /// (<see cref="ClearanceStepEntry.ShowsAtBox"/>), its description for that kind, and fills it the same way for both:
+    /// "(none)" (where the route first meets the runway), then the taxiways that cross that runway, then the painted
+    /// holding points from which it can be crossed on the aircraft's side (never one read from a sign, [HLD-18]). Hidden,
+    /// it holds nothing, and <see cref="StepFromBoxes"/> reads no "at" from it. While a runway crossing or hold short is
+    /// being changed with its own runway chosen, its own place follows when none of those names it
+    /// (<see cref="ClearanceStepEntry.OwnPlaceLabel"/>): a crossing made at a holding point now behind the aircraft keeps
+    /// its place and pin. <paramref name="keepSelection"/> (the box's own refresh when focus arrives or its list opens)
+    /// keeps the pick by its label when it is still offered. Otherwise, and when that pick was the step's own place under
+    /// a label since changed, the crossing being changed gets its own place back with its own runway chosen (arrowing the
+    /// name box away and back, a re-pick after a reload); a new runway starts at "(none)"
+    /// (<see cref="ClearanceStepEntry.AtIndexAfterRefill"/>).
+    /// </summary>
+    private void RefreshStepAtList(bool keepSelection = false)
+    {
+        string? previous = keepSelection ? cmbStepAt.SelectedItem?.ToString() : null;
+        string? previousOwnLabel = _changingOwnAtLabel;
+        Runway? runway = null;
+        var kind = SelectedStepKind();
+        var picked = cmbStepName.SelectedItem as ClearanceNameLists.Item;
+        string? pickedRunway = picked?.Name;
+        bool show = ClearanceStepEntry.ShowsAtBox(kind, picked?.Kind)
+            && _crossRunwayMap.TryGetValue($"Runway {picked!.Name}", out runway);
+        if (show) cmbStepAt.AccessibleDescription = ClearanceStepEntry.AtBoxDescription(kind);
+
+        cmbStepAt.BeginUpdate();
+        try
+        {
+            cmbStepAt.Items.Clear();
+            _crossAtHoldPoints.Clear();
+            _changingOwnAtLabel = null;
+            if (show && runway != null)
+            {
+                cmbStepAt.Items.Add(ClearanceStepEntry.NoAtPlace);
+                foreach (string taxiway in GetTaxiwaysCrossingRunway(runway))
+                    cmbStepAt.Items.Add(taxiway);
+
+                // After the taxiways, so first-letter type-ahead lands on a taxiway first.
+                if (!_namedHoldingPointsResolved)
+                    ResolveNamedHoldingPoints();
+                foreach (var (hp, _) in GetHoldingPointsCrossingRunway(runway))
+                {
+                    string label = hp.Name + CrossAtHoldPointSuffix;
+                    if (_crossAtHoldPoints.TryAdd(label, hp))
+                        cmbStepAt.Items.Add(label);
+                }
+
+                // The place of the crossing being changed, when nothing above names it (judged on the items as listed).
+                ClearanceStep? changing = null;
+                int ownPlace = -1;
+                if (_changingStepIndex >= 0 && _changingStepIndex < _steps.Count)
+                {
+                    changing = _steps[_changingStepIndex];
+                    string? ownLabel = ClearanceStepEntry.OwnPlaceLabel(changing, pickedRunway, placeOffered: IndexOfStepAtFor(changing) >= 0,
+                        ClearanceStepEntry.PlaceIsHoldingPoint(changing, _graph?.GetAllTaxiwayNames() ?? new List<string>(),
+                            _namedHoldingPoints.Select(p => p.Name)));
+                    if (ownLabel != null && !cmbStepAt.Items.Contains(ownLabel))
+                    {
+                        cmbStepAt.Items.Add(ownLabel);
+                        _changingOwnAtLabel = ownLabel;
+                    }
+                    // Read by AtIndexAfterRefill only with the step's own runway chosen.
+                    ownPlace = IndexOfStepAtFor(changing);
+                }
+                var labels = cmbStepAt.Items.Cast<object>().Select(item => item?.ToString() ?? "").ToList();
+                cmbStepAt.SelectedIndex = ClearanceStepEntry.AtIndexAfterRefill(labels,
+                    previous, previousOwnLabel, changing, pickedRunway, ownPlace);
+            }
+        }
+        finally { cmbStepAt.EndUpdate(); }
+
+        if (show == _stepAtShown) return;
+        _stepAtShown = show;
+        lblStepAt.Visible = show;
+        cmbStepAt.Visible = show;
+        UpdateLayout();
+    }
+
+    /// <summary>
+    /// Brings the Hold short of list up to date when focus reaches the name box: the named holding points come from
+    /// an online fetch that can land after the list was filled, and arrowing a DropDownList never raises DropDown.
+    /// Refilled (keeping the pick) only when they have JUST been found: with online names off, or an airport that has
+    /// none, the resolve returns at once and the list is left alone, so focus never loses the pilot's place.
+    /// </summary>
+    private void EnsureHoldingPointsListed()
+    {
+        if (_graph == null || _namedHoldingPointsResolved) return;
+        ResolveNamedHoldingPoints();
+        if (_namedHoldingPointsResolved && SelectedStepKind() == ClearanceStepKind.HoldShort)
+            RefreshStepNameList(keepSelection: true);
+    }
+
+    /// <summary>Enter in the step kind, name or "At" box adds the step, as Add Step does. Not while a list is
+    /// dropped down: there Enter takes the highlighted item first.</summary>
+    private void OnStepBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyCode != Keys.Enter || e.Modifiers != Keys.None) return;
+        if (sender is ComboBox { DroppedDown: true }) return;
+        e.Handled = true;
+        e.SuppressKeyPress = true;
+        AddStepFromInputs();
+    }
+
+    /// <summary>
+    /// Add Step: the chosen kind and name (and "At") become a step at the end of the list, spoken once. With no name
+    /// chosen it is refused out loud. Then the kind goes back to Via with the list refilled and focus in the name box,
+    /// so the next taxiway costs a letter and Enter. With a step being changed it replaces that step instead
+    /// (<see cref="ReplaceStepFromInputs"/>).
+    /// <para>A runway crossing or hold short added where the list already holds the other for the same runway (either
+    /// end, never another runway) replaces that step in place: ATC's later instruction replaces the earlier one (spec
+    /// 2026-11-28, <see cref="ClearanceStepEntry.IndexReplacedOnAdd"/>: the first such step, never one naming the
+    /// destination runway, never a crossing already made). Said once with what it replaced, "Step 3: cross runway 15R,
+    /// replacing hold short of runway 15R." ([CORE-7]: the screen reader cannot say it), queued after the focus move as an
+    /// added step's is (<see cref="SpeakStepAdded"/>); the boxes then go back to Via with focus in the name box, as after
+    /// an append.</para>
+    /// </summary>
+    private void AddStepFromInputs()
+    {
+        if (_changingStepIndex >= 0)
+        {
+            ReplaceStepFromInputs();
             return;
-
-        // Get heuristically-connected taxiways (within 2 named-taxiway crossings).
-        // The dropdown then lists ALL airport taxiways: connected ones first
-        // (sorted by aircraft distance, the most-likely-relevant ordering for
-        // ATC-issued clearances), then any remaining airport taxiways
-        // alphabetically. Showing the full list as a fallback covers cases
-        // where the connectivity heuristic misses an unusual graph layout, or
-        // where ATC issues a clearance that skips ahead in the network. The
-        // router's `FindRunwayBridge` and constrained-path logic still
-        // resolve the actual route — this is purely UX so the user can match
-        // what ATC said even when the heuristic doesn't surface it.
-        //
-        // Duplicate taxiways are allowed: ATC clearances like "via C, hold
-        // short 04L, C" at KBOS need to re-use a taxiway across a runway
-        // crossing. The router handles consecutive duplicates as a benign
-        // no-op step (FindBestIntersection resolves to the current node and
-        // the currentNode == targetNode short-circuit at TaxiRouter.cs skips
-        // the redundant step); the per-row user hold-short on the first
-        // occurrence still tags the correct segment via
-        // ApplyUserRunwayHoldShorts.
-        //
-        // The immediately-previous taxiway is hidden ONLY when the previous
-        // slot has no hold-short configured. Without a hold-short, picking
-        // the same taxiway twice in a row is a no-op click error. With a
-        // hold-short (either the "Hold short" checkbox OR a runway selected
-        // in the per-row "Hold short of runway" combo), the same-taxiway
-        // duplicate is a legitimate clearance pattern: taxi to the
-        // hold-short line, hold until ATC clears the crossing, resume on
-        // the same taxiway on the far side. Without this conditional
-        // relaxation, KBOS clearances like "K, B, N, hold short 15R, N,
-        // hold short 22R, N" cannot be entered literally — the second and
-        // third N never appear in the dropdown.
-        bool prevHasHoldShort;
-        if (_additionalTaxiways.Count == 0)
-        {
-            string? firstRwy = cmbFirstHoldShortRunway.SelectedItem?.ToString();
-            prevHasHoldShort =
-                chkFirstHoldShort.Checked ||
-                (!string.IsNullOrEmpty(firstRwy) && firstRwy != NO_RUNWAY_HOLDSHORT);
-        }
-        else
-        {
-            var last = _additionalTaxiways[^1];
-            string? rwy = last.HoldShortRunway.SelectedItem?.ToString();
-            prevHasHoldShort =
-                last.HoldShort.Checked ||
-                (!string.IsNullOrEmpty(rwy) && rwy != NO_RUNWAY_HOLDSHORT);
         }
 
-        // Single predicate used in both filter sites below so a future
-        // edit can't drift one site out of sync with the other.
-        bool ShouldKeep(string n) =>
-            prevHasHoldShort ||
-            !n.Equals(previousTaxiway, StringComparison.OrdinalIgnoreCase);
+        var name = cmbStepName.SelectedItem as ClearanceNameLists.Item;
+        string? refusal = ClearanceStepEntry.Refusal(name);
+        if (refusal != null)
+        {
+            SpeakStepBlockNow(refusal);
+            return;
+        }
 
-        var connected = _graph.GetConnectedTaxiwayNames(previousTaxiway);
+        var step = StepFromBoxes(name!);
 
-        var connectedAvailable = connected
-            .Where(ShouldKeep)
+        bool focusMoves = !cmbStepName.Focused;
+        int replaced = ClearanceStepEntry.IndexReplacedOnAdd(_steps, step, PlanDestinationRunway(cmbDestType.SelectedIndex == 0));
+        if (replaced >= 0)
+        {
+            var old = _steps[replaced];
+            ReplaceStepAt(replaced, step);
+            SetStepKindSilently(ClearanceStepKind.Via);
+            // No stale pick, as after Add Step: Remove Step with nothing selected takes the last step.
+            lstClearance.SelectedIndex = -1;
+            RefreshStepNameList();
+            SpeakStepAdded(ClearanceStepEntry.ReplacedOnAdd(step, replaced + 1, old), focusMoves);
+            cmbStepName.Focus();
+            return;
+        }
+
+        SetStepKindSilently(ClearanceStepKind.Via);
+        AppendStep(step, speak: true, speakAfterFocusMove: focusMoves);
+        cmbStepName.Focus();
+    }
+
+    /// <summary>The step the boxes make with <paramref name="name"/> chosen: the kind, the name and, for a runway
+    /// crossed or held short of, the "At" pick (a holding point by its node), read only while the box is shown. While a
+    /// step is being changed, its own place picked in the "At" box keeps that step's place
+    /// (<see cref="ClearanceStepEntry.BuildForChange"/>).</summary>
+    private ClearanceStep StepFromBoxes(ClearanceNameLists.Item name)
+    {
+        string? atLabel = _stepAtShown ? cmbStepAt.SelectedItem?.ToString() : null;
+        NamedHoldingPoint? atPoint = atLabel != null && _crossAtHoldPoints.TryGetValue(atLabel, out var point) ? point : null;
+        return _changingStepIndex >= 0 && _changingStepIndex < _steps.Count
+            ? ClearanceStepEntry.BuildForChange(SelectedStepKind(), name, atLabel, atPoint, _steps[_changingStepIndex], _changingOwnAtLabel)
+            : ClearanceStepEntry.Build(SelectedStepKind(), name, atLabel, atPoint);
+    }
+
+    /// <summary>The step the boxes make for the step being changed, and whether it says what that step says
+    /// (<see cref="ClearanceStepEntry.SameAsEntered"/>): Replace keeps the old record then, and Calculate goes ahead. Null
+    /// (and not the same) with no name chosen or no change open. The one comparison both use.</summary>
+    private (ClearanceStep? Rebuilt, bool Same) RebuildStepBeingChanged()
+    {
+        if (_changingStepIndex < 0 || _changingStepIndex >= _steps.Count
+            || cmbStepName.SelectedItem is not ClearanceNameLists.Item name)
+            return (null, false);
+        var rebuilt = StepFromBoxes(name);
+        return (rebuilt, ClearanceStepEntry.SameAsEntered(_steps[_changingStepIndex], rebuilt));
+    }
+
+    /// <summary>Enter on a selected step in the Clearance list changes it in place (<see cref="BeginStepChange"/>);
+    /// Delete removes it (<see cref="RemoveStep"/>). With nothing selected both act on the list's focused step, the one
+    /// the screen reader named (<see cref="StepActedOn"/>).</summary>
+    private void OnClearanceListKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Modifiers != Keys.None) return;
+        if (e.KeyCode == Keys.Delete)
+        {
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+            RemoveStep();
+        }
+        else if (e.KeyCode == Keys.Enter && StepActedOn(lstClearance, fromList: true) is int index and >= 0)
+        {
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+            BeginStepChange(index);
+        }
+    }
+
+    /// <summary>
+    /// Starts changing step <paramref name="index"/> in place (Enter on it in the Clearance list): the step boxes are
+    /// loaded kind, then name (listed after the steps before it, <see cref="StepsBeforeEntry"/>), then, for a runway
+    /// crossed or held short of, "At" ("(none)" when it names no place; its own place, listed for the change, when no
+    /// offered item names it, so a made crossing keeps its pin and a put-back one its place); a name no longer offered is
+    /// left unselected. Add Step
+    /// reads "Replace step N" and focus goes to the name box, whose accessible name says "changing step N", so the screen
+    /// reader says it there and nothing is spoken here ([CORE-7]). Enter on another step while one is being changed
+    /// starts that one instead, the first kept as it was.
+    /// </summary>
+    private void BeginStepChange(int index)
+    {
+        if (index < 0 || index >= _steps.Count) return;
+        if (_changingStepIndex >= 0) CancelStepChange(false);
+        var step = _steps[index];
+        _changingStepIndex = index;
+        SetStepKindSilently(step.Kind);
+        RefreshStepNameList();
+        // The At box is rebuilt once, for the name picked, below.
+        _fillingStepName = true;
+        try { cmbStepName.SelectedIndex = IndexOfStepNameFor(step); }
+        finally { _fillingStepName = false; }
+        RefreshStepAtList();
+        if (_stepAtShown) cmbStepAt.SelectedIndex = IndexOfStepAtFor(step);
+        btnAddStep.Text = ClearanceStepEntry.ReplaceButtonText(index + 1);
+        btnAddStep.AccessibleName = ClearanceStepEntry.ReplaceButtonName(index + 1);
+        btnAddStep.AccessibleDescription = ReplaceStepDescription;
+        cmbStepName.Focus();
+    }
+
+    /// <summary>The name box's item for <paramref name="step"/> (<see cref="ClearanceStepEntry.NameItemMatches"/>: by
+    /// its target kind and name, a holding point by its node only); -1 when it is no longer offered, so Replace says
+    /// "Choose a name first." rather than move the step.</summary>
+    private int IndexOfStepNameFor(ClearanceStep step)
+        => IndexOfStepName(i => ClearanceStepEntry.NameItemMatches(i, step));
+
+    /// <summary>The "At" box's item for a runway crossing or hold short: "(none)" when the step names no place (a blank
+    /// "at" is none); else an item a pick of which rebuilds the same place (<see cref="ClearanceStepEntry.AtItemMatches"/>),
+    /// or the step's own place listed for the change (<see cref="_changingOwnAtLabel"/>; only ever set for the step being
+    /// changed). -1 when none names it.</summary>
+    private int IndexOfStepAtFor(ClearanceStep step)
+    {
+        if (string.IsNullOrWhiteSpace(step.At)) return cmbStepAt.Items.IndexOf(ClearanceStepEntry.NoAtPlace);
+        for (int i = 0; i < cmbStepAt.Items.Count; i++)
+        {
+            string label = cmbStepAt.Items[i]?.ToString() ?? "";
+            if (label == _changingOwnAtLabel) return i;
+            _crossAtHoldPoints.TryGetValue(label, out var point);
+            if (ClearanceStepEntry.AtItemMatches(label, point, step)) return i;
+        }
+        return -1;
+    }
+
+    /// <summary>
+    /// Add Step with a step being changed: refused out loud with no name chosen, as Add Step is. A step that says what
+    /// the old one said (<see cref="ClearanceStepEntry.SameAsEntered"/>) keeps the old record and its origin, so a made
+    /// crossing's pin or a put-back hold short's place survives; anything else is a new step in the same place
+    /// (<see cref="ReplaceStepAt"/>). Read back once with its own number ("Step 3: via D."), then the boxes go back to Via
+    /// with focus in the name box, as after Add Step. A change never replaces another step for its runway
+    /// (<see cref="ClearanceStepEntry.IndexReplacedOnAdd"/> is Add Step's only).
+    /// </summary>
+    private void ReplaceStepFromInputs()
+    {
+        int index = _changingStepIndex;
+        if (index >= _steps.Count)
+        {
+            // Never reached: whatever changes the list closes the change first. Never write a step that has moved.
+            CancelStepChange(false);
+            return;
+        }
+
+        string? refusal = ClearanceStepEntry.Refusal(cmbStepName.SelectedItem as ClearanceNameLists.Item);
+        if (refusal != null)
+        {
+            SpeakStepBlockNow(refusal);
+            return;
+        }
+
+        var (rebuilt, same) = RebuildStepBeingChanged();
+        if (!same && rebuilt != null) ReplaceStepAt(index, rebuilt);
+
+        bool focusMoves = !cmbStepName.Focused;
+        EndStepChange();
+        SetStepKindSilently(ClearanceStepKind.Via);
+        // No stale pick, as after Add Step: Remove Step with nothing selected takes the last step.
+        lstClearance.SelectedIndex = -1;
+        RefreshStepNameList();
+        SpeakStepAdded(_steps[index].Spoken(index + 1), focusMoves);
+        cmbStepName.Focus();
+    }
+
+    /// <summary>Puts <paramref name="step"/> in place of step <paramref name="index"/>, the ONE write both replacements
+    /// make (Replace, <see cref="ReplaceStepFromInputs"/>; a runway step added in place of the other for its runway,
+    /// <see cref="AddStepFromInputs"/>): a new step in the same place (origin -1, changed since the last Calculate, so a
+    /// trim keeps it where it is), the old step's origin, when it has one, kept out of every later trim so a trim never
+    /// brings it back, and the Clearance list's item set to its sentence. Selects and speaks nothing: the callers do.</summary>
+    private void ReplaceStepAt(int index, ClearanceStep step)
+    {
+        if (_stepOrigins[index] >= 0) _removedOrigins.Add(_stepOrigins[index]);
+        _steps[index] = step;
+        _stepOrigins[index] = -1;   // changed since the last Calculate: kept where it is through a trim
+        lstClearance.Items[index] = step.Sentence();
+    }
+
+    /// <summary>
+    /// Closes the change with the step left as it was (<paramref name="focusTheStep"/>: Escape, focus back on that step
+    /// in the Clearance list, which the screen reader reads; else silently, for whatever is about to change the list, the
+    /// window hiding, or a Calculate the change would not alter). The boxes go back to Via, listed for the whole list.
+    /// </summary>
+    private void CancelStepChange(bool focusTheStep)
+    {
+        if (_changingStepIndex < 0) return;
+        int index = _changingStepIndex;
+        EndStepChange();
+        SetStepKindSilently(ClearanceStepKind.Via);
+        RefreshStepNameList();
+        if (!focusTheStep) return;
+        // Already in the list, the reader would say nothing: focus passes through the button on its way back (a screen
+        // reader reads the last of two quick focus moves), as SelectStepKind does for the name box.
+        if (lstClearance.Focused) btnAddStep.Focus();
+        if (index < lstClearance.Items.Count) lstClearance.SelectedIndex = index;
+        lstClearance.Focus();
+    }
+
+    /// <summary>No step is being changed: Add Step's own text, name and description back. The caller refills the name
+    /// box, which takes its own accessible name back.</summary>
+    private void EndStepChange()
+    {
+        _changingStepIndex = -1;
+        _changingOwnAtLabel = null;
+        btnAddStep.Text = _addStepText;
+        btnAddStep.AccessibleName = _addStepName;
+        btnAddStep.AccessibleDescription = _addStepDescription;
+    }
+
+    /// <summary>Adds a step at the end of the list and the Clearance list (as its sentence) and refills the name box.
+    /// With <paramref name="speak"/>, says it once ("Step 2: cross runway 24L at P."): the pilot added it. The
+    /// SayIntentions fill passes false.</summary>
+    private void AppendStep(ClearanceStep step, bool speak) => AppendStep(step, speak, speakAfterFocusMove: false);
+
+    private void AppendStep(ClearanceStep step, bool speak, bool speakAfterFocusMove)
+    {
+        _steps.Add(step);
+        _stepOrigins.Add(-1);   // added since the last Calculate
+        lstClearance.Items.Add(step.Sentence());
+        // A crossing already made that ended the list is completed now that a step follows it (ruling 4): it goes,
+        // before the step is numbered.
+        DropCompletedCrossings();
+        // No stale pick: Remove Step with nothing selected takes the last step, the one just added.
+        lstClearance.SelectedIndex = -1;
+        RefreshStepNameList();
+        if (speak) SpeakStepAdded(step.Spoken(_steps.Count), speakAfterFocusMove);
+    }
+
+    /// <summary>
+    /// Drops each crossing already made that some step now follows (<see cref="ClearanceTrim.CompletedCrossings"/>): it
+    /// said only where the leg ended, and a fresh Calculate must never take it for a crossing (ruling 4). Kept out of
+    /// every later trim. Speaks nothing: the step added, or the window opening, is what the pilot hears.
+    /// </summary>
+    private void DropCompletedCrossings()
+    {
+        var completed = ClearanceTrim.CompletedCrossings(_steps);
+        for (int c = completed.Count - 1; c >= 0; c--)
+        {
+            int i = completed[c];
+            if (_stepOrigins[i] >= 0) _removedOrigins.Add(_stepOrigins[i]);
+            _steps.RemoveAt(i);
+            _stepOrigins.RemoveAt(i);
+            lstClearance.Items.RemoveAt(i);
+        }
+    }
+
+    /// <summary>
+    /// Speaks the added step. With focus staying in the name box it interrupts whatever the screen reader says of the
+    /// refilled list. When focus is moving there (Add Step pressed on the button, Enter in the kind or "At" box), the
+    /// screen reader first names the box, and a focus change cancels speech already sent: the sentence follows that,
+    /// queued, a moment later. Anything the step block says at once, and Calculate, drops a sentence still waiting,
+    /// so it is never heard out of order or after the Calculate utterance ([HLD-17], [SI-22]).
+    /// </summary>
+    private void SpeakStepAdded(string sentence, bool afterFocusMove)
+    {
+        if (!afterFocusMove)
+        {
+            SpeakStepBlockNow(sentence);
+            return;
+        }
+        _pendingStepSpeech = sentence;
+        if (_stepSpeechTimer == null)
+        {
+            _stepSpeechTimer = new System.Windows.Forms.Timer { Interval = 400 };
+            _stepSpeechTimer.Tick += (s, e) =>
+            {
+                _stepSpeechTimer!.Stop();
+                string? text = _pendingStepSpeech;
+                _pendingStepSpeech = null;
+                if (!string.IsNullOrEmpty(text)) _announcer.Announce(text);
+            };
+        }
+        _stepSpeechTimer.Stop();
+        _stepSpeechTimer.Start();
+    }
+
+    /// <summary>Drops a step sentence still waiting to be spoken (see <see cref="SpeakStepAdded"/>).</summary>
+    private void CancelPendingStepSpeech()
+    {
+        _stepSpeechTimer?.Stop();
+        _pendingStepSpeech = null;
+    }
+
+    /// <summary>Speaks at once for the step block (a step added, a refusal, a removal), dropping any step sentence
+    /// still waiting, so the two are never heard out of order.</summary>
+    private void SpeakStepBlockNow(string text)
+    {
+        CancelPendingStepSpeech();
+        _announcer.AnnounceImmediate(text);
+    }
+
+    /// <summary>Remove Step (the button or Alt+M, or Delete in the Clearance list): removes the selected step; with none
+    /// selected, from inside the list the step the list's focus is on, the one the screen reader named
+    /// (<see cref="StepActedOn"/>), and from anywhere else the last one; refused out loud when the list is empty. From
+    /// the Clearance list it speaks nothing while a step remains (the screen reader reads the step now in its place);
+    /// from anywhere else, where the button's access key clicks it without moving focus and the reader says nothing of
+    /// the change, it says once which step went: "Removed step 3: cross runway 24L."; and a removal that leaves the list
+    /// empty says "Steps cleared." whatever the focus, as an empty list gives the reader nothing to say ([CORE-7],
+    /// <see cref="ClearanceStepEntry.RemovalSentence"/>). A step of the leg calculated stays out of every later trim. A
+    /// step being changed is kept as it was first, silently (the removal is what the pilot hears).</summary>
+    private void RemoveStep()
+    {
+        CancelStepChange(false);
+        if (_steps.Count == 0)
+        {
+            SpeakStepBlockNow(ClearanceStepEntry.NoStepToRemove);
+            return;
+        }
+        bool fromList = lstClearance.Focused;
+        int acted = StepActedOn(lstClearance, fromList);
+        int index = acted >= 0 && acted < _steps.Count ? acted : _steps.Count - 1;
+        var removed = _steps[index];
+        if (_stepOrigins[index] >= 0) _removedOrigins.Add(_stepOrigins[index]);
+        _steps.RemoveAt(index);
+        _stepOrigins.RemoveAt(index);
+        lstClearance.Items.RemoveAt(index);
+        // Deleting from the list keeps the pilot's place there, on the step that took its place; from the button,
+        // nothing stays selected, so the next Remove Step takes the last step again.
+        lstClearance.SelectedIndex = fromList && lstClearance.Items.Count > 0
+            ? Math.Min(index, lstClearance.Items.Count - 1)
+            : -1;
+        RefreshStepNameList();
+        string? sentence = ClearanceStepEntry.RemovalSentence(removed, index + 1, fromList, listNowEmpty: _steps.Count == 0);
+        if (sentence != null) SpeakStepBlockNow(sentence);
+    }
+
+    /// <summary>Clear Steps (the button or Alt+Z): empties the list and says so once: "Steps cleared." Alt+Z clicks the
+    /// button from anywhere without moving focus, a key away from Alt+X, and from inside the Clearance list an empty
+    /// list gives the screen reader nothing to say, so it is said whatever the focus ([CORE-7]).</summary>
+    private void OnClearStepsClicked()
+    {
+        ClearSteps();
+        SpeakStepBlockNow(ClearanceStepEntry.StepsCleared);
+    }
+
+    /// <summary>Empties the step list (Clear Steps, a SayIntentions fill, an airport change, Stop Guidance, the end of
+    /// the leg it was calculated for or the steps a Progressive leg's end kept from it), the kind back on Via and the name
+    /// box refilled; the list then holds no leg being flown (<see cref="_calculatedSteps"/>) nor kept steps
+    /// (<see cref="_listKeptFromLeg"/>), and a step sentence still waiting is dropped, as it names a step that is gone; a
+    /// step being changed goes with the rest, its change closed first. Speaks nothing: Clear Steps speaks for itself
+    /// (<see cref="OnClearStepsClicked"/>). <paramref name="preselect"/> false for the end of a leg, a background change:
+    /// the name box is refilled with nothing chosen, so Enter never adds a taxiway the pilot did not pick.</summary>
+    private void ClearSteps(bool preselect = true)
+    {
+        CancelStepChange(false);
+        CancelPendingStepSpeech();
+        _steps.Clear();
+        _stepOrigins.Clear();
+        _removedOrigins.Clear();
+        _calculatedSteps = null;
+        _listKeptFromLeg = false;
+        lstClearance.Items.Clear();
+        SetStepKindSilently(ClearanceStepKind.Via);
+        RefreshStepNameList(preselect: preselect);
+    }
+
+    // ---- The list follows guidance: focus on opening, emptying, trimming, the Hold short key (Task 7) ----------
+
+    /// <summary>Where focus lands when the window opens (spec 8.2).</summary>
+    internal enum OpeningFocusTarget { Airport, StepKind, DestinationType }
+
+    /// <summary>
+    /// The Airport box the first time the window is shown; after that the step kind list when a route is live (the pilot
+    /// adds the new instruction), else the destination type, so the pilot always hears whether a destination is set.
+    /// </summary>
+    internal static OpeningFocusTarget OpeningFocus(bool firstShow, bool routeLive)
+        => firstShow ? OpeningFocusTarget.Airport
+            : routeLive ? OpeningFocusTarget.StepKind
+            : OpeningFocusTarget.DestinationType;
+
+    /// <summary>The guidance states that end the leg a step list was calculated for: the aircraft arrives, guidance
+    /// stops, or a leg with no destination ends (spec 8.2); and a landing begins (LandingRollout): guidance stops at
+    /// departure only through take-off assist, so without it a departure list survived the flight, and a departure
+    /// "Cross runway 22R" cleared 22R on the taxi-in at the same airport.</summary>
+    internal static bool EndsTheLeg(TaxiGuidanceState state)
+        => state is TaxiGuidanceState.Arrived or TaxiGuidanceState.Inactive or TaxiGuidanceState.ProgressiveHold
+            or TaxiGuidanceState.LandingRollout;
+
+    /// <summary>Whether a leg's end keeps the steps typed or changed since the last Calculate (spec 2026-11-28): only a
+    /// Progressive leg's (<see cref="TaxiGuidanceState.ProgressiveHold"/>), where the pilot types the next leg's
+    /// instruction while stopped at the end of this one. Every other leg end empties the list (<see cref="EmptyStepsAfterLeg"/>).</summary>
+    internal static bool LegEndKeepsTypedSteps(TaxiGuidanceState state) => state == TaxiGuidanceState.ProgressiveHold;
+
+    /// <summary>
+    /// Whether a leg end queued with <paramref name="generationQueued"/> empties the list now: only when no Calculate
+    /// has built a list since (<paramref name="generationNow"/> unchanged), and only when the list holds the leg it was
+    /// calculated for (<paramref name="listHoldsCalculatedLeg"/>) or the steps a Progressive leg's end kept from it
+    /// (<paramref name="keptFromLeg"/>): those are for the next leg, and the next leg end that reaches them first (guidance
+    /// stopped, a landing) empties them, or a typed departure "Cross runway 15R" survived the flight and the taxi-in
+    /// cleared 15R. Steps entered after the last leg ended, or before any Calculate (a taxi-in clearance typed during the
+    /// landing rollout, after the landing emptied the departure's list), are for the leg to come and stay.
+    /// </summary>
+    internal static bool LegEndEmptiesList(int generationQueued, int generationNow, bool listHoldsCalculatedLeg,
+                                           bool keptFromLeg)
+        => generationQueued == generationNow && (listHoldsCalculatedLeg || keptFromLeg);
+
+    /// <summary>
+    /// Called by MainForm BEFORE <c>Show()</c>: picks where focus lands (spec 8.2, <see cref="OpeningFocus"/>), with a
+    /// route live first trimming the list to what is still ahead (<see cref="TrimStepsToWhatIsAhead"/>), and makes it the
+    /// active control, so the window's own activation, which restores the active control, lands there and the screen
+    /// reader names one control, once. Set after <c>Show()</c>, activation first restored the control focused last, the
+    /// reader named it, and then the new one. The activation then follows guidance (<see cref="WndProc"/>), which
+    /// finds nothing more to drop after this trim; it is what keeps the list up to date when the pilot comes back by
+    /// Alt+Tab or a click, and while the window stays open.
+    /// </summary>
+    public void PrepareForOpening()
+    {
+        bool routeLive = _guidanceManager.HasLiveRoute;
+        // This opening's number: a hidden window is counted when Show() makes it visible (OnVisibleChanged).
+        int opening = Visible ? _timesShown : _timesShown + 1;
+        var target = OpeningFocus(firstShow: opening <= 1, routeLive);
+        // A trim that leaves the list empty is said once, after the screen reader has named the box focus moves to.
+        if (target == OpeningFocusTarget.StepKind)
+        {
+            if (TrimStepsToWhatIsAhead()) SpeakStepAdded(ClearanceStepEntry.StepsCleared, afterFocusMove: true);
+        }
+        Control control = target switch
+        {
+            OpeningFocusTarget.Airport => txtAirport,
+            OpeningFocusTarget.StepKind => cmbStepKind,
+            _ => cmbDestType,
+        };
+        _openingFocusControl = control;
+        ActiveControl = control;
+    }
+
+    /// <summary>
+    /// Called by MainForm after <c>Show()</c>: focuses the control <see cref="PrepareForOpening"/> chose, only when the
+    /// window's activation has not already (a window already open is not activated again), so it is named once.
+    /// </summary>
+    public void FocusForOpening()
+    {
+        var control = _openingFocusControl;
+        _openingFocusControl = null;
+        if (control == null || control.Focused) return;
+        ActiveControl = control;
+        control.Focus();
+    }
+
+    // The activation message, and the LOWORD of its wParam that means the window is being deactivated (WA_ACTIVE and
+    // WA_CLICKACTIVE activate it).
+    private const int WM_ACTIVATE = 0x0006;
+    private const int WA_INACTIVE = 0;
+
+    /// <summary>Coming back to the planner (Alt+Tab, a click, Shift+Y's <c>Show()</c>): the list follows guidance at
+    /// once (<see cref="FollowGuidance"/>), so the pilot never reads a step already finished. Before WinForms handles
+    /// the activation, never in <c>OnActivated</c>: WinForms puts focus back on the active control while it handles
+    /// WM_ACTIVATE, before it raises <c>OnActivated</c>, so a follow there came after the screen reader had named a step
+    /// that finished while the pilot was away, and then the step now in its place. Here the list is up to date when focus
+    /// lands, and the reader names one step, the right one. The follow never throws (<see cref="FollowGuidanceSafely"/>),
+    /// so WinForms always handles the message.</summary>
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WM_ACTIVATE && (m.WParam.ToInt64() & 0xFFFF) != WA_INACTIVE)
+            FollowGuidanceSafely(activation: true);
+        base.WndProc(ref m);
+    }
+
+    /// <summary>The follow timer, once a second while the window is shown (<see cref="OnVisibleChanged"/>): the list
+    /// follows guidance only while this window is the active one, never while the pilot is in another window.</summary>
+    private void OnFollowTimerTick(object? sender, EventArgs e)
+    {
+        if (Form.ActiveForm == this) FollowGuidanceSafely(activation: false);
+    }
+
+    // The last failure of the follow logged (its type and message), and how long one follow may take before it is logged.
+    private string? _lastFollowFailure;
+    private const double SlowFollowMs = 50;
+
+    /// <summary>
+    /// <see cref="FollowGuidance"/> for its two callers, the activation (<see cref="WndProc"/>) and the tick. It never
+    /// throws: a failure must neither stop the window's activation nor raise an error once a second. A failure is logged
+    /// the first time and again only when it changes, never every second. A follow slower than
+    /// <see cref="SlowFollowMs"/> is logged with its time: the window takes guidance's lock once a second
+    /// (<c>GetClearanceProgress</c>), and the log shows whether that ever holds the window up.
+    /// </summary>
+    private void FollowGuidanceSafely(bool activation)
+    {
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            FollowGuidance(activation);
+        }
+        catch (Exception ex)
+        {
+            string failure = ex.GetType().Name + ": " + ex.Message;
+            if (failure != _lastFollowFailure)
+            {
+                _lastFollowFailure = failure;
+                _taxiFormLog.Error($"The step list could not follow guidance (activation: {activation}): {ex}");
+            }
+        }
+        double elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        if (elapsed > SlowFollowMs)
+            _taxiFormLog.Info(FormattableString.Invariant(
+                $"The step list took {elapsed:F0} ms to follow guidance (activation: {activation})."));
+    }
+
+    /// <summary>True while the step kind, name or At list is dropped down: the pilot is picking from it.</summary>
+    private bool StepListDroppedDown => cmbStepKind.DroppedDown || cmbStepName.DroppedDown || cmbStepAt.DroppedDown;
+
+    /// <summary>
+    /// The list follows guidance while the window is open: finished steps drop off when the pilot comes back to the
+    /// window (<paramref name="activation"/>) and, checked once a second, while it is the active one. The owner stays in
+    /// the planner while taxiing, to get to things quickly, or Alt+Tabs out to a First Officer flow and back; trimmed
+    /// only on Shift+Y and at Calculate, the list the pilot read there still held steps already finished.
+    /// <para>Never while the pilot is editing (<see cref="ClearanceListFollow.FollowsNow"/>): with a step being changed
+    /// (Enter on it in the Clearance list) the step boxes hold that step and Add Step replaces it by its place, and an
+    /// open step list is being picked from; the list waits, and the next check after catches up. The window must be the
+    /// active one, a route live and the list the leg calculated (<see cref="StepsStillAhead"/>, the one computation every
+    /// trim uses).</para>
+    /// <para>With the focus in the Clearance list the update is at once (the owner's "Update right away"): the pilot is
+    /// reading the list now, and a list that waited for them to leave it would go on reading finished steps. "In the
+    /// list" is the control the focus is in or goes back to (<c>ActiveControl</c>), the same rule for both paths: on
+    /// activation this runs before focus is put back, so the list does not have the focus yet. The list is updated in
+    /// place where it only lost steps (<see cref="ClearanceListFollow.RemovedIndices"/>, <see cref="ApplyFollowToList"/>),
+    /// so the steps that stay keep their items; the pilot's place maps by identity
+    /// (<see cref="ClearanceListFollow.SelectionAfter"/>): the selected step stays selected, a finished one gives its place
+    /// to the step now there only with the focus in the list, and the selection is set only when it moves, so the screen
+    /// reader reads a step once, and only one it has not just read; BA says nothing of it ([CORE-7]). The name box is
+    /// refilled only when what it offers changes, keeping its pick and never picking a name the pilot did not
+    /// choose.</para>
+    /// <para>Speaks only when it leaves a list that had steps empty ("Steps cleared.": an empty list gives the screen
+    /// reader nothing to say): on coming back, after the reader names the focused control, as on Shift+Y; while open,
+    /// queued behind guidance.</para>
+    /// </summary>
+    private void FollowGuidance(bool activation)
+    {
+        if (!ClearanceListFollow.FollowsNow(activation || Form.ActiveForm == this, _guidanceManager.HasLiveRoute,
+                _calculatedSteps != null, _changingStepIndex >= 0, StepListDroppedDown))
+            return;
+        var (steps, origins, dropped) = StepsStillAhead();
+        if (steps.SequenceEqual(_steps) && origins.SequenceEqual(_stepOrigins)) return;
+
+        var oldOrigins = _stepOrigins.ToList();
+        int oldSelected = lstClearance.SelectedIndex;
+        // The control focus is in, or goes back to: on activation this runs before focus is put back (WndProc).
+        bool listFocused = ActiveControl == lstClearance;
+        bool hadSteps = _steps.Count > 0;
+
+        _steps.Clear();
+        _steps.AddRange(steps);
+        _stepOrigins.Clear();
+        _stepOrigins.AddRange(origins);
+        _removedOrigins.UnionWith(dropped);
+
+        ApplyFollowToList(lstClearance, ClearanceListFollow.RemovedIndices(oldOrigins, origins),
+            _steps.Select(step => step.Sentence()).ToList(),
+            ClearanceListFollow.SelectionAfter(oldOrigins, oldSelected, origins, listFocused));
+
+        if (!NameBoxLists(StepNameItems(SelectedStepKind())))
+            RefreshStepNameList(keepSelection: true, preselect: false);
+
+        if (hadSteps && _steps.Count == 0)
+        {
+            if (activation) SpeakStepAdded(ClearanceStepEntry.StepsCleared, afterFocusMove: true);
+            else _announcer.Announce(ClearanceStepEntry.StepsCleared);
+        }
+    }
+
+    /// <summary>
+    /// The Clearance list after the list followed guidance: with <paramref name="removed"/> (the old list's indexes of the
+    /// steps that went, <see cref="ClearanceListFollow.RemovedIndices"/>) the items are updated in place, each removed
+    /// from the highest down, then each item set only where its text differs (a step the trim changed: a turn made reads
+    /// as Via, a crossing put back or pinned); with none, the list is rebuilt from <paramref name="sentences"/>. Then
+    /// <paramref name="select"/> (<see cref="ClearanceListFollow.SelectionAfter"/>) is selected only when the selection
+    /// differs, so the screen reader never reads the same step again. A list box has a selected item and a focused item
+    /// (its caret): removing an item above the selection moves the selection up but leaves the caret where it was, and
+    /// focus back in the list (Tab, Shift+Tab, Alt+Tab) names the focused item while Enter and Delete act on the selected
+    /// one. So when the selection did not move, the caret is put back on it with <c>LB_SETCURSEL</c>, which raises no
+    /// SelectedIndexChanged. Internal static so it is tested on a list box never shown (ClearanceListSyncTests).
+    /// </summary>
+    internal static void ApplyFollowToList(ListBox list, IReadOnlyList<int>? removed, IReadOnlyList<string> sentences,
+                                           int select)
+    {
+        list.BeginUpdate();
+        try
+        {
+            if (removed != null)
+            {
+                for (int r = removed.Count - 1; r >= 0; r--) list.Items.RemoveAt(removed[r]);
+                for (int i = 0; i < sentences.Count; i++)
+                {
+                    if (!string.Equals(list.Items[i]?.ToString(), sentences[i], StringComparison.Ordinal))
+                        list.Items[i] = sentences[i];
+                }
+            }
+            else
+            {
+                list.Items.Clear();
+                foreach (string sentence in sentences) list.Items.Add(sentence);
+            }
+        }
+        finally { list.EndUpdate(); }
+
+        if (list.SelectedIndex != select) list.SelectedIndex = select;
+        if (select >= 0 && list.IsHandleCreated && FocusedItem(list) != select)
+            SendMessage(list.Handle, LB_SETCURSEL, (IntPtr)select, IntPtr.Zero);
+    }
+
+    /// <summary>
+    /// The step Delete, Enter or Remove Step acts on in the Clearance list: the selected step; with none selected and the
+    /// key pressed in the list (<paramref name="fromList"/>), the list's focused item (<see cref="FocusedItem"/>), the
+    /// step the screen reader named as focus came into the list. Nothing stays selected after a step selected with the
+    /// focus elsewhere finishes, or after Add Step, Replace and the opening trim, but the focused item is still on a step:
+    /// Delete took the LAST step then, silently from inside the list, and Enter did nothing. -1 for none: from outside
+    /// the list Remove Step then takes the last step, as it always has.
+    /// </summary>
+    internal static int StepActedOn(ListBox list, bool fromList)
+    {
+        if (list.SelectedIndex >= 0 && list.SelectedIndex < list.Items.Count) return list.SelectedIndex;
+        return fromList ? FocusedItem(list) : -1;
+    }
+
+    /// <summary>The list box's focused item (its caret, <c>LB_GETCARETINDEX</c>), the one the screen reader names as focus
+    /// comes into it, which can differ from the selected one; -1 for none (no handle, or an empty list). The one caret
+    /// read (<see cref="ApplyFollowToList"/>, <see cref="StepActedOn"/>).</summary>
+    internal static int FocusedItem(ListBox list)
+    {
+        if (!list.IsHandleCreated) return -1;
+        int caret = (int)SendMessage(list.Handle, LB_GETCARETINDEX, IntPtr.Zero, IntPtr.Zero);
+        return caret >= 0 && caret < list.Items.Count ? caret : -1;
+    }
+
+    // The list box caret and selection messages: WinForms reads the caret but never sets it.
+    private const int LB_SETCURSEL = 0x0186;
+    private const int LB_GETCARETINDEX = 0x019F;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    /// <summary>Whether the name box already lists <paramref name="items"/>, item for item (kind and label, in order).</summary>
+    private bool NameBoxLists(IReadOnlyList<ClearanceNameLists.Item> items)
+    {
+        if (cmbStepName.Items.Count != items.Count) return false;
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (cmbStepName.Items[i] is not ClearanceNameLists.Item shown || shown.Kind != items[i].Kind
+                || !string.Equals(shown.Label, items[i].Label, StringComparison.Ordinal))
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// While a route is live, the list shows only what is still ahead (spec 8.2), as <see cref="StepsStillAhead"/>
+    /// computes it, the list replaced as a whole (<see cref="ShowSteps"/>: a step being changed is kept as it was first,
+    /// and nothing stays selected) and the made crossings it took out kept out of every later trim. Run when the window
+    /// opens through Shift+Y (<see cref="PrepareForOpening"/>) and at the top of every Calculate; between them the window
+    /// left open, or come back to by Alt+Tab, follows guidance by itself (<see cref="FollowGuidance"/>), so the pilot
+    /// never reads, and Calculate never calculates from, steps already finished ("Cross runway 04L" clearing 04L again
+    /// for the new route, "Left onto C" judged again). Speaks nothing; returns true when it left a list that had steps
+    /// empty, for the window opening to say so (Calculate's one utterance says what it does with an empty list). Nothing
+    /// to trim when the list holds no leg calculated from it.
+    /// </summary>
+    private bool TrimStepsToWhatIsAhead()
+    {
+        if (_calculatedSteps == null || !_guidanceManager.HasLiveRoute) return false;
+        var (steps, stepOrigins, dropped) = StepsStillAhead();
+
+        bool hadSteps = _steps.Count > 0;
+        bool changed = !steps.SequenceEqual(_steps) || !stepOrigins.SequenceEqual(_stepOrigins);
+        if (!changed) return false;
+        ShowSteps(steps, stepOrigins);
+        _removedOrigins.UnionWith(dropped);
+        RefreshStepNameList();
+        return hadSteps && _steps.Count == 0;
+    }
+
+    /// <summary>
+    /// The list with only what is still ahead, the ONE computation every trim uses (the window opening, Calculate, the
+    /// list following guidance). <see cref="ClearanceTrim.Remaining"/> from the list as last calculated
+    /// (<see cref="_calculatedSteps"/>, the numbering guidance's progress uses), never from one already trimmed, with
+    /// <c>GetClearanceProgress</c>'s lists passed straight in; then the pilot's edits since are kept
+    /// (<see cref="ClearanceTrim.KeepingEdits"/>) and each made crossing a step now follows is taken out
+    /// (<see cref="ClearanceTrim.CompletedCrossings"/>), its origin, when it has one, in <c>DroppedOrigins</c> for the
+    /// caller to keep out of every later trim, as <see cref="DropCompletedCrossings"/> does. A turn already made reads as
+    /// Via (TurnOntoFirstRemainingMade, the made turns remembered across a recalculation included), so a later Calculate
+    /// never judges it again from the aircraft's heading. With "A, C, A" the Via steps done are counted on the route by
+    /// its cursor, so on the last A only that A is left; on a route recalculated from a later row the position cannot
+    /// tell the two A apart, nothing is counted done, and nothing still ahead is dropped; a crossing still ahead is kept
+    /// (spec 8.3). Changes nothing. The callers run it only with a list calculated and a route live; with no list
+    /// calculated it is the list as it stands.
+    /// </summary>
+    private (List<ClearanceStep> Steps, List<int> Origins, List<int> DroppedOrigins) StepsStillAhead()
+    {
+        if (_calculatedSteps == null) return (_steps.ToList(), _stepOrigins.ToList(), new List<int>());
+        var progress = _guidanceManager.GetClearanceProgress();
+        var trimmed = ClearanceTrim.Remaining(_calculatedSteps, progress.ViaStepsDone, _calculatedWithDestination,
+            progress.ClearedInForce, progress.ClearedUsed, progress.PutBack, progress.HoldsPassed,
+            progress.TurnOntoFirstRemainingMade, out var origins);
+        var (steps, stepOrigins) = ClearanceTrim.KeepingEdits(trimmed, origins, _steps, _stepOrigins, _removedOrigins);
+
+        var dropped = new List<int>();
+        var completed = ClearanceTrim.CompletedCrossings(steps);
+        for (int c = completed.Count - 1; c >= 0; c--)
+        {
+            int i = completed[c];
+            if (stepOrigins[i] >= 0) dropped.Add(stepOrigins[i]);
+            steps.RemoveAt(i);
+            stepOrigins.RemoveAt(i);
+        }
+        return (steps, stepOrigins, dropped);
+    }
+
+    /// <summary>Replaces the list and the Clearance list's items with <paramref name="steps"/> and their origins (a trim),
+    /// a step being changed kept as it was first, silently: its place may move or go.</summary>
+    private void ShowSteps(IReadOnlyList<ClearanceStep> steps, IReadOnlyList<int> origins)
+    {
+        CancelStepChange(false);
+        _steps.Clear();
+        _steps.AddRange(steps);
+        _stepOrigins.Clear();
+        _stepOrigins.AddRange(origins);
+        lstClearance.BeginUpdate();
+        try
+        {
+            lstClearance.Items.Clear();
+            foreach (var step in _steps) lstClearance.Items.Add(step.Sentence());
+            lstClearance.SelectedIndex = -1;
+        }
+        finally { lstClearance.EndUpdate(); }
+    }
+
+    /// <summary>
+    /// A successful Calculate used the list as it stands: it is the list later trims start from, numbered afresh (every
+    /// step its own origin), with whether the clearance had a destination (the trim's leg end depends on it). Bumps the
+    /// generation, so a leg end queued before this Calculate never empties the list it just used. Called just BEFORE
+    /// StartGuidance: called after it, a leg that ended in between (a position frame on guidance's own thread, the
+    /// aircraft already at its end) was queued with the old generation, and the guard ignored it. Steps a Progressive
+    /// leg's end kept are this Calculate's list now, no longer kept ones (<see cref="_listKeptFromLeg"/>).
+    /// </summary>
+    private void RecordCalculatedSteps(bool hasDestination)
+    {
+        _calculatedSteps = _steps.ToList();
+        _listKeptFromLeg = false;
+        _calculatedWithDestination = hasDestination;
+        _stepOrigins.Clear();
+        _stepOrigins.AddRange(Enumerable.Range(0, _steps.Count));
+        _removedOrigins.Clear();
+        Volatile.Write(ref _calculateGeneration, _calculateGeneration + 1);
+    }
+
+    /// <summary>
+    /// <see cref="TaxiGuidanceManager.StateChanged"/>, raised under the manager's lock on its own thread: a state that
+    /// ends the leg (<see cref="EndsTheLeg"/>) queues the emptying on the UI thread with the generation seen now and the
+    /// state (a Progressive leg's end keeps the steps typed for the next, <see cref="LegEndKeepsTypedSteps"/>), never
+    /// waiting for it ([A380C-6]).
+    /// </summary>
+    private void OnGuidanceStateChanged(object? sender, TaxiGuidanceState state)
+    {
+        if (!EndsTheLeg(state)) return;
+        int generation = Volatile.Read(ref _calculateGeneration);
+        SafeBeginInvoke(() => EmptyStepsAfterLeg(generation, state));
+    }
+
+    /// <summary>
+    /// The leg the list was calculated for is over: nothing changes when a Calculate has built a list since, or the list
+    /// holds neither a calculated leg nor the steps a Progressive leg's end kept from one (<see cref="LegEndEmptiesList"/>).
+    /// The KBOS route back over 04L came from an entry that outlived its leg.
+    /// <para>A Progressive leg's end (<see cref="LegEndKeepsTypedSteps"/>) keeps the steps typed or changed since that
+    /// Calculate (<see cref="ClearanceStepEntry.KeptAtProgressiveLegEnd"/>), in order, for the next leg (spec 2026-11-28):
+    /// the pilot types the next instruction while stopped at the end of this one. A step being changed is closed first,
+    /// silently, before any step moves, and a step sentence still waiting is dropped, as its number may be gone. The leg's
+    /// own steps go, the Clearance list updated in place with the pilot's place mapped as the follow maps it
+    /// (<see cref="ApplyFollowToList"/>), and the list then holds no calculated leg, so the follow never trims the kept
+    /// steps before Calculate, but is marked as kept (<see cref="_listKeptFromLeg"/>), so the next leg end that is not a
+    /// Progressive one (guidance stopped by Input Ctrl+Y or take-off assist, a landing) still empties it: a typed departure
+    /// step never reaches the taxi-in. The name box is refilled only when what it offers changed, as the follow does.
+    /// Nothing is said: guidance says the leg's end, and every step the pilot typed is still there ([CORE-7]).</para>
+    /// <para>Otherwise, and with nothing typed, the list is emptied, silently (the manager speaks the arrival, the stop,
+    /// the leg's end or the touchdown). Steps the pilot typed since that Calculate go too, kept ones included; with the
+    /// window focused they would vanish unsaid, so "Steps cleared." is said once, queued behind guidance's own sentence,
+    /// never over it (<see cref="ClearanceStepEntry.LegEndSentence"/>).</para>
+    /// </summary>
+    private void EmptyStepsAfterLeg(int generation, TaxiGuidanceState state)
+    {
+        if (IsDisposed || !LegEndEmptiesList(generation, _calculateGeneration, _calculatedSteps != null, _listKeptFromLeg)) return;
+        var kept = LegEndKeepsTypedSteps(state) ? ClearanceStepEntry.KeptAtProgressiveLegEnd(_stepOrigins) : Array.Empty<int>();
+        if (kept.Count > 0)
+        {
+            CancelStepChange(false);
+            CancelPendingStepSpeech();
+            var oldOrigins = _stepOrigins.ToList();
+            int oldSelected = lstClearance.SelectedIndex;
+            // The control focus is in, or goes back to, as the follow reads it.
+            bool listFocused = ActiveControl == lstClearance;
+
+            var keptSteps = kept.Select(i => _steps[i]).ToList();
+            _steps.Clear();
+            _steps.AddRange(keptSteps);
+            _stepOrigins.Clear();
+            _stepOrigins.AddRange(kept.Select(_ => -1));
+            _removedOrigins.Clear();
+            _calculatedSteps = null;
+            _listKeptFromLeg = true;
+
+            ApplyFollowToList(lstClearance, ClearanceListFollow.RemovedIndices(oldOrigins, _stepOrigins),
+                _steps.Select(step => step.Sentence()).ToList(),
+                ClearanceListFollow.SelectionAfter(oldOrigins, oldSelected, _stepOrigins, listFocused));
+            if (!NameBoxLists(StepNameItems(SelectedStepKind())))
+                RefreshStepNameList(keepSelection: true, preselect: false);
+            return;
+        }
+
+        string? sentence = ClearanceStepEntry.LegEndSentence(_stepOrigins, windowFocused: Visible && ContainsFocus);
+        // A background change: never a taxiway chosen for the pilot.
+        ClearSteps(preselect: false);
+        if (sentence != null) _announcer.Announce(sentence);
+    }
+
+    /// <summary>
+    /// <see cref="TaxiGuidanceManager.ClearedCrossingsChanged"/>: the Hold short key put back a stop the pilot was
+    /// cleared across. Raised under the manager's lock on the key's thread, so the window queues its answer with the
+    /// crossings put back and the generation seen now ([A380C-6]); the progress is read only after marshalling.
+    /// </summary>
+    private void OnClearedCrossingsChanged(object? sender, ClearedCrossingsChangedEventArgs e)
+    {
+        var restored = e.Restored;
+        int generation = Volatile.Read(ref _calculateGeneration);
+        SafeBeginInvoke(() => FollowPutBackCrossings(restored, generation));
+    }
+
+    /// <summary>
+    /// The step list follows the Hold short key (spec 8.8): the Cross step of each crossing put back becomes "Hold short
+    /// of runway R" at its place, so a later Calculate does not clear it again. Matched by RECORD (runway, Via step and
+    /// place, as the trim matches), never by runway name, through the progress numbered as the list was calculated
+    /// (<see cref="ClearanceTrim.PutBackSteps"/>); a crossing a Continue cleared has no step. Nothing else in the list
+    /// moves, and nothing is said: the key's own sentence is what the pilot hears. Skipped when a Calculate has run since.
+    /// A step being changed is kept as it was first, silently: the step put back may be that very one, and a replacement
+    /// from the boxes would clear the crossing again.
+    /// </summary>
+    private void FollowPutBackCrossings(IReadOnlyList<ClearedCrossing> restored, int generation)
+    {
+        if (IsDisposed || generation != _calculateGeneration || _calculatedSteps == null) return;
+        var progress = _guidanceManager.GetClearanceProgress();
+        var putBack = ClearanceTrim.PutBackSteps(_calculatedSteps, restored, progress);
+        if (putBack.Count == 0) return;
+        CancelStepChange(false);
+        var steps = ClearanceTrim.FollowingPutBack(_steps, _stepOrigins, putBack);
+        for (int i = 0; i < steps.Count; i++)
+        {
+            if (steps[i] == _steps[i]) continue;
+            _steps[i] = steps[i];
+            lstClearance.Items[i] = steps[i].Sentence();
+        }
+    }
+
+    /// <summary>Queues <paramref name="action"/> on the UI thread without waiting ([A380C-6]): BeginInvoke inside
+    /// try/catch, as a handle check alone races its destruction (ObjectDisposedException is an
+    /// InvalidOperationException).</summary>
+    private void SafeBeginInvoke(Action action)
+    {
+        try { if (IsHandleCreated) BeginInvoke(action); }
+        catch (InvalidOperationException) { }
+    }
+
+    /// <summary>Lays out the step block inside its panel, with the "At" line only when shown; returns its height.</summary>
+    private int LayoutStepBlock()
+    {
+        const int labelGap = 20;
+        int y = 0;
+        lblStepKind.Location = new System.Drawing.Point(0, y + 3);
+        cmbStepKind.Location = new System.Drawing.Point(120, y);
+        y += 30;
+        lblStepName.Location = new System.Drawing.Point(0, y);
+        y += labelGap;
+        cmbStepName.Location = new System.Drawing.Point(0, y);
+        y += 30;
+        if (_stepAtShown)
+        {
+            lblStepAt.Location = new System.Drawing.Point(0, y + 3);
+            cmbStepAt.Location = new System.Drawing.Point(120, y);
+            y += 30;
+        }
+        btnAddStep.Location = new System.Drawing.Point(0, y);
+        y += 35;
+        lblClearance.Location = new System.Drawing.Point(0, y);
+        y += labelGap;
+        lstClearance.Location = new System.Drawing.Point(0, y);
+        y += lstClearance.Height + 6;
+        btnRemoveStep.Location = new System.Drawing.Point(0, y);
+        btnClearSteps.Location = new System.Drawing.Point(150, y);
+        y += 33;
+        return y;
+    }
+
+    // ---- What Calculate takes from the step list ------------------------------------------------
+
+    /// <summary>The destination runway a Hold short step may name without adding a stop (guidance holds there
+    /// already): the runway picked when the destination type is Runway, else null.</summary>
+    private string? PlanDestinationRunway(bool hasDestination)
+        => hasDestination && cmbDestType.SelectedIndex == 0 && cmbDestination.SelectedItem?.ToString() is string label
+            ? StripBacktrackSuffix(label)
+            : null;
+
+    /// <summary>The plan's stops on the way of one target kind, as LoadRoute takes them: (the taxiway-sequence index
+    /// of the Via step entered before it, -1 when none, the stop) pairs, any number per taxiway. Null when there is
+    /// none.</summary>
+    private static List<KeyValuePair<int, T>>? PlanStops<T>(ClearancePlan plan, ClearanceTargetKind kind,
+        Func<ClearanceStep, T> stop)
+    {
+        var stops = plan.Holds
+            .Where(h => h.Step.TargetKind == kind)
+            .Select(h => new KeyValuePair<int, T>(h.SeqIndex, stop(h.Step)))
             .ToList();
-
-        var connectedSet = new HashSet<string>(connectedAvailable, StringComparer.OrdinalIgnoreCase);
-        var otherAirportTaxiways = _graph.GetAllTaxiwayNames()
-            .Where(n => !connectedSet.Contains(n))
-            .Where(ShouldKeep)
-            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        // Sort connected taxiways by distance from aircraft (most relevant first)
-        connectedAvailable = SortTaxiwaysByDistance(connectedAvailable);
-
-        var available = new List<string>();
-        available.AddRange(connectedAvailable);
-        available.AddRange(otherAirportTaxiways);
-
-        if (available.Count == 0)
-        {
-            _announcer.AnnounceImmediate("No additional taxiways available at this airport.");
-            return;
-        }
-
-        // Create new combo and label. Row layout (DYNAMIC_ROW_HEIGHT_PX = 108
-        // px tall): line 1 the Turn list, line 2 the taxiway label / combo +
-        // hold-short checkbox + remove button, line 3 the "Hold short of runway"
-        // combo. The Turn line sits first because a clearance reads "turn left onto
-        // Charlie", and the pilot with no turn to set tabs straight past it.
-        int index = _additionalTaxiways.Count;
-        int panelY = index * DYNAMIC_ROW_HEIGHT_PX;
-
-        // Mnemonics: the combo label gets `Taxiway &N:` for N in 2..9, giving
-        // Alt+2 .. Alt+9 to jump straight to that taxiway slot. Past 9, no
-        // unique single-digit mnemonic exists, so we omit the ampersand. The
-        // checkbox uses `&Hold short` and the button uses `&Remove` — both
-        // shared across all dynamic instances, which is fine: Windows cycles
-        // through duplicates with repeated Alt-key, and the user can also Tab.
-        int taxiwayNumber = index + 2;
-        string labelText = taxiwayNumber <= 9
-            ? $"Taxiway &{taxiwayNumber}:"
-            : $"Taxiway {taxiwayNumber}:";
-
-        // Turn line. The label carries no mnemonic and takes the Turn list's TabIndex
-        // below, so nothing else's Alt shortcut is disturbed.
-        var turnLabel = new Label
-        {
-            Text = $"Turn onto taxiway {taxiwayNumber}:",
-            Location = new System.Drawing.Point(0, panelY + 2),
-            AutoSize = true
-        };
-        var turnCombo = new ComboBox
-        {
-            Location = new System.Drawing.Point(180, panelY),
-            Width = 110,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            AccessibleName = $"Turn onto taxiway {taxiwayNumber}",
-            AccessibleDescription = TURN_LIST_DESCRIPTION
-        };
-        turnCombo.Items.AddRange(TurnItems);
-        turnCombo.SelectedIndex = 0;
-
-        var label = new Label
-        {
-            Text = labelText,
-            Location = new System.Drawing.Point(0, panelY + 28),
-            AutoSize = true,
-            AccessibleName = $"Taxiway {taxiwayNumber} Label"
-        };
-
-        var combo = new ComboBox
-        {
-            Location = new System.Drawing.Point(0, panelY + 46),
-            Width = 200,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            AccessibleName = $"Taxiway {taxiwayNumber}",
-            AccessibleDescription = $"Select the next taxiway in the route sequence. Connected taxiways appear first; all other airport taxiways follow."
-        };
-
-        combo.Items.Add("(None - end here)");
-        foreach (var name in available)
-            combo.Items.Add(name);
-        combo.SelectedIndex = 0;
-
-        int capturedIndex = index;
-        combo.SelectedIndexChanged += (s, ev) => OnAdditionalTaxiwayChanged(capturedIndex);
-
-        var holdShortChk = new CheckBox
-        {
-            Text = "&Hold short",
-            Location = new System.Drawing.Point(210, panelY + 48),
-            Width = 85,
-            AccessibleName = $"Hold short after taxiway {taxiwayNumber}",
-            AccessibleDescription = $"When checked, guidance will stop at the end of taxiway {taxiwayNumber} and wait for you to continue"
-        };
-
-        var removeBtn = new Button
-        {
-            Text = "&Remove",
-            Location = new System.Drawing.Point(300, panelY + 45),
-            Width = 70,
-            Height = 24,
-            AccessibleName = $"Remove taxiway {taxiwayNumber}",
-            AccessibleDescription = $"Remove taxiway {taxiwayNumber} and all subsequent taxiways from the route"
-        };
-        int removeIndex = index;
-        removeBtn.Click += (s, ev) => RemoveTaxiwaysFrom(removeIndex);
-
-        // Line 3 of the row: "Hold short of runway" combo. Lets the user
-        // EXPLICITLY annotate an ATC-instructed runway hold-short between
-        // this taxiway and the next. Auto-detection still runs over the
-        // whole route (so leaving this at "(none)" loses nothing); the
-        // explicit picker confirms the SPECIFIC runway the controller named.
-        // Same Alt+O mnemonic as the first-row combo — Windows will cycle
-        // Alt+O across all instances, identical to the Hold-short checkbox
-        // (Alt+H) and Remove button (Alt+R) cycle behaviour.
-        var lblRunwayHs = new Label
-        {
-            Text = HOLD_SHORT_RUNWAY_LABEL,
-            Location = new System.Drawing.Point(0, panelY + 73),
-            AutoSize = true,
-            AccessibleName = $"Hold short after taxiway {taxiwayNumber} label"
-        };
-        var holdShortRunwayCmb = new ComboBox
-        {
-            Location = new System.Drawing.Point(180, panelY + 71),
-            Width = 190,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            AccessibleName = $"Hold short of runway, taxiway or holding point after taxiway {taxiwayNumber}",
-            AccessibleDescription = $"Optional: pick a runway, a taxiway or a named holding point to hold short of after taxiway {taxiwayNumber}. Use when ATC explicitly assigns a hold-short clearance, such as hold short of runway 27, hold short of taxiway Alpha or hold short of L2. After the runways, taxiways and holding points are listed together by name; a holding point is marked \"(holding point)\". Press a name's first letter to jump to it. Leave at \"(none)\" to rely on automatic runway-crossing detection."
-        };
-        RebuildHoldShortRunwayCombo(holdShortRunwayCmb, includeTaxiways: true);
-        holdShortRunwayCmb.Enter += (s, ev) => EnsureHoldingPointsListed(holdShortRunwayCmb);
-
-        // Tab order WITHIN the panel: each new group is added at the end so
-        // pressing Tab inside the panel walks through Turn → Combo → Hold-short →
-        // Remove → Hold-short-of-runway for slot 2, then slot 3, etc. Add Taxiway
-        // still focuses the taxiway combo, so a pilot with no turn to set never
-        // meets the Turn list and one who has a turn presses Shift+Tab from the
-        // taxiway list. The
-        // panel's overall slot in the FORM tab order is fixed at the position
-        // set in InitializeFormControls (between Add Taxiway and Calculate),
-        // so the user never has to tab backwards from Calculate to reach a
-        // newly-added taxiway.
-        int innerTab = pnlTaxiways.Controls.Count; // labels & controls share one stream
-        // Turn shares the taxiway combo's index (collection order puts Turn first), so
-        // the existing controls keep the exact formulas they had: adding the Turn list
-        // must not renumber anything, because existing label shortcuts resolve through
-        // these numbers.
-        turnCombo.TabIndex = innerTab + 1;
-        turnLabel.TabIndex = innerTab + 1;
-        combo.TabIndex = innerTab + 1;
-        holdShortChk.TabIndex = innerTab + 2;
-        removeBtn.TabIndex = innerTab + 3;
-        holdShortRunwayCmb.TabIndex = innerTab + 4;
-
-        pnlTaxiways.Controls.Add(turnLabel);
-        pnlTaxiways.Controls.Add(turnCombo);
-        pnlTaxiways.Controls.Add(label);
-        pnlTaxiways.Controls.Add(combo);
-        pnlTaxiways.Controls.Add(holdShortChk);
-        pnlTaxiways.Controls.Add(removeBtn);
-        pnlTaxiways.Controls.Add(lblRunwayHs);
-        pnlTaxiways.Controls.Add(holdShortRunwayCmb);
-
-        _additionalTaxiways.Add(new TaxiwayRow
-        {
-            TurnLabel = turnLabel,
-            Turn = turnCombo,
-            Label = label,
-            Combo = combo,
-            HoldShort = holdShortChk,
-            HoldShortRunwayLabel = lblRunwayHs,
-            HoldShortRunway = holdShortRunwayCmb,
-            RemoveBtn = removeBtn
-        });
-
-        // A row added while already in Progressive Taxi mode must start with its
-        // per-row "Hold short of runway" control hidden (the terminator owns the
-        // runway hold-short). Applies current-mode visibility to all rows.
-        SetRowRunwayHoldShortVisible(cmbDestType.SelectedIndex != 2);
-
-        // Update panel height and reposition controls below. RefreshTerminatorRow
-        // relocates the Progressive Taxi terminator block onto this new last row
-        // (and calls UpdateLayout to resize).
-        RefreshTerminatorRow();
-
-        // Focus the new combo
-        combo.Focus();
-
-        // Update Add Taxiway button state
-        UpdateAddTaxiwayButtonState();
+        return stops.Count > 0 ? stops : null;
     }
 
-    private void OnAdditionalTaxiwayChanged(int index)
+    /// <summary>The plan's Turn picks as LoadRoute takes them: the index of the Left onto or Right onto step's own
+    /// taxiway in the sequence -> the side; null when there is none. They reach guidance only this way ([TURN-1]).</summary>
+    private static Dictionary<int, TurnSide>? PlanTurnPicks(ClearancePlan plan)
+        => plan.TurnPicks.Count > 0 ? new Dictionary<int, TurnSide>(plan.TurnPicks) : null;
+
+    /// <summary>A Calculate that builds no route: the reason, spoken with any pending import summary
+    /// (<see cref="AnnounceCalculateAbort"/>), and kept in the status line and, unless a route is still being flown,
+    /// the summary box ([RTE-29]: a refusal leaves that route untouched).</summary>
+    private void RefuseCalculate(string reason)
     {
-        // Remove all taxiways after this one
-        RemoveTaxiwaysAfter(index);
-
-        // Update Add Taxiway button state
-        UpdateAddTaxiwayButtonState();
-    }
-
-    private void RemoveTaxiwaysFrom(int fromIndex)
-    {
-        // Remove this taxiway row and all after it. Each row owns its controls
-        // (including the second-line "Hold short of runway:" label), so removal is
-        // a single pass over row.Controls — no panel scanning by pixel position.
-        while (_additionalTaxiways.Count > fromIndex)
-        {
-            var row = _additionalTaxiways[^1];
-            foreach (var c in row.OwnedControls)
-            {
-                pnlTaxiways.Controls.Remove(c);
-                c.Dispose();
-            }
-            _additionalTaxiways.RemoveAt(_additionalTaxiways.Count - 1);
-        }
-
-        // RefreshTerminatorRow relocates the terminator block onto the new last
-        // row (and calls UpdateLayout to resize).
-        RefreshTerminatorRow();
-        UpdateAddTaxiwayButtonState();
-    }
-
-    private void RemoveTaxiwaysAfter(int afterIndex)
-    {
-        RemoveTaxiwaysFrom(afterIndex + 1);
-    }
-
-    private void ClearAllAdditionalTaxiways()
-    {
-        RemoveTaxiwaysFrom(0);
-    }
-
-    private void UpdateAddTaxiwayButtonState()
-    {
-        if (_additionalTaxiways.Count >= MAX_ADDITIONAL_TAXIWAYS)
-        {
-            btnAddTaxiway.Enabled = false;
-            return;
-        }
-
-        // Check if the last selected taxiway is a real taxiway (not "(None...)")
-        string? lastSelected;
-        if (_additionalTaxiways.Count == 0)
-        {
-            lastSelected = cmbFirstTaxiway.SelectedItem?.ToString();
-        }
-        else
-        {
-            lastSelected = _additionalTaxiways[^1].Combo.SelectedItem?.ToString();
-        }
-
-        btnAddTaxiway.Enabled = !string.IsNullOrEmpty(lastSelected) && !lastSelected.StartsWith("(None");
-    }
-
-    private List<string> GetSelectedTaxiwayNames()
-    {
-        var names = new List<string>();
-
-        string? first = cmbFirstTaxiway.SelectedItem?.ToString();
-        if (!string.IsNullOrEmpty(first) && !first.StartsWith("(None"))
-            names.Add(first);
-
-        foreach (var row in _additionalTaxiways)
-        {
-            string? sel = row.Combo.SelectedItem?.ToString();
-            if (!string.IsNullOrEmpty(sel) && !sel.StartsWith("(None"))
-                names.Add(sel);
-        }
-
-        return names;
-    }
-
-    /// <summary>
-    /// Gets the indices (in the taxiway sequence) where the user has requested hold-short.
-    /// Index 0 = first taxiway, index 1 = second taxiway (first additional), etc.
-    /// </summary>
-    private List<int> GetUserHoldShortIndices()
-    {
-        var indices = new List<int>();
-
-        // Check first taxiway hold-short
-        string? first = cmbFirstTaxiway.SelectedItem?.ToString();
-        if (!string.IsNullOrEmpty(first) && !first.StartsWith("(None") && chkFirstHoldShort.Checked)
-            indices.Add(0);
-
-        // Check additional taxiway hold-shorts
-        int seqIndex = 1;
-        foreach (var row in _additionalTaxiways)
-        {
-            string? sel = row.Combo.SelectedItem?.ToString();
-            if (!string.IsNullOrEmpty(sel) && !sel.StartsWith("(None"))
-            {
-                if (row.HoldShort.Checked)
-                    indices.Add(seqIndex);
-                seqIndex++;
-            }
-        }
-
-        return indices;
-    }
-
-    /// <summary>
-    /// Reads each taxiway row's "Hold short of runway" combo and returns a
-    /// dictionary mapping the taxiway-sequence index (0 = first taxiway, 1 =
-    /// taxiway 2, …) to the runway designator the user wants to hold short
-    /// of AFTER that taxiway. Only includes rows where a real runway was
-    /// selected (skipping "(none)"). Sequence indices match what the router
-    /// uses for ApplyUserHoldShorts so the same lookup logic can find the
-    /// last segment of the matching taxiway and tag the next route segment
-    /// as the hold-short for the requested runway.
-    /// </summary>
-    private Dictionary<int, string> GetUserRunwayHoldShorts()
-    {
-        var result = new Dictionary<int, string>();
-
-        // A runway is the combo's plain-text item. Taxiway and holding-point picks are
-        // HoldShortTargetList entries and belong to GetUserTaxiwayHoldShorts and
-        // GetUserHoldingPointHoldShorts.
-        foreach (var (seqIndex, pick) in RowHoldShortPicks())
-            if (pick is string runway && runway.Length > 0 && runway != NO_RUNWAY_HOLDSHORT)
-                result[seqIndex] = runway;
-
-        return result;
-    }
-
-    /// <summary>
-    /// The picked item of every taxiway row's "Hold short of" combo, by sequence index
-    /// (0 = first taxiway, 1 = taxiway 2, …), for rows that have a real taxiway: the first
-    /// slot, then each dynamic row. The ITEM, not its text: plain text for "(none)" and a
-    /// runway, a HoldShortTargetList.Entry for a taxiway or a named holding point.
-    /// </summary>
-    private IEnumerable<(int SeqIndex, object? Pick)> RowHoldShortPicks()
-    {
-        string? firstTaxi = cmbFirstTaxiway.SelectedItem?.ToString();
-        if (!string.IsNullOrEmpty(firstTaxi) && !firstTaxi.StartsWith("(None"))
-            yield return (0, cmbFirstHoldShortRunway.SelectedItem);
-
-        int seqIndex = 1;
-        foreach (var row in _additionalTaxiways)
-        {
-            string? sel = row.Combo.SelectedItem?.ToString();
-            if (!string.IsNullOrEmpty(sel) && !sel.StartsWith("(None"))
-            {
-                yield return (seqIndex, row.HoldShortRunway.SelectedItem);
-                seqIndex++;
-            }
-        }
-    }
-
-    /// <summary>
-    /// The Turn picks ("turn left onto Charlie"): sequence index of the row's taxiway
-    /// -> the side. Same row order and same "has a real taxiway" test as
-    /// RowHoldShortPicks; TurnPickCarryOver.FromRows does the numbering (a row with no
-    /// taxiway consumes no index) and drops Automatic rows. Empty when none is set.
-    /// </summary>
-    private Dictionary<int, TurnSide> GetUserTurnPicks()
-    {
-        var rows = new List<(bool HasTaxiway, int TurnIndex)>();
-        string? firstTaxi = cmbFirstTaxiway.SelectedItem?.ToString();
-        rows.Add((!string.IsNullOrEmpty(firstTaxi) && !firstTaxi.StartsWith("(None"),
-            cmbFirstTurn.SelectedIndex));
-        foreach (var row in _additionalTaxiways)
-        {
-            string? sel = row.Combo.SelectedItem?.ToString();
-            rows.Add((!string.IsNullOrEmpty(sel) && !sel.StartsWith("(None"),
-                row.Turn.SelectedIndex));
-        }
-        return TurnPickCarryOver.FromRows(rows);
-    }
-
-    /// <summary>
-    /// The holding-point picks from the same per-row "Hold short of" combos: sequence
-    /// index → the named holding point to stop at AFTER that row's taxiway ("taxi via
-    /// L, hold short of L2").
-    /// </summary>
-    private Dictionary<int, HoldingPointHoldShort> GetUserHoldingPointHoldShorts()
-    {
-        var result = new Dictionary<int, HoldingPointHoldShort>();
-        foreach (var (seqIndex, pick) in RowHoldShortPicks())
-            if (pick is HoldShortTargetList.Entry { HoldingPoint: { } point })
-                result[seqIndex] = new HoldingPointHoldShort(point.Name, point.NodeId);
-        return result;
-    }
-
-    /// <summary>
-    /// The taxiway-flavored picks from the same per-row "Hold short of" combos:
-    /// sequence index → taxiway name to hold short of AFTER that row's taxiway
-    /// ("taxi via A, hold short of taxiway B" — the standard post-landing shape at
-    /// KATL/OMDB/VHHH-class fields; VATSIM gap analysis 2026-08-31 P2).
-    /// </summary>
-    private Dictionary<int, string> GetUserTaxiwayHoldShorts()
-    {
-        var result = new Dictionary<int, string>();
-        foreach (var (seqIndex, pick) in RowHoldShortPicks())
-            if (pick is HoldShortTargetList.Entry { HoldingPoint: null } taxiway)
-                result[seqIndex] = taxiway.Name;
-        return result;
-    }
-
-    /// <summary>
-    /// Show or hide the per-row "Hold short of runway" label + combo across the
-    /// first taxiway slot and every dynamic row. In Progressive Taxi mode these
-    /// are hidden (the terminator block is the single runway-hold-short control);
-    /// in all other destination modes they are shown. On hide, each combo is reset
-    /// to "(none)" so a stale selection cannot leak into the route via
-    /// GetUserRunwayHoldShorts / OnAddTaxiwayClicked. The "Hold short" checkbox is
-    /// intentionally NOT touched (it is a separate concept and stays visible).
-    /// </summary>
-    private void SetRowRunwayHoldShortVisible(bool visible)
-    {
-        lblFirstHoldShortRunway.Visible = visible;
-        cmbFirstHoldShortRunway.Visible = visible;
-        // Guard the reset so it never fires SelectedIndexChanged on an already-(none)
-        // combo (harmless today — no handler is wired — but a trap for future ones).
-        if (!visible && cmbFirstHoldShortRunway.SelectedIndex != 0)
-            cmbFirstHoldShortRunway.SelectedIndex = 0;
-
-        // Each dynamic row owns both its second-line label and combo, so toggle
-        // them directly. (The first-row label/combo above live on this.Controls
-        // and are handled by field reference.)
-        foreach (var row in _additionalTaxiways)
-        {
-            row.HoldShortRunwayLabel.Visible = visible;
-            row.HoldShortRunway.Visible = visible;
-            if (!visible && row.HoldShortRunway.SelectedIndex != 0)
-                row.HoldShortRunway.SelectedIndex = 0;
-        }
+        AnnounceCalculateAbort(reason);
+        ShowRouteFailure(reason, keepSummary: _guidanceManager.HasLiveRoute);
     }
 
     private List<string> SortTaxiwaysByDistance(List<string> taxiwayNames)
@@ -4382,167 +4727,6 @@ public class TaxiAssistForm : Form
             .OrderBy(x => x.minDist)
             .Select(x => x.name)
             .ToList();
-    }
-
-    /// <summary>
-    /// Progressive Taxi (dest type index 2): position the terminator type/target
-    /// combos on the CURRENT last taxiway row and show them; otherwise hide them.
-    /// The chosen terminator therefore travels with "the last row" — add/remove
-    /// row handlers and OnDestTypeChanged all call this so the control relocates.
-    /// Always finishes by calling UpdateLayout so the panel/form grows to fit.
-    /// </summary>
-    private void RefreshTerminatorRow()
-    {
-        bool progressive = cmbDestType.SelectedIndex == 2;
-        if (!progressive)
-        {
-            lblTerminatorType.Visible = false;
-            cmbTerminatorType.Visible = false;
-            lblTerminatorRunway.Visible = false;
-            cmbTerminatorRunway.Visible = false;
-            lblTerminatorTaxiway.Visible = false;
-            cmbTerminatorTaxiway.Visible = false;
-            _terminatorBlockHeightPx = 0;
-            UpdateLayout();
-            return;
-        }
-
-        // The terminator block sits just below the current last taxiway row,
-        // inside pnlTaxiways. When no additional rows exist, the "last row" is
-        // the first-taxiway slot (outside the panel) and the block sits at the
-        // top of the panel (blockY 0). Each visible line is LINE_PX tall.
-        const int LINE_PX = 28;
-        int blockY = _additionalTaxiways.Count * DYNAMIC_ROW_HEIGHT_PX;
-        int Line(int n) => blockY + n * LINE_PX;
-
-        // Line 0: terminator type (always shown in progressive mode).
-        lblTerminatorType.Location = new System.Drawing.Point(0, Line(0) + 2);
-        cmbTerminatorType.Location = new System.Drawing.Point(140, Line(0));
-        lblTerminatorType.Visible = true;
-        cmbTerminatorType.Visible = true;
-
-        int tType = cmbTerminatorType.SelectedIndex;
-        bool needRunwayTarget = tType == 0 || tType == 2;          // hold short / cross
-        bool needTaxiwayTarget = tType == 1 || tType == 2;          // hold short taxiway or holding point / cross-at
-
-        // Pack visible target combos on consecutive lines beneath the type combo.
-        int nextLine = 1;
-
-        // Runway target (line 1 when shown). Label + accessibility match the type.
-        if (needRunwayTarget)
-        {
-            lblTerminatorRunway.Text = tType == 2
-                ? "R&unway to cross:"
-                : "R&unway to hold short of:";
-            lblTerminatorRunway.AccessibleName = tType == 2
-                ? "Runway to cross"
-                : "Runway to hold short of";
-            lblTerminatorRunway.AccessibleDescription = tType == 2
-                ? "Pick the runway ATC cleared you to cross. Guidance ends just past this runway."
-                : "Pick the runway this progressive leg holds short of. Guidance ends at the hold line.";
-            cmbTerminatorRunway.AccessibleDescription = lblTerminatorRunway.AccessibleDescription;
-            lblTerminatorRunway.Location = new System.Drawing.Point(0, Line(nextLine) + 2);
-            cmbTerminatorRunway.Location = new System.Drawing.Point(180, Line(nextLine));
-            nextLine++;
-        }
-        lblTerminatorRunway.Visible = needRunwayTarget;
-        cmbTerminatorRunway.Visible = needRunwayTarget;
-
-        // Taxiway target (next line). For type 1 it is the REQUIRED hold-short
-        // taxiway or named holding point; for type 2 it is the OPTIONAL cross-at taxiway.
-        if (needTaxiwayTarget)
-        {
-            lblTerminatorTaxiway.Text = tType == 2
-                ? "Cross at ta&xiway or holding point (optional):"
-                : HoldShortOfTaxiwayOrPointLabel;
-            lblTerminatorTaxiway.AccessibleName = tType == 2
-                ? "Cross at taxiway or holding point, optional"
-                : "Progressive taxi terminator taxiway label";
-            cmbTerminatorTaxiway.AccessibleDescription = tType == 2
-                ? "Optional: pick where to cross the runway when ATC names a crossing point — a taxiway, or a holding point such as P1. Lists only taxiways and holding points on your side that genuinely cross the runway picked above; guidance takes you through that point and properly clear on the other side. Leave at \"(none)\" to cross at the nearest point automatically."
-                : HoldShortOfTaxiwayOrPointDescription;
-            lblTerminatorTaxiway.Location = new System.Drawing.Point(0, Line(nextLine) + 2);
-            cmbTerminatorTaxiway.Location = new System.Drawing.Point(180, Line(nextLine));
-            nextLine++;
-        }
-        lblTerminatorTaxiway.Visible = needTaxiwayTarget;
-        cmbTerminatorTaxiway.Visible = needTaxiwayTarget;
-        if (needTaxiwayTarget)
-            PopulateTerminatorTaxiwayList();
-
-        // Block height = number of visible lines (type + however many targets).
-        _terminatorBlockHeightPx = nextLine * LINE_PX;
-
-        UpdateLayout();
-    }
-
-    /// <summary>
-    /// Fills cmbTerminatorTaxiway for the current terminator type, preserving the
-    /// user's selection by name when possible:
-    ///   index 2 (After crossing runway) — "(none)" + only the taxiways that
-    ///     physically cross the runway picked in cmbTerminatorRunway.
-    ///   index 1 (Hold short of taxiway or named holding point) — every airport taxiway,
-    ///     with the airport's named holding points among them (HoldShortTargetList), each
-    ///     marked "(holding point)". Re-resolves the points until the online source has
-    ///     been seen, so a background fetch that landed after form open still surfaces.
-    /// Safe to call repeatedly (RefreshTerminatorRow + the combo's DropDown event).
-    /// </summary>
-    private void PopulateTerminatorTaxiwayList()
-    {
-        if (_graph == null) return;
-        string? prev = cmbTerminatorTaxiway.SelectedItem?.ToString();
-        cmbTerminatorTaxiway.Items.Clear();
-        _crossAtHoldPoints.Clear();
-        _terminatorHoldPoints.Clear();
-
-        if (cmbTerminatorType.SelectedIndex == 2)
-        {
-            // After crossing: optional cross-at picker. "(none)" = nearest crossing.
-            cmbTerminatorTaxiway.Items.Add(NO_RUNWAY_HOLDSHORT);
-            string rwy = TerminatorRunwayTarget();
-            if (!string.IsNullOrEmpty(rwy) &&
-                _crossRunwayMap.TryGetValue($"Runway {rwy}", out var crossRwy))
-            {
-                foreach (string tw in GetTaxiwaysCrossingRunway(crossRwy))
-                    cmbTerminatorTaxiway.Items.Add(tw);
-
-                // Painted holding points ATC names as the crossing point ("cross 23R at
-                // P1"), after the taxiways so first-letter type-ahead still lands on a
-                // taxiway first. Only points that genuinely cross from the aircraft's side.
-                if (!_namedHoldingPointsResolved)
-                    ResolveNamedHoldingPoints();
-                foreach (var (hp, _) in GetHoldingPointsCrossingRunway(crossRwy))
-                {
-                    string label = hp.Name + CrossAtHoldPointSuffix;
-                    if (_crossAtHoldPoints.TryAdd(label, hp))
-                        cmbTerminatorTaxiway.Items.Add(label);
-                }
-            }
-        }
-        else
-        {
-            // Hold short of taxiway or named holding point: every airport taxiway, the
-            // named holding points among them. This list is NOT filtered ([ENT-3]). It and
-            // a route row's "Hold short of" list are the two places sign-read points are
-            // offered ([HLD-18]).
-            if (!_namedHoldingPointsResolved)
-                ResolveNamedHoldingPoints();
-            foreach (var entry in HoldShortTargetList.Merge(_graph.GetAllTaxiwayNames(), _namedHoldingPoints))
-            {
-                if (entry.HoldingPoint != null && !_terminatorHoldPoints.TryAdd(entry.Label, entry.HoldingPoint))
-                    continue;
-                cmbTerminatorTaxiway.Items.Add(entry.Label);
-            }
-        }
-
-        int idx = 0;
-        if (!string.IsNullOrEmpty(prev))
-        {
-            int found = cmbTerminatorTaxiway.Items.IndexOf(prev);
-            if (found >= 0) idx = found;
-        }
-        if (cmbTerminatorTaxiway.Items.Count > 0)
-            cmbTerminatorTaxiway.SelectedIndex = idx;
     }
 
     /// <summary>
@@ -4617,47 +4801,14 @@ public class TaxiAssistForm : Form
             _currentIcao, _namedHoldingPoints, _graphHoldingPointDataVersion, _dataProvider);
     }
 
-    /// <summary>
-    /// The named holding points a ROW's "Hold short of" combo offers. Which ones is
-    /// HoldShortTargetList.RowPoints' call, pinned by a test: every one, a point read off an
-    /// X-Plane sign included ([HLD-18]; OMDB "taxi via K, hold short of KK" on an ordinary
-    /// route). Runway entries and cross-at points still leave sign points out
-    /// (GetHoldingPointsCrossingRunway).
-    /// </summary>
-    private IEnumerable<NamedHoldingPoint> RowHoldingPoints() =>
-        HoldShortTargetList.RowPoints(_namedHoldingPoints);
-
-    /// <summary>
-    /// Brings a row's "Hold short of" combo up to date when focus reaches it: the named
-    /// holding points come from an online fetch that can land after the combo was filled,
-    /// and arrowing a DropDownList never raises DropDown. Rebuilds only when the airport
-    /// has holding points the combo does not list yet; the pick is kept by label.
-    /// </summary>
-    private void EnsureHoldingPointsListed(ComboBox combo)
-    {
-        if (_graph == null) return;
-        if (!_namedHoldingPointsResolved)
-            ResolveNamedHoldingPoints();
-        if (!RowHoldingPoints().Any()) return;
-        if (combo.Items.OfType<HoldShortTargetList.Entry>().Any(e => e.HoldingPoint != null)) return;
-        RebuildHoldShortRunwayCombo(combo, includeTaxiways: true);
-    }
-
     private void UpdateLayout()
     {
-        // Resize panel to fit all additional taxiways. Each row is
-        // DYNAMIC_ROW_HEIGHT_PX tall (three-line: Turn list, then taxiway combo +
-        // hold-short + remove, then the runway-hold-short combo).
-        int panelHeight = _additionalTaxiways.Count * DYNAMIC_ROW_HEIGHT_PX;
-        // Reserve space for the Progressive Taxi terminator block when it is
-        // shown below the last row (cmbTerminatorType.Visible + the per-type
-        // _terminatorBlockHeightPx are set by RefreshTerminatorRow before this runs).
-        if (cmbTerminatorType.Visible)
-            panelHeight += _terminatorBlockHeightPx;
-        pnlTaxiways.Height = panelHeight;
+        // The step block's panel is as tall as its lines (the "At" line comes and goes).
+        int panelHeight = LayoutStepBlock();
+        pnlSteps.Height = panelHeight;
 
         // Reposition buttons and status below the panel
-        int y = pnlTaxiways.Location.Y + panelHeight;
+        int y = pnlSteps.Location.Y + panelHeight;
         if (panelHeight > 0) y += 5;
 
         btnSayIntentions.Location = new System.Drawing.Point(15, y);
@@ -4721,6 +4872,28 @@ public class TaxiAssistForm : Form
 
     private void OnCalculateClicked(object? sender, EventArgs e)
     {
+        // A step sentence still waiting (a step added a moment ago) must not land after the one Calculate utterance
+        // ([HLD-17], [SI-22]): the clearance it confirms is in what Calculate says.
+        CancelPendingStepSpeech();
+
+        // A step still being changed: Calculate goes ahead only when the boxes would make the same step (the change is
+        // closed, the step as it was); otherwise it refuses with the step's number and changes nothing. Before the trim,
+        // which would close the change itself and lose what the pilot was entering.
+        if (_changingStepIndex >= 0)
+        {
+            if (!RebuildStepBeingChanged().Same)
+            {
+                RefuseCalculate(ClearanceStepEntry.StillChanging(_changingStepIndex + 1));
+                return;
+            }
+            CancelStepChange(false);
+        }
+
+        // With a route live, the steps already finished go first (spec 8.2), silently: the window may have stayed open,
+        // or come back by Alt+Tab, while the aircraft crossed 04L, and the plan built from the untrimmed list would clear
+        // 04L again for the new route and judge a turn already made again. A crossing still ahead stays (spec 8.3).
+        TrimStepsToWhatIsAhead();
+
         if (_graph == null)
         {
             const string noAirport = "No airport loaded. Enter an ICAO code first.";
@@ -4775,258 +4948,27 @@ public class TaxiAssistForm : Form
             _aircraftHeading = pos.HeadingMagnetic;
         }
 
-        // Progressive Taxi: resolve the last-row terminator to a destination
-        // node + descriptor and route to it. No final gate/runway, no lineup,
-        // no Takeoff-Assist — guidance ends in the manager's ProgressiveHold
-        // state and announces the hold/end (see TaxiGuidanceManager.HandleArrival).
-        if (cmbDestType.SelectedIndex == 2)
+        // The clearance as entered: ONE plan for every destination type and for a leg with no destination
+        // (ClearancePlanner.Build). Its refusal is checked here for every type, before anything is looked up,
+        // and leaves the route being flown as it is ([RTE-29]).
+        bool hasDestination = cmbDestType.SelectedIndex != 2;
+        // Diagnostics: the steps the plan is built from (trimmed to what is ahead) and the destination, so a report
+        // can be read from the logs.
+        _taxiRouterLog.Info(ClearanceStepEntry.LogLine(_steps, cmbDestType.SelectedItem?.ToString() ?? "",
+            hasDestination ? cmbDestination.SelectedItem?.ToString() : null));
+        var plan = ClearancePlanner.Build(_steps, hasDestination, PlanDestinationRunway(hasDestination));
+        if (plan.Refusal != null)
         {
-            var progSeq = GetSelectedTaxiwayNames();
-            string? lastTaxiway = progSeq.Count > 0 ? progSeq[^1] : null;
-            // A progressive instruction often names only the point ("at P1 cross 23R",
-            // "hold at VIKAS") with no taxiway. Those two terminators resolve their target
-            // without a last taxiway, so an empty list routes by shortest path (through the
-            // picked holding point, when one is picked). Hold short of runway / of taxiway /
-            // end of taxiway are anchored ON the last taxiway and still need one.
-            int termIndex = cmbTerminatorType.SelectedIndex;
-            // "Hold short of taxiway or named holding point" with a HOLDING POINT picked:
-            // the point is its own place, so the leg needs no taxiway (and no junction).
-            NamedHoldingPoint? holdShortPoint = null;
-            if (termIndex == 1 && cmbTerminatorTaxiway.SelectedItem?.ToString() is string termLabel)
-                _terminatorHoldPoints.TryGetValue(termLabel, out holdShortPoint);
-            bool taxiwayOptional = termIndex == 2 || holdShortPoint != null;
-            if (string.IsNullOrEmpty(lastTaxiway) && !taxiwayOptional)
-            {
-                _announcer.AnnounceImmediate("Select at least one taxiway for progressive taxi.");
-                return;
-            }
-            // Resolve any online-source alias label (e.g. "B (HAWKER)") to the canonical
-            // navdata name BEFORE the graph-distance terminator helpers run — they match
-            // taxiway names exactly, and LoadRoute's alias resolution only covers the route
-            // SEQUENCE, not these pre-route terminator lookups. Without this, picking an alias
-            // label from the terminator dropdown fails with "Could not find taxiway B (HAWKER)".
-            lastTaxiway = _graph.ResolveTaxiwayName(lastTaxiway ?? "");
+            RefuseCalculate(plan.Refusal);
+            return;
+        }
 
-            // Component + start node for the graph-distance terminator helpers,
-            // mirroring FindFarSideRunwayNode's aircraft-component restriction so
-            // the resolved node is actually reachable from the aircraft. Task 6 Defect A:
-            // startNode.NodeId feeds FindTaxiwayEndNode below as a real route start, so a
-            // bridge-only stand stub must be excluded here too.
-            var startNode = _graph.FindNearestNode(_aircraftLat, _aircraftLon, excludeBridgeOnlyStandStubs: true);
-            if (startNode == null)
-            {
-                _announcer.AnnounceImmediate("Could not find your position on the taxi network.");
-                return;
-            }
-            int destComponentId = startNode.ComponentId;
-
-            // The runway TARGET is the terminator block's own runway combo; the
-            // taxiway TARGET is cmbTerminatorTaxiway. Per-row "Hold short of runway"
-            // combos are NOT consulted here — they remain plain intermediate
-            // hold-shorts (carried in progRwyHoldShorts as on every other row).
-            string runwayTarget = TerminatorRunwayTarget();   // bare designator, "" if none
-            // Resolve an alias label ("B (HAWKER)") to its canonical navdata name; harmless no-op
-            // for real names and the "(none)" sentinel. The Hold-short-of-taxiway list is filled
-            // from GetAllTaxiwayNames() (which surfaces alias labels), so the selection can be one.
-            string taxiwayTarget = _graph.ResolveTaxiwayName(cmbTerminatorTaxiway.SelectedItem?.ToString() ?? "");
-
-            int terminatorTypeIndex = cmbTerminatorType.SelectedIndex;
-            int destNode = -1;
-            ProgressiveTerminator term;
-            // "Cross runway X at <holding point>": the painted point the route is pinned
-            // through on its way across (see LoadRoute's holdingPointHoldNodeId).
-            NamedHoldingPoint? crossAtHold = null;
-            var progRwyHoldShorts = GetUserRunwayHoldShorts();
-
-            switch (terminatorTypeIndex)
-            {
-                case 0: // Hold short of runway
-                {
-                    if (string.IsNullOrEmpty(runwayTarget))
-                    {
-                        _announcer.AnnounceImmediate("Pick the runway to hold short of in the terminator runway combo.");
-                        return;
-                    }
-                    // Route to the near-side hold-short node so guidance ENDS at
-                    // the hold line (where ProgressiveHold fires) — NOT past the
-                    // runway. (ApplyUserRunwayHoldShorts only TAGS an intermediate
-                    // hold-short; it does not truncate the route, so routing to the
-                    // far-side node would carry the leg across the runway before the
-                    // terminal announcement. The near-side node is correct.)
-                    var hsNode = ResolveHoldShortRunwayNode(runwayTarget, lastTaxiway);
-                    if (hsNode != null) destNode = hsNode.NodeId;
-                    term = new ProgressiveTerminator(ProgressiveTerminatorType.HoldShortRunway, runwayTarget);
-                    break;
-                }
-                case 1: // Hold short of taxiway or named holding point
-                {
-                    if (holdShortPoint != null)
-                    {
-                        // A named holding point is resolved purely by NAME against the
-                        // whole graph — a taxiway target derives its node from the cleared
-                        // taxiway, so it cannot land off the aircraft's component.
-                        // Disconnected taxiway islands are routine (LOWW/KJFK 6 components,
-                        // EHAM 4, GCLP's 13-node S5 island), and LoadRoute picks its start
-                        // node in the DESTINATION's component with no distance bound —
-                        // routing to an island would silently start the route where the
-                        // aircraft is not.
-                        if (!_graph.Nodes.TryGetValue(holdShortPoint.NodeId, out var holdNode)
-                            || holdNode.ComponentId != destComponentId)
-                        {
-                            string unreachable =
-                                $"Cannot taxi to {holdShortPoint.Name} from your position. Check your entry.";
-                            _announcer.AnnounceImmediate(unreachable);
-                            lblStatus.Text = unreachable;
-                            return;
-                        }
-                        destNode = holdShortPoint.NodeId;
-                        term = new ProgressiveTerminator(
-                            ProgressiveTerminatorType.HoldAtNamedPoint, holdShortPoint.Name, holdShortPoint.Kind);
-                        break;
-                    }
-                    if (string.IsNullOrEmpty(taxiwayTarget))
-                    {
-                        _announcer.AnnounceImmediate("Pick the taxiway or holding point to hold short of.");
-                        return;
-                    }
-                    destNode = _graph.FindTaxiwayIntersectionNode(lastTaxiway, taxiwayTarget, destComponentId);
-                    term = new ProgressiveTerminator(ProgressiveTerminatorType.HoldShortTaxiway, taxiwayTarget);
-                    break;
-                }
-                case 2: // After crossing runway
-                {
-                    if (string.IsNullOrEmpty(runwayTarget))
-                    {
-                        _announcer.AnnounceImmediate("Pick the runway to cross in the terminator runway combo.");
-                        return;
-                    }
-                    // A named HOLDING POINT as the crossing point ("cross 23R at P1"):
-                    // resolve the crossing from that point's own node, which also finds
-                    // the far side when the taxiway changes name on the way across.
-                    // Re-resolved here (not cached from the list) because the aircraft
-                    // may have moved since the list was built.
-                    string? crossLabel = cmbTerminatorTaxiway.SelectedItem?.ToString();
-                    if (crossLabel != null && _crossAtHoldPoints.TryGetValue(crossLabel, out var pickedHold))
-                    {
-                        crossAtHold = pickedHold;
-                        if (_crossRunwayMap.TryGetValue($"Runway {runwayTarget}", out var holdRwy))
-                        {
-                            var match = GetHoldingPointsCrossingRunway(holdRwy)
-                                .FirstOrDefault(c => c.Point.NodeId == pickedHold.NodeId);
-                            if (match.Point != null) destNode = match.Crossing.FarNodeId;
-                        }
-                        term = new ProgressiveTerminator(ProgressiveTerminatorType.AfterCrossingRunway, runwayTarget);
-                        break;
-                    }
-
-                    // Optional "cross at" taxiway pins the crossing point when ATC
-                    // names one ("cross runway 27 at Tango"); "(none)" or unset =
-                    // nearest crossing automatically.
-                    string? crossAt = (!string.IsNullOrEmpty(taxiwayTarget) && taxiwayTarget != NO_RUNWAY_HOLDSHORT)
-                        ? taxiwayTarget
-                        : null;
-                    if (_crossRunwayMap.TryGetValue($"Runway {runwayTarget}", out var crossRwy))
-                    {
-                        var farNode = FindFarSideRunwayNode(crossRwy, crossAt);
-                        if (farNode != null) destNode = farNode.NodeId;
-                    }
-                    term = new ProgressiveTerminator(ProgressiveTerminatorType.AfterCrossingRunway, runwayTarget);
-                    break;
-                }
-                default: // 3: End of last taxiway
-                {
-                    destNode = _graph.FindTaxiwayEndNode(startNode.NodeId, lastTaxiway);
-                    term = new ProgressiveTerminator(ProgressiveTerminatorType.EndOfTaxiway, "");
-                    break;
-                }
-            }
-
-            if (destNode < 0)
-            {
-                bool pinnedCross = terminatorTypeIndex == 2
-                    && !string.IsNullOrEmpty(taxiwayTarget) && taxiwayTarget != NO_RUNWAY_HOLDSHORT;
-                string what = term.Type == ProgressiveTerminatorType.HoldAtNamedPoint ? $"holding point {term.Target}"
-                    : terminatorTypeIndex == 1 ? $"taxiway {taxiwayTarget}"
-                    : terminatorTypeIndex == 3 ? $"the end of taxiway {lastTaxiway}"
-                    : crossAtHold != null ? $"a crossing of runway {runwayTarget} at holding point {crossAtHold.Name}"
-                    : pinnedCross ? $"taxiway {taxiwayTarget} crossing runway {runwayTarget}"
-                    : $"runway {runwayTarget}";
-                string from = string.IsNullOrEmpty(lastTaxiway) ? "your position" : lastTaxiway;
-                string msg = $"Could not find {what} from {from}. Check your entry.";
-                _announcer.AnnounceImmediate(msg);
-                lblStatus.Text = msg;
-                return;
-            }
-
-            var progHoldShorts = GetUserHoldShortIndices();
-            var progSettings = SettingsManager.Current;
-            string progDestName = term.Type switch
-            {
-                ProgressiveTerminatorType.HoldShortRunway => $"hold short of runway {runwayTarget}",
-                ProgressiveTerminatorType.HoldShortTaxiway => $"hold short of taxiway {taxiwayTarget}",
-                ProgressiveTerminatorType.AfterCrossingRunway => crossAtHold != null
-                    ? $"across runway {runwayTarget} at {crossAtHold.Name}"
-                    : $"across runway {runwayTarget}",
-                ProgressiveTerminatorType.HoldAtNamedPoint => $"holding point {term.Target}",
-                _ => $"end of taxiway {lastTaxiway}",
-            };
-
-            var progTurnPicks = GetUserTurnPicks();
-            string? progError = _guidanceManager.LoadRoute(
-                _dataProvider, _currentIcao,
-                _aircraftLat, _aircraftLon, AircraftHeadingTrue(),
-                destNode, progDestName,
-                progSeq.Count > 0 ? progSeq : null,
-                progHoldShorts,
-                destinationHeading: null,
-                destinationThresholdLat: null, destinationThresholdLon: null,
-                destinationHeadingTrue: null,
-                isRunwayDestination: false,
-                prebuiltGraph: _graph,
-                userRunwayHoldShorts: progRwyHoldShorts.Count > 0 ? progRwyHoldShorts : null,
-                progressiveTerminator: term,
-                // Crossing at a named holding point: pin the route THROUGH that painted
-                // line (same pin a named-holding-point departure uses), so the pilot
-                // crosses where ATC said and not at a neighbouring connector. Null for
-                // every other progressive leg.
-                holdingPointHoldNodeId: crossAtHold?.NodeId,
-                holdingPointName: crossAtHold?.Name,
-                userTurnPicks: progTurnPicks.Count > 0 ? progTurnPicks : null);
-
-            if (progError != null)
-            {
-                _announcer.AnnounceImmediate(progError);
-                // Same LoadRoute call, same reachability rollback as the main Calculate path
-                // below -- a refused progressive leg can leave the PREVIOUS route still live
-                // (RestoreLoadRouteRollback), so the summary box must not be overwritten with
-                // the failure reason in that case (see ShowRouteFailure's own doc). Decided
-                // from the manager's live guidance STATE (HasLiveRoute), not CurrentRoute !=
-                // null, which stays true well past arrival (PR #238 review, Important 3).
-                ShowRouteFailure(progError, keepSummary: _guidanceManager.HasLiveRoute);
-                return;
-            }
-
-            // A progressive leg is never a gate/runway lineup — clear any prior
-            // docking target so a stale gate doesn't engage near the terminator.
-            _dockingManager?.SetDestinationGate(null);
-
-            txtRouteSummary.Text = _guidanceManager.LastRouteSummary;
-
-            lblStatus.Text = "Route loaded. Guidance active.";
-            _guidanceManager.StartGuidance(progSettings);
-            // A leg that begins at a runway hold line started HELD, with no opening callout. Its hold
-            // sentence is this leg's one opening instruction, spoken here and consumed: MainForm feeds
-            // no position frames while guidance holds, so nothing later would say it. A warning the leg
-            // carries (no hold short point, a route it cannot join) goes in front, in the SAME utterance:
-            // consecutive AnnounceImmediate calls stomp each other.
-            var progParts = new List<string>();
-            if (!string.IsNullOrEmpty(_guidanceManager.LastRouteStartWarning))
-                progParts.Add(_guidanceManager.LastRouteStartWarning);
-            string? progStartHold = _guidanceManager.ConsumeStartHoldCue();
-            if (!string.IsNullOrEmpty(progStartHold))
-                progParts.Add(progStartHold);
-            if (progParts.Count > 0)
-                _announcer.AnnounceImmediate(string.Join(" ", progParts));
+        // Progressive Taxi (no destination): the leg ends as its steps say. No final gate/runway, no lineup,
+        // no Takeoff-Assist — guidance ends in the manager's ProgressiveHold state and announces the hold/end
+        // (see TaxiGuidanceManager.HandleArrival).
+        if (!hasDestination)
+        {
+            CalculateLegWithNoDestination(plan);
             return;
         }
 
@@ -5058,13 +5000,6 @@ public class TaxiAssistForm : Form
             ShowRouteFailure(unreachable, keepSummary: _guidanceManager.HasLiveRoute);
             return;
         }
-
-        // Collect selected taxiways and hold-short points
-        var taxiwaySequence = GetSelectedTaxiwayNames();
-        var userHoldShorts = GetUserHoldShortIndices();
-        var userRunwayHoldShorts = GetUserRunwayHoldShorts();
-        var userTaxiwayHoldShorts = GetUserTaxiwayHoldShorts();
-        var userHoldingPointHoldShorts = GetUserHoldingPointHoldShorts();
 
         // Load route through guidance manager
         var settings = SettingsManager.Current;
@@ -5141,10 +5076,12 @@ public class TaxiAssistForm : Form
         // and lines up partway down the runway instead of at the full-length
         // threshold. destHeading/destHeadingTrue stay the runway's takeoff heading —
         // the centerline is the same line, just entered further along.
+        // The Runway entry list's choice (D13): an intersection runs this branch, a holding
+        // point the next one, Full length neither.
+        RunwayEntryItem? runwayEntry = isRunwayDest ? SelectedRunwayEntry : null;
         TaxiGraph.RunwayIntersection? intersection = null;
-        if (!backtrackActive && isRunwayDest && chkIntersection.Checked
-            && cmbIntersection.SelectedItem is string interLabel
-            && _intersectionMap.TryGetValue(interLabel, out var ix))
+        if (!backtrackActive
+            && runwayEntry is { Kind: RunwayEntryKind.Intersection, Entry: { } ix })
         {
             intersection = ix;
             destNodeId = ix.NodeId;
@@ -5162,32 +5099,34 @@ public class TaxiAssistForm : Form
         // projection (intersection semantics); a full-length entry keeps the
         // start-table lineup point and just forces WHICH stub is used.
         TaxiGraph.RunwayIntersection? holdingPointEntry = null;
-        if (!backtrackActive && intersection == null && isRunwayDest && chkHoldingPoint.Checked
-            && cmbHoldingPoint.SelectedItem is string hpLabel
-            && _holdingPointMap.TryGetValue(hpLabel, out var hp))
+        if (!backtrackActive && intersection == null
+            && runwayEntry is { Kind: RunwayEntryKind.HoldingPoint, Entry: { } hp })
         {
-            holdingPointEntry = hp.Entry;
-            destNodeId = hp.Entry.NodeId;
-            if (hp.Partway)
+            holdingPointEntry = hp;
+            destNodeId = hp.NodeId;
+            if (runwayEntry.Partway)
             {
-                thresholdLat = hp.Entry.Latitude;
-                thresholdLon = hp.Entry.Longitude;
+                thresholdLat = hp.Latitude;
+                thresholdLon = hp.Longitude;
             }
         }
 
-        var mainTurnPicks = GetUserTurnPicks();
+        // Sizes the setback of a taxiway stop; _aircraftWingspan is in feet, 0 when unknown.
+        _guidanceManager.AircraftWingspanMetres = _aircraftWingspan * 0.3048;
         string? error = _guidanceManager.LoadRoute(
             _dataProvider, _currentIcao,
             _aircraftLat, _aircraftLon, AircraftHeadingTrue(),
             destNodeId, destName,
-            taxiwaySequence.Count > 0 ? taxiwaySequence : null,
-            userHoldShorts,
+            // The Via steps' taxiways, in order (a fresh list: LoadRoute edits its own).
+            plan.TaxiwaySequence.Count > 0 ? plan.TaxiwaySequence.ToList() : null,
             destHeading,
             thresholdLat, thresholdLon, destHeadingTrue,
             isRunwayDest,
             prebuiltGraph: _graph,
-            userRunwayHoldShorts: userRunwayHoldShorts.Count > 0 ? userRunwayHoldShorts : null,
-            userTaxiwayHoldShorts: userTaxiwayHoldShorts.Count > 0 ? userTaxiwayHoldShorts : null,
+            // The Hold short of steps on the way, keyed by the Via step each was entered after (-1: none); a runway's
+            // with its place ("at B"), where it stops.
+            userRunwayHoldShorts: plan.RunwayHoldPicks(),
+            userTaxiwayHoldShorts: PlanStops(plan, ClearanceTargetKind.Taxiway, s => s.Name),
             preferIlsHold: isRunwayDest && chkCatIiiHold.Checked,
             fullLengthBacktrack: backtrackActive,
             // Pin the route through the chosen painted hold line, not just its runway entry
@@ -5199,8 +5138,11 @@ public class TaxiAssistForm : Form
             // pilot picked — spoken only when the stop node IS that point's node.
             holdingPointName: holdingPointEntry?.TaxiwayName,
             intersectionDeparture: intersection != null,
-            userHoldingPointHoldShorts: userHoldingPointHoldShorts.Count > 0 ? userHoldingPointHoldShorts : null,
-            userTurnPicks: mainTurnPicks.Count > 0 ? mainTurnPicks : null);
+            userHoldingPointHoldShorts: PlanStops(plan, ClearanceTargetKind.HoldingPoint,
+                s => new HoldingPointHoldShort(s.Name, s.NodeId)),
+            userTurnPicks: PlanTurnPicks(plan),
+            // The Cross runway steps: the only crossings, besides Continue, that a route clears ([CLR-1]).
+            clearedCrossings: plan.Crossings.Count > 0 ? plan.Crossings : null);
 
         if (error != null)
         {
@@ -5254,81 +5196,20 @@ public class TaxiAssistForm : Form
 
         CheckGateOccupancy(isRunwayDest, thresholdLat, thresholdLon);
 
+        // Recorded just before guidance starts, so a leg that ends as it starts is never ignored (RecordCalculatedSteps).
+        RecordCalculatedSteps(hasDestination: true);
         _guidanceManager.StartGuidance(settings);
 
-        // Post-StartGuidance standstill speech — ONE utterance. It must come
-        // after StartGuidance (whose first-taxiway callout would otherwise stomp
-        // it: the reach warning was showing in the box but never heard at
-        // Calculate, in-sim 2026-06-13, when spoken before StartGuidance), and
-        // it must be a SINGLE AnnounceImmediate: consecutive calls stomp each
-        // other, so the intersection confirmation and the reach warning are
-        // joined, warning last so the safety-relevant text ends the utterance (only a
-        // start-hold sentence, the instruction to act on, follows it).
-        // (No-op for Progressive Taxi: LastRouteReachWarning is only set for
-        // runway destinations, and progressive legs never set a lineup target.)
-        var standstillParts = new List<string>();
-        // An imported (SayIntentions) route's summary rides at the FRONT of this same utterance —
-        // see StartImportedRoute. Front, because the reach warning and the start-hold sentence stay
-        // the last things said; the import summary leads with its own warnings for the same reason.
-        string? imported = _importSummary?.Invoke(true);
-        if (!string.IsNullOrEmpty(imported)) standstillParts.Add(imported);
-        // A ticked backtrack the airport could not honour — said before the route
-        // details, because it changes what the pilot should expect to happen next.
-        if (backtrackFallbackNote != null) standstillParts.Add(backtrackFallbackNote);
-        // Warnings the route itself carries (cannot be joined from here, a runway with no hold short point,
-        // a hold-short pick that could not be set). They are in the spoken summary too, but StartGuidance's
-        // first callout cuts that off — the same lesson as the reach warning below.
-        if (!string.IsNullOrEmpty(_guidanceManager.LastRouteStartWarning))
-            standstillParts.Add(_guidanceManager.LastRouteStartWarning);
-        if (intersection != null)
-        {
-            string rwyLabel = destName.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase)
-                ? "runway " + destName.Substring(7).Trim()
-                : destName;
-            standstillParts.Add(
-                $"Intersection {intersection.TaxiwayName} departure, {rwyLabel}. " +
-                $"About {DistanceFormatter.FromMetres(intersection.RemainingMeters)} of runway ahead.");
-        }
-        if (holdingPointEntry != null)
-        {
-            string rwyLabel = destName.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase)
-                ? "runway " + destName.Substring(7).Trim()
-                : destName;
-            standstillParts.Add(
-                $"Holding point {holdingPointEntry.TaxiwayName}, {rwyLabel}. " +
-                $"About {DistanceFormatter.FromMetres(holdingPointEntry.RemainingMeters)} of runway ahead.");
-        }
-        // The unmapped-start warning -- "Your position isn't connected ..." when the aircraft
-        // leaves a disconnected position, or "{name} isn't connected ..." when the destination
-        // itself is on a piece of network the aircraft is not on -- rides in this same
-        // utterance, ahead of the turn-cue / reach-warning slot below, so that slot stays last.
-        // Consumed unconditionally, so the per-frame one-shot can never repeat it.
-        string? unmappedStart = _guidanceManager.ConsumeUnmappedStartWarning();
-        if (!string.IsNullOrEmpty(unmappedStart))
-            standstillParts.Add(unmappedStart);
-        // The route-start turn cue rides INSIDE this one utterance rather than interrupting
-        // it. Live KATL 2026-08-27: it fired as its own AnnounceImmediate 50 ms after this
-        // block spoke, and cut the SayIntentions import summary off mid-word -- the fifth
-        // time two announcements at Calculate have stomped each other here.
-        //
-        // The two are MUTUALLY EXCLUSIVE, and that is the design, not an accident of this
-        // if/else: whichever applies is said last, before only a start-hold sentence. A reach warning means the route
-        // never gets to the runway, so the pilot will reprogram and a turn cue is both moot
-        // and extra words in front of the warning -- exactly the suppression the per-frame
-        // one-shot has always applied. Never "fix" this into two Add calls: that reinstates
-        // an utterance the design deliberately excludes.
-        //
-        // The cue is consumed UNCONDITIONALLY, warning present or not, so the per-frame
-        // one-shot can never repeat it behind this utterance's back.
-        string? turnCue = _guidanceManager.ConsumeInitialTurnCue();
-        if (!string.IsNullOrEmpty(_guidanceManager.LastRouteReachWarning))
-        {
-            standstillParts.Add(_guidanceManager.LastRouteReachWarning);
-        }
-        else if (!string.IsNullOrEmpty(turnCue))
-        {
-            standstillParts.Add(turnCue);
-        }
+        // The departure this runway route lines up for, said in the one Calculate utterance below.
+        string rwyLabel = destName.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase)
+            ? "runway " + destName.Substring(7).Trim()
+            : destName;
+        string? intersectionLine = intersection == null ? null
+            : $"Intersection {intersection.TaxiwayName} departure, {rwyLabel}. " +
+              $"About {DistanceFormatter.FromMetres(intersection.RemainingMeters)} of runway ahead.";
+        string? holdingPointLine = holdingPointEntry == null ? null
+            : $"Holding point {holdingPointEntry.TaxiwayName}, {rwyLabel}. " +
+              $"About {DistanceFormatter.FromMetres(holdingPointEntry.RemainingMeters)} of runway ahead.";
         // Backtrack advisory: the pilot calculated to a runway whose item label
         // carries "(backtrack required)" WITHOUT ticking the full-length backtrack
         // box. The label covers arrowing the combo; this covers every other way the
@@ -5337,23 +5218,12 @@ public class TaxiAssistForm : Form
         // metres short of the threshold with no reach warning. Advisory, not a
         // refusal — an intersection-style departure from the mid-field entrance is
         // legitimate if the pilot wants it.
-        if (isRunwayDest && !backtrackActive
-            && destLabel.EndsWith(BacktrackRequiredSuffix, StringComparison.OrdinalIgnoreCase))
-            standstillParts.Add(
-                "This runway has no full length taxiway. For the full length, " +
-                "recalculate with the full length departure with backtrack option.");
-        // A route that begins at a runway hold line started HELD. Its hold sentence is the LAST part of
-        // this one utterance — it is what the pilot must act on — and is consumed here, because
-        // MainForm feeds guidance no frames while it holds and nothing else would say it.
-        string? startHoldCue = _guidanceManager.ConsumeStartHoldCue();
-        if (!string.IsNullOrEmpty(startHoldCue))
-            standstillParts.Add(startHoldCue);
-        if (standstillParts.Count > 0)
-            _announcer.AnnounceImmediate(string.Join(" ", standstillParts));
-        // (The old separate second AnnounceImmediate for the intersection
-        // confirmation was removed: consecutive AnnounceImmediate calls stomp
-        // each other — per the comment above — so it silently swallowed the
-        // reach warning whenever an intersection was chosen.)
+        string? backtrackAdvisory = isRunwayDest && !backtrackActive
+            && destLabel.EndsWith(BacktrackRequiredSuffix, StringComparison.OrdinalIgnoreCase)
+            ? "This runway has no full length taxiway. For the full length, " +
+              "recalculate with the full length departure with backtrack option."
+            : null;
+        SpeakCalculateUtterance(plan, backtrackFallbackNote, intersectionLine, holdingPointLine, backtrackAdvisory);
 
         // GSX gate auto-select: fire-and-forget when the destination is one GSX can prepare
         // (ShouldSendGateSelect — which destination types ask, and for a Place which stands)
@@ -5384,7 +5254,408 @@ public class TaxiAssistForm : Form
         // available without re-opening.
     }
 
-    /// <summary>Gate / Parking always asks (an identifier-less spot's "could not prepare" is news the
+    /// <summary>
+    /// Calculate for a leg with no destination (Progressive Taxi): the leg ends as the plan says
+    /// (<see cref="ClearancePlan.End"/>, <see cref="ClearancePlan.EndStep"/>), resolved here to a node and the
+    /// <see cref="ProgressiveTerminator"/> guidance announces it by, then routed by the same <c>LoadRoute</c> as a
+    /// destination, with every stop, crossing and Turn pick the steps carry, and said in the same one utterance.
+    /// <list type="bullet">
+    /// <item>Hold short of a runway: at the step's "at", the runway's line there (a holding point's own node, or the
+    /// line on that taxiway: <see cref="ClearanceLegEnd.HoldShortRunwayAt"/>), never the last Via taxiway's; else the
+    /// hold point on the aircraft's side, anchored on the last Via taxiway
+    /// (<see cref="ResolveHoldShortRunwayNode"/>); with none (a limit said alone), the first of the near side's hold
+    /// lines the aircraft reaches (<see cref="HoldShortNodeResolver.NearSideHoldCandidates"/>, then
+    /// <see cref="ClearanceLegEnd.NearestAhead"/>).</item>
+    /// <item>Hold short of a taxiway: where the last Via taxiway meets it (with none, any node of it in the aircraft's
+    /// component), never inside a runway's margin; narrowed to the meetings beyond a taxiway crossed after the last
+    /// Via step (<see cref="ClearanceRouteChecks.BeyondTheCrossing"/>), then the nearest by taxi distance the
+    /// aircraft need not turn round for (<see cref="ClearanceLegEnd.NearestAhead"/>). LoadRoute's own meet scan
+    /// keeps the same crossing (<see cref="ClearancePlan.LegEndCrossedTaxiways"/>).</item>
+    /// <item>Hold at a named holding point: its node, when the aircraft can reach it.</item>
+    /// <item>Across a runway: the far side, at the step's "at" (a holding point the route is pinned through, as the
+    /// "After crossing runway" leg did, or a taxiway); for a crossing already made, the far side of THAT crossing, never
+    /// the far side from where the aircraft now is, which once across lies back over the runway
+    /// (<see cref="ClearanceLegEnd.JudgeMadeCrossing"/>; a pin with no side is refused).</item>
+    /// <item>End of the last taxiway: along its own edges, the way the aircraft travels on it
+    /// (<see cref="ClearanceLegEnd.EntryOntoTaxiway"/>, <see cref="ClearanceLegEnd.EndOfTaxiway"/>). A Left onto or Right onto on the last Via step re-resolves this
+    /// end, and a taxiway hold short's, inside LoadRoute (<c>TurnPickApplier</c>); the turn word plays no part here.</item>
+    /// </list>
+    /// An end that cannot be found is refused, never guessed: "Could not find … Check your entry.", or why an end
+    /// exists only beside a runway (<see cref="ProgressiveLegEnd"/>).
+    /// </summary>
+    private void CalculateLegWithNoDestination(ClearancePlan plan)
+    {
+        var graph = _graph!;
+        // The plan has an end: a leg with no destination and no end step is refused before this.
+        var endStep = plan.EndStep!;
+        // Canonical names for the lookups below: they match taxiway names exactly, and LoadRoute's alias
+        // resolution only covers the route SEQUENCE. Without this, picking an alias label ("B (HAWKER)") from the
+        // name box fails with "Could not find taxiway B (HAWKER)".
+        var sequence = plan.TaxiwaySequence.Select(graph.ResolveTaxiwayName).ToList();
+        string? lastVia = sequence.Count > 0 ? sequence[^1] : null;
+        double headingTrue = AircraftHeadingTrue();
+
+        // The aircraft's piece of network (never a bridge-only stand stub [RTE-3]), and the route's start as LoadRoute
+        // picks one with no taxiway constraint: the nearest node ahead of the aircraft, else the nearest. Junction
+        // distances are measured from it, and a junction the aircraft would have to turn round for ranks last.
+        var nearest = graph.FindNearestNode(_aircraftLat, _aircraftLon, excludeBridgeOnlyStandStubs: true);
+        if (nearest == null)
+        {
+            RefuseCalculate("Could not find your position on the taxi network.");
+            return;
+        }
+        int component = nearest.ComponentId;
+        var startNode = graph.FindNearestNodeInDirection(_aircraftLat, _aircraftLon, headingTrue,
+            requiredComponentId: component, excludeBridgeOnlyStandStubs: true) ?? nearest;
+        Dictionary<int, double>? distances = null;
+        // A fresh router: its BlockedNodes is empty (TURN-1).
+        IReadOnlyDictionary<int, double> Distances()
+            => distances ??= new TaxiRouter(graph).ComputeGraphDistancesFrom(startNode.NodeId);
+        // Each answer is a route search: asked once per node.
+        var reversals = new Dictionary<int, bool>();
+        bool NeedsReversal(int nodeId)
+        {
+            if (!reversals.TryGetValue(nodeId, out bool reversal))
+                reversals[nodeId] = reversal = ClearanceLegEnd.NeedsReversal(graph, startNode.NodeId, nodeId, headingTrue);
+            return reversal;
+        }
+
+        int destNode = -1;
+        ProgressiveTerminator term;
+        string runwayTarget = "", taxiwayTarget = "";
+        // "Cross runway X at <holding point>": the painted point the route is pinned through on its way across.
+        NamedHoldingPoint? crossAtHold = null;
+        // "Cross runway X at <taxiway>": the far side is looked for on that taxiway.
+        string? crossAtTaxiway = null;
+        // "Hold short of runway X at <place>": the leg ends at X's line there.
+        string? holdShortAt = null;
+        // The leg end exists, but only inside a runway's clear margin: the entry is right, so say why, not "Check
+        // your entry".
+        string? besideRunway = null;
+
+        switch (plan.End)
+        {
+            case ClearanceEndKind.HoldShortRunway:
+            {
+                // Route to the near-side hold-short node so guidance ENDS at the hold line (where ProgressiveHold
+                // fires) — NOT past the runway. (ApplyUserRunwayHoldShorts only TAGS an intermediate hold-short; it
+                // does not truncate the route, so routing to the far-side node would carry the leg across the runway
+                // before the terminal announcement.)
+                runwayTarget = endStep.Name;
+                if (!string.IsNullOrWhiteSpace(endStep.At) || endStep.AtNodeId != 0)
+                {
+                    // "Hold short of runway X at Z": X's line at Z (a holding point's own node, or the line on taxiway
+                    // Z), as a Cross step's place picks the crossing; never the last Via taxiway's line.
+                    holdShortAt = string.IsNullOrWhiteSpace(endStep.At) ? null : endStep.At.Trim();
+                    destNode = _crossRunwayMap.TryGetValue($"Runway {runwayTarget}", out var atRwy)
+                        ? ClearanceLegEnd.HoldShortRunwayAt(graph, atRwy, endStep, component,
+                            _aircraftLat, _aircraftLon, _aircraftHeading)
+                        : -1;
+                }
+                else if (lastVia != null)
+                {
+                    destNode = ResolveHoldShortRunwayNode(runwayTarget, lastVia)?.NodeId ?? -1;
+                }
+                else if (_crossRunwayMap.TryGetValue($"Runway {runwayTarget}", out var holdRwy))
+                {
+                    // A limit said alone (spec 8.1, "limit only"): the first of the runway's hold lines on the near
+                    // side the aircraft reaches, never the one nearest the runway anywhere along it.
+                    destNode = ClearanceLegEnd.NearestAhead(
+                        HoldShortNodeResolver.NearSideHoldCandidates(graph, holdRwy, _aircraftLat, _aircraftLon, _aircraftHeading),
+                        Distances(), NeedsReversal);
+                }
+                term = new ProgressiveTerminator(ProgressiveTerminatorType.HoldShortRunway, runwayTarget);
+                break;
+            }
+            case ClearanceEndKind.HoldShortTaxiway:
+            {
+                taxiwayTarget = graph.ResolveTaxiwayName(endStep.Name);
+                // Never inside a runway's clear margin (both lookups leave those out); the manager's
+                // ApplyLegEndSetback then ends the leg at the first meeting along the route itself.
+                IReadOnlyList<int> candidates = lastVia != null
+                    ? graph.FindTaxiwayIntersectionNodes(lastVia, taxiwayTarget, component)
+                    : ClearanceLegEnd.NodesOnTaxiway(graph, taxiwayTarget, component);
+                // "Via A, cross B, hold short of C": the C beyond B (spec 8.1). Never leaves the leg with no end.
+                if (plan.LegEndCrossedTaxiways.Count > 0 && candidates.Count > 1)
+                {
+                    var crossingNodes = new List<int>();
+                    foreach (string crossed in plan.LegEndCrossedTaxiways)
+                    {
+                        string name = graph.ResolveTaxiwayName(crossed);
+                        crossingNodes.AddRange(lastVia != null
+                            ? graph.FindTaxiwayIntersectionNodes(lastVia, name, component)
+                            : ClearanceLegEnd.NodesOnTaxiway(graph, name, component));
+                    }
+                    candidates = ClearanceRouteChecks.BeyondTheCrossing(candidates, Distances(), crossingNodes);
+                }
+                destNode = ClearanceLegEnd.NearestAhead(candidates, Distances(), NeedsReversal);
+                if (destNode < 0 && lastVia != null
+                    && graph.FindTaxiwayIntersectionNode(lastVia, taxiwayTarget, component) >= 0)
+                    besideRunway = ProgressiveLegEnd.NoHoldShortClearOfARunway(taxiwayTarget, lastVia);
+                term = new ProgressiveTerminator(ProgressiveTerminatorType.HoldShortTaxiway, taxiwayTarget);
+                break;
+            }
+            case ClearanceEndKind.HoldAtNamedPoint:
+            {
+                // A named holding point is resolved by NAME against the whole graph, so it can lie off the aircraft's
+                // component. Disconnected taxiway islands are routine (LOWW/KJFK 6 components, EHAM 4, GCLP's 13-node
+                // S5 island), and LoadRoute picks its start node in the DESTINATION's component with no distance
+                // bound — routing to an island would silently start the route where the aircraft is not.
+                if (!graph.Nodes.TryGetValue(endStep.NodeId, out var holdNode) || holdNode.ComponentId != component)
+                {
+                    RefuseCalculate($"Cannot taxi to {endStep.Name} from your position. Check your entry.");
+                    return;
+                }
+                destNode = endStep.NodeId;
+                term = new ProgressiveTerminator(ProgressiveTerminatorType.HoldAtNamedPoint, endStep.Name,
+                    endStep.HoldingPointKind);
+                break;
+            }
+            case ClearanceEndKind.AcrossRunway:
+            {
+                runwayTarget = endStep.Name;
+                term = new ProgressiveTerminator(ProgressiveTerminatorType.AfterCrossingRunway, runwayTarget);
+                if (!_crossRunwayMap.TryGetValue($"Runway {runwayTarget}", out var crossRwy)) break;
+                if (endStep is { AtNodeIsPassedStop: true, AtNodeId: not 0 })
+                {
+                    // The crossing is already made (the step list kept it as the end, pinned to its stop): just across
+                    // it is the far side of THAT stop. Never pinned back through the stop, which is behind the aircraft.
+                    // The pin is its stop, or, for one made with no stop, the node before the runway (its near side); with
+                    // none before it on the route, the reach (AtNodeIsReach), whose side is never trusted: refused.
+                    var stop = graph.Nodes.TryGetValue(endStep.AtNodeId, out var stopNode) ? stopNode : null;
+                    if (stop != null)
+                    {
+                        // Judged on the runway as the crossing classifier saw it (RunwayShape, [HLD-7]).
+                        var centerline = RouteRunwayCrossings.FindCenterlineForDesignator(graph.RunwayCenterlines, runwayTarget);
+                        bool aircraftClear = RouteRunwayCrossings.RunwayWithinClearMargin(
+                            graph.RunwayCenterlines, _aircraftLat, _aircraftLon) == null;
+                        var judged = ClearanceLegEnd.JudgeMadeCrossing(centerline == null ? null : RunwayShape.For(centerline),
+                            stop.Latitude, stop.Longitude, _aircraftLat, _aircraftLon, aircraftClear,
+                            pinIsReach: endStep.AtNodeIsReach);
+                        if (judged == ClearanceLegEnd.MadeCrossingEnd.AlreadyAcross)
+                        {
+                            RefuseCalculate(ClearanceLegEnd.AlreadyAcross(runwayTarget));
+                            return;
+                        }
+                        // A pin with no side (on the runway's pavement, a reach, no runway shape) is refused with what is
+                        // true: the side cannot be told. Never "already across" (the aircraft may have backed off to the
+                        // near side), never sent back over the runway. Else the far side of THAT crossing, away from the pin.
+                        if (judged == ClearanceLegEnd.MadeCrossingEnd.Unknown)
+                        {
+                            RefuseCalculate(ClearanceLegEnd.NoSideToGoBy(runwayTarget));
+                            return;
+                        }
+                        if (judged == ClearanceLegEnd.MadeCrossingEnd.FarSide)
+                        {
+                            int farSide = -Math.Sign(RunwayFrame.For(crossRwy, _aircraftLat).SignedCrossTrack(stop.Latitude, stop.Longitude));
+                            destNode = RunwayCrossingResolver.FindAcross(graph, crossRwy, stop.NodeId)?.FarNodeId
+                                       ?? FindFarSideRunwayNode(crossRwy, farSideSign: farSide)?.NodeId
+                                       ?? -1;
+                        }
+                    }
+                    break;
+                }
+                // A named HOLDING POINT as the crossing point ("cross 23R at P1"): the crossing from that point's own
+                // node, which also finds the far side when the taxiway changes name on the way across. Re-resolved
+                // here (not cached from the list) because the aircraft may have moved since the list was built.
+                if (plan.CrossAtHoldingPointNodeId is int pin)
+                {
+                    crossAtHold = new NamedHoldingPoint { Name = plan.CrossAtHoldingPointName ?? "", NodeId = pin };
+                    var match = GetHoldingPointsCrossingRunway(crossRwy).FirstOrDefault(c => c.Point.NodeId == pin);
+                    if (match.Point != null) destNode = match.Crossing.FarNodeId;
+                    break;
+                }
+                // An "at" taxiway pins the crossing point when ATC names one ("cross runway 27 at Tango"); no "at" =
+                // the nearest crossing.
+                crossAtTaxiway = string.IsNullOrWhiteSpace(endStep.At) ? null : graph.ResolveTaxiwayName(endStep.At);
+                destNode = FindFarSideRunwayNode(crossRwy, crossAtTaxiway)?.NodeId ?? -1;
+                break;
+            }
+            default:   // EndOfTaxiway: the last step is a Via step, so there is a last Via taxiway.
+            {
+                term = new ProgressiveTerminator(ProgressiveTerminatorType.EndOfTaxiway, "");
+                if (lastVia == null) break;
+                // Where the aircraft joins it and the way it goes on it: the junction with the taxiway before it, only
+                // when the aircraft need not turn round for it and is not on the last taxiway already; else its node
+                // nearest ahead, the way the aircraft is heading.
+                var entry = ClearanceLegEnd.EntryOntoTaxiway(graph, lastVia, sequence.Count >= 2 ? sequence[^2] : null,
+                    component, Distances(), NeedsReversal, _aircraftLat, _aircraftLon, headingTrue);
+                if (entry.NodeId < 0) break;
+                var end = ClearanceLegEnd.EndOfTaxiway(graph, entry.NodeId, lastVia, entry.TravelBearingTrue,
+                    _aircraftLat, _aircraftLon, entry.AircraftOnTaxiway);
+                destNode = end.EndNodeId;
+                if (destNode < 0 && end.ArmEndNodeId >= 0)
+                    besideRunway = ProgressiveLegEnd.NoEndClearOfARunway(lastVia);
+                break;
+            }
+        }
+
+        if (destNode < 0)
+        {
+            string what = term.Type switch
+            {
+                ProgressiveTerminatorType.HoldAtNamedPoint => $"holding point {term.Target}",
+                ProgressiveTerminatorType.HoldShortTaxiway => $"taxiway {taxiwayTarget}",
+                ProgressiveTerminatorType.EndOfTaxiway => $"the end of taxiway {lastVia}",
+                _ when crossAtHold != null => $"a crossing of runway {runwayTarget} at holding point {crossAtHold.Name}",
+                _ when crossAtTaxiway != null => $"taxiway {crossAtTaxiway} crossing runway {runwayTarget}",
+                ProgressiveTerminatorType.HoldShortRunway when holdShortAt != null => $"runway {runwayTarget} at {holdShortAt}",
+                _ => $"runway {runwayTarget}",
+            };
+            string from = lastVia ?? "your position";
+            RefuseCalculate(besideRunway ?? $"Could not find {what} from {from}. Check your entry.");
+            return;
+        }
+
+        string destName = term.Type switch
+        {
+            ProgressiveTerminatorType.HoldShortRunway => $"hold short of runway {runwayTarget}",
+            ProgressiveTerminatorType.HoldShortTaxiway => $"hold short of taxiway {taxiwayTarget}",
+            ProgressiveTerminatorType.AfterCrossingRunway => crossAtHold != null
+                ? $"across runway {runwayTarget} at {crossAtHold.Name}"
+                : $"across runway {runwayTarget}",
+            ProgressiveTerminatorType.HoldAtNamedPoint => $"holding point {term.Target}",
+            _ => $"end of taxiway {lastVia}",
+        };
+
+        // Sizes the setback of a taxiway stop; _aircraftWingspan is in feet, 0 when unknown.
+        _guidanceManager.AircraftWingspanMetres = _aircraftWingspan * 0.3048;
+        string? error = _guidanceManager.LoadRoute(
+            _dataProvider, _currentIcao,
+            _aircraftLat, _aircraftLon, headingTrue,
+            destNode, destName,
+            plan.TaxiwaySequence.Count > 0 ? plan.TaxiwaySequence.ToList() : null,
+            destinationHeading: null,
+            destinationThresholdLat: null, destinationThresholdLon: null,
+            destinationHeadingTrue: null,
+            isRunwayDestination: false,
+            prebuiltGraph: graph,
+            // The Hold short of steps on the way (not the one that ends the leg), keyed by the Via step each was
+            // entered after (-1: none), a runway's with its place. A leg with no destination now takes taxiway and
+            // holding-point stops too.
+            userRunwayHoldShorts: plan.RunwayHoldPicks(),
+            userTaxiwayHoldShorts: PlanStops(plan, ClearanceTargetKind.Taxiway, s => s.Name),
+            progressiveTerminator: term,
+            // Crossing at a named holding point to end the leg: pin the route THROUGH that painted line (the pin a
+            // named-holding-point departure uses), so the pilot crosses where ATC said and not at a neighbouring
+            // connector. Null for every other leg, and for a crossing already made (its stop is behind).
+            holdingPointHoldNodeId: plan.CrossAtHoldingPointNodeId,
+            holdingPointName: plan.CrossAtHoldingPointName,
+            userHoldingPointHoldShorts: PlanStops(plan, ClearanceTargetKind.HoldingPoint,
+                s => new HoldingPointHoldShort(s.Name, s.NodeId)),
+            userTurnPicks: PlanTurnPicks(plan),
+            // Every Cross runway step, the leg's end among them: cleared at its place and only there; the manager
+            // clears its stop after placing every stop, and says one it cannot clear ([CLR-1]).
+            clearedCrossings: plan.Crossings.Count > 0 ? plan.Crossings : null,
+            // The leg-end meet scan and a Turn pick's end keep the meeting beyond the crossed taxiway chosen above.
+            legEndCrossedTaxiways: plan.LegEndCrossedTaxiways.Count > 0 ? plan.LegEndCrossedTaxiways : null);
+
+        if (error != null)
+        {
+            // A refused leg can leave the PREVIOUS route still live (RestoreLoadRouteRollback), so the summary box
+            // keeps it (HasLiveRoute, the manager's live guidance STATE: PR #238 review, Important 3).
+            RefuseCalculate(error);
+            return;
+        }
+
+        // A progressive leg is never a gate/runway lineup — clear any prior
+        // docking target so a stale gate doesn't engage near the terminator.
+        _dockingManager?.SetDestinationGate(null);
+        txtRouteSummary.Text = _guidanceManager.LastRouteSummary;
+        lblStatus.Text = "Route loaded. Guidance active.";
+        // Recorded just before guidance starts, so a leg that ends as it starts is never ignored (RecordCalculatedSteps).
+        RecordCalculatedSteps(hasDestination: false);
+        _guidanceManager.StartGuidance(SettingsManager.Current);
+        SpeakCalculateUtterance(plan);
+    }
+
+    /// <summary>
+    /// Everything said at Calculate once guidance has started: ONE utterance, warnings first ([HLD-17], [SI-22]), for
+    /// a destination and a leg with no destination alike. It must come after StartGuidance (whose first-taxiway
+    /// callout would otherwise stomp it: the reach warning was showing in the box but never heard at Calculate,
+    /// in-sim 2026-06-13, when spoken before StartGuidance), and it must be a SINGLE AnnounceImmediate: consecutive
+    /// calls stomp each other. In order: an imported route's summary, a ticked backtrack the airport could not
+    /// honour, the route's own warnings (<c>LastRouteStartWarning</c>, #355's Turn pick notes among them), the
+    /// clearance's checks (<c>CheckClearance</c>: a Cross taxiway step the route never meets), each crossing the route
+    /// clears (<c>DescribeClearedCrossings</c>: "Cleared across runway 24L at P."), this departure's
+    /// intersection or holding point, the unmapped-start warning, the reach warning or else the route-start turn
+    /// cue, the backtrack advisory, and last the start-hold sentence, the instruction to act on. (The Calculate
+    /// sentence itself, the route summary, is queued by LoadRoute.)
+    /// </summary>
+    private void SpeakCalculateUtterance(ClearancePlan plan, string? backtrackFallbackNote = null,
+        string? intersectionLine = null, string? holdingPointLine = null, string? backtrackAdvisory = null)
+    {
+        var parts = new List<string>();
+        // An imported (SayIntentions) route's summary rides at the FRONT of this same utterance —
+        // see StartImportedRoute. Front, because the reach warning and the start-hold sentence stay
+        // the last things said; the import summary leads with its own warnings for the same reason.
+        string? imported = _importSummary?.Invoke(true);
+        if (!string.IsNullOrEmpty(imported)) parts.Add(imported);
+        // A ticked backtrack the airport could not honour — said before the route
+        // details, because it changes what the pilot should expect to happen next.
+        if (backtrackFallbackNote != null) parts.Add(backtrackFallbackNote);
+        // Warnings the route itself carries (cannot be joined from here, a runway with no hold short point,
+        // a hold-short pick that could not be set, a crossing that could not be cleared, the Turn pick notes).
+        // They are in the spoken summary too, but StartGuidance's first callout cuts that off — the same
+        // lesson as the reach warning below.
+        if (!string.IsNullOrEmpty(_guidanceManager.LastRouteStartWarning))
+            parts.Add(_guidanceManager.LastRouteStartWarning);
+        // What the clearance asked that the route does not do: "The route does not cross taxiway B."
+        parts.AddRange(_guidanceManager.CheckClearance(plan));
+        // Each crossing a Cross step cleared, after the warnings: "Cleared across runway 24L at P." The summary names it
+        // too, but StartGuidance's first callout cuts that, and this is how the pilot hears BA will not stop there.
+        string clearedCrossings = _guidanceManager.DescribeClearedCrossings();
+        if (clearedCrossings.Length > 0) parts.Add(clearedCrossings);
+        if (intersectionLine != null) parts.Add(intersectionLine);
+        if (holdingPointLine != null) parts.Add(holdingPointLine);
+        // The unmapped-start warning -- "Your position isn't connected ..." when the aircraft
+        // leaves a disconnected position, or "{name} isn't connected ..." when the destination
+        // itself is on a piece of network the aircraft is not on -- rides in this same
+        // utterance, ahead of the turn-cue / reach-warning slot below, so that slot stays last.
+        // Consumed unconditionally, so the per-frame one-shot can never repeat it.
+        string? unmappedStart = _guidanceManager.ConsumeUnmappedStartWarning();
+        if (!string.IsNullOrEmpty(unmappedStart))
+            parts.Add(unmappedStart);
+        // The route-start turn cue rides INSIDE this one utterance rather than interrupting
+        // it. Live KATL 2026-08-27: it fired as its own AnnounceImmediate 50 ms after this
+        // block spoke, and cut the SayIntentions import summary off mid-word -- the fifth
+        // time two announcements at Calculate have stomped each other here.
+        //
+        // The two are MUTUALLY EXCLUSIVE, and that is the design, not an accident of this
+        // if/else: whichever applies is said last, before only a start-hold sentence. A reach warning means the route
+        // never gets to the runway, so the pilot will reprogram and a turn cue is both moot
+        // and extra words in front of the warning -- exactly the suppression the per-frame
+        // one-shot has always applied. Never "fix" this into two Add calls: that reinstates
+        // an utterance the design deliberately excludes. (LastRouteReachWarning is set only for
+        // runway destinations.)
+        //
+        // The cue is consumed UNCONDITIONALLY, warning present or not, so the per-frame
+        // one-shot can never repeat it behind this utterance's back.
+        string? turnCue = _guidanceManager.ConsumeInitialTurnCue();
+        if (!string.IsNullOrEmpty(_guidanceManager.LastRouteReachWarning))
+        {
+            parts.Add(_guidanceManager.LastRouteReachWarning);
+        }
+        else if (!string.IsNullOrEmpty(turnCue))
+        {
+            parts.Add(turnCue);
+        }
+        if (backtrackAdvisory != null) parts.Add(backtrackAdvisory);
+        // A route that begins at a runway hold line started HELD. Its hold sentence is the LAST part of
+        // this one utterance — it is what the pilot must act on — and is consumed here, because
+        // MainForm feeds guidance no frames while it holds and nothing else would say it.
+        string? startHoldCue = _guidanceManager.ConsumeStartHoldCue();
+        if (!string.IsNullOrEmpty(startHoldCue))
+            parts.Add(startHoldCue);
+        if (parts.Count > 0)
+            _announcer.AnnounceImmediate(string.Join(" ", parts));
+        // (The old separate second AnnounceImmediate for the intersection
+        // confirmation was removed: consecutive AnnounceImmediate calls stomp
+        // each other — per the comment above — so it silently swallowed the
+        // reach warning whenever an intersection was chosen.)
+    }
+
+    /// <summary>"Gate, stand or parking" always asks (an identifier-less spot's "could not prepare" is news the
     /// pilot should hear). A Place asks only for a stand GSX published — otherwise every FBO or hangar
     /// route ended in a false "could not prepare". Runway, progressive and de-ice never ask.</summary>
     internal static bool ShouldSendGateSelect(int destinationTypeIndex, ParkingSpot? spot) => spot != null && destinationTypeIndex switch
@@ -5486,18 +5757,6 @@ public class TaxiAssistForm : Form
     }
 
     /// <summary>
-    /// The runway designator chosen as the Progressive Taxi terminator target
-    /// (Hold short of runway / After crossing runway), read from the terminator
-    /// block's own runway combo. Returns "" when unset ("(none)").
-    /// </summary>
-    private string TerminatorRunwayTarget()
-    {
-        string? sel = cmbTerminatorRunway.SelectedItem?.ToString();
-        if (string.IsNullOrEmpty(sel) || sel == NO_RUNWAY_HOLDSHORT) return "";
-        return sel;
-    }
-
-    /// <summary>
     /// Resolves the hold-short node for Progressive Taxi's "hold short of runway"
     /// terminator: the graph node nearest the chosen runway's centerline on the
     /// aircraft's OWN side (the side it is currently on), restricted to the
@@ -5518,7 +5777,7 @@ public class TaxiAssistForm : Form
     /// aircraft's side and minimises lateral distance to the centerline so the
     /// chosen node sits just before the runway.
     /// </summary>
-    private TaxiNode? ResolveHoldShortRunwayNode(string runwayDesignator, string lastTaxiway)
+    private TaxiNode? ResolveHoldShortRunwayNode(string runwayDesignator, string? lastTaxiway)
     {
         if (_graph == null) return null;
         if (!_crossRunwayMap.TryGetValue($"Runway {runwayDesignator}", out var runway))
@@ -5547,8 +5806,13 @@ public class TaxiAssistForm : Form
     /// on that taxiway are considered — used when ATC names the crossing point
     /// ("cross runway 27 at Tango"). Null restores the default behaviour (nearest
     /// reachable far-side node).
+    ///
+    /// <paramref name="farSideSign"/>, when given, is the far side itself (the sign of
+    /// its cross-track): the side away from a crossing already made, whose stop the
+    /// aircraft has passed, so an aircraft already on the runway or across it is never
+    /// sent back over it.
     /// </summary>
-    private TaxiNode? FindFarSideRunwayNode(Runway runway, string? crossAtTaxiway = null)
+    private TaxiNode? FindFarSideRunwayNode(Runway runway, string? crossAtTaxiway = null, int? farSideSign = null)
     {
         if (_graph == null) return null;
 
@@ -5569,7 +5833,11 @@ public class TaxiAssistForm : Form
         // floor 97 m) is off the pavement and physically on a side, so the far
         // side is simply the opposite sign regardless of heading.
         int targetSign;
-        if (Math.Abs(acSignedCT) >= halfWidthTrueM)
+        if (farSideSign is int given)
+        {
+            targetSign = given;
+        }
+        else if (Math.Abs(acSignedCT) >= halfWidthTrueM)
         {
             // Aircraft is off the runway: far side has opposite sign
             targetSign = -Math.Sign(acSignedCT);
@@ -5731,8 +5999,8 @@ public class TaxiAssistForm : Form
 
     /// <summary>
     /// Returns the distinct named taxiways that physically cross
-    /// <paramref name="runway"/>, for the Progressive Taxi "After crossing runway"
-    /// terminator's optional "Cross at" picker, so the pilot can only choose a crossing
+    /// <paramref name="runway"/>, for a Cross step's optional "At" box (and the name lists'
+    /// "runways your last taxiway crosses first"), so the pilot can only choose a crossing
     /// point that actually exists. Sorted alphanumerically. The rule lives in
     /// <see cref="RunwayCrossingResolver.TaxiwaysCrossing"/> — an edge spanning the
     /// centreline, or taxiways meeting at a node ON the runway from both sides (EGCC P/DZ).
@@ -5822,9 +6090,16 @@ public class TaxiAssistForm : Form
 
     private void OnStopClicked(object? sender, EventArgs e)
     {
+        // What Input Ctrl+Y's leg end says (EmptyStepsAfterLeg): "Steps cleared." when steps added or changed since the
+        // last Calculate go with the leg. Decided before the list is emptied here, which leaves that queued leg end
+        // nothing to empty, so it says nothing and the sentence is never said twice.
+        string? stepsSentence = ClearanceStepEntry.LegEndSentence(_stepOrigins, windowFocused: Visible && ContainsFocus);
         _guidanceManager.StopGuidance();
+        // The leg is over (spec 8.2): its steps go; "Taxi guidance stopped." says what happened.
+        ClearSteps();
         _dockingManager?.SetDestinationGate(null);
         _announcer.Announce("Taxi guidance stopped.");
+        if (stepsSentence != null) _announcer.Announce(stepsSentence);
         lblStatus.Text = "Guidance stopped.";
     }
 
@@ -5833,6 +6108,8 @@ public class TaxiAssistForm : Form
         if (e.CloseReason == CloseReason.UserClosing)
         {
             e.Cancel = true;
+            // A step being changed is kept as it was: the window reopens on the list as trimmed, never mid-change.
+            CancelStepChange(false);
             Hide();
             return;
         }

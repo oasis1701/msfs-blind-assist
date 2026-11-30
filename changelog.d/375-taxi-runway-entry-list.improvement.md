@@ -1,0 +1,1 @@
+The taxi planner has one Runway entry list (Alt+I) in place of the Intersection departure and named holding point tick boxes: Full length, then every intersection and holding point in order down the runway, each with the runway remaining. The Last route summary moved to Alt+N.

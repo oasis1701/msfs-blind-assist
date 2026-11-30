@@ -1,31 +1,13 @@
 using MSFSBlindAssist.Database.Models;
 using MSFSBlindAssist.Navigation;
 using static MSFSBlindAssist.Tests.KbosHcJunctionFixture;
+using static MSFSBlindAssist.Tests.TurnPickFixture;
 
 namespace MSFSBlindAssist.Tests;
 
 public class TurnPickApplierTests
 {
-    // ---- helpers ----
-
-    private static TaxiRoute Route(TaxiGraph g, (double Lat, double Lon) from, (double Lat, double Lon) to,
-        params string[] seq)
-    {
-        var r = new TaxiRouter(g).FindConstrainedPath(Node(g, from), Node(g, to), seq.ToList());
-        Assert.NotNull(r);
-        Assert.Null(r!.ConstrainedFallbackReason);
-        return r;
-    }
-
-    private static TurnPickContext Ctx(TaxiGraph g, string[] seq, (double Lat, double Lon) to,
-        double heading = 0.0, (double Lat, double Lon)? aircraft = null,
-        ProgressiveTerminator? terminator = null, int pinnedNodeId = 0)
-    {
-        var ac = aircraft ?? to;
-        return new TurnPickContext(g, PavementMap.Build(g), seq, Node(g, to), DestinationIsRunway: false,
-            ac.Lat, ac.Lon, heading, terminator, pinnedNodeId,
-            MaxLengthRatio: 2.0, MaxLengthPadMeters: 500.0);
-    }
+    // ---- helpers (Route, Ctx and Picks: TurnPickFixture) ----
 
     private static List<int> Nodes(TaxiRoute route)
     {
@@ -35,9 +17,6 @@ public class TurnPickApplierTests
         ids.AddRange(route.Segments.Select(s => s.ToNode.NodeId));
         return ids;
     }
-
-    private static Dictionary<int, TurnSide> Picks(params (int Row, TurnSide Side)[] picks)
-        => picks.ToDictionary(p => p.Row, p => p.Side);
 
     private static void AssertInOrder(List<int> nodes, params int[] expected)
     {
@@ -410,6 +389,40 @@ public class TurnPickApplierTests
         Assert.Empty(res.Refusals);
         Assert.Equal(Node(g, En), res.DestinationNodeId);
         Assert.Equal(Node(g, En), Nodes(res.Route).Last());
+    }
+
+    // "Left onto B, cross C, hold short of X1": X1 meets B at En and again at Ef, and C crosses B between them at Ex.
+    // The meeting ATC meant is the one beyond C (ClearanceRouteChecks.BeyondTheCrossing, spec 8.1); the walk along the
+    // picked taxiway keeps it rather than the nearest. With no crossed taxiway, the nearest as always.
+    [Fact]
+    public void Hold_short_of_taxiway_after_a_crossed_taxiway_takes_the_meeting_beyond_it()
+    {
+        var ex = P(375, 0);
+        var g = Graph(new List<TaxiPath>
+        {
+            Path("A", ANorth, J),
+            Path("B", J, Wm), Path("B", Wm, Wn),
+            Path("B", J, Em), Path("B", Em, En), Path("B", En, ex), Path("B", ex, Ef),
+            Path("X1", En, P(300, -50)), Path("X1", Ef, P(450, -50)),
+            Path("C", P(375, 50), ex), Path("C", ex, P(375, -50)),
+        });
+        var r0 = Route(g, ANorth, Wm, AB);
+        var ctx = Ctx(g, AB, Wm, heading: 180,
+            terminator: new ProgressiveTerminator(ProgressiveTerminatorType.HoldShortTaxiway, "X1"));
+
+        var nearest = TurnPickApplier.Apply(r0, Picks((1, TurnSide.Left)), ctx);
+        Assert.Equal(Node(g, En), nearest.DestinationNodeId);
+
+        var beyond = TurnPickApplier.Apply(Route(g, ANorth, Wm, AB), Picks((1, TurnSide.Left)),
+            ctx with { LegEndCrossedTaxiways = new[] { "C" } });
+        Assert.Empty(beyond.Refusals);
+        Assert.Equal(Node(g, Ef), beyond.DestinationNodeId);
+        Assert.Equal(Node(g, Ef), Nodes(beyond.Route).Last());
+
+        // A crossed taxiway the walk never reaches leaves the nearest meeting.
+        var never = TurnPickApplier.Apply(Route(g, ANorth, Wm, AB), Picks((1, TurnSide.Left)),
+            ctx with { LegEndCrossedTaxiways = new[] { "Q" } });
+        Assert.Equal(Node(g, En), never.DestinationNodeId);
     }
 
     [Fact]
@@ -936,6 +949,54 @@ public class TurnPickApplierTests
         Assert.Empty(res.Refusals);
         Assert.Equal(Node(g, Em), res.DestinationNodeId);
         Assert.Equal(Node(g, Em), Nodes(res.Route).Last());
+    }
+
+    /// A north-south runway across the cross graph at easting x, 1 km long, pavement on the same line,
+    /// 30 m half-width (RunwayFixture.Line's fields).
+    private static TaxiGraph.RunwayCenterline NorthSouthRunwayAt(double x)
+    {
+        var north = P(x, 500);
+        var south = P(x, -500);
+        return new TaxiGraph.RunwayCenterline
+        {
+            Name1 = "18", Name2 = "36",
+            Lat1 = north.Lat, Lon1 = north.Lon, Lat2 = south.Lat, Lon2 = south.Lon,
+            HalfWidthMeters = RunwayShape.DefaultHalfWidthMeters,
+            PavementLat1 = north.Lat, PavementLon1 = north.Lon, PavementLat2 = south.Lat, PavementLon2 = south.Lon,
+            PavementHalfWidthMeters = 30.0,
+        };
+    }
+
+    [Fact]
+    public void Progressive_end_of_taxiway_that_way_stops_clear_of_a_runway()
+    {
+        var g = Cross();
+        g.RunwayCenterlines.Add(NorthSouthRunwayAt(300));   // En is on its centreline
+        var r0 = Route(g, ANorth, Wn, AB);
+        var ctx = Ctx(g, AB, Wn, heading: 180,
+            terminator: new ProgressiveTerminator(ProgressiveTerminatorType.EndOfTaxiway, ""));
+
+        var res = TurnPickApplier.Apply(r0, Picks((1, TurnSide.Left)), ctx);
+
+        Assert.Empty(res.Refusals);
+        Assert.Equal(Node(g, Em), res.DestinationNodeId);
+        Assert.Equal(Node(g, Em), Nodes(res.Route).Last());
+    }
+
+    [Fact]
+    public void Progressive_hold_short_that_way_skips_a_meeting_inside_a_runway_margin()
+    {
+        var g = Cross(withX1: true);
+        g.RunwayCenterlines.Add(NorthSouthRunwayAt(150));   // Em, the first meeting with X1, is on its centreline
+        var r0 = Route(g, ANorth, Wm, AB);
+        var ctx = Ctx(g, AB, Wm, heading: 180,
+            terminator: new ProgressiveTerminator(ProgressiveTerminatorType.HoldShortTaxiway, "X1"));
+
+        var res = TurnPickApplier.Apply(r0, Picks((1, TurnSide.Left)), ctx);
+
+        Assert.Empty(res.Refusals);
+        Assert.Equal(Node(g, En), res.DestinationNodeId);
+        Assert.Equal(Node(g, En), Nodes(res.Route).Last());
     }
 
     [Fact]
