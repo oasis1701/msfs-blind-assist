@@ -1,7 +1,7 @@
-// Characterization tests for the two Progressive Taxi leg-end lookups on TaxiGraph:
+// Characterization tests for the Progressive Taxi leg-end junction lookup on TaxiGraph:
 // FindTaxiwayIntersectionNodes (every junction of the last taxiway with the hold-short target,
-// none inside a runway's clear margin) and FindTaxiwayEndNodeClearOfRunways (the far end of
-// the last taxiway, never on or beside a runway). Graphs are built with TaxiGraph.Build from
+// none inside a runway's clear margin). The end of the last taxiway is ClearanceLegEnd.EndOfTaxiway's
+// (ClearanceLegEndTests). Graphs are built with TaxiGraph.Build from
 // plain TaxiPath lists, as HoldShortNodeResolverTests does; coordinates are metres east and
 // north of RunwayFixture's base point.
 
@@ -92,41 +92,5 @@ public class TaxiwayJunctionLookupTests
         Assert.Equal(new[] { west }, junctions);
         // The unfiltered lookup still sees both: the form tells "beside a runway" from "no junction" by it.
         Assert.Contains(g.FindTaxiwayIntersectionNode("A", "B", g.Nodes[west].ComponentId), new[] { west, NodeAt(g, 400, 0) });
-    }
-
-    [Fact]
-    public void The_end_of_a_taxiway_that_runs_onto_a_runway_is_the_last_node_clear_of_it()
-    {
-        // Taxiway A runs east onto a north-south runway at east 300: the node at 270 is 30 m from the
-        // centreline (inside the clear margin), the node at 300 on it. The last node clear is at 150.
-        var g = Build(new List<TaxiPath>
-        {
-            Path("A", 0, 0, 150, 0),
-            Path("A", 150, 0, 270, 0),
-            Path("A", 270, 0, 300, 0),
-        });
-        g.RunwayCenterlines.Add(RunwayFixture.NorthSouth("18", "36", eastM: 300, fromNorthM: 500, toNorthM: -500));
-        int start = NodeAt(g, 0, 0);
-
-        Assert.Equal(NodeAt(g, 300, 0), g.FindTaxiwayEndNode(start, "A"));
-        Assert.Equal(NodeAt(g, 150, 0), g.FindTaxiwayEndNodeClearOfRunways(start, "A"));
-    }
-
-    [Fact]
-    public void A_taxiway_wholly_inside_a_runway_margin_has_no_end()
-    {
-        // The aircraft is on C, 200 m south; taxiway A lies along an east-west runway's centreline.
-        var g = Build(new List<TaxiPath>
-        {
-            Path("C", 0, -200, 0, 0),
-            Path("A", 0, 0, 150, 0),
-            Path("A", 150, 0, 300, 0),
-        });
-        g.RunwayCenterlines.Add(RunwayFixture.EastWest(lengthM: 1000.0));
-        int start = NodeAt(g, 0, -200);
-
-        Assert.Equal(-1, g.FindTaxiwayEndNodeClearOfRunways(start, "A"));
-        // The unfiltered lookup still finds the taxiway's far end, so the form says why it refused.
-        Assert.Equal(NodeAt(g, 300, 0), g.FindTaxiwayEndNode(start, "A"));
     }
 }

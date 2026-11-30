@@ -5100,7 +5100,6 @@ public class TaxiAssistForm : Form
             destNodeId, destName,
             // The Via steps' taxiways, in order (a fresh list: LoadRoute edits its own).
             plan.TaxiwaySequence.Count > 0 ? plan.TaxiwaySequence.ToList() : null,
-            userHoldShortIndices: null,
             destHeading,
             thresholdLat, thresholdLon, destHeadingTrue,
             isRunwayDest,
@@ -5507,7 +5506,6 @@ public class TaxiAssistForm : Form
             _aircraftLat, _aircraftLon, headingTrue,
             destNode, destName,
             plan.TaxiwaySequence.Count > 0 ? plan.TaxiwaySequence.ToList() : null,
-            userHoldShortIndices: null,
             destinationHeading: null,
             destinationThresholdLat: null, destinationThresholdLon: null,
             destinationHeadingTrue: null,

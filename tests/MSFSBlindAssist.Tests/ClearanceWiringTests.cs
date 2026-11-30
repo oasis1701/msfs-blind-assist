@@ -314,7 +314,6 @@ public class ClearanceWiringTests
         Assert.Contains("ClearanceLegEnd.EndOfTaxiway(", leg);
         Assert.Contains("ClearanceLegEnd.NodesOnTaxiway(", leg);
         Assert.Contains("graph.FindNearestNodeInDirection(", leg);
-        Assert.DoesNotContain("FindTaxiwayEndNodeClearOfRunways(", leg);
         // Fix round 1: a limit said alone ends at the first near-side hold line reached; the end of the last taxiway is
         // entered ahead of the aircraft (ClearanceLegEndTests, HoldShortNodeResolverTests).
         Assert.Contains("HoldShortNodeResolver.NearSideHoldCandidates(", leg);

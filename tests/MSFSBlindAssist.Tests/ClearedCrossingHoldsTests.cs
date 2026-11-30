@@ -147,6 +147,24 @@ public class ClearedCrossingHoldsTests
     }
 
     [Fact]
+    public void A_compass_point_runway_is_cleared_by_its_other_end_and_not_by_another_runway()
+    {
+        // A compass-point runway W/E (fs2024 has 204 such ends): cleared across "E" clears the stop for "W", "N" does not.
+        var route = AcrossOnA();
+        Pass(route, new[] { EastWest("W", "E") });
+        Assert.Equal("runway W", route.Segments[0].HoldShortRunway);
+
+        var other = Clear(route, new ClearedCrossing("N"));
+        Assert.True(route.Segments[0].IsHoldShortPoint);
+        Assert.Empty(other.Applied);
+
+        var outcome = Clear(route, new ClearedCrossing("E"));
+        Assert.False(route.Segments[0].IsHoldShortPoint);
+        Assert.Equal(new[] { "W" }, route.Segments[0].ClearedRunways);
+        Assert.Equal("E", Assert.Single(outcome.Applied).Runway);
+    }
+
+    [Fact]
     public void A_crossing_entered_after_a_later_taxiway_clears_the_crossing_on_that_taxiway()
     {
         // The taxiway step the crossing was entered after starts on segment 3, past the first crossing.
@@ -625,7 +643,6 @@ public class ClearedCrossingHoldsTests
     }
 
     [Theory]
-    [InlineData("end of taxiway D", "end of taxiway D")]
     [InlineData("taxiway W", "runway 09 at taxiway W")]
     [InlineData("holding point B3", "runway 09 at holding point B3")]
     public void A_crossing_held_by_the_pilots_own_taxiway_stop_is_never_cleared(string pilotLabel, string sharedLabel)

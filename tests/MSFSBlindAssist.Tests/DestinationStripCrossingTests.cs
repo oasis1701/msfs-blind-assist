@@ -112,13 +112,4 @@ public class DestinationStripCrossingTests
         Assert.Equal("runway 04L",
             RouteRunwayCrossings.ComposeCrossingLabel(null, "22R", preferredDesignator: "04L"));
     }
-
-    [Fact]
-    public void A_user_end_of_taxiway_terminator_is_still_never_overwritten()
-    {
-        Assert.Null(RouteRunwayCrossings.ComposeCrossingLabel("end of taxiway B", "04L"));
-        // ...including on the destination's own strip, where the rename is in play.
-        Assert.Null(RouteRunwayCrossings.ComposeCrossingLabel(
-            "end of taxiway B", "22R", preferredDesignator: "04L"));
-    }
 }

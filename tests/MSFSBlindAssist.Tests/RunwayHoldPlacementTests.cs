@@ -28,13 +28,13 @@ public class RunwayHoldPlacementTests
         Node(1, 1000, 250), Node(2, 1000, 105, TaxiNodeType.HoldShort, "runway 06L at D5"),
         Node(3, 1000, 51), Node(4, 1000, 21), Node(5, 1000, -21), Node(6, 1000, -105));
 
-    // LEBL's shape with a pilot's "end of taxiway D" stop already on the segment ending 51 m out.
-    private static TaxiRoute LeblWithEndOfTaxiwayStop()
+    // LEBL's shape with a pilot's own "taxiway D" stop already on the segment ending 51 m out.
+    private static TaxiRoute LeblWithPilotTaxiwayStop()
     {
         var route = RouteOf(Node(1, 1000, 250), Node(2, 1000, 105, TaxiNodeType.HoldShort, "runway 06L at D5"),
             Node(3, 1000, 70), Node(4, 1000, 51), Node(5, 1000, 21), Node(6, 1000, -21), Node(7, 1000, -105));
         route.Segments[2].IsHoldShortPoint = true;
-        route.Segments[2].HoldShortRunway = "end of taxiway D";
+        route.Segments[2].HoldShortRunway = "taxiway D";
         return route;
     }
 
@@ -145,7 +145,7 @@ public class RunwayHoldPlacementTests
     [Fact]
     public void A_hold_line_behind_an_existing_stop_is_never_reached()
     {
-        var route = LeblWithEndOfTaxiwayStop();
+        var route = LeblWithPilotTaxiwayStop();
 
         var ev = Assert.Single(Pass(route, new[] { EastWest("06L", "24R") }));
 
@@ -153,7 +153,8 @@ public class RunwayHoldPlacementTests
         Assert.False(route.Segments[0].IsHoldShortPoint);
         Assert.False(route.Segments[1].IsHoldShortPoint);
         Assert.True(route.Segments[2].IsHoldShortPoint);
-        Assert.Equal("end of taxiway D", route.Segments[2].HoldShortRunway);
+        // The pilot's stop is shared: it names the runway too.
+        Assert.Equal("runway 06L at taxiway D", route.Segments[2].HoldShortRunway);
     }
 
     [Fact]
@@ -445,22 +446,6 @@ public class RunwayHoldPlacementTests
         var leblRunway = EastWest("06L", "24R");
         Assert.Equal(UserRunwayHoldResult.Held, RouteRunwayCrossings.ApplyUserRunwayHold(
             Lebl(), leblRunway, new[] { leblRunway }, "06L", runStartSegmentIndex: 0));
-    }
-
-    [Fact]
-    public void An_explicit_pick_names_its_runway_at_an_end_of_taxiway_stop()
-    {
-        var runway = EastWest("06L", "24R");
-
-        var picked = LeblWithEndOfTaxiwayStop();
-        Assert.Equal(UserRunwayHoldResult.Held, RouteRunwayCrossings.ApplyUserRunwayHold(
-            picked, runway, new[] { runway }, "06L", runStartSegmentIndex: 0));
-        Assert.Equal("runway 06L", picked.Segments[2].HoldShortRunway);
-
-        // The automatic pass never touches a pilot's "end of taxiway" label.
-        var automatic = LeblWithEndOfTaxiwayStop();
-        Pass(automatic, new[] { runway });
-        Assert.Equal("end of taxiway D", automatic.Segments[2].HoldShortRunway);
     }
 
     [Fact]

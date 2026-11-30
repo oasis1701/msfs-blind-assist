@@ -9,23 +9,31 @@ namespace MSFSBlindAssist.Tests;
 
 public class ClearanceRowsTests
 {
+    // One pick per row, named after the row it was entered on; the rows it sits on after a removal, in order.
+    private static Dictionary<int, string> Picks(params int[] rows) => rows.ToDictionary(row => row, row => $"row {row}");
+
+    private static int[] RowsAfter(Dictionary<int, string>? picks) => picks!.Keys.OrderBy(row => row).ToArray();
+
     [Fact]
     public void A_list_of_rows_moves_down_past_each_removed_row()
     {
         // Rows 0..4, row 1 removed: row 0 stays, rows 2..4 become 1..3.
-        Assert.Equal(new List<int> { 0, 1, 3 }, ClearanceRows.Without(new List<int> { 0, 2, 4 }, new[] { 1 }));
+        Assert.Equal(new[] { 0, 1, 3 }, RowsAfter(ClearanceRows.Without(Picks(0, 2, 4), new[] { 1 })));
     }
 
     [Fact]
     public void A_pick_on_a_removed_row_goes_with_it()
     {
-        Assert.Equal(new List<int> { 1 }, ClearanceRows.Without(new List<int> { 1, 2 }, new[] { 1 }));
+        var picks = ClearanceRows.Without(Picks(1, 2), new[] { 1 });
+
+        Assert.Equal("row 2", Assert.Single(picks!).Value);
+        Assert.Equal(1, picks!.Keys.Single());
     }
 
     [Fact]
     public void Removing_the_leading_rows_moves_every_pick_down_by_that_many()
     {
-        Assert.Equal(new List<int> { 0, 3 }, ClearanceRows.Without(new List<int> { 2, 5 }, ClearanceRows.Leading(2)));
+        Assert.Equal(new[] { 0, 3 }, RowsAfter(ClearanceRows.Without(Picks(2, 5), ClearanceRows.Leading(2))));
 
         var picks = ClearanceRows.Without(new Dictionary<int, string> { [5] = "07C" }, ClearanceRows.Leading(2));
         Assert.Equal("07C", Assert.Single(picks!).Value);
@@ -48,19 +56,18 @@ public class ClearanceRowsTests
     [Fact]
     public void The_order_rows_were_removed_in_does_not_matter()
     {
-        Assert.Equal(new List<int> { 0, 2 }, ClearanceRows.Without(new List<int> { 0, 4 }, new[] { 3, 1 }));
+        Assert.Equal(new[] { 0, 2 }, RowsAfter(ClearanceRows.Without(Picks(0, 4), new[] { 3, 1 })));
     }
 
     [Fact]
     public void Nothing_removed_changes_nothing()
     {
-        Assert.Equal(new List<int> { 0, 2 }, ClearanceRows.Without(new List<int> { 0, 2 }, Array.Empty<int>()));
+        Assert.Equal(Picks(0, 2), ClearanceRows.Without(Picks(0, 2), Array.Empty<int>()));
     }
 
     [Fact]
     public void Null_stays_null()
     {
-        Assert.Null(ClearanceRows.Without((List<int>?)null, new[] { 0 }));
         Assert.Null(ClearanceRows.Without((Dictionary<int, string>?)null, new[] { 0 }));
     }
 
@@ -137,9 +144,8 @@ public class ClearanceRowsTests
         Assert.Equal(new[] { 2, 2, 0 }, ClearanceRows.RowsOf(Stops((2, "22R"), (-1, "04L"), (2, "B"), (0, "C"))));
         Assert.Null(ClearanceRows.RowsOf((List<KeyValuePair<int, string>>?)null));
 
-        // A stop with no row neither goes with a removed row nor keeps a first taxiway from being left out.
+        // A stop with no row never goes with a removed row.
         Assert.Equal(1, ClearanceRows.CountOn(new[] { 0 }, ClearanceRows.RowsOf(Stops((-1, "04L"), (0, "C")))));
-        Assert.True(UndrivenClearanceStart.PicksAllow(1, ClearanceRows.RowsOf(Stops((-1, "04L"), (1, "C")))));
     }
 
     // [RTE-39]: a first taxiway left out as never driven keeps the stops entered after it. "Via A, Hold short of runway

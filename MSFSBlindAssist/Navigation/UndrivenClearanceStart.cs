@@ -47,26 +47,20 @@ public static class UndrivenClearanceStart
         }
     }
 
-    /// <summary>False when one of the given per-row picks is keyed to one of the first <paramref name="count"/>
-    /// taxiways: leaving those out would lose it. <c>LoadRoute</c> passes only the end-of-row stops (no caller sets
-    /// one today), which cannot be looked for along the route; a stop a step entered never keeps a taxiway in (it is
-    /// kept with no row, <c>ClearanceRows.WithoutKeepingStops</c>), and Turn picks go by <see cref="TurnPicksAllow"/>.</summary>
-    public static bool PicksAllow(int count, params IEnumerable<int>?[] pickRows)
-        => !pickRows.Any(rows => rows != null && rows.Any(row => row < count));
-
     /// <summary>
     /// False when a Turn pick is keyed to one of the first <paramref name="count"/> taxiways or to the
     /// first one that stays. A Turn pick names the turn ONTO its row's taxiway from the row before; on
     /// the first taxiway that stays, that row is one being left out, and from wherever the route now
-    /// arrives the same turn can be the other way round.
+    /// arrives the same turn can be the other way round. Only a Turn pick keeps a taxiway in: a stop a
+    /// step entered is kept with no row (<c>ClearanceRows.WithoutKeepingStops</c>).
     /// </summary>
     public static bool TurnPicksAllow(int count, IEnumerable<int>? turnPickRows)
         => turnPickRows == null || !turnPickRows.Any(row => row <= count);
 
     /// <summary>
     /// What the pilot hears when the route still turns straight back at the first cleared taxiway:
-    /// it could not be left out (a Turn pick keyed to it or to the first taxiway that would stay, an
-    /// end-of-row stop keyed to it, the only cleared taxiway, a clearance the router cannot honour
+    /// it could not be left out (a Turn pick keyed to it or to the first taxiway that would stay,
+    /// the only cleared taxiway, a clearance the router cannot honour
     /// without it, or a runway start whose shorter route comes back onto the runway). The route is
     /// kept, on the pavement, and said.
     /// </summary>

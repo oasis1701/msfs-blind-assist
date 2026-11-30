@@ -926,7 +926,7 @@ public partial class TaxiGuidanceManager
         // told the pilot nothing about the route's shape, and at KSFO (2026-07-01) two unexplained
         // "hold short of runway 10L" callouts read as a giant loop. The clause comes from the route's
         // recorded events, never from hold labels, so a crossing that could not be held is still
-        // said. Other hold-short points (end of taxiway, named holding points) are counted; a
+        // said. Other hold-short points (taxiway stops, named holding points) are counted; a
         // runway destination's own countdown rail is excluded (ShouldExcludeFinalHold).
         string crossingClause = RouteRunwayCrossings.DescribeRunwayEvents(route.RunwayEvents);
         int otherHolds = RouteRunwayCrossings.CountNonRunwayHoldShorts(

@@ -1210,7 +1210,7 @@ bool ProbeCrossLeg(World w, LegPlan lp)
     {
         m.AircraftWingspanMetres = 36;
         string? err = m.LoadRoute(provider, w.Icao, lp.Lat, lp.Lon, lp.Hdg, lp.Dest, $"hold short of taxiway {lp.B}",
-            new List<string>(lp.Seq), null,
+            new List<string>(lp.Seq),
             destinationHeading: null, destinationThresholdLat: null, destinationThresholdLon: null, destinationHeadingTrue: null,
             isRunwayDestination: false, prebuiltGraph: w.Graph, announceSummary: true,
             progressiveTerminator: new ProgressiveTerminator(ProgressiveTerminatorType.HoldShortTaxiway, lp.B));
@@ -1395,7 +1395,7 @@ LegendRow FlyLeg(World w, LegPlan lp, bool trace, List<Finding> fs)
     {
         mgr.AircraftWingspanMetres = 36;
         string? err = mgr.LoadRoute(provider, w.Icao, lp.Lat, lp.Lon, lp.Hdg, lp.Dest, $"hold short of taxiway {lp.B}",
-            new List<string>(lp.Seq), null,
+            new List<string>(lp.Seq),
             destinationHeading: null, destinationThresholdLat: null, destinationThresholdLon: null, destinationHeadingTrue: null,
             isRunwayDestination: false, prebuiltGraph: g, announceSummary: true,
             progressiveTerminator: new ProgressiveTerminator(ProgressiveTerminatorType.HoldShortTaxiway, lp.B),
@@ -2544,7 +2544,7 @@ List<Finding> FlyLanding(World w, Runway rwy, List<LandingExit> exits, LandingEx
     try
     {
         string? err = mgr.LoadRoute(provider, w.Icao, lat, lon, hdg, exit.NodeId,
-            $"Taxiway {Name(exit)}", taxiwaySequence: null, userHoldShortIndices: null,
+            $"Taxiway {Name(exit)}", taxiwaySequence: null,
             destinationHeading: null, destinationThresholdLat: exit.Latitude,
             destinationThresholdLon: exit.Longitude, destinationHeadingTrue: null,
             isRunwayDestination: false, prebuiltGraph: w.Graph, announceSummary: false,

@@ -8,9 +8,11 @@ HLD-12 to HLD-22 came with the taxi/landing port (`feat/taxi-landing-port`) and 
 
 - Hold-short-to-runway association must be by nearest runway CENTERLINE, not threshold distance — the old <500m-to-threshold test mislabeled crossings far from either threshold with the taxiway name instead of the runway. → [taxi-guidance.md](../taxi-guidance.md)
 
-## HLD-2
+## HLD-2 (retired: the per-row "end of taxiway" stop it guarded was removed with the step list, 2026-11)
 
 - A user "end of taxiway" hold-short label must never be touched/overwritten by the crossing-label self-heal logic. → [taxi-guidance.md](../taxi-guidance.md)
+
+Retired 2026-11-29. The label came only from `LoadRoute`'s `userHoldShortIndices` (`ApplyUserHoldShorts`), set by each row's "Hold short" tick box until the step list replaced the rows. Every caller has passed null since, so the input, its writer and the label checks that kept the label (`ComposeCrossingLabel`, `ComposeSharedLabel`, `ApplyUserRunwayHold`, `ClearedCrossingHolds`' pilot-stop labels) were removed. The pilot's own stops are now "taxiway X" and "holding point X", which the runway pass shares ("runway 09 at taxiway W"). The Progressive Taxi leg that ends at the end of its last taxiway is a different thing and is unchanged: it names its destination "end of taxiway X" but puts no label on a segment.
 
 ## HLD-3
 

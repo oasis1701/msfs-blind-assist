@@ -139,13 +139,14 @@ public class LegEndWiringTests
 
         int turnPicks = text.IndexOf("TurnPickApplier.Apply(route", StringComparison.Ordinal);
         int loadSetback = text.IndexOf("ApplyLegEndSetback(route, taxiwaySequence, allowInsert: true, legEndCrossedTaxiways)", StringComparison.Ordinal);
-        int pilotPicks = text.IndexOf("ApplyUserHoldShorts(route, taxiwaySequence, userHoldShortIndices)", StringComparison.Ordinal);
+        // The first of the pilot's own picks: the runway stops (then the taxiway and holding-point ones).
+        int pilotPicks = text.IndexOf("route, stopSequence, userRunwayHoldShorts,", StringComparison.Ordinal);
         int recalcSetback = text.IndexOf("ApplyLegEndSetback(newRoute, _originalTaxiwaySequence, allowInsert: false)", StringComparison.Ordinal);
         int sanityGate = text.IndexOf("bool lengthBlowUp", StringComparison.Ordinal);
 
         Assert.True(turnPicks >= 0, "TurnPickApplier.Apply(route not found");
         Assert.True(loadSetback >= 0, "the load's ApplyLegEndSetback call not found");
-        Assert.True(pilotPicks >= 0, "ApplyUserHoldShorts(route, ...) not found");
+        Assert.True(pilotPicks >= 0, "the load's ApplyUserRunwayHoldShorts call not found");
         Assert.True(recalcSetback >= 0, "the recalculation's ApplyLegEndSetback call not found");
         Assert.True(sanityGate >= 0, "bool lengthBlowUp not found");
         Assert.True(turnPicks < loadSetback, "the setback must run after the Turn picks");

@@ -120,8 +120,6 @@ public class ClearanceLegEndTests
 
         Assert.Equal(NodeAt(g, 600, 0), ClearanceLegEnd.EndOfTaxiway(g, entry, "A", 90, acLat, acLon).EndNodeId);
         Assert.Equal(NodeAt(g, -500, 0), ClearanceLegEnd.EndOfTaxiway(g, entry, "A", 270, acLat, acLon).EndNodeId);
-        // The straight-line farthest node is the west end, behind an aircraft going east.
-        Assert.Equal(NodeAt(g, -500, 0), g.FindTaxiwayEndNodeClearOfRunways(entry, "A"));
     }
 
     [Fact]
@@ -147,8 +145,6 @@ public class ClearanceLegEndTests
         var end = ClearanceLegEnd.EndOfTaxiway(g, entry, "A", 0, RunwayFixture.Lat(-300), RunwayFixture.Lon(0));
 
         Assert.Equal(NodeAt(g, 0, 600), end.EndNodeId);
-        // The straight-line farthest node is the west end.
-        Assert.Equal(NodeAt(g, -1000, 0), g.FindTaxiwayEndNodeClearOfRunways(NodeAt(g, 0, -300), "A"));
     }
 
     [Fact]

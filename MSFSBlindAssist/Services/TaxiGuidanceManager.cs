@@ -245,7 +245,6 @@ public partial class TaxiGuidanceManager : IDisposable
     // re-apply them to a recalculated route. Before these were kept, a mid-taxi
     // recalc silently dropped every user-picked hold-short (they were LoadRoute
     // parameters only).
-    private List<int>? _userHoldShortIndices;
     // The stops on the way, as (sequence index, target) pairs: any number per taxiway, and a stop with no
     // taxiway of its own (index -1, or one past the sequence) searched along the whole route. A runway stop
     // carries its place too ("hold short of runway 27L at B"), which a recalculation keeps.

@@ -4276,51 +4276,6 @@ public partial class TaxiGraph
         => RouteRunwayCrossings.RunwayWithinClearMargin(RunwayCenterlines, node.Latitude, node.Longitude) == null;
 
     /// <summary>
-    /// Returns the node on <paramref name="taxiway"/> (in the same connected component as
-    /// <paramref name="fromNodeId"/>) that is farthest — by straight-line distance — from
-    /// <paramref name="fromNodeId"/>.  Used by the progressive-taxi terminator to locate
-    /// the "end of taxiway" destination.
-    /// Returns -1 when <paramref name="fromNodeId"/> is not found or no node on
-    /// <paramref name="taxiway"/> exists in the component.
-    /// </summary>
-    public int FindTaxiwayEndNode(int fromNodeId, string taxiway)
-        => FarthestTaxiwayNode(fromNodeId, taxiway, clearOfRunways: false);
-
-    /// <summary>
-    /// As <see cref="FindTaxiwayEndNode"/>, but only among nodes outside every runway's clear margin
-    /// (<see cref="RouteRunwayCrossings.RunwayWithinClearMargin"/>): the "End of last taxiway"
-    /// Progressive Taxi leg never ends on or beside a runway, so a taxiway that runs onto one ends at
-    /// its last node clear of it. Returns -1 when <paramref name="fromNodeId"/> is not found or no
-    /// such node exists in the component.
-    /// </summary>
-    public int FindTaxiwayEndNodeClearOfRunways(int fromNodeId, string taxiway)
-        => FarthestTaxiwayNode(fromNodeId, taxiway, clearOfRunways: true);
-
-    /// <summary>
-    /// The one end-node search both end-of-taxiway lookups share: the node on
-    /// <paramref name="taxiway"/>, in <paramref name="fromNodeId"/>'s component, farthest from it in a
-    /// straight line, with <paramref name="clearOfRunways"/> only among nodes outside every runway's
-    /// clear margin (<see cref="IsClearOfRunways"/>). -1 when there is none.
-    /// </summary>
-    private int FarthestTaxiwayNode(int fromNodeId, string taxiway, bool clearOfRunways)
-    {
-        if (!Nodes.TryGetValue(fromNodeId, out var from)) return -1;
-        int comp = from.ComponentId;
-        int best = -1;
-        double bestDist = -1;
-        foreach (var kvp in Adjacency)
-        {
-            int nodeId = kvp.Key;
-            if (!Nodes.TryGetValue(nodeId, out var node) || node.ComponentId != comp) continue;
-            if (!kvp.Value.Any(e => e.TaxiwayName.Equals(taxiway, StringComparison.OrdinalIgnoreCase))) continue;
-            if (clearOfRunways && !IsClearOfRunways(node)) continue;
-            double d = FastDistanceMeters(from.Latitude, from.Longitude, node.Latitude, node.Longitude);
-            if (d > bestDist) { bestDist = d; best = nodeId; }
-        }
-        return best;
-    }
-
-    /// <summary>
     /// Gets the edge between two adjacent nodes on a specific taxiway, or any edge if taxiway is empty.
     /// </summary>
     public TaxiEdge? GetEdge(int fromNodeId, int toNodeId, string? preferredTaxiway = null)

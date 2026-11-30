@@ -12,12 +12,8 @@ public static class ClearanceRows
     /// <summary>The first <paramref name="count"/> rows, for a removal from the front of the clearance.</summary>
     public static IReadOnlyCollection<int> Leading(int count) => Enumerable.Range(0, Math.Max(0, count)).ToList();
 
-    /// <summary>The rows that remain once <paramref name="removedRows"/> (in the old numbering, any order)
-    /// are gone, renumbered; null stays null.</summary>
-    public static List<int>? Without(IReadOnlyList<int>? rows, IReadOnlyCollection<int> removedRows)
-        => rows?.Where(row => !removedRows.Contains(row)).Select(row => Renumber(row, removedRows)).ToList();
-
-    /// <inheritdoc cref="Without(IReadOnlyList{int}?, IReadOnlyCollection{int})"/>
+    /// <summary>The picks on the rows that remain once <paramref name="removedRows"/> (in the old numbering, any
+    /// order) are gone, renumbered; a pick on a removed row goes with it; null stays null.</summary>
     public static Dictionary<int, T>? Without<T>(IReadOnlyDictionary<int, T>? picks, IReadOnlyCollection<int> removedRows)
     {
         if (picks == null) return null;

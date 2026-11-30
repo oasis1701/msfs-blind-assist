@@ -55,8 +55,8 @@ public sealed class ClearedCrossingsChangedEventArgs : EventArgs
 /// first crossing of its runway, in route order, that matches its place, and clears it or nothing (one already passed,
 /// or held by the pilot's own stop, keeps the request), and a recalculation clears only the stop at the node it
 /// was applied at (<see cref="ClearedCrossing.StopNodeId"/>). A stop guarding two runways loses only the named one
-/// ([HLD-11]: the other still takes its own Continue). A stop that is the pilot's own taxiway, holding-point or
-/// "end of taxiway" hold is never cleared. Pure.</para>
+/// ([HLD-11]: the other still takes its own Continue). A stop that is the pilot's own taxiway or holding-point
+/// hold is never cleared. Pure.</para>
 /// </summary>
 public static class ClearedCrossingHolds
 {
@@ -81,9 +81,9 @@ public static class ClearedCrossingHolds
     /// </summary>
     public sealed record PastHoldLineMatch(ClearedCrossing Crossing, string Label);
 
-    // How a pilot's own stop is labelled ("taxiway W", "holding point B3", "end of taxiway D"); the runway pass
-    // shares one as "runway 09 at taxiway W" (RouteRunwayCrossings.ComposeCrossingLabel).
-    private static readonly string[] PilotStopLabels = { "taxiway ", "holding point ", "end of taxiway " };
+    // How a pilot's own stop is labelled ("taxiway W", "holding point B3"); the runway pass shares one as
+    // "runway 09 at taxiway W" (RouteRunwayCrossings.ComposeCrossingLabel).
+    private static readonly string[] PilotStopLabels = { "taxiway ", "holding point " };
 
     private const string PartSeparator = " and runway ";
 

@@ -4056,7 +4056,6 @@ public partial class TaxiGuidanceManager
         _destinationNodeId = 0;
         _currentSegmentIndex = 0;
         _originalTaxiwaySequence = null;
-        _userHoldShortIndices = null;
         _userRunwayHoldShorts = null;
         _userTaxiwayHoldShorts = null;
         _userHoldingPointHoldShorts = null;
