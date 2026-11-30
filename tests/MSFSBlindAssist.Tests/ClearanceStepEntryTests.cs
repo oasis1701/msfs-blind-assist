@@ -300,7 +300,9 @@ public class ClearanceStepEntryTests
     [InlineData(true, "Left onto taxiway, changing step 2", "Left onto taxiway, changing step 2")]
     [InlineData(false, "Left onto taxiway", null)]
     [InlineData(false, "Left onto taxiway, changing step 2", null)]
-    public void A_kind_key_speaks_the_name_only_when_focus_is_already_in_the_name_box(bool already, string name, string? expected)
+    [InlineData(true, null, null)]
+    [InlineData(true, "", null)]
+    public void A_kind_key_speaks_the_name_only_when_focus_is_already_in_the_name_box(bool already, string? name, string? expected)
         => Assert.Equal(expected, ClearanceStepEntry.KindKeyReadback(already, name));
 
     [Theory]

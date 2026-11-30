@@ -876,7 +876,7 @@ public class TaxiAssistForm : Form
             Height = 84,
             IntegralHeight = false,
             AccessibleName = "Clearance",
-            AccessibleDescription = "The steps of the clearance, in the order ATC said them. Enter changes the selected step in place; Delete removes it."
+            AccessibleDescription = "The steps of the clearance, in the order ATC said them. Enter changes the step you are on in place; Delete removes it."
         };
         lstClearance.KeyDown += OnClearanceListKeyDown;
 
@@ -886,7 +886,7 @@ public class TaxiAssistForm : Form
             Width = 140,
             Height = 28,
             AccessibleName = "Remove Step",
-            AccessibleDescription = "Remove the step selected in the clearance list, or the last step when none is selected."
+            AccessibleDescription = "In the Clearance list, remove the step you are on. From anywhere else, remove the step selected in the Clearance list, or the last step when none is selected."
         };
         btnRemoveStep.Click += (s, e) => RemoveStep();
 

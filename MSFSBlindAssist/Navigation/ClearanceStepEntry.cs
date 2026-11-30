@@ -149,9 +149,9 @@ public static class ClearanceStepEntry
 
     /// <summary>What a step-kind key says [CORE-7]. Moving focus to the name box lets the screen reader name it, so the
     /// app says nothing (null). With focus already there nothing moves and the reader says nothing, so the app speaks
-    /// the box's new name once.</summary>
-    public static string? KindKeyReadback(bool focusAlreadyInNameBox, string nameBoxAccessibleName)
-        => focusAlreadyInNameBox ? nameBoxAccessibleName : null;
+    /// the box's new name once. A box with no name (WinForms types <c>AccessibleName</c> as nullable) has nothing to say.</summary>
+    public static string? KindKeyReadback(bool focusAlreadyInNameBox, string? nameBoxAccessibleName)
+        => focusAlreadyInNameBox && !string.IsNullOrEmpty(nameBoxAccessibleName) ? nameBoxAccessibleName : null;
 
     /// <summary>The name box's accessible name while step <paramref name="changingStep"/> is being changed:
     /// "Taxiway, changing step 3".</summary>
