@@ -114,7 +114,7 @@ public class Bbs757DisplaysWiringTests
     [Fact]
     public void Every_reader_shares_one_files_notice_per_session()
     {
-        var envs = new List<IBbs757DisplayEnvironment>();
+        var envs = new List<IDisplayEnvironment>();
         var def = new BBS757Definition { StartMonitor = (m, env) => { envs.Add(env); StartWithoutTimer(m, env); } };
         def.Displays.Add(new FakeMonitor());
         var sim = new SimConnectManager(IntPtr.Zero);
@@ -136,7 +136,7 @@ public class Bbs757DisplaysWiringTests
     {
         var host = new FakeHost();
         var def = new BBS757Definition { StartMonitor = StartWithoutTimer };
-        var notFound = Bbs757EfbModelRead.Unreadable(Bbs757DisplayReasons.MemoryNotFound);
+        var notFound = Bbs757EfbModelRead.Unreadable(DisplayReasons.MemoryNotFound);
 
         Assert.Equal(notFound, await def.ReadEfbModelAsync());   // no session yet: nothing searched
         Assert.Equal(0, host.FindCalls);
@@ -145,7 +145,7 @@ public class Bbs757DisplaysWiringTests
         var read = await def.ReadEfbModelAsync();
 
         // The session's own analysis (no installed files here), in the 757's words.
-        Assert.Equal(Bbs757EfbModelRead.Unreadable(Bbs757DisplayReasons.FilesNotFound), read);
+        Assert.Equal(Bbs757EfbModelRead.Unreadable(DisplayReasons.FilesNotFound), read);
         Assert.Equal(1, host.FindCalls);
         await def.DisplaySession!.AnalyseAsync();
         Assert.Equal(1, host.FindCalls);   // one analysis for the tablet and the readers (WASM-11)
@@ -229,14 +229,14 @@ public class Bbs757DisplaysWiringTests
         // A running reader, then the flight ends: BlueBird's memory goes, the title stays a 757's. With the flight's end the
         // environment reads null, so the monitor waits: never "stopped: aircraft memory not found".
         using var session = NewSession();
-        var fake = new Bbs757DisplayMonitorTests.FakeEnvironment();
+        var fake = new DisplayMonitorTests.FakeEnvironment();
         bool flight = true;
         var real = new Bbs757DisplayEnvironment(() => true, () => flight, () => BlueBirdTitle, _ => 1,
             new Dictionary<string, string>(), () => new UserSettings(), new SpeechCapture(), session,
             new Bbs757DisplayFilesNotice());   // the fake reader takes no input, as the FMA
         var env = new SimulatorFrom(real, fake);
-        var reader = new Bbs757DisplayMonitorTests.FakeReader();
-        var monitor = new Bbs757DisplayMonitor<Bbs757DisplayMonitorTests.FakeLayout, Bbs757DisplayMonitorTests.FakeReading>(reader);
+        var reader = new DisplayMonitorTests.FakeReader();
+        var monitor = new DisplayMonitor<DisplayMonitorTests.FakeLayout, DisplayMonitorTests.FakeReading>(reader);
         monitor.Start(env, startTimer: false);
         for (int i = 0; i < 300 && monitor.StateName != "Running"; i++) Tick();
         Assert.Equal("Running", monitor.StateName);
@@ -359,7 +359,7 @@ public class Bbs757DisplaysWiringTests
     {
         const string input = "BBS_TEST_READER_INPUT";
         var def = new BBS757Definition { NestRunning = () => true };
-        def.Displays.Add(new FakeMonitor { SimInputs = new[] { Bbs757SimInput.LVar(input) } });
+        def.Displays.Add(new FakeMonitor { SimInputs = new[] { DisplaySimInput.LVar(input) } });
         var speech = new SpeechCapture();
         string copy = def.DisplayCacheKeys()[input];
         Assert.Equal(BBS757Definition.DisplayInputCopyPrefix + input, copy);
@@ -379,7 +379,7 @@ public class Bbs757DisplaysWiringTests
         var def = new BBS757Definition();
         def.Displays.Add(new FakeMonitor
         {
-            SimInputs = new[] { Bbs757SimInput.LVar(input), Bbs757SimInput.LVar(heading) },
+            SimInputs = new[] { DisplaySimInput.LVar(input), DisplaySimInput.LVar(heading) },
         });
 
         var vars = def.GetVariables();
@@ -416,9 +416,9 @@ public class Bbs757DisplaysWiringTests
         // own copy that streams on its own subscription into the same cache, off the batch; an L:var input with no such
         // twin rides the batch.
         var def = new BBS757Definition();
-        var left = new Bbs757SimInput("BBS757_TEST_N2_1", "TURB ENG N2:1", SimVarType.SimVar, "percent");
-        var right = new Bbs757SimInput("BBS757_TEST_N2_2", "TURB ENG N2:2", SimVarType.SimVar, "percent");
-        var page = Bbs757SimInput.LVar("BBS_ECAM_Mode");
+        var left = new DisplaySimInput("BBS757_TEST_N2_1", "TURB ENG N2:1", SimVarType.SimVar, "percent");
+        var right = new DisplaySimInput("BBS757_TEST_N2_2", "TURB ENG N2:2", SimVarType.SimVar, "percent");
+        var page = DisplaySimInput.LVar("BBS_ECAM_Mode");
         def.Displays.Add(new FakeMonitor { SimInputs = new[] { left, right, page } });
 
         var vars = def.GetVariables();
@@ -450,7 +450,7 @@ public class Bbs757DisplaysWiringTests
     {
         // A stock input: a hidden copy of the declared type and units, never an L:var of that name ([VAR-2]), and its
         // cached value reaches ReadSimulator under the reader's key.
-        var latitude = new Bbs757SimInput("PLANE LATITUDE", "PLANE LATITUDE", SimVarType.SimVar, "degrees");
+        var latitude = new DisplaySimInput("PLANE LATITUDE", "PLANE LATITUDE", SimVarType.SimVar, "degrees");
         var def = new BBS757Definition();
         def.Displays.Add(new FakeMonitor { SimInputs = new[] { latitude } });
 
@@ -479,8 +479,8 @@ public class Bbs757DisplaysWiringTests
         // case, is read from it with no copy. One in other units gets its own copy, off the batch, so no two batched
         // variables share the name ([VAR-7]), streaming into the same cache on its own subscription.
         var def = new BBS757Definition();
-        var degrees = new Bbs757SimInput("TRIM_DEG", "ELEVATOR TRIM POSITION", SimVarType.SimVar, "Degrees");
-        var radians = new Bbs757SimInput("TRIM_RAD", "ELEVATOR TRIM POSITION", SimVarType.SimVar, "radians");
+        var degrees = new DisplaySimInput("TRIM_DEG", "ELEVATOR TRIM POSITION", SimVarType.SimVar, "Degrees");
+        var radians = new DisplaySimInput("TRIM_RAD", "ELEVATOR TRIM POSITION", SimVarType.SimVar, "radians");
         def.Displays.Add(new FakeMonitor { SimInputs = new[] { degrees, radians } });
 
         var vars = def.GetVariables();
@@ -523,21 +523,21 @@ public class Bbs757DisplaysWiringTests
     }
 
     /// <summary>The real environment's simulator reads; everything else (clock, speech, the session's jobs) a fake's.</summary>
-    private sealed class SimulatorFrom : IBbs757DisplayEnvironment
+    private sealed class SimulatorFrom : IDisplayEnvironment
     {
         private readonly Bbs757DisplayEnvironment _real;
-        private readonly Bbs757DisplayMonitorTests.FakeEnvironment _fake;
+        private readonly DisplayMonitorTests.FakeEnvironment _fake;
 
-        public SimulatorFrom(Bbs757DisplayEnvironment real, Bbs757DisplayMonitorTests.FakeEnvironment fake)
+        public SimulatorFrom(Bbs757DisplayEnvironment real, DisplayMonitorTests.FakeEnvironment fake)
         {
             _real = real;
             _fake = fake;
         }
 
         public long NowMs => _fake.NowMs;
-        public Bbs757SimValues? ReadSimulator(IReadOnlyList<string> keys) => _real.ReadSimulator(keys);
+        public DisplaySimValues? ReadSimulator(IReadOnlyList<string> keys) => _real.ReadSimulator(keys);
         public bool IsMuted(string muteKey) => _fake.IsMuted(muteKey);
-        public Bbs757DisplayFilesNotice FilesNotice => _fake.FilesNotice;
+        public IDisplayFilesNotice FilesNotice => _fake.FilesNotice;
         public void Speak(string text) => _fake.Speak(text);
         public void Log(string channel, string line) => _fake.Log(channel, line);
         public Task<ModuleAnalysis> AnalyseAsync() => _fake.AnalyseAsync();
@@ -545,9 +545,9 @@ public class Bbs757DisplaysWiringTests
     }
 
     /// <summary>Starts the FMA without its WinForms timer (the tests tick it); any other monitor as the app would.</summary>
-    private static void StartWithoutTimer(IBbs757DisplayMonitor monitor, IBbs757DisplayEnvironment env)
+    private static void StartWithoutTimer(IDisplayMonitor monitor, IDisplayEnvironment env)
     {
-        if (monitor is Bbs757DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading> fma) fma.Start(env, startTimer: false);
+        if (monitor is DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading> fma) fma.Start(env, startTimer: false);
         else monitor.Start(env);
     }
 
@@ -561,13 +561,13 @@ public class Bbs757DisplaysWiringTests
         new(() => true, () => true, () => title, key => cache.TryGetValue(key, out double v) ? v : null, cacheKeys,
             () => new UserSettings(), new SpeechCapture(), session, new Bbs757DisplayFilesNotice());
 
-    private sealed class FakeMonitor : IBbs757DisplayMonitor
+    private sealed class FakeMonitor : IDisplayMonitor
     {
         public List<string> Calls { get; } = new();
         public CoherentBbs757TabletClient? TabletClient { get; init; }
-        public IReadOnlyList<Bbs757SimInput> SimInputs { get; init; } = Array.Empty<Bbs757SimInput>();
+        public IReadOnlyList<DisplaySimInput> SimInputs { get; init; } = Array.Empty<DisplaySimInput>();
 
-        public void Start(IBbs757DisplayEnvironment env) => Calls.Add("start");
+        public void Start(IDisplayEnvironment env) => Calls.Add("start");
         public void Restart() => Calls.Add("restart");
         public void Stop() => Calls.Add(TabletClient is { IsDisposed: false } ? "stop while the tablet client lived" : "stop");
         public bool KeyFallsBackToAi() => true;
@@ -576,16 +576,16 @@ public class Bbs757DisplaysWiringTests
     }
 
     /// <summary>The real environment, with the simulator up and every input read as 1.</summary>
-    private sealed class SimulatorUp : IBbs757DisplayEnvironment
+    private sealed class SimulatorUp : IDisplayEnvironment
     {
-        private readonly IBbs757DisplayEnvironment _inner;
+        private readonly IDisplayEnvironment _inner;
 
-        public SimulatorUp(IBbs757DisplayEnvironment inner) => _inner = inner;
+        public SimulatorUp(IDisplayEnvironment inner) => _inner = inner;
 
         public long NowMs => _inner.NowMs;
-        public Bbs757SimValues? ReadSimulator(IReadOnlyList<string> keys) => new Bbs757SimValues(keys.ToDictionary(k => k, _ => 1.0));
+        public DisplaySimValues? ReadSimulator(IReadOnlyList<string> keys) => new DisplaySimValues(keys.ToDictionary(k => k, _ => 1.0));
         public bool IsMuted(string muteKey) => false;
-        public Bbs757DisplayFilesNotice FilesNotice => _inner.FilesNotice;
+        public IDisplayFilesNotice FilesNotice => _inner.FilesNotice;
         public void Speak(string text) => _inner.Speak(text);
         public void Log(string channel, string line) => _inner.Log(channel, line);
         public Task<ModuleAnalysis> AnalyseAsync() => _inner.AnalyseAsync();

@@ -26,10 +26,10 @@ public class Bbs757LowerEicasDisplayTests
 
     private static Bbs757LowerEicasReading Status(params string[] messages) => R(page: 2, messages: messages);
 
-    private static IReadOnlyList<Bbs757SpokenLine> Changes(Bbs757LowerEicasReading heard, Bbs757LowerEicasReading now, bool prefix = true) =>
+    private static IReadOnlyList<DisplaySpokenLine> Changes(Bbs757LowerEicasReading heard, Bbs757LowerEicasReading now, bool prefix = true) =>
         new Bbs757LowerEicasDisplay().Changes(heard, now, prefix);
 
-    private static string[] Texts(IReadOnlyList<Bbs757SpokenLine> lines) => lines.Select(l => l.Text).ToArray();
+    private static string[] Texts(IReadOnlyList<DisplaySpokenLine> lines) => lines.Select(l => l.Text).ToArray();
 
     [Fact]
     public void The_reader_is_the_lower_eicas_on_the_status_messages_row()
@@ -39,7 +39,7 @@ public class Bbs757LowerEicasDisplayTests
         Assert.Equal("bbs757-lower-eicas", Bbs757LowerEicasDisplay.LogChannel);
         Assert.Equal(250, Bbs757LowerEicasDisplay.TickMs);
         Assert.Equal("EICAS status messages", Bbs757LowerEicasDisplay.MonitorRowLabel);
-        IBbs757DisplayReader<Bbs757LowerEicasLayout, Bbs757LowerEicasReading> reader = new Bbs757LowerEicasDisplay();
+        IDisplayReader<Bbs757LowerEicasLayout, Bbs757LowerEicasReading> reader = new Bbs757LowerEicasDisplay();
         Assert.Empty(reader.SimInputs);   // memory alone: its N2 and page gate is gone (B757-30)
         Assert.True(reader.Lit(R()));
         Assert.False(reader.Lit(R(powered: false)));
@@ -159,23 +159,23 @@ public class Bbs757LowerEicasDisplayTests
     // ---- through the monitor ------------------------------------------------------------------------------------
 
     /// <summary>The lower EICAS reader's words, power and (no) inputs with a scripted sampler in place of memory.</summary>
-    private sealed class Scripted : IBbs757DisplayReader<Bbs757LowerEicasLayout, Bbs757LowerEicasReading>
+    private sealed class Scripted : IDisplayReader<Bbs757LowerEicasLayout, Bbs757LowerEicasReading>
     {
-        private readonly IBbs757DisplayReader<Bbs757LowerEicasLayout, Bbs757LowerEicasReading> _inner = new Bbs757LowerEicasDisplay();
+        private readonly IDisplayReader<Bbs757LowerEicasLayout, Bbs757LowerEicasReading> _inner = new Bbs757LowerEicasDisplay();
         public Bbs757LowerEicasReading Current = R(1);
 
         public string Name => Bbs757LowerEicasDisplay.Name;
         public string MuteKey => Bbs757LowerEicasDisplay.MuteKey;
         public string LogChannel => Bbs757LowerEicasDisplay.LogChannel;
         public int TickMs => Bbs757LowerEicasDisplay.TickMs;
-        public IReadOnlyList<Bbs757SimInput> SimInputs => _inner.SimInputs;
+        public IReadOnlyList<DisplaySimInput> SimInputs => _inner.SimInputs;
         public IReadOnlyList<Bbs757LowerEicasLayout> LayoutsIn(ModuleAnalysis analysis) => new[] { Bbs757LowerEicasLayoutTests.Sample() };
-        public IBbs757DisplaySampler<Bbs757LowerEicasReading>? SamplerFor(LocatedModule module, Bbs757LowerEicasLayout layout) => new Sampler(this);
+        public IDisplaySampler<Bbs757LowerEicasReading>? SamplerFor(LocatedModule module, Bbs757LowerEicasLayout layout) => new Sampler(this);
         public bool? Lit(Bbs757LowerEicasReading r) => _inner.Lit(r);
-        public IReadOnlyList<Bbs757SpokenLine> Changes(Bbs757LowerEicasReading a, Bbs757LowerEicasReading b, bool p) => _inner.Changes(a, b, p);
+        public IReadOnlyList<DisplaySpokenLine> Changes(Bbs757LowerEicasReading a, Bbs757LowerEicasReading b, bool p) => _inner.Changes(a, b, p);
         public IReadOnlyList<string> Rows(Bbs757LowerEicasReading r) => _inner.Rows(r);
 
-        private sealed class Sampler(Scripted owner) : IBbs757DisplaySampler<Bbs757LowerEicasReading>
+        private sealed class Sampler(Scripted owner) : IDisplaySampler<Bbs757LowerEicasReading>
         {
             public bool TryRead(out Bbs757LowerEicasReading reading)
             {
@@ -189,12 +189,12 @@ public class Bbs757LowerEicasDisplayTests
         }
     }
 
-    private static (Scripted Reader, Bbs757DisplayMonitor<Bbs757LowerEicasLayout, Bbs757LowerEicasReading> Monitor,
-        Bbs757DisplayMonitorTests.FakeEnvironment Env, Action<int> Tick) Run()
+    private static (Scripted Reader, DisplayMonitor<Bbs757LowerEicasLayout, Bbs757LowerEicasReading> Monitor,
+        DisplayMonitorTests.FakeEnvironment Env, Action<int> Tick) Run()
     {
         var reader = new Scripted();
-        var env = new Bbs757DisplayMonitorTests.FakeEnvironment();
-        var monitor = new Bbs757DisplayMonitor<Bbs757LowerEicasLayout, Bbs757LowerEicasReading>(reader);
+        var env = new DisplayMonitorTests.FakeEnvironment();
+        var monitor = new DisplayMonitor<Bbs757LowerEicasLayout, Bbs757LowerEicasReading>(reader);
         monitor.Start(env, startTimer: false);
         void Tick(int n)
         {
@@ -291,7 +291,7 @@ public class Bbs757LowerEicasDisplayTests
                 double n2 = Math.Min(62.0, i * 0.5); // memory: the N2 the engine page draws, up to idle
                 double lagging = Math.Max(0, n2 - 8); // the simulator's, well behind
                 reader.Current = R(1, rows: new[] { "N2: " + n2.ToString("F1", CultureInfo.InvariantCulture) + ", 0.0" });
-                env.Simulator = new Bbs757SimValues(new Dictionary<string, double>
+                env.Simulator = new DisplaySimValues(new Dictionary<string, double>
                 {
                     ["TURB ENG N2:1"] = lagging, ["TURB ENG N2:2"] = 0, ["BBS_ECAM_Mode"] = 3,
                 });

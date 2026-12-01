@@ -3,6 +3,7 @@
 // row the parts add formats the same on a comma-decimal PC.
 
 using MSFSBlindAssist.Services.BBS757;
+using MSFSBlindAssist.Services.WasmMemory;
 using Xunit;
 using static MSFSBlindAssist.Tests.Bbs757EhsiReaderTests;
 
@@ -233,7 +234,7 @@ public class Bbs757EhsiPartsTests
             Departure = new Bbs757EhsiMapExtrasTests.Runway("16L", Bbs757EhsiTcasTests.At(2.04, -15), Bbs757EhsiTcasTests.At(3.9, -14)),
             Starts = new[] { Bbs757EhsiTcasTests.At(6.06, 10) },
             Ends = new[] { Bbs757EhsiTcasTests.At(9.04, 20) },
-        }, range: 20, sim: new Bbs757SimValues(new Dictionary<string, double>
+        }, range: 20, sim: new DisplaySimValues(new Dictionary<string, double>
         {
             [Bbs757EhsiReader.WindSpeedKey] = 70.9, [Bbs757EhsiReader.WindDirectionKey] = 287.4, [Bbs757EhsiReader.GearKey] = 0,
         }));

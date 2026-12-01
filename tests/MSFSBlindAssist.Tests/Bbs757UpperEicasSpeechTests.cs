@@ -5,6 +5,7 @@
 // leak would pass unnoticed otherwise.
 
 using MSFSBlindAssist.Services.BBS757;
+using MSFSBlindAssist.Services.WasmMemory;
 using Xunit;
 
 namespace MSFSBlindAssist.Tests;
@@ -71,13 +72,13 @@ public class Bbs757UpperEicasSpeechTests
 
     // ---- lines ----
 
-    private static Bbs757SpokenLine Msg(string text) => new(Bbs757UpperEicasDisplay.MessagesKey, text);
+    private static DisplaySpokenLine Msg(string text) => new(Bbs757UpperEicasDisplay.MessagesKey, text);
 
-    private static Bbs757SpokenLine Thrust(string text) => new(Bbs757UpperEicasDisplay.ThrustKey, text);
+    private static DisplaySpokenLine Thrust(string text) => new(Bbs757UpperEicasDisplay.ThrustKey, text);
 
-    private static Bbs757SpokenLine Colors(string text) => new(Bbs757UpperEicasDisplay.ColorsKey, text);
+    private static DisplaySpokenLine Colors(string text) => new(Bbs757UpperEicasDisplay.ColorsKey, text);
 
-    private static Bbs757SpokenLine[] Said(string culture, Bbs757UpperEicasReading heard, Bbs757UpperEicasReading now) =>
+    private static DisplaySpokenLine[] Said(string culture, Bbs757UpperEicasReading heard, Bbs757UpperEicasReading now) =>
         TestCulture.Run(culture, () => Bbs757UpperEicasSpeech.Changes(heard, now).ToArray());
 
     private static string[] Rows(string culture, Bbs757UpperEicasReading r) =>

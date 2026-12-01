@@ -6,14 +6,14 @@ namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>
 /// Reads lower EICAS samples from the 757 module's memory through a derived layout (BBS757-D2, WASM-2: no hardcoded
-/// offset): the lower EICAS's <see cref="IBbs757DisplaySampler{TReading}"/>. The object is the first pointer in the gauge
+/// offset): the lower EICAS's <see cref="IDisplaySampler{TReading}"/>. The object is the first pointer in the gauge
 /// manager whose target carries <see cref="Bbs757LowerEicasLayout.LowerVptr"/>; the engines, hydraulics, APU, oxygen,
 /// computer and settings hang off it. Owns its lease of the simulator handle. Every read is bounds-checked against
 /// committed module memory (WASM-4) and the regions are asked about once per reading (WASM-15). A read outside the module
 /// is "lost" (false); the STATUS list walk is all-or-nothing (WASM-14's spirit): any bad count, pointer, length or code
 /// point makes the whole reading corrupt, never a partial list.
 /// </summary>
-public sealed class Bbs757LowerEicasReader : IBbs757DisplaySampler<Bbs757LowerEicasReading>
+public sealed class Bbs757LowerEicasReader : IDisplaySampler<Bbs757LowerEicasReading>
 {
     /// <summary>The longest status message text taken: BlueBird's are short caps lines.</summary>
     internal const int MaxMessageLength = 64;
@@ -59,7 +59,7 @@ public sealed class Bbs757LowerEicasReader : IBbs757DisplaySampler<Bbs757LowerEi
     /// <summary>The sampler takes no simulator value (memory alone); false when the object or a pointer it needs cannot be
     /// reached, otherwise a reading, <see cref="Bbs757LowerEicasReading.Corrupt"/> when a value or the status list is out
     /// of range.</summary>
-    public bool TryRead(Bbs757SimValues sim, out Bbs757LowerEicasReading reading)
+    public bool TryRead(DisplaySimValues sim, out Bbs757LowerEicasReading reading)
     {
         reading = default!;
         using var _ = _memory.RememberRegions();

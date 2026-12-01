@@ -677,7 +677,7 @@ public class Bbs757EhsiWiringTests
         /// <summary>A SimConnect delivery of <paramref name="key"/>, as MainForm hands it to the definition.</summary>
         public void Deliver(string key, double value) => Def.ProcessSimVarUpdate(key, value, Speech);
 
-        private BBS757Definition Make(Bbs757EhsiDisplay? display, Bbs757DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading>? monitor)
+        private BBS757Definition Make(Bbs757EhsiDisplay? display, DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading>? monitor)
         {
             var def = display is null
                 ? new BBS757Definition(_map) { StartMonitor = StartWithoutTimer, NestRunning = () => true, WriteIo = _ => Io.Io }
@@ -713,13 +713,13 @@ public class Bbs757EhsiWiringTests
         }
     }
 
-    private static void StartWithoutTimer(IBbs757DisplayMonitor monitor, IBbs757DisplayEnvironment env)
+    private static void StartWithoutTimer(IDisplayMonitor monitor, IDisplayEnvironment env)
     {
         switch (monitor)
         {
-            case Bbs757DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading> fma: fma.Start(env, startTimer: false); break;
-            case Bbs757DisplayMonitor<Bbs757UpperEicasLayout, Bbs757UpperEicasReading> eicas: eicas.Start(env, startTimer: false); break;
-            case Bbs757DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading> ehsi: ehsi.Start(env, startTimer: false); break;
+            case DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading> fma: fma.Start(env, startTimer: false); break;
+            case DisplayMonitor<Bbs757UpperEicasLayout, Bbs757UpperEicasReading> eicas: eicas.Start(env, startTimer: false); break;
+            case DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading> ehsi: ehsi.Start(env, startTimer: false); break;
             default: monitor.Start(env); break;
         }
     }
@@ -733,10 +733,10 @@ public class Bbs757EhsiWiringTests
         {
             Sampler = new Sampler(first);
             Script = new OverScript(Display, Sampler);
-            Monitor = new Bbs757DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading>(Script);
-            Env = new Bbs757DisplayMonitorTests.FakeEnvironment
+            Monitor = new DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading>(Script);
+            Env = new DisplayMonitorTests.FakeEnvironment
             {
-                Simulator = new Bbs757SimValues(new Dictionary<string, double>
+                Simulator = new DisplaySimValues(new Dictionary<string, double>
                 {
                     ["PLANE LATITUDE"] = 47.442946, ["PLANE LONGITUDE"] = -122.303648,
                 }),
@@ -753,8 +753,8 @@ public class Bbs757EhsiWiringTests
         public Bbs757EhsiDisplay Display { get; } = new();
         public Sampler Sampler { get; }
         public OverScript Script { get; }
-        public Bbs757DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading> Monitor { get; }
-        public Bbs757DisplayMonitorTests.FakeEnvironment Env { get; }
+        public DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading> Monitor { get; }
+        public DisplayMonitorTests.FakeEnvironment Env { get; }
 
         public void Show(Bbs757EhsiReading reading) => Sampler.Reading = reading;
 
@@ -774,14 +774,14 @@ public class Bbs757EhsiWiringTests
         }
     }
 
-    private sealed class Sampler(Bbs757EhsiReading reading) : IBbs757DisplaySampler<Bbs757EhsiReading>
+    private sealed class Sampler(Bbs757EhsiReading reading) : IDisplaySampler<Bbs757EhsiReading>
     {
         public Bbs757EhsiReading Reading { get; set; } = reading;
 
         /// <summary>When set, each read's reading instead of <see cref="Reading"/>.</summary>
         public Func<Bbs757EhsiReading>? Script { get; set; }
 
-        public bool TryRead(Bbs757SimValues sim, out Bbs757EhsiReading read) => TryRead(out read);
+        public bool TryRead(DisplaySimValues sim, out Bbs757EhsiReading read) => TryRead(out read);
 
         public bool TryRead(out Bbs757EhsiReading read)
         {
@@ -794,9 +794,9 @@ public class Bbs757EhsiWiringTests
         }
     }
 
-    private sealed class OverScript(Bbs757EhsiDisplay real, Sampler sampler) : IBbs757DisplayReader<Bbs757EhsiLayout, Bbs757EhsiReading>
+    private sealed class OverScript(Bbs757EhsiDisplay real, Sampler sampler) : IDisplayReader<Bbs757EhsiLayout, Bbs757EhsiReading>
     {
-        private readonly IBbs757DisplayReader<Bbs757EhsiLayout, Bbs757EhsiReading> _real = real;
+        private readonly IDisplayReader<Bbs757EhsiLayout, Bbs757EhsiReading> _real = real;
 
         /// <summary>The display's <see cref="Bbs757EhsiDisplay.FullWanted"/> at each time the rows were built.</summary>
         public List<bool> RowsWanted { get; } = new();
@@ -808,12 +808,12 @@ public class Bbs757EhsiWiringTests
         public string MuteKey => _real.MuteKey;
         public string LogChannel => _real.LogChannel;
         public int TickMs => _real.TickMs;
-        public IReadOnlyList<Bbs757SimInput> SimInputs => _real.SimInputs;
+        public IReadOnlyList<DisplaySimInput> SimInputs => _real.SimInputs;
         public IReadOnlyList<Bbs757EhsiLayout> LayoutsIn(ModuleAnalysis analysis) => _real.LayoutsIn(analysis);
-        public IBbs757DisplaySampler<Bbs757EhsiReading>? SamplerFor(LocatedModule module, Bbs757EhsiLayout layout) => sampler;
+        public IDisplaySampler<Bbs757EhsiReading>? SamplerFor(LocatedModule module, Bbs757EhsiLayout layout) => sampler;
         public bool? Lit(Bbs757EhsiReading reading) => _real.Lit(reading);
 
-        public IReadOnlyList<Bbs757SpokenLine> Changes(Bbs757EhsiReading heard, Bbs757EhsiReading now, bool withPrefix) =>
+        public IReadOnlyList<DisplaySpokenLine> Changes(Bbs757EhsiReading heard, Bbs757EhsiReading now, bool withPrefix) =>
             _real.Changes(heard, now, withPrefix);
 
         public IReadOnlyList<string> Rows(Bbs757EhsiReading reading)

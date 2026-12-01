@@ -7,7 +7,7 @@ namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>
 /// Reads what the Captain's ADI draws besides its flight mode annunciator from the 757 module's memory through a derived
-/// layout (BBS757-D2, WASM-2: no hardcoded offset): the ADI's <see cref="IBbs757DisplaySampler{TReading}"/> (plan 27).
+/// layout (BBS757-D2, WASM-2: no hardcoded offset): the ADI's <see cref="IDisplaySampler{TReading}"/> (plan 27).
 /// The object is the first pointer in the gauge manager whose target carries <see cref="Bbs757AdiLayout.PfdVptr"/>, the
 /// Captain's pfd (the first officer's follows it); the instrument source selector with its irs, adc and ra, the mcp, the
 /// afds and the fms hang off it. Owns its lease of the simulator handle. Every read is bounds-checked against committed
@@ -21,7 +21,7 @@ namespace MSFSBlindAssist.Services.BBS757;
 /// <para>The one thing kept between readings is whether the tape's Mach is showing, as BlueBird's draw keeps it (shown
 /// from .40, kept until .38).</para>
 /// </summary>
-public sealed class Bbs757AdiReader : IBbs757DisplaySampler<Bbs757AdiReading>
+public sealed class Bbs757AdiReader : IDisplaySampler<Bbs757AdiReading>
 {
     /// <summary>The named log of the ADI reader and its monitor.</summary>
     public const string LogChannel = "bbs757-adi";
@@ -99,7 +99,7 @@ public sealed class Bbs757AdiReader : IBbs757DisplaySampler<Bbs757AdiReading>
     /// <summary>The monitor's read: memory, with this tick's simulator values (S10). False when the pfd or an object a
     /// part reads through cannot be reached, otherwise a reading, <see cref="Bbs757AdiReading.Corrupt"/> when a value is
     /// out of range.</summary>
-    public bool TryRead(Bbs757SimValues sim, out Bbs757AdiReading reading)
+    public bool TryRead(DisplaySimValues sim, out Bbs757AdiReading reading)
     {
         reading = null!;
         using var _ = _memory.RememberRegions();
@@ -121,7 +121,7 @@ public sealed class Bbs757AdiReader : IBbs757DisplaySampler<Bbs757AdiReading>
     }
 
     /// <summary>This tick's four inputs; one not given, or not a number, is null.</summary>
-    public static Bbs757AdiSim SimOf(Bbs757SimValues sim) =>
+    public static Bbs757AdiSim SimOf(DisplaySimValues sim) =>
         new(Number(sim[PitchKey]), Number(sim[BankKey]), Number(sim[GroundSpeedKey]), Number(sim[MachKey]));
 
     private static double? Number(double? v) => v is double d && double.IsFinite(d) ? d : null;

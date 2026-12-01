@@ -4,6 +4,7 @@ using MSFSBlindAssist.Forms.BBS757;
 using MSFSBlindAssist.Hotkeys;
 using MSFSBlindAssist.Services;
 using MSFSBlindAssist.Services.BBS757;
+using MSFSBlindAssist.Services.WasmMemory;
 using MSFSBlindAssist.SimConnect;
 using MSFSBlindAssist.Utils.Logging;
 
@@ -20,7 +21,7 @@ namespace MSFSBlindAssist.Aircraft;
 /// </summary>
 public partial class BBS757Definition
 {
-    private Bbs757DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading>? _ehsi;
+    private DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading>? _ehsi;
 
     // EhsiDisplay and Ehsi are internal init so a test can supply a scripted monitor (over its own display) in place of the
     // real ones; RegisterEhsi sets FullWanted on whichever display is injected, so the injected one follows the window too.
@@ -30,7 +31,7 @@ public partial class BBS757Definition
     internal Bbs757EhsiDisplay EhsiDisplay { get; init; } = new();
 
     /// <summary>The EHSI's monitor, on <see cref="EhsiDisplay"/>; a test may start it on a scripted sampler.</summary>
-    internal Bbs757DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading> Ehsi
+    internal DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading> Ehsi
     {
         get => _ehsi ??= new(EhsiDisplay);
         init => _ehsi = value;
@@ -251,7 +252,7 @@ public partial class BBS757Definition
     /// <summary>
     /// What Ctrl+W says: the monitor's latest reading, whether or not the window is open. While there is none the line
     /// says why: "display dark" while the screen is dark, else the monitor's own reason (its status line's words), and
-    /// "no reading yet" only when it has none to give (<see cref="Bbs757DisplayMonitor{TLayout, TReading}.NoReadingReason"/>).
+    /// "no reading yet" only when it has none to give (<see cref="DisplayMonitor{TLayout, TReading}.NoReadingReason"/>).
     /// </summary>
     internal string EhsiWaypointLine()
     {
