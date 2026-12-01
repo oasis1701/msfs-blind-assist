@@ -7,4 +7,4 @@ paths:
 ---
 # Taxi reroute offer rules
 
-- [RTE-40] "Ask before switching" on: `TryRecalculateRoute` only OFFERS (`RerouteOffer`); Continue adopts, from the live position; one offer per excursion. Full: docs/invariants/taxi-reroute.md#rte-40
+- [RTE-43] "Ask before switching" on: `TryRecalculateRoute` only OFFERS (`RerouteOffer`); Continue adopts, from the live position; one offer per excursion. Full: docs/invariants/taxi-reroute.md#rte-43

@@ -28,6 +28,21 @@ public class TaxiRoute
     public string? StartHoldRunway { get; set; }
 
     /// <summary>
+    /// The start hold's label as it was placed, kept while any runway at it is cleared
+    /// (<see cref="StartHoldClearedRunways"/>), so it can be put back
+    /// (<see cref="MSFSBlindAssist.Navigation.ClearedCrossingHolds.RestoreStartHold"/>): the start hold's counterpart
+    /// of <see cref="TaxiRouteSegment.PlacedHoldLabel"/>. Null otherwise.
+    /// </summary>
+    public string? PlacedStartHoldLabel { get; set; }
+
+    /// <summary>
+    /// The runways the pilot is cleared across at the start hold, normalized, in the order cleared; empty when none
+    /// (<see cref="MSFSBlindAssist.Navigation.ClearedCrossingHolds.IsStartHoldCleared"/>). With every runway cleared
+    /// <see cref="StartHoldRunway"/> is null, and this is what remembers that a runway lies straight ahead.
+    /// </summary>
+    public List<string> StartHoldClearedRunways { get; } = new();
+
+    /// <summary>
     /// A runway route's tail that the hold-short truncation cut off: the hold node, then every
     /// node on to the runway entry. After Continue the lineup tone follows it onto the pavement
     /// before the centreline intercept takes over. Null when nothing was cut.
@@ -62,6 +77,18 @@ public class TaxiRouteSegment
     public double PathWidth { get; set; }
     public bool IsHoldShortPoint { get; set; }
     public string? HoldShortRunway { get; set; }
+    /// <summary>
+    /// The stop's label as it was placed, kept while any runway at this stop is cleared
+    /// (<see cref="ClearedRunways"/>), so the stop and its label can be put back
+    /// (<see cref="MSFSBlindAssist.Navigation.ClearedCrossingHolds.RestoreAt"/>). Null otherwise.
+    /// </summary>
+    public string? PlacedHoldLabel { get; set; }
+    /// <summary>
+    /// The runways the pilot is cleared across at this stop, normalized, in the order cleared; empty when none.
+    /// A stop with every runway it guarded cleared is no longer a hold short
+    /// (<see cref="MSFSBlindAssist.Navigation.ClearedCrossingHolds.IsFullyCleared"/>).
+    /// </summary>
+    public List<string> ClearedRunways { get; } = new();
     /// <summary>
     /// True for a SYNTHETIC crossing segment bridging two disconnected components of
     /// the taxi network over pavement that has no taxi paths in the scenery (the
@@ -132,7 +159,10 @@ public sealed class TaxiRouteRunwayEvent
     public RunwayEventKind Kind { get; init; }
     /// <summary>The designator announced for it (the pilot's own on the destination strip).</summary>
     public string Designator { get; init; } = "";
-    /// <summary>Whether a stop was placed for it (false: passed already, no stop point, or cleared).</summary>
+    /// <summary>
+    /// Whether a stop was placed for it (false: passed already, or no stop point). A crossing the pilot is cleared
+    /// across keeps this, and is marked <see cref="Cleared"/>.
+    /// </summary>
     public bool Held { get; set; }
     /// <summary>
     /// Not held because the aircraft is already past the stop, or already on this runway — as opposed to
@@ -146,4 +176,40 @@ public sealed class TaxiRouteRunwayEvent
     /// when neither is known. Spoken only for a runway met once (VATSIM gap analysis 2026-08-31, P1).
     /// </summary>
     public string? Location { get; init; }
+
+    /// <summary>
+    /// The pilot is cleared across this runway at its stop
+    /// (<see cref="MSFSBlindAssist.Navigation.ClearedCrossingHolds"/>): still <see cref="Held"/> and still
+    /// announced, but the stop no longer holds the aircraft for it. Also set on a crossing with no stop the pilot
+    /// was cleared for, which then is not said as having "no hold short point".
+    /// </summary>
+    public bool Cleared { get; set; }
+
+    private int _stopNodeIndex = -1;
+
+    /// <summary>
+    /// The route node the stop sits at: <c>n &gt;= 1</c> is the end node of segment <c>n - 1</c>, 0 a start hold,
+    /// -1 no stop placed. A split of segment <c>m</c> moves every <c>n &gt; m</c> up by one
+    /// (<see cref="MSFSBlindAssist.Navigation.TaxiwayHoldPlacement.ShiftEventsAfterSplit"/>).
+    /// </summary>
+    public int StopNodeIndex { get => _stopNodeIndex; init => _stopNodeIndex = value; }
+
+    private int _reachNodeIndex = -1;
+
+    /// <summary>
+    /// The first route node at or past the runway (<see cref="MSFSBlindAssist.Navigation.RunwayPassage.ReachIndex"/>):
+    /// where the route reaches it, which orders the events along the route and is what binds a crossing to the
+    /// taxiway it is crossed on, as a pilot's runway pick binds. The stop can lie further back, on the taxiway
+    /// before. -1 when not recorded. Kept valid across a split as <see cref="StopNodeIndex"/> is.
+    /// </summary>
+    public int ReachNodeIndex { get => _reachNodeIndex; init => _reachNodeIndex = value; }
+
+    /// <summary>A copy of this event with these stop and reach nodes, every other member kept.</summary>
+    public TaxiRouteRunwayEvent WithNodeIndices(int stopNodeIndex, int reachNodeIndex)
+    {
+        var copy = (TaxiRouteRunwayEvent)MemberwiseClone();
+        copy._stopNodeIndex = stopNodeIndex;
+        copy._reachNodeIndex = reachNodeIndex;
+        return copy;
+    }
 }

@@ -28,9 +28,9 @@ Corrected 2026-10-09: the rule said `-r win-x64` writes a separate `win-x64\` tr
 
 ## CORE-4
 
-- `dotnet build MSFSBlindAssist.sln` builds only four of the `tools/` projects, `tools/PMDGDispatchTester`, `tools/ChangelogBuilder`, `tools/GuideBuilder` (added 2026-10-19 with the user guide, docs/user-guide.md) and `tools/LayoutBundle` (added 2026-10-31; it copies the layout files into a build). The other 17 `tools/*` projects build on their own, never as part of the solution: `Bbs757EfbProbe`, `b757-gen/PanelSweep`, `CDUTest`, `DecimalSweep`, `DistanceUnitsProbe`, `DockingProbe`, `ExitConsistencySweep`, `GsxAirplaneProbe`, `GsxOffsetProbe`, `GsxProfileProbe`, `IFlySdkProbe`, `LandingExitSweep`, `ProgressiveTaxiProbe`, `StandBridgeSweep`, `TaxiAugmentProbe`, `TaxiGuidanceProbe` and `VirtualPilot`. docs/development.md ("Build output and traps") names what each does.
+- `dotnet build MSFSBlindAssist.sln` builds only four of the `tools/` projects, `tools/PMDGDispatchTester`, `tools/ChangelogBuilder`, `tools/GuideBuilder` (added 2026-10-19 with the user guide, docs/user-guide.md) and `tools/LayoutBundle` (added 2026-10-31; it copies the layout files into a build). The other 18 `tools/*` projects build on their own, never as part of the solution: `Bbs757EfbProbe`, `b757-gen/PanelSweep`, `CDUTest`, `DecimalSweep`, `DistanceUnitsProbe`, `DockingProbe`, `ExitConsistencySweep`, `GsxAirplaneProbe`, `GsxOffsetProbe`, `GsxProfileProbe`, `IFlySdkProbe`, `LandingExitSweep`, `ProgressiveTaxiProbe`, `StandBridgeSweep`, `TaxiAugmentProbe`, `TaxiGuidanceProbe`, `TrafficModelAudit` and `VirtualPilot`. docs/development.md ("Build output and traps") names what each does.
 
-Why it matters. Fourteen of the seventeen link production sources from `MSFSBlindAssist/` with `<Compile Include>`, or reference the app project (`ExitConsistencySweep`, `VirtualPilot`); `CDUTest` links none and copies the main app's `SimConnect.dll`, `Bbs757EfbProbe` links none and copies the app's 757 EFB agent script, and `DecimalSweep` links none: it reads the source files as text and the app's dependencies from its build output. A solution build never compiles them, so a change to a linked source can break one without any solution build showing it. Build the probe you rely on, after a change to a source it links.
+Why it matters. Fifteen of the eighteen link production sources from `MSFSBlindAssist/` with `<Compile Include>`, or reference the app project (`ExitConsistencySweep`, `VirtualPilot`); `CDUTest` links none and copies the main app's `SimConnect.dll`, `Bbs757EfbProbe` links none and copies the app's 757 EFB agent script, and `DecimalSweep` links none: it reads the source files as text and the app's dependencies from its build output. A solution build never compiles them, so a change to a linked source can break one without any solution build showing it. Build the probe you rely on, after a change to a source it links.
 
 Corrected 2026-10-09: the rule named only `tools/CDUTest` and probes "of its style", and CLAUDE.md listed four; 12 projects built on their own. Evidence: `ls tools/*/*.csproj` (14 projects) against the project list in `MSFSBlindAssist.sln`, which held only `PMDGDispatchTester` and `ChangelogBuilder` from `tools/`.
 
@@ -39,6 +39,8 @@ Corrected 2026-10-31: the count of 12 omitted `ExitConsistencySweep` and `Virtua
 Corrected 2026-11-14: the BlueBird 757 work added two projects that build on their own, `tools/Bbs757EfbProbe` and `tools/b757-gen/PanelSweep`, 16 in all. Evidence: `git ls-files 'tools/**/*.csproj'` lists 20 projects (PanelSweep sits one folder deeper, so `tools/*/*.csproj` misses it), 4 of them in `MSFSBlindAssist.sln`.
 
 Corrected 2026-11-19: PR #349 added `tools/DecimalSweep` ([CORE-21]), which builds on its own, 17 in all. Evidence: `git ls-files 'tools/**/*.csproj'` lists 21 projects, 4 of them in `MSFSBlindAssist.sln`.
+
+Corrected 2026-11-26: `tools/TrafficModelAudit` ([TRF-12]) builds on its own, 18 in all: `git ls-files 'tools/**/*.csproj'` lists 22 projects, 4 of them in `MSFSBlindAssist.sln`.
 
 ## CORE-5
 
@@ -64,6 +66,7 @@ A state read back after the press:
 - The value-dialog toggle read-back. In `ValueInputForm` (`ToggleButtonDef`), 1.2 s after a toggle button is pressed the dialog refreshes every toggle's label and speaks the pressed toggle's new state with `AnnounceImmediate`, unless the toggle's `SuppressStateAnnounce` says the aircraft refused the press (the announce would cut off the refusal). The PMDG 777 and 737, HS787, iFly 737 and MD-11 dialogs use it.
 - The A380 FCU push/pull panel buttons speak the resulting selected or managed value through `FlyByWireA380Definition.OnPanelButtonFired` (`FlyByWireA380Definition.HotkeysAndMotion.cs`), exactly as their hotkeys do.
 - The Fenix DCDU window (`FenixChannelDcduReadback`, `FenixChannelDcduForm`): the status after an answer key and an info line after a press, read from the DCDU itself about a second later, and the Bright and Dim buttons' level.
+- The Taxi Guidance window's step-kind keys (Alt+V, Alt+L, Alt+R, Alt+X, Alt+H; `TaxiAssistForm.SelectStepKind`, `ClearanceStepEntry.KindKeyReadback`). Pressed with focus already in the name box, focus does not move, so the screen reader says nothing, and the window speaks the box's new name once. From anywhere else focus moves there, the reader names the box, and the window says nothing.
 
 "<name> pressed" for an action with no readable state:
 

@@ -40,8 +40,9 @@ public static class RouteChangedCallout
         string destinationName,
         IReadOnlyList<TaxiRouteRunwayEvent>? runwayEvents)
     {
-        // A recalculated route carries no per-row user holds (the recalc does not re-apply them), so
-        // the non-runway hold count is never spoken here.
+        // The non-runway hold count is never spoken here. That once followed from a recalculation not
+        // re-applying the pilot's own stops; it re-applies them now (TryRecalculateRoute), and they are
+        // still left out of this sentence.
         string crossingClause = RouteRunwayCrossings.DescribeRunwayEvents(runwayEvents);
 
         // The crossing clause rides with the TAXIWAY list, ahead of the distance, and is NOT

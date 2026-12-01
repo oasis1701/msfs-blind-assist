@@ -4056,10 +4056,17 @@ public partial class TaxiGuidanceManager
         _destinationNodeId = 0;
         _currentSegmentIndex = 0;
         _originalTaxiwaySequence = null;
-        _userHoldShortIndices = null;
         _userRunwayHoldShorts = null;
         _userTaxiwayHoldShorts = null;
         _userHoldingPointHoldShorts = null;
+        // The crossings cleared on the route just dropped go with it, like the pilot's picks above.
+        _clearedCrossings = new List<Navigation.ClearedCrossing>();
+        _pastHoldLines = Array.Empty<Navigation.ClearedCrossingHolds.PastHoldLineMatch>();
+        _passedClearedLabel = null;
+        _passedClearedNodeId = 0;
+        _passedClearedAtUtc = DateTime.MinValue;
+        _passedClearedCrossings = Array.Empty<Navigation.ClearedCrossing>();
+        _clearanceProgress = Navigation.ClearanceProgressState.Empty;
         _rolloutExit = null;
         _isLandingExitRoute = false; // no exit route — runway-end countdown
         _landingExitOffPavement = true;

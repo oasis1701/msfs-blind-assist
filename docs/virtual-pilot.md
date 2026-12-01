@@ -18,7 +18,9 @@ Nothing touches the pilot's machine state:
 
 All three hooks are `internal` and must stay **inert in the app** — never set any of them outside
 the harness. The `Legacy…ForHarness` switches (`LegacyExitAnchorForHarness`,
-`LegacyReversedEntryForHarness`, `LegacyLineupNoLeadForHarness`) are the same kind of hook: each
+`LegacyReversedEntryForHarness`, `LegacyRunwayStartForHarness`, `LegacyTurnSideForHarness`,
+`LegacyLineupNoLeadForHarness`; set by `VP_LEGACY_ANCHOR`, `VP_LEGACY_REVENTRY`, `VP_LEGACY_RWYSTART`,
+`VP_LEGACY_TURNSIDE` and `VP_LEGACY_LINEUPLEAD` `=1`) are the same kind of hook: each
 restores an earlier rule for A/B measurement only. `LineupDesiredHeadingForHarness` publishes the
 heading the runway lineup tone steers to, for the harness to measure against; the app never reads it.
 
@@ -44,17 +46,23 @@ tools/VirtualPilot/bin/x64/Release/net10.0-windows/VirtualPilot.exe <mode> [opti
 | `landings` | every listed exit of every runway: once **following the tone**, once **rolling straight past** (skipped for End exits / exits < 600 m from the runway end) |
 | `taxi` | per airport, K plans: gate → runway (lineup) and landing-exit vacate point → gate; each flown on the **shortest path** and again on an **ATC-style clearance** (the shortest route's taxiway names in order) |
 | `wrongturn` | follows a gate → runway route, then deliberately turns into a branch that leads to a runway hold line not on the route; the app must say "off route" first |
-| `missturn` | follows a route to the junction before a hold on the way, where the taxiway it came in on carries straight on off the route, and rolls straight on (once at 10 kt, once at 20 kt): the turn onto the hold's connector missed. Only where the hold node lies 25 to 150 m to the side of that taxiway. The app must answer with the off-route recalculation, not with a hold-short stop on the taxiway. `runall.sh` flies it with 40 plans per airport |
+| `missturn` | follows a route to the junction before a hold on the way, where the taxiway it came in on carries straight on off the route, and rolls straight on (once at 10 kt, once at 20 kt): the turn onto the hold's connector missed. Only where the hold node lies 25 to 150 m to the side of that taxiway. The app must answer with the off-route recalculation, not with a hold-short stop on the taxiway. `runall.sh` flies it with 40 plans per airport when named in its modes argument (it is not in the default set) |
 | `rwystop` | a route loaded while stopped on a runway, midway across the widest gap between two exits, to a random gate, with and without a clearance. `VP_LEGACY_RWYSTART=1` and `VP_LEGACY_TURNSIDE=1` restore the older route start and opening turn for an A/B |
 | `missedexit` | per runway, two flights where the pilot rolled past the planned exit and vacated at the next one, then loaded the gate route with the clearance given for the planned exit. The flight that prompted it (VTBS 02R, 2026-11-18) vacated one exit EARLY, which this mode does not fly; that one is replayed with `--trace ICAO:from:…`. Where the two exits are 300 m or more apart, the same clearance is also loaded while still on the runway, 150 m past the planned exit (`MISSEDEXIT_RWY`) |
 | `all` | landings + taxi |
 | `departures` | per runway end: named (OSM) holding-point departures (`HP`, flown free and on a clearance), intersection departures (`IX`), full-length backtracks where the runway list would say "(backtrack required)" (`BT`); per airport: gate → gate taxis across the field (`G2G`) and ATC clearances with explicit "hold short of runway X" instructions (`HSCLR`) — each also voiced as a written and a spoken-NATO clearance and fed to the SayIntentions import's own parser (`CLR_*`) |
-| `turnpicks` | per taxi plan, the clearance a controller would give, then, for every row and both sides, the Turn pick a pilot could set on that row: each is loaded as the planner loads it and what became of it is recorded (already made, charted, off-chart leg, or refused and why); a pick that changes the route is flown following the tone, and flown once more with the pilot taking the charted way at the junction instead. `turn_report.py runs/NAME` summarises it |
+| `turnpicks` | per taxi plan, the clearance a controller would give, then, for every row and both sides, the Turn pick a pilot could set on that row (a Left onto or Right onto step for that Via step since the step list of 2026-11; a Turn list on the taxiway row before it): each is loaded as the planner loads it (`userTurnPicks`, keyed by the Via step's index) and what became of it is recorded (already made, charted, off-chart leg, or refused and why); a pick that changes the route is flown following the tone, and flown once more with the pilot taking the charted way at the junction instead. `turn_report.py runs/NAME` summarises it |
+| `legends` | Progressive Taxi legs that end "hold short of taxiway B", loaded as the form loads them (`FormLegEnd`, wingspan 36 m): the junction first by taxi distance from the node ahead of the aircraft, one it would have to turn round for ranked last (`ClearanceLegEnd.NearestAhead` with `NeedsReversal`, the start's heading facing its junction), as `CalculateLegWithNoDestination` picks it. Until 2026-11-30 the harness kept the pick the mode was written with (the nearest node, `TaxiwayHoldPlacement.NearestByTaxiDistance`, no heading) after the form moved to the new one on 2026-11-25; the run of 2026-11-30 below measured what the move changed. Per airport, up to K pairs (A, B), in a seeded order: "via A" from a node on A 250 to 600 m before the nearest junction, facing it; and, where A meets B on both sides of a T at M where taxiway Z joins A, "via Z, A" from Z 150 to 400 m before M with a Left onto A step, then a Right onto A step (`userTurnPicks` {1: side}; "the Turn on A set Left, then Right" on the taxiway rows before the step list of 2026-11). The pilot brakes on any line ending "Stop." (`VP_LEG_BRAKE_ON_SLOWDOWN=1`: on the leg end's own "… Slow down." too); the flight ends at a standstill after the leg has ended. Where the leg ended and where the aircraft stood are measured by the harness, along the route and on over the graph to the junction the app holds short of (its destination node, read by reflection). One row per leg in `<out>.legends.csv` (with the countdown lines heard, the last segment's length and taxiway, and the heading against it when the leg ended); the share ended and the standstill distances are printed and written into the findings footer |
+| `crossthenhold` | Progressive Taxi legs "cross runway R, hold short of taxiway B" (the KCLE shape: P across 24L, then L): per airport, up to K pairs (A, B) in a seeded order where the way along A to the A/B junction the form picks (the harness's `FormLegEnd`, as in `legends` above) crosses one runway R whose far pavement edge is 150 m or less before the junction. The start is a node on A 150 to 1,200 m before the junction, facing it, whose route as the form loads it ("via A", no destination, hold short of taxiway B, wingspan 36 m) crosses R first; the leg is flown with that crossing cleared (`clearedCrossings: [R]`) and measured as a `legends` leg, plus: HoldShort entered at R's stop, the "Crossing runway R" line, the "… cleared to cross." countdown, and where the stop for B lies against R (metres past its far edge, clear of every runway's margin, its 25 m approach clear). One row per leg in `<out>.crossthenhold.csv`; the summary is printed and written into the findings footer |
+| `traffic` | per taxi plan, simulated AI aircraft placed around the real route in five scenarios (`beside`, `onroute`, and for a runway destination `queue`, `runway`, `runway_empty`), with `GroundTrafficMonitor` driven headlessly through `IGroundTrafficSimSource`, wired as MainForm wires it (`SuppressCheck`, `RouteContextProvider` = the manager's `GetGroundTrafficContext`) and ticked once per simulated second; findings under `TRAFFIC_<SCENARIO>`. Not in `runall.sh`. `VP_TRDBG=1` adds each aircraft to a trace |
 | `fetchosm` | downloads the raw Overpass answer for each airport into `runs/_osm/ICAO.json` (one polite request at a time — Overpass rate-limits hard, expect ~1 airport a minute), and the X-Plane Gateway's apt.dat for it into `runs/_osm/ICAO.apt.dat`, the app's second online source. Every mode then builds the app's OWN online-augmented graph from that snapshot, the two sources in the app's order (names, holding points); a snapshot without the `.apt.dat` flies OSM alone, `VP_NOOSM=1` flies plain navdata, `VP_OSMDIR` points elsewhere. The snapshot pins the data so a before/after run measures the code, not OSM churn |
 
 Options: `--airports N` (busiest by taxi-path count, default 100), `--icao A,B`, `--shard i/n`
 (run n processes in parallel — the hooks are process-global, so parallelise by process, never by
-thread), `--taxi-per-airport K`, `--out file`, and
+thread), `--taxi-per-airport K`, `--out file`, `--clear-first-crossing` (`taxi` and `turnpicks`: every
+flight is flown again with the first runway its route crosses cleared, below), `--crossing-keys` (`taxi` and
+`turnpicks`: every flight is flown three times more, pressing Continue or the Hold short key at its first crossing,
+below, "Crossing keys"), and
 `--trace ICAO:RWY:EXIT[:straight]` / `--trace ICAO:taxi:N[:clearance]` for one scenario frame by
 frame (speech, state changes, routes, the harness's view of the runway frame).
 
@@ -83,9 +91,20 @@ e.g. `KDTW:missturn:before the hold n2753`, with `--taxi-per-airport 40` as the 
 runway, a Turn pick written `=L` or `=R` after its taxiway, `:miss` to take the charted way at the
 junction instead. The KBOS incident of 2026-11-14 is
 `KBOS:pick:42.363953,-71.006981,170:33L:H,C=L`. ATC's "hold short of runway X" after a taxiway is
-written `@X` (`OMDB:pick:25.251047,55.363293,120:30R:K,K7@30L`): it is loaded as that row's
-hold-short pick, as the SayIntentions import seats it, and the clearance is voiced through the
-import's own parser. `VP_SHOWCLR=1` prints the voiced
+written `@X` (`OMDB:pick:25.251047,55.363293,120:30R:K,K7@30L`): it is loaded as the hold-short pick
+of that taxiway's Via step, with no place (a Hold short of runway step after it, as the SayIntentions
+fill writes it; that row's pick before the step list of 2026-11), and the clearance is voiced through the
+import's own parser. `ICAO:legend:<text>` flies every `legends` leg of the
+airport as the run does (a stop can insert a node into the shared graph, so a leg depends on the ones
+before it) and prints the matching ones frame by frame, with the graph two edges around the stop
+(e.g. `KDTW:legend:turn Right onto Y hold short of V`); `ICAO:crosshold:<text>` does the same for
+`crossthenhold` (e.g. `KCLE:crosshold:via S cross runway 06R hold short of L`). With
+`--clear-first-crossing`, `ICAO:taxi:N` flies the plan with nothing cleared first, untraced, then traces it
+cleared; in `ICAO:any:` and `ICAO:turn:` a cleared flight's description ends "[first crossing cleared]" and an
+excursion flight's pick reads "[leaves the route before the turn]". With `--crossing-keys` a key flight's description
+ends "[Continue after the first countdown call]", "[Hold short key after the first cleared-to-cross call]" or "[Hold
+short key just past the line]" (the last two after "[first crossing cleared]"), and its trace prints the press ("KEY
+EARLY: …") and its `KEYS` line. `VP_SHOWCLR=1` prints the voiced
 clearances, `VP_STUBSTATS=1` the destination entry-stub length and hold label of every departure.
 
 ### Whose settings a run flies with
@@ -119,8 +138,9 @@ its `CODES` line, and `py tools/VirtualPilot/compare_routes.py runs/BEFORE runs/
 every route that changed, with its length and taxiway names before and after and the findings
 that went and came on it. A run made before the ROUTE line existed has none to compare.
 
-The usual loop: `tools/VirtualPilot/runall.sh NAME` (landings + taxis + wrong turns, 100 airports,
-6 processes, ~10 min — it BUILDS the harness first, because the harness is not in the solution and
+The usual loop: `tools/VirtualPilot/runall.sh NAME` (landings + taxis + wrong turns + departures by
+default, `all wrongturn departures`; a second argument names the modes, any of `all`, `wrongturn`,
+`missturn`, `departures`, `turnpicks`; 100 airports, 6 processes (`VP_PROCS`), ~10 min — it BUILDS the harness first, because the harness is not in the solution and
 a solution build leaves a stale binary), then
 `py tools/VirtualPilot/compare_codes.py runs/BEFORE runs/AFTER [n]`, which lists per scenario
 every finding code that disappeared or appeared. Trace one scenario with
@@ -221,10 +241,27 @@ Fenix swings).
 | `OFFCHART_NOTE_MISSING`, `TURN_CHARTED_NOT_CONFIRMED` | an off-chart leg, or a charted pick that changed the route, with no word of it at load | high |
 | `TURN_PICK_LOST_WHILE_FOLLOWING` | "was missed" or "could not be kept" while the pilot followed the tone | medium — exit→gate plans start facing away from their route, and a first-row pick at a stand is judged from the harness's arbitrary start heading |
 | `OFFCHART_LEG_NOT_TAXIED`, `OFFCHART_LEG_NOT_ANNOUNCED`, `OFFCHART_LEG_OFF_PAVEMENT` | arrived without coming within 25 m of the middle of the leg; a leg of 40 m or more that is not the route's first segment taxied with no "Off-chart leg" sentence; more than 12 m beyond the nearest taxi edge while on the leg | medium; the last is **low**, as `TAXI_OFF_PAVEMENT` (the app's own pavement map has the aprons this index lacks) |
-| `HOLD_COUNTDOWN_LATE` / `HOLD_COUNTDOWN_MISSING` | the first hold-short countdown line came more than 30 m (along the route) after the outer tier (15 s at the speed then, 300 to 600 ft) was crossed while taxiing, or no countdown line came before the stop at all. The harness measures the distance itself, through every segment to the next segment ending at a hold short (`CountdownTiming`) | high |
+| `HOLD_COUNTDOWN_LATE` / `HOLD_COUNTDOWN_MISSING` | the first hold-short countdown line came more than 30 m (along the route) after the outer tier (15 s at the speed then, 300 to 600 ft) was crossed while taxiing, or no countdown line came before the stop at all. The harness measures the distance itself, through every segment to the next segment ending at a hold short (`CountdownTiming`). In `legends` and `crossthenhold` the next stop can also be the leg's end (judged when the leg ends) or a stop cleared across (judged once the cursor is past it), each by its own words ("Hold at", "Route ends", "Runway 04L at C in") | high |
 | `HOLD_CALLED_PASSING_BEFORE_STOP` | "Passing the … hold line." or "Crossing runway …" said within 80 m before stopping at a line the countdown names the same way | high for the next stop's own node; the remaining cases are a second hold node of the same line passed before the stop |
 | `TURN_NOW_WITHOUT_ADVANCE` / `TURN_ADVANCE_OTHER_WAY` | a "… now" with no advance notice heard since the previous one though more than 150 m were taxied; an advance notice whose side (left, right, "continue") is not the side of the "… now" that follows it (`TurnTiming`) | high / medium: two junctions close together, and turns near the 20 degree "slight" threshold, read as the other side |
 | `TURN_MISS_SAID_MISSED` / `_SAID_NOT_KEPT` / `_NOT_SAID` / `_NO_REROUTE` / `_NOT_FLOWN` | the miss flight: the route change said so; changed with no word about the pick; never changed in 150 m (the pilot then follows the tone again); the pilot never came within 5 m of the junction | information; `_NOT_SAID` is the known limit (a pick counts as made once the segment index passes its join) |
+| `LEGEND_PICK_INDEX`, `LEGEND_OFFCHART_SPLIT`, `LEGEND_ENDS_OFFCHART` | a `legends` route as loaded: a Turn pick's segment indices no longer name its departure and join nodes; two off-chart segments in a row (the stop split the leg); the route ends on an off-chart leg. A leg that ends on a kept pick's own link (no node before its turn could stop it, TWH-2) has no segment from the join and is not reported, nor is an off-chart leg that ends the route with its pick kept, so announced | high |
+| `LEGEND_DROPPED_PICK_SPOKEN` | a `legends` leg ends before its picked turn (the pick is off the route, refused by nothing: `SILENT`), yet the load said "… onto taxiway A, as picked." or an off-chart note for it | high: the pilot would hear about a turn never made |
+| `LEGEND_PICK_NOT_FIRST_JUNCTION`, `LEG_PASSES_B_JUNCTION`, `LEG_PICK_LINK_CROSSES_B`, `LEG_PASSES_B_IN_RUNWAY_MARGIN` | the route passes a node on B before its stop: between a pick that changed the route and the stop; without such a pick; on the charted link to the picked turn, before it; at a node inside a runway's clear margin, which the app skips by design (the leg then holds short of a later meeting) | high. Judged along the route, not by a walk of the graph, which at a Y-shaped junction goes back up the branch the route left (EGLL A9E); every node on B is classified, each with its own finding, so an informational one cannot hide a later breach |
+| `LEG_NOT_ENDED`, `LEG_AT_OR_PAST_JUNCTION`, `LEG_ROUTE_REFUSED`, `LEG_JUNCTION_NOT_FOUND`, `LEG_APP_JUNCTION_UNREAD` | no `ProgressiveHold` before the time budget, or 15 s stopped after "Stop." with nothing held; ended or stood at or past the junction; the load refused; no node on B within 400 m of the stop; the app's junction (`_destinationNodeId`) could not be read, so the harness's own pick was measured to | medium: the pilot model brakes on every "Stop.", also a runway hold's |
+| `LEG_ENDED_ON_RUNWAY` | a `legends` leg ended, or its countdown said "Slow down" or "Stop", with the aircraft on runway pavement (`RouteRunwayCrossings.RunwayUnder`, no margin) | high: a leg never ends on a runway, and BA never asks for a stop on one (spec 8.5, 8.8) |
+| `XC_HELD_AT_CLEARED_CROSSING`, `XC_NOT_APPLIED` | a flight with a crossing cleared (`--clear-first-crossing`, `crossthenhold`) entered HoldShort at that crossing's stop, which no longer holds for any runway; the load cleared nothing | high |
+| `XC_LINE_NOT_SAID`, `XC_LINE_SAID_TWICE`, `XC_STOP_NOT_REACHED` | the aircraft came within 30 m of the cleared stop and no "Crossing runway R" was said within 100 m of it once guidance was past the stop's segment; more than one was; the flight never came within 30 m of it (a route change took it elsewhere) | high for the first two |
+| `XC_APPROACH_NOT_SAID` | a fully cleared stop's line came with no "… cleared to cross." countdown before it, not counting a line passed as guidance started | medium: a stop segment shorter than the 25 m capture radius can be passed before any tier is due |
+| `XC_CROSSING_SAID_BEFORE_ITS_SEGMENT` | "Crossing runway R" said while guidance was still on a segment before the stop's: the incursion watch's own line for an on-route hold node within 40 m that is not yet the countdown's, which stage 1's build already speaks before an ordinary hold short | information |
+| `XC_OTHER_STOPS_DIFFER` | the hold-short stops other than the cleared one are not the same, in the same order, as the same flight's with nothing cleared | high |
+| `XC_RECALC_KEPT`, `XC_KEPT_TAIL_KEPT`, `XC_RECALC_STOP_BACK`, `XC_RECALC_CLEARED_ELSEWHERE`, `XC_RECALC_STOP_MOVED_SAID` / `_UNSAID`, `XC_RECALC_ENTRY_STOP`, `XC_RECALC_CROSSED_WITHOUT_STOP`, `XC_RECALC_NOT_CROSSED` | a route change before the cleared stop: the new route clears it again at the same node (with a Turn pick's kept tail: `KEPT_TAIL`); a stop again at that node; the runway cleared at another crossing; a crossing of the runway held at another node, said ("Runway R is a stop again.") or not; the new route enters the runway instead, with a stop; crosses it with no stop (which the route change must say, HLD-17); no longer meets it | `STOP_BACK`, `CLEARED_ELSEWHERE` and `_UNSAID` high; the rest information |
+| `XC_EXCURSION_NOT_FLOWN`, `XC_EXCURSION_NO_REROUTE`, `XC_EXCURSION_PICK_LOST` | the excursion flight (below): the pilot never reached the junction it leaves from; left the route and guidance never changed it; the route change said the pick was missed or could not be kept | medium: the excursion is the harness's construction (not the pick outcome DETOUR, the app's "long detour" refusal, whose CODES lines are `TURN_DETOUR`) |
+| `XC_B_STOP_BEFORE_RUNWAY`, `XC_B_STOP_IN_RUNWAY_MARGIN` | `crossthenhold`: the stop for B lies before R (the route never reaches R's pavement), or inside a runway's clear margin | high |
+| `KEY_EARLY_NOT_CLEARED`, `KEY_EARLY_HELD_AT_STOP`, `KEY_EARLY_LINE_NOT_SAID`, `KEY_EARLY_LINE_SAID_TWICE` | `--crossing-keys`, Continue right after the first countdown call: the press did not answer "Cleared across runway R. No stop."; HoldShort was entered at that stop anyway; no "Crossing runway R" within 100 m of the stop once guidance was past its segment, or more than one | high |
+| `KEY_HOLD_NOT_RESTORED`, `KEY_HOLD_NOT_HELD_AT_STOP`, `KEY_HOLD_ON_RUNWAY_PAVEMENT` | the crossing cleared, the Hold short key right after the first "… cleared to cross.": it did not answer "Holding short of …"; the stop put back was never held; held there with the aircraft on runway pavement (`RunwayUnder`, no margin, any frame of that hold) | high |
+| `KEY_PAST_NOT_SAID`, `KEY_PAST_HELD_AT_STOP` | the crossing cleared, the Hold short key just past the line: it did not answer "Past the hold line of …"; HoldShort was entered at that stop after it | high |
+| `KEY_EARLY_NOT_PRESSED`, `KEY_HOLD_NOT_PRESSED`, `KEY_PAST_NOT_PRESSED` | the press never came: no countdown call for the stop heard while taxiing on its segment, no "cleared to cross" for it, never more than 10 m past it; nothing else of that flight is judged | information: the stop entered in the frame of its first call, a line passed as guidance started, or a route change before the stop |
 
 ## Findings of the first run (2026-09-18, 100 busiest fs2020 airports)
 
@@ -567,6 +604,297 @@ flight that fails to arrive.
   on at a runway the charted way leads to (KATL M6: "Warning: approaching runway 09L at M6, off
   route." was spoken, and the recalculated route said "with no hold short point").
 
+## Leg ends and taxiway holds (2026-11-24, 2024 navdata, plain navdata)
+
+Stage 1 of the Taxi UI Redesign: a leg with no destination is counted down and ended like a hold
+short (`ProgressiveLegEnd`), never on runway pavement, and "hold short of taxiway B" stops a
+wingspan-based setback before the first junction the route reaches, never on, inside or behind a
+runway, nor where the 25 m before it touch a runway's clear margin (`TaxiwayHoldPlacement`; 34.8 m for
+a 36 m wingspan). The setback constants are assumptions, not measured in the sim; the owner accepted them as they
+are on 2026-11-30, to be tuned if a flight shows them off.
+
+**Nothing else moved.** The branch before the stage (`f7d5c13ba`) against its end (`61a3e554f`), the
+same harness in both, modes `all wrongturn turnpicks rwystop missedexit`, the 100 busiest airports:
+23,940 scenarios in both runs, none only in one; 40,378 result lines and 4,726 finding lines, not one
+different. No existing mode flies a leg with no destination or a taxiway hold.
+
+**Where the legs end** (`legends --airports 40 --taxi-per-airport 3`, 38 of the 40 airports gave a
+leg; 113 plain legs and 61 turn legs flown both ways; re-run after the stage's review fixes, which
+moved two stops beside a runway, below, and again after the owner's "Stop before the turn" ruling of
+2026-11-25, in brackets where it changed a figure):
+
+| | without picks | with picks | picks that changed the route |
+|---|---|---|---|
+| legs | 113 | 122 | 42 [20] |
+| ended | 112 (99.1 %) | 122 (100 %) | 42 [20] (100 %) |
+| ended or stood at or past the junction | 0 | 0 | 0 |
+| stood before the junction: min / median / p90 | 18.4 / 54.5 / 69.5 m | 16.4 / 56.5 / 75.5 m [32.4 / 60.1 / 81.0 m] | 16.4 / 55.6 / 82.1 m [47.9 / 60.3 / 89.2 m] |
+| the leg ended: min / median | 24.6 / 62.0 m | 21.1 / 63.6 m [40.1 / 66.5 m] | 21.1 / 61.6 m [56.6 / 66.9 m] |
+| the stop at load, median before the junction | 37.3 m | 35.5 m [40.8 m] | 34.8 m [40.7 m] |
+
+Distances are along the route and on over the graph to the junction the app holds short of. What
+became of the picks: already made 24 [8], charted 35 [18], off-chart leg 7 [2], no such turn 20, does
+not lead there 36, and [38] dropped because the leg now ends before the turn (`SILENT` in the CSV).
+No `LEGEND_*` finding: every pick's indices still name its departure and join after the stop is
+placed, no off-chart leg is split or ends a route, no picked route passes a node on B between its
+turn and its stop, and no pick the leg ends before is said as made (`LEGEND_DROPPED_PICK_SPOKEN`, added
+with the ruling). No leg needed a route change. The run is deterministic: four shards give the same
+235 rows as one process.
+
+**Stop before the turn** (2026-11-25). A Turn pick no longer holds a taxiway stop on the picked taxiway
+(TWH-2): "Left onto A" stops where "via A" does, and a leg end that would lie on, or at the far end of, a
+pick's off-chart leg or connector ends at that turn's departure node when one before the turn is usable,
+else stays there with the pick kept (`TaxiwayHoldPlacement.PlaceLegEnd`; no leg here needed that fallback).
+The same command before (at `4741b2b5c`, byte-identical to the stage-1 CSV) and after: the plain legs and
+every other pick unchanged, exactly 38 picked legs changed, all now ending on Z before the turn with the
+pick dropped and nothing said about it (17 charted, 16 already made, 5 off-chart). None of the eight
+picked legs that stood under 25 m from the junction still does (ZUTF "V6, K" to K2 both ways: 16.4 and
+16.6 to 52.5 and 70.9 m; OTHH, WMKK, KJFK, KMIA, EGLL; ZSPD "C2, P2, left onto P2, hold short of C",
+19.0 to 146.3 m: its stop is now the departure node of its 59 m off-chart leg, 128.5 m before C along the
+graph). Flown with plain `Choose` for the leg end too, ZSPD ended the leg on the off-chart leg itself
+(`LEGEND_ENDS_OFFCHART`), its "Off-chart leg" sentence never said; an interim fix that re-placed that stop
+with the old floor kept it at the C junction, the aircraft 19.0 m from C (its point to insert 1.1 m before a
+P2 node found no edge within reach).
+
+**On a runway.** No leg ended, and no "Slow down" or "Stop." of a leg end was spoken, with the aircraft
+on runway pavement (`LEG_ENDED_ON_RUNWAY`: 0). Before the review fixes the same check found two, both
+plain legs that cross a runway just before B, both "Slow down" spoken on the pavement at 15 kt: RKSI
+"via C9, hold short of B3" (33L; the stop was an existing node 51 m before the junction, whose 25 m
+approach lay over the runway's margin) and KLSV "via A, hold short of F" (03L; an inserted point 35 m
+before it). A stop is now usable only when the 25 m before it is clear of every runway's margin, and a
+leg end never ends, nor says "Slow down" or "Stop", on runway pavement: RKSI now stops at a point
+inserted 35 m before B3 and heard "Slow down" 40 m out, off the runway; KLSV stops at the F junction
+itself (`stop_m_before_junction_at_load` 0), the leg ended 25 m and the aircraft stood 18 m before it.
+Every other row of the CSV, and every CODES line, is as at the stage's end.
+
+**Measured, left as it is** (traced with `--trace ICAO:legend:…`):
+
+- **The countdown depends on the last segment.** It runs only while the aircraft is on the route's
+  last segment, and the 25 m capture radius usually ends the leg before the "Stop." tier is due, so the
+  closing sentence takes its place. Of the 234 legs that ended, 84 [93] heard "in N metres" and then "Slow
+  down" (last segment median 100 m [97 m]), 115 [119] "Slow down" only (15 m), 10 [14] "Stop." only (6 m),
+  and 25 [8], all turn legs, no countdown line at all before "Hold short of taxiway B. Set a new route
+  when cleared." (6.5 m [7.6 m]: a stop a few metres past a node, LTFM "B7, B8A", VHHH "H, H8", which now
+  stop before the turn). None heard three lines.
+- **A stop less than 25 m past a turn ends the leg before the turn.** The capture is a straight line
+  to the stop, so it reaches round the corner: 45 [16] turn legs ended with the aircraft still more than
+  45° off the last segment (LFPG "Q2, Y6": the stop 17 m along Y6, the leg ended on Q2 before the 110°
+  turn, "Taxiway Y6. Hold short of taxiway Q." spoken together; since the ruling that leg stops on Q2,
+  and EGLL "A9W, A9E, left onto A9E" is one of the 16). The aircraft stops short of B either way.
+- **A stop moves back before the turn onto A when the junction with B lies less than the setback past
+  it.** In 46 of the 56 refused picks the route ends on Z, not A (KLSV "E, F": J is 12 m along F, the
+  stop 35 m back on E; KORD "N3, N" to A10). Before the 2026-11-25 ruling a pick applied held the stop
+  on A, at the junction or the first node past the turn; now it does not, and 38 more picked legs end on
+  Z (83 of the 122).
+- **Nine legs stood under 25 m from the junction** [one since the ruling], eight turn legs whose stop
+  is at the junction or within 5 m of it: the picked turn lies less than the setback before B (ZUTF
+  "V6, K" to K2, KJFK "B, MB" to P), or the setback point falls on the off-chart leg (OTHH "A5, A6";
+  ZSPD and WMKK are off-chart legs too, not traced). They stood 16 to 23 m before it along the route, 15
+  to 19 m in a straight line: the capture radius and the braking. All eight now stop before the turn;
+  ZSPD "C2, P2", whose stop fell after its off-chart leg, at its join, B 50 m on, now ends where that leg
+  starts. The one left is KLSV "via A, hold short of F", whose stop is the junction because runway 03L
+  lies just before it (18.4 m). With a 36 m wingspan the nose is about 20 m ahead of the point measured,
+  so at such a stop it can be on B, not just near its edge.
+- **A stop before the turn is set back along the route only.** Where Z itself carries on and meets B
+  just past the turn, the stop can stand close to that other meeting: LTFM "B7, right onto B8A, hold
+  short of A7" stops at the B7/B8A junction n5655, 16 m along B7 from n5093 on A7; KDEN "D, right onto
+  D8, hold short of WC" stops at the D/D8 junction n2742, 7 m along D from WC at n3738. These and the
+  other new stops at a fork before the turn are most of the legs whose junction the harness's own walk
+  finds elsewhere (below).
+- **Two picked routes reach their turn over B** [one since the ruling]. The charted link to the turn
+  crosses B before the join, and the leg then holds short of B a few metres on
+  (`LEG_PICK_LINK_CROSSES_B`): KDEN "D, D8, right onto D8, hold short of WC" crossed WC at n3738
+  ("Crossing taxiway WC.") and stopped at the WC junction n3678, 8 m from it, the aircraft 8.6 m from
+  that node (now it stops before the turn, above); EGLL "A9W, A9E, left onto A9E, hold short of A"
+  drives 6 m along A to its turn. The leg still stops before the first meeting with B past the turn,
+  which is all the acceptance check asks.
+- **A loop near the end ends the leg at its apex.** ZBAD "via Z3" reverses 165° three segments before
+  the end; KDTW "K, Y, right onto Y" is a picked route that reverses about 170° 94 m after the join,
+  just past TURN-4's 80 m. The straight-line capture fires as the aircraft passes near the stop on the
+  way out, before the loop is driven: 112 and 99 m before the junction along the route, 63 and 56 m in
+  a straight line.
+- **83 [97] legs stood more than 60 m back**: an existing node up to 40 m beyond the setback is taken
+  before a new one is inserted, and the capture radius ends the leg 25 m before the stop. A stop before
+  the turn whose setback point falls on an off-chart leg goes back to its departure node, 91 m before
+  the junction at RJAA "K, E2" and 128.5 m at ZSPD "C2, P2" (along the graph; 109 m along the route).
+- **KPHL "via G, hold short of E" did not end**: it starts 34 m before the runway 17 hold line at G.
+  Standing still, the runway countdown says "Hold short runway 17 at G in 35 metres. Slow down." and
+  then "Hold short runway 17 at G. Stop." (the stopped-in-zone line), but the hold's standstill capture
+  is 30 m, so guidance stays in Taxiing and the pilot model, braking on "Stop.", never moves. A runway
+  hold's behaviour and the pilot model's, not the leg end's.
+- The turn legs' starts are chosen from the graph and checked with the router alone; `LoadRoute`'s own
+  route can join A elsewhere (KORD "C1, C" joins C 125 m before M), and 56 of the 122 picks were
+  refused (no such turn 20, does not lead there 36). The refusals were not traced one by one.
+- The junction is the app's own (`_destinationNodeId`, read by reflection): the harness's walk from
+  the stop picked another node in 19 legs, all refused picks whose stop sits at a fork before the turn;
+  since the ruling in 45, the 26 more all picks the leg now ends before.
+
+### The window's leg-end pick in the harness (2026-11-30, 2020 navdata, 100 busiest airports)
+
+`FormLegEnd` moved to the pick the window has made since 2026-11-25 (`ClearanceLegEnd.NearestAhead` from the node
+ahead, a junction the aircraft would turn round for ranked last). `legends` and `crossthenhold` were flown with the
+old pick and the new one, four shards each, the same airports:
+
+- `legends`: 699 legs with the old pick, 713 with the new; 675 are the same leg in both. The other 24 and 38 are
+  starts whose pick moved to another junction, so the leg is a different one (the harness keeps a start only where
+  the window's pick is the junction it faces). Every leg ended in both runs; on the shared legs the standstill
+  differs by 1.1 m at most; the finding codes are the same (two `HOLD_CALLED_PASSING_BEFORE_STOP` in each).
+- `crossthenhold`: the same 181 legs in both, every one ended, standstill within 0.1 m, the same finding codes.
+
+So the harness now flies the window's own leg ends, and every outcome it measured with the old pick holds with the new one.
+
+## Cleared crossings (2026-11-25, 2024 navdata, plain navdata)
+
+Stage 2 of the Taxi UI Redesign: a runway crossing the pilot was cleared for (`LoadRoute(...,
+clearedCrossings:)`, `ClearedCrossingHolds`) loses its stop but is still counted down ("Runway 17L at C11 in 40
+metres, cleared to cross."), named at its line ("Crossing runway 17L at C11."), clearable early by Continue and
+put back by the Hold short key. All runs: `--sim fs2024`, `VP_NOOSM=1`, the 40 busiest airports, 3 plans each.
+
+**Nothing else moved.** Stage 1's end (`678c943ad`) against stage 2's (`a89c3babf`), the same harness in both,
+modes `taxi wrongturn turnpicks rwystop missedexit`: 3,404 scenarios in both runs, none only in one; 4,941 result
+lines and 1,036 finding lines, not one different. The harness below, without its new option, flies those five
+modes to the same lines again, and `legends` to the same 235 rows, codes and findings as stage 1's final run.
+
+**`--clear-first-crossing`** (`taxi`, `turnpicks`). After each flight, the same plan is loaded once, the first
+crossing not already passed is read from the route's `RunwayEvents` (route order: where the route reaches the
+runway), and the plan is loaded again on a fresh manager with `clearedCrossings: [that runway]`, as the planner
+hands it over. That flight has its own CODES kind (`TAXI_XC`, `TURN_CHARTED_XC`, …) and an `XC|` results line, and
+is compared with the flight just flown with nothing cleared. A plan whose route crosses no runway is not flown
+again. The flights with nothing cleared are byte-identical to a run without the option. For the kept-tail
+recalculation, every pick that changed the route also gets an **excursion** (`TURN_EXCURSION`, then
+`TURN_EXCURSION_XC`): from a junction at least 100 m into the route and 60 m before both the turn and the cleared
+stop, the pilot drives a branch off the route (45 to 135 degrees off, 120 m long and 60 m away from the route, clear
+of every runway) and holds that heading until guidance re-routes. The stop is then either in the kept tail (at or
+after the turn's departure) or on the stretch the recalculation builds afresh.
+
+| | flights | held at the cleared crossing | its line said once, at the line | and the watch's "Crossing runway R" before the countdown too | "… cleared to cross." before the line | other stops as with nothing cleared |
+|---|---|---|---|---|---|---|
+| `taxi` (shortest route and clearance) | 92 | 0 | 90 of 90 | 27 of 92 | 76 of 76 | 92 |
+| `turnpicks` (no pick, charted, off-chart, miss) | 224 | 0 | 212 of 213 | 58 of 224 | 197 of 197 | 224 |
+| `turnpicks` excursions | 48 | 0 | 39 of 39 | 9 of 48 | 39 of 39 | 48 |
+
+Every first crossing cleared was a single-runway stop (352) or the route's start hold (12); none was a stop shared
+with another runway. "Its line said once, at the line" counts the flights that reached the stop with the crossing
+still cleared there (a route change can move it, below), and only what is said once guidance is past the stop's
+segment: none of those missed it (`XC_LINE_NOT_SAID` 0, `XC_STOP_NOT_REACHED` 0). It leaves out the incursion
+watch's own "Crossing runway R" said about 40 m before, while guidance is still on the segment before the stop's,
+which 94 of the 364 flights heard as well, so they heard "Crossing runway R" twice (below, "Measured, left as it
+is"). The countdown's "cleared to cross" is counted where a countdown is due:
+not at a start hold, and not where the line was passed as guidance started (18 flights; at UUWW and KNZY the two come
+in one utterance, "Runway 01 at M1 in 0 metres, cleared to cross. Crossing runway 01 at M1."). The one flight with
+more than one line is a miss flight (ZSPD Gate 77, "left onto P1", taking the charted way), whose charted way
+passes the cleared stop off the route: the line, then "Crossing runway 35R at P1." again 0.1 s and 10 s later from
+the incursion watch, which the line latches off only for the stop's own node (the same flight with nothing cleared
+hears the watch's line before its countdown and again after its Continue).
+
+**Route changes before the cleared stop.** 34 recalculations kept a Turn pick's tail. 24 of them, all after an
+excursion, cleared the stop again at its node: all 11 with the stop in the kept tail, and 13 whose stop lay on the
+stretch rebuilt before the turn but came back at the same node. The other 10 kept the tail with the stop before the
+turn, and the rebuilt stretch met the runway at another stop (KPHL, 6), not at all (WMKK, 2) or with no stop (OEJN,
+2). 13 more (miss
+flights, no tail) cleared it again at its node. 22 flights lost the clearance in all: those 10, 8 where the pick was
+missed or "could not be kept" so no tail was kept, and 4 with no pick (KLAX, KPHL). The new route stops for that
+runway at another node and says so, "Runway 09L is a stop again." (16); no longer meets it (3: WMKK twice, OMDB);
+crosses it with no stop, said "with no hold short point for runway 34C" (2, OEJN, below); or now
+enters it at B17 with a stop and a countdown, but no "is a stop again", which `DroppedOnRecalculation` says only for
+a crossing (1, KLAX, a miss flight). No route change brought a stop back at the cleared node, cleared another
+crossing of the runway, or moved a crossing's stop without a word.
+
+**Cross then hold** (`crossthenhold`, stage 1's final review: KCLE, P across 24L, then hold short of L): 50 legs
+at 18 airports, the runway's far edge 18 to 149 m (median 101) before the B junction. With nothing cleared, every
+route stopped for the runway first. Cleared: 38 at a stop, 12 at the start hold. No leg entered HoldShort at the
+runway; every leg said its "Crossing runway" line once at the line, and all 38 counted down said "cleared to
+cross" first; in 4 of the 50 the incursion watch's "Crossing runway R" came before the countdown as well, so those
+heard it twice; every leg ended (none at or past the junction, standstill 4.9 to 78.2 m before it, median 52.0 m);
+`LEG_ENDED_ON_RUNWAY` 0. Every stop for B lies past the runway, 16.8 to 113.8 m (median 63.6) beyond its far
+pavement edge, and clear of every runway's margin. KCLE "via S, hold short of L": "Runway 24L in 30 metres, cleared
+to cross.", "Crossing runway 24L.", "Hold short taxiway L in 55 metres. Slow down.", "Hold short of taxiway L. Set a
+new route when cleared.", the aircraft at rest 56 m before L. Four shards give the same 50 rows as one process.
+
+**Measured, left as it is:**
+
+- **"Crossing runway X" before the countdown.** In 94 of the 364 flights (and 4 of the 50 legs) the incursion
+  watch says "Crossing runway 17L at C11." while guidance is still on the segment before the stop's, about 40 m
+  out, and the line follows: "Crossing runway 17L at C11." / "Runway 17L at C11 in 40 metres, cleared to cross." /
+  "Crossing runway 17L at C11." (LTFM). Stage 1's build says the same watch line before an ordinary hold:
+  "Crossing runway 17L at C11." then "Hold short runway 17L at C11 in 40 metres. Slow down." The watch skips only
+  the countdown's own node, the current segment's end, and the stop segments are short (20 to 40 m).
+- **A recalculation that the no-op guard drops is adopted when the cleared stop is not on the new route** (the
+  RTE-22 amendment). KPHL and KLAX: an early recalculation as the pilot model leaves the stand, discarded with
+  nothing cleared, is adopted cleared; the new route meets the runway at another stop and says "Runway 09L is a stop
+  again." (KPHL, 6 picked flights; its 2 plain flights adopt the same recalculation with nothing cleared too) or ends
+  a crossing-on-the-runway artefact (KLAX, 2: the flight with nothing cleared stops on 25L's pavement at H8; cleared,
+  the new route crosses once at H9).
+- **Eleven `crossthenhold` stops are the B junction itself**, all where the runway's far edge is 65 m or less
+  before it, as stage 1 placed KLSV "via A, hold short of F": no setback point had its 25 m approach clear of the
+  margin.
+  In four (LTFM "H1, G6A", KLSV "A, B", EDDF "M11, R7", KDTW "V, Z": the edge 18 to 33 m out) even the junction's
+  25 m approach crosses the margin, and the aircraft stood 4.9 to 18.4 m before the junction; with a 36 m wingspan
+  the nose can be on B.
+- The excursion is the harness's construction: 12 of 48 never reached their junction, 3 got no route change, 3
+  heard "could not be kept" (12, 4 and 3 with nothing cleared). At OEJN Parking 137 the recalculations were refused
+  for 38 s ("heads backwards") and the route finally adopted crosses 34C with no stop, said "with no hold short
+  point for runway 34C", before the pilot model drives onto it (`RUNWAY_ENTERED_UNHELD`, with nothing cleared too).
+
+## Crossing keys (2026-11-25, 2024 navdata, plain navdata)
+
+Stage 2's final review: Continue before the line and the Hold short key had no integration measurement.
+**`--crossing-keys`** (`taxi`, `turnpicks`: the plain flights, the Turn pick base, and every pick that changed the
+route, each after its `--clear-first-crossing` flights) flies every plan three times more at its first crossing (the
+first not already passed, in route order, as `--clear-first-crossing` reads it), each with its own CODES kind
+(`TAXI_KEY_EARLY`, `TURN_CHARTED_KEY_HOLD`, …) and a `KEYS|` results line (where the aircraft was at the press, the
+key's answer, the holds at that stop, its lines). The key's answer is put back into the capture, so the next frame
+hears it like any other line.
+
+- **EARLY**: nothing cleared; Continue (Input Y, `ContinuePastHoldShort`) in the frame the first countdown call for
+  that stop is heard ("Hold short runway 22R in 120 metres."), guidance taxiing on the stop's segment. Flown where the
+  stop is the crossing's own, on a segment, for that runway alone, not the pilot's own hold and not on the route's last
+  segment (what `CanClearEarly` allows). Expected: "Cleared across runway 22R. No stop.", no HoldShort there, and its
+  "Crossing runway 22R." said once, at the line.
+- **HOLD**: the crossing cleared at load (as `--clear-first-crossing`); the Hold short key (Input Alt+Y,
+  `HoldShortOfNextClearedRunway`) in the frame of the first "… cleared to cross." naming the runway. Flown where the
+  clearing took a stop off whole (not a start hold, not a shared stop). Expected: "Holding short of …", HoldShort
+  entered at that stop, never with the aircraft on runway pavement.
+- **PAST**: cleared as for HOLD; the key at the first frame the aircraft is more than `StopPassedToleranceMetres`
+  (10 m) beyond the stop node along the route (`ClearedCrossingHolds.MetresPastStop`): just past the line as the key
+  itself judges it. Within that, off the runway's pavement, the aircraft is still at the line and the key puts the stop
+  back, by design (`ClearedCrossingHoldShortKeyTests`). Expected: "Past the hold line of …", no HoldShort there.
+
+All runs: `--sim fs2024`, `VP_NOOSM=1`, `--airports 40 --taxi-per-airport 3`, `taxi` and `turnpicks` one process each.
+The flights with no key (236 `taxi` and 3,339 `turnpicks` result lines, 88 and 388 finding lines) are the same, line
+for line, as a run without the option.
+
+| | key flights (29 airports) | pressed | answered | held at that stop | its line | where pressed |
+|---|---|---|---|---|---|---|
+| EARLY | 220 | 195 | 195 "Cleared across runway R. No stop." | 0 | said once, at the line, in 195 of 195 | 28 to 116 m from the stop node (median 56) |
+| HOLD | 220 | 211 | 211 "Holding short of R. N metres." | 211, none on runway pavement | | 0 to 116 m from the stop node (median 53) |
+| PAST | 220 | 214 | 214 "Past the hold line of R." | 0 | | 10.0 to 17.8 m past the stop node (median 10.4), none on runway pavement |
+
+Re-run the same day after the owner's "Ignore it" ruling (a Continue before the line within 2 s of the Continue that
+resumed taxiing does nothing, `PairedCrossingHoldWindow.IgnoresEarlyContinue`), with the "Stop before the turn" and
+"Warn at Calculate" changes in the build too: every `taxi` and `turnpicks` result and finding line the same. No key
+flight presses that soon after a resume: the double press the ruling settles is not flown.
+
+`taxi` flew 87 of each (261), `turnpicks` 133 (399). Not flown: the plans whose route crosses no runway (287 per
+variant), whose first crossing is a start hold (10 per variant), and in `taxi` 4 clearance flights whose probe found no
+route and 1 refused route (per variant). No `KEY_` finding but the not-pressed ones:
+
+- **EARLY, 25 not pressed.** In 23 the stop was entered with no countdown call heard while taxiing on its segment
+  (in the frame its first call came, or with none), so there was no rolling approach to press in: a stop segment
+  shorter than the 25 m capture radius ("Stop. Hold short of runway 09L.
+  Press continue when cleared. Hold short runway 09L in 20 metres. Stop.", KPHL N; 15 m at OMDB) or an exit route
+  starting at the stop (KSLC Q, KNZY F, KMIA S, KLSV E, OEJN H1, OETF C, UUWW M1). In 2 (KPHL) a route change before
+  the stop took the route off it.
+- **HOLD, 9.** 3 routes start at the cleared line, said as guidance starts with nothing to count down (KSLC, OEJN,
+  OETF); in 6 the [RTE-22]-exception recalculation moved the cleared stop before it was reached and said "Runway 09L is
+  a stop again." (KPHL 4, KLAX 2; "Measured, left as it is" above).
+- **PAST, 6.** The same 6 route changes.
+
+In 58 of the 195 EARLY flights the incursion watch also said "Crossing runway R" before the countdown (above). At
+UUWW (exit M1 → Parking 82) the HOLD key came in the first frame, with "Runway 01 at M1 in 0 metres, cleared to
+cross. Crossing runway 01 at M1.": the aircraft stood at the line, off the runway, so the key put the stop back
+("Holding short of runway 01 at M1. 0 metres.") and it held there.
+
 ## Ninth round — a hold passed beside its node, and the missed turn (2026-11-27, 100 busiest fs2024 airports, plain navdata)
 
 PR 369 (the hold taken beside its node, [HLD-24](invariants/hold-abeam.md#hld-24), and a route that ends far from its runway spoken as the end of the route) and its review fixes, against main: three frozen builds (main, the PR as authored, the final tree) with the same harness source. `VP_NOOSM=1`, as no OSM snapshot is on this machine; fs2024 only, as no fs2020 database is installed.
@@ -662,6 +990,22 @@ The final column adds what a review of the first version found: a junction judge
 **Measured and rejected:** skipping the next stop's node in the incursion guard (instead of latching it in silence). It freed the false off-route warnings the wrong "Passing" line's cooldown had masked, for a neighbouring line of the same runway in the countdown's last seconds (KSLC "Warning: approaching runway 16L at G, off route." between "Slow down" and "Stop" at H): `OFF_ROUTE_WARNING_ON_ROUTE` 67 → 98, and silent wrong turns 11 → 15. And the advance notice's word from the aircraft's heading alone, said up to 300 m out: "In 120 metres, continue onto taxiway L." before "Sharp left now, taxiway L." (KATL, a right-hand curve into a sharp left), and from a stand "In 110 metres, sharp right onto taxiway E2, 120 degrees." for a sharp left (KDTW D 3): opposite-side notices fell only to 303.
 
 Replayed from the pilot's own frames through the app's real provider stack (the same online data: 115 segments, 1,783 m), the 21:29 departure now hears "Hold short runway 04L at AA in 300 feet." at 299 ft, "… in 175 feet. Slow down." at 168 ft, "… in 100 feet. Stop." at 90 ft, and "In 400 feet, sharp right onto taxiway F3, 90 degrees." 10 s before F3; the 17:33 one "… in 350 feet." at 338 ft and "In 450 feet, sharp right onto taxiway F2, 90 degrees.".
+
+## The countdown for leg ends and cleared crossings (2026-11-27, 40 busiest fs2024 airports, plain navdata)
+
+Merging the eleventh round into the Taxi UI Redesign branch left that branch's own stops counted down on their own segment alone: the end of a leg with no destination ([STR-27](invariants/taxi-steering.md#str-27)) and a stop the pilot was cleared across ([CLR-1](invariants/cleared-crossings.md#clr-1)). They now take the same along-route countdown (`RouteAhead.NextCountdownStop`), Continue before the line and the Hold short key judge the countdown's stop rather than the cursor's segment ([CLR-3](invariants/cleared-crossings.md#clr-3)), and the incursion guard latches that stop in silence as it does a hold short ([RTE-41](invariants/taxi-position.md#rte-41)). `CountdownTiming` now judges the `legends` and `crossthenhold` legs too, with the leg's end and a cleared stop as next stops (the table above). The same harness was built against the merge (`cd71b8875`) and against the carry-over; `VP_NOOSM=1 --airports 40 --taxi-per-airport 3`:
+
+| code | merge | carry-over |
+|---|---|---|
+| `legends` (235 legs): `HOLD_COUNTDOWN_LATE` / `_MISSING` | 136 / 7 | 0 / 0 |
+| `legends`: legs ended, at or past the junction, `LEG_ENDED_ON_RUNWAY` | 233, 0, 0 | 233, 0, 0 |
+| `legends`: lines heard before the end, outer and Slow down / Slow down only / Stop only / none | 92 / 121 / 12 / 8 | 231 / 1 / 0 / 0 (and 1 the outer line only) |
+| `crossthenhold` (50 legs): `HOLD_COUNTDOWN_LATE` / `_MISSING` | 35 / 1 | 0 / 0 |
+| `crossthenhold`: `XC_CROSSING_SAID_BEFORE_ITS_SEGMENT` | 4 | 1 |
+| `crossthenhold`: "Crossing runway" lines 0 / 1 / 2+, "cleared to cross" said, held at the runway | 0 / 50 / 0, 38, 0 | 0 / 50 / 0, 38, 0 |
+| `taxi --clear-first-crossing` (328 flights): `XC_CROSSING_SAID_BEFORE_ITS_SEGMENT` | 26 | 11 |
+
+Every other code is unchanged in all three runs. The `XC_CROSSING_SAID_BEFORE_ITS_SEGMENT` left are each about another hold node of the same runway (KLAX G: a node of the 25L line on the route just before the cleared stop, which the guard latched in silence), the second-hold-node case [HLD-21](invariants/runway-holds.md#hld-21) keeps. For a leg end or a cleared stop the pass check reads the countdown's own sentence, not the frame's whole utterance, which can carry a "Passing the … hold line." about another line the route passes (EGLL A9W: "Hold short taxiway A in 60 metres. Slow down. Passing the runway 27R at A9W hold line.", the leg ending 36 m on, read as a `HOLD_CALLED_PASSING_BEFORE_STOP` before the fix); hold shorts are judged as in the eleventh round.
 
 ## Twelfth round — a bridge between cleared taxiways that never meet (2026-11-27, 100 busiest fs2024 airports, plain navdata)
 

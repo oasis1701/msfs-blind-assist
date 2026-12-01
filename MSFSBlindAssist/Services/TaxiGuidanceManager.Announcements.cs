@@ -64,6 +64,11 @@ public partial class TaxiGuidanceManager
         int nextIdx = _currentSegmentIndex + 1;
         if (nextIdx >= _route.Segments.Count)
         {
+            // A leg with no destination (Progressive Taxi) has no "X ahead.": its end is counted
+            // down by CheckHoldShortCountdown, the way a hold short is.
+            if (_progressiveTerminator != null)
+                return;
+
             // A route that ends at a hold short whose countdown has begun: the countdown already names
             // it, along the route, and "Runway 04L ahead." on reaching a 2.1 m last segment came 0.2 s
             // after "… Stop." and cut it off (KEWR 04L via AA, replayed 2026-11-27).
@@ -873,11 +878,22 @@ public partial class TaxiGuidanceManager
         string offer = _rerouteOffered && _state == TaxiGuidanceState.Taxiing
             ? Navigation.RerouteOffer.StatusSuffix
             : "";
+
+        // The next stop of any kind (the Hold short key's finder), the route's last segment left out: the sentence's end
+        // already names it. A cleared crossing is named as one, so the pilot hears BA will not stop there.
+        string stopClause = "";
+        var aircraftNow = _positionInitialized
+            ? new ClearedCrossingHolds.HoldShortKeyAircraft(_lastLat, _lastLon, _lastGroundSpeedKts)
+            : (ClearedCrossingHolds.HoldShortKeyAircraft?)null;
+        if (ClearedCrossingHolds.FindNextStop(_route, _currentSegmentIndex, aircraftNow, _graph?.RunwayCenterlines,
+                _destinationName, leaveOutLast: true, includeCleared: true, skipStart: false) is { } nextStop)
+            stopClause = ClearedCrossingCallouts.StatusClause(nextStop.Label, FormatDistance(nextStop.Metres), nextStop.Cleared);
+
         // The distance runs to the end of the route, which on a route ending far aside of its
         // runway is not the runway (_routeEndsFarFromRunway): "450 metres to Runway 20L" there
         // was 450 m to a point 1,500 m from it.
         string distanceTo = Navigation.RunwayReachGate.StatusDistanceTarget(_destinationName, _routeEndsFarFromRunway);
-        return $"{taxiway}{nextTurn}, {distStr} to {distanceTo}.{offer}";
+        return $"{taxiway}{nextTurn}{stopClause}, {distStr} to {distanceTo}.{offer}";
         } // end lock(_stateLock)
     }
 
@@ -914,7 +930,7 @@ public partial class TaxiGuidanceManager
         // told the pilot nothing about the route's shape, and at KSFO (2026-07-01) two unexplained
         // "hold short of runway 10L" callouts read as a giant loop. The clause comes from the route's
         // recorded events, never from hold labels, so a crossing that could not be held is still
-        // said. Other hold-short points (end of taxiway, named holding points) are counted; a
+        // said. Other hold-short points (taxiway stops, named holding points) are counted; a
         // runway destination's own countdown rail is excluded (ShouldExcludeFinalHold).
         string crossingClause = RouteRunwayCrossings.DescribeRunwayEvents(route.RunwayEvents);
         int otherHolds = RouteRunwayCrossings.CountNonRunwayHoldShorts(
