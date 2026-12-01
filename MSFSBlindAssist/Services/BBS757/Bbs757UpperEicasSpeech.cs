@@ -1,4 +1,5 @@
 using System.Globalization;
+using MSFSBlindAssist.Services.WasmMemory;
 
 namespace MSFSBlindAssist.Services.BBS757;
 
@@ -75,9 +76,9 @@ public static class Bbs757UpperEicasSpeech
     /// </list>
     /// Nothing else is spoken: no gauge value, TAT, TAI, REV, in-flight start block, page or RECALL word.
     /// </summary>
-    public static IReadOnlyList<Bbs757SpokenLine> Changes(Bbs757UpperEicasReading heard, Bbs757UpperEicasReading now)
+    public static IReadOnlyList<DisplaySpokenLine> Changes(Bbs757UpperEicasReading heard, Bbs757UpperEicasReading now)
     {
-        var lines = new List<Bbs757SpokenLine>();
+        var lines = new List<DisplaySpokenLine>();
         var before = States(heard);
         var after = States(now);
         bool recallPressed = double.IsFinite(heard.RecallTime) && double.IsFinite(now.RecallTime)
@@ -107,7 +108,7 @@ public static class Bbs757UpperEicasSpeech
 
         // 5. The thrust reference.
         if (!string.Equals(heard.ThrustReference, now.ThrustReference, StringComparison.Ordinal))
-            lines.Add(new Bbs757SpokenLine(Bbs757UpperEicasDisplay.ThrustKey, ThrustLine + (now.ThrustReference ?? None)));
+            lines.Add(new DisplaySpokenLine(Bbs757UpperEicasDisplay.ThrustKey, ThrustLine + (now.ThrustReference ?? None)));
 
         // 6. The engine gauge colors.
         var colors = new List<string>(4);
@@ -119,7 +120,7 @@ public static class Bbs757UpperEicasSpeech
             if (ColorSaid(then.Right, then.RightColor, current.Right, current.RightColor) is { } rightColor)
                 colors.Add(Right + " " + label + " " + rightColor);
         }
-        if (colors.Count > 0) lines.Add(new Bbs757SpokenLine(Bbs757UpperEicasDisplay.ColorsKey, MessageLine + string.Join(", ", colors)));
+        if (colors.Count > 0) lines.Add(new DisplaySpokenLine(Bbs757UpperEicasDisplay.ColorsKey, MessageLine + string.Join(", ", colors)));
 
         return lines;
     }
@@ -154,7 +155,7 @@ public static class Bbs757UpperEicasSpeech
         return rows;
     }
 
-    private static Bbs757SpokenLine OnMessages(string text) => new(Bbs757UpperEicasDisplay.MessagesKey, text);
+    private static DisplaySpokenLine OnMessages(string text) => new(Bbs757UpperEicasDisplay.MessagesKey, text);
 
     /// <summary>Each message id in <paramref name="r"/>, true when any of its entries is uncancelled.</summary>
     private static Dictionary<int, bool> States(Bbs757UpperEicasReading r)

@@ -1,7 +1,8 @@
-namespace MSFSBlindAssist.Services.BBS757;
+namespace MSFSBlindAssist.Services.WasmMemory;
 
-/// <summary>The status lines and rows of every 757 display reader, worded as the PMDG 737's, with the reader's name.</summary>
-public static class Bbs757DisplaySpeech
+/// <summary>The status lines and rows of every <see cref="DisplayMonitor{TLayout, TReading}"/> reader, worded as the
+/// PMDG 737's, with the reader's name.</summary>
+public static class DisplaySpeech
 {
     public static string Unavailable(string name, string reason) => $"{name} announcements unavailable: {reason}";
 

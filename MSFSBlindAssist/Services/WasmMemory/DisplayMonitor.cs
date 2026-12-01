@@ -1,13 +1,12 @@
-using MSFSBlindAssist.Services.WasmMemory;
 using static System.FormattableString;
 
-namespace MSFSBlindAssist.Services.BBS757;
+namespace MSFSBlindAssist.Services.WasmMemory;
 
 /// <summary>A 757 display monitor without its reading type, so one registry holds every reader's.</summary>
-public interface IBbs757DisplayMonitor : IDisposable
+public interface IDisplayMonitor : IDisposable
 {
     /// <summary>Starts reading through <paramref name="env"/> on the monitor's own timer.</summary>
-    void Start(IBbs757DisplayEnvironment env);
+    void Start(IDisplayEnvironment env);
 
     /// <summary>Flight reload: drops the memory and searches again; the new flight's first good reading is a silent
     /// baseline.</summary>
@@ -22,22 +21,22 @@ public interface IBbs757DisplayMonitor : IDisposable
     /// <summary>The display window's rows: the reader's while running, else one status row.</summary>
     IReadOnlyList<string> View();
 
-    /// <summary>The reader's simulator inputs (<see cref="IBbs757DisplayReader{TLayout, TReading}.SimInputs"/>), which
+    /// <summary>The reader's simulator inputs (<see cref="IDisplayReader{TLayout, TReading}.SimInputs"/>), which
     /// the registry records so the definition puts each on SimConnect's batch: never listed apart from the reader.</summary>
-    IReadOnlyList<Bbs757SimInput> SimInputs { get; }
+    IReadOnlyList<DisplaySimInput> SimInputs { get; }
 }
 
 /// <summary>
 /// Reads one BlueBird 757 display from BBS752.wasm's memory and speaks its changes: the PMDG 737 FMA monitor's state
-/// machine and timings (S1), made generic over an <see cref="IBbs757DisplayReader{TLayout, TReading}"/>. Ticked every
-/// <see cref="IBbs757DisplayReader{TLayout, TReading}.TickMs"/> on the UI thread, it waits while the simulator is not up
+/// machine and timings (S1), made generic over an <see cref="IDisplayReader{TLayout, TReading}"/>. Ticked every
+/// <see cref="IDisplayReader{TLayout, TReading}.TickMs"/> on the UI thread, it waits while the simulator is not up
 /// (disconnected, no flight, another aircraft), has the shared module session analyse the installed files and locate the
-/// module's memory (through <see cref="IBbs757DisplayEnvironment"/>, off the UI thread, polled with
+/// module's memory (through <see cref="IDisplayEnvironment"/>, off the UI thread, polled with
 /// <see cref="Task.IsCompleted"/> and never continued), and runs on a candidate's first reading that is not corrupt.
 /// A reading is trusted on structure alone (B757-30): the layout the generator derived for this exact BBS752.wasm, the
 /// sampler finding its objects by vptr with every read inside the module, and the reading not
-/// <see cref="IBbs757Reading.Corrupt"/>. No simulator value ever judges it; a reader's
-/// <see cref="IBbs757DisplayReader{TLayout, TReading}.SimInputs"/> only feed its sampler (S10). Each change is spoken once
+/// <see cref="IDisplayReading.Corrupt"/>. No simulator value ever judges it; a reader's
+/// <see cref="IDisplayReader{TLayout, TReading}.SimInputs"/> only feed its sampler (S10). Each change is spoken once
 /// it has settled for 300 ms. No change is spoken while the display is dark or for 10 s after it powers up (status lines
 /// are: "resumed" as soon as a dark candidate runs after a heard stop, "stopped" when memory is lost), and the first
 /// good reading after Start or Restart, after any wait for the simulator, and after the display was dark or powering up,
@@ -48,9 +47,9 @@ public interface IBbs757DisplayMonitor : IDisposable
 /// each change line by its own; a mute silences speech, never the window. Errors never escape a tick: they are logged and
 /// end in Unavailable, and Restart recovers.
 /// </summary>
-public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMonitor
+public sealed class DisplayMonitor<TLayout, TReading> : IDisplayMonitor
     where TLayout : class
-    where TReading : IBbs757Reading
+    where TReading : IDisplayReading
 {
     internal const long SettleMs = 300;
     internal const long LocateRetryMs = 5_000;
@@ -72,8 +71,8 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
     /// <summary>What a reading is: torn or out of range, dark or powering up, or good.</summary>
     private enum Verdict { Corrupt, Quiet, Good }
 
-    private readonly IBbs757DisplayReader<TLayout, TReading> _reader;
-    private IBbs757DisplayEnvironment? _env;
+    private readonly IDisplayReader<TLayout, TReading> _reader;
+    private IDisplayEnvironment? _env;
     private System.Windows.Forms.Timer? _timer;
     private State _state = State.Stopped;
     private bool _inTick;
@@ -90,8 +89,8 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
     private long? _downSinceMs; // the memory lost while running since then, until it runs again
 
     // The candidate being read and those waiting. The monitor owns them all and disposes each once.
-    private IBbs757DisplaySampler<TReading>? _sampler;
-    private readonly Queue<IBbs757DisplaySampler<TReading>> _candidates = new();
+    private IDisplaySampler<TReading>? _sampler;
+    private readonly Queue<IDisplaySampler<TReading>> _candidates = new();
     private long _candidateStartMs;
 
     // The display's power (S4) as the sampler being read sees it, from its readings that are not corrupt.
@@ -110,13 +109,13 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
     // survives Restart: after a flight reload the new flight's first reading is a silent baseline, and without this the
     // "stopped" the pilot heard was never answered. Start with another environment, and Stop, forget it.
     private bool _resumeOwed;
-    private string _reason = Bbs757DisplayReasons.InternalError; // why unavailable, or the search window's last failure
+    private string _reason = DisplayReasons.InternalError; // why unavailable, or the search window's last failure
 
     // The reader's simulator inputs (S10), and their keys as each tick reads the simulator with them.
-    private readonly IReadOnlyList<Bbs757SimInput> _inputs;
+    private readonly IReadOnlyList<DisplaySimInput> _inputs;
     private readonly IReadOnlyList<string> _inputKeys;
 
-    public Bbs757DisplayMonitor(IBbs757DisplayReader<TLayout, TReading> reader)
+    public DisplayMonitor(IDisplayReader<TLayout, TReading> reader)
     {
         _reader = reader ?? throw new ArgumentNullException(nameof(reader));
         _inputs = Array.AsReadOnly(reader.SimInputs.ToArray());
@@ -125,7 +124,7 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
 
     internal string StateName => _state.ToString();
 
-    public IReadOnlyList<Bbs757SimInput> SimInputs => _inputs;
+    public IReadOnlyList<DisplaySimInput> SimInputs => _inputs;
 
     /// <summary>The latest good reading while running and the display shows it, else default: never the last lit reading
     /// while the display is dark or powering up.</summary>
@@ -181,11 +180,11 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
         return _slowRetry;
     }
 
-    public void Start(IBbs757DisplayEnvironment env) => Start(env, startTimer: true);
+    public void Start(IDisplayEnvironment env) => Start(env, startTimer: true);
 
     /// <summary>Starts reading through <paramref name="env"/>. On a monitor that is already started it swaps in the
     /// environment and restarts; the layouts are kept only for the same environment.</summary>
-    public void Start(IBbs757DisplayEnvironment env, bool startTimer)
+    public void Start(IDisplayEnvironment env, bool startTimer)
     {
         ArgumentNullException.ThrowIfNull(env);
         bool wasStopped = _state == State.Stopped;
@@ -241,11 +240,11 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
 
     private string StatusRow() => _state switch
     {
-        State.Unavailable => Bbs757DisplaySpeech.Unavailable(_reader.Name, _reason),
+        State.Unavailable => DisplaySpeech.Unavailable(_reader.Name, _reason),
         _ when _stopReason is { } heard => StopLine(heard),
-        State.WaitingForSimulator => Bbs757DisplaySpeech.Waiting(_reader.Name),
-        State.Running or State.Verifying when _lastLit == false => Bbs757DisplaySpeech.Unpowered(_reader.Name),
-        _ => Bbs757DisplaySpeech.Starting(_reader.Name), // starting, or running while the display powers up
+        State.WaitingForSimulator => DisplaySpeech.Waiting(_reader.Name),
+        State.Running or State.Verifying when _lastLit == false => DisplaySpeech.Unpowered(_reader.Name),
+        _ => DisplaySpeech.Starting(_reader.Name), // starting, or running while the display powers up
     };
 
     private void OnTimerTick(object? sender, EventArgs e) => Tick();
@@ -269,7 +268,7 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
         }
     }
 
-    private void Step(IBbs757DisplayEnvironment env)
+    private void Step(IDisplayEnvironment env)
     {
         // Null while the simulator is not up, whether or not the reader takes any input: the silent wait.
         var sim = env.ReadSimulator(_inputKeys);
@@ -300,7 +299,7 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
         }
     }
 
-    private void OnWaitingForSimulator(IBbs757DisplayEnvironment env)
+    private void OnWaitingForSimulator(IDisplayEnvironment env)
     {
         if (_layouts is not null)
         {
@@ -328,9 +327,9 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
             // A layout file that loaded but lacks this reader's layout is its own line; no layout file at all (no builds)
             // is the 757 readers' one line (S14).
             if (analysis.Builds.Count > 0)
-                EnterUnavailable(Bbs757DisplayReasons.FileNotRecognised);
+                EnterUnavailable(DisplayReasons.FileNotRecognised);
             else
-                EnterNoLayoutFile(Bbs757DisplayReasons.FromSession(analysis.Failure ?? Bbs757DisplayReasons.FileNotRecognised));
+                EnterNoLayoutFile(DisplayReasons.FromSession(analysis.Failure ?? DisplayReasons.FileNotRecognised));
             return;
         }
         _layouts = layouts.ToArray();
@@ -350,13 +349,13 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
             _locateStartMs = _env!.NowMs;
             _attempts = 0;
             _slowRetry = false;
-            _reason = Bbs757DisplayReasons.MemoryNotFound;
+            _reason = DisplayReasons.MemoryNotFound;
         }
         Go(State.Locating, reason);
         OnLocating(_env!);
     }
 
-    private void OnLocating(IBbs757DisplayEnvironment env)
+    private void OnLocating(IDisplayEnvironment env)
     {
         long now = env.NowMs;
         if (_locate is null)
@@ -395,25 +394,25 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
         }
         if (location.Failure is not null)
         {
-            EnterUnavailable(Bbs757DisplayReasons.FromSession(location.Failure)); // no access is final
+            EnterUnavailable(DisplayReasons.FromSession(location.Failure)); // no access is final
             return;
         }
         // Not found yet: the next attempt starts 5 s (30 s once the window ran out) after this one did.
-        _reason = Bbs757DisplayReasons.MemoryNotFound;
+        _reason = DisplayReasons.MemoryNotFound;
     }
 
     /// <summary>One sampler per layout of this reader in each located build, each on its own lease. A handle closed
     /// meanwhile (a reload or switch racing the search) is "not found yet".</summary>
-    private List<IBbs757DisplaySampler<TReading>> SamplersIn(ModuleLocation location)
+    private List<IDisplaySampler<TReading>> SamplersIn(ModuleLocation location)
     {
-        var samplers = new List<IBbs757DisplaySampler<TReading>>();
+        var samplers = new List<IDisplaySampler<TReading>>();
         try
         {
             foreach (var layout in _layouts!)
             {
                 foreach (var module in location.Found)
                 {
-                    IBbs757DisplaySampler<TReading>? sampler;
+                    IDisplaySampler<TReading>? sampler;
                     try
                     {
                         sampler = _reader.SamplerFor(module, layout);
@@ -448,7 +447,7 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
     /// queue order that reads wins. A failed read drops it at once; a candidate that has read only corrupt readings for
     /// <see cref="VerifyMs"/> is dropped too.
     /// </summary>
-    private void OnVerifying(IBbs757DisplayEnvironment env, Bbs757SimValues sim)
+    private void OnVerifying(IDisplayEnvironment env, DisplaySimValues sim)
     {
         long now = env.NowMs;
         if (!_sampler!.TryRead(sim, out var reading))
@@ -476,7 +475,7 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
     {
         DisposeQuietly(_sampler);
         _sampler = null;
-        _reason = readFailed ? Bbs757DisplayReasons.MemoryNotFound : Bbs757DisplayReasons.UnexpectedValues;
+        _reason = readFailed ? DisplayReasons.MemoryNotFound : DisplayReasons.UnexpectedValues;
         string why = readFailed ? "the memory read failed" : "no reading that is not corrupt for 2 s";
         if (_candidates.Count > 0)
             StartNextCandidate($"{why}; trying the next candidate");
@@ -499,7 +498,7 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
         bool sayResumed = heardStop && !env.IsMuted(_reader.MuteKey);
         var missed = _everRunning && !_rebaseline && !Same(_spoken, reading)
             ? _reader.Changes(_spoken, reading, withPrefix: !sayResumed)
-            : Array.Empty<Bbs757SpokenLine>();
+            : Array.Empty<DisplaySpokenLine>();
         _spoken = _current = reading;
         // A quiet reading is never the baseline: the first good reading after the quiet is. Kept here, never left to
         // the next quiet tick to set again: a power-up quiet can end at the very next reading.
@@ -518,7 +517,7 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
             // The pilot heard "stopped" or "unavailable": tell them it reads again, however it got here, with the
             // unmuted rows' changes.
             var parts = missed.Where(line => !env.IsMuted(line.MuteKey)).Select(line => line.Text);
-            env.Speak(string.Join(", ", parts.Prepend(Bbs757DisplaySpeech.Resumed(_reader.Name))));
+            env.Speak(string.Join(", ", parts.Prepend(DisplaySpeech.Resumed(_reader.Name))));
         }
         else
         {
@@ -528,7 +527,7 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
 
     /// <summary>Only a corrupt reading (ten in a row: unavailable until a reload) or a failed read (the memory lost)
     /// stops a running reader; a quiet one waits; every other reading is good.</summary>
-    private void OnRunning(IBbs757DisplayEnvironment env, Bbs757SimValues sim)
+    private void OnRunning(IDisplayEnvironment env, DisplaySimValues sim)
     {
         long now = env.NowMs;
         if (!TryReadRunning(now, sim, out var reading)) return;
@@ -539,8 +538,8 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
             if (_corruptTicks++ == 0) Log("a corrupt reading");
             if (_corruptTicks >= CorruptTickLimit)
             {
-                var why = Bbs757DisplayReasons.UnexpectedValues;
-                EnterUnavailable(why, Bbs757DisplaySpeech.Stopped(_reader.Name, why),
+                var why = DisplayReasons.UnexpectedValues;
+                EnterUnavailable(why, DisplaySpeech.Stopped(_reader.Name, why),
                     Invariant($"{why} for {CorruptTickLimit} readings"));
             }
             return;
@@ -566,7 +565,7 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
 
     /// <summary>A failed read means the memory moved or went away: search again, silently at first; a search that has
     /// not found the memory again within 10 s says "stopped".</summary>
-    private bool TryReadRunning(long now, Bbs757SimValues sim, out TReading reading)
+    private bool TryReadRunning(long now, DisplaySimValues sim, out TReading reading)
     {
         if (_sampler!.TryRead(sim, out reading)) return true;
         _lostAtMs = now;
@@ -673,12 +672,12 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
         if (_lostAtMs is not { } lost || now - lost < LostStopMs) return;
         _lostAtMs = null;
         Log(Invariant($"the memory has not been found again within {LostStopMs / 1000} s of being lost"));
-        SayStopped(Bbs757DisplayReasons.MemoryNotFound);
+        SayStopped(DisplayReasons.MemoryNotFound);
     }
 
     /// <summary>The stop line, "stopped" once the reader has run in this session, else "unavailable".</summary>
     private string StopLine(string reason) =>
-        _everRunning ? Bbs757DisplaySpeech.Stopped(_reader.Name, reason) : Bbs757DisplaySpeech.Unavailable(_reader.Name, reason);
+        _everRunning ? DisplaySpeech.Stopped(_reader.Name, reason) : DisplaySpeech.Unavailable(_reader.Name, reason);
 
     /// <summary>Speaks the stop line once per reason until the reader runs again (which then says "resumed"), so the same
     /// line is never repeated while a new reason is still told.</summary>
@@ -698,11 +697,11 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
         _reason = reason;
         if (spoken is not null) _resumeOwed = true;
         Go(State.Unavailable, logReason ?? reason);
-        SayStatus(spoken ?? Bbs757DisplaySpeech.Unavailable(_reader.Name, reason));
+        SayStatus(spoken ?? DisplaySpeech.Unavailable(_reader.Name, reason));
     }
 
     /// <summary>No layout file loaded (the module analysis has no builds): unavailable as <see cref="EnterUnavailable"/>,
-    /// the reason logged and in the window, but the line is the 757 readers' one <see cref="Bbs757DisplayFilesNotice.Line"/>,
+    /// the reason logged and in the window, but the line is the 757 readers' one <c>Bbs757DisplayFilesNotice.Line</c>,
     /// said once per module session by the first of them whose status row is not muted (S14).</summary>
     private void EnterNoLayoutFile(string reason)
     {
@@ -720,24 +719,24 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
         try
         {
             Log($"internal error: {ex}");
-            EnterUnavailable(Bbs757DisplayReasons.InternalError);
+            EnterUnavailable(DisplayReasons.InternalError);
         }
         catch (Exception again)
         {
             Log($"internal error while stopping: {again}");
-            _reason = Bbs757DisplayReasons.InternalError;
+            _reason = DisplayReasons.InternalError;
             _state = State.Unavailable;
         }
     }
 
     /// <summary>Speaks one line unless its Ctrl+M row is muted; always the non-interrupting announce (S5).</summary>
-    private void Say(Bbs757SpokenLine line)
+    private void Say(DisplaySpokenLine line)
     {
         if (!_env!.IsMuted(line.MuteKey)) _env.Speak(line.Text);
     }
 
     /// <summary>Speaks a status line ("unavailable", "stopped", "resumed") unless the reader's own row is muted.</summary>
-    private void SayStatus(string text) => Say(new Bbs757SpokenLine(_reader.MuteKey, text));
+    private void SayStatus(string text) => Say(new DisplaySpokenLine(_reader.MuteKey, text));
 
     private void Go(State next, string reason)
     {
@@ -779,7 +778,7 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
         }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
-    private void DisposeQuietly(IBbs757DisplaySampler<TReading>? sampler)
+    private void DisposeQuietly(IDisplaySampler<TReading>? sampler)
     {
         if (sampler is null) return;
         try
@@ -792,7 +791,7 @@ public sealed class Bbs757DisplayMonitor<TLayout, TReading> : IBbs757DisplayMoni
         }
     }
 
-    private static void TryLog(IBbs757DisplayEnvironment? env, string channel, string line)
+    private static void TryLog(IDisplayEnvironment? env, string channel, string line)
     {
         try
         {

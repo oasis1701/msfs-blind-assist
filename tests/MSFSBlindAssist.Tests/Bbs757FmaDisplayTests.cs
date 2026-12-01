@@ -15,7 +15,7 @@ public class Bbs757FmaDisplayTests
 
     private static Bbs757FmaDisplay Display(List<string>? log = null) => new(line => log?.Add(line));
 
-    private static IBbs757DisplayReader<Bbs757FmaLayout, Bbs757FmaReading> Reader(List<string>? log = null) => Display(log);
+    private static IDisplayReader<Bbs757FmaLayout, Bbs757FmaReading> Reader(List<string>? log = null) => Display(log);
 
     private static ModuleBuild Build(object? fma, string layoutFile = "BBS752.json") =>
         new(Bbs757Module.Description, "BBS752.wasm", layoutFile,
@@ -58,7 +58,7 @@ public class Bbs757FmaDisplayTests
     {
         // B757-30: its F/D switch and MCP target gate is gone; the FMA reads memory alone.
         Assert.Empty(Reader().SimInputs);
-        Assert.Empty(new Bbs757DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading>(Display()).SimInputs);
+        Assert.Empty(new DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading>(Display()).SimInputs);
     }
 
     [Fact]
@@ -111,8 +111,8 @@ public class Bbs757FmaDisplayTests
     {
         var before = Bbs757FmaReader.Decode(Layout, Bbs757FmaSpeechTests.Cruise with { At = 1 });
         var after = Bbs757FmaReader.Decode(Layout, Bbs757FmaSpeechTests.Cruise with { At = 2 });
-        Assert.Equal(new[] { new Bbs757SpokenLine("MSFSBA_BBS757_FMA", "FMA: A/T: EPR") }, Reader().Changes(before, after, withPrefix: true));
-        Assert.Equal(new[] { new Bbs757SpokenLine("MSFSBA_BBS757_FMA", "A/T: EPR") }, Reader().Changes(before, after, withPrefix: false));
+        Assert.Equal(new[] { new DisplaySpokenLine("MSFSBA_BBS757_FMA", "FMA: A/T: EPR") }, Reader().Changes(before, after, withPrefix: true));
+        Assert.Equal(new[] { new DisplaySpokenLine("MSFSBA_BBS757_FMA", "A/T: EPR") }, Reader().Changes(before, after, withPrefix: false));
         // Only the MCP moved: nothing the FMA draws changed, so nothing is said.
         Assert.Empty(Reader().Changes(before, before with { McpAltitude = 12000 }, withPrefix: true));
     }
@@ -138,13 +138,13 @@ public class Bbs757FmaDisplayTests
         var handle = new CountingHandle();
         var build = Build(Layout);
         var located = Located(build, bytes, handle, out var sessionLease);
-        var env = new Bbs757DisplayMonitorTests.FakeEnvironment
+        var env = new DisplayMonitorTests.FakeEnvironment
         {
             Analyse = () => Task.FromResult(new ModuleAnalysis(new[] { build }, null)),
             Locate = () => Task.FromResult(new ModuleLocation(new[] { located }, null)),
         };
         var log = new List<string>();
-        var monitor = new Bbs757DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading>(Display(log));
+        var monitor = new DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading>(Display(log));
         monitor.Start(env, startTimer: false);
 
         void Tick(int n)

@@ -4,6 +4,7 @@ using MSFSBlindAssist.Forms.BBS757;
 using MSFSBlindAssist.Hotkeys;
 using MSFSBlindAssist.Services;
 using MSFSBlindAssist.Services.BBS757;
+using MSFSBlindAssist.Services.WasmMemory;
 using MSFSBlindAssist.SimConnect;
 using MSFSBlindAssist.Utils.Logging;
 
@@ -65,7 +66,7 @@ public partial class BBS757Definition
 
     partial void RegisterLowerEicas(Bbs757DisplayRegistry r)
     {
-        var monitor = new Bbs757DisplayMonitor<Bbs757LowerEicasLayout, Bbs757LowerEicasReading>(new Bbs757LowerEicasDisplay());
+        var monitor = new DisplayMonitor<Bbs757LowerEicasLayout, Bbs757LowerEicasReading>(new Bbs757LowerEicasDisplay());
         r.Add(monitor);
         r.AddMonitorRow(new MonitorRow(Bbs757LowerEicasDisplay.MuteKey, Bbs757LowerEicasDisplay.MonitorRowLabel));
         r.OnKey(HotkeyAction.ReadDisplayLowerECAM, ctx =>
