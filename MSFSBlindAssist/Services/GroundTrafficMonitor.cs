@@ -26,23 +26,32 @@ namespace MSFSBlindAssist.Services;
 /// </summary>
 public sealed class GroundTrafficMonitor : IDisposable
 {
-    // Alert zone thresholds in feet — sized for widebody datum-to-datum measurement.
-    // SimConnect gives center-to-center distance; two 787s have ~203 ft of combined
-    // half-fuselage, so each threshold is the desired nose-to-tail gap plus ~200 ft.
+    // Alert zone thresholds in feet of GAP: the distance between the two aircraft's nearest points
+    // (GroundTrafficLogic.HullGapM over each one's AircraftHull), nose to tail, tail to nose or wingtip
+    // to wingtip, never centre to centre. Until 2026-11 the zones were centre distances of 600, 400 and
+    // 250 ft, "the wanted gap plus about 200 ft for two 787s' half-fuselages": right for two widebodies
+    // in line and wrong for everything else ("Stop, BE58 very close, 75 metres", with a Baron 9 m long).
+    // An aircraft of unknown size is still taken as that widebody (AircraftHull.Default).
     // These are the MINIMUM (stopped-aircraft) thresholds; a speed-based lead allowance is
     // added so the pilot is actually stopped at these distances. See ZONE_LEAD_SEC.
-    private const double AWARENESS_FT = 600.0;
-    private const double CAUTION_FT   = 400.0;
-    private const double WARNING_FT   = 250.0;
+    private const double AWARENESS_GAP_FT = 400.0;
+    private const double CAUTION_GAP_FT   = 200.0;
+    private const double WARNING_GAP_FT   = 50.0;
+    // "Stop" for an aircraft IN THE WAY (on or near the route ahead, or within the queue cone of the
+    // direction of travel) is given for 100 ft of clear space, 30 m: about the distance pilots keep
+    // behind a jet at taxi thrust, where 50 ft left a widebody's nose in the idle exhaust of the one
+    // ahead (owner, 2026-11-26). What is in the way, and what "very close" means beside the path, is
+    // GroundTrafficLogic.PassClearanceM ([TRF-17]).
+    private const double STOP_BEHIND_GAP_FT = 100.0;
 
-    // Lead time (seconds) added to each zone boundary for reaction + braking + poll lag:
-    // effective boundary = fixed_ft + v × ktsToFps × ZONE_LEAD_SEC. Sized for the 3 s worst-case
-    // poll lag, which the slow cadence still has.
+    // Lead time (seconds) added to each zone boundary for reaction + braking + poll lag: sized for the
+    // 3 s worst-case poll lag, which the slow cadence still has. The boundary is the fixed gap plus
+    // GroundTrafficLogic.ZoneLeadFt, which is these seconds of travel or the braking distance, whichever
+    // is more.
     private const double ZONE_LEAD_SEC = 7.0;
-    private const double ZONE_LEAD_KTSFPS = 1.6878; // ft/s per knot
 
     /// <summary>The speed lead added to every zone boundary at <paramref name="ownGsKts"/>: the evaluation's and the fast poll's.</summary>
-    private static double ZoneLeadFt(double ownGsKts) => ownGsKts * ZONE_LEAD_KTSFPS * ZONE_LEAD_SEC;
+    private static double ZoneLeadFt(double ownGsKts) => GroundTrafficLogic.ZoneLeadFt(ownGsKts, ZONE_LEAD_SEC);
 
     // Minimum own GS before a caution-zone alert becomes "Slow down" rather than an awareness ping.
     private const double SLOW_DOWN_GS_KTS = 2.0;
@@ -56,15 +65,18 @@ public sealed class GroundTrafficMonitor : IDisposable
     // Route awareness
     private const double ON_ROUTE_LATERAL_M = 30.0;      // on the route
     private const double OFF_ROUTE_REARM_M = 50.0;       // clearly off it again → re-arm
-    private const double NEAR_ROUTE_M = 60.0;            // close enough to the route to be a proximity threat
+    private const double NEAR_ROUTE_SCAN_M = 150.0;      // nearer the route than this, an outline is measured against it
     private const double ROUTE_ALERT_MIN_AHEAD_M = 15.0;
     private const double ROUTE_ALERT_MAX_AHEAD_M = 600.0;
     private const double OWN_ROUTE_MAX_LATERAL_M = 40.0; // own aircraft must be on its route for route maths
 
     // Converging (closest point of approach). "Moving" traffic is GroundTrafficLogic.MovingTrafficKts; the
     // route threat test's own closest-approach limits live with it (GroundTrafficLogic.IsRouteThreat).
-    private const double CONFLICT_DCPA_M = 45.0;
-    private const double CONFLICT_REARM_DCPA_M = 90.0;
+    // The distance at closest approach is the GAP the two outlines would have then ([TRF-12]), each on
+    // its present track and heading: 15 and 60 m of gap where the two reported points had to pass within
+    // 45 and 90 m, which for the reference widebodies was one half-length or half-span less.
+    private const double CONFLICT_DCPA_M = 15.0;
+    private const double CONFLICT_REARM_DCPA_M = 60.0;
     private const double CONFLICT_MIN_TCPA_S = 5.0;
     private const double CONFLICT_MAX_TCPA_S = 40.0;
 
@@ -111,8 +123,44 @@ public sealed class GroundTrafficMonitor : IDisposable
     /// <summary>The taxi route in progress (route ahead, runways, hold facts), or null.</summary>
     public Func<GroundTrafficRouteContext?>? RouteContextProvider { get; set; }
 
+    /// <summary>
+    /// True when <see cref="SuppressCheck"/> holds the callouts back only because taxi guidance is not
+    /// engaged (<see cref="GroundTrafficSuppression.IdleOnly"/>). Then, and only then, the monitor still
+    /// runs for a pushback and for an aircraft the pilot asked to be told about, speaking only
+    /// <see cref="TrafficSpeechPolicy.SpeaksWhileIdle"/> lines.
+    /// </summary>
+    public Func<bool>? IdleCheck { get; set; }
+
+    /// <summary>
+    /// The airport's parking stands (centre and radius in metres), by ICAO: an aircraft standing on one is
+    /// PARKED, and earns no awareness line. Called at most once per airport; unset, no aircraft is taken
+    /// as parked.
+    /// </summary>
+    public Func<string, IReadOnlyList<(double Lat, double Lon, double RadiusM)>>? StandSupplier { get; set; }
+
     /// <summary>Takeoff assist's runway and airport while it is active, else null (the line-up wait).</summary>
     public Func<(string RunwayId, string AirportIcao)?>? TakeoffRunwayProvider { get; set; }
+
+    /// <summary>
+    /// The measured outlines of the installed aircraft models, by title (<see cref="GroundTrafficModelCatalog"/>).
+    /// Unset (the tests), or for a model it cannot measure, an aircraft is sized by its type
+    /// (<see cref="GroundTrafficAircraftSizes"/>). Disposed with the monitor.
+    /// </summary>
+    public GroundTrafficModelCatalog? ModelOutlines { get; set; }
+
+    /// <summary>
+    /// Sizes every traffic aircraft as the reference widebody (<see cref="AircraftHull.Default"/>) whatever
+    /// its type. For the headless scenario tests only: they were measured against that one size, in line,
+    /// where its gap is the old centre distance less 200 ft, so each still pins the rule it was written
+    /// for. Sizes have their own tests.
+    /// </summary>
+    internal bool SizeAllTrafficAsReference { get; set; }
+
+    /// <summary>
+    /// The pilot's own aircraft: its model title, its ICAO type and the wing span the simulator reports
+    /// (feet). Unset, the own aircraft is <see cref="AircraftHull.Default"/>.
+    /// </summary>
+    public Func<(string Title, string IcaoType, double WingSpanFt)>? OwnAircraftProvider { get; set; }
 
     /// <summary>
     /// The airport's runway centerlines by ICAO, for a takeoff-assist runway with no taxi route (a
@@ -134,6 +182,29 @@ public sealed class GroundTrafficMonitor : IDisposable
     // Own-position snapshot (written on the UI thread, read under _lock)
     private double _ownLat, _ownLon, _ownHeadingTrue, _ownGS, _ownAltFt;
     private bool _positionValid;
+
+    // The own aircraft's recent positions and when the current one was taken: its direction of travel
+    // when it moves tail-first (OwnDirection).
+    private readonly List<PositionFix> _ownHistory = new();
+    private DateTime _ownFixUtc;
+    // The own aircraft last moved tail-first (OwnDirection): held while it is stopped.
+    private bool _ownReversed;
+    // When it last MOVED tail-first: a pushback is in progress for PushbackHoldSec after that.
+    private DateTime _ownReversedMoveUtc = DateTime.MinValue;
+
+    // The one aircraft the pilot asked to be told about (WatchUntilPassed), or null.
+    private TrafficWatch? _watched;
+    // The monitor runs only for a pushback or the watched aircraft, with taxi guidance not engaged.
+    private bool _idleMode;
+
+    // The stands of the airport the route is at (StandSupplier), fetched once per airport.
+    private string _standsIcao = "";
+    private IReadOnlyList<(double Lat, double Lon, double RadiusM)> _stands = Array.Empty<(double, double, double)>();
+
+    // The own aircraft's outline, and what it was resolved from (OwnHull).
+    private AircraftHull _ownHull = AircraftHull.Default;
+    private (string Title, string IcaoType, double WingSpanFt) _ownHullKey;
+    private bool _ownHullResolved;
 
     // Intake gates, read by OnAiTrafficReceived under _lock
     private bool _runwayWatchActive;
@@ -234,6 +305,14 @@ public sealed class GroundTrafficMonitor : IDisposable
 
     // Queue position (UI thread)
     private int _queueCandidate, _queueConfirm, _queueAnnounced;
+    // A queue has been announced on this route ("Number 3 in the..."): only then is the pilot's place at
+    // its head a place in a queue. With nobody ahead and never anybody ahead there is no queue to be in.
+    private bool _queueWasAnnounced;
+    // The pilot's line has stood at the runway hold on this route: it is the departure queue from then
+    // on (GroundTrafficLogic.ReadQueue's inDepartureQueue).
+    private bool _departureQueue;
+    // The destination the queue state above was read for (GroundTrafficRouteContext.DestinationName).
+    private string? _queueDestination;
     private GroundTrafficLogic.QueueReading? _queueReadingForSummary;
 
     // "Move up" nudge (UI thread). _nudgeLeaderId is the aircraft whose announced departure armed it:
@@ -293,7 +372,19 @@ public sealed class GroundTrafficMonitor : IDisposable
 
     private bool Live() => (_sim.LastKnownOnGround ?? false) && _sim.IsConnected;
 
-    private bool ProximityGateOpen() => SuppressCheck?.Invoke() != true;
+    private bool ProximityGateOpen()
+    {
+        if (SuppressCheck?.Invoke() != true) { _idleMode = false; return true; }
+        // Taxi guidance not being engaged is the one reason that yields: to a pushback (the pilot has no
+        // route yet and is moved toward whatever is behind) and to an aircraft the pilot asked about.
+        bool idle = IdleCheck?.Invoke() == true;
+        lock (_lock) _idleMode = idle && (_watched != null || PushbackInProgress(_utcNow()));
+        return _idleMode;
+    }
+
+    // Caller holds _lock.
+    private bool PushbackInProgress(DateTime now)
+        => _ownReversed && (now - _ownReversedMoveUtc).TotalSeconds <= GroundTrafficLogic.PushbackHoldSec;
 
     private bool WatchGateOpen() => RunwayWatchSuppressCheck != null
         ? RunwayWatchSuppressCheck() != true
@@ -305,6 +396,17 @@ public sealed class GroundTrafficMonitor : IDisposable
     private void OnTick(object? sender, EventArgs e)
     {
         bool live = Live();
+        // The own position is kept current, and the own track with it, whenever the aircraft is on the
+        // ground: a pushback has to be noticed while every gate is still closed (no route, no guidance).
+        var pos = live ? _sim.LastKnownPosition : null;
+        if (live) _sim.RequestAircraftPosition();
+        if (pos is { } own)
+            lock (_lock)
+            {
+                StoreOwnPosition(own.Latitude, own.Longitude,
+                    RelativeDirection.Normalize360(own.HeadingMagnetic + own.MagneticVariation), own.GroundSpeedKnots, own.Altitude);
+                OwnDirection();
+            }
         bool proximity = live && ProximityGateOpen();
         bool watchGate = live && WatchGateOpen();
         LogGates(proximity, watchGate);
@@ -321,22 +423,8 @@ public sealed class GroundTrafficMonitor : IDisposable
             return;
         }
 
-        // Proactively refresh own position so distances stay accurate even when no other guidance
-        // system is streaming it.
-        var pos = _sim.LastKnownPosition;
-        _sim.RequestAircraftPosition();
         if (pos == null) return;
         var p = pos.Value;
-        double hdgTrue = RelativeDirection.Normalize360(p.HeadingMagnetic + p.MagneticVariation);
-        lock (_lock)
-        {
-            _ownLat = p.Latitude;
-            _ownLon = p.Longitude;
-            _ownHeadingTrue = hdgTrue;
-            _ownGS = p.GroundSpeedKnots;
-            _ownAltFt = p.Altitude;
-            _positionValid = true;
-        }
 
         // Decide the watch BEFORE requesting the sweep, so the intake keeps the airborne/far runway
         // aircraft this very sweep returns.
@@ -359,9 +447,10 @@ public sealed class GroundTrafficMonitor : IDisposable
                            && (now - _sweepRequestedUtc).TotalMilliseconds < SWEEP_STALE_MS;
         bool fast;
         lock (_lock)
-            fast = GroundTrafficLogic.NeedsFastPoll(watch.IsActive,
-                _ownGS <= QueueMovementPolicy.OwnQueueGsKts, _ownGS, CAUTION_FT + ZoneLeadFt(_ownGS),
-                GroundGeometryForPoll(now));
+            fast = _watched != null         // the aircraft the pilot asked about is read every second
+                || GroundTrafficLogic.NeedsFastPoll(watch.IsActive,
+                    _ownGS <= QueueMovementPolicy.OwnQueueGsKts, _ownGS, CAUTION_GAP_FT + ZoneLeadFt(_ownGS),
+                    GroundGeometryForPoll(now));
         if (!outstanding && (fast || _tickCount % SLOW_POLL_EVERY_TICKS == 0))
         {
             _cycle = new Cycle(ctx, watch, proximity, watchGate);
@@ -439,7 +528,7 @@ public sealed class GroundTrafficMonitor : IDisposable
     }
 
     /// <summary>
-    /// Clears the runway cache — a database switch, after which the same airport can carry different
+    /// Clears the runway cache and the stands — a database switch, after which the same airport can carry different
     /// runway names and geometry — and any linger measured against it. The next local route context or
     /// takeoff-assist runway loads the runways again, and — like an airport change — ends the watch, so
     /// one in progress restarts on the new database's runways.
@@ -449,6 +538,12 @@ public sealed class GroundTrafficMonitor : IDisposable
         _cachedRunways = Array.Empty<TaxiGraph.RunwayCenterline>();
         _cachedRunwaysIcao = "";
         ClearLinger("runways-cleared");
+        // The stands come from the same database: asked for again at the next evaluation ([TRF-20]).
+        lock (_lock)
+        {
+            _standsIcao = "";
+            _stands = Array.Empty<(double, double, double)>();
+        }
     }
 
     /// <summary>
@@ -704,6 +799,8 @@ public sealed class GroundTrafficMonitor : IDisposable
         _queueCandidate = 0;
         _queueConfirm = 0;
         _queueAnnounced = 0;
+        _queueWasAnnounced = false;
+        _departureQueue = false;
         _queueReadingForSummary = null;
         _lastQueueLog = "";
     }
@@ -716,24 +813,36 @@ public sealed class GroundTrafficMonitor : IDisposable
         _nudge = NudgeState.Disarmed;
         _nudgeLeaderId = null;
         lock (_lock)
+        {
             foreach (var ac in _tracked.Values)
             {
+                ac.QueueMember = false;
+                ac.StopSpokenUtc = null;
                 ac.Mover = QueueMoverState.Initial;
                 SetStopHeld(ac, false, "gate");
             }
+            // The takeoff roll, the landing rollout: whatever the pilot asked about is behind them now.
+            if (_watched != null) { _log.Info($"ev=watched end id={_watched.ObjectId} reason=gate"); _watched = null; }
+        }
     }
 
     // Caller holds _lock.
     private List<(double DistFt, double GsKts, double RelBearingDeg)> GroundGeometryForPoll(DateTime now)
     {
         var fresh = now.AddMilliseconds(-FRESH_MS);
+        var ownHull = OwnHull();
+        double ownDirection = OwnDirection();
         var list = new List<(double, double, double)>();
         foreach (var ac in _tracked.Values)
         {
             if (!ac.OnGround || ac.LastSeenTime < fresh) continue;
-            double distFt = NavigationCalculator.CalculateDistance(_ownLat, _ownLon, ac.Lat, ac.Lon) * NM_TO_FEET;
-            double rel = RelativeDirection.Normalize360(NavigationCalculator.CalculateBearing(_ownLat, _ownLon, ac.Lat, ac.Lon) - _ownHeadingTrue);
-            list.Add((distFt, ac.GS, rel));
+            // Only what is near enough to change the answer is measured outline to outline: the fast poll
+            // looks no further than FastPollRangeFt of gap, and no outline reaches 500 ft from its point.
+            if (NavigationCalculator.CalculateDistance(_ownLat, _ownLon, ac.Lat, ac.Lon) * NM_TO_FEET > GroundTrafficLogic.TrackRangeFt) continue;
+            double gapFt = GapFt(ownHull, _ownLat, _ownLon, _ownHeadingTrue, ac);
+            // Relative to the direction of travel: pushed back, what matters is behind the tail.
+            double rel = RelativeDirection.Normalize360(NavigationCalculator.CalculateBearing(_ownLat, _ownLon, ac.Lat, ac.Lon) - ownDirection);
+            list.Add((gapFt, ac.GS, rel));
         }
         return list;
     }
@@ -775,7 +884,7 @@ public sealed class GroundTrafficMonitor : IDisposable
 
         double magVar = pos?.MagneticVariation ?? 0.0;
         var now = _utcNow();
-        string? dataQuality = null;
+        string? dataQuality = null, sizeLog = null;
         lock (_lock)
         {
             if (!_tracked.TryGetValue(e.ObjectId, out var ac))
@@ -794,26 +903,110 @@ public sealed class GroundTrafficMonitor : IDisposable
             ac.GS = e.GroundSpeedKnots;
             ac.HasFix = true;
 
-            // Name: rebuilt when the callsign changes, and once a missing type becomes known (L3).
+            // Name: rebuilt when the callsign changes, once a missing type becomes known (L3), and when the
+            // installed packages have been read (again): what they declare names the type and the airline.
             bool callsignChanged = ac.Callsign != e.Callsign || ac.Name.Length == 0;
-            if (callsignChanged || !ac.NameHasType)
+            int declaredVersion = ModelOutlines?.IndexVersion ?? 0;
+            bool declaredChanged = ac.NameDeclaredVersion != declaredVersion;
+            if (callsignChanged || declaredChanged || !ac.NameHasType)
             {
-                string type = string.IsNullOrEmpty(e.AircraftType)
+                string received = string.IsNullOrEmpty(e.AircraftType)
                     ? VatsimPilotDataService.GetAircraftType(e.Callsign)
                     : e.AircraftType;
-                if (callsignChanged || GroundTrafficLogic.NameNeedsRefresh(ac.NameHasType, type))
+                // AIG's ATC type and model are a maker and a family ("$$:Boeing", "$$:Triple 7"), which
+                // spoke as "Emirates $$:Boeing": the type its title names is the one to say.
+                var declared = ModelOutlines?.Declared(e.Title) ?? ("", "");
+                string type = GroundTrafficLogic.NamingType(received, e.AtcModel, e.Title, declared.Icao);
+                if (callsignChanged || declaredChanged || GroundTrafficLogic.NameNeedsRefresh(ac.NameHasType, type))
                 {
+                    string airline = GroundTrafficLogic.SpokenAirline(e.Airline, declared.AirlineCode, e.Callsign,
+                        ModelOutlines != null ? ModelOutlines.AirlineName : null);
                     ac.Callsign = e.Callsign;
-                    ac.Airline = e.Airline;
+                    ac.Airline = airline;
                     ac.RawType = type;
-                    ac.Name = GroundTrafficLogic.SpokenName(e.Airline, e.Callsign, type);
+                    ac.Name = GroundTrafficLogic.SpokenName(airline, e.Callsign, type);
                     ac.NameHasType = GroundTrafficLogic.SpokenType(type).Length > 0;
+                    ac.NameDeclaredVersion = declaredVersion;
                 }
             }
+            sizeLog = ResolveHull(ac, e);
             dataQuality = CheckDataQuality(ac, now);
             ac.LastSeenTime = now;
         }
+        if (sizeLog != null) _log.Info(sizeLog);
         if (dataQuality != null) _log.Info(dataQuality);
+    }
+
+    /// <summary>
+    /// The aircraft's outline: measured from its installed model when the catalog has it (asked on every
+    /// sample, since a model is measured in the background the first time it is seen), else from its type.
+    /// Returns the log line of a change, null when nothing changed. Caller holds _lock.
+    /// </summary>
+    private string? ResolveHull(TrackedGroundAircraft ac, AiTrafficDataEventArgs e)
+    {
+        if (SizeAllTrafficAsReference) return null;
+        var outline = ModelOutlines?.TryGet(e.Title);
+        if (outline != null && !GroundTrafficAircraftSizes.Agrees(outline,
+                GroundTrafficAircraftSizes.Resolve(string.IsNullOrEmpty(e.AircraftType) ? ac.RawType : e.AircraftType, e.AtcModel, e.Title, 0.0)))
+            outline = null;
+        if (outline != null)
+        {
+            if (ReferenceEquals(ac.Outline, outline)) return null;
+            ac.Outline = outline;
+            ac.Hull = AircraftHull.FromOutline(outline);
+        }
+        else
+        {
+            string type = string.IsNullOrEmpty(e.AircraftType) ? ac.RawType : e.AircraftType;
+            var key = (type, e.AtcModel, e.Title, e.WingSpanFt);
+            if (ac.Outline == null && ac.HullKey == key) return null;
+            ac.Outline = null;
+            ac.HullKey = key;
+            ac.Hull = AircraftHull.FromSize(GroundTrafficAircraftSizes.Resolve(type, e.AtcModel, e.Title, e.WingSpanFt * 0.3048));
+        }
+        return FormattableString.Invariant(
+            $"ev=size id={ac.ObjectId} name=\"{Q(ac.Name)}\" src={ac.Hull.Source} icao={ac.Hull.Icao} nose={ac.Hull.NoseM:0.0} tail={ac.Hull.TailM:0.0} halfSpan={ac.Hull.HalfSpanM:0.0} title=\"{Q(e.Title)}\"");
+    }
+
+    /// <summary>The own aircraft's outline as the rules see it (tests).</summary>
+    internal AircraftHull OwnHullForHarness() { lock (_lock) return OwnHull(); }
+
+    /// <summary>The own aircraft's outline, resolved again when its title, type or wing span changes and until its model is measured.</summary>
+    private AircraftHull OwnHull()
+    {
+        (string Title, string IcaoType, double WingSpanFt) key;
+        try { key = OwnAircraftProvider?.Invoke() ?? default; }
+        catch (Exception) { key = default; }
+        key = (key.Title ?? "", key.IcaoType ?? "", key.WingSpanFt);
+        if (_ownHullResolved && key == _ownHullKey && _ownHull.Source == AircraftHullSource.Model) return _ownHull;
+        var outline = key.Title.Length > 0 ? ModelOutlines?.TryGet(key.Title) : null;
+        // Held against the type's PUBLISHED size, never the span the flight model reports: that figure is
+        // a number its author typed (the PMDG 777's says 62.7 m for a wing of 64.7), and a measured
+        // outline is the better evidence of the two.
+        if (outline != null && !GroundTrafficAircraftSizes.Agrees(outline,
+                GroundTrafficAircraftSizes.Resolve(key.IcaoType, null, key.Title, 0.0)))
+            outline = null;
+        if (outline == null && _ownHullResolved && key == _ownHullKey) return _ownHull;
+        var hull = outline != null
+            ? AircraftHull.FromOutline(outline)
+            : key == default ? AircraftHull.Default
+            : AircraftHull.FromSize(GroundTrafficAircraftSizes.ResolveOwn(key.IcaoType, key.Title, key.WingSpanFt * 0.3048));
+        _ownHullKey = key;
+        _ownHullResolved = true;
+        _ownHull = hull;
+        _log.Info(FormattableString.Invariant(
+            $"ev=own-size src={hull.Source} icao={hull.Icao} nose={hull.NoseM:0.0} tail={hull.TailM:0.0} halfSpan={hull.HalfSpanM:0.0} title=\"{Q(key.Title)}\""));
+        return hull;
+    }
+
+    /// <summary>
+    /// The gap to an aircraft in feet: between its nearest point and the own aircraft's
+    /// (<see cref="GroundTrafficLogic.HullGapM"/>). What every spoken distance and the zones read.
+    /// </summary>
+    private static double GapFt(AircraftHull ownHull, double ownLat, double ownLon, double ownHeadingTrue, TrackedGroundAircraft ac)
+    {
+        var (rx, ry) = GroundTrafficLogic.ToLocal(ownLat, ownLon, ac.Lat, ac.Lon);
+        return GroundTrafficLogic.HullGapM(ownHull, ownHeadingTrue, ac.Hull, ac.HeadingTrue, rx, ry) * FEET_PER_METRE;
     }
 
     /// <summary>
@@ -834,6 +1027,54 @@ public sealed class GroundTrafficMonitor : IDisposable
         ac.DataQualityLogged = true;
         return FormattableString.Invariant(
             $"ev=data-quality id={ac.ObjectId} name=\"{Q(ac.Name)}\" reportedGs={ac.GS:0.0} derivedGs={derivedKts:0.0} onGround={(ac.OnGround ? 1 : 0)}");
+    }
+
+    // Caller holds _lock. The previous position goes into the own track before the new one replaces it.
+    private void StoreOwnPosition(double lat, double lon, double headingTrue, double gsKts, double altFt)
+    {
+        var now = _utcNow();
+        if (_positionValid && now > _ownFixUtc)
+            GroundTrafficLogic.AddToHistory(_ownHistory, new PositionFix(_ownLat, _ownLon, _ownFixUtc));
+        _ownLat = lat;
+        _ownLon = lon;
+        _ownHeadingTrue = headingTrue;
+        _ownGS = gsKts;
+        _ownAltFt = altFt;
+        _ownFixUtc = now;
+        _positionValid = true;
+    }
+
+    /// <summary>
+    /// The direction the own aircraft is travelling: its nose heading, unless its track shows it moving
+    /// tail-first (a pushback, a tug), when it is the track (<see cref="GroundTrafficLogic.EffectiveDirection"/>,
+    /// the rule a traffic aircraft's own pushback is read by). The simulator gives the monitor only a
+    /// heading and an unsigned ground speed: read nose-first, an aircraft pushed back toward traffic was
+    /// "moving away" from it, and what it was backing into lay outside the arc "Slow down" and "Stop"
+    /// are given for. Caller holds _lock.
+    /// </summary>
+    private double OwnDirection()
+    {
+        var cur = new PositionFix(_ownLat, _ownLon, _ownFixUtc);
+        const double min = GroundTrafficLogic.OwnReversingMinMoveM;
+        var anchor = GroundTrafficLogic.TrackAnchor(_ownHistory, cur, min);
+        double direction = GroundTrafficLogic.EffectiveDirection(_ownHeadingTrue, _ownGS, anchor, cur, min);
+        // Stopped, the aircraft keeps the direction it last moved in: a pushback that has stopped is still
+        // a pushback, and what is behind the tail is still what is in its way. Read as nose-first the
+        // moment it stopped, the 777 it had just been told to stop for was "clear" (OMDB, 2026-11-26).
+        bool moving = anchor != null && _ownGS >= GroundTrafficLogic.ReversingMinGsKts;
+        if (moving)
+        {
+            bool reversed = direction != _ownHeadingTrue;
+            if (reversed) _ownReversedMoveUtc = _ownFixUtc;
+            if (reversed != _ownReversed)
+            {
+                _ownReversed = reversed;
+                // The way the pilot is going has changed: a "Stop" given for the other way is over, unanswered.
+                foreach (var ac in _tracked.Values) ac.StopSpokenUtc = null;
+            }
+            return direction;
+        }
+        return _ownReversed ? RelativeDirection.Normalize360(_ownHeadingTrue + 180.0) : _ownHeadingTrue;
     }
 
     // Caller holds _lock.
@@ -903,6 +1144,7 @@ public sealed class GroundTrafficMonitor : IDisposable
             if (runwayWatch && watch.IsActive) EvaluateRunwayWatch(ctx, watch, useMetres, now, candidates);
         }
         FilterForFastLandingExit(candidates);
+        if (_idleMode) candidates.RemoveAll(c => !TrafficSpeechPolicy.SpeaksWhileIdle(c.Kind));
         Speak(candidates, now);
     }
 
@@ -962,7 +1204,13 @@ public sealed class GroundTrafficMonitor : IDisposable
     private void EvaluateProximity(GroundTrafficRouteContext? ctx, bool useMetres, DateTime now, List<TrafficCallout> candidates)
     {
         double ownLat = _ownLat, ownLon = _ownLon, ownHdg = _ownHeadingTrue, ownGS = _ownGS;
-        var (ownVx, ownVy) = GroundTrafficLogic.Velocity(ownHdg, ownGS);
+        // Where the aircraft is GOING, which is not where its nose points while it is pushed back: the
+        // closing speeds, the closest approach and the arc "Slow down" and "Stop" are given for all follow
+        // the direction of travel. What is SPOKEN stays relative to the nose ("behind", "to the left").
+        double ownDir = OwnDirection();
+        bool reversing = ownDir != ownHdg;
+        var (ownVx, ownVy) = GroundTrafficLogic.Velocity(ownDir, ownGS);
+        var ownHull = OwnHull();
 
         // Own aircraft's place on its route (null when off it or no route).
         var route = ctx?.RouteAhead ?? Array.Empty<GroundTrafficRoutePoint>();
@@ -984,8 +1232,13 @@ public sealed class GroundTrafficMonitor : IDisposable
             double aheadM = proj is { } pj ? pj.RouteMetres - ownRouteM : double.NaN;
 
             if (queueRoute && proj is { } qp && distFt / FEET_PER_METRE <= GroundTrafficLogic.QueueScanM)
-                queueCandidates.Add(new GroundTrafficLogic.QueueCandidate(
-                    aheadM, qp.LateralMetres, ac.GS, direction, qp.SegmentBearingDeg));
+            {
+                var candidate = new GroundTrafficLogic.QueueCandidate(
+                    aheadM, qp.LateralMetres, ac.GS, direction, qp.SegmentBearingDeg, ac.QueueMember);
+                ac.QueueMember = GroundTrafficLogic.QualifiesForQueue(candidate);
+                queueCandidates.Add(candidate);
+            }
+            else ac.QueueMember = false;
 
             if (distFt > GroundTrafficLogic.TrackRangeFt)
             {
@@ -1000,23 +1253,59 @@ public sealed class GroundTrafficMonitor : IDisposable
             double rel = RelativeDirection.Normalize360(NavigationCalculator.CalculateBearing(ownLat, ownLon, ac.Lat, ac.Lon) - ownHdg);
             var (rx, ry) = GroundTrafficLogic.ToLocal(ownLat, ownLon, ac.Lat, ac.Lon);
             var (tvx, tvy) = GroundTrafficLogic.Velocity(direction, ac.GS);
-            var (tcpa, dcpa) = GroundTrafficLogic.ClosestApproach(rx, ry, tvx - ownVx, tvy - ownVy);
+            var (tcpa, _) = GroundTrafficLogic.ClosestApproach(rx, ry, tvx - ownVx, tvy - ownVy);
+            // What matters at closest approach is the gap between the two outlines there, not between
+            // the two reported points.
+            double dcpa = GroundTrafficLogic.HullGapM(ownHull, ownHdg, ac.Hull, ac.HeadingTrue,
+                rx + (tvx - ownVx) * tcpa, ry + (tvy - ownVy) * tcpa);
             double openingMps = GroundTrafficLogic.OpeningSpeedMps(rx, ry, tvx - ownVx, tvy - ownVy);
             var motion = GroundTrafficLogic.ClassifyMotion(ownHdg, direction, ac.GS, rel);
             bool onRouteAhead = proj is { } p2 && p2.LateralMetres <= ON_ROUTE_LATERAL_M && aheadM >= ROUTE_ALERT_MIN_AHEAD_M;
-            bool nearRoute = proj is { } p3 && p3.LateralMetres <= NEAR_ROUTE_M && aheadM >= -20.0;
+            // Near the route: its OUTLINE comes within the pass clearance of the strip the own wings sweep
+            // along it. Until 2026-11-26 its reported point within 60 m of the route line, whatever the two
+            // aircraft measured: an A320 on a parallel taxiway 44 m away was in an A320's way, and the
+            // nose of one holding 36 m from the line was not in an A350's.
+            double passClearanceM = GroundTrafficLogic.PassClearanceM(ownHull.HalfSpanM * 2.0, ac.Hull.HalfSpanM * 2.0);
+            double routeClearanceM = proj is { } p3 && p3.LateralMetres <= NEAR_ROUTE_SCAN_M
+                ? GroundTrafficLogic.RouteClearanceM(route, ac.Hull, ac.HeadingTrue, ac.Lat, ac.Lon, p3.RouteMetres, ownHull.HalfSpanM)
+                : double.MaxValue;
+            // That strip is measured along the route LINE. A pilot who is off the line toward this aircraft
+            // sweeps one that much nearer it, so what the wing would then REACH is in the way too: the
+            // clearance used up, not merely reduced, or a pilot a metre off the line had every stand in it.
+            double towardM = proj is { } p6 && ownProj is { } mine ? GroundTrafficLogic.OwnOffsetTowardM(mine, ownDir, p6) : 0.0;
+            bool nearRoute = aheadM >= -20.0 && (routeClearanceM < passClearanceM || routeClearanceM - towardM < 0.0);
             RouteRelativeMotion? routeMotion = proj is { } p4
                 ? GroundTrafficLogic.ClassifyAlongRoute(direction, ac.GS, p4.SegmentBearingDeg)
                 : null;
-            views.Add(new TrafficView(ac, distFt, rel, tcpa, dcpa, motion, proj, aheadM, onRouteAhead, nearRoute, routeMotion,
-                openingMps));
+            double gapFt = GapFt(ownHull, ownLat, ownLon, ownHdg, ac);
+            double relTravel = reversing ? RelativeDirection.Normalize360(rel + ownHdg - ownDir) : rel;
+            // How fast the traffic itself is coming at the pilot (m/s along the line between them, never
+            // negative): what its own motion takes off the gap, whatever the pilot does.
+            double range = Math.Sqrt(rx * rx + ry * ry);
+            double itsAlongMps = range < 1.0 ? 0.0 : (rx * tvx + ry * tvy) / range;      // + away from the pilot
+            double itsClosingMps = Math.Max(0.0, -itsAlongMps);
+            double itsRecedingKts = ac.GS >= GroundTrafficLogic.MovingTrafficKts ? Math.Max(0.0, itsAlongMps) / GroundTrafficLogic.KtsToMps : 0.0;
+            // With a route to follow the path is the route: what will be reached is what is near it, and
+            // traffic passes clear when it moves along the route's own line, clear of the swept strip.
+            // With none (pushed back, or off the route) the path is the straight line of travel, and the
+            // closest approach along it is the pass.
+            bool straight = reversing || !haveRoute;
+            bool inPath = straight ? tcpa > 0.0 && dcpa < passClearanceM : nearRoute;
+            bool passesClear = straight
+                ? GroundTrafficLogic.PassesClear(ac.GS, direction - ownDir, dcpa, passClearanceM)
+                : proj is { } p5 && GroundTrafficLogic.PassesClear(ac.GS, direction - p5.SegmentBearingDeg, routeClearanceM, passClearanceM);
+            // "Head-on" is traffic coming AT the pilot; one that passes clear on the parallel taxiway is
+            // "opposite direction", off to one side.
+            if (passesClear && motion == TrafficMotion.HeadOn) motion = TrafficMotion.OppositeDirection;
+            views.Add(new TrafficView(ac, distFt, rel, tcpa, dcpa, motion, proj, aheadM, onRouteAhead, routeMotion,
+                openingMps, gapFt, relTravel, itsClosingMps, inPath, passesClear, passClearanceM, itsRecedingKts));
         }
 
-        // Speed-based zone boundaries.
+        // Speed-based zone boundaries, in feet of gap.
         double lead = ZoneLeadFt(ownGS);
-        double warnDistFt  = WARNING_FT  + lead;
-        double cautDistFt  = CAUTION_FT  + lead;
-        double awareDistFt = Math.Max(AWARENESS_FT, cautDistFt + 150.0);
+        double warnGapFt  = WARNING_GAP_FT  + lead;
+        double cautGapFt  = CAUTION_GAP_FT  + lead;
+        double awareGapFt = Math.Max(AWARENESS_GAP_FT, cautGapFt + 150.0);
 
         EvaluateQueueMovement(ctx, views, ownLat, ownLon, ownGS, useMetres, now, candidates);
 
@@ -1028,27 +1317,29 @@ public sealed class GroundTrafficMonitor : IDisposable
         // hid the stopped aircraft beyond it — and head-on traffic is never queued behind it (PR #247
         // integration review Q3).
         double? firstOnRouteM = GroundTrafficLogic.FirstOnRouteAheadM(views.Select(v => (v.OnRouteAhead, v.AheadM, v.RouteMotion)));
+        // The aircraft "Slow down" or "Stop" is due for in this evaluation (EvaluateWatched).
+        var alarmed = new HashSet<uint>();
 
         foreach (var v in views)
         {
             var ac = v.Ac;
             string name = Capitalise(ac.Name);
-            string distStr = FormatDistance(v.DistFt, useMetres);
+            string distStr = FormatDistance(v.GapFt, useMetres);
             string dir = GroundTrafficLogic.DescribeDirection(v.Rel);
             bool behindFirst = GroundTrafficLogic.IsQueuedBehindFirst(v.OnRouteAhead, v.AheadM, firstOnRouteM, v.RouteMotion);
 
             // ── Converging (closest point of approach) ──
             bool movingTraffic = ac.GS >= GroundTrafficLogic.MovingTrafficKts;
-            bool conflict = movingTraffic && v.Dcpa < CONFLICT_DCPA_M
+            bool conflict = movingTraffic && !v.PassesClear && v.Dcpa < CONFLICT_DCPA_M
                             && v.Tcpa >= CONFLICT_MIN_TCPA_S && v.Tcpa <= CONFLICT_MAX_TCPA_S;
             if (!conflict && (v.Dcpa > CONFLICT_REARM_DCPA_M || v.Tcpa <= 0.0))
                 ac.ConflictAlertArmed = true;
             if (conflict && ac.ConflictAlertArmed && !v.OnRouteAhead
                 && ac.CurrentZone < GroundZone.Caution
-                && GroundTrafficLogic.ConvergingAllowed(v.Rel, ownGS))
+                && GroundTrafficLogic.ConvergingAllowed(v.RelTravel, ownGS))
             {
                 int secs = Math.Max(5, (int)(Math.Round(v.Tcpa / 5.0) * 5));
-                candidates.Add(new TrafficCallout(TrafficCalloutKind.Converging, v.DistFt,
+                candidates.Add(new TrafficCallout(TrafficCalloutKind.Converging, v.GapFt,
                     $"{name} converging {GroundTrafficLogic.DescribeSide(v.Rel)}, about {secs} seconds.",
                     () => { ac.ConflictAlertArmed = false; ac.LastAlertTime = now; }));
             }
@@ -1061,7 +1352,8 @@ public sealed class GroundTrafficMonitor : IDisposable
             if (v.OnRouteAhead && !behindFirst && ac.RouteAlertArmed && !pullingAway
                 && v.AheadM <= ROUTE_ALERT_MAX_AHEAD_M
                 && (ownGS >= SLOW_DOWN_GS_KTS || comingAtUs)
-                && ac.CurrentZone < GroundZone.Caution)
+                && ac.CurrentZone < GroundZone.Caution
+                && ac.ObjectId != _watched?.ObjectId)        // the aircraft the pilot asked about has its own lines
             {
                 string taxiway = v.Proj!.Value.Taxiway;
                 string on = string.IsNullOrWhiteSpace(taxiway) ? "" : $", taxiway {taxiway}";
@@ -1072,8 +1364,11 @@ public sealed class GroundTrafficMonitor : IDisposable
                     RouteRelativeMotion.Toward => "coming toward you",
                     _ => "crossing",
                 };
-                candidates.Add(new TrafficCallout(TrafficCalloutKind.OnRoute, v.DistFt,
-                    $"{name} on your route{on}, {FormatDistance(v.AheadM * FEET_PER_METRE, useMetres)} ahead, {motion}.",
+                // Along the route, from the own nose to the part of it that faces back down the route.
+                double aheadGapM = Math.Max(0.0, v.AheadM - ownHull.NoseM
+                    - ac.Hull.ExtentToward(v.Proj!.Value.SegmentBearingDeg + 180.0 - ac.HeadingTrue));
+                candidates.Add(new TrafficCallout(TrafficCalloutKind.OnRoute, v.GapFt,
+                    $"{name} on your route{on}, {FormatDistance(aheadGapM * FEET_PER_METRE, useMetres)} ahead, {motion}.",
                     () => { ac.RouteAlertArmed = false; ac.LastAlertTime = now; }));
             }
 
@@ -1113,16 +1408,48 @@ public sealed class GroundTrafficMonitor : IDisposable
             // of our route reads a shrinking lead while the real gap opens. A pilot genuinely catching it up
             // closes on both, and the StopHoldFloorFt floor still releases the hold whatever either says.
             double holdOpeningMps = leadRateMps is double lr ? Math.Max(lr, v.OpeningMps) : v.OpeningMps;
-            bool movingAway = GroundTrafficLogic.IsMovingAwayOrHeld(openingNow, ac.StopHeldWhileOpening, ac.GS, holdOpeningMps, v.DistFt);
+            bool movingAway = GroundTrafficLogic.IsMovingAwayOrHeld(openingNow, ac.StopHeldWhileOpening, ac.GS, holdOpeningMps, v.GapFt);
             if (!movingAway)
-                SetStopHeld(ac, false, v.DistFt <= GroundTrafficLogic.StopHoldFloorFt ? "close"
+                SetStopHeld(ac, false, v.GapFt <= GroundTrafficLogic.StopHoldFloorFt ? "close"
                     : ac.GS < GroundTrafficLogic.MovingTrafficKts ? "stopped" : "closing");
 
+            // ── "Clear of …": the aircraft "Stop" was said for is out of the way ──
+            // Every "Stop" is answered once: by this, or by "… ahead is moving" for the aircraft ahead in a
+            // line. Until 2026-11 a pilot stopped for crossing traffic, or pushed back toward an aircraft
+            // that then taxied on, heard nothing more and had to ask (Alt+G) whether it had gone.
+            if (ac.StopSpokenUtc is { } stopUtc)
+            {
+                bool inArc = v.RelTravel <= GroundTrafficLogic.ForwardArcDeg || v.RelTravel >= 360.0 - GroundTrafficLogic.ForwardArcDeg;
+                // Not while it is dead ahead within the queue watch's reach: there "… ahead is moving" is
+                // its answer, and the two said the same thing three seconds apart.
+                if ((now - stopUtc).TotalSeconds >= GroundTrafficLogic.ClearMinSecondsAfterStop
+                    && !GroundTrafficLogic.IsInQueueCone(v.GapFt, v.Rel)
+                    && GroundTrafficLogic.IsClearOf(inArc, ac.GS, v.OpeningMps, v.GapFt, cautGapFt))
+                    candidates.Add(new TrafficCallout(TrafficCalloutKind.Clear, v.GapFt, $"Clear of {GroundTrafficLogic.ClearOfName(ac.Name)}.",
+                        () => { ac.StopSpokenUtc = null; ac.LastAlertTime = now; }));
+            }
+
+            bool deadAhead = v.RelTravel <= GroundTrafficLogic.QueueAheadConeDeg || v.RelTravel >= 360.0 - GroundTrafficLogic.QueueAheadConeDeg;
+            bool inTheWay = v.InPath || deadAhead;
+            // The lead is worked out from the pilot's own speed, as against a parked aircraft. The traffic's
+            // own motion changes the room needed ([TRF-15]):
+            // - coming at the pilot (head-on along the taxiway, or closing from the side) it takes room off
+            //   the gap as well, so the seconds of lead are given for ITS closing speed too: two aircraft
+            //   meeting at 10 kt each had "Stop" with half the time a parked aircraft leaves. Only for one
+            //   whose closest approach is a near one (ThreatDcpaM) and that does not simply pass beside;
+            // - moving away (the aircraft being followed) it needs less: the lead against it is the
+            //   following distance, so "follow the 737" at 80 m and 15 kt is not "Stop".
+            bool comingAtThePilot = ac.GS >= GroundTrafficLogic.MovingTrafficKts && v.Tcpa > 0.0
+                && !v.PassesClear && v.Dcpa <= GroundTrafficLogic.ThreatDcpaM;
+            double itsLeadFt = v.ItsRecedingKts > 0.0 ? GroundTrafficLogic.ZoneLeadFt(ownGS, ZONE_LEAD_SEC, v.ItsRecedingKts) - lead
+                             : comingAtThePilot ? v.ItsClosingMps * ZONE_LEAD_SEC * FEET_PER_METRE
+                             : 0.0;
+            double warnGapHere = (inTheWay ? STOP_BEHIND_GAP_FT + lead : warnGapFt) + itsLeadFt;
             GroundZone newZone;
-            if (v.DistFt > awareDistFt)        newZone = GroundZone.None;
-            else if (v.DistFt <= warnDistFt)   newZone = GroundZone.Warning;
-            else if (v.DistFt <= cautDistFt)   newZone = GroundZone.Caution;
-            else                               newZone = GroundZone.Awareness;
+            if (v.GapFt > awareGapFt + itsLeadFt)        newZone = GroundZone.None;
+            else if (v.GapFt <= warnGapHere)             newZone = GroundZone.Warning;
+            else if (v.GapFt <= cautGapFt + itsLeadFt)   newZone = GroundZone.Caution;
+            else                                         newZone = GroundZone.Awareness;
 
             if (newZone == GroundZone.None) { ac.CurrentZone = GroundZone.None; SetStopHeld(ac, false, "far"); continue; }
 
@@ -1135,20 +1462,27 @@ public sealed class GroundTrafficMonitor : IDisposable
             // as every other withheld escalation — never a WARNING (PR #247 integration review Q5): recorded,
             // "Stop" for an aircraft very close behind the pilot was swallowed for good once the pilot turned
             // to face it, since Warning was no longer an escalation.
-            bool inForwardArc = v.Rel <= GroundTrafficLogic.ForwardArcDeg || v.Rel >= 360.0 - GroundTrafficLogic.ForwardArcDeg;
+            // "Forward" is the direction of travel: pushed back, it is the arc behind the tail.
+            bool inForwardArc = v.RelTravel <= GroundTrafficLogic.ForwardArcDeg || v.RelTravel >= 360.0 - GroundTrafficLogic.ForwardArcDeg;
             if (!inForwardArc && newZone >= GroundZone.Caution)
             {
                 ac.CurrentZone = GroundTrafficLogic.ZoneToRecordWhenWithheld(newZone, ac.CurrentZone);
                 continue;
             }
 
-            // With a route to judge by, "Slow down"/"Stop" need a real threat (GroundTrafficLogic.IsRouteThreat):
-            // traffic near the route ahead, genuinely close, or MOVING on a predicted collision course — a
-            // parked aircraft's straight-line closest approach assumes the pilot keeps going straight, which
-            // the route may not (PR #247 author's fix). Traffic merely beside the route drops to an awareness
-            // ping — it can still escalate later if it becomes a threat.
-            if (haveRoute && newZone >= GroundZone.Caution
-                && !GroundTrafficLogic.IsRouteThreat(v.NearRoute, v.Dcpa, v.Tcpa, ac.GS, v.DistFt <= WARNING_FT))
+            // "Slow down"/"Stop" need a real threat (GroundTrafficLogic.IsRouteThreat): traffic in the path,
+            // closer than aircraft are ever meant to pass (PassClearanceM), or MOVING on a predicted
+            // collision course. With a route the path is the route — a parked aircraft's straight-line
+            // closest approach assumes the pilot keeps going straight, which the route may not (PR #247
+            // author's fix). Pushed back or off the route, the aircraft follows no route and the path is the
+            // straight line it moves along. Traffic merely beside the path drops to an awareness ping — it
+            // can still escalate later if it becomes a threat.
+            // Very close: nearer than aircraft are meant to pass; or, straight in front of the way the
+            // aircraft moves, inside the fixed Warning gap whatever the route says (a pilot who misses a
+            // bend rolls at the aircraft parked beyond it, PR #247 integration review P5).
+            bool veryClose = v.GapFt < v.PassClearanceM * FEET_PER_METRE || (deadAhead && v.GapFt <= WARNING_GAP_FT);
+            if (newZone >= GroundZone.Caution
+                && !GroundTrafficLogic.IsRouteThreat(v.InPath || (reversing && deadAhead), v.Dcpa, v.Tcpa, ac.GS, veryClose, v.PassesClear))
                 newZone = GroundZone.Awareness;
 
             // Moving away: nothing is said, and the zone is recorded by the same rule as any other withheld
@@ -1161,12 +1495,12 @@ public sealed class GroundTrafficMonitor : IDisposable
             if (movingAway)
             {
                 SetStopHeld(ac, GroundTrafficLogic.StopHeldAfterMovingAway(newZone, ac.CurrentZone, ac.StopHeldWhileOpening),
-                    "zone", v.DistFt);
+                    "zone", v.GapFt);
                 ac.CurrentZone = GroundTrafficLogic.ZoneToRecordWhenWithheld(newZone, ac.CurrentZone);
                 continue;
             }
             if (!GroundTrafficLogic.ShouldAnnounceEscalation(newZone, ac.CurrentZone, ac.LastSpokenZone,
-                    ac.LastAlertTime, now, v.DistFt, ac.LastSpokenZoneDistFt))
+                    ac.LastAlertTime, now, v.GapFt, ac.LastSpokenZoneDistFt))
             {
                 // A withheld WARNING escalation is not recorded: it is judged again next evaluation, so
                 // "Stop" speaks once the aircraft has closed by EscalationReclosureFt or the window has
@@ -1193,22 +1527,200 @@ public sealed class GroundTrafficMonitor : IDisposable
             }
             else
             {
+                // An aircraft parked on a stand is scenery to a taxiing pilot, as it is to one who can see
+                // it: no awareness line (it is in the Alt+G summary, and it is "Slow down" and "Stop" above
+                // the moment it is in the way). The aircraft the pilot asked about has its own lines.
+                if (ParkedOnStand(ac, ctx) || ac.ObjectId == _watched?.ObjectId)
+                {
+                    // Recorded as Awareness at most. A pilot below SLOW_DOWN_GS_KTS gets this line for a
+                    // Caution too; recorded as Caution with nothing said, "Slow down" was no longer an
+                    // escalation once the pilot rolled at a tail in the way ([TRF-20]).
+                    ac.CurrentZone = GroundZone.Awareness;
+                    continue;
+                }
                 kind = TrafficCalloutKind.Awareness;
                 announcement = $"{name}, {dir}, {distStr}{motionPart}.";
             }
+            if (kind != TrafficCalloutKind.Awareness) alarmed.Add(ac.ObjectId);
             var zone = newZone;
-            double zoneDistFt = v.DistFt;
-            candidates.Add(new TrafficCallout(kind, v.DistFt, announcement,
+            double zoneDistFt = v.GapFt;
+            candidates.Add(new TrafficCallout(kind, v.GapFt, announcement,
                 () =>
                 {
                     ac.CurrentZone = zone;
                     ac.LastSpokenZone = zone;
                     ac.LastSpokenZoneDistFt = zoneDistFt;
                     ac.LastAlertTime = now;
+                    if (zone == GroundZone.Warning) ac.StopSpokenUtc = now;
                 }));
         }
 
-        EvaluateQueuePosition(ctx, queueCandidates, haveRoute, ownRouteM, ownGS, candidates);
+        // ── "Clear of …" for an aircraft that is no longer there to be judged ──
+        // Every "Stop" is answered ([TRF-14]), also when the aircraft it was said for has left what is
+        // evaluated above: removed by the traffic injector (not seen for FRESH_MS), airborne, at runway
+        // speed, or beyond the tracking range. Until 2026-11-27 its "Stop" stayed unanswered until the
+        // record was pruned, and a pilot stopped for an aircraft that then vanished heard nothing more.
+        if (views.Count < _tracked.Count)
+        {
+            var evaluated = new HashSet<uint>();
+            foreach (var v in views) evaluated.Add(v.Ac.ObjectId);
+            foreach (var gone in _tracked.Values)
+            {
+                if (gone.StopSpokenUtc is not { } stopUtc || evaluated.Contains(gone.ObjectId)
+                    || (now - stopUtc).TotalSeconds < GroundTrafficLogic.ClearMinSecondsAfterStop) continue;
+                candidates.Add(new TrafficCallout(TrafficCalloutKind.Clear, GroundTrafficLogic.TrackRangeFt, $"Clear of {GroundTrafficLogic.ClearOfName(gone.Name)}.",
+                    () => { gone.StopSpokenUtc = null; gone.LastAlertTime = now; }));
+            }
+        }
+
+        EvaluateWatched(views, alarmed, useMetres, candidates);
+
+        // Pushed back, the pilot is not in a line: nothing is read or said about a queue, and what was
+        // read at the stand is no longer Alt+G's to repeat.
+        if (!reversing) EvaluateQueuePosition(ctx, queueCandidates, haveRoute, ownRouteM, ownGS, candidates);
+        else { _queueConfirm = 0; _queueReadingForSummary = null; }
+    }
+
+    // ── The aircraft the pilot asked about ───────────────────────────────────────
+
+    /// <summary>What is kept about the one aircraft the pilot asked to be told about. Under _lock.</summary>
+    private sealed class TrafficWatch
+    {
+        public uint ObjectId;
+        /// <summary>What the traffic window called it, for a line about an aircraft the monitor never saw.</summary>
+        public string Label = "";
+        /// <summary>Its opening line has been spoken: everything else follows it.</summary>
+        public bool Announced;
+        /// <summary>Evaluations in a row without it.</summary>
+        public int Missing;
+        /// <summary>It was moving when the pilot was last told, null before the opening line.</summary>
+        public bool? Moving;
+        /// <summary>The nearest it has been since the pilot asked (feet of gap).</summary>
+        public double MinGapFt = double.MaxValue;
+    }
+
+    /// <summary>The aircraft the pilot asked about (its SimConnect object id), or null.</summary>
+    public uint? WatchedObjectId
+    {
+        get { lock (_lock) return _watched?.ObjectId; }
+    }
+
+    /// <summary>
+    /// "After the A321 passing behind, push approved": the pilot is told when this aircraft has PASSED
+    /// (<see cref="GroundTrafficLogic.HasPassed"/>), and if it stops or moves on meanwhile; then the watch
+    /// ends. Its opening line ("Watching …") is spoken by the next evaluation that sees it. Replaces
+    /// whatever was asked before. <paramref name="label"/> is what the traffic window called it.
+    /// <para>Returns null when the watch has begun, else why it cannot, for the caller to say: with the
+    /// simulator not connected, the own aircraft in the air, or the callouts held back for the takeoff
+    /// roll or a landing rollout ([TRF-19]) the monitor does not run, and a watch begun then was ended
+    /// by the next tick with nothing said.</para>
+    /// </summary>
+    public string? WatchUntilPassed(uint objectId, string label)
+    {
+        if (!_sim.IsConnected) return "Ground traffic monitor not connected to the simulator.";
+        if (_sim.LastKnownOnGround != true) return "Ground traffic monitor not active in flight.";
+        if (SuppressCheck?.Invoke() == true && IdleCheck?.Invoke() != true)
+            return $"Cannot watch {label}: ground traffic is quiet during takeoff and the landing rollout.";
+        lock (_lock) _watched = new TrafficWatch { ObjectId = objectId, Label = label ?? "" };
+        _log.Info($"ev=watched start id={objectId} label=\"{Q(label ?? "")}\"");
+        return null;
+    }
+
+    /// <summary>Ends what the pilot asked for, saying so. False (and nothing said) when nothing was asked.</summary>
+    public bool StopWatching()
+    {
+        string text;
+        lock (_lock)
+        {
+            if (_watched is not { } w) return false;
+            text = $"Stopped watching {(_tracked.TryGetValue(w.ObjectId, out var ac) ? ac.Name : w.Label)}.";
+            _watched = null;
+            _log.Info($"ev=watched end id={w.ObjectId} reason=pilot");
+        }
+        _announcer.AnnounceImmediate(text);
+        return true;
+    }
+
+    // Caller holds _lock. One line at most is spoken per evaluation (the alert slot); the others are
+    // judged again at the next one, since nothing is recorded until a line is spoken.
+    private void EvaluateWatched(List<TrafficView> views, HashSet<uint> alarmed, bool useMetres, List<TrafficCallout> candidates)
+    {
+        if (_watched is not { } w) return;
+        void End(string reason) { if (ReferenceEquals(_watched, w)) _watched = null; _log.Info($"ev=watched end id={w.ObjectId} reason={reason}"); }
+        void Say(string text, Action onEmitted, double gapFt = 0.0)
+            => candidates.Add(new TrafficCallout(TrafficCalloutKind.Watched, gapFt, text, onEmitted));
+
+        var v = views.FirstOrDefault(x => x.Ac.ObjectId == w.ObjectId);
+        if (v == null)
+        {
+            _tracked.TryGetValue(w.ObjectId, out var known);
+            w.Missing++;
+            string? why = known is { OnGround: false } ? "it is airborne"
+                : known != null && known.GS > GroundTrafficLogic.MaxTaxiGsKts ? "it is on a runway roll"
+                : w.Missing >= GroundTrafficLogic.WatchLostEvaluations ? (w.Announced ? "out of range" : "not found on the ground nearby")
+                : null;
+            if (why == null) return;
+            string who = known?.Name is { Length: > 0 } n ? n : w.Label;
+            Say(w.Announced ? $"No longer watching {who}: {why}." : $"Cannot watch {who}: {why}.", () => End("lost"));
+            return;
+        }
+        w.Missing = 0;
+
+        var ac = v.Ac;
+        string name = Capitalise(ac.Name), dir = GroundTrafficLogic.DescribeDirection(v.Rel), dist = FormatDistance(v.GapFt, useMetres);
+        // Moving, with a little hysteresis: it stops below 1 kt and has moved off at MovingTrafficKts.
+        bool moving = w.Moving == true ? ac.GS >= 1.0 : ac.GS >= GroundTrafficLogic.MovingTrafficKts;
+        w.MinGapFt = Math.Min(w.MinGapFt, v.GapFt);
+
+        if (!w.Announced)
+        {
+            Say($"Watching {ac.Name}: {dir}, {dist}, {GroundTrafficLogic.DescribeMotion(v.Motion)}.",
+                () => { w.Announced = true; w.Moving = moving; }, v.GapFt);
+            return;
+        }
+
+        // It has stopped (it has NOT gone), it is moving again. "Stop" and "… ahead is moving" already say
+        // so when they are due for it: then the change is only recorded.
+        if (w.Moving == true && !moving)
+        {
+            if (alarmed.Contains(ac.ObjectId)) w.Moving = false;
+            else Say($"{name} has stopped, {dir}, {dist}.", () => w.Moving = false, v.GapFt);
+        }
+        else if (w.Moving == false && moving)
+        {
+            if (GroundTrafficLogic.IsInQueueCone(v.GapFt, v.Rel)) w.Moving = true;
+            else Say($"{name} is moving, {dir}, {dist}.", () => w.Moving = true, v.GapFt);
+        }
+
+        if (GroundTrafficLogic.HasPassed(v.GapFt, w.MinGapFt, ac.GS, v.OpeningMps))
+            Say($"Clear of {GroundTrafficLogic.ClearOfName(ac.Name)}: {dir}, {dist}, moving away.", () => { ac.StopSpokenUtc = null; End("passed"); }, v.GapFt);
+    }
+
+    // Caller holds _lock. Standing on a stand of the route's airport (StandSupplier): looked up again only when it has moved.
+    private bool ParkedOnStand(TrackedGroundAircraft ac, GroundTrafficRouteContext? ctx)
+    {
+        if (StandSupplier == null || ctx == null || string.IsNullOrWhiteSpace(ctx.AirportIcao)) return false;
+        if (ac.GS >= 1.0) { ac.StandCheckLat = double.NaN; return false; }
+        if (!string.Equals(ctx.AirportIcao, _standsIcao, StringComparison.OrdinalIgnoreCase))
+        {
+            _standsIcao = ctx.AirportIcao;
+            try { _stands = StandSupplier(ctx.AirportIcao) ?? Array.Empty<(double, double, double)>(); }
+            catch (Exception ex) { _stands = Array.Empty<(double, double, double)>(); _log.Warn($"ev=stands icao={ctx.AirportIcao} error=\"{Q(ex.Message)}\""); }
+            _log.Info($"ev=stands icao={ctx.AirportIcao} count={_stands.Count}");
+            foreach (var other in _tracked.Values) other.StandCheckLat = double.NaN;
+        }
+        if (ac.StandCheckLat == ac.Lat && ac.StandCheckLon == ac.Lon) return ac.OnStand;
+        ac.StandCheckLat = ac.Lat;
+        ac.StandCheckLon = ac.Lon;
+        ac.OnStand = false;
+        foreach (var (lat, lon, radiusM) in _stands)
+        {
+            var (dx, dy) = GroundTrafficLogic.ToLocal(lat, lon, ac.Lat, ac.Lon);
+            if (!GroundTrafficLogic.IsOnStand(Math.Sqrt(dx * dx + dy * dy), radiusM)) continue;
+            ac.OnStand = true;
+            break;
+        }
+        return ac.OnStand;
     }
 
     /// <summary>
@@ -1229,29 +1741,30 @@ public sealed class GroundTrafficMonitor : IDisposable
         foreach (var v in views)
         {
             if (!GroundTrafficLogic.IsDirectlyAhead(v.Rel)) continue;
-            directlyAhead.Add((v.Ac.ObjectId, v.DistFt, v.Ac.GS));
-            if (nearestAhead == null || v.DistFt < nearestAhead.DistFt) nearestAhead = v;
+            directlyAhead.Add((v.Ac.ObjectId, v.GapFt, v.Ac.GS));
+            if (nearestAhead == null || v.GapFt < nearestAhead.GapFt) nearestAhead = v;
         }
 
         foreach (var ac in _tracked.Values)
         {
             var obs = byId.TryGetValue(ac.ObjectId, out var view)
-                ? new QueueMoverObservation(GroundTrafficLogic.IsInQueueCone(view.DistFt, view.Rel), view.DistFt, ac.GS)
+                ? new QueueMoverObservation(GroundTrafficLogic.IsInQueueCone(view.GapFt, view.Rel), view.GapFt, ac.GS)
                 : new QueueMoverObservation(false, double.MaxValue, ac.GS);
             ac.Mover = QueueMovementPolicy.Step(ac.Mover, obs, ownGS);
         }
 
         if (nearestAhead is { } mover
             && mover.Ac.Mover.Phase == QueueMoverPhase.Departed
-            && GroundTrafficLogic.IsInQueueCone(mover.DistFt, mover.Rel))
+            && GroundTrafficLogic.IsInQueueCone(mover.GapFt, mover.Rel))
         {
             var ac = mover.Ac;
             bool? along = mover.RouteMotion is { } rm ? rm == RouteRelativeMotion.Along : null;
-            double gap = ac.Mover.StoppedGapFt, dist = mover.DistFt;
-            candidates.Add(new TrafficCallout(TrafficCalloutKind.QueueMoving, mover.DistFt,
+            double gap = ac.Mover.StoppedGapFt, dist = mover.GapFt;
+            candidates.Add(new TrafficCallout(TrafficCalloutKind.QueueMoving, mover.GapFt,
                 $"{Capitalise(ac.Name)} ahead is moving.",
                 () =>
                 {
+                    ac.StopSpokenUtc = null;            // "ahead is moving" is this aircraft's answer to "Stop"
                     ac.Mover = QueueMovementPolicy.MarkAnnounced(ac.Mover);
                     if (QueueMovementPolicy.ShouldArmNudge(along, dist, gap))
                     {
@@ -1272,7 +1785,7 @@ public sealed class GroundTrafficMonitor : IDisposable
         // names whichever aircraft is nearest ahead, the leader included (K1) — the traffic to close on —
         // and waits, armed, while that one is still within NudgeMinGapFt (N3).
         var decision = QueueMovementPolicy.EvaluateNudge(_nudge, allowsPrompt, ownGS, nearestOtherFt,
-            nearestAhead?.DistFt, now, ft => FormatDistance(ft, useMetres));
+            nearestAhead?.GapFt, now, ft => FormatDistance(ft, useMetres));
         switch (decision.Action)
         {
             case NudgeAction.Disarm:
@@ -1283,7 +1796,7 @@ public sealed class GroundTrafficMonitor : IDisposable
                 _log.Info("ev=nudge reset reason=disarmed");
                 break;
             case NudgeAction.Speak:
-                candidates.Add(new TrafficCallout(TrafficCalloutKind.MoveUp, nearestOtherFt ?? AWARENESS_FT,
+                candidates.Add(new TrafficCallout(TrafficCalloutKind.MoveUp, nearestOtherFt ?? AWARENESS_GAP_FT,
                     decision.Text, () => _nudge = QueueMovementPolicy.AfterSpoken(_nudge, now)));
                 break;
         }
@@ -1293,7 +1806,15 @@ public sealed class GroundTrafficMonitor : IDisposable
     private void EvaluateQueuePosition(GroundTrafficRouteContext? ctx, List<GroundTrafficLogic.QueueCandidate> queueCandidates,
         bool haveRoute, double ownRouteM, double ownGS, List<TrafficCallout> candidates)
     {
-        if (ctx is not { IsQueueRoute: true }) { ResetQueue(); return; }
+        if (ctx is not { IsQueueRoute: true }) { ResetQueue(); _queueDestination = null; return; }
+        // Another destination is another line: what was read and latched for the first runway (the
+        // departure queue most of all) says nothing about the second. A pilot re-routed from the hold of
+        // one runway heard "Number 4 in the departure queue" 1.5 km short of the other.
+        if (!string.Equals(_queueDestination, ctx.DestinationName, StringComparison.Ordinal))
+        {
+            if (_queueDestination != null) ResetQueue();
+            _queueDestination = ctx.DestinationName;
+        }
         if (!haveRoute || ownGS > QueueMovementPolicy.OwnQueueGsKts)
         {
             // Off the route (including lined up: no route ahead) or moving: the last reading no
@@ -1306,7 +1827,8 @@ public sealed class GroundTrafficMonitor : IDisposable
         // Both distances from the AIRCRAFT (R10): the context measures the route end from the
         // start of the current segment.
         double? endAheadM = ctx.RouteEndMetres is double end ? end - ownRouteM : null;
-        var reading = GroundTrafficLogic.ReadQueue(queueCandidates, endAheadM, ctx.IsRunwayDestination);
+        var reading = GroundTrafficLogic.ReadQueue(queueCandidates, endAheadM, ctx.IsRunwayDestination, _departureQueue);
+        if (reading.AtRunwayHold && reading.Position >= 2) _departureQueue = true;
         _queueReadingForSummary = reading;
         LogQueue(reading, endAheadM);
 
@@ -1316,11 +1838,16 @@ public sealed class GroundTrafficMonitor : IDisposable
 
         string beyond = reading.MoreBeyond ? " More traffic holding further ahead." : "";
         int position = reading.Position;
+        // "Number 1", as a controller says it, never "first"; and only once there has been a queue.
         string? text = position >= 2 ? $"Number {position} in the {reading.Wording}.{beyond}"
-                     : _queueAnnounced >= 2 ? $"First in the {reading.Wording}.{beyond}"
+                     : _queueAnnounced >= 2 ? $"Number 1 in the {reading.Wording}.{beyond}"
                      : null;
         if (text == null) { _queueAnnounced = position; return; }
-        candidates.Add(new TrafficCallout(TrafficCalloutKind.QueuePosition, 0, text, () => _queueAnnounced = position));
+        candidates.Add(new TrafficCallout(TrafficCalloutKind.QueuePosition, 0, text, () =>
+        {
+            _queueAnnounced = position;
+            _queueWasAnnounced = true;
+        }));
     }
 
     // ── Runway watch ─────────────────────────────────────────────────────────────
@@ -1334,7 +1861,7 @@ public sealed class GroundTrafficMonitor : IDisposable
     /// </summary>
     private sealed record RunwayStatus(string Designator, string Key, List<RunwayOccupant> Occupants, List<RunwayFinal> Finals,
         List<TrackedGroundAircraft> Pending);
-    private sealed record RunwayOccupant(TrackedGroundAircraft Ac, double DistFt, double Rel, TrafficMotion Motion);
+    private sealed record RunwayOccupant(TrackedGroundAircraft Ac, double DistFt, double Rel, TrafficMotion Motion, double GapFt);
     private sealed record RunwayFinal(TrackedGroundAircraft Ac, RunwayTrafficFix Fix);
 
     private static bool IsShortFinal(RunwayFinal f)
@@ -1455,9 +1982,9 @@ public sealed class GroundTrafficMonitor : IDisposable
                 if (_knownOccupants.Contains(o.Ac.ObjectId)) continue;
                 uint id = o.Ac.ObjectId;
                 candidates.Add(new TrafficCallout(
-                    interrupts ? TrafficCalloutKind.RunwayCritical : TrafficCalloutKind.RunwayInfo, o.DistFt,
+                    interrupts ? TrafficCalloutKind.RunwayCritical : TrafficCalloutKind.RunwayInfo, o.GapFt,
                     $"{Capitalise(o.Ac.Name)} on runway {s.Designator}, {DescribeRunwayMovement(o)}, " +
-                    $"{GroundTrafficLogic.DescribeDirection(o.Rel)}, {FormatDistance(o.DistFt, useMetres)}.",
+                    $"{GroundTrafficLogic.DescribeDirection(o.Rel)}, {FormatDistance(o.GapFt, useMetres)}.",
                     () => { _knownOccupants.Add(id); _knownOccupantRunway[id] = runwayKey; }));
             }
             foreach (var f in s.Finals)
@@ -1585,6 +2112,7 @@ public sealed class GroundTrafficMonitor : IDisposable
         if (buckets.Count == 0) return result;
 
         var fresh = now.AddMilliseconds(-RUNWAY_FRESH_MS);
+        var ownHull = OwnHull();
         foreach (var ac in _tracked.Values)
         {
             if (ac.LastSeenTime < fresh) continue;
@@ -1602,7 +2130,8 @@ public sealed class GroundTrafficMonitor : IDisposable
                         double rel = RelativeDirection.Normalize360(NavigationCalculator.CalculateBearing(_ownLat, _ownLon, ac.Lat, ac.Lon) - _ownHeadingTrue);
                         double direction = Direction(ac);
                         st.Occupants.Add(new RunwayOccupant(ac, distFt, rel,
-                            GroundTrafficLogic.ClassifyMotion(_ownHeadingTrue, direction, ac.GS, rel)));
+                            GroundTrafficLogic.ClassifyMotion(_ownHeadingTrue, direction, ac.GS, rel),
+                            GapFt(ownHull, _ownLat, _ownLon, _ownHeadingTrue, ac)));
                         break;
                     }
                     case RunwayTrafficKind.OnFinal:
@@ -1620,7 +2149,7 @@ public sealed class GroundTrafficMonitor : IDisposable
         }
         foreach (var st in result)
         {
-            st.Occupants.Sort((x, y) => x.DistFt.CompareTo(y.DistFt));
+            st.Occupants.Sort((x, y) => x.GapFt.CompareTo(y.GapFt));
             st.Finals.Sort((x, y) => x.Fix.DistanceNm.CompareTo(y.Fix.DistanceNm));
         }
         return result;
@@ -1667,7 +2196,7 @@ public sealed class GroundTrafficMonitor : IDisposable
             if (s.Occupants.Count == 0) sb.Append("no traffic seen on the runway. ");
             foreach (var o in s.Occupants)
                 sb.Append($"{Capitalise(o.Ac.Name)} on the runway, {DescribeRunwayMovement(o)}, " +
-                          $"{GroundTrafficLogic.DescribeDirection(o.Rel)}, {FormatDistance(o.DistFt, useMetres)}. ");
+                          $"{GroundTrafficLogic.DescribeDirection(o.Rel)}, {FormatDistance(o.GapFt, useMetres)}. ");
             if (s.Finals.Count == 0) sb.Append("No traffic seen on final.");
             foreach (var f in s.Finals)
                 sb.Append(DescribeFinal(f, shortWord: false)).Append(' ');
@@ -1703,12 +2232,15 @@ public sealed class GroundTrafficMonitor : IDisposable
         var sb = new System.Text.StringBuilder();
         lock (_lock)
         {
+            // The nearest are the nearest by GAP ([TRF-12]): a widebody 100 m behind, centre to centre, has
+            // its nose 25 m from the tail and comes before a light jet 65 m away with 45 m of clear space.
+            var ownHull = OwnHull();
             var list = _tracked.Values
                 .Where(ac => ac.OnGround && ac.LastSeenTime >= fresh)
-                .Select(ac => (d: NavigationCalculator.CalculateDistance(ownLat, ownLon, ac.Lat, ac.Lon) * NM_TO_FEET,
+                .Where(ac => NavigationCalculator.CalculateDistance(ownLat, ownLon, ac.Lat, ac.Lon) * NM_TO_FEET <= GroundTrafficLogic.TrackRangeFt)
+                .Select(ac => (d: GapFt(ownHull, ownLat, ownLon, hdgTrue, ac),
                                ac,
                                rel: RelativeDirection.Normalize360(NavigationCalculator.CalculateBearing(ownLat, ownLon, ac.Lat, ac.Lon) - hdgTrue)))
-                .Where(t => t.d <= GroundTrafficLogic.TrackRangeFt)
                 .OrderBy(t => t.d)
                 .Take(SUMMARY_MAX_AIRCRAFT)
                 .ToList();
@@ -1717,6 +2249,14 @@ public sealed class GroundTrafficMonitor : IDisposable
                 sb.Append("No ground traffic nearby.");
             else
             {
+                // The aircraft the pilot asked about comes first, with its speed.
+                if (_watched is { Announced: true } w && _tracked.TryGetValue(w.ObjectId, out var asked) && asked.OnGround)
+                {
+                    double askedRel = RelativeDirection.Normalize360(NavigationCalculator.CalculateBearing(ownLat, ownLon, asked.Lat, asked.Lon) - hdgTrue);
+                    string doing = asked.GS < 1.0 ? "stopped" : FormattableString.Invariant($"{Math.Round(asked.GS):0} knots");
+                    sb.Append($"Watching {asked.Name}: " +
+                              $"{GroundTrafficLogic.DescribeDirection(askedRel)}, {FormatDistance(GapFt(ownHull, ownLat, ownLon, hdgTrue, asked), useMetres)}, {doing}. ");
+                }
                 sb.Append(list.Count == 1 ? "1 aircraft nearby. " : $"{list.Count} aircraft nearby. ");
                 foreach (var (distFt, ac, rel) in list)
                 {
@@ -1728,11 +2268,12 @@ public sealed class GroundTrafficMonitor : IDisposable
                 }
             }
 
+            // The queue is named when there is one: aircraft ahead in it, or the pilot at the head of one
+            // that was announced. Alone on a route with nobody ahead there is no queue, and "First in the
+            // queue" after a list of aircraft read as if one of THEM were first (owner, 2026-11-26).
             if (_queueReadingForSummary is { } q && _ownGS <= QueueMovementPolicy.OwnQueueGsKts)
             {
-                sb.Append(q.Position == 1
-                    ? $" First in the {q.Wording}."
-                    : $" Number {q.Position} in the {q.Wording}.");
+                if (q.Position >= 2 || _queueWasAnnounced) sb.Append($" Number {q.Position} in the {q.Wording}.");
                 if (q.MoreBeyond) sb.Append(" More traffic holding further ahead.");
             }
 
@@ -1766,15 +2307,7 @@ public sealed class GroundTrafficMonitor : IDisposable
             }
 
             double hdgTrue = RelativeDirection.Normalize360(position.HeadingMagnetic + position.MagneticVariation);
-            lock (_lock)
-            {
-                _ownLat = position.Latitude;
-                _ownLon = position.Longitude;
-                _ownHeadingTrue = hdgTrue;
-                _ownGS = position.GroundSpeedKnots;
-                _ownAltFt = position.Altitude;
-                _positionValid = true;
-            }
+            lock (_lock) StoreOwnPosition(position.Latitude, position.Longitude, hdgTrue, position.GroundSpeedKnots, position.Altitude);
 
             // Defer the announcement until a sweep of ours completes. The poll is suppressed while
             // taxi guidance is idle, so this request is often the ONLY thing populating the
@@ -1802,7 +2335,11 @@ public sealed class GroundTrafficMonitor : IDisposable
         _summaryPending = false;
         _summaryTimeout?.Stop();
         PruneStaleAircraft();
-        _announcer.AnnounceImmediate(GetNearestTrafficSummary());
+        string summary = GetNearestTrafficSummary();
+        _announcer.AnnounceImmediate(summary);
+        // The one ground-traffic line that does not go through Speak: logged the same way, so a
+        // distance the pilot questions can be read back.
+        _log.Info($"ev=speak kind=Summary interrupt=1 text=\"{Q(summary)}\"");
         return true;
     }
 
@@ -1842,9 +2379,9 @@ public sealed class GroundTrafficMonitor : IDisposable
 
     /// <summary>
     /// Holds or releases <paramref name="ac"/>'s withheld "Stop" (<see cref="TrackedGroundAircraft.StopHeldWhileOpening"/>),
-    /// logging only a change: <c>ev=stop-hold … state=on distFt=…</c> when a "Stop" withheld as moving away
+    /// logging only a change: <c>ev=stop-hold … state=on gapFt=…</c> when a "Stop" withheld as moving away
     /// starts being held, <c>state=off reason=…</c> when the hold ends — <c>close</c> (the gap has reached
-    /// <see cref="GroundTrafficLogic.StopHoldFloorFt"/>, 200 ft, whatever the speeds: PR #247 integration
+    /// <see cref="GroundTrafficLogic.StopHoldFloorFt"/>, 15 ft, whatever the speeds: PR #247 integration
     /// follow-up R1), else <c>stopped</c> (the traffic is below 3 kt), else <c>closing</c> (the pilot closes on
     /// it), after which the same evaluation judges the "Stop"; <c>zone</c> (still moving away, but outside the
     /// Warning distance, or not a route threat), <c>far</c> (beyond the Awareness distance or the tracking
@@ -1856,7 +2393,7 @@ public sealed class GroundTrafficMonitor : IDisposable
         if (ac.StopHeldWhileOpening == held) return;
         ac.StopHeldWhileOpening = held;
         _log.Info(held
-            ? FormattableString.Invariant($"ev=stop-hold id={ac.ObjectId} name=\"{Q(ac.Name)}\" state=on distFt={distFt:0}")
+            ? FormattableString.Invariant($"ev=stop-hold id={ac.ObjectId} name=\"{Q(ac.Name)}\" state=on gapFt={distFt:0}")
             : FormattableString.Invariant($"ev=stop-hold id={ac.ObjectId} name=\"{Q(ac.Name)}\" state=off reason={releaseReason}"));
     }
 
@@ -1898,8 +2435,9 @@ public sealed class GroundTrafficMonitor : IDisposable
 
     private sealed record TrafficView(
         TrackedGroundAircraft Ac, double DistFt, double Rel, double Tcpa, double Dcpa,
-        TrafficMotion Motion, RouteProjection? Proj, double AheadM, bool OnRouteAhead, bool NearRoute,
-        RouteRelativeMotion? RouteMotion, double OpeningMps);
+        TrafficMotion Motion, RouteProjection? Proj, double AheadM, bool OnRouteAhead,
+        RouteRelativeMotion? RouteMotion, double OpeningMps, double GapFt, double RelTravel, double ItsClosingMps,
+        bool InPath, bool PassesClear, double PassClearanceM, double ItsRecedingKts);
 
     public void Dispose()
     {
@@ -1910,6 +2448,7 @@ public sealed class GroundTrafficMonitor : IDisposable
         _summaryTimeout?.Stop();
         _summaryTimeout?.Dispose();
         _linger = null;
+        ModelOutlines?.Dispose();
     }
 }
 
@@ -1935,11 +2474,22 @@ internal sealed class TrackedGroundAircraft
     public string Airline = "";
     public string RawType = "";
     public string Name = "";      // spoken name: "Delta A320", "DAL 123, A320", "A320", "traffic"
+    /// <summary>Where it stood when it was last looked for on a stand (<c>GroundTrafficMonitor.ParkedOnStand</c>), and the answer.</summary>
+    public double StandCheckLat = double.NaN, StandCheckLon = double.NaN;
+    public bool OnStand;
+    /// <summary><c>GroundTrafficModelCatalog.IndexVersion</c> as it was when <see cref="Name"/> was built.</summary>
+    public int NameDeclaredVersion;
     public bool NameHasType;
+    /// <summary>Its outline: what every distance to it is measured to (<c>GroundTrafficMonitor.ResolveHull</c>).</summary>
+    public AircraftHull Hull = AircraftHull.Default;
+    /// <summary>The measured model outline <see cref="Hull"/> was built from, null while it is sized by type.</summary>
+    public AircraftOutline? Outline;
+    /// <summary>What a type-sized <see cref="Hull"/> was resolved from.</summary>
+    public (string Type, string AtcModel, string Title, double WingSpanFt) HullKey;
     public GroundZone CurrentZone      = GroundZone.None;
     /// <summary>The zone of the last zone callout actually spoken for this aircraft.</summary>
     public GroundZone LastSpokenZone   = GroundZone.None;
-    /// <summary>The distance (feet) of that callout; NaN until one is spoken.</summary>
+    /// <summary>The gap (feet) of that callout; NaN until one is spoken.</summary>
     public double LastSpokenZoneDistFt = double.NaN;
     /// <summary>When any callout for this aircraft was last spoken.</summary>
     public DateTime LastAlertTime      = DateTime.MinValue;
@@ -1953,13 +2503,17 @@ internal sealed class TrackedGroundAircraft
     public readonly List<(DateTime Utc, double AheadM)> AheadSamples = new();
     /// <summary>
     /// A "Stop" withheld because it was opening is HELD — still unrecorded — while it keeps moving, is not
-    /// closing and is still farther than <c>GroundTrafficLogic.StopHoldFloorFt</c> (200 ft; at the floor the
+    /// closing and is still farther than <c>GroundTrafficLogic.StopHoldFloorFt</c> (a 15 ft gap; at the floor the
     /// hold is released whatever the speeds, PR #247 integration follow-up R1)
     /// (<c>GroundTrafficLogic.IsMovingAwayOrHeld</c>); set and cleared only through
     /// <c>GroundTrafficMonitor.SetStopHeld</c>, which logs the change.
     /// </summary>
     public bool StopHeldWhileOpening;
     public QueueMoverState Mover       = QueueMoverState.Initial;
+    /// <summary>Queued on the route ahead at the last evaluation (<c>GroundTrafficLogic.QualifiesForQueue</c>): still queued while it moves up.</summary>
+    public bool QueueMember;
+    /// <summary>When "Stop" was last said for it and not yet answered by "Clear of …" or "… ahead is moving"; null otherwise.</summary>
+    public DateTime? StopSpokenUtc;
     // One-shot per episode: re-armed when the aircraft leaves the route / stops converging.
     public bool RouteAlertArmed        = true;
     public bool ConflictAlertArmed     = true;

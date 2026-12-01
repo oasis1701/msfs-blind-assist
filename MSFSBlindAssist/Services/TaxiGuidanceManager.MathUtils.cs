@@ -103,8 +103,8 @@ public partial class TaxiGuidanceManager
     /// Returns true when a hold-short label (which may carry the "runway " prefix and a locative,
     /// "runway 15R at N") names the same physical pavement as <paramref name="target"/> — either as
     /// the same designator or its reciprocal (e.g. "09" matches "27", "09L" matches "27R"). Reads the
-    /// FIRST runway a label names; a label naming several goes through
-    /// <see cref="RouteRunwayCrossings.LabelNamesOnlyRunway"/>.
+    /// FIRST runway a label names; every runway a label names is
+    /// <see cref="RouteRunwayCrossings.ExtractRunwayDesignators"/>.
     /// </summary>
     internal static bool RunwayDesignatorsMatch(string tagged, string target)
     {

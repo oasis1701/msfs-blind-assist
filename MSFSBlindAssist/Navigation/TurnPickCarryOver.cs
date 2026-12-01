@@ -95,6 +95,24 @@ internal static class TurnPickCarryOver
         return (nodeIds, pairs);
     }
 
+    /// The rows whose turn is made on this route at this index: picks Made (bar a turn at the route's first node while
+    /// the index is still on segment 0, as BlocksToKeep reads it) and those in madeByCut (MadeByCut). A recalculation
+    /// restarts the index on its new route, so these are remembered for the step list's trim (ClearanceProgressState),
+    /// which never shows a turn already made as one still to make [TURN-3]. Ascending, each row once.
+    public static List<int> MadeRows(TaxiRoute? route, int currentSegmentIndex,
+        IReadOnlyCollection<AppliedTurnPick>? madeByCut)
+    {
+        var rows = new SortedSet<int>();
+        if (route != null)
+            foreach (var p in route.TurnPicks)
+                if (PhaseOf(p, currentSegmentIndex) == TurnPickPhase.Made
+                    && !(p.FirstTaxiwaySegment == 0 && currentSegmentIndex == 0))
+                    rows.Add(p.RowIndex);
+        if (madeByCut != null)
+            foreach (var p in madeByCut) rows.Add(p.RowIndex);
+        return rows.ToList();
+    }
+
     /// Picks InTurn at this index (to be reported as missed), in row order.
     public static List<AppliedTurnPick> Missed(TaxiRoute? route, int currentSegmentIndex)
         => route == null
@@ -165,21 +183,6 @@ internal static class TurnPickCarryOver
     /// How far the aircraft's heading may be from the picked taxiway's segment to count as on it.
     public const double OnPickedTaxiwayMaxHeadingDeg = 45.0;
 
-    /// Row picks from the planner's rows: a row with no taxiway is skipped and does not consume an index.
-    /// turnIndex: 0 Automatic, 1 Left, 2 Right.
-    public static Dictionary<int, TurnSide> FromRows(IReadOnlyList<(bool HasTaxiway, int TurnIndex)> rows)
-    {
-        var picks = new Dictionary<int, TurnSide>();
-        int index = 0;
-        foreach (var (hasTaxiway, turnIndex) in rows)
-        {
-            if (!hasTaxiway) continue;
-            if (turnIndex == 1) picks[index] = TurnSide.Left;
-            else if (turnIndex == 2) picks[index] = TurnSide.Right;
-            index++;
-        }
-        return picks;
-    }
-
+    // The picks come from the step list's Left onto and Right onto steps (ClearancePlanner.Build, TurnPicks).
     // Re-keying the picks when rows leave the sequence is ClearanceRows.Without, shared with the hold-short picks.
 }

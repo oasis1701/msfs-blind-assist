@@ -926,6 +926,15 @@ public partial class MainForm : Form
         // second while something can change an answer, every three seconds otherwise; gates on
         // LastKnownOnGround each tick.
         groundTrafficMonitor = new GroundTrafficMonitor(announcer, simConnectManager);
+        // Every distance it speaks is between the two aircraft's nearest points, so it needs each
+        // one's outline: measured from the installed models (kept between runs beside the scenery
+        // index), and the pilot's own aircraft named by its title, type and reported wing span.
+        groundTrafficMonitor.ModelOutlines = new GroundTrafficModelCatalog(
+            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MSFSBlindAssist", "traffic-models"),
+            // The packages of the simulator that is flown: with both installed, MSFS 2024's were read for a 2020 flight.
+            () => AircraftCfgCatalog.FindInstalledPackagesPath(simConnectManager.DetectedSimulatorVersion));
+        groundTrafficMonitor.OwnAircraftProvider = () =>
+            (simConnectManager.CurrentAircraftTitle, simConnectManager.CurrentAircraftIcaoType, simConnectManager.AircraftWingSpan);
         // Suppress proximity/route/queue callouts in three contexts: during the takeoff roll (pilot's
         // hands are on rudder + throttle, can't act on a callout — keyed on takeoff assist), when Taxi
         // Guidance is not engaged, and during a landing rollout that is still rolling. The rule lives in
@@ -935,6 +944,18 @@ public partial class MainForm : Form
                 takeoffAssistManager.IsActive,
                 taxiGuidanceManager.State,
                 simConnectManager.LastKnownPosition?.GroundSpeedKnots);
+        // With taxi guidance not engaged (and no takeoff roll) the monitor still runs for a pushback and
+        // for an aircraft the pilot asked to be told about in the traffic window, and for nothing else.
+        groundTrafficMonitor.IdleCheck = () =>
+            GroundTrafficSuppression.IdleOnly(takeoffAssistManager.IsActive, taxiGuidanceManager.State);
+        // The airport's stands: an aircraft parked on one is not called out to a taxiing pilot.
+        groundTrafficMonitor.StandSupplier = icao =>
+        {
+            var provider = airportDataProvider;
+            if (provider == null || string.IsNullOrWhiteSpace(icao)) return Array.Empty<(double, double, double)>();
+            // A navdata stand's radius is in feet (ParkingSpot.Radius).
+            return provider.GetParkingSpots(icao).Select(s => (s.Latitude, s.Longitude, s.Radius * 0.3048)).ToList();
+        };
         // On the landing exit above taxi speed only "Stop", runway events on a runway and the runway
         // watch's status are spoken - never "Slow down" over the exit guidance (KMEM 36L 2026-09-26).
         groundTrafficMonitor.LandingExitWarningsOnlyCheck = () =>
@@ -1073,7 +1094,11 @@ public partial class MainForm : Form
         waypointTracker = new MSFSBlindAssist.Navigation.WaypointTracker();
 
         // Initialize TCAS service (polls for AI/multiplayer traffic via SimConnect)
-        tcasService = new MSFSBlindAssist.Services.TcasService(simConnectManager);
+        tcasService = new MSFSBlindAssist.Services.TcasService(simConnectManager)
+        {
+            // Traffic in the window is named as the ground callouts name it: one catalog for both.
+            Models = groundTrafficMonitor.ModelOutlines,
+        };
 
         // ActiveSky weather-update announcer. Constructed always (so the settings
         // dialog can start it live via ApplyRuntimeSettings), but STARTED only when
