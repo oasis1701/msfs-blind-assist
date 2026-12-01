@@ -131,6 +131,7 @@ public static class ControllerActionCatalog
         [HotkeyAction.TaxiAssistForm] = "Taxi assist window ([ Shift+Y)",
         [HotkeyAction.TaxiContinue] = "Continue taxi past the hold short ([ Y)",
         [HotkeyAction.TaxiStop] = "Stop taxi guidance ([ Ctrl+Y)",
+        [HotkeyAction.TaxiHoldShort] = "Hold short of the next cleared runway ([ Alt+Y)",
         [HotkeyAction.LandingExitPlanner] = "Landing exit planner ([ Shift+X)",
         [HotkeyAction.SayIntentionsBuildTaxiRoute] = "Build taxi route from SayIntentions ([ Ctrl+Shift+Y)",
         [HotkeyAction.ShowAccessGSX] = "Access GSX window ([ Alt+G)",
