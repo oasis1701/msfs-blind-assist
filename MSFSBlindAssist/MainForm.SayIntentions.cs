@@ -766,10 +766,12 @@ public partial class MainForm
         TaxiAssistForm form, SayIntentionsStatusResult status, string clearance,
         string airportIcao, out bool isRunway, out string label,
         out TaxiAssistForm.GateSubstitution? gateSubstitution,
-        out string? unresolvedArrivalGate, List<string>? probeTrace = null)
+        out string? unresolvedArrivalGate, List<string>? probeTrace = null,
+        string? routeDestinationRunway = null, string? routeLeadingRunway = null)
     {
         var (candidates, arrivalGateName) = BuildSayIntentionsDestinationCandidates(
-            status.Context, status.Parking?.Name, clearance, airportIcao);
+            status.Context, status.Parking?.Name, clearance, airportIcao,
+            routeDestinationRunway, routeLeadingRunway);
 
         bool resolved = form.TryResolveExternalDestination(
             candidates, out isRunway, out label, out gateSubstitution, probeTrace);
@@ -848,7 +850,8 @@ public partial class MainForm
     internal static (List<TaxiAssistForm.ExternalDestination> Candidates, string? ArrivalGateName)
         BuildSayIntentionsDestinationCandidates(
             SayIntentionsFlightContext context, string? parkingName,
-            string clearance, string airportIcao)
+            string clearance, string airportIcao,
+            string? routeDestinationRunway = null, string? routeLeadingRunway = null)
     {
         string? assignedGate = SameIcaoSi(airportIcao, context.Destination)
             ? FirstNonEmptySi(context.AssignedGate, parkingName)
@@ -880,14 +883,26 @@ public partial class MainForm
             }, assignedGate);
         }
 
-        return (new List<TaxiAssistForm.ExternalDestination>
-        {
-            new(true, SayIntentionsClearanceParser.ParseDestinationRunway(clearance)),
-            clearanceGate,
-            new(true, FirstNonEmptySi(
-                context.ClearedForTakeoff, context.DepartureRunway, context.Runway)),
-            new(true, FirstNonEmptySi(context.ClearedForLanding, context.ArrivalRunway))
-        }, null);
+        // taxi_route's leading runway is the one the aircraft just left: strike it from the
+        // flight-file candidates only (never the controller's words or the route's own
+        // trailing runway) so a landing's runway fields cannot seat it ([SITR-2]).
+        string? leading = SayIntentionsClearanceParser.CleanRunway(routeLeadingRunway);
+        string? NotLeading(string? runway) =>
+            leading != null && SayIntentionsClearanceParser.CleanRunway(runway) == leading
+                ? null
+                : runway;
+
+        var list = new List<TaxiAssistForm.ExternalDestination>();
+        if (!string.IsNullOrWhiteSpace(routeDestinationRunway))
+            list.Add(new(true, routeDestinationRunway));
+        list.Add(new(true, SayIntentionsClearanceParser.ParseDestinationRunway(clearance)));
+        list.Add(clearanceGate);
+        list.Add(new(true, FirstNonEmptySi(
+            NotLeading(context.ClearedForTakeoff), NotLeading(context.DepartureRunway),
+            NotLeading(context.Runway))));
+        list.Add(new(true, FirstNonEmptySi(
+            NotLeading(context.ClearedForLanding), NotLeading(context.ArrivalRunway))));
+        return (list, null);
     }
 
     /// <summary>The gate substitution as sayintentions.log records it: the name that was
