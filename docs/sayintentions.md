@@ -222,7 +222,7 @@ fields; it does not start guidance, unless the setting above says otherwise. Pre
 while an import is already running is answered the same way as a second hotkey press.
 
 An import replaces the **whole** route, including anything you had set up by hand
-first — intersection departure, CAT III hold, hold-shorts. The clearance is the route.
+first — intersection departure, CAT III hold, hold-shorts. The imported route is the route.
 
 #### Where the taxiway sequence comes from
 
@@ -245,8 +245,12 @@ least one taxiway, the import takes the taxiways from it, in order:
   first taxiway ahead that the route names. When in doubt it drops a taxiway rather than
   keep one: the router reaches the next taxiway along the one you are on anyway (measured
   at LEIB, EDDF and KJFK: same route, same length), while a taxiway kept from behind would
-  send you backwards. More than 25 m from the track, nothing can say what is behind, so
-  the whole route is used and nothing is said.
+  send you backwards. One exception: when starting there would leave out taxiways the
+  track ahead still names, nothing is cut. A track can touch a later taxiway first, on a
+  short spur, and then go back over the earlier ones: route "A, B, C" against a track
+  ahead of "C, A, B, C" keeps all three, where a cut at C would lose A and B. More than
+  25 m from the track, nothing can say what is behind, so the whole route is used and
+  nothing is said.
 - A runway at the end (`RWY17L`) is the destination. A runway at the start is the runway
   you are on (after landing, `"RWY24, E7, T, G1"`), never a destination. A runway in the
   middle is dropped.
@@ -257,7 +261,13 @@ SayIntentions does write the route before the clearance (its own plan, for about
 seconds at LEIB). A press before the clearance gets that plan.
 
 When `taxi_route` is empty, missing or names only a runway, the import falls back to the
-two older sources below, unchanged.
+two older sources below, unchanged. It also falls back when none of the names in
+`taxi_route` can be used: no name matched the scenery and the ground track could fill none
+of them. The import then works exactly as if the field named no taxiway, using the ground
+track it already snapped (still one snap per import), and you hear the fallback path's own
+summary. A name the scenery lacks never leaves you worse off than the ground track or the
+clearance would ([SITR-8] in
+[invariants/sayintentions-taxi-route.md](invariants/sayintentions-taxi-route.md)).
 
 **2. The ground track, `taxi_path`.** SayIntentions publishes its own **ground track** for the taxi — the pavement it expects
 you to roll over, as plain coordinates. Matched against the airport's own taxiway graph,
@@ -356,8 +366,10 @@ you can act on go first.
   your readback. The whole sequence is always in the dialog's route-summary box and in
   `sayintentions.log`.
 - **"No taxiways from the SayIntentions route matched this airport. Using shortest
-  path."** — the `taxi_route` route's version of the line for a route where nothing
-  could be seated.
+  path."** — the `taxi_route` route's version of the line: its names matched, but the
+  dialog could seat none of them. When no name of `taxi_route` could be used at all, this
+  line is never heard: the import takes the fallback path instead, and you hear that
+  path's summary.
 - **"Hold short of runway 15R after N."** — a hold-short from the clearance that was
   set, on the taxiway it follows. One line per hold-short, in clearance order, after the
   route they belong to.
@@ -414,12 +426,12 @@ the scan found the right one), the taxiways **applied**, the taxiways **skipped*
 airport has them, the dialog could not seat them), the taxiways **not at this airport**,
 the **hold-shorts** that were set and the ones that were **missed**.
 
-The same line records the `taxi_route` path. These fields come right after `disagreed=`:
+The same line records the `taxi_route` path. `source=`, which comes just before
+`disagreed=`, gains the value `taxiRoute`: the route came from `taxi_route`. Its other
+values are `geometry` and `clearance`. These fields follow `disagreed=`, in this order:
 
-- `source=taxiRoute`: the route came from `taxi_route`. The other values are `geometry`
-  and `clearance`.
-- `taxiRouteRaw='…'`: the field exactly as SayIntentions wrote it. It holds taxiway and
-  runway names only, never personal data.
+- `taxiRouteRaw='…'`: the field as SayIntentions wrote it. It holds taxiway and runway
+  names only, never personal data. Over 300 characters it is cut to 299 and ends in "…".
 - `routeRunways=[lead:…;dest:…;mid:…]`: its runway tokens by role. Middle runways are
   joined with ","; an empty role reads `-`.
 - `trackPosition=`: where the aircraft stood on the ground track. `NoTrack`, `AtStart`,
@@ -432,14 +444,25 @@ The same line records the `taxi_route` path. These fields come right after `disa
 - `cutBehind=[…]`: the legs left out as already behind the aircraft.
 - `unresolved=[…]`: names that matched nothing and could not be filled.
 - `clearanceAgrees=true|false|-`: whether the clearance's taxiways run through the
-  `taxi_route` sequence in order. Logged, never spoken. `-` on the fallback path, or when
-  the clearance named no taxiway.
+  whole `taxi_route` sequence in order: the legs cut behind the aircraft and the legs
+  ahead, without the unresolved names. So a late press still reads `true` when the two
+  agree. Logged, never spoken. `-` on the fallback path, or when the clearance named no
+  taxiway.
+
+Every value SayIntentions wrote (`taxiRouteRaw` and each name in `aliasResolved`,
+`trackFilled`, `cutBehind` and `unresolved`) is cleaned so the entry stays on one line and
+inside its quotes: a line break, tab or other control character becomes a space, and a
+single quote becomes a double quote.
 
 On the fallback path the four list fields (`aliasResolved`, `trackFilled`, `cutBehind`,
-`unresolved`) read `[]`, so every import writes the same format. When no snap ran,
+`unresolved`) read `[]`, so every import writes the same format. The exception is a
+`taxi_route` none of whose names could be used ([SITR-8]): the source then reads
+`geometry` or `clearance`, `taxiRouteRaw` still shows the field, and `unresolved=[…]`
+lists the names that could not be used. When no snap ran,
 `geoPoints`, `geoUnsnapped`, `geoDroppedRuns`, `geoExcursions` and `geoLegsAsPublished`
-read `-`. That is normal on a `taxi_route` route pressed at
-the start of the track with every name matched: the track is then never snapped.
+read `-`. That is normal on a `taxi_route` route with every name matched while the
+aircraft is at the start of the track, off the track, or there is no track: the track is
+then never snapped.
 
 If the spoken summary and the dialog ever disagree, that line
 is the record of what the import actually did — and it holds both sequences side by
@@ -1148,8 +1171,8 @@ the same rule stated at the code site.
 Turning those coordinates into a route is a separate concern:
 `SayIntentionsTaxiPathSnapper.Snap` snaps each point to the nearest edge of the
 airport's own named taxiway graph — never to anything SI publishes as a name. When
-`taxi_route` names no taxiway, the import uses that sequence whenever it agrees with the
-clearance. How it is snapped, and what "agrees" means, is
+`taxi_route` names no taxiway, or none of its names can be used, the import uses that
+sequence whenever it agrees with the clearance. How it is snapped, and what "agrees" means, is
 [the next section](#the-route-comes-from-the-ground-track-when-it-agrees-with-the-clearance).
 SI does publish names, but in a different field: `taxi_route`, a plain text list read by
 `SayIntentionsTaxiRouteParser`. Those names are matched against the graph before any of
@@ -1175,8 +1198,8 @@ at once before this range check existed).
 
 ### The route comes from the ground track, when it agrees with the clearance
 
-This section is the **fallback path**: it runs only when `taxi_route` names no taxiway
-(see [Where the taxiway sequence comes from](#where-the-taxiway-sequence-comes-from)).
+This section is the **fallback path**: it runs only when `taxi_route` names no taxiway,
+or none of its names can be used (see [Where the taxiway sequence comes from](#where-the-taxiway-sequence-comes-from)).
 
 On that path the imported taxiway sequence is derived from SayIntentions' published
 `taxi_path` geometry, snapped to the airport's own taxiway graph, **whenever that track
