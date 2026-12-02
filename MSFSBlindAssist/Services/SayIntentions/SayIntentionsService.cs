@@ -271,6 +271,15 @@ public sealed class SayIntentionsService
                     GetString(flight, "arrival_runway")));
                 context.FlightPlanRoute = GetString(flight, "flight_plan_route");
                 context.TaxiPathPoints = ReadTaxiPathPoints(flight);
+
+                // The route string, as published. Only a JSON string counts: GetString
+                // would turn a number or a boolean into text, so it is not used here.
+                if (flight.ValueKind == JsonValueKind.Object
+                    && flight.TryGetProperty("taxi_route", out JsonElement route)
+                    && route.ValueKind == JsonValueKind.String)
+                {
+                    context.TaxiRoute = route.GetString();
+                }
             }
 
             context.ClearedForTakeoff = SayIntentionsClearanceParser.CleanRunway(GetString(details, "cleared_for_takeoff"));
@@ -322,7 +331,8 @@ public sealed class SayIntentionsService
             _log.Debug($"flight.json read: airport={context.CurrentAirport ?? "-"} " +
                        $"gate={context.AssignedGate ?? "-"} " +
                        $"clearance={(string.IsNullOrWhiteSpace(context.ClearanceText) ? "none" : "present")} " +
-                       $"taxiPathPoints={context.TaxiPathPoints.Count}");
+                       $"taxiPathPoints={context.TaxiPathPoints.Count} " +
+                       $"taxiRoute={(string.IsNullOrWhiteSpace(context.TaxiRoute) ? "none" : "present")}");
         }
         catch (JsonException ex)
         {

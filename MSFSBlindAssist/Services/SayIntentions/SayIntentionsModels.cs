@@ -80,6 +80,11 @@ public sealed class SayIntentionsFlightContext
     /// own taxiway graph via SayIntentionsTaxiPathSnapper.</summary>
     public IReadOnlyList<GeoPoint> TaxiPathPoints { get; set; } = Array.Empty<GeoPoint>();
 
+    /// <summary><c>current_flight.taxi_route</c> exactly as SayIntentions published it
+    /// (may be <c>""</c>). Null when the member is missing or is not a JSON string.
+    /// Stored unparsed; a later step reads it.</summary>
+    public string? TaxiRoute { get; set; }
+
     /// <summary>When this taxi-path snapshot was generated, in UTC. Prefers SI's own
     /// <c>flight_details.timestamp</c> (a Unix epoch in seconds — confirmed against
     /// real captures, see SayIntentionsService); falls back to the flight.json file's
