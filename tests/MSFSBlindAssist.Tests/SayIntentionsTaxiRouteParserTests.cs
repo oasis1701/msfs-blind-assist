@@ -13,6 +13,9 @@ public class SayIntentionsTaxiRouteParserTests
     [InlineData("Y, Y1, W, D, D3, RWY17L", "Y,Y1,W,D,D3", null, "17L", "")]   // the changelog's example
     [InlineData("RWY24, E7, T, G1", "E7,T,G1", "24", null, "")]   // LEIB 2026-12-02, touchdown
     [InlineData("T, G1", "T,G1", null, null, "")]   // LEIB 2026-12-02, cleared
+    // KMCO 2026-12-03, the first departure read: the departure runway is second to last, before the
+    // taxiway the track ends on. A middle runway, so the route gives no destination.
+    [InlineData("J3, J, G, H1, G, H10, H, RWY35L, H10", "J3,J,G,H1,G,H10,H,H10", null, null, "35L")]
     [InlineData("RWY24", "", "24", null, "")]   // a lone runway is never a destination
     [InlineData("rwy 7l", "", "07L", null, "")]
     [InlineData("RWY-09", "", "09", null, "")]

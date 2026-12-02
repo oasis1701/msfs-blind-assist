@@ -254,6 +254,12 @@ least one taxiway, the import takes the taxiways from it, in order:
 - A runway at the end (`RWY17L`) is the destination. A runway at the start is the runway
   you are on (after landing, `"RWY24, E7, T, G1"`), never a destination. A runway in the
   middle is dropped.
+- On the one departure read so far (KMCO, 2026-12-03,
+  `"J3, J, G, H1, G, H10, H, RWY35L, H10"`) the departure runway was NOT at the end: one
+  taxiway followed it. That makes it a runway in the middle, so it is dropped, and the
+  destination comes from the clearance's words or the flight file, exactly as it did
+  before `taxi_route` was read (see
+  [Fifth capture](#fifth-capture-kmco-departure-2026-12-03)).
 
 The route is **not** checked against the clearance's words, and no "differs" line is
 spoken: a press means you have your clearance (the owner's decision, 2026-12-02).
@@ -623,6 +629,68 @@ The field values as captured:
 `SayIntentionsLiveClearanceTests` pins the captured clearance verbatim;
 `SayIntentionsLiveFlightJsonTests` pins the file shape and these field values.
 
+### Fifth capture: KMCO departure, 2026-12-03
+
+(A KMCO → KPIT flight, still parked. `flight.json` was read ONCE, at 00:37:29 local time,
+one second after SayIntentions wrote it and 99 seconds after Ground's taxi clearance,
+stamp 00:35:50.) This is the first departure on which `current_flight.taxi_route` was
+read.
+
+| Field | Value |
+| --- | --- |
+| `taxi_route` | `"J3, J, G, H1, G, H10, H, RWY35L, H10"` |
+| `taxi_path` | 154 points |
+| `taxi_object` | `"si_orb_s_cyan"` |
+| `flight_plan_departing_runway` | `35L` |
+| `flight_plan_origin_runway_entry_lat`/`_lon` | the last point of `taxi_path`, to the last digit |
+| `flight_plan_origin_hold_point_lat`/`_lon` | about 97 m before that point |
+| `assigned_gate` | `Gate A13`, its coordinates at KPIT (the arrival gate, as always) |
+| `atc.phase` | `pre_departure` (stale, as at LEIB) |
+
+The pilot had pressed the import 80 seconds earlier (00:36:09) in the released build,
+which does not read `taxi_route`. Its log line gives the other two sources for the same
+clearance:
+
+- the clearance's words parsed to J3, J, G, H1, G, H10, H, with runway 35L as the
+  destination;
+- the ground track snapped to 2, J3, J, G, H10 (154 points, nine short runs and one
+  excursion onto H dropped);
+- the two disagreed (`source=clearance disagreed=True`), the clearance won, and all
+  seven taxiways were applied.
+
+What follows from it:
+
+1. **On a departure the runway token is not always last.** Here it was second to last,
+   and one taxiway followed it. The changelog's runway-last form is still unmeasured.
+2. **The name after the runway is the taxiway the track ends on.** The snapped track's
+   last leg is H10 too, and the track's last point is SayIntentions' own runway entry
+   point. The hold point SayIntentions publishes lies about 97 m before it. So the
+   trailing name is most likely the connector from the hold line onto the runway. That
+   reading is a guess from one string.
+3. **What the import makes of this string.** `RWY35L` is neither the first nor the last
+   token, so it is a middle runway and is dropped ([SITR-1]). The taxiways are J3, J, G,
+   H1, G, H10, H, H10 (`SayIntentionsTaxiRouteParserTests` pins this string). The route
+   gives no destination runway, so the destination candidates are the list as it was
+   before `taxi_route` was read ([SITR-2]); from that list the released build seated
+   Runway 35L on this press.
+4. **The transcript carried the same names.** Its seven taxiways are the first seven
+   names of the string, in the same order. The string adds only `RWY35L, H10`.
+5. **The old logic disagreed over a correct clearance again**, as at EDDF the day
+   before: H1 and H are not legs of the snapped track.
+
+What it does not show:
+
+- **What the planner does with the last three names** (H10, H, H10) at KMCO. That
+  sequence has not been run through the router, in the simulator or outside it.
+- **What the field holds before the clearance on a departure.** There was one read, after
+  the clearance.
+- **Whether the runway token is always second to last on a departure.** This is one
+  string at one airport.
+
+The parser is unchanged. From the string alone, a runway that is second to last can be a
+destination followed by its entry taxiway (this departure) or a runway crossed just
+before the last taxiway to a gate; one string does not justify telling them apart.
+
 ### Fourth capture: LEIB arrival, 2026-12-02
 
 (An EDDF → LEIB flight in the Fenix A320. `flight.json` was polled once a second, from
@@ -641,7 +709,8 @@ What follows from it:
 1. **The field is a plain string.** Names are separated by a comma and a space. A runway
    is written `RWY` plus its designator. On this arrival the runway came FIRST: the runway
    landed on, then the exit. The changelog's example, `"Y, Y1, W, D, D3, RWY17L"`, has it
-   LAST on a departure; that form is not yet measured.
+   LAST on a departure; that form is not yet measured. The one departure read since had
+   it second to last (see [Fifth capture](#fifth-capture-kmco-departure-2026-12-03)).
 2. **`taxi_route` and `taxi_path` are written together.** Both appeared in the write that
    set `on_ground` to 1, and both were replaced in the same write after the clearance.
 3. **Before the clearance the field holds SayIntentions' own plan.** It was there for 92
