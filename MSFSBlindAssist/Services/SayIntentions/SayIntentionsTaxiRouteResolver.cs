@@ -115,4 +115,100 @@ public static class SayIntentionsTaxiRouteResolver
         }
         return result;
     }
+
+    /// <summary>Splits off the legs the aircraft has already passed. The route resumes at the
+    /// leg whose remaining legs agree most with the track still ahead (longest common
+    /// subsequence); on a tie the later leg, since a late press means more is behind.</summary>
+    public static (IReadOnlyList<TaxiRouteLeg> Ahead, IReadOnlyList<TaxiRouteLeg> Behind) CutLegsBehind(
+        IReadOnlyList<TaxiRouteLeg> legs, IReadOnlyList<string> trackLegsAhead)
+    {
+        int n = legs.Count;
+        var legKeys = new string?[n];
+        for (int i = 0; i < n; i++)
+            legKeys[i] = legs[i].Source == TaxiRouteLegSource.Unresolved
+                ? null : SayIntentionsClearanceParser.NormalizeTaxiwayName(legs[i].Name);
+        var trackKeys = new string[trackLegsAhead.Count];
+        for (int t = 0; t < trackKeys.Length; t++)
+            trackKeys[t] = SayIntentionsClearanceParser.NormalizeTaxiwayName(trackLegsAhead[t]);
+
+        string? first = null;
+        foreach (string key in trackKeys)
+        {
+            if (Array.IndexOf(legKeys, key) < 0) continue;
+            first = key;
+            break;
+        }
+        if (first == null) return (legs, Array.Empty<TaxiRouteLeg>());
+
+        int bestIndex = -1, bestScore = -1;
+        for (int i = 0; i < n; i++)
+        {
+            if (legKeys[i] != first) continue;
+            int score = CommonSubsequenceLength(legKeys, i, trackKeys);
+            if (score >= bestScore) { bestScore = score; bestIndex = i; }
+        }
+        return (legs.Skip(bestIndex).ToList(), legs.Take(bestIndex).ToList());
+    }
+
+    private static int CommonSubsequenceLength(string?[] legKeys, int from, string[] trackKeys)
+    {
+        var row = new int[trackKeys.Length + 1];
+        for (int i = legKeys.Length - 1; i >= from; i--)
+        {
+            int diagonal = 0; // row[t + 1] of the previous leg, before it is overwritten
+            for (int t = trackKeys.Length - 1; t >= 0; t--)
+            {
+                int below = row[t];
+                row[t] = legKeys[i] != null && legKeys[i] == trackKeys[t]
+                    ? diagonal + 1
+                    : Math.Max(row[t], row[t + 1]);
+                diagonal = below;
+            }
+        }
+        return row[0];
+    }
+
+    /// <summary>Resolve, then fill the holes, then cut what is behind. The snap runs at most
+    /// once, and only when a hole or a cut needs the track.</summary>
+    public static TaxiRoutePlan ResolveTaxiRoute(
+        ParsedTaxiRoute route,
+        IReadOnlyCollection<string> realTaxiwayNames,
+        Func<string, string> resolveAlias,
+        TrackPosition trackPosition,
+        Func<SnapResult> snapTrackAhead)
+    {
+        IReadOnlyList<TaxiRouteLeg> legs = ResolveNames(route.Taxiways, realTaxiwayNames, resolveAlias);
+        bool hasHole = legs.Any(l => l.Source == TaxiRouteLegSource.Unresolved);
+
+        SnapResult? snap = null;
+        if (trackPosition != TrackPosition.NoTrack && (hasHole || trackPosition == TrackPosition.Along))
+            snap = snapTrackAhead();
+
+        if (snap != null && hasHole)
+            legs = FillFromTrack(legs, snap.Taxiways);
+
+        IReadOnlyList<TaxiRouteLeg> behind = Array.Empty<TaxiRouteLeg>();
+        if (snap != null && trackPosition == TrackPosition.Along)
+            (legs, behind) = CutLegsBehind(legs, snap.Taxiways);
+
+        return new TaxiRoutePlan(legs, behind, trackPosition, snap);
+    }
+}
+
+/// <summary>The imported route: <paramref name="Legs"/> ahead of the aircraft, every source, in
+/// order; <paramref name="Behind"/> cut off and never spoken; the track position and the snap
+/// (null when none ran).</summary>
+public sealed record TaxiRoutePlan(
+    IReadOnlyList<TaxiRouteLeg> Legs,
+    IReadOnlyList<TaxiRouteLeg> Behind,
+    TrackPosition TrackPosition,
+    SnapResult? Snap)
+{
+    /// <summary>Names of the legs ahead that are not Unresolved.</summary>
+    public IReadOnlyList<string> Taxiways =>
+        Legs.Where(l => l.Source != TaxiRouteLegSource.Unresolved).Select(l => l.Name).ToList();
+
+    /// <summary>Names of the legs ahead that are Unresolved.</summary>
+    public IReadOnlyList<string> Unresolved =>
+        Legs.Where(l => l.Source == TaxiRouteLegSource.Unresolved).Select(l => l.Name).ToList();
 }
