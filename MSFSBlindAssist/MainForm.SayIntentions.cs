@@ -389,7 +389,8 @@ public partial class MainForm
     internal enum TaxiwaySource
     {
         Geometry,
-        Clearance
+        Clearance,
+        TaxiRoute
     }
 
     /// <summary>
@@ -657,7 +658,8 @@ public partial class MainForm
         TaxiAssistForm.ExternalRouteOutcome outcome, IReadOnlyList<string> unknownTaxiways,
         string destination, TaxiAssistForm.GateSubstitution? gateSubstitution, bool autoStart,
         TaxiwaySource source, bool disagreed,
-        SnapResult? snap, bool clearanceNamedTaxiways, string? clearanceLookupProblem)
+        SnapResult? snap, bool clearanceNamedTaxiways, string? clearanceLookupProblem,
+        TaxiRoutePlan? taxiRoute = null)
     {
         var parts = new List<string>
         {
@@ -674,6 +676,15 @@ public partial class MainForm
                   "which this scenery lists under another name."
                 : $"SayIntentions assigned {substitution.AssignedName}, which this airport " +
                   "does not have. This is the nearest stand to the assigned position.");
+        }
+
+        if (source == TaxiwaySource.TaxiRoute)
+        {
+            AddTaxiRouteParts(parts, outcome, taxiRoute, clearanceLookupProblem);
+            parts.Add(autoStart
+                ? "Guidance started."
+                : "Review the fields, then press Calculate Route to start guidance.");
+            return string.Join(" ", parts);
         }
 
         if (source == TaxiwaySource.Geometry)
@@ -720,6 +731,55 @@ public partial class MainForm
         return string.Join(" ", parts);
     }
 
+    /// <summary>The route parts of a taxi_route import, after the lead and the gate line:
+    /// aliases, track fills, the lookup problem, what could not be applied, the failed
+    /// hold-shorts, the Via line and the hold-shorts that were set. Never the ground-track
+    /// source lines: taxi_route is the route itself, not a fallback path.</summary>
+    private static void AddTaxiRouteParts(
+        List<string> parts, TaxiAssistForm.ExternalRouteOutcome outcome,
+        TaxiRoutePlan? taxiRoute, string? clearanceLookupProblem)
+    {
+        var legs = taxiRoute?.Legs ?? Array.Empty<TaxiRouteLeg>();
+
+        foreach (var leg in legs.Where(l => l.Source == TaxiRouteLegSource.Alias))
+            parts.Add($"SayIntentions named taxiway {leg.SayIntentionsName}, " +
+                      $"which this scenery lists as {leg.Name}.");
+
+        for (int i = 0; i < legs.Count;)
+        {
+            if (legs[i].Source != TaxiRouteLegSource.TrackFill) { i++; continue; }
+
+            string token = legs[i].SayIntentionsName;
+            var names = new List<string>();
+            while (i < legs.Count && legs[i].Source == TaxiRouteLegSource.TrackFill
+                   && legs[i].SayIntentionsName == token)
+                names.Add(legs[i++].Name);
+
+            string noun = token.Contains(',') ? "taxiways" : "taxiway";
+            parts.Add($"This scenery does not have {noun} {token}. " +
+                      $"Using {string.Join(", ", names)} from the ground track instead.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(clearanceLookupProblem))
+            parts.Add($"{clearanceLookupProblem} No hold-shorts were read.");
+
+        // The transcript parse's unknown words are not spoken here.
+        var couldNotApply = new List<string>(taxiRoute?.Unresolved ?? Array.Empty<string>());
+        couldNotApply.AddRange(outcome.SkippedTaxiways);
+        if (couldNotApply.Count > 0)
+            parts.Add($"Could not apply {NameLegs(couldNotApply, TaxiwaySource.TaxiRoute)}.");
+
+        if (outcome.SkippedHoldShortRunways.Count > 0)
+            parts.Add($"Could not set hold short of runway {string.Join(", ", outcome.SkippedHoldShortRunways)}.");
+
+        parts.Add(outcome.AppliedTaxiways.Count > 0
+            ? $"Via {NameLegs(outcome.AppliedTaxiways, TaxiwaySource.TaxiRoute)}."
+            : "No taxiways from the SayIntentions route matched this airport. Using shortest path.");
+
+        foreach (var holdShort in outcome.AppliedHoldShorts)
+            parts.Add($"Hold short of runway {holdShort.Runway} after {holdShort.AfterTaxiway}.");
+    }
+
     /// <summary>A leg list as it is spoken. A clearance route names every one of them —
     /// each is a word the controller said; a ground-track route names the first few and
     /// counts the rest (see <see cref="GeometryLegsWorthNaming"/>). Used for BOTH the
@@ -727,7 +787,7 @@ public partial class MainForm
     /// track is a recital either way round.</summary>
     private static string NameLegs(IReadOnlyList<string> legs, TaxiwaySource source)
     {
-        if (source == TaxiwaySource.Clearance || legs.Count <= GeometryLegsWorthNaming)
+        if (source != TaxiwaySource.Geometry || legs.Count <= GeometryLegsWorthNaming)
             return string.Join(", ", legs);
 
         return string.Join(", ", legs.Take(GeometryLegsWorthNaming))
