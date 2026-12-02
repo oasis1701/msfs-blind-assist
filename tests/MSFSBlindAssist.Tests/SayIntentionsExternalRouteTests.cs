@@ -933,6 +933,54 @@ public class SayIntentionsExternalRouteTests
         Assert.DoesNotContain("ground track points were off the taxiways", spoken);
     }
 
+    [Fact]
+    public void An_alias_used_twice_is_spoken_once_and_via_names_both_legs()
+    {
+        var hawker = new TaxiRouteLeg("HAWKER", TaxiRouteLegSource.Alias, "B9");
+        var plan = Plan(hawker, Leg("C"), hawker);
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "HAWKER", "C", "HAWKER" }), "Runway 27", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. SayIntentions named taxiway B9, " +
+            "which this scenery lists as HAWKER. Via HAWKER, C, HAWKER." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void Could_not_apply_names_each_name_once()
+    {
+        var plan = Plan(
+            new TaxiRouteLeg("X", TaxiRouteLegSource.Unresolved, "X"), Leg("A"),
+            new TaxiRouteLeg("x", TaxiRouteLegSource.Unresolved, "x"));
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "A" }, skipped: new[] { "X", "D", "D" }), "Runway 27", plan);
+
+        Assert.Contains("Could not apply X, D.", spoken);
+    }
+
+    [Fact]
+    public void A_taxi_route_import_with_auto_start_ends_with_guidance_started()
+    {
+        string spoken = Announce(
+            Outcome(applied: new[] { "T", "G1" }), "Gate 24", autoStart: true,
+            source: MainForm.TaxiwaySource.TaxiRoute, taxiRoute: Plan(Leg("T"), Leg("G1")));
+
+        Assert.Equal("SayIntentions route to Gate 24. Via T, G1. Guidance started.", spoken);
+    }
+
+    [Fact]
+    public void Could_not_apply_names_the_unresolved_token_before_the_skipped_name()
+    {
+        var plan = Plan(new TaxiRouteLeg("X", TaxiRouteLegSource.Unresolved, "X"), Leg("A"), Leg("D"));
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "A" }, skipped: new[] { "D" }), "Runway 27", plan);
+
+        Assert.Contains("Could not apply X, D.", spoken);
+    }
+
     private static TaxiAssistForm.GateSubstitution ByAlias(string assignedName)
         => new(assignedName, TaxiAssistForm.GateSubstitutionKind.Alias);
 

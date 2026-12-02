@@ -82,7 +82,8 @@ public sealed class SayIntentionsFlightContext
 
     /// <summary><c>current_flight.taxi_route</c> exactly as SayIntentions published it
     /// (may be <c>""</c>). Null when the member is missing or is not a JSON string.
-    /// Stored unparsed; a later step reads it.</summary>
+    /// Stored unparsed; the taxi import parses it with SayIntentionsTaxiRouteParser and
+    /// logs it as taxiRouteRaw.</summary>
     public string? TaxiRoute { get; set; }
 
     /// <summary>When this taxi-path snapshot was generated, in UTC. Prefers SI's own

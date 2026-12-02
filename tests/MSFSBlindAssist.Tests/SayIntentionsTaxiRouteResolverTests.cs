@@ -92,16 +92,38 @@ public class SayIntentionsTaxiRouteResolverTests
         Assert.Equal("X, Y", result[2].SayIntentionsName);
     }
 
+    [Fact]
+    public void ResolveNames_leaves_a_token_with_no_letter_or_digit_unresolved()
+    {
+        var legs = SayIntentionsTaxiRouteResolver.ResolveNames(new[] { "-" }, new[] { "-" }, n => n);
+        var leg = Assert.Single(legs);
+        Assert.Equal(TaxiRouteLegSource.Unresolved, leg.Source);
+        Assert.Equal("-", leg.Name);
+    }
+
     [Theory]
-    [InlineData("A5,A,R,K,Q", "R,K,Q", "R,K,Q", "A5,A")]
-    [InlineData("N7,N8,N", "N8,N", "N8,N", "N7")]
-    [InlineData("A,B,A,C", "A,C", "A,C", "A,B")]
+    [InlineData("n5", "N 5")] // no ordinally equal name: the ordinally smallest
+    [InlineData("N5", "N5")]  // an ordinally equal name first
+    public void ResolveNames_picks_among_names_with_one_normalized_form(string token, string expected)
+    {
+        var legs = SayIntentionsTaxiRouteResolver.ResolveNames(
+            new[] { token }, new[] { "N 5", "N5" }, n => n);
+        var leg = Assert.Single(legs);
+        Assert.Equal(TaxiRouteLegSource.Exact, leg.Source);
+        Assert.Equal(expected, leg.Name);
+    }
+
+    [Theory]
+    [InlineData("A5,A,R,K,Q", "R,K,Q", "R,K,Q", "A5,A")] // the KDTW shape
+    [InlineData("N7,N8,N", "N8,N", "N8,N", "N7")] // the snapper lost the leg under the aircraft (EDDF 2026-12-02)
+    [InlineData("A,B,A,C", "A,C", "A,C", "A,B")] // a repeated name: a tie goes to the later one
     [InlineData("A,B,A,C", "A,B,A,C", "A,B,A,C", "")]
-    [InlineData("A,B,C", "Z,B,C", "B,C", "A")]
-    [InlineData("A,B", "X,Y", "A,B", "")]
-    [InlineData("A,B", "", "A,B", "")]
-    [InlineData("N 5,E", "N5,E", "N 5,E", "")]
-    [InlineData("?X,B,C", "B,C", "B,C", "?X")]
+    [InlineData("A,B,C", "Z,B,C", "B,C", "A")] // the first track leg is not in the route
+    [InlineData("A,B", "X,Y", "A,B", "")] // no leg in common: whole
+    [InlineData("A,B", "", "A,B", "")] // the snap named nothing: whole
+    [InlineData("N 5,E", "N5,E", "N 5,E", "")] // compared normalized
+    [InlineData("?X,B,C", "B,C", "B,C", "?X")] // an unresolved leg behind goes with the cut
+    [InlineData("A,B,C", "C,A,B,C", "A,B,C", "")] // a spur names a later leg first: cutting would lose A and B, so nothing is cut
     public void CutLegsBehind_drops_what_the_track_ahead_no_longer_names(
         string legs, string track, string ahead, string behind)
     {
@@ -143,6 +165,17 @@ public class SayIntentionsTaxiRouteResolverTests
         var (plan, snaps) = Plan("A, B, C", TrackPosition.Along, "B,C");
         Assert.Equal(new[] { "B", "C" }, plan.Taxiways);
         Assert.Equal(new[] { "A" }, plan.Behind.Select(l => l.Name));
+        Assert.Equal(1, snaps);
+        Assert.NotNull(plan.Snap);
+    }
+
+    [Fact]
+    public void A_fill_at_the_front_is_kept_by_the_cut()
+    {
+        // Resolve, fill, then cut: cutting first would drop X and leave nothing to fill.
+        var (plan, snaps) = Plan("X, C, D", TrackPosition.Along, "B,C,D");
+        Assert.Equal(new[] { "B", "C", "D" }, plan.Taxiways);
+        Assert.Empty(plan.Behind);
         Assert.Equal(1, snaps);
     }
 

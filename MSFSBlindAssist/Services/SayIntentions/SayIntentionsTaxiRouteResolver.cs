@@ -32,7 +32,12 @@ public static class SayIntentionsTaxiRouteResolver
         foreach (string token in taxiways)
         {
             string key = SayIntentionsClearanceParser.NormalizeTaxiwayName(token);
-            if (realSet.Contains(token))
+            if (key.Length == 0)
+            {
+                // No letter or digit ("-"): nothing to match, whatever the real names hold.
+                legs.Add(new TaxiRouteLeg(token, TaxiRouteLegSource.Unresolved, token));
+            }
+            else if (realSet.Contains(token))
             {
                 legs.Add(new TaxiRouteLeg(token, TaxiRouteLegSource.Exact, token));
             }
@@ -118,7 +123,9 @@ public static class SayIntentionsTaxiRouteResolver
 
     /// <summary>Splits off the legs the aircraft has already passed. The route resumes at the
     /// leg whose remaining legs agree most with the track still ahead (longest common
-    /// subsequence); on a tie the later leg, since a late press means more is behind.</summary>
+    /// subsequence); on a tie the later leg, since a late press means more is behind. No cut
+    /// is made when it would agree less with the track ahead than all the legs do: a spur
+    /// that names a later leg first ("A, B, C" against "C, A, B, C") would lose A and B.</summary>
     public static (IReadOnlyList<TaxiRouteLeg> Ahead, IReadOnlyList<TaxiRouteLeg> Behind) CutLegsBehind(
         IReadOnlyList<TaxiRouteLeg> legs, IReadOnlyList<string> trackLegsAhead)
     {
@@ -147,6 +154,8 @@ public static class SayIntentionsTaxiRouteResolver
             int score = CommonSubsequenceLength(legKeys, i, trackKeys);
             if (score >= bestScore) { bestScore = score; bestIndex = i; }
         }
+        if (bestScore < CommonSubsequenceLength(legKeys, 0, trackKeys))
+            return (legs, Array.Empty<TaxiRouteLeg>());
         return (legs.Skip(bestIndex).ToList(), legs.Take(bestIndex).ToList());
     }
 

@@ -13,10 +13,13 @@ namespace MSFSBlindAssist;
 /// SayIntentions hotkey handlers. Reads the active SI flight context and turns a taxi
 /// clearance into a pre-filled Taxi Guidance route.
 ///
-/// The route's taxiway sequence comes from SayIntentions' own published GEOMETRY,
-/// snapped to the airport's taxiway graph, whenever that track AGREES with the spoken
-/// clearance — otherwise from the clearance text, see ChooseTaxiwaySource. The clearance
-/// always supplies the destination and the hold-shorts; geometry carries neither.
+/// The route's taxiway sequence comes from flight.json's taxi_route when it names a
+/// taxiway the scenery can use (see ChooseImportTaxiways). Otherwise, on the fallback
+/// path, it comes from SayIntentions' own published GEOMETRY, snapped to the airport's
+/// taxiway graph, whenever that track AGREES with the spoken clearance, and from the
+/// clearance text when it does not (see ChooseTaxiwaySource). The clearance always
+/// supplies the hold-shorts, and the destination unless taxi_route ends in a runway;
+/// geometry carries neither.
 ///
 /// All parsing lives in MSFSBlindAssist.Services.SayIntentions — this partial only
 /// orchestrates. In particular it never builds its own TaxiGraph: the form loads
@@ -259,15 +262,17 @@ public partial class MainForm
             // form holding SI's destination on top of the pilot's leftover taxiway rows,
             // announced as nothing more than "SayIntentions taxi route failed."
             //
-            // The clearance always supplies the destination (below) and the hold-shorts —
-            // SayIntentions' geometry carries neither.
+            // The clearance always supplies the hold-shorts, and the destination (below)
+            // unless taxi_route ends in a runway ([SITR-2]); on the taxi-route path its
+            // taxiway list is only logged. SayIntentions' geometry carries neither.
             var (clearanceTaxiways, planHoldShorts, unknownTaxiways) =
                 ParseClearanceTaxiPlan(clearance, knownTaxiways);
 
             // flight.json's taxi_route ("Y, Y1, W, D, D3, RWY17L") is SayIntentions' own
             // list of the route's names. When it names a taxiway, it leads: its names are
             // matched against the scenery's, and the ground track only fills a name the
-            // scenery lacks and cuts the legs already behind the aircraft. Its runway
+            // scenery lacks and cuts the legs already behind the aircraft. When none of
+            // its names can be used, the fallback path takes over ([SITR-8]). Its runway
             // tokens feed the destination on BOTH paths below ([SITR-2]).
             var route = SayIntentionsTaxiRouteParser.Parse(context.TaxiRoute);
 
@@ -284,37 +289,14 @@ public partial class MainForm
                 ? ReadNamedEdges(form)
                 : new List<NamedEdge>();
 
-            TaxiRoutePlan? plan = null;
-            SnapResult? snap;
-            TaxiwaySource source;
-            IReadOnlyList<string> taxiways;
-            bool disagreed;
-            if (route.HasTaxiways)
-            {
-                var realNames = edges.Select(e => e.TaxiwayName).Distinct(StringComparer.Ordinal).ToList();
-                plan = SayIntentionsTaxiRouteResolver.ResolveTaxiRoute(
-                    route, realNames, form.ResolveTaxiwayAlias, trackPosition,
-                    () => SayIntentionsTaxiPathSnapper.Snap(trackAhead, edges));
-                source = TaxiwaySource.TaxiRoute;
-                taxiways = plan.Taxiways;
-                disagreed = false;
-                snap = plan.Snap;
-            }
-            else
-            {
-                // No taxiway in taxi_route: the route comes from the ground track or the
-                // clearance text. The track can win only when it AGREES with the
-                // clearance — see ChooseTaxiwaySource. Deriving the route from the
-                // PHRASING alone keeps failing on naming variance (a live LEPA clearance
-                // said "North" for taxiway N and the leg was silently dropped).
-                snap = trackAhead.Count > 0
-                    ? SayIntentionsTaxiPathSnapper.Snap(trackAhead, edges)
-                    : null;
-
-                (source, taxiways, disagreed) = ChooseTaxiwaySource(
-                    clearanceTaxiways, snap?.Taxiways ?? Array.Empty<string>(),
-                    snap?.PreExcursionTaxiwayCount ?? 0);
-            }
+            IReadOnlyCollection<string> realNames = route.HasTaxiways
+                ? edges.Select(e => e.TaxiwayName).Distinct(StringComparer.Ordinal).ToList()
+                : Array.Empty<string>();
+            var choice = ChooseImportTaxiways(
+                route, realNames, form.ResolveTaxiwayAlias, trackPosition,
+                () => SayIntentionsTaxiPathSnapper.Snap(trackAhead, edges),
+                clearanceTaxiways);
+            var (source, taxiways, disagreed, snap, plan, _) = choice;
 
             var holdShorts = MapHoldShortsToTaxiways(planHoldShorts, taxiways);
             bool autoStart = SettingsManager.Current.SayIntentionsAutoStartTaxiGuidance;
@@ -354,72 +336,18 @@ public partial class MainForm
 
             var outcome = form.ApplyExternalRoute(isRunway, label, taxiways, holdShorts);
 
-            // How the taxi_route names were matched. A track fill is logged as the
-            // token or tokens it stands in for, then the fill's names ("X>B2+B").
-            var aliasResolved = new List<string>();
-            var trackFilled = new List<string>();
-            if (plan != null)
-            {
-                var legs = plan.Legs;
-                for (int i = 0; i < legs.Count; i++)
-                {
-                    if (legs[i].Source == TaxiRouteLegSource.Alias)
-                    {
-                        aliasResolved.Add($"{legs[i].SayIntentionsName}>{legs[i].Name}");
-                    }
-                    else if (legs[i].Source == TaxiRouteLegSource.TrackFill)
-                    {
-                        // One fill is a run of TrackFill legs standing in for the same tokens.
-                        var fill = new List<string> { legs[i].Name };
-                        while (i + 1 < legs.Count
-                               && legs[i + 1].Source == TaxiRouteLegSource.TrackFill
-                               && legs[i + 1].SayIntentionsName == legs[i].SayIntentionsName)
-                            fill.Add(legs[++i].Name);
-                        trackFilled.Add(
-                            $"{legs[i].SayIntentionsName.Replace(", ", "+")}>{string.Join("+", fill)}");
-                    }
-                }
-            }
-
-            // The transcript checked against the taxi_route route, for the log only:
-            // "-" on the fallback path or when the transcript named no taxiway.
-            string clearanceAgrees = plan == null || clearanceTaxiways.Count == 0
-                ? "-"
-                : ClearanceRunsThroughGeometry(
-                    SayIntentionsClearanceParser.CollapseConsecutive(clearanceTaxiways),
-                    plan.Taxiways).ToString().ToLowerInvariant();
-
-            string sourceName = source switch
-            {
-                TaxiwaySource.Geometry => "geometry",
-                TaxiwaySource.TaxiRoute => "taxiRoute",
-                _ => "clearance"
-            };
-            string midRunways = route.MiddleRunways.Count == 0
-                ? "-"
-                : string.Join(",", route.MiddleRunways);
-
             // Which STEP seated the destination, not just that one did: name, online
             // alias, or published coordinate. A future capture that ends up at the wrong
             // stand is diagnosed by knowing which of the three answered for it.
             _siLog.Info($"{icao} dest='{label}' runway={isRunway} " +
                         $"destProbe=[{string.Join("; ", destProbe)}] " +
                         $"gateSubstitution='{DescribeGateSubstitution(gateSubstitution)}' " +
-                        $"source={sourceName} " +
-                        $"disagreed={disagreed} " +
-                        // taxi_route is a list of taxiway and runway names only, never
-                        // personal data ([SIR-5]), so it is logged as SayIntentions wrote it.
-                        $"taxiRouteRaw='{context.TaxiRoute ?? ""}' " +
-                        $"routeRunways=[lead:{route.LeadingRunway ?? "-"};dest:{route.DestinationRunway ?? "-"};mid:{midRunways}] " +
-                        $"trackPosition={trackPosition} " +
-                        $"aliasResolved=[{string.Join(",", aliasResolved)}] " +
-                        $"trackFilled=[{string.Join(",", trackFilled)}] " +
-                        $"cutBehind=[{string.Join(",", plan?.Behind.Select(l => l.Name) ?? Array.Empty<string>())}] " +
-                        $"unresolved=[{string.Join(",", plan?.Unresolved ?? Array.Empty<string>())}] " +
-                        $"clearanceAgrees={clearanceAgrees} " +
+                        FormatImportRouteLogFields(
+                            choice, context.TaxiRoute, route, trackPosition, clearanceTaxiways) + " " +
                         $"geoStamp={FormatStampSi(context.TaxiPathStampUtc)} " +
-                        // geoPoints counts what was SNAPPED; geoTrimmed is how many the
-                        // aircraft had already passed. The two add up to what SI published.
+                        // geoPoints counts the points SNAPPED ("-" when no snap ran);
+                        // geoTrimmed is how many the aircraft had already passed. When a
+                        // snap ran, the two add up to what SI published.
                         $"geoPoints={(snap == null ? "-" : snap.PointCount.ToString())} " +
                         $"geoTrimmed={trimmedPoints} " +
                         $"geoUnsnapped={(snap == null ? "-" : snap.UnsnappedCount.ToString())} " +
@@ -468,10 +396,12 @@ public partial class MainForm
         }
     }
 
-    /// <summary>Where an imported route's taxiway sequence came from. Spoken and logged,
-    /// because the two fail differently: a clearance route can drop a leg it could not
-    /// name, a geometry route follows SayIntentions' own pavement rather than the
-    /// controller's words.</summary>
+    /// <summary>Where an imported route's taxiway sequence came from: flight.json's
+    /// taxi_route (TaxiRoute), or, on the fallback path, the snapped ground track
+    /// (Geometry) or the clearance text (Clearance). Logged, and on the fallback path
+    /// spoken, because the sources fail differently: a clearance route can drop a leg it
+    /// could not name, a geometry route follows SayIntentions' own pavement rather than
+    /// the controller's words.</summary>
     internal enum TaxiwaySource
     {
         Geometry,
@@ -479,8 +409,168 @@ public partial class MainForm
         TaxiRoute
     }
 
+    /// <summary>The taxiway sequence an import uses and where it came from.
+    /// <paramref name="Snap"/> is the one snap of the import, or null when none ran.
+    /// <paramref name="Plan"/> is the taxi_route plan when that path was taken, else null:
+    /// it is what the summary speaks. <paramref name="TaxiRouteAttempt"/> is the plan
+    /// whenever taxi_route named a taxiway, also when none of its names could be used and
+    /// the fallback path was taken ([SITR-8]); the log reads it.</summary>
+    internal sealed record ImportTaxiwayChoice(
+        TaxiwaySource Source, IReadOnlyList<string> Taxiways, bool Disagreed,
+        SnapResult? Snap, TaxiRoutePlan? Plan, TaxiRoutePlan? TaxiRouteAttempt);
+
     /// <summary>
-    /// Which of the two sequences the imported route uses, and whether they disagreed.
+    /// Picks the import's taxiway sequence. Pure: the snap is a function the caller
+    /// supplies, run at most once ([SI-25]).
+    ///
+    /// When taxi_route names a taxiway, its names are resolved against the scenery's
+    /// (<see cref="SayIntentionsTaxiRouteResolver.ResolveTaxiRoute"/>). If that leaves at
+    /// least one taxiway, it is the route ([SITR-3]). If it leaves none (every token
+    /// unresolved and no fill), the import takes the fallback path as if taxi_route named
+    /// no taxiway, reusing the snap the attempt already made ([SITR-8]): a name the
+    /// scenery lacks must never leave the pilot worse off than the ground track or the
+    /// transcript would.
+    ///
+    /// The fallback path: the route comes from the ground track or the clearance text.
+    /// The track can win only when it AGREES with the clearance — see
+    /// <see cref="ChooseTaxiwaySource"/>. Deriving the route from the PHRASING alone
+    /// keeps failing on naming variance (a live LEPA clearance said "North" for taxiway N
+    /// and the leg was silently dropped).
+    /// </summary>
+    internal static ImportTaxiwayChoice ChooseImportTaxiways(
+        ParsedTaxiRoute route, IReadOnlyCollection<string> realTaxiwayNames,
+        Func<string, string> resolveAlias, TrackPosition trackPosition,
+        Func<SnapResult> snapTrackAhead, IReadOnlyList<string> clearanceTaxiways)
+    {
+        TaxiRoutePlan? attempt = null;
+        SnapResult? snap = null;
+        if (route.HasTaxiways)
+        {
+            attempt = SayIntentionsTaxiRouteResolver.ResolveTaxiRoute(
+                route, realTaxiwayNames, resolveAlias, trackPosition, snapTrackAhead);
+            if (attempt.Taxiways.Count > 0)
+                return new ImportTaxiwayChoice(
+                    TaxiwaySource.TaxiRoute, attempt.Taxiways, false, attempt.Snap, attempt, attempt);
+            snap = attempt.Snap;
+        }
+
+        // An attempt that got here snapped whenever there was a track (every token was a
+        // hole), so a null snap means none has run yet. NoTrack means no track points.
+        if (snap == null && trackPosition != TrackPosition.NoTrack)
+            snap = snapTrackAhead();
+
+        var (source, taxiways, disagreed) = ChooseTaxiwaySource(
+            clearanceTaxiways, snap?.Taxiways ?? Array.Empty<string>(),
+            snap?.PreExcursionTaxiwayCount ?? 0);
+        return new ImportTaxiwayChoice(source, taxiways, disagreed, snap, null, attempt);
+    }
+
+    /// <summary>Longest <c>taxiRouteRaw=</c> value the log keeps, in characters.</summary>
+    private const int TaxiRouteRawLogCap = 300;
+
+    /// <summary>
+    /// The log fields from <c>source=</c> through <c>clearanceAgrees=</c>, joined by
+    /// single spaces. Pure.
+    ///
+    /// Every value that comes from SayIntentions as written (the raw taxi_route and each
+    /// name in aliasResolved, trackFilled, cutBehind and unresolved) is cleaned so the
+    /// line stays one line and its quotes hold: a control character becomes a space and
+    /// a single quote a double quote. taxi_route holds taxiway and runway names only,
+    /// never personal data ([SIR-5]), so it is otherwise logged as written, capped at
+    /// 300 characters.
+    ///
+    /// clearanceAgrees walks the transcript's taxiways through the WHOLE taxi_route
+    /// sequence, the legs cut behind the aircraft included, leaving out unresolved
+    /// tokens: after a late press the two still describe the same route. It reads "-" on
+    /// the fallback path and when the transcript named no taxiway.
+    /// </summary>
+    internal static string FormatImportRouteLogFields(
+        ImportTaxiwayChoice choice, string? taxiRouteRaw, ParsedTaxiRoute route,
+        TrackPosition trackPosition, IReadOnlyList<string> clearanceTaxiways)
+    {
+        TaxiRoutePlan? attempt = choice.TaxiRouteAttempt;
+
+        // How the taxi_route names were matched. A track fill is logged as the
+        // token or tokens it stands in for, then the fill's names ("X>B2+B").
+        var aliasResolved = new List<string>();
+        var trackFilled = new List<string>();
+        if (attempt != null)
+        {
+            var legs = attempt.Legs;
+            for (int i = 0; i < legs.Count; i++)
+            {
+                if (legs[i].Source == TaxiRouteLegSource.Alias)
+                {
+                    aliasResolved.Add($"{CleanForLog(legs[i].SayIntentionsName)}>{CleanForLog(legs[i].Name)}");
+                }
+                else if (legs[i].Source == TaxiRouteLegSource.TrackFill)
+                {
+                    // One fill is a run of TrackFill legs standing in for the same tokens.
+                    var fill = new List<string> { CleanForLog(legs[i].Name) };
+                    while (i + 1 < legs.Count
+                           && legs[i + 1].Source == TaxiRouteLegSource.TrackFill
+                           && legs[i + 1].SayIntentionsName == legs[i].SayIntentionsName)
+                        fill.Add(CleanForLog(legs[++i].Name));
+                    trackFilled.Add(
+                        $"{CleanForLog(legs[i].SayIntentionsName.Replace(", ", "+"))}>{string.Join("+", fill)}");
+                }
+            }
+        }
+
+        TaxiRoutePlan? plan = choice.Plan;
+        string clearanceAgrees = plan == null || clearanceTaxiways.Count == 0
+            ? "-"
+            : ClearanceRunsThroughGeometry(
+                SayIntentionsClearanceParser.CollapseConsecutive(clearanceTaxiways),
+                plan.Behind.Concat(plan.Legs)
+                    .Where(l => l.Source != TaxiRouteLegSource.Unresolved)
+                    .Select(l => l.Name).ToList()).ToString().ToLowerInvariant();
+
+        string sourceName = choice.Source switch
+        {
+            TaxiwaySource.Geometry => "geometry",
+            TaxiwaySource.TaxiRoute => "taxiRoute",
+            _ => "clearance"
+        };
+        string midRunways = route.MiddleRunways.Count == 0
+            ? "-"
+            : string.Join(",", route.MiddleRunways);
+
+        string raw = CleanForLog(taxiRouteRaw ?? "");
+        if (raw.Length > TaxiRouteRawLogCap) raw = raw[..(TaxiRouteRawLogCap - 1)] + "…";
+
+        var cutBehind = attempt?.Behind.Select(l => CleanForLog(l.Name)) ?? Array.Empty<string>();
+        var unresolved = attempt?.Unresolved.Select(CleanForLog) ?? Array.Empty<string>();
+
+        return $"source={sourceName} " +
+               $"disagreed={choice.Disagreed} " +
+               $"taxiRouteRaw='{raw}' " +
+               $"routeRunways=[lead:{route.LeadingRunway ?? "-"};dest:{route.DestinationRunway ?? "-"};mid:{midRunways}] " +
+               $"trackPosition={trackPosition} " +
+               $"aliasResolved=[{string.Join(",", aliasResolved)}] " +
+               $"trackFilled=[{string.Join(",", trackFilled)}] " +
+               $"cutBehind=[{string.Join(",", cutBehind)}] " +
+               $"unresolved=[{string.Join(",", unresolved)}] " +
+               $"clearanceAgrees={clearanceAgrees}";
+    }
+
+    /// <summary>A value SayIntentions wrote, made safe for one quoted log field: every
+    /// control character becomes a space, a single quote a double quote.</summary>
+    private static string CleanForLog(string value)
+    {
+        var chars = value.ToCharArray();
+        for (int i = 0; i < chars.Length; i++)
+        {
+            if (char.IsControl(chars[i])) chars[i] = ' ';
+            else if (chars[i] == '\'') chars[i] = '"';
+        }
+        return new string(chars);
+    }
+
+    /// <summary>
+    /// The fallback path's choice (taxi_route named no usable taxiway, see
+    /// <see cref="ChooseImportTaxiways"/>): which of the two sequences, the snapped ground
+    /// track or the clearance text, the imported route uses, and whether they disagreed.
     ///
     /// SayIntentions publishes its own taxi geometry, and before a clearance that geometry
     /// is SI's OWN plan rather than the route the controller gave: a live LSZH capture
@@ -667,6 +757,12 @@ public partial class MainForm
     /// a hold-short ATC gave that never reached the form is a runway-incursion
     /// risk — both have to be said out loud, applied or not.
     ///
+    /// A TaxiRoute source takes its own branch (<see cref="AddTaxiRouteParts"/>), built
+    /// from <paramref name="taxiRoute"/>, the taxi_route plan: its aliases, track fills,
+    /// unresolved tokens and the transcript's lookup problem, with none of the
+    /// fallback-path lines below ([SITR-7]). <paramref name="taxiRoute"/> is null on the
+    /// fallback path, which is everything that follows.
+    ///
     /// "Could not apply" has TWO sources and one line: a taxiway the airport has but the
     /// form could not seat (outcome.SkippedTaxiways), and a taxiway only the clearance
     /// knows (unknownTaxiways). The pilot needs the same thing from both — the name of
@@ -820,16 +916,21 @@ public partial class MainForm
     /// <summary>The route parts of a taxi_route import, after the lead and the gate line:
     /// aliases, track fills, the lookup problem, what could not be applied, the failed
     /// hold-shorts, the Via line and the hold-shorts that were set. Never the ground-track
-    /// source lines: taxi_route is the route itself, not a fallback path.</summary>
+    /// source lines: taxi_route is the route itself, not a fallback path. Its "shortest
+    /// path" line is reached only when names resolved but the window could seat none; a
+    /// taxi_route with no usable name never gets here ([SITR-8]).</summary>
     private static void AddTaxiRouteParts(
         List<string> parts, TaxiAssistForm.ExternalRouteOutcome outcome,
         TaxiRoutePlan? taxiRoute, string? clearanceLookupProblem)
     {
         var legs = taxiRoute?.Legs ?? Array.Empty<TaxiRouteLeg>();
 
+        // One line per distinct alias, however often the route uses it.
+        var aliasesSpoken = new HashSet<(string, string)>();
         foreach (var leg in legs.Where(l => l.Source == TaxiRouteLegSource.Alias))
-            parts.Add($"SayIntentions named taxiway {leg.SayIntentionsName}, " +
-                      $"which this scenery lists as {leg.Name}.");
+            if (aliasesSpoken.Add((leg.SayIntentionsName, leg.Name)))
+                parts.Add($"SayIntentions named taxiway {leg.SayIntentionsName}, " +
+                          $"which this scenery lists as {leg.Name}.");
 
         for (int i = 0; i < legs.Count;)
         {
@@ -849,9 +950,12 @@ public partial class MainForm
         if (!string.IsNullOrWhiteSpace(clearanceLookupProblem))
             parts.Add($"{clearanceLookupProblem} No hold-shorts were read.");
 
-        // The transcript parse's unknown words are not spoken here.
-        var couldNotApply = new List<string>(taxiRoute?.Unresolved ?? Array.Empty<string>());
-        couldNotApply.AddRange(outcome.SkippedTaxiways);
+        // The transcript parse's unknown words are not spoken here. Each name once, in the
+        // order first met; "Via" below still names every leg, repeats included.
+        var couldNotApply = (taxiRoute?.Unresolved ?? Array.Empty<string>())
+            .Concat(outcome.SkippedTaxiways)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
         if (couldNotApply.Count > 0)
             parts.Add($"Could not apply {NameLegs(couldNotApply, TaxiwaySource.TaxiRoute)}.");
 
@@ -866,9 +970,10 @@ public partial class MainForm
             parts.Add($"Hold short of runway {holdShort.Runway} after {holdShort.AfterTaxiway}.");
     }
 
-    /// <summary>A leg list as it is spoken. A clearance route names every one of them —
-    /// each is a word the controller said; a ground-track route names the first few and
-    /// counts the rest (see <see cref="GeometryLegsWorthNaming"/>). Used for BOTH the
+    /// <summary>A leg list as it is spoken. A clearance route and a taxi_route route name
+    /// every one of them: each is a name the controller or SayIntentions used, which the
+    /// pilot checks against the readback. Only a ground-track route names the first few
+    /// and counts the rest (see <see cref="GeometryLegsWorthNaming"/>). Used for BOTH the
     /// route being taken and the legs that could not be applied: a twelve-leg ground
     /// track is a recital either way round.</summary>
     private static string NameLegs(IReadOnlyList<string> legs, TaxiwaySource source)
