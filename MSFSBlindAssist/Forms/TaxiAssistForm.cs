@@ -1250,6 +1250,12 @@ public class TaxiAssistForm : Form
             ? Array.Empty<(string, double, double, double, double)>()
             : _graph.GetNamedEdges().ToList();
 
+    /// <summary>The scenery's own name for a taxiway the loaded airport lists under an
+    /// alias, through the graph's alias map. Returns <paramref name="name"/> unchanged
+    /// when it is no alias, or before an airport is loaded.</summary>
+    public string ResolveTaxiwayAlias(string name) =>
+        _graph == null ? name : _graph.ResolveTaxiwayName(name);
+
     /// <summary>Selects the first candidate that names a real entry in the form's
     /// destination list. The form owns its label formats — callers pass a normalized
     /// identifier ("15L", "A9"), never a constructed "Runway 15L".
