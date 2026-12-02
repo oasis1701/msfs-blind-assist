@@ -112,13 +112,13 @@ If SayIntentions is not running, BA speaks the reason instead of opening an empt
 
 ### Building a taxi route from a clearance {#si-taxi-import}
 
-When the ground controller gives you a taxi clearance, BA can read it, work out the route over the airport's real taxiways, and fill in the [taxi planner](taxi-guidance.md#taxi-planner) for you. You then check it and start guidance as usual.
+When the ground controller gives you a taxi clearance, SayIntentions also publishes the route as a list of taxiways. BA reads that list, matches each taxiway to the airport's real taxiways, and fills in the [taxi planner](taxi-guidance.md#taxi-planner) for you. You then check it and start guidance as usual.
 
 ### How to use it {#si-taxi-steps}
 
 1. Request taxi from SayIntentions and listen to the clearance as normal. Read it back if the controller expects you to.
 2. Press Input Ctrl+Shift+Y. You hear *"Reading SayIntentions taxi clearance."*
-3. Wait a few seconds. BA reads the recent radio calls, your position and the airport's taxiway names. The taxi planner opens, filled in with the destination and the steps: the taxiways in order, and any hold-short points the controller gave.
+3. Wait a few seconds. BA reads the route SayIntentions published, the recent radio calls (for the hold-short points), your position and the airport's taxiway names. The taxi planner opens, filled in with the destination and the steps: the taxiways in order, and any hold-short points the controller gave.
 4. Listen to the spoken summary. It ends with *"Review the fields, then press Calculate Route to start guidance."*
 5. Check the planner's fields against what you heard: the destination and the Clearance list (Alt+U). Add any crossing you were cleared for with Alt+X.
 6. Press **Calculate Route** (Alt+C) to start guidance.
@@ -127,14 +127,14 @@ You can also start the import from inside the taxi planner. The **Fill from SayI
 
 <div class="callout warning" role="note" markdown="1">
 
-**Warning:** Always review an imported route before you roll. BA works hard to get it right, and it tells you about every part it could not apply, but it is reading a spoken clearance and matching it to scenery data that is sometimes incomplete. You are still the pilot. If the route does not match what you heard, fix the fields by hand before calculating.
+**Warning:** Always review an imported route before you roll. BA works hard to get it right, and it tells you about every part it could not apply, but it is matching SayIntentions' route to scenery data that is sometimes incomplete. You are still the pilot. If the route does not match what you heard, fix the fields by hand before calculating.
 
 </div>
 
 ### What it fills in {#si-taxi-fills}
 
 - **The destination** — the runway or gate the controller cleared you to. A runway you are told to hold short of, or to cross, is never taken as your destination.
-- **The taxiways** — the cleared taxiways, in the order given, each as a Via step in the planner's Clearance list. A taxiway the clearance comes back to after a hold short, as in "N, hold short of runway 15R, N", gets a Via step each time.
+- **The taxiways** — the taxiways of your route, in order, each as a Via step in the planner's Clearance list. A taxiway the route comes back to, as in "N, hold short of runway 15R, N", gets a Via step each time.
 - **The hold-shorts** — each hold-short becomes a Hold short of runway step, straight after the taxiway it comes after in the clearance, so the stop is placed at the right crossing. There can be any number after one taxiway: "hold short of runways 4L and 4R" gives two.
 
 The fill never enters a Cross step, even when the clearance says "cross runway 22R": only you can clear a runway. Add the crossing yourself (Alt+X in the planner) before you calculate, or press Input Y once BA counts you down to that runway. If the fill entered a hold short of that runway, the Cross step you add replaces it (see [A crossing replaces a hold short](taxi-guidance.md#taxi-step-replaces)). The fill never enters a Left onto or Right onto step either: every taxiway it adds is a Via step. The steps are added silently; the summary below is what you hear.
@@ -143,17 +143,28 @@ An import starts the route afresh. It replaces the steps you had entered, puts t
 
 ### Where the taxiway list comes from {#si-taxi-source}
 
-SayIntentions publishes its own ground track for your taxi: the path over the pavement it expects you to follow. BA can use that track or the words of the clearance, and it chooses between them each time you press the key.
+With your clearance, SayIntentions publishes the route as a list of names, for example "T, G1" or "Y, Y1, W, D, D3, RWY17L". BA takes the taxiways from that list, in order:
+
+- **Each name is matched to this scenery's own taxiway.** If the scenery knows the taxiway by another name, BA uses that name and tells you.
+- **A taxiway this scenery does not have at all** is filled in from SayIntentions' ground track, the path over the pavement it expects you to follow. BA uses only the stretch of track between the taxiways on either side, and tells you which taxiways it used instead. If that does not work, you hear the name in the "Could not apply" line.
+- **If you press partway along the route**, the taxiways you have already passed are left out. SayIntentions does not shorten its list as you taxi, so BA uses the ground track to work out where you are. If you are more than about 25 metres from that track, BA cannot tell, and it keeps the whole list.
+- **A runway at the end of the list** is your destination. A runway at the start is the one you are on after landing, never your destination.
+
+BA does not check this list against the words of the clearance: pressing the key means you have your clearance. If you press before the clearance, the list is SayIntentions' own plan, so wait for the clearance first.
+
+#### When SayIntentions publishes no route list {#si-taxi-source-fallback}
+
+Some flights have no route list, or a list with only a runway in it. Then BA works as it always has: it uses the ground track or the words of the clearance, and chooses between them each time you press the key.
 
 - **When the track agrees with the clearance** (every cleared taxiway is on it, in the order you were given them), BA takes the taxiway list from the track. This catches legs that are hard to pick out of speech. For example, a controller saying "North" for a taxiway called N. You hear *"Route from SayIntentions ground track."*
 - **When the two disagree, the clearance wins.** You hear *"SayIntentions ground track differs from the clearance. Using the clearance."* What you heard on the frequency is what gets built.
 - **When there is no clearance at all** (you pressed before asking for taxi, or the radio calls could not be read), BA uses the track because it is the only thing available, and warns you: *"Route from SayIntentions ground track. No cleared taxiways to check it against, so this is SayIntentions' own plan, not ATC's."* Treat that route as a suggestion, not a clearance.
 
-Whichever source is used, the destination and the hold-shorts always come from the clearance. The ground track carries neither.
+Whichever source is used, the hold-shorts always come from the clearance: neither the route list nor the ground track carries them. That is why BA still reads the radio calls. The destination comes from the clearance too, unless the route list ends in a runway.
 
 ### What the summary tells you {#si-taxi-summary}
 
-The summary is spoken in a fixed order: the destination first, then where the route came from, then every warning, and only then the route itself. Warnings come early on purpose. If you start guidance straight away, the first turn instruction cuts off whatever is left of the summary, so the things you need to act on come first.
+The summary is spoken in a fixed order: the destination first, then every warning, and only then the route itself. The whole route is read out, every taxiway, so you can check it against your readback. Warnings come early on purpose. If you start guidance straight away, the first turn instruction cuts off whatever is left of the summary, so the things you need to act on come first.
 
 These are the lines you may hear, in order:
 
@@ -161,17 +172,25 @@ These are the lines you may hear, in order:
 - *"SayIntentions route. Destination Gate A9 not set. Check the destination field."* — BA could not set the destination. Pick it yourself in the planner.
 - *"SayIntentions assigned South Terminal Gate A24, which this scenery lists under another name."* — the stand is here, but this scenery spells it differently. BA found it anyway.
 - *"SayIntentions assigned Gate B06, which this airport does not have. This is the nearest stand to the assigned position."* — no stand here matches that name, so BA chose the stand nearest the position SayIntentions published. Check it is the one you want.
-- *"Route from SayIntentions ground track."* or *"SayIntentions ground track differs from the clearance. Using the clearance."* — where the taxiway list came from, as described above.
-- *"No cleared taxiways to check it against, so this is SayIntentions' own plan, not ATC's."* — no clearance was found to check the track against.
-- *"No taxi clearance on the SayIntentions frequency yet."* or *"SayIntentions comms history timed out."* — why no clearance was found. Usually you have not requested taxi yet.
-- *"Could not apply K."* — a cleared taxiway that is not in the route, either because this airport does not have it or because the planner could not use it. The rest of the route is still built. On a route from the clearance, every missing taxiway is named, because each one is a word you heard. On a route from the ground track, only the first three are named and the rest are counted, for example *"Could not apply F, G, R and 1 more."*
-- *"12 of 40 ground track points were off the taxiways, so the route may be incomplete."* — much of the published track did not match this airport's taxiways. Check the route carefully.
+- *"SayIntentions named taxiway B, which this scenery lists as HAWKER."* — this scenery knows the taxiway by another name. The route uses the scenery's name.
+- *"This scenery does not have taxiway X. Using B2, B from the ground track instead."* — the taxiway is not in this scenery, so BA used the taxiways from SayIntentions' ground track for that stretch.
+- *"SayIntentions comms history timed out. No hold-shorts were read."* — BA could not read the clearance, so no hold-short point came from it. The route itself is still SayIntentions' route. You may hear another reason in place of the first sentence, such as *"No taxi clearance on the SayIntentions frequency yet."*
+- *"Could not apply K."* — a taxiway that is not in the route, either because BA could not match it to this airport or because the planner could not use it. The rest of the route is still built. Every missing taxiway is named.
 - *"Could not set hold short of runway 22."* — a hold-short BA could not place. **Treat it as still in force: guidance will not stop you there**, so you must stop yourself.
-- *"Via A, B, C."* — the route that was built. A long route from the ground track is shortened in speech, for example *"Via R7, E7, E6 and 9 more."* The whole list is always in the planner's route summary box.
+- *"Via T, G1."* — the route that was built, every taxiway. The whole list is also in the planner's route summary box.
 - *"Hold short of runway 15R after N."* — a hold-short that was set, one line for each.
 - *"Review the fields, then press Calculate Route to start guidance."* — or *"Guidance started."* if you have turned on auto-start (see Settings below).
 
-If BA cannot find any taxiways it can use, you hear *"No taxiways from the clearance matched this airport. Using shortest path."* (or the same about the ground track). Check that route very carefully against the clearance.
+If BA cannot match any taxiway of the route, you hear *"No taxiways from the SayIntentions route matched this airport. Using shortest path."* Check that route very carefully against the clearance.
+
+When SayIntentions publishes no route list (see [When SayIntentions publishes no route list](#si-taxi-source-fallback)), the summary has the same order, with these differences:
+
+- After the gate lines you hear where the taxiway list came from: *"Route from SayIntentions ground track."* or *"SayIntentions ground track differs from the clearance. Using the clearance."*
+- *"No cleared taxiways to check it against, so this is SayIntentions' own plan, not ATC's."* — no clearance was found to check the track against. Then you hear why, for example *"No taxi clearance on the SayIntentions frequency yet."* or *"SayIntentions comms history timed out."* Usually you have not requested taxi yet.
+- *"Could not apply F, G, R and 1 more."* — on a route from the ground track, only the first three missing taxiways are named and the rest are counted. On a route from the clearance, every one is named, because each one is a word you heard.
+- *"12 of 40 ground track points were off the taxiways, so the route may be incomplete."* — much of the published track did not match this airport's taxiways. Check the route carefully.
+- *"Via R7, E7, E6 and 9 more."* — a long route from the ground track is shortened in speech. The whole list is always in the planner's route summary box.
+- If BA cannot find any taxiways it can use, you hear *"No taxiways from the clearance matched this airport. Using shortest path."* (or the same about the ground track). Check that route very carefully against the clearance.
 
 If you press Input Ctrl+Shift+Y again while an import is still running, you hear *"SayIntentions taxi route already being built."* Wait for the first one to finish.
 
@@ -181,7 +200,7 @@ You are parked at your departure gate. SayIntentions Ground says: "Taxi to runwa
 
 1. You read back the clearance.
 2. You press Input Ctrl+Shift+Y. You hear *"Reading SayIntentions taxi clearance."*
-3. The taxi planner opens and BA says something like: *"SayIntentions route to Runway 27. Route from SayIntentions ground track. Via A, B. Hold short of runway 22 after B. Review the fields, then press Calculate Route to start guidance."*
+3. The taxi planner opens and BA says something like: *"SayIntentions route to Runway 27. Via A, B. Hold short of runway 22 after B. Review the fields, then press Calculate Route to start guidance."*
 4. You Tab through the planner: destination Runway 27, and the Clearance list reads "Via A", "Via B", "Hold short of runway 22". It matches what you heard.
 5. You press Alt+C to calculate the route and start guidance.
 
@@ -204,6 +223,7 @@ The one SayIntentions setting lives on the **Taxi Guidance** tab of Settings, un
 - **"SayIntentions flight.json not found."** SayIntentions only writes its flight file while you are connected to a flight. Start or reconnect your SayIntentions flight.
 - **The import says there is no taxi clearance.** You may have pressed before asking for taxi, or the controller's last message was something else. BA looks back through recent calls for the newest taxi clearance, so a later "hold position" or traffic advisory does not hide it.
 - **A taxiway you heard is missing.** Listen for the "Could not apply" line. Add the taxiway by hand in the planner if the airport has it under another name.
+- **The route starts with a taxiway you have already passed, or leaves out one still ahead.** BA left out what it judged to be behind you, using SayIntentions' ground track. Fix the Clearance list by hand before calculating.
 - **The destination is wrong or missing.** Set it yourself in the planner's destination field before pressing Calculate Route.
 - **Something still seems wrong.** BA keeps a record of every import in the file sayintentions.log, in your logs folder (see [Logs and Getting Help](getting-started.md#logs-and-help)). It shows what BA read, which source it used and what it could not apply. Your SayIntentions key is never written to the log.
 
