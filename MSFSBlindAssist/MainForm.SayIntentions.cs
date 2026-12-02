@@ -519,7 +519,7 @@ public partial class MainForm
     /// constraining the walk exactly as much as one does, so it must not buy the track
     /// extra length.</summary>
     private static bool TrackIsShortEnoughToDescribe(int clearedLegs, int trackLegs) =>
-        trackLegs <= (clearedLegs * 2) + 1;
+        SayIntentionsTaxiPathSnapper.IsShortEnoughToDescribe(clearedLegs, trackLegs);
 
     /// <summary>Taxiway names compared the way the rest of this import compares them:
     /// spacing and punctuation stripped, case-insensitive — "N 5 E" is N5E.</summary>
