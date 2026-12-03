@@ -72,6 +72,7 @@ Each section is the complete text of one rule. Its one-line form, under the same
 - Why: the owner decided that a name the scenery lacks falls back to the ground track. Before this rule, such an import spoke "No taxiways from the SayIntentions route matched this airport. Using shortest path." and, with auto-start on, started guidance on that path, while the import before `taxi_route` was read got the route from the ground track or the transcript. The import must never be worse than before.
 - The log still shows the field: `taxiRouteRaw=` holds the raw string, `unresolved=[…]` lists the tokens that could not be used, and `source=` reads `geometry` or `clearance`.
 - "No taxiways from the SayIntentions route matched this airport. Using shortest path." stays: it is spoken when names resolved but the window could seat none of them.
+- The owner approved this rule on 2026-12-04, in place of the designed ending in "Using shortest path." for a list with no usable name.
 
 ## SITR-9
 
