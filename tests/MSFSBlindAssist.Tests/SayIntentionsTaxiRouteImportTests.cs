@@ -1,9 +1,10 @@
-// Tests for the two pure steps of the SayIntentions taxi import that sit in MainForm:
-// which source the taxiway sequence comes from (ChooseImportTaxiways) and the log fields
-// that record it (FormatImportRouteLogFields). Inline values only, never a real
-// flight.json ([SIR-5]).
+// Tests for the pure steps of the SayIntentions taxi import that sit in MainForm: which
+// source the taxiway sequence comes from (ChooseImportTaxiways), the log fields that
+// record it (FormatImportRouteLogFields), and where the hold-shorts land on a taxi_route
+// sequence (MapHoldShortsToRoute). Inline values only, never a real flight.json ([SIR-5]).
 
 using MSFSBlindAssist;
+using MSFSBlindAssist.Forms;
 using MSFSBlindAssist.Services.SayIntentions;
 using Xunit;
 
@@ -149,6 +150,159 @@ public class SayIntentionsTaxiRouteImportTests
         Assert.Equal(1, snaps);
     }
 
+    // --- A taxiway the track only crosses -------------------------------------------------
+
+    [Theory]
+    [InlineData(TrackPosition.AtStart)]
+    [InlineData(TrackPosition.OffTrack)]
+    [InlineData(TrackPosition.Along)]
+    public void A_taxiway_the_track_only_crosses_is_not_in_the_sequence(TrackPosition position)
+    {
+        var (choice, snaps) = Choose("T, A, B, A, C", position, "T,A,C");
+
+        Assert.Equal(MainForm.TaxiwaySource.TaxiRoute, choice.Source);
+        Assert.Equal(new[] { "T", "A", "C" }, choice.Taxiways);
+        Assert.Equal(new[] { "B" }, choice.Plan!.Crossed);
+        Assert.Equal(1, snaps);
+    }
+
+    [Fact]
+    public void The_KMCO_departure_route_loses_the_two_taxiways_its_track_only_crosses()
+    {
+        // KMCO 2026-12-03, as measured: the string, the snapped legs of the same press, and
+        // a press 27 m off the track's first point.
+        string[] kmco = { "2", "G", "H", "H1", "H10", "J", "J3" };
+        var choice = MainForm.ChooseImportTaxiways(
+            SayIntentionsTaxiRouteParser.Parse("J3, J, G, H1, G, H10, H, RWY35L, H10"),
+            kmco, n => n, TrackPosition.OffTrack, () => Snap("2,J3,J,G,H10"),
+            new[] { "J3", "J", "G", "H1", "G", "H10", "H" });
+
+        Assert.Equal(new[] { "J3", "J", "G", "H10" }, choice.Taxiways);
+        Assert.Equal(new[] { "H1", "H" }, choice.Plan!.Crossed);
+    }
+
+    private static List<TaxiAssistForm.ExternalHoldShort> HoldShortsOn(
+        string taxiRoute, string snap, params (string After, string Runway)[] holdShorts)
+    {
+        var (choice, _) = Choose(taxiRoute, TrackPosition.AtStart, snap);
+        return MainForm.MapHoldShortsToRoute(
+            holdShorts.Select(h => new MainForm.ClearanceHoldShort(h.After, h.Runway)).ToList(),
+            choice.Taxiways, choice.Plan);
+    }
+
+    [Fact]
+    public void A_hold_short_after_a_left_out_taxiway_lands_on_the_taxiway_it_was_crossed_from()
+    {
+        // Seated: T, A, C. The controller's "B" is the crossing on A.
+        var mapped = HoldShortsOn("T, A, B, A, C", "T,A,C", ("B", "27"));
+
+        Assert.Equal(new TaxiAssistForm.ExternalHoldShort(1, "27"), Assert.Single(mapped));
+    }
+
+    [Fact]
+    public void Hold_shorts_after_both_mentions_of_the_taxiway_around_a_crossing_both_land_on_it()
+    {
+        var mapped = HoldShortsOn("T, A, B, A, C", "T,A,C", ("A", "09"), ("A", "27"), ("C", "17L"));
+
+        Assert.Equal(
+            new[]
+            {
+                new TaxiAssistForm.ExternalHoldShort(1, "09"),
+                new TaxiAssistForm.ExternalHoldShort(1, "27"),
+                new TaxiAssistForm.ExternalHoldShort(2, "17L")
+            },
+            mapped);
+    }
+
+    [Fact]
+    public void A_hold_short_naming_a_taxiway_the_route_lacks_stays_unset()
+    {
+        var mapped = HoldShortsOn("T, A, B, A, C", "T,A,C", ("K", "27"));
+
+        Assert.Equal(new TaxiAssistForm.ExternalHoldShort(-1, "27"), Assert.Single(mapped));
+    }
+
+    [Fact]
+    public void Two_hold_shorts_given_after_one_mention_of_a_left_out_taxiway_land_together()
+    {
+        // "… B, hold short of runways 09 and 27": the second takes the first one's place.
+        var (choice, _) = Choose("T, A, B, A, C", TrackPosition.AtStart, "T,A,C");
+
+        var mapped = MainForm.MapHoldShortsToRoute(
+            new[]
+            {
+                new MainForm.ClearanceHoldShort("B", "09"),
+                new MainForm.ClearanceHoldShort("B", "27") { SameMentionAsPrevious = true },
+            },
+            choice.Taxiways, choice.Plan);
+
+        Assert.Equal(
+            new[]
+            {
+                new TaxiAssistForm.ExternalHoldShort(1, "09"),
+                new TaxiAssistForm.ExternalHoldShort(1, "27")
+            },
+            mapped);
+    }
+
+    [Fact]
+    public void A_name_the_scenery_lacks_does_not_shift_where_the_hold_shorts_land()
+    {
+        // W7 is not at this airport and the track has no stretch to fill it from. Seated: T, A, C.
+        var mapped = HoldShortsOn("T, W7, A, B, A, C", "T,A,C", ("W7", "04"), ("B", "27"), ("C", "17L"));
+
+        Assert.Equal(
+            new[]
+            {
+                new TaxiAssistForm.ExternalHoldShort(-1, "04"),
+                new TaxiAssistForm.ExternalHoldShort(1, "27"),
+                new TaxiAssistForm.ExternalHoldShort(2, "17L")
+            },
+            mapped);
+    }
+
+    [Fact]
+    public void Hold_shorts_after_two_crossings_along_one_taxiway_both_land_on_it()
+    {
+        // Seated: T, A, D.
+        var mapped = HoldShortsOn("T, A, B, A, C, A, D", "T,A,D", ("B", "09"), ("C", "27"), ("D", "17L"));
+
+        Assert.Equal(
+            new[]
+            {
+                new TaxiAssistForm.ExternalHoldShort(1, "09"),
+                new TaxiAssistForm.ExternalHoldShort(1, "27"),
+                new TaxiAssistForm.ExternalHoldShort(2, "17L")
+            },
+            mapped);
+    }
+
+    [Fact]
+    public void A_hold_short_after_a_crossing_that_a_late_press_takes_as_behind_stays_unset()
+    {
+        // A limit of [SITR-9], pinned: pressed on A before B is crossed, the cut takes
+        // "A, B" as behind ([SITR-5]). B is then not among the names ahead, and the
+        // hold-short is reported instead of being placed.
+        var (choice, _) = Choose("A, B, A, C", TrackPosition.Along, "A,C");
+
+        var mapped = MainForm.MapHoldShortsToRoute(
+            new[] { new MainForm.ClearanceHoldShort("B", "27") }, choice.Taxiways, choice.Plan);
+
+        Assert.Equal(new[] { "A", "C" }, choice.Taxiways);
+        Assert.Equal(new TaxiAssistForm.ExternalHoldShort(-1, "27"), Assert.Single(mapped));
+    }
+
+    [Fact]
+    public void Without_a_taxi_route_plan_the_hold_shorts_map_as_before()
+    {
+        var holdShorts = new[] { new MainForm.ClearanceHoldShort("C", "27"), new MainForm.ClearanceHoldShort("K", "09") };
+        string[] taxiways = { "A", "C" };
+
+        Assert.Equal(
+            MainForm.MapHoldShortsToTaxiways(holdShorts, taxiways),
+            MainForm.MapHoldShortsToRoute(holdShorts, taxiways, null));
+    }
+
     // --- The log fields ----------------------------------------------------------------
 
     private const string FullRoute = "RWY24, T, B9, X, Y, C, RWY09, D, RWY27, E, W7, RWY17L";
@@ -158,7 +312,28 @@ public class SayIntentionsTaxiRouteImportTests
         "source=taxiRoute disagreed=False " +
         "taxiRouteRaw='RWY24, T, B9, X, Y, C, RWY09, D, RWY27, E, W7, RWY17L' " +
         "routeRunways=[lead:24;dest:17L;mid:09,27] trackPosition=Along " +
-        "aliasResolved=[B9>HAWKER] trackFilled=[X+Y>B2+B] cutBehind=[T] unresolved=[W7] ";
+        "aliasResolved=[B9>HAWKER] trackFilled=[X+Y>B2+B] cutBehind=[T] crossed=[] unresolved=[W7] ";
+
+    [Fact]
+    public void A_left_out_taxiway_is_logged_and_the_agreement_still_walks_every_name()
+    {
+        // The transcript names B too: it agrees with what SayIntentions listed, not with
+        // what was seated.
+        string log = Log("T, A, B, A, C", TrackPosition.AtStart, "T,A,C", new[] { "T", "A", "B", "A", "C" });
+
+        Assert.Contains("cutBehind=[] crossed=[B] unresolved=[] ", log);
+        Assert.EndsWith("clearanceAgrees=true", log);
+    }
+
+    [Fact]
+    public void A_left_out_name_is_logged_as_SayIntentions_wrote_it()
+    {
+        // This scenery lists B9 as HAWKER.
+        string log = Log("A, B9, A", TrackPosition.AtStart, "A", Array.Empty<string>());
+
+        Assert.Contains("aliasResolved=[B9>HAWKER] ", log);
+        Assert.Contains("crossed=[B9] ", log);
+    }
 
     [Fact]
     public void A_taxi_route_import_logs_alias_fill_cut_unresolved_and_agreement()
@@ -203,7 +378,7 @@ public class SayIntentionsTaxiRouteImportTests
         Assert.Equal(
             "source=geometry disagreed=False taxiRouteRaw='' " +
             "routeRunways=[lead:-;dest:-;mid:-] trackPosition=AtStart " +
-            "aliasResolved=[] trackFilled=[] cutBehind=[] unresolved=[] clearanceAgrees=-", log);
+            "aliasResolved=[] trackFilled=[] cutBehind=[] crossed=[] unresolved=[] clearanceAgrees=-", log);
     }
 
     [Fact]

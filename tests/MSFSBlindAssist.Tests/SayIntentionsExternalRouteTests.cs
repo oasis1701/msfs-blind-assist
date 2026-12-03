@@ -981,6 +981,84 @@ public class SayIntentionsExternalRouteTests
         Assert.Contains("Could not apply X, D.", spoken);
     }
 
+    private static TaxiRouteLeg Crossed(string name, string? sayIntentionsName = null)
+        => new(name, sayIntentionsName == null ? TaxiRouteLegSource.Exact : TaxiRouteLegSource.Alias,
+               sayIntentionsName ?? name) { Omission = TaxiRouteLegOmission.CrossedOnly };
+
+    private static TaxiRouteLeg Again(string name)
+        => Leg(name) with { Omission = TaxiRouteLegOmission.SameTaxiwayAgain };
+
+    [Fact]
+    public void A_taxiway_the_track_only_crosses_is_said_to_be_left_out()
+    {
+        var plan = Plan(Leg("J"), Leg("G"), Crossed("H1"), Again("G"), Leg("H10"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "J", "G", "H10" }), "Runway 35L", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 35L. SayIntentions named taxiway H1, " +
+            "which its ground track only crosses. Left out. Via J, G, H10." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void Two_left_out_taxiways_share_one_sentence_and_a_repeat_is_named_once()
+    {
+        var plan = Plan(
+            Leg("G"), Crossed("H1"), Again("G"), Crossed("H1"), Again("G"),
+            Leg("H10"), Crossed("H"), Again("H10"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "G", "H10" }), "Runway 35L", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 35L. SayIntentions named taxiways H1, H, " +
+            "which its ground track only crosses. Left out. Via G, H10." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void A_taxiway_crossed_at_one_place_and_driven_at_another_is_in_both_lines()
+    {
+        // "A, B, A, D, B": B is only crossed where A passes it, and driven at the end.
+        var plan = Plan(Leg("A"), Crossed("B"), Again("A"), Leg("D"), Leg("B"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "A", "D", "B" }), "Runway 27", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. SayIntentions named taxiway B, " +
+            "which its ground track only crosses. Left out. Via A, D, B." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void A_left_out_taxiway_is_named_as_SayIntentions_named_it_with_no_alias_line()
+    {
+        var plan = Plan(Leg("A"), Crossed("HAWKER", "B9"), Again("A"), Leg("C"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "A", "C" }), "Runway 27", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. SayIntentions named taxiway B9, " +
+            "which its ground track only crosses. Left out. Via A, C." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void The_left_out_line_follows_the_alias_and_fill_lines_and_leads_the_lookup_problem()
+    {
+        var plan = Plan(
+            new TaxiRouteLeg("HAWKER", TaxiRouteLegSource.Alias, "B9"), Fill("B2", "X"),
+            Leg("A"), Crossed("K"), Again("A"));
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "HAWKER", "B2", "A" }), "Runway 27", plan,
+            clearanceLookupProblem: "SayIntentions comms history timed out.");
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. SayIntentions named taxiway B9, " +
+            "which this scenery lists as HAWKER. This scenery does not have taxiway X. " +
+            "Using B2 from the ground track instead. SayIntentions named taxiway K, " +
+            "which its ground track only crosses. Left out. " +
+            "SayIntentions comms history timed out. No hold-shorts were read. " +
+            "Via HAWKER, B2, A." + TaxiRouteEnd, spoken);
+    }
+
     private static TaxiAssistForm.GateSubstitution ByAlias(string assignedName)
         => new(assignedName, TaxiAssistForm.GateSubstitutionKind.Alias);
 

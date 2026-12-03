@@ -249,8 +249,28 @@ least one taxiway, the import takes the taxiways from it, in order:
   track ahead still names, nothing is cut. A track can touch a later taxiway first, on a
   short spur, and then go back over the earlier ones: route "A, B, C" against a track
   ahead of "C, A, B, C" keeps all three, where a cut at C would lose A and B. More than
-  25 m from the track, nothing can say what is behind, so the whole route is used and
-  nothing is said.
+  25 m from the track, nothing can say what is behind, so nothing is cut.
+- A taxiway the route only CROSSES is left out. SayIntentions sometimes names a taxiway
+  its path merely crosses: at KMCO `"… G, H1, G, H10, H, … H10"`, where G crosses H1 and
+  H10 crosses H. The planner drives every name it is given, so each of those became a
+  turn off the straight taxiway and a reversal back onto it. The import therefore looks
+  at one shape only, a taxiway named directly between two mentions of another one, and
+  leaves it out (with the second mention) when two things hold: the list matches the
+  ground track's taxiways as well without that name and the return, and it matches them
+  less well without that stretch of the taxiway around it. The first says the track
+  never turns onto the name in between; the second says the track does drive the taxiway
+  around it there. You hear "SayIntentions named taxiway H1, which its ground track only
+  crosses. Left out." Everything else stays as named: a taxiway the track does drive, a
+  bypass the track drives ("A, C, A" against a track of A, C, A), a pair the track cannot
+  judge, and any name not between two mentions of one taxiway. With no ground track
+  nothing is left out, and the check runs wherever the aircraft stands, also off the
+  track ([SITR-9]). A hold-short the controller gave after a left-out taxiway is put on
+  the taxiway around it ([SITR-10]). Three limits, all in [SITR-9]: a real jog over the
+  middle taxiway of about 110 m or less leaves no leg in the snapped track, so it is
+  left out as a crossing; a late press on the taxiway around a crossing takes the
+  crossing as already behind, says nothing about it, and reports a hold-short tied to
+  it as "Could not set"; and a name the scenery lacks right after a left-out pair is
+  not filled from the track.
 - A runway at the end (`RWY17L`) is the destination. A runway at the start is the runway
   you are on (after landing, `"RWY24, E7, T, G1"`), never a destination. A runway in the
   middle is dropped.
@@ -448,20 +468,22 @@ values are `geometry` and `clearance`. These fields follow `disagreed=`, in this
   with "+", then `>`, then the taxiways it filled in, joined with "+" (`X+Y>B2+B` for a
   fill standing in for two names).
 - `cutBehind=[…]`: the legs left out as already behind the aircraft.
+- `crossed=[…]`: the names left out because the ground track only crosses them, as
+  SayIntentions wrote them ([SITR-9]).
 - `unresolved=[…]`: names that matched nothing and could not be filled.
 - `clearanceAgrees=true|false|-`: whether the clearance's taxiways run through the
   whole `taxi_route` sequence in order: the legs cut behind the aircraft and the legs
-  ahead, without the unresolved names. So a late press still reads `true` when the two
-  agree. Logged, never spoken. `-` on the fallback path, or when the clearance named no
-  taxiway.
+  ahead, the ones left out as crossed included, without the unresolved names. So a late
+  press still reads `true` when the two agree. Logged, never spoken. `-` on the fallback
+  path, or when the clearance named no taxiway.
 
 Every value SayIntentions wrote (`taxiRouteRaw` and each name in `aliasResolved`,
-`trackFilled`, `cutBehind` and `unresolved`) is cleaned so the entry stays on one line and
-inside its quotes: a line break, tab or other control character becomes a space, and a
-single quote becomes a double quote.
+`trackFilled`, `cutBehind`, `crossed` and `unresolved`) is cleaned so the entry stays on
+one line and inside its quotes: a line break, tab or other control character becomes a
+space, and a single quote becomes a double quote.
 
-On the fallback path the four list fields (`aliasResolved`, `trackFilled`, `cutBehind`,
-`unresolved`) read `[]`, so every import writes the same format. The exception is a
+On the fallback path the five list fields (`aliasResolved`, `trackFilled`, `cutBehind`,
+`crossed`, `unresolved`) read `[]`, so every import writes the same format. The exception is a
 `taxi_route` none of whose names could be used ([SITR-8]): the source then reads
 `geometry` or `clearance`, `taxiRouteRaw` still shows the field, and `unresolved=[…]`
 lists the names that could not be used. When no snap ran,
@@ -732,8 +754,31 @@ What it does not show:
 
 The parser is unchanged. From the string alone, a runway that is second to last can be a
 destination followed by its entry taxiway (this departure) or a runway crossed just
-before the last taxiway to a gate; one string does not justify telling them apart. The
-import is unchanged for crossed taxiways too: what to do about them is not decided.
+before the last taxiway to a gate; one string does not justify telling them apart.
+
+**What was done about the crossed taxiways.** The owner decided on 2026-12-03 to leave
+them out in the import, in a narrow form ([SITR-9], and
+[Where the taxiway sequence comes from](#where-the-taxiway-sequence-comes-from)): a
+taxiway named between two mentions of another one, which the ground track does not drive.
+A review the same day found that the first version left out only one of two crossings
+when the track began with a leg the route does not name, as this track does (its apron
+leg "2"); how a crossing is told apart was rewritten before the merge ([SITR-9]).
+Checked outside the simulator, on the final version:
+
+- The capture itself (its 154 points and its `taxi_route`, the FS2024 navdata, the logged
+  position of the press) run through the import's own steps gives J3, J, G, H10, with
+  `crossed=[H1,H]` and `clearanceAgrees=true`. The press was 27 m from the track's first
+  point, so `trackPosition=OffTrack`.
+- The same capture pressed from every sixth point of its own track, as a late press,
+  gives the same route less what is behind: J, G, H10 once J3 is behind, G, H10 from G
+  onwards, H10 at the end. Once the press is on G, the cut takes "G, H1" as behind, so
+  only H is in the left-out list from there (a limit of [SITR-9]).
+- `tools/VirtualPilot` flies J3, J, G, H10 from the press position in 64 segments and
+  4,149 m, with no sharp turn and no finding, and says "Crossing taxiway H1" and
+  "Crossing taxiway H". That is the third row of the table above; the route is 83 m
+  shorter than the one the eight names gave.
+
+Not checked: the spoken line and the route in the simulator.
 
 ### Fourth capture: LEIB arrival, 2026-12-02
 

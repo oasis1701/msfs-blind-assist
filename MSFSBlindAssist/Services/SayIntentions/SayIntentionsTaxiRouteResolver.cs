@@ -6,7 +6,17 @@ public enum TaxiRouteLegSource { Exact, Alias, TrackFill, Unresolved }
 /// <summary>One leg of the imported route. <paramref name="Name"/> is the scenery's spelling
 /// (Exact, Alias, TrackFill) or the token itself (Unresolved). <paramref name="SayIntentionsName"/>
 /// is the token; for a TrackFill leg, the token or tokens it stands in for, joined with ", ".</summary>
-public readonly record struct TaxiRouteLeg(string Name, TaxiRouteLegSource Source, string SayIntentionsName);
+public readonly record struct TaxiRouteLeg(string Name, TaxiRouteLegSource Source, string SayIntentionsName)
+{
+    /// <summary>Why a leg that has a name is still not handed to the planner. A leg that is
+    /// left out keeps its place in the list.</summary>
+    public TaxiRouteLegOmission Omission { get; init; }
+}
+
+/// <summary>CrossedOnly: SayIntentions named the taxiway, and its ground track only crosses
+/// it. SameTaxiwayAgain: the repeat of the taxiway before a CrossedOnly leg ("G, H1, G": the
+/// second G), which is the same leg going on.</summary>
+public enum TaxiRouteLegOmission { None, CrossedOnly, SameTaxiwayAgain }
 
 /// <summary>Matches the taxiway names of flight.json's taxi_route against the scenery's own
 /// names, and fills names the scenery lacks from the ground track.</summary>
@@ -177,8 +187,118 @@ public static class SayIntentionsTaxiRouteResolver
         return row[0];
     }
 
-    /// <summary>Resolve, then fill the holes, then cut what is behind. The snap runs at most
-    /// once, and only when a hole or a cut needs the track.</summary>
+    /// <summary>Marks a taxiway SayIntentions named between two mentions of another one
+    /// ("G, H1, G") as left out, together with the second mention, when the track only
+    /// crosses it. Both must hold, each read from how many names the list and the track
+    /// share in order (<see cref="CommonSubsequenceLength"/>), never from one alignment of
+    /// the two: (1) the list agrees with the track as well without "H1, G", so the track
+    /// needs neither a leg on H1 nor a return to G; (2) it agrees less well without the
+    /// whole stretch on G (<see cref="StretchAround"/>), so the track does drive G here. A
+    /// bypass the track drives stays ("A, C, A" against "A, C, A"), and so does a pair the
+    /// track gives no reading of (it drives neither taxiway, or it leaves the taxiway and
+    /// returns by another name). Legs keep their place; only
+    /// <see cref="TaxiRouteLeg.Omission"/> changes.</summary>
+    public static IReadOnlyList<TaxiRouteLeg> MarkCrossedTaxiways(
+        IReadOnlyList<TaxiRouteLeg> legs, IReadOnlyList<string> trackLegs)
+    {
+        int n = legs.Count;
+        string?[] keys = KeysOf(legs);
+        if (!HasTaxiwayNamedAround(keys) || trackLegs.Count == 0) return legs;
+
+        var trackKeys = new string[trackLegs.Count];
+        for (int t = 0; t < trackKeys.Length; t++)
+            trackKeys[t] = SayIntentionsClearanceParser.NormalizeTaxiwayName(trackLegs[t]);
+
+        // The legs that still count toward agreement with the track. A leg that is left
+        // out stops counting, which by test (1) leaves the agreement where it was.
+        var counted = (string?[])keys.Clone();
+        int agreement = CommonSubsequenceLength(counted, 0, trackKeys);
+
+        // Test (1) for leg m, named between two mentions of one taxiway. A name the scenery
+        // lacks is never a crossing, and a leg the track itself supplied is driven.
+        bool TrackNeedsNoLegOn(int m) =>
+            keys[m] != null && legs[m].Source != TaxiRouteLegSource.TrackFill
+            && AgreementWithout(counted, m, m + 1, trackKeys) == agreement;
+
+        TaxiRouteLeg[]? marked = null;
+        for (int i = 1; i + 1 < n; i++)
+        {
+            string? around = keys[i - 1];
+            if (around == null || keys[i] == around || keys[i + 1] != around) continue;
+            if (!TrackNeedsNoLegOn(i)) continue;
+
+            var (first, last) = StretchAround(keys, i, TrackNeedsNoLegOn);
+            if (AgreementWithout(counted, first, last, trackKeys) == agreement) continue;
+
+            marked ??= legs.ToArray();
+            marked[i] = marked[i] with { Omission = TaxiRouteLegOmission.CrossedOnly };
+            marked[i + 1] = marked[i + 1] with { Omission = TaxiRouteLegOmission.SameTaxiwayAgain };
+            counted[i] = null;
+            counted[i + 1] = null;
+            i++; // the repeat is the same leg going on: next comes the name after it
+        }
+        return marked ?? legs;
+    }
+
+    /// <summary>How many names the list shares with the track, in order, when legs
+    /// <paramref name="first"/> to <paramref name="last"/> do not count.</summary>
+    private static int AgreementWithout(string?[] counted, int first, int last, string[] trackKeys)
+    {
+        var without = (string?[])counted.Clone();
+        for (int k = first; k <= last; k++) without[k] = null;
+        return CommonSubsequenceLength(without, 0, trackKeys);
+    }
+
+    /// <summary>The stretch of the list that stays on the taxiway named on both sides of
+    /// leg <paramref name="middle"/>: its mentions that follow one another directly, or
+    /// with one name between that passes <paramref name="trackNeedsNoLegOn"/>
+    /// ("G, G, H1, G, H, G"). Test (2) of <see cref="MarkCrossedTaxiways"/> asks about the
+    /// whole stretch, because the track has ONE leg for it, whichever mention that leg is
+    /// counted against. A name the track drives ends the stretch: the mention beyond it is
+    /// another piece of that taxiway, and a track leg there says nothing about this one.</summary>
+    private static (int First, int Last) StretchAround(
+        string?[] keys, int middle, Func<int, bool> trackNeedsNoLegOn)
+    {
+        string? around = keys[middle - 1];
+        int first = middle - 1, last = middle + 1;
+        while (true)
+        {
+            if (first >= 1 && keys[first - 1] == around) first--;
+            else if (first >= 2 && keys[first - 2] == around && trackNeedsNoLegOn(first - 1)) first -= 2;
+            else break;
+        }
+        while (true)
+        {
+            if (last + 1 < keys.Length && keys[last + 1] == around) last++;
+            else if (last + 2 < keys.Length && keys[last + 2] == around && trackNeedsNoLegOn(last + 1)) last += 2;
+            else break;
+        }
+        return (first, last);
+    }
+
+    private static string?[] KeysOf(IReadOnlyList<TaxiRouteLeg> legs)
+    {
+        var keys = new string?[legs.Count];
+        for (int i = 0; i < keys.Length; i++)
+            keys[i] = legs[i].Source == TaxiRouteLegSource.Unresolved
+                ? null : SayIntentionsClearanceParser.NormalizeTaxiwayName(legs[i].Name);
+        return keys;
+    }
+
+    /// <summary>True when the list names a taxiway directly between two mentions of another
+    /// one: the only shape <see cref="MarkCrossedTaxiways"/> can mark.</summary>
+    private static bool HasTaxiwayNamedAround(string?[] legKeys)
+    {
+        for (int i = 1; i + 1 < legKeys.Length; i++)
+            if (legKeys[i] != null && legKeys[i - 1] != null
+                && legKeys[i - 1] == legKeys[i + 1] && legKeys[i] != legKeys[i - 1])
+                return true;
+        return false;
+    }
+
+    /// <summary>Resolve, then fill the holes, then cut what is behind, then leave out what the
+    /// track only crosses. The snap runs at most once, and only when a hole, a cut or a
+    /// taxiway named around another needs the track.</summary>
     public static TaxiRoutePlan ResolveTaxiRoute(
         ParsedTaxiRoute route,
         IReadOnlyCollection<string> realTaxiwayNames,
@@ -190,7 +310,8 @@ public static class SayIntentionsTaxiRouteResolver
         bool hasHole = legs.Any(l => l.Source == TaxiRouteLegSource.Unresolved);
 
         SnapResult? snap = null;
-        if (trackPosition != TrackPosition.NoTrack && (hasHole || trackPosition == TrackPosition.Along))
+        if (trackPosition != TrackPosition.NoTrack
+            && (hasHole || trackPosition == TrackPosition.Along || HasTaxiwayNamedAround(KeysOf(legs))))
             snap = snapTrackAhead();
 
         if (snap != null && hasHole)
@@ -199,6 +320,11 @@ public static class SayIntentionsTaxiRouteResolver
         IReadOnlyList<TaxiRouteLeg> behind = Array.Empty<TaxiRouteLeg>();
         if (snap != null && trackPosition == TrackPosition.Along)
             (legs, behind) = CutLegsBehind(legs, snap.Taxiways);
+
+        // At any track position: SayIntentions writes the route and the track together, so
+        // the whole track is the route's own path even when the aircraft is not yet on it.
+        if (snap != null)
+            legs = MarkCrossedTaxiways(legs, snap.Taxiways);
 
         return new TaxiRoutePlan(legs, behind, trackPosition, snap);
     }
@@ -213,11 +339,39 @@ public sealed record TaxiRoutePlan(
     TrackPosition TrackPosition,
     SnapResult? Snap)
 {
-    /// <summary>Names of the legs ahead that are not Unresolved.</summary>
+    /// <summary>Names of the legs ahead that go to the planner: not Unresolved, not left out.</summary>
     public IReadOnlyList<string> Taxiways =>
-        Legs.Where(l => l.Source != TaxiRouteLegSource.Unresolved).Select(l => l.Name).ToList();
+        Legs.Where(l => l.Source != TaxiRouteLegSource.Unresolved && l.Omission == TaxiRouteLegOmission.None)
+            .Select(l => l.Name).ToList();
 
     /// <summary>Names of the legs ahead that are Unresolved.</summary>
     public IReadOnlyList<string> Unresolved =>
         Legs.Where(l => l.Source == TaxiRouteLegSource.Unresolved).Select(l => l.Name).ToList();
+
+    /// <summary>SayIntentions' names of the legs ahead that its track only crosses.</summary>
+    public IReadOnlyList<string> Crossed =>
+        Legs.Where(l => l.Omission == TaxiRouteLegOmission.CrossedOnly).Select(l => l.SayIntentionsName).ToList();
+
+    /// <summary>Names of the legs ahead that are not Unresolved, the left-out ones included:
+    /// the list the controller's words are matched against.</summary>
+    public IReadOnlyList<string> NamedTaxiways =>
+        Legs.Where(l => l.Source != TaxiRouteLegSource.Unresolved).Select(l => l.Name).ToList();
+
+    /// <summary>For each entry of <see cref="NamedTaxiways"/>, its index in
+    /// <see cref="Taxiways"/>; for a left-out leg, that of the taxiway it was left out of.</summary>
+    public IReadOnlyList<int> SeatedIndexOfNamed
+    {
+        get
+        {
+            var indexes = new List<int>(Legs.Count);
+            int seated = -1;
+            foreach (TaxiRouteLeg leg in Legs)
+            {
+                if (leg.Source == TaxiRouteLegSource.Unresolved) continue;
+                if (leg.Omission == TaxiRouteLegOmission.None) seated++;
+                indexes.Add(seated);
+            }
+            return indexes;
+        }
+    }
 }

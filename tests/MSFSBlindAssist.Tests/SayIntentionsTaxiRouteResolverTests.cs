@@ -56,9 +56,13 @@ public class SayIntentionsTaxiRouteResolverTests
             ? new TaxiRouteLeg(p[1..], TaxiRouteLegSource.Unresolved, p[1..])
             : new TaxiRouteLeg(p, TaxiRouteLegSource.Exact, p)).ToList();
 
+    // "~" marks a leg left out because the track only crosses it, "=" the repeat of the
+    // taxiway before it, which is the same leg going on.
     private static string Render(IEnumerable<TaxiRouteLeg> legs) => string.Join(",", legs.Select(l =>
-        l.Source == TaxiRouteLegSource.TrackFill ? "*" + l.Name
-        : l.Source == TaxiRouteLegSource.Unresolved ? "?" + l.Name : l.Name));
+        (l.Omission == TaxiRouteLegOmission.CrossedOnly ? "~"
+            : l.Omission == TaxiRouteLegOmission.SameTaxiwayAgain ? "=" : "")
+        + (l.Source == TaxiRouteLegSource.TrackFill ? "*" + l.Name
+            : l.Source == TaxiRouteLegSource.Unresolved ? "?" + l.Name : l.Name)));
 
     [Theory]
     [InlineData("A,?X,C", "A,B2,B,C", "A,*B2,*B,C")]
@@ -131,6 +135,104 @@ public class SayIntentionsTaxiRouteResolverTests
         var (a, b) = SayIntentionsTaxiRouteResolver.CutLegsBehind(ParseLegs(legs), trackLegs);
         Assert.Equal(ahead, Render(a));
         Assert.Equal(behind, Render(b));
+    }
+
+    [Theory]
+    // KMCO 2026-12-03, as measured: the string's taxiways against the snapped track of the same
+    // press. H1 is named where G crosses it, H where H10 crosses it.
+    [InlineData("J3,J,G,H1,G,H10,H,H10", "2,J3,J,G,H10", "J3,J,G,~H1,=G,H10,~H,=H10")]
+    [InlineData("A,C,A", "A,C,A", "A,C,A")] // a bypass the track drives stays
+    [InlineData("A,B,A", "A,B", "A,B,A")] // the track turns onto B: not a crossing
+    [InlineData("A,B,A", "A,C,A", "A,B,A")] // the track leaves A and returns, by another name: left as named
+    [InlineData("A,B,A", "C,D", "A,B,A")] // the track does not drive A at all: nothing to go by
+    [InlineData("A,B,A", "", "A,B,A")]
+    [InlineData("A,B,A,C,A,D", "A,D", "A,~B,=A,~C,=A,D")] // two crossings along one taxiway
+    [InlineData("A,B,A,C,A", "A,C,A", "A,~B,=A,C,A")] // a crossing, then a bypass the track drives
+    [InlineData("A,C,A,B,A", "A,C,A", "A,C,A,~B,=A")] // the bypass first, then the crossing
+    [InlineData("A,B,A,D,B", "A,D,B", "A,~B,=A,D,B")] // crossed here, driven later
+    [InlineData("N 5,B,N5", "N5", "N 5,~B,=N5")] // compared normalized
+    [InlineData("A,?X,A", "A", "A,?X,A")] // a name the scenery lacks is never a crossing
+    [InlineData("A,B,C", "A,C", "A,B,C")] // not between two mentions of one taxiway: left as named
+    // A track leg the route does not name in front (KMCO's apron leg "2") changes nothing.
+    [InlineData("A,B,A,C,A,D", "Z,A,D", "A,~B,=A,~C,=A,D")]
+    [InlineData("A,A,B,A,C", "A,C", "A,A,~B,=A,C")] // the taxiway around it named twice in a row first
+    [InlineData("A,B,A,C", "A,C,A", "A,~B,=A,C")] // the track returns to A later, past the route's end
+    [InlineData("A,B,A,B,A", "A", "A,~B,=A,~B,=A")] // one taxiway crossed twice
+    [InlineData("A,B,A,D,A", "A,D,A", "A,~B,=A,D,A")] // a crossing, then a bypass, on one taxiway
+    [InlineData("A,B,A,E,D,A", "E,D,A", "A,B,A,E,D,A")] // the track does not drive this stretch of A
+    // A taxiway the track DRIVES between two mentions ends the stretch: the track's A beyond D
+    // is another stretch of A, and says nothing about B.
+    [InlineData("A,B,A,D,A", "D,A", "A,B,A,D,A")]
+    [InlineData("A,D,A,B,A", "A,D", "A,D,A,B,A")]
+    public void MarkCrossedTaxiways_leaves_out_a_taxiway_the_track_only_crosses(
+        string legs, string track, string expected)
+    {
+        var trackLegs = track.Length == 0 ? new List<string>() : track.Split(',').ToList();
+        var result = SayIntentionsTaxiRouteResolver.MarkCrossedTaxiways(ParseLegs(legs), trackLegs);
+        Assert.Equal(expected, Render(result));
+    }
+
+    // --- Through the real snapper: what "the track drives it" means in track points --------
+    //
+    // X runs north. Y is a short piece beside it, 14 m east: inside the snap tolerance of
+    // both, as a bypass or a crossing taxiway is at a real junction.
+    private static readonly NamedEdge[] BypassEdges =
+    {
+        new("X", 50.0000, 8.0000, 50.0100, 8.0000),
+        new("Y", 50.0050, 8.0002, 50.0060, 8.0002),
+    };
+
+    /// <summary>The snapped legs of a track that runs along X, holds Y for
+    /// <paramref name="pointsOnY"/> points, and returns to X.</summary>
+    private static IReadOnlyList<string> SnapAlongXOverY(int pointsOnY)
+    {
+        var path = new List<GeoPoint> { new(50.0010, 8.0000), new(50.0020, 8.0000), new(50.0030, 8.0000) };
+        for (int i = 1; i <= pointsOnY; i++) path.Add(new GeoPoint(50.0050 + (0.0001 * i), 8.0002));
+        path.Add(new GeoPoint(50.0080, 8.0000));
+        path.Add(new GeoPoint(50.0090, 8.0000));
+        path.Add(new GeoPoint(50.0095, 8.0000));
+        return SayIntentionsTaxiPathSnapper.Snap(path, BypassEdges).Taxiways;
+    }
+
+    [Fact]
+    public void A_bypass_the_track_holds_for_five_points_stays()
+    {
+        var track = SnapAlongXOverY(SayIntentionsTaxiPathSnapper.MaxExcursionRunPoints + 1);
+
+        var result = SayIntentionsTaxiRouteResolver.MarkCrossedTaxiways(ParseLegs("X,Y,X"), track);
+
+        Assert.Equal(new[] { "X", "Y", "X" }, track);
+        Assert.Equal("X,Y,X", Render(result));
+    }
+
+    [Theory]
+    [InlineData(1)] // under MinRunPoints: dropped as a short run
+    [InlineData(4)] // MaxExcursionRunPoints: removed as a junction artifact
+    public void A_jog_the_snapper_drops_reads_as_a_crossing(int pointsOnY)
+    {
+        // A limit of [SITR-9], pinned: the track gives no leg for a run this short, so a real
+        // jog over Y of four track points or fewer cannot be told from a crossing of Y.
+        var track = SnapAlongXOverY(pointsOnY);
+
+        var result = SayIntentionsTaxiRouteResolver.MarkCrossedTaxiways(ParseLegs("X,Y,X"), track);
+
+        Assert.Equal(new[] { "X" }, track);
+        Assert.Equal("X,~Y,=X", Render(result));
+    }
+
+    [Fact]
+    public void A_leg_the_track_supplied_is_never_one_it_only_crosses()
+    {
+        var legs = new List<TaxiRouteLeg>
+        {
+            new("A", TaxiRouteLegSource.Exact, "A"),
+            new("B", TaxiRouteLegSource.TrackFill, "X"),
+            new("A", TaxiRouteLegSource.Exact, "A"),
+        };
+
+        var result = SayIntentionsTaxiRouteResolver.MarkCrossedTaxiways(legs, new[] { "A" });
+
+        Assert.Equal("A,*B,A", Render(result));
     }
 
     private static SnapResult Snap(string taxiways) => new(
@@ -220,6 +322,79 @@ public class SayIntentionsTaxiRouteResolverTests
         var (plan, _) = Plan("X, B, C", TrackPosition.Along, "B,C");
         Assert.Empty(plan.Unresolved);
         Assert.Equal(new[] { "X" }, plan.Behind.Select(l => l.Name));
+    }
+
+    [Theory]
+    [InlineData(TrackPosition.AtStart)]
+    [InlineData(TrackPosition.OffTrack)] // KMCO 2026-12-03: 27 m behind the track's first point
+    public void A_taxiway_the_track_only_crosses_is_left_out_wherever_the_aircraft_stands(
+        TrackPosition position)
+    {
+        var (plan, snaps) = Plan("A, B, A, C", position, "A,C");
+        Assert.Equal(new[] { "A", "C" }, plan.Taxiways);
+        Assert.Equal(new[] { "B" }, plan.Crossed);
+        Assert.Empty(plan.Behind);
+        Assert.Equal(1, snaps);
+    }
+
+    [Fact]
+    public void A_crossing_ahead_of_a_late_press_is_left_out_after_the_cut()
+    {
+        var (plan, snaps) = Plan("E, D, A, B, A, C", TrackPosition.Along, "D,A,C");
+        Assert.Equal(new[] { "D", "A", "C" }, plan.Taxiways);
+        Assert.Equal(new[] { "B" }, plan.Crossed);
+        Assert.Equal(new[] { "E" }, plan.Behind.Select(l => l.Name));
+        Assert.Equal(1, snaps);
+    }
+
+    [Fact]
+    public void A_late_press_on_the_taxiway_around_a_crossing_takes_the_crossing_as_behind()
+    {
+        // A limit of [SITR-9], pinned: pressed on A before B is crossed, the track ahead
+        // reads "A, C". The cut resumes at the LATER A ([SITR-5]), so "A, B" is behind:
+        // the route is right, and nothing is said about B.
+        var (plan, _) = Plan("A, B, A, C", TrackPosition.Along, "A,C");
+        Assert.Equal(new[] { "A", "C" }, plan.Taxiways);
+        Assert.Empty(plan.Crossed);
+        Assert.Equal(new[] { "A", "B" }, plan.Behind.Select(l => l.Name));
+    }
+
+    [Fact]
+    public void A_name_the_scenery_lacks_right_after_a_left_out_pair_is_not_filled()
+    {
+        // A limit of [SITR-9], pinned: the fill runs first, finds no track leg for the second
+        // A, and a fill needs both anchors ([SITR-4]). D is on the track and not in the route.
+        var (plan, _) = Plan("A, B, A, X, C", TrackPosition.AtStart, "A,D,C");
+        Assert.Equal(new[] { "A", "C" }, plan.Taxiways);
+        Assert.Equal(new[] { "B" }, plan.Crossed);
+        Assert.Equal(new[] { "X" }, plan.Unresolved);
+    }
+
+    [Fact]
+    public void Without_a_track_a_taxiway_named_around_another_stays_as_named()
+    {
+        var (plan, snaps) = Plan("A, B, A, C", TrackPosition.NoTrack, null);
+        Assert.Equal(new[] { "A", "B", "A", "C" }, plan.Taxiways);
+        Assert.Empty(plan.Crossed);
+        Assert.Equal(0, snaps);
+    }
+
+    [Fact]
+    public void The_plan_keeps_the_names_as_listed_and_where_each_is_seated()
+    {
+        // A hold-short is anchored on a name as SayIntentions listed it; a name that was left
+        // out stands for the leg it was crossed from.
+        var (plan, _) = Plan("A, B, A, C", TrackPosition.AtStart, "A,C");
+        Assert.Equal(new[] { "A", "B", "A", "C" }, plan.NamedTaxiways);
+        Assert.Equal(new[] { 0, 0, 0, 1 }, plan.SeatedIndexOfNamed);
+    }
+
+    [Fact]
+    public void A_crossed_taxiway_is_named_as_SayIntentions_named_it()
+    {
+        var (plan, _) = Plan("A, B9, A, C", TrackPosition.AtStart, "A,C");
+        Assert.Equal(new[] { "A", "C" }, plan.Taxiways);
+        Assert.Equal(new[] { "B9" }, plan.Crossed);
     }
 
     [Fact]

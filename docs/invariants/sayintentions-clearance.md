@@ -77,6 +77,8 @@ Corrected 2026-10-09: "FOUR bounds" listed three; the fourth, the route-content 
 
   Since the step list of 2026-11 (stage 3 of the Taxi UI Redesign) each taxiway becomes a Via step and each hold-short a Hold short of runway step straight after the Via step of the mention it follows, as many after one taxiway as the clearance gave (the old rows carried one each, and a second was reported as unset). Two hold-shorts given after the SAME mention ("hold short of runways 4L and 4R", or two spans with no taxiway between) carry `ClearanceHoldShort.SameMentionAsPrevious`, so `MapHoldShortsToTaxiways` puts the second after that same mention, never after a later mention of the same name. The line said "its own row" until then.
 
+  One case is not reported, since 2026-12: on a route from `taxi_route`, a hold-short after a taxiway the route NAMED and the import left out as only crossed is put on the taxiway around it (`MapHoldShortsToRoute`, [SITR-10]). That is the taxiway the aircraft is on there, not "whatever step is last". A name the route never named still maps to -1.
+
 ## SIC-18
 
 - `NormalizeParkingName` must only strip a SPACED-dash descriptor ("A9 - Terminal 1") — a bare hyphen is part of the stand name ("A-9") and splitting on it matches the wrong spot. The gate CAPTURE must admit that hyphen too; stopping at the bare letter routed the pilot to stand "A", or fell through to the departure RUNWAY as the destination. → [sayintentions.md](../sayintentions.md)

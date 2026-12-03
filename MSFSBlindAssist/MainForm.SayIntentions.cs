@@ -271,9 +271,10 @@ public partial class MainForm
             // flight.json's taxi_route ("Y, Y1, W, D, D3, RWY17L") is SayIntentions' own
             // list of the route's names. When it names a taxiway, it leads: its names are
             // matched against the scenery's, and the ground track only fills a name the
-            // scenery lacks and cuts the legs already behind the aircraft. When none of
-            // its names can be used, the fallback path takes over ([SITR-8]). Its runway
-            // tokens feed the destination on BOTH paths below ([SITR-2]).
+            // scenery lacks, cuts the legs already behind the aircraft and leaves out a
+            // taxiway it only crosses ([SITR-9]). When none of its names can be used, the
+            // fallback path takes over ([SITR-8]). Its runway tokens feed the destination
+            // on BOTH paths below ([SITR-2]).
             var route = SayIntentionsTaxiRouteParser.Parse(context.TaxiRoute);
 
             // Only the part of the track AHEAD of the aircraft is snapped. SayIntentions
@@ -298,7 +299,7 @@ public partial class MainForm
                 clearanceTaxiways);
             var (source, taxiways, disagreed, snap, plan, _) = choice;
 
-            var holdShorts = MapHoldShortsToTaxiways(planHoldShorts, taxiways);
+            var holdShorts = MapHoldShortsToRoute(planHoldShorts, taxiways, plan);
             bool autoStart = SettingsManager.Current.SayIntentionsAutoStartTaxiGuidance;
 
             // Show BEFORE announcing so the screen reader's own form-focus
@@ -473,15 +474,17 @@ public partial class MainForm
     /// single spaces. Pure.
     ///
     /// Every value that comes from SayIntentions as written (the raw taxi_route and each
-    /// name in aliasResolved, trackFilled, cutBehind and unresolved) is cleaned so the
+    /// name in aliasResolved, trackFilled, cutBehind, crossed and unresolved) is cleaned so the
     /// line stays one line and its quotes hold: a control character becomes a space and
     /// a single quote a double quote. taxi_route holds taxiway and runway names only,
     /// never personal data ([SIR-5]), so it is otherwise logged as written, capped at
     /// 300 characters.
     ///
     /// clearanceAgrees walks the transcript's taxiways through the WHOLE taxi_route
-    /// sequence, the legs cut behind the aircraft included, leaving out unresolved
-    /// tokens: after a late press the two still describe the same route. It reads "-" on
+    /// sequence, the legs cut behind the aircraft and the legs left out as crossed
+    /// included, leaving out unresolved tokens: after a late press, and when the
+    /// controller names a crossed taxiway as SayIntentions' list does, the two still
+    /// describe the same route. It reads "-" on
     /// the fallback path and when the transcript named no taxiway.
     /// </summary>
     internal static string FormatImportRouteLogFields(
@@ -540,6 +543,7 @@ public partial class MainForm
         if (raw.Length > TaxiRouteRawLogCap) raw = raw[..(TaxiRouteRawLogCap - 1)] + "…";
 
         var cutBehind = attempt?.Behind.Select(l => CleanForLog(l.Name)) ?? Array.Empty<string>();
+        var crossed = attempt?.Crossed.Select(CleanForLog) ?? Array.Empty<string>();
         var unresolved = attempt?.Unresolved.Select(CleanForLog) ?? Array.Empty<string>();
 
         return $"source={sourceName} " +
@@ -550,6 +554,7 @@ public partial class MainForm
                $"aliasResolved=[{string.Join(",", aliasResolved)}] " +
                $"trackFilled=[{string.Join(",", trackFilled)}] " +
                $"cutBehind=[{string.Join(",", cutBehind)}] " +
+               $"crossed=[{string.Join(",", crossed)}] " +
                $"unresolved=[{string.Join(",", unresolved)}] " +
                $"clearanceAgrees={clearanceAgrees}";
     }
@@ -914,7 +919,8 @@ public partial class MainForm
     }
 
     /// <summary>The route parts of a taxi_route import, after the lead and the gate line:
-    /// aliases, track fills, the lookup problem, what could not be applied, the failed
+    /// aliases, track fills, the taxiways left out because the track only crosses them
+    /// ([SITR-9]), the lookup problem, what could not be applied, the failed
     /// hold-shorts, the Via line and the hold-shorts that were set. Never the ground-track
     /// source lines: taxi_route is the route itself, not a fallback path. Its "shortest
     /// path" line is reached only when names resolved but the window could seat none; a
@@ -925,9 +931,11 @@ public partial class MainForm
     {
         var legs = taxiRoute?.Legs ?? Array.Empty<TaxiRouteLeg>();
 
-        // One line per distinct alias, however often the route uses it.
+        // One line per distinct alias, however often the route uses it. A left-out leg has
+        // its own line below, under the name SayIntentions gave it.
         var aliasesSpoken = new HashSet<(string, string)>();
-        foreach (var leg in legs.Where(l => l.Source == TaxiRouteLegSource.Alias))
+        foreach (var leg in legs.Where(l => l.Source == TaxiRouteLegSource.Alias
+                                            && l.Omission == TaxiRouteLegOmission.None))
             if (aliasesSpoken.Add((leg.SayIntentionsName, leg.Name)))
                 parts.Add($"SayIntentions named taxiway {leg.SayIntentionsName}, " +
                           $"which this scenery lists as {leg.Name}.");
@@ -946,6 +954,17 @@ public partial class MainForm
             parts.Add($"This scenery does not have {noun} {token}. " +
                       $"Using {string.Join(", ", names)} from the ground track instead.");
         }
+
+        // Each left-out name once, in the order first met ([SITR-9]). "Via" below names a
+        // left-out taxiway only where the route also drives it elsewhere ("A, B, A, D, B"),
+        // so this line is where the pilot hears why a taxiway the controller said is
+        // missing from the route, or is in it once fewer.
+        var crossed = (taxiRoute?.Crossed ?? Array.Empty<string>())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (crossed.Count > 0)
+            parts.Add($"SayIntentions named {(crossed.Count == 1 ? "taxiway" : "taxiways")} " +
+                      $"{string.Join(", ", crossed)}, which its ground track only crosses. Left out.");
 
         if (!string.IsNullOrWhiteSpace(clearanceLookupProblem))
             parts.Add($"{clearanceLookupProblem} No hold-shorts were read.");
@@ -1306,6 +1325,28 @@ public partial class MainForm
 
         pieces.Add((clearance.Substring(pieceStart), ""));
         return pieces;
+    }
+
+    /// <summary>Where each hold-short lands in the sequence an import applies. On the
+    /// fallback path (<paramref name="plan"/> null) that is
+    /// <see cref="MapHoldShortsToTaxiways"/> on <paramref name="taxiways"/>. On the
+    /// taxi-route path the controller's words are matched against every taxiway
+    /// SayIntentions NAMED ahead of the aircraft, the left-out ones included ([SITR-10]),
+    /// and each match is then moved to the taxiway that leg is part of in the applied
+    /// sequence: a hold-short given after a taxiway the route only crosses, or after the
+    /// second mention of the taxiway around it, lands on the taxiway being driven instead
+    /// of being reported as unsettable.</summary>
+    internal static List<TaxiAssistForm.ExternalHoldShort> MapHoldShortsToRoute(
+        IReadOnlyList<ClearanceHoldShort> holdShorts, IReadOnlyList<string> taxiways, TaxiRoutePlan? plan)
+    {
+        if (plan == null) return MapHoldShortsToTaxiways(holdShorts, taxiways);
+
+        IReadOnlyList<int> seatedIndex = plan.SeatedIndexOfNamed;
+        var mapped = MapHoldShortsToTaxiways(holdShorts, plan.NamedTaxiways);
+        for (int i = 0; i < mapped.Count; i++)
+            if (mapped[i].TaxiwayIndex >= 0)
+                mapped[i] = mapped[i] with { TaxiwayIndex = seatedIndex[mapped[i].TaxiwayIndex] };
+        return mapped;
     }
 
     /// <summary>Turns each hold-short's taxiway NAME into its position in the sequence
