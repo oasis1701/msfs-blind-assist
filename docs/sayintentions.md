@@ -678,10 +678,53 @@ What follows from it:
 5. **The old logic disagreed over a correct clearance again**, as at EDDF the day
    before: H1 and H are not legs of the snapped track.
 
+**The route the planner builds from it.** Run outside the simulator the same day, with
+`tools/VirtualPilot` built from the `taxi_route` branch, on the FS2024 navdata, from the
+aircraft's logged position at the press (28.4364189, -81.3037828, heading 52):
+
+| Taxiways given | Route to the runway 35L hold |
+| --- | --- |
+| J3, J, G, H1, G, H10, H, H10 (`taxi_route`) | 75 segments, 4,232 m |
+| J3, J, G, H1, G, H10, H (the transcript) | the same 75 segments, 4,232 m |
+| J3, J, G, H10 (the snapped track, without its apron leg 2) | 64 segments, 4,149 m |
+
+`VP_NOOSM=1 VirtualPilot.exe taxi --sim fs2024 --trace "KMCO:pick:28.4364189,-81.3037828,52.2:35L:<taxiways>"`.
+The eight names are what the import would hand the planner: each is a name this scenery
+has, and from that position no leg is behind the aircraft (derived from the rules, not run
+through the resolver).
+
+1. **The trailing H10 changes nothing but the first spoken line.** The eight names route
+   exactly as the transcript's seven do, and as they did in the released build on the real
+   press (its log: 75 segments, 4,232 m). The simulated taxi ended lined up on 35L with no
+   finding.
+2. **SayIntentions names taxiways its path only CROSSES, and the planner drives them.**
+   H1 is named where G crosses it, and H where H10 crosses it. The planner treats each
+   name as a taxiway to drive along, so at both junctions the route leaves the straight
+   taxiway on one curve of the crossed one, reverses, and returns on the other:
+   - at G and H1, segment bearings 186, 204, 223, 249, then 109, 128, 151, 167: 115 m
+     where G runs straight in 81 m, spoken "sharp left, 120 degrees";
+   - at H10 and H, bearings 71, 47, 24, 13, then 168, 150, 128, 109: 125 m where H10
+     runs straight in 78 m, spoken "sharp right, 140 degrees", 100 m before the runway
+     hold.
+3. **The real taxi shows both.** At G and H1, at 21 knots, the aircraft's heading went
+   180, 211, 161 within ten seconds, following the tone. At H10 and H, at 6 knots, it stayed
+   between 71 and 121 degrees: the pilot went nearly straight across while the route's
+   segments turned north and back.
+4. **The snapped track's taxiways give the straight route.** It is 83 m shorter, has no
+   sharp turn, and says "Crossing taxiway H". The snapper had dropped H as an excursion
+   and H1 among the short runs.
+5. **The router did build the straight way at H10 and H** for the eight-name list, as its
+   honoured reading of "H10, H, H10" (4,279 m against 4,326 m, [RTE-33]), and did not take
+   it: the plain route already drives the names in order. Neither reading is straight at
+   G and H1.
+6. **None of this is new with `taxi_route`.** The released build got the same names from
+   the transcript. They are also why the old logic "disagreed" (item 5 above): a name the
+   track only crosses is never one of its legs.
+
 What it does not show:
 
-- **What the planner does with the last three names** (H10, H, H10) at KMCO. That
-  sequence has not been run through the router, in the simulator or outside it.
+- **How often SayIntentions names a taxiway it only crosses.** Two junctions on this one
+  route; none at LEIB.
 - **What the field holds before the clearance on a departure.** There was one read, after
   the clearance.
 - **Whether the runway token is always second to last on a departure.** This is one
@@ -689,7 +732,8 @@ What it does not show:
 
 The parser is unchanged. From the string alone, a runway that is second to last can be a
 destination followed by its entry taxiway (this departure) or a runway crossed just
-before the last taxiway to a gate; one string does not justify telling them apart.
+before the last taxiway to a gate; one string does not justify telling them apart. The
+import is unchanged for crossed taxiways too: what to do about them is not decided.
 
 ### Fourth capture: LEIB arrival, 2026-12-02
 
