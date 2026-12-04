@@ -210,6 +210,8 @@ You are parked at your departure gate. SayIntentions Ground says: "Taxi to runwa
 
 After landing, SayIntentions usually has an arrival gate assigned. On an arrival with an assigned gate, the import only ever routes you to a gate, never to a runway, even if the controller mentioned the runway you just vacated.
 
+Some airports have two stands with the same number, for example a terminal gate 7 and a ramp spot 7. BA then takes the one at the gate position SayIntentions publishes, not the one nearest your aircraft. The lead names the stand it chose as the gate list names it, beginning *"SayIntentions route to Gate 7"* or *"SayIntentions route to Spot 7"*, so listen for that word.
+
 If this scenery genuinely has no stand that matches the gate SayIntentions assigned, BA says so by name and stops, rather than guessing. You hear something like *"SayIntentions assigned Gate A2, but no matching stand was found at KSTL. Pick the destination gate in Taxi Assist, then Calculate."* Open the destination list in the taxi planner and search for the gate yourself. The planner's own search can often find a stand under a slightly different name.
 
 BA also finds the gate even when the scenery says your aircraft is too big for it. Sceneries often get stand sizes wrong, so a gate the controller actually cleared you to is not hidden just because the size data disagrees.

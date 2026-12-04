@@ -1835,6 +1835,23 @@ names for it, then the coordinate SayIntentions published beside the name. Each 
 evidence than the one above, so each runs only where the one above found nothing, on that
 same candidate.
 
+**The name can match more than one stand, and then the published position chooses.**
+`NormalizeParkingName` keeps only what follows the kind word, so a terminal "Gate 7" and a
+general aviation ramp's "Spot 7" are one name, and a scenery can carry both.
+`MatchDestinationLabels` collects every match and `ChooseNameMatch` seats the one nearest
+the position published for that name (`SayIntentionsGatePositionMatcher.NearestNamesake`,
+with no radius test: the name has already said which stands are meant). `PublishedPositionFor`
+gives the controller's gate ("7") the coordinate published beside the assigned gate
+("Terminal 1 Gate 7") when the two are one stand spelled two ways, and never when the
+controller named another gate. A single match is seated wherever the point is, since the
+name outranks the position. With no published position the first listed stand still
+stands. `destProbe` records which happened, for example
+`gate'7'=name(nearest of 2 to the published position)`. KMEM arrival, live, 2026-12-04: the
+list, sorted by taxi distance from the aircraft, held the ramp's "Spot 7" ahead of the
+terminal's Gate 7, and the first match sent a 737 4 km along the cleared C, J, T, N to the
+general aviation ramp, 1,288 m from the assigned gate, while the published point lay 30 m
+from the right stand ([SI-32]).
+
 **Step two is the scenery's own alias.** Online data (OSM / apt.dat) routinely labels a
 stand differently from the navdata, `GateAliasResolver` already collects those as
 `ParkingSpot.Aliases` — number-matched, letter-agreeing — and the dialog's gate search box
