@@ -4,6 +4,7 @@
 // placed through the test layout.
 
 using MSFSBlindAssist.Services.BBS757;
+using MSFSBlindAssist.Services.WasmMemory;
 using Xunit;
 using static MSFSBlindAssist.Tests.Bbs757EhsiReaderTests;
 
@@ -104,7 +105,7 @@ public class Bbs757EhsiTcasTests
             && (row.Contains("traffic", StringComparison.Ordinal) || row.Contains("advisory", StringComparison.Ordinal)
                 || row.Contains("TCAS", StringComparison.Ordinal))).ToArray();
 
-    private static string[] Texts(IReadOnlyList<Bbs757SpokenLine> lines) => lines.Select(l => l.Text).ToArray();
+    private static string[] Texts(IReadOnlyList<DisplaySpokenLine> lines) => lines.Select(l => l.Text).ToArray();
 
     // ---- the traffic ----
 

@@ -1,0 +1,1 @@
+The monitor the BlueBird 757's display readers run on moved to shared names in `Services/WasmMemory` (`DisplayMonitor`, `IDisplayReader` and the types beside them), so another aircraft's readers can run on it. Nothing a pilot hears or presses changes.

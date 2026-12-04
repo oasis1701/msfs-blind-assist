@@ -1,3 +1,5 @@
+using MSFSBlindAssist.Services.WasmMemory;
+
 namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>
@@ -12,7 +14,7 @@ public sealed record Bbs757LowerEicasReading(
     IReadOnlyList<string> PageRows,
     IReadOnlyList<string> StatusMessages,
     bool Powered,
-    bool Corrupt) : IBbs757Reading;
+    bool Corrupt) : IDisplayReading;
 
 /// <summary>One engine's engine-page values as read from memory. <see cref="Valid"/> is false while the engine's invalid
 /// field holds the layout's invalid value (every cell of it then reads blank).</summary>

@@ -157,7 +157,7 @@ public class Bbs757AdiWiringTests
         using var rig = new Rig();
         rig.FailFma();
         rig.RunAdi();
-        string status = Bbs757DisplaySpeech.Unavailable("FMA", Bbs757DisplayReasons.FileNotRecognised);
+        string status = DisplaySpeech.Unavailable("FMA", DisplayReasons.FileNotRecognised);
         Assert.Equal(new[] { status }, rig.Def.Fma.View());
 
         Assert.True(rig.PressAltP());
@@ -217,7 +217,7 @@ public class Bbs757AdiWiringTests
 
         Assert.Same(def.Adi, def.Displays.Monitors[^1]);   // S16: after the FMA, both EICAS and the EHSI
         Assert.Same(def.Fma, def.Displays.Monitors[0]);
-        Assert.Single(def.Displays.Monitors.OfType<Bbs757DisplayMonitor<Bbs757AdiLayout, Bbs757AdiReading>>());
+        Assert.Single(def.Displays.Monitors.OfType<DisplayMonitor<Bbs757AdiLayout, Bbs757AdiReading>>());
         Assert.True(def.Adi.KeyFallsBackToAi());
         Assert.Equal(Bbs757AdiDisplay.SimInputs, def.Adi.SimInputs);
     }
@@ -314,7 +314,7 @@ public class Bbs757AdiWiringTests
 
         private readonly SimConnectManager _sim = new(IntPtr.Zero);
         private readonly List<IDisposable> _leases = new();
-        private readonly List<(Action Tick, Bbs757DisplayMonitorTests.FakeEnvironment Env)> _running = new();
+        private readonly List<(Action Tick, DisplayMonitorTests.FakeEnvironment Env)> _running = new();
 
         public Rig()
         {
@@ -356,7 +356,7 @@ public class Bbs757AdiWiringTests
         /// <summary>The FMA monitor unavailable: the layout file loaded, with no FMA layout in it.</summary>
         public void FailFma()
         {
-            var env = new Bbs757DisplayMonitorTests.FakeEnvironment();
+            var env = new DisplayMonitorTests.FakeEnvironment();
             Def.Fma.Start(env, startTimer: false);
             Run(Def.Fma.Tick, env, () => Def.Fma.StateName, until: "Unavailable");
         }
@@ -364,7 +364,7 @@ public class Bbs757AdiWiringTests
         /// <summary>The ADI monitor unavailable: the layout file loaded, with no ADI layout in it.</summary>
         public void FailAdi()
         {
-            var env = new Bbs757DisplayMonitorTests.FakeEnvironment();
+            var env = new DisplayMonitorTests.FakeEnvironment();
             Def.Adi.Start(env, startTimer: false);
             Run(Def.Adi.Tick, env, () => Def.Adi.StateName, until: "Unavailable");
         }
@@ -382,20 +382,20 @@ public class Bbs757AdiWiringTests
             }
         }
 
-        private Bbs757DisplayMonitorTests.FakeEnvironment Environment(string reader, object layout, ModuleAnchor anchor, ModuleMemory memory)
+        private DisplayMonitorTests.FakeEnvironment Environment(string reader, object layout, ModuleAnchor anchor, ModuleMemory memory)
         {
             var build = new ModuleBuild(Bbs757Module.Description, "BBS752.wasm", "BBS752.json", new[] { new ReaderResult(reader, layout, null) });
             var shared = SharedHandle.Open(new Handle(), out var sessionLease);
             _leases.Add(sessionLease);
             var located = new LocatedModule(build, anchor, memory, shared);
-            return new Bbs757DisplayMonitorTests.FakeEnvironment
+            return new DisplayMonitorTests.FakeEnvironment
             {
                 Analyse = () => Task.FromResult(new ModuleAnalysis(new[] { build }, null)),
                 Locate = () => Task.FromResult(new ModuleLocation(new[] { located }, null)),
             };
         }
 
-        private void Run(Action tick, Bbs757DisplayMonitorTests.FakeEnvironment env, Func<string> state, string until = "Running")
+        private void Run(Action tick, DisplayMonitorTests.FakeEnvironment env, Func<string> state, string until = "Running")
         {
             for (int i = 0; i < 40 && state() != until; i++)
             {
@@ -423,12 +423,12 @@ public class Bbs757AdiWiringTests
 
     /// <summary>Starts the FMA and the ADI without their WinForms timers (the tests tick them); any other monitor as the
     /// app would.</summary>
-    private static void StartWithoutTimer(IBbs757DisplayMonitor monitor, IBbs757DisplayEnvironment env)
+    private static void StartWithoutTimer(IDisplayMonitor monitor, IDisplayEnvironment env)
     {
         switch (monitor)
         {
-            case Bbs757DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading> fma: fma.Start(env, startTimer: false); break;
-            case Bbs757DisplayMonitor<Bbs757AdiLayout, Bbs757AdiReading> adi: adi.Start(env, startTimer: false); break;
+            case DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading> fma: fma.Start(env, startTimer: false); break;
+            case DisplayMonitor<Bbs757AdiLayout, Bbs757AdiReading> adi: adi.Start(env, startTimer: false); break;
             default: monitor.Start(env); break;
         }
     }

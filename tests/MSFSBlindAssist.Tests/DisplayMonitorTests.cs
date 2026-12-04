@@ -12,7 +12,7 @@ using Xunit;
 
 namespace MSFSBlindAssist.Tests;
 
-public sealed class Bbs757DisplayMonitorTests : IDisposable
+public sealed class DisplayMonitorTests : IDisposable
 {
     private const string LogChannel = "bbs757-x";
     private const string StartingRow = "X reader starting";
@@ -55,7 +55,7 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
                 Assert.True(s.DisposeCount <= 1, $"a sampler was disposed {s.DisposeCount} times");
     }
 
-    private Harness New(params Bbs757SimInput[] inputs)
+    private Harness New(params DisplaySimInput[] inputs)
     {
         var h = new Harness(inputs);
         _readers.Add(h.Reader);
@@ -96,8 +96,8 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
     public void The_monitor_reads_the_simulator_by_its_readers_inputs()
     {
         // A reader's inputs (S10) are read under their keys every tick; an L:var input is BlueBird's, with no units.
-        var h = New(Bbs757SimInput.LVar("X_INPUT")).Start();
-        Assert.Equal(new[] { new Bbs757SimInput("X_INPUT", "X_INPUT", SimVarType.LVar, null) }, h.Monitor.SimInputs);
+        var h = New(DisplaySimInput.LVar("X_INPUT")).Start();
+        Assert.Equal(new[] { new DisplaySimInput("X_INPUT", "X_INPUT", SimVarType.LVar, null) }, h.Monitor.SimInputs);
         h.Tick(3);
         Assert.Equal(new[] { "X_INPUT", "X_INPUT", "X_INPUT" }, h.Env.KeysAsked);
     }
@@ -118,7 +118,7 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
         Assert.Empty(h.Env.KeysAsked);
 
         // Whatever the simulator holds is never looked at.
-        h.Env.Simulator = new Bbs757SimValues(new Dictionary<string, double> { ["TURB ENG N2:1"] = double.NaN });
+        h.Env.Simulator = new DisplaySimValues(new Dictionary<string, double> { ["TURB ENG N2:1"] = double.NaN });
         h.Tick(100);
         Assert.Equal("Running", h.State);
         Assert.Empty(h.Env.Spoken);
@@ -259,13 +259,13 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
         // A reader's input (S10, as the upper EICAS's manual thrust flag) is taken, never judged: whatever it reads, the
         // reader runs, shows and speaks as before. Only ten corrupt readings, or a failed read, stop it. (An input with no
         // cached value is the environment's silent wait for the simulator, ReadSimulator null: not this test's.)
-        var input = Bbs757SimInput.LVar("X_INPUT");
+        var input = DisplaySimInput.LVar("X_INPUT");
         var h = New(input).Start();
         var s = h.RunUntilRunning();
         double[] values = { 0, 1, -1, 1e9, double.NaN, double.PositiveInfinity, 0.5, 42 };
         for (int i = 0; i < 600; i++) // a minute
         {
-            h.Env.Simulator = new Bbs757SimValues(new Dictionary<string, double> { ["X_INPUT"] = values[i % values.Length] });
+            h.Env.Simulator = new DisplaySimValues(new Dictionary<string, double> { ["X_INPUT"] = values[i % values.Length] });
             if (i == 300) s.Reading = R("B");
             h.Tick();
             Assert.Equal("Running", h.State);
@@ -332,14 +332,14 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
     {
         // Where the draw takes a simulator variable, the reader takes the same one (S10): the inputs read this tick
         // reach the sampler, in every state that reads memory.
-        var h = New(Bbs757SimInput.LVar("X_INPUT"));
-        var seen = new List<Bbs757SimValues>();
+        var h = New(DisplaySimInput.LVar("X_INPUT"));
+        var seen = new List<DisplaySimValues>();
         h.Reader.Wrap = inner => new SimRecordingSampler(inner, seen);
         h.Start();
         var states = new HashSet<string>();
         for (int i = 0; i < 60; i++)
         {
-            h.Env.Simulator = new Bbs757SimValues(new Dictionary<string, double> { ["X_INPUT"] = i });
+            h.Env.Simulator = new DisplaySimValues(new Dictionary<string, double> { ["X_INPUT"] = i });
             int before = seen.Count;
             string state = h.State;
             h.Tick();
@@ -737,8 +737,8 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
             var h = New();
             h.Reader.ChangesOf = (heard, now, withPrefix) => new[]
             {
-                new Bbs757SpokenLine("MUTE_X", (withPrefix ? "X: " : "") + heard + " to " + now),
-                new Bbs757SpokenLine("MUTE_X", (withPrefix ? "X: " : "") + now + " armed"),
+                new DisplaySpokenLine("MUTE_X", (withPrefix ? "X: " : "") + heard + " to " + now),
+                new DisplaySpokenLine("MUTE_X", (withPrefix ? "X: " : "") + now + " armed"),
             };
             h.Start();
             h.RunUntilRunning(); // A
@@ -934,22 +934,22 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
         {
             case "files not found": // no layout file at all: the 757 readers' one line is spoken (S14), the reason shown
                 h.Env.Analyse = NoBuilds(FmaReasons.FilesNotFound);
-                reason = Bbs757DisplayReasons.FilesNotFound;
+                reason = DisplayReasons.FilesNotFound;
                 said = Bbs757DisplayFilesNotice.Line;
                 break;
             case "file not recognised": // a layout file loaded, but without this reader's layout: its own line
                 h.Reader.Layouts = Array.Empty<FakeLayout>();
-                reason = Bbs757DisplayReasons.FileNotRecognised;
+                reason = DisplayReasons.FileNotRecognised;
                 said = "X announcements unavailable: BlueBird file not recognised";
                 break;
             case "no access":
                 h.Env.Locate = NoAccess;
-                reason = Bbs757DisplayReasons.NoAccess;
+                reason = DisplayReasons.NoAccess;
                 said = "X announcements unavailable: no access to the simulator";
                 break;
             default:
                 h.Env.Locate = () => Task.FromException<ModuleLocation>(new IOException("locate blew up"));
-                reason = Bbs757DisplayReasons.InternalError;
+                reason = DisplayReasons.InternalError;
                 said = "X announcements unavailable: internal error, see the log";
                 break;
         }
@@ -1090,8 +1090,8 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
         var h = New();
         h.Reader.ChangesOf = (_, now, withPrefix) => new[]
         {
-            new Bbs757SpokenLine("ROW_A", (withPrefix ? "A: " : "a ") + now),
-            new Bbs757SpokenLine("ROW_B", (withPrefix ? "B: " : "b ") + now),
+            new DisplaySpokenLine("ROW_A", (withPrefix ? "A: " : "a ") + now),
+            new DisplaySpokenLine("ROW_B", (withPrefix ? "B: " : "b ") + now),
         };
         h.Env.Muted.Add("ROW_A");
         h.Start();
@@ -1260,15 +1260,15 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
 
     private sealed class Harness
     {
-        public Harness(params Bbs757SimInput[] inputs)
+        public Harness(params DisplaySimInput[] inputs)
         {
             Reader = new FakeReader(inputs);
-            Monitor = new Bbs757DisplayMonitor<FakeLayout, FakeReading>(Reader);
+            Monitor = new DisplayMonitor<FakeLayout, FakeReading>(Reader);
         }
 
         public FakeEnvironment Env { get; } = new();
         public FakeReader Reader { get; }
-        public Bbs757DisplayMonitor<FakeLayout, FakeReading> Monitor { get; }
+        public DisplayMonitor<FakeLayout, FakeReading> Monitor { get; }
         public string State => Monitor.StateName;
 
         public Harness Start()
@@ -1310,12 +1310,12 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
 
     internal sealed record FakeLayout(string Name);
 
-    internal readonly record struct FakeReading(string Value, bool Corrupt = false) : IBbs757Reading
+    internal readonly record struct FakeReading(string Value, bool Corrupt = false) : IDisplayReading
     {
         public override string ToString() => Value;
     }
 
-    internal sealed class FakeSampler : IBbs757DisplaySampler<FakeReading>
+    internal sealed class FakeSampler : IDisplaySampler<FakeReading>
     {
         private int _disposeCount;
 
@@ -1348,9 +1348,9 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
     }
 
     /// <summary>A sampler that takes the simulator's values (S10): records each tick's, then reads as its inner one.</summary>
-    internal sealed class SimRecordingSampler(FakeSampler inner, List<Bbs757SimValues> seen) : IBbs757DisplaySampler<FakeReading>
+    internal sealed class SimRecordingSampler(FakeSampler inner, List<DisplaySimValues> seen) : IDisplaySampler<FakeReading>
     {
-        public bool TryRead(Bbs757SimValues sim, out FakeReading reading)
+        public bool TryRead(DisplaySimValues sim, out FakeReading reading)
         {
             seen.Add(sim);
             return inner.TryRead(out reading);
@@ -1361,10 +1361,10 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
         public void Dispose() => inner.Dispose();
     }
 
-    internal sealed class FakeReader : IBbs757DisplayReader<FakeLayout, FakeReading>
+    internal sealed class FakeReader : IDisplayReader<FakeLayout, FakeReading>
     {
         /// <param name="inputs">The simulator variables the reader takes (S10); none by default, as the FMA.</param>
-        public FakeReader(params Bbs757SimInput[] inputs)
+        public FakeReader(params DisplaySimInput[] inputs)
         {
             SimInputs = inputs;
             MakeSampler = (_, _) => NewSampler(R("A"));
@@ -1372,9 +1372,9 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
 
         public string Name => "X";
         public string MuteKey => "MUTE_X";
-        public string LogChannel => Bbs757DisplayMonitorTests.LogChannel;
+        public string LogChannel => DisplayMonitorTests.LogChannel;
         public int TickMs => 100;
-        public IReadOnlyList<Bbs757SimInput> SimInputs { get; }
+        public IReadOnlyList<DisplaySimInput> SimInputs { get; }
 
         public IReadOnlyList<FakeLayout> Layouts { get; set; } = new[] { new FakeLayout("one") };
 
@@ -1391,7 +1391,7 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
 
         /// <summary>When set, the change lines; by default one line on the status row, "X: " + now with the prefix and
         /// the bare reading without it.</summary>
-        public Func<FakeReading, FakeReading, bool, IReadOnlyList<Bbs757SpokenLine>>? ChangesOf { get; set; }
+        public Func<FakeReading, FakeReading, bool, IReadOnlyList<DisplaySpokenLine>>? ChangesOf { get; set; }
 
         public FakeSampler NewSampler(FakeReading reading)
         {
@@ -1405,22 +1405,22 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
             analysis.Builds.Count > 0 ? Layouts : Array.Empty<FakeLayout>();
 
         /// <summary>When set, wraps each sampler <see cref="MakeSampler"/> made (which stays in <see cref="Samplers"/>).</summary>
-        public Func<FakeSampler, IBbs757DisplaySampler<FakeReading>>? Wrap { get; set; }
+        public Func<FakeSampler, IDisplaySampler<FakeReading>>? Wrap { get; set; }
 
-        public IBbs757DisplaySampler<FakeReading>? SamplerFor(LocatedModule module, FakeLayout layout) =>
+        public IDisplaySampler<FakeReading>? SamplerFor(LocatedModule module, FakeLayout layout) =>
             MakeSampler(module, layout) is { } sampler ? Wrap?.Invoke(sampler) ?? sampler : null;
 
         public bool? Lit(FakeReading reading) => LitOf is { } of ? of(reading) : LitNow;
 
-        public IReadOnlyList<Bbs757SpokenLine> Changes(FakeReading heard, FakeReading now, bool withPrefix) =>
+        public IReadOnlyList<DisplaySpokenLine> Changes(FakeReading heard, FakeReading now, bool withPrefix) =>
             ChangesOf is { } of
                 ? of(heard, now, withPrefix)
-                : new[] { new Bbs757SpokenLine("MUTE_X", withPrefix ? "X: " + now : now.ToString()) };
+                : new[] { new DisplaySpokenLine("MUTE_X", withPrefix ? "X: " + now : now.ToString()) };
 
         public IReadOnlyList<string> Rows(FakeReading reading) => new[] { "X: " + reading };
     }
 
-    internal sealed class FakeEnvironment : IBbs757DisplayEnvironment
+    internal sealed class FakeEnvironment : IDisplayEnvironment
     {
         private readonly List<string> _spoken = new();
         private readonly List<(string Channel, string Line)> _logged = new();
@@ -1436,7 +1436,7 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
 
         /// <summary>What every read of the simulator returns (null: disconnected, no flight, or another aircraft); by
         /// default a simulator that is up, with no value of any reader input.</summary>
-        public Bbs757SimValues? Simulator { get; set; } = new Bbs757SimValues(new Dictionary<string, double>());
+        public DisplaySimValues? Simulator { get; set; } = new DisplaySimValues(new Dictionary<string, double>());
 
         /// <summary>Every key the monitor asked the simulator for, in order.</summary>
         public List<string> KeysAsked { get; } = new();
@@ -1447,7 +1447,7 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
         public HashSet<string> Muted { get; } = new();
 
         /// <summary>One per module session; settable so several monitors share one, as the definition wires them.</summary>
-        public Bbs757DisplayFilesNotice FilesNotice { get; set; } = new();
+        public IDisplayFilesNotice FilesNotice { get; set; } = new Bbs757DisplayFilesNotice();
 
         public Func<Task<ModuleAnalysis>> Analyse { get; set; }
         public Func<Task<ModuleLocation>> Locate { get; set; }
@@ -1458,7 +1458,7 @@ public sealed class Bbs757DisplayMonitorTests : IDisposable
         public string[] Spoken { get { lock (_gate) return _spoken.ToArray(); } }
         public (string Channel, string Line)[] Logged { get { lock (_gate) return _logged.ToArray(); } }
 
-        public Bbs757SimValues? ReadSimulator(IReadOnlyList<string> keys)
+        public DisplaySimValues? ReadSimulator(IReadOnlyList<string> keys)
         {
             ReadCalls++;
             KeysAsked.AddRange(keys);

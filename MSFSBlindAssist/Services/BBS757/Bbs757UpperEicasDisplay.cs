@@ -4,13 +4,13 @@ using MSFSBlindAssist.Services.WasmMemory;
 namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>
-/// The 757's upper EICAS as a reader of <see cref="Bbs757DisplayMonitor{TLayout, TReading}"/>: its layouts from the
+/// The 757's upper EICAS as a reader of <see cref="DisplayMonitor{TLayout, TReading}"/>: its layouts from the
 /// shared module session's builds, a <see cref="Bbs757UpperEicasReader"/> per located build on its own lease, which takes
 /// BlueBird's manual thrust reference flag where the draw does (S10, its one simulator input, never a check), the
 /// screen's own power, and its words (<see cref="Bbs757UpperEicasSpeech"/>) on three Ctrl+M rows: the messages (which
 /// also carry the monitor's status lines), the thrust reference and the engine gauge colors. Called on the UI thread only.
 /// </summary>
-public sealed class Bbs757UpperEicasDisplay : IBbs757DisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>
+public sealed class Bbs757UpperEicasDisplay : IDisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>
 {
     public const string Name = "EICAS";
     public const string LogChannel = "bbs757-upper-eicas";
@@ -34,20 +34,20 @@ public sealed class Bbs757UpperEicasDisplay : IBbs757DisplayReader<Bbs757UpperEi
 
     /// <summary>The one simulator variable the sampler takes, where BlueBird's draw does (S10): the manual thrust reference
     /// flag, BlueBird's L:var.</summary>
-    public static IReadOnlyList<Bbs757SimInput> SimInputs { get; } = Array.AsReadOnly(new[]
+    public static IReadOnlyList<DisplaySimInput> SimInputs { get; } = Array.AsReadOnly(new[]
     {
-        Bbs757SimInput.LVar(Bbs757UpperEicasReader.ManualKey),
+        DisplaySimInput.LVar(Bbs757UpperEicasReader.ManualKey),
     });
 
-    string IBbs757DisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>.Name => Name;
+    string IDisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>.Name => Name;
 
-    string IBbs757DisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>.MuteKey => MuteKey;
+    string IDisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>.MuteKey => MuteKey;
 
-    string IBbs757DisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>.LogChannel => LogChannel;
+    string IDisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>.LogChannel => LogChannel;
 
-    int IBbs757DisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>.TickMs => TickMs;
+    int IDisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>.TickMs => TickMs;
 
-    IReadOnlyList<Bbs757SimInput> IBbs757DisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>.SimInputs => SimInputs;
+    IReadOnlyList<DisplaySimInput> IDisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>.SimInputs => SimInputs;
 
     /// <summary>The distinct upper EICAS layouts of the analyzed builds, in file order; a build without one is skipped
     /// (another reader's layout found it).</summary>
@@ -62,7 +62,7 @@ public sealed class Bbs757UpperEicasDisplay : IBbs757DisplayReader<Bbs757UpperEi
     /// <summary>A sampler when <paramref name="module"/>'s build has <paramref name="layout"/>, holding its own lease of
     /// the shared simulator handle; else null. A handle closed meanwhile throws <see cref="ObjectDisposedException"/>,
     /// which the monitor counts as "not found yet".</summary>
-    public IBbs757DisplaySampler<Bbs757UpperEicasReading>? SamplerFor(LocatedModule module, Bbs757UpperEicasLayout layout)
+    public IDisplaySampler<Bbs757UpperEicasReading>? SamplerFor(LocatedModule module, Bbs757UpperEicasLayout layout)
     {
         if (!layout.Equals(module.Build.Layout<Bbs757UpperEicasLayout>(Bbs757Module.UpperEicas))) return null;
         return new Bbs757UpperEicasReader(module.Memory, module.AcquireLease(), layout);
@@ -74,7 +74,7 @@ public sealed class Bbs757UpperEicasDisplay : IBbs757DisplayReader<Bbs757UpperEi
 
     /// <summary>Each line on its own row; <paramref name="withPrefix"/> changes nothing: "EICAS warning: …" names the
     /// display, and "Thrust reference: …" has no prefix.</summary>
-    public IReadOnlyList<Bbs757SpokenLine> Changes(Bbs757UpperEicasReading heard, Bbs757UpperEicasReading now, bool withPrefix) =>
+    public IReadOnlyList<DisplaySpokenLine> Changes(Bbs757UpperEicasReading heard, Bbs757UpperEicasReading now, bool withPrefix) =>
         Bbs757UpperEicasSpeech.Changes(heard, now);
 
     public IReadOnlyList<string> Rows(Bbs757UpperEicasReading reading) => Bbs757UpperEicasSpeech.Rows(reading);
