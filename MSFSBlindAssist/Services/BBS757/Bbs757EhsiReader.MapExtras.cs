@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using MSFSBlindAssist.Services.WasmMemory;
 
 namespace MSFSBlindAssist.Services.BBS757;
 
@@ -25,7 +26,7 @@ public sealed partial class Bbs757EhsiReader
     /// <param name="windDrawn">Whether the wind can show: in MAP, VOR and ILS while the IRS is valid. Otherwise its show
     /// flag is not read (clear).</param>
     private bool TryMapExtras(uint nd, uint source, Bbs757EhsiMapExtras x, bool terrDrawn, bool windDrawn, bool mapItems,
-        int routeId, Bbs757SimValues? sim, out Bbs757EhsiMapExtrasReading? reading)
+        int routeId, DisplaySimValues? sim, out Bbs757EhsiMapExtrasReading? reading)
     {
         reading = null;
         // The wind's show flag alone says what the screen shows: BlueBird's draw clears it under its minimum ground speed
@@ -81,7 +82,7 @@ public sealed partial class Bbs757EhsiReader
     }
 
     /// <summary>A simulator input's value, null when the monitor has not delivered it or it is not a number.</summary>
-    private static double? Input(Bbs757SimValues? sim, string key) =>
+    private static double? Input(DisplaySimValues? sim, string key) =>
         sim?[key] is double v && double.IsFinite(v) ? v : null;
 
     /// <summary>The altitude TERR's colors compare with: the air data computer's (through the instrument source), predicted

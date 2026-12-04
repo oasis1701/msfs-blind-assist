@@ -4,6 +4,7 @@
 // layout.
 
 using MSFSBlindAssist.Services.BBS757;
+using MSFSBlindAssist.Services.WasmMemory;
 using Xunit;
 using static MSFSBlindAssist.Tests.Bbs757EhsiReaderTests;
 
@@ -146,7 +147,7 @@ public class Bbs757EhsiApproachTests
     internal static string[] Rows(Bbs757EhsiReading r) =>
         Bbs757EhsiText.Rows(r).Where(row => !row.Contains(": not read: ", StringComparison.Ordinal)).ToArray();
 
-    private static string[] Texts(IReadOnlyList<Bbs757SpokenLine> lines) => lines.Select(l => l.Text).ToArray();
+    private static string[] Texts(IReadOnlyList<DisplaySpokenLine> lines) => lines.Select(l => l.Text).ToArray();
 
     /// <summary>The scene's top right ETA as plan 26's MAP top line prints it (the same clock, leg and ground speed).</summary>
     private static string EtaRow() =>

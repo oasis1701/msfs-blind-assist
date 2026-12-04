@@ -2,6 +2,7 @@ using MSFSBlindAssist.Forms.BBS757;
 using MSFSBlindAssist.Hotkeys;
 using MSFSBlindAssist.Services;
 using MSFSBlindAssist.Services.BBS757;
+using MSFSBlindAssist.Services.WasmMemory;
 
 namespace MSFSBlindAssist.Aircraft;
 
@@ -18,7 +19,7 @@ public partial class BBS757Definition
 {
     /// <summary>The ADI besides its flight mode annunciator: its flags spoken as they appear and go, and the rows under
     /// the FMA's in the window Alt+P opens. Its newest reading also carries the FMC's reference speeds.</summary>
-    internal Bbs757DisplayMonitor<Bbs757AdiLayout, Bbs757AdiReading> Adi { get; } = new(new Bbs757AdiDisplay());
+    internal DisplayMonitor<Bbs757AdiLayout, Bbs757AdiReading> Adi { get; } = new(new Bbs757AdiDisplay());
 
     // Made on the first Alt+P that finds the reader able to run; owned by the registry, so a switch away closes it for good.
     private BBS757DisplayForm? _adiWindow;

@@ -36,7 +36,7 @@ public class Bbs757EhsiDisplayTests
         Assert.Equal(500, Bbs757EhsiDisplay.TickMs);
         Assert.Equal("MSFSBA_BBS757_EHSI_MESSAGES", Bbs757EhsiDisplay.MuteKey);
 
-        IBbs757DisplayReader<Bbs757EhsiLayout, Bbs757EhsiReading> reader = new Bbs757EhsiDisplay();
+        IDisplayReader<Bbs757EhsiLayout, Bbs757EhsiReading> reader = new Bbs757EhsiDisplay();
         Assert.Equal("EHSI", reader.Name);
         Assert.Equal("MSFSBA_BBS757_EHSI_MESSAGES", reader.MuteKey);
         Assert.Equal("bbs757-ehsi", reader.LogChannel);
@@ -52,16 +52,16 @@ public class Bbs757EhsiDisplayTests
         // handles: the wind's speed and direction and the gear position, in the units BlueBird registers them in.
         var inputs = new[]
         {
-            new Bbs757SimInput("PLANE LATITUDE", "PLANE LATITUDE", SimVarType.SimVar, "degrees"),
-            new Bbs757SimInput("PLANE LONGITUDE", "PLANE LONGITUDE", SimVarType.SimVar, "degrees"),
-            new Bbs757SimInput("AMBIENT WIND VELOCITY", "AMBIENT WIND VELOCITY", SimVarType.SimVar, "knots"),
-            new Bbs757SimInput("AMBIENT WIND DIRECTION", "AMBIENT WIND DIRECTION", SimVarType.SimVar, "degrees"),
-            new Bbs757SimInput("GEAR POSITION", "GEAR POSITION", SimVarType.SimVar, "enum"),
+            new DisplaySimInput("PLANE LATITUDE", "PLANE LATITUDE", SimVarType.SimVar, "degrees"),
+            new DisplaySimInput("PLANE LONGITUDE", "PLANE LONGITUDE", SimVarType.SimVar, "degrees"),
+            new DisplaySimInput("AMBIENT WIND VELOCITY", "AMBIENT WIND VELOCITY", SimVarType.SimVar, "knots"),
+            new DisplaySimInput("AMBIENT WIND DIRECTION", "AMBIENT WIND DIRECTION", SimVarType.SimVar, "degrees"),
+            new DisplaySimInput("GEAR POSITION", "GEAR POSITION", SimVarType.SimVar, "enum"),
         };
-        IBbs757DisplayReader<Bbs757EhsiLayout, Bbs757EhsiReading> reader = new Bbs757EhsiDisplay();
+        IDisplayReader<Bbs757EhsiLayout, Bbs757EhsiReading> reader = new Bbs757EhsiDisplay();
         Assert.Equal(inputs, Bbs757EhsiDisplay.SimInputs);
         Assert.Equal(inputs, reader.SimInputs);
-        Assert.False(Bbs757EhsiDisplay.SimInputs is Bbs757SimInput[], "the inputs cannot be changed through a cast");
+        Assert.False(Bbs757EhsiDisplay.SimInputs is DisplaySimInput[], "the inputs cannot be changed through a cast");
 
         // The monitor asks the simulator for exactly these each tick and hands them to the sampler.
         var f = new Flight(Light()).RunUntilRunning();
@@ -129,14 +129,14 @@ public class Bbs757EhsiDisplayTests
     [InlineData("en-US")]
     public void Rows_and_changes_are_the_ehsi_text(string culture)
     {
-        IBbs757DisplayReader<Bbs757EhsiLayout, Bbs757EhsiReading> reader = new Bbs757EhsiDisplay();
+        IDisplayReader<Bbs757EhsiLayout, Bbs757EhsiReading> reader = new Bbs757EhsiDisplay();
         Assert.Equal(TestCulture.Run(culture, () => Bbs757EhsiText.Rows(Ehsi())), TestCulture.Run(culture, () => reader.Rows(Ehsi())));
         var heard = Light() with { Active = Btg };
         var now = Light() with { ExcessCount = 100 };
         var lines = new[]
         {
-            new Bbs757SpokenLine("MSFSBA_BBS757_EHSI_MESSAGES", "EHSI message: EXCESS DATA"),
-            new Bbs757SpokenLine("MSFSBA_BBS757_EHSI_MESSAGES", "EHSI: KOLM, 37 NM"),
+            new DisplaySpokenLine("MSFSBA_BBS757_EHSI_MESSAGES", "EHSI message: EXCESS DATA"),
+            new DisplaySpokenLine("MSFSBA_BBS757_EHSI_MESSAGES", "EHSI: KOLM, 37 NM"),
         };
         // "EHSI" names the display: the words are the same after "resumed".
         Assert.Equal(lines, TestCulture.Run(culture, () => reader.Changes(heard, now, withPrefix: true)));
@@ -149,12 +149,12 @@ public class Bbs757EhsiDisplayTests
     {
         var display = new Bbs757EhsiDisplay();
         Assert.Equal("EHSI waypoint unavailable: aircraft memory not found",
-            display.WaypointLine(null, Bbs757DisplayReasons.MemoryNotFound));
+            display.WaypointLine(null, DisplayReasons.MemoryNotFound));
         Assert.Equal("EHSI waypoint unavailable: no reading yet", display.WaypointLine(null, null));
-        Assert.Equal("EHSI waypoint unavailable: unexpected values", display.WaypointLine(Corrupt(), Bbs757DisplayReasons.UnexpectedValues));
+        Assert.Equal("EHSI waypoint unavailable: unexpected values", display.WaypointLine(Corrupt(), DisplayReasons.UnexpectedValues));
         Assert.Equal("EHSI waypoint unavailable: no reading yet", display.WaypointLine(Corrupt(), null));
         Assert.Equal("EHSI waypoint unavailable: display dark", display.WaypointLine(Dark(), null));
-        Assert.Equal("KOLM, 37.5 NM, no ETA", display.WaypointLine(Light(), Bbs757DisplayReasons.MemoryNotFound));
+        Assert.Equal("KOLM, 37.5 NM, no ETA", display.WaypointLine(Light(), DisplayReasons.MemoryNotFound));
 
         // Through the monitor: before it runs there is no reading, and the line says why.
         var f = new Flight(Light());
@@ -165,14 +165,14 @@ public class Bbs757EhsiDisplayTests
 
     // ---- through the monitor ----
 
-    private sealed class ScriptedSampler(Bbs757EhsiReading reading) : IBbs757DisplaySampler<Bbs757EhsiReading>
+    private sealed class ScriptedSampler(Bbs757EhsiReading reading) : IDisplaySampler<Bbs757EhsiReading>
     {
         public Bbs757EhsiReading Reading { get; set; } = reading;
 
         /// <summary>The simulator's values of each read the monitor made, oldest first.</summary>
-        public List<Bbs757SimValues> Seen { get; } = new();
+        public List<DisplaySimValues> Seen { get; } = new();
 
-        public bool TryRead(Bbs757SimValues sim, out Bbs757EhsiReading read)
+        public bool TryRead(DisplaySimValues sim, out Bbs757EhsiReading read)
         {
             Seen.Add(sim);
             return TryRead(out read);
@@ -190,23 +190,23 @@ public class Bbs757EhsiDisplayTests
     }
 
     /// <summary>The real display in every member but its sampler, which is <paramref name="sampler"/> whatever the module.</summary>
-    private sealed class OverScript(Bbs757EhsiDisplay real, ScriptedSampler sampler) : IBbs757DisplayReader<Bbs757EhsiLayout, Bbs757EhsiReading>
+    private sealed class OverScript(Bbs757EhsiDisplay real, ScriptedSampler sampler) : IDisplayReader<Bbs757EhsiLayout, Bbs757EhsiReading>
     {
-        private readonly IBbs757DisplayReader<Bbs757EhsiLayout, Bbs757EhsiReading> _real = real;
+        private readonly IDisplayReader<Bbs757EhsiLayout, Bbs757EhsiReading> _real = real;
 
         public string Name => _real.Name;
         public string MuteKey => _real.MuteKey;
         public string LogChannel => _real.LogChannel;
         public int TickMs => _real.TickMs;
-        public IReadOnlyList<Bbs757SimInput> SimInputs => _real.SimInputs;
+        public IReadOnlyList<DisplaySimInput> SimInputs => _real.SimInputs;
 
         public IReadOnlyList<Bbs757EhsiLayout> LayoutsIn(ModuleAnalysis analysis) => _real.LayoutsIn(analysis);
 
-        public IBbs757DisplaySampler<Bbs757EhsiReading>? SamplerFor(LocatedModule module, Bbs757EhsiLayout layout) => sampler;
+        public IDisplaySampler<Bbs757EhsiReading>? SamplerFor(LocatedModule module, Bbs757EhsiLayout layout) => sampler;
 
         public bool? Lit(Bbs757EhsiReading reading) => _real.Lit(reading);
 
-        public IReadOnlyList<Bbs757SpokenLine> Changes(Bbs757EhsiReading heard, Bbs757EhsiReading now, bool withPrefix) =>
+        public IReadOnlyList<DisplaySpokenLine> Changes(Bbs757EhsiReading heard, Bbs757EhsiReading now, bool withPrefix) =>
             _real.Changes(heard, now, withPrefix);
 
         public IReadOnlyList<string> Rows(Bbs757EhsiReading reading) => _real.Rows(reading);
@@ -219,10 +219,10 @@ public class Bbs757EhsiDisplayTests
         public Flight(Bbs757EhsiReading first, params string[] muted)
         {
             Sampler = new ScriptedSampler(first);
-            Monitor = new Bbs757DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading>(new OverScript(Display, Sampler));
-            Env = new Bbs757DisplayMonitorTests.FakeEnvironment
+            Monitor = new DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading>(new OverScript(Display, Sampler));
+            Env = new DisplayMonitorTests.FakeEnvironment
             {
-                Simulator = new Bbs757SimValues(new Dictionary<string, double>
+                Simulator = new DisplaySimValues(new Dictionary<string, double>
                 {
                     ["PLANE LATITUDE"] = 47.442946, ["PLANE LONGITUDE"] = -122.303648,
                 }),
@@ -234,8 +234,8 @@ public class Bbs757EhsiDisplayTests
 
         public Bbs757EhsiDisplay Display { get; } = new();
         public ScriptedSampler Sampler { get; }
-        public Bbs757DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading> Monitor { get; }
-        public Bbs757DisplayMonitorTests.FakeEnvironment Env { get; }
+        public DisplayMonitor<Bbs757EhsiLayout, Bbs757EhsiReading> Monitor { get; }
+        public DisplayMonitorTests.FakeEnvironment Env { get; }
         public string State => Monitor.StateName;
         public string[] Spoken => Env.Spoken;
 

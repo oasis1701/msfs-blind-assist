@@ -771,7 +771,7 @@ content and ignores `SourceFile`, so the same build installed twice gives one la
 
 | Reader id | Record | Holds |
 | --- | --- | --- |
-| `fma` | `Bbs757FmaLayout` (`Bbs757FmaLayout.cs`, with `Bbs757DisplayReasons` and `Bbs757McpValueType`) | The Captain's primary flight display object and the pointers from it to the autoflight and thrust objects (`PfdToAfds`, `PfdToTmc`); the offsets of the autothrottle mode, pitch, pitch armed, roll, roll armed and status values; a `Bbs757WordTable` for each; the word drawn while only the flight director is on (`FdWord`); the two F/D switch bytes; the pointer from the autoflight object to the MCP (`AfdsToMcp`) and the MCP's selected altitude and heading, with how this build stores them (`McpValueType`: a 32-bit integer or a 64-bit float). |
+| `fma` | `Bbs757FmaLayout` (`Bbs757FmaLayout.cs`, with `Bbs757McpValueType`; the reasons are `DisplayReasons` in `DisplayReasons.cs`) | The Captain's primary flight display object and the pointers from it to the autoflight and thrust objects (`PfdToAfds`, `PfdToTmc`); the offsets of the autothrottle mode, pitch, pitch armed, roll, roll armed and status values; a `Bbs757WordTable` for each; the word drawn while only the flight director is on (`FdWord`); the two F/D switch bytes; the pointer from the autoflight object to the MCP (`AfdsToMcp`) and the MCP's selected altitude and heading, with how this build stores them (`McpValueType`: a 32-bit integer or a 64-bit float). |
 | `efb` | `Bbs757EfbMemLayout` | The tablet's control tree: [below](#the-efb-layout). |
 | `lowerEicas` | `Bbs757LowerEicasLayout` | The power and blanking bytes, the page field and the three page values by kind (`EnginePage`, `StatusPage`, `EngineOff`), the N2/N3 exceedance latch, the two engines and their data block, engine type and invalid value, and the HP spool's offset for an RR and a PW. Each page is an optional part, null with its reason: `Bbs757LowerEicasEnginePage` (the engine data fields, the four max boxes, the settings object's pounds flag, the start flags and the fields of BlueBird's start-hold test) and `Bbs757LowerEicasStatusPage` (the status message list's static address, stride and cap and a record's text, length and sequence stamp; the hydraulics, APU and oxygen objects' fields; the four flight control pointers; the brake temperatures). No word table and no number format: the lower EICAS's label words and formats are in the app (`Bbs757LowerEicasText`). |
 | `upperEicas` | `Bbs757UpperEicasLayout` | The object's power, failed, timed-blank and compact bytes, the EGT and N1 limits and max memories, the in-flight start rows; the pointers to the computer, both engines, the lower EICAS, the pneumatic, FMS, fire, reverser, thrust management and TAT objects and the fields read in each; the two message lists' static addresses, an entry's text, length, id, cancelled byte and level, and the caps (`MaxMessages`, `MaxTextLength`, `MaxComponents`); the draw's constants (lines per page, how long RECALL shows, the anti-ice valve's ids, states and minimum opening, the reverser's moving and deployed states, the modes that inhibit amber) and its words (the message levels, the thrust reference words and numbers, the manual, D-TO, TAI, REV, PAGE and RECALL words, the start block's title and units). |
@@ -860,9 +860,10 @@ roots and the same optional generator as the 737's, and hands them to `StartDisp
 
 | File | Role |
 | --- | --- |
-| `IBbs757DisplayReader.cs` | What one reader supplies (`IBbs757DisplayReader<TLayout, TReading>`), a sampler (`IBbs757DisplaySampler<TReading>`), a reading (`IBbs757Reading.Corrupt`), a simulator input (`Bbs757SimInput`), a spoken line with its Ctrl+M row (`Bbs757SpokenLine`) and the monitor's outside world (`IBbs757DisplayEnvironment`). |
-| `Bbs757DisplayMonitor.cs` | The one state machine every 757 reader runs on: the 737 FMA monitor's states and timings, generic over the reader. |
-| `Bbs757DisplayEnvironment.cs`, `Bbs757DisplayFilesNotice.cs`, `Bbs757DisplaySpeech.cs`, `Bbs757DisplayRegistry.cs` | The app side (the simulator's state and the readers' inputs from SimConnect's cache, the Ctrl+M mutes, the non-interrupting announce, the logs, the session), the once-per-session "files could not be loaded" line, the status lines, and the registry of monitors, rows, keys and windows. |
+| `Services/WasmMemory/IDisplayReader.cs` | What one reader supplies (`IDisplayReader<TLayout, TReading>`), a sampler (`IDisplaySampler<TReading>`), a reading (`IDisplayReading.Corrupt`), a simulator input (`DisplaySimInput`) and a spoken line with its Ctrl+M row (`DisplaySpokenLine`). |
+| `Services/WasmMemory/IDisplayEnvironment.cs`, `IDisplayFilesNotice.cs` | The monitor's outside world (`IDisplayEnvironment`) and the aircraft's "files could not be loaded" line as the monitor reaches it (`IDisplayFilesNotice`): apart from the reader types, so a tool that links a sampler never takes them. |
+| `Services/WasmMemory/DisplayMonitor.cs` | The one state machine every 757 reader runs on: the 737 FMA monitor's states and timings, generic over the reader. Until 2026-12 `Bbs757DisplayMonitor`; the names are no aircraft's, so another aircraft's readers can run on it. |
+| `Bbs757DisplayEnvironment.cs`, `Bbs757DisplayFilesNotice.cs`, `Services/WasmMemory/DisplaySpeech.cs`, `Bbs757DisplayRegistry.cs` | The app side (the simulator's state and the readers' inputs from SimConnect's cache, the Ctrl+M mutes, the non-interrupting announce, the logs, the session), the once-per-session "files could not be loaded" line, the status lines, and the registry of monitors, rows, keys and windows. |
 | `Bbs757FmaReader.cs`, `Bbs757FmaDisplay.cs`, `Bbs757FmaSpeech.cs` | The FMA: sampler, reader, words. |
 | `Bbs757UpperEicasReader.cs`, `Bbs757UpperEicasReading.cs`, `Bbs757UpperEicasDisplay.cs`, `Bbs757UpperEicasSpeech.cs` | The upper EICAS. |
 | `Bbs757LowerEicasReader.cs`, `Bbs757LowerEicasReading.cs`, `Bbs757LowerEicasDisplay.cs`, `Bbs757LowerEicasText.cs` | The lower EICAS. |
@@ -871,7 +872,7 @@ roots and the same optional generator as the 737's, and hands them to `StartDisp
 ### What differs from the 737
 
 - **One generic monitor, not a copy per display.** The 737's four monitors are copies of one state machine;
-  the 757's readers share `Bbs757DisplayMonitor<TLayout, TReading>`.
+  the 757's readers share `DisplayMonitor<TLayout, TReading>`.
 - **No comparison with the simulator** ([B757-30]). The 737's readers gate every reading on the PMDG SDK or on
   simulator values ([WASM-6], [WASM-10], [WASM-13], [WASM-19]). The 757's trust a reading on structure alone: the
   layout fits the file, the object is found by its vtable pointer with every read inside the module, and the
@@ -881,9 +882,9 @@ roots and the same optional generator as the 737's, and hands them to `StartDisp
   BlueBird's own draw takes it, never as a check.
 - **Waiting for the simulator, not for an SDK.** The monitor waits while SimConnect is disconnected, no flight
   runs or the loaded title is not a 757's.
-- **The 757's own reasons and notice.** `Bbs757DisplayReasons` ("BlueBird file not recognised", "BlueBird 757
+- **The 757's own reasons and notice.** `DisplayReasons` ("BlueBird file not recognised", "BlueBird 757
   files not found", and the reasons the two aircraft word alike); the session words its failures for the 737, so
-  `Bbs757DisplayReasons.FromSession` rewords them before they are spoken. With no layout file loaded,
+  `DisplayReasons.FromSession` rewords them before they are spoken. With no layout file loaded,
   `Bbs757DisplayFilesNotice` says "BlueBird display files could not be loaded; the display keys fall back to AI
   reading." once per module session, as [WASM-29] does for the 737.
 - **Optional parts.** A lower EICAS page and each of the EHSI's five parts is null with its reason when not
@@ -919,7 +920,7 @@ The 757's tests build their layouts in code (sample records, never BlueBird's fi
 memory: `Bbs757LayoutFileTests`, `Bbs757UpperEicasLayoutTests`, `Bbs757LowerEicasLayoutTests`,
 `Bbs757EhsiLayoutTests` and `Bbs757EhsiLayoutPartsTests` (each record saves and loads back byte-identical under any
 culture, a damaged file is refused, a file without the EHSI's parts loads with them missing);
-`Bbs757DisplayMonitorTests`, `Bbs757DisplayRegistryTests`, `Bbs757DisplaysWiringTests` and `Bbs757DisplayFormTests`;
+`DisplayMonitorTests`, `Bbs757DisplayRegistryTests`, `Bbs757DisplaysWiringTests` and `Bbs757DisplayFormTests`;
 per reader `Bbs757Fma*Tests`, `Bbs757UpperEicas*Tests`, `Bbs757LowerEicas*Tests` and `Bbs757Ehsi*Tests`; and for
 the tablet `Bbs757EfbMemoryTests` and `Bbs757EfbModelReaderTests`. The offsets in the sample records are copies of
 those measured in the build analyzed in November 2026; nothing reads them but the tests.
