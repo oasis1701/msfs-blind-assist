@@ -14,8 +14,10 @@ public readonly record struct TaxiRouteLeg(string Name, TaxiRouteLegSource Sourc
 }
 
 /// <summary>CrossedOnly: SayIntentions named the taxiway, and its ground track only crosses
-/// it. SameTaxiwayAgain: the repeat of the taxiway before a CrossedOnly leg ("G, H1, G": the
-/// second G), which is the same leg going on.</summary>
+/// it. SameTaxiwayAgain: the same leg going on, named once more: the repeat of the taxiway
+/// before a CrossedOnly leg ("G, H1, G": the second G), or a taxiway named again directly
+/// after itself, as SayIntentions does after each runway the taxiway crosses
+/// ("N, RWY15R, N": the second N).</summary>
 public enum TaxiRouteLegOmission { None, CrossedOnly, SameTaxiwayAgain }
 
 /// <summary>Matches the taxiway names of flight.json's taxi_route against the scenery's own
@@ -75,13 +77,18 @@ public static class SayIntentionsTaxiRouteResolver
         for (int t = 0; t < trackKeys.Length; t++)
             trackKeys[t] = SayIntentionsClearanceParser.NormalizeTaxiwayName(trackLegs[t]);
 
-        // One forward cursor locates each resolved leg in the track.
+        // One forward cursor locates each resolved leg in the track. A taxiway named again
+        // directly after itself is the same leg going on ([SITR-11]): it shares the track
+        // leg of the mention before it, so a hole beside it still has both anchors.
         var index = new int?[n];
         int cursor = 0;
+        string? previousKey = null;
         for (int i = 0; i < n; i++)
         {
-            if (legs[i].Source == TaxiRouteLegSource.Unresolved) continue;
+            if (legs[i].Source == TaxiRouteLegSource.Unresolved) { previousKey = null; continue; }
             string key = SayIntentionsClearanceParser.NormalizeTaxiwayName(legs[i].Name);
+            if (key == previousKey) { index[i] = index[i - 1]; continue; }
+            previousKey = key;
             for (int t = cursor; t < trackKeys.Length; t++)
             {
                 if (trackKeys[t] != key) continue;
@@ -296,9 +303,42 @@ public static class SayIntentionsTaxiRouteResolver
         return false;
     }
 
+    /// <summary>Marks a taxiway named again directly after itself as the same leg going on,
+    /// so it reaches the planner once ([SITR-11]). SayIntentions names a taxiway again after
+    /// each runway it crosses ("N, RWY15R, N, RWY15L, N"), and the runway tokens in the
+    /// middle are dropped ([SITR-1]), which leaves the name several times in a row. "Directly
+    /// after" is read among the legs that are seated: a name the scenery lacks or a leg
+    /// already left out in between ("T, X, T" with X unresolved) does not make the second
+    /// mention a leg of its own, since nothing would be seated between the two. Needs no
+    /// track. Legs keep their place; only <see cref="TaxiRouteLeg.Omission"/> changes.</summary>
+    public static IReadOnlyList<TaxiRouteLeg> MarkTaxiwaysNamedAgain(IReadOnlyList<TaxiRouteLeg> legs)
+    {
+        TaxiRouteLeg[]? marked = null;
+        string? lastSeated = null;
+        for (int i = 0; i < legs.Count; i++)
+        {
+            TaxiRouteLeg leg = legs[i];
+            if (leg.Source == TaxiRouteLegSource.Unresolved || leg.Omission != TaxiRouteLegOmission.None)
+                continue;
+
+            string key = SayIntentionsClearanceParser.NormalizeTaxiwayName(leg.Name);
+            if (key == lastSeated)
+            {
+                marked ??= legs.ToArray();
+                marked[i] = leg with { Omission = TaxiRouteLegOmission.SameTaxiwayAgain };
+            }
+            else
+            {
+                lastSeated = key;
+            }
+        }
+        return marked ?? legs;
+    }
+
     /// <summary>Resolve, then fill the holes, then cut what is behind, then leave out what the
-    /// track only crosses. The snap runs at most once, and only when a hole, a cut or a
-    /// taxiway named around another needs the track.</summary>
+    /// track only crosses, then what is named again directly after itself. The snap runs at
+    /// most once, and only when a hole, a cut or a taxiway named around another needs the
+    /// track.</summary>
     public static TaxiRoutePlan ResolveTaxiRoute(
         ParsedTaxiRoute route,
         IReadOnlyCollection<string> realTaxiwayNames,
@@ -325,6 +365,10 @@ public static class SayIntentionsTaxiRouteResolver
         // the whole track is the route's own path even when the aircraft is not yet on it.
         if (snap != null)
             legs = MarkCrossedTaxiways(legs, snap.Taxiways);
+
+        // Last, and with or without a track: what the steps above left out decides which
+        // mentions now follow one another.
+        legs = MarkTaxiwaysNamedAgain(legs);
 
         return new TaxiRoutePlan(legs, behind, trackPosition, snap);
     }

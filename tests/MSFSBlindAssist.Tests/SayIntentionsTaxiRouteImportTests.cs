@@ -181,6 +181,22 @@ public class SayIntentionsTaxiRouteImportTests
         Assert.Equal(new[] { "H1", "H" }, choice.Plan!.Crossed);
     }
 
+    [Fact]
+    public void The_KBOS_departure_route_names_the_taxiway_that_crosses_three_runways_once()
+    {
+        // KBOS 2026-12-05, as measured: SayIntentions names N again after each runway N
+        // crosses, and the press was off the track. The window got four "Via N" steps and
+        // the route summary read "via E, E2, K, B, N, N, N, N" ([SITR-11]).
+        string[] kbos = { "B", "E", "E2", "K", "N" };
+        var choice = MainForm.ChooseImportTaxiways(
+            SayIntentionsTaxiRouteParser.Parse("E, E2, K, B, N, RWY15R, N, RWY15L, N, RWY22R, N, RWY22L"),
+            kbos, n => n, TrackPosition.OffTrack,
+            () => throw new InvalidOperationException("every name resolves: nothing to snap"),
+            new[] { "E", "E2", "K", "B", "N" });
+
+        Assert.Equal(new[] { "E", "E2", "K", "B", "N" }, choice.Taxiways);
+    }
+
     private static List<TaxiAssistForm.ExternalHoldShort> HoldShortsOn(
         string taxiRoute, string snap, params (string After, string Runway)[] holdShorts)
     {
@@ -210,6 +226,23 @@ public class SayIntentionsTaxiRouteImportTests
                 new TaxiAssistForm.ExternalHoldShort(1, "09"),
                 new TaxiAssistForm.ExternalHoldShort(1, "27"),
                 new TaxiAssistForm.ExternalHoldShort(2, "17L")
+            },
+            mapped);
+    }
+
+    [Fact]
+    public void Hold_shorts_after_mentions_of_a_taxiway_named_again_all_land_on_its_one_step()
+    {
+        // Seated: B, T. SayIntentions names T again after each runway it crosses
+        // ([SITR-11]); a hold-short after any of those mentions belongs to the one T step.
+        var mapped = HoldShortsOn(
+            "B, T, RWY15R, T, RWY22R, T, RWY22L", "B,T", ("T", "15R"), ("T", "22R"));
+
+        Assert.Equal(
+            new[]
+            {
+                new TaxiAssistForm.ExternalHoldShort(1, "15R"),
+                new TaxiAssistForm.ExternalHoldShort(1, "22R")
             },
             mapped);
     }

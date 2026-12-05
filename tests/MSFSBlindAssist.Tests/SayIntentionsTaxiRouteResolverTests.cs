@@ -79,6 +79,10 @@ public class SayIntentionsTaxiRouteResolverTests
     [InlineData("N5,?X,C", "N 5,B,C", "N5,*B,C")]
     [InlineData("A,C", "A,B,C", "A,C")]
     [InlineData("A,?X,C", "", "A,?X,C")]
+    // A taxiway named again directly after itself is the one track leg it already has
+    // ([SITR-11]), so a hole beside the second mention still has both anchors.
+    [InlineData("A,A,?X,C", "A,B,C", "A,A,*B,C")]
+    [InlineData("A,?X,C,C,?Y,E", "A,B,C,D,E", "A,*B,C,C,*D,E")]
     public void FillFromTrack_fills_only_the_holes(string legs, string track, string expected)
     {
         var trackLegs = track.Length == 0 ? new List<string>() : track.Split(',').ToList();
@@ -403,5 +407,86 @@ public class SayIntentionsTaxiRouteResolverTests
         var (plan, _) = Plan("A, B", TrackPosition.Along, "Y,Z");
         Assert.Equal(new[] { "A", "B" }, plan.Taxiways);
         Assert.Empty(plan.Behind);
+    }
+
+    // --- A taxiway named again directly after itself ([SITR-11]) --------------------------
+
+    [Theory]
+    [InlineData(TrackPosition.AtStart)]
+    [InlineData(TrackPosition.OffTrack)] // KBOS 2026-12-05
+    [InlineData(TrackPosition.NoTrack)]
+    public void A_taxiway_named_again_after_each_runway_it_crosses_is_one_leg(TrackPosition position)
+    {
+        // The KBOS shape: SayIntentions names the taxiway again after each runway it
+        // crosses. The runway tokens in the middle are dropped ([SITR-1]), which leaves the
+        // name four times in a row.
+        var (plan, snaps) = Plan("E, B2, C, B, T, RWY15R, T, RWY15L, T, RWY22R, T, RWY22L", position, null);
+        Assert.Equal(new[] { "E", "B2", "C", "B", "T" }, plan.Taxiways);
+        Assert.Empty(plan.Crossed);
+        Assert.Empty(plan.Unresolved);
+        Assert.Equal(0, snaps);
+    }
+
+    [Fact]
+    public void A_taxiway_named_again_keeps_its_place_among_the_names_as_listed()
+    {
+        // The controller's hold-shorts are matched against every mention; each one stands
+        // for the one leg that is seated.
+        var (plan, _) = Plan("B, T, RWY15R, T, RWY22R, T", TrackPosition.AtStart, null);
+        Assert.Equal(new[] { "B", "T", "T", "T" }, plan.NamedTaxiways);
+        Assert.Equal(new[] { 0, 1, 1, 1 }, plan.SeatedIndexOfNamed);
+    }
+
+    [Fact]
+    public void A_taxiway_named_twice_in_a_row_is_one_leg()
+    {
+        var (plan, _) = Plan("T, T, G1", TrackPosition.NoTrack, null);
+        Assert.Equal(new[] { "T", "G1" }, plan.Taxiways);
+    }
+
+    [Fact]
+    public void A_taxiway_named_again_under_another_spelling_is_one_leg()
+    {
+        var (plan, _) = Plan("N5, RWY09, n 5, C", TrackPosition.NoTrack, null);
+        Assert.Equal(new[] { "N5", "C" }, plan.Taxiways);
+    }
+
+    [Fact]
+    public void A_taxiway_named_again_after_a_name_the_scenery_lacks_is_one_leg()
+    {
+        // X is not seated, so the two mentions of T would reach the planner side by side.
+        var (plan, _) = Plan("T, X, T, G1", TrackPosition.NoTrack, null);
+        Assert.Equal(new[] { "T", "G1" }, plan.Taxiways);
+        Assert.Equal(new[] { "X" }, plan.Unresolved);
+    }
+
+    [Fact]
+    public void A_taxiway_named_again_after_a_left_out_pair_is_one_leg()
+    {
+        // "A, B, A" loses B and the second A ([SITR-9]); the A after the runway is that
+        // same leg once more.
+        var (plan, _) = Plan("A, B, A, RWY09, A, C", TrackPosition.AtStart, "A,C");
+        Assert.Equal(new[] { "A", "C" }, plan.Taxiways);
+        Assert.Equal(new[] { "B" }, plan.Crossed);
+    }
+
+    [Fact]
+    public void A_name_the_scenery_lacks_after_a_taxiway_named_again_is_still_filled()
+    {
+        var (plan, _) = Plan("T, RWY15R, T, X, C", TrackPosition.AtStart, "T,B,C");
+        Assert.Equal(new[] { "T", "B", "C" }, plan.Taxiways);
+        Assert.Empty(plan.Unresolved);
+    }
+
+    [Fact]
+    public void A_late_press_on_a_taxiway_named_again_takes_the_earlier_mentions_as_behind()
+    {
+        // A limit of [SITR-11], pinned: on a tie the cut resumes at the LATEST mention
+        // ([SITR-5]), so only one mention is among the names ahead. The route is right; a
+        // second hold-short given after a second mention has no name left to land on.
+        var (plan, _) = Plan("B, T, RWY15R, T, RWY22R, T", TrackPosition.Along, "T");
+        Assert.Equal(new[] { "T" }, plan.Taxiways);
+        Assert.Equal(new[] { "T" }, plan.NamedTaxiways);
+        Assert.Equal(new[] { "B", "T", "T" }, plan.Behind.Select(l => l.Name));
     }
 }

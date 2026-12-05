@@ -274,12 +274,22 @@ least one taxiway, the import takes the taxiways from it, in order:
 - A runway at the end (`RWY17L`) is the destination. A runway at the start is the runway
   you are on (after landing, `"RWY24, E7, T, G1"`), never a destination. A runway in the
   middle is dropped.
-- On the one departure read so far (KMCO, 2026-12-03,
+- A taxiway named again directly after itself is one taxiway, driven once. SayIntentions
+  names a taxiway again after each runway it crosses: at KBOS
+  `"E, E2, K, B, N, RWY15R, N, RWY15L, N, RWY22R, N, RWY22L"`. With the runways in the
+  middle dropped, N stands four times in a row. The route gets N once, and you hear it
+  once: "Via E, E2, K, B, N." Nothing else is said about it. A hold-short the controller
+  gave after any of those mentions is set on that one step ([SITR-11], and the
+  [Sixth capture](#sixth-capture-kbos-departure-2026-12-05)). A taxiway the route really
+  returns to after driving another one ("A, B, A") stays as named.
+- On the first departure read (KMCO, 2026-12-03,
   `"J3, J, G, H1, G, H10, H, RWY35L, H10"`) the departure runway was NOT at the end: one
   taxiway followed it. That makes it a runway in the middle, so it is dropped, and the
   destination comes from the clearance's words or the flight file, exactly as it did
   before `taxi_route` was read (see
-  [Fifth capture](#fifth-capture-kmco-departure-2026-12-03)).
+  [Fifth capture](#fifth-capture-kmco-departure-2026-12-03)). On the second (KBOS,
+  2026-12-05) it was at the end, as in SayIntentions' own example, and the destination
+  came from the route.
 
 The route is **not** checked against the clearance's words, and no "differs" line is
 spoken: a press means you have your clearance (the owner's decision, 2026-12-02).
@@ -651,6 +661,67 @@ The field values as captured:
 `SayIntentionsLiveClearanceTests` pins the captured clearance verbatim;
 `SayIntentionsLiveFlightJsonTests` pins the file shape and these field values.
 
+### Sixth capture: KBOS departure, 2026-12-05
+
+(A departure from KBOS, runway 22L. This is the import's own log line of the press at
+21:48:44 local time, 65 seconds after Ground's taxi clearance, stamp 20:47:39Z, together
+with the `flight.json` of that minute.) It is the first import with a hold-short on the
+`taxi_route` path, and the first departure whose runway token came last.
+
+| Field | Value |
+| --- | --- |
+| `taxi_route` | `"E, E2, K, B, N, RWY15R, N, RWY15L, N, RWY22R, N, RWY22L"` |
+| `taxi_path` | 135 points |
+| The log's `routeRunways=` | `[lead:-;dest:22L;mid:15R,15L,22R]` |
+| The log's `trackPosition=` | `OffTrack` |
+| The log's `clearanceTaxiways=` | `[E,E2,K,B,N]`, `clearanceAgrees=true` |
+| The log's `holdShorts=` | `[15R after N]` |
+| The log's `applied=` | `[E,E2,K,B,N,N,N,N]` |
+
+What follows from it:
+
+1. **The runway token can be last on a departure.** `RWY22L` ends the string, as in
+   SayIntentions' own example, and the import took runway 22L from it ([SITR-2]). At KMCO
+   two days earlier one taxiway followed the runway. Two departures, two forms.
+2. **SayIntentions lists the runways a taxiway crosses, and names the taxiway again after
+   each.** N is named four times, with `RWY15R`, `RWY15L` and `RWY22R` between the
+   mentions. The clearance's words named N once.
+3. **The import seated every mention as its own step.** The window got "Via E, Via E2,
+   Via K, Via B, Via N, Hold short of runway 15R, Via N, Via N, Via N", and both summaries
+   read "via E, E2, K, B, N, N, N, N". The owner reported it as a bug the same day; a
+   taxiway named again directly after itself is now one leg ([SITR-11]).
+4. **The hold-short came from the clearance's words** ([SITR-6]) and was set after the
+   first N.
+5. **The route itself was right.** Guidance loaded 62 segments and 3,702 m, with
+   `crosses=15R,22R` and no runway without a stop. The router read "N, N, N, N" as a
+   repeat, built its plain and its honoured route ([RTE-33]) and took the plain one.
+6. **`RWY15L` is in the string, and this scenery's route does not cross 15L.** In the
+   FS2024 navdata no edge of N crosses 15L's centerline between the runway's ends (N meets
+   that line at the runway end), so the app counts 15R and 22R only. SayIntentions' own
+   track does not cross it between the ends either: its nearest point is 26 m from that
+   centerline.
+
+**The same route with N named once.** Run outside the simulator the same day with
+`tools/VirtualPilot` on the FS2024 navdata, from the logged position of the press
+(42.3601804, -71.0204418, heading 301) to runway 22L, with a hold short of runway 15R
+after N:
+
+| Taxiways given | Route to runway 22L |
+| --- | --- |
+| E, E2, K, B, N, N, N, N (the import before the fix) | 61 segments, 3,702 m |
+| E, E2, K, B, N (the import now) | the same 61 segments, 3,702 m |
+
+Both runs stop before runways 15R, 22R and 22L at the same places and end lined up on
+22L. Only the first sentence differs: "Route to Runway 22L via E, E2, K, B, N.
+3.7 kilometres, crossing runways 15R at N and 22R at N." (VirtualPilot's graph has no
+online taxiway names, which is why it has one segment fewer than the app's 62.)
+
+Both runs also end with the same finding, which is therefore not from the repeat: after
+the stop before runway 15R and "Continuing. Taxiway N.", the aircraft enters 15R with no
+"Crossing" call naming it. Not looked into here.
+
+Not checked: the window and the spoken summary in the simulator after the fix.
+
 ### Fifth capture: KMCO departure, 2026-12-03
 
 (A KMCO → KPIT flight, still parked. `flight.json` was read ONCE, at 00:37:29 local time,
@@ -683,7 +754,8 @@ clearance:
 What follows from it:
 
 1. **On a departure the runway token is not always last.** Here it was second to last,
-   and one taxiway followed it. The changelog's runway-last form is still unmeasured.
+   and one taxiway followed it. The changelog's runway-last form was measured two days
+   later, at KBOS (the sixth capture).
 2. **The name after the runway is the taxiway the track ends on.** The snapped track's
    last leg is H10 too, and the track's last point is SayIntentions' own runway entry
    point. The hold point SayIntentions publishes lies about 97 m before it. So the
@@ -750,7 +822,7 @@ What it does not show:
 - **What the field holds before the clearance on a departure.** There was one read, after
   the clearance.
 - **Whether the runway token is always second to last on a departure.** This is one
-  string at one airport.
+  string at one airport. (It is not: at KBOS, two days later, it was last.)
 
 The parser is unchanged. From the string alone, a runway that is second to last can be a
 destination followed by its entry taxiway (this departure) or a runway crossed just
