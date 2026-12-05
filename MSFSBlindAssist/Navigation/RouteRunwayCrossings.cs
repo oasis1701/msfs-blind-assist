@@ -891,7 +891,8 @@ public static class RouteRunwayCrossings
 
         string destBare = StripRunwayPrefix(destinationName);
         var nodes = ClassificationNodes(route, aircraft, out bool aircraftPrepended);
-        var passages = RunwayRouteClassifier.ClassifyAll(nodes, runways)
+        // With the runways passed round their END between their own hold lines ([HLD-27]): a hold is owed there too.
+        var passages = RunwayRouteClassifier.ClassifyAll(nodes, runways, holdLineEndCrossings: true)
             .Select(p => ToRouteIndices(p, aircraftPrepended))
             .ToList();
         foreach (var passage in passages)
@@ -916,6 +917,7 @@ public static class RouteRunwayCrossings
                 // crossing invites a stop on the runway (ComposeUnheldWarning skips it).
                 Passed = passed,
                 Location = LocationFor(route.Segments, passage, stopLabel),
+                RoundTheEnd = passage.RoundTheEnd,
                 StopNodeIndex = stopNodeIndex,
                 ReachNodeIndex = passage.ReachIndex,
             });
@@ -1049,7 +1051,8 @@ public static class RouteRunwayCrossings
 
         placed = null;
         var nodes = ClassificationNodes(route, aircraft, out bool aircraftPrepended);
-        var passages = RunwayRouteClassifier.Classify(nodes, RunwayShape.For(runway))
+        // The same passages the automatic pass holds for, an end crossing between hold lines included ([HLD-27]).
+        var passages = RunwayRouteClassifier.Classify(nodes, RunwayShape.For(runway), holdLineEndCrossings: true)
             .Select(p => ToRouteIndices(p, aircraftPrepended))
             .ToList();
         RunwayPassage? passage;
@@ -1076,6 +1079,7 @@ public static class RouteRunwayCrossings
             Designator = announcedDesignator,
             Held = true,
             Location = LocationFor(route.Segments, passage, stopLabel),
+            RoundTheEnd = passage.RoundTheEnd,
             StopNodeIndex = stopNodeIndex,
             ReachNodeIndex = passage.ReachIndex,
         };
@@ -1148,6 +1152,23 @@ public static class RouteRunwayCrossings
                  NormalizeDesignator(e.Designator).Equals(recip, StringComparison.OrdinalIgnoreCase)));
             if (!already) route.RunwayEvents.Add(ev);
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="holdNodeId"/> is the stop the route was given for a runway it passes round the END of
+    /// between that runway's hold lines (<see cref="TaxiRouteRunwayEvent.RoundTheEnd"/>, [HLD-27]): the near line of
+    /// that crossing. The incursion guard words such a line as a crossing ([HLD-29]) although the route never goes
+    /// onto the pavement after it. False for the far line, for any other node and with no route.
+    /// </summary>
+    public static bool IsEndCrossingStop(TaxiRoute? route, int holdNodeId)
+    {
+        if (route?.RunwayEvents is null || route.Segments.Count == 0) return false;
+        foreach (var e in route.RunwayEvents)
+        {
+            if (e is null || !e.RoundTheEnd || e.StopNodeIndex < 0 || e.StopNodeIndex > route.Segments.Count) continue;
+            if (NodeAt(route.Segments, e.StopNodeIndex)?.NodeId == holdNodeId) return true;
+        }
+        return false;
     }
 
     /// <summary>

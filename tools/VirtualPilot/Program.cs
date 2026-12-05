@@ -3235,6 +3235,42 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
 
             // Runway entered?
             var rUnder = TaxiGuidanceHarnessBridge.RunwayUnder(w.Graph, lat, lon);
+            // A stop for a runway the pilot then passes round the END of, never on its pavement (HLD-27). The
+            // harness's own sum, from the track flown: changing side of a runway's extended centerline up to 150 m
+            // beyond its pavement end marks the latest stop naming that runway, at most 220 m behind. Entering
+            // that runway within the next 150 m makes it an ordinary entry stop after all (a lineup that swings
+            // round the threshold: YBBN 19L from B1); otherwise the end pass uses the stop up. The flight's LAST
+            // stop, when it is for the destination runway itself, is never used up this way: a lineup that swings
+            // beyond the end and never reaches the pavement stays the HOLD_WITHOUT_RUNWAY it was (KABQ 12, KONT
+            // 08L). The same end pass answers a "Crossing runway X." said at that line (HLD-29), which is then no
+            // CROSSING_CALLED_NO_RUNWAY.
+            if (stepM > 0 && rUnder == null
+                && (pendingCrossing != null || stops.Any(x => !x.Used && x.EndPass == null && DepartureRig.MentionsRunway(x.Text))))
+                foreach (var endRwy in w.Graph.RunwayCenterlines)
+                {
+                    var endShape = RunwayShape.For(endRwy);
+                    if (endShape.IsDegenerate) continue;
+                    double sideBefore = endShape.Project(pLat, pLon).Lateral;
+                    var (alongNow, sideNow) = endShape.Project(lat, lon);
+                    if (sideBefore * sideNow > 0 || sideBefore == sideNow) continue;
+                    double beyondEnd = Math.Max(endShape.ExtentMinMeters - alongNow, alongNow - endShape.ExtentMaxMeters);
+                    if (beyondEnd <= 0 || beyondEnd > 150) continue;
+                    if (pendingCrossing is { } pcRound && DepartureRig.NamesRunway(pcRound.text, endRwy)) pendingCrossing = null;
+                    var endStop = stops.LastOrDefault(x => !x.Used && x.EndPass == null && DepartureRig.NamesRunway(x.Text, endRwy));
+                    if (endStop == null || odo - endStop.Odo > 220) continue;
+                    bool destRunway = plan.DestRunway != null && (endRwy.Name1 == plan.DestRunway || endRwy.Name2 == plan.DestRunway);
+                    endStop.EndPass = (odo, destRunway,
+                        $"\"{endStop.Text}\" then passed {beyondEnd:F0} m beyond the end of runway {endRwy.Name1}/{endRwy.Name2}, {odo - endStop.Odo:F0} m later");
+                }
+            foreach (var passed in stops.Where(x => !x.Used && x.EndPass != null).ToList())
+            {
+                var pass = passed.EndPass!.Value;
+                if (rUnder != null && DepartureRig.NamesRunway(passed.Text, rUnder)) { passed.EndPass = null; continue; }
+                if (rUnder == null && odo - pass.Odo <= 150) continue;
+                if (pass.DestRunway && ReferenceEquals(passed, stops[^1])) continue;
+                passed.Used = true;
+                found.Add(new Finding(w.Icao, "HOLD_FOR_RUNWAY_END", where, pass.What));
+            }
             if (pendingBehind is { } pb)
             {
                 if (rUnder != null && DepartureRig.NamesRunway(pb.text, rUnder)) pendingBehind = null;
@@ -3362,6 +3398,14 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
         {
             lastLineupLine = swing.ResultsField();
             if (trace) Console.WriteLine($"  LINEUP first,max,swings5,panFlips,seconds,linedUp,bursts,smallBursts = {lastLineupLine}");
+        }
+        // An end pass still open when the flight ended (the destination less than 150 m after it). The last stop,
+        // for the destination runway itself, is left to HOLD_WITHOUT_RUNWAY below, as before the end-pass check.
+        foreach (var passed in stops.Where(x => !x.Used && x.EndPass != null).ToList())
+        {
+            if (passed.EndPass!.Value.DestRunway && ReferenceEquals(passed, stops[^1])) continue;
+            passed.Used = true;
+            found.Add(new Finding(w.Icao, "HOLD_FOR_RUNWAY_END", where, passed.EndPass!.Value.What));
         }
         if (done)
             foreach (var hs in stops.Where(x => !x.Used && DepartureRig.MentionsRunway(x.Text)))
@@ -4524,6 +4568,8 @@ sealed class TaxiPlan
 sealed class HoldStop
 {
     public double Odo, Lat, Lon, T; public string Text; public bool Used;
+    /// <summary>The track changed side of this stop's runway beyond its pavement end (HLD-27): at what distance flown, whether that runway is the flight's destination, and the line to report.</summary>
+    public (double Odo, bool DestRunway, string What)? EndPass;
     public HoldStop(double odo, double lat, double lon, string text, double t) { Odo = odo; Lat = lat; Lon = lon; Text = text; T = t; }
 }
 
