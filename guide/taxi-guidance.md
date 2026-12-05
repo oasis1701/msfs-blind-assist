@@ -724,7 +724,7 @@ If you fly with SayIntentions, BA can fill in the planner from the taxi clearanc
 
 By default the import only fills the form, and you press **Calculate Route** yourself after checking it. If you would rather it started guidance straight away, tick **SayIntentions import starts taxi guidance immediately** in the SayIntentions section of the Taxi Guidance settings tab. After landing, when SayIntentions has assigned you an arrival gate, the import always routes you to a gate, never back to a runway.
 
-The details, including how BA reads the clearance and SayIntentions' own ground track, are in [SayIntentions](networks-and-integrations.md#sayintentions).
+The details, including how BA reads the route SayIntentions publishes for your clearance and when it falls back to the clearance's words and SayIntentions' own ground track, are in [SayIntentions](networks-and-integrations.md#sayintentions).
 
 ## Progressive Taxi {#taxi-progressive}
 
