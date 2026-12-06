@@ -354,6 +354,45 @@ public class FenixCabinEventsTests
         Assert.Equal("Cautions: " + string.Join("; ", said.Select(e => e.Text["Cabin caution: ".Length..])), status);
     }
 
+    // Fenix 3.0.0.8283's FAP shows the waste-level caution on the ground only (B>30&&onGround), so a tank
+    // that passes 30 percent in flight says nothing until the aircraft is down.
+    [Fact]
+    public void The_waste_level_caution_is_said_on_the_ground_never_in_flight()
+    {
+        const string Said = "Cabin caution: Waste tank not empty, check level: ground service required";
+        var events = new FenixCabinEvents();
+        FenixCabinData At(double waste, FenixDataValue ground)
+            => Poll((FenixCabinNames.WasteTank, Num(waste)), (FenixCabinNames.OnGround, ground));
+
+        string[][] said = Run(events, A320,
+            At(29.5, False),      // The baseline, in flight.
+            At(30.5, False),      // Passing 30 percent in flight: nothing.
+            At(42, False),
+            At(42, True),         // Touchdown: the FAP shows it now.
+            At(42, True),
+            At(42, Unknown),      // A read without the ground state keeps the last known one.
+            At(42, False),        // Airborne again: the caution goes, and going is not said.
+            At(42, True));        // The next landing says it again.
+
+        Assert.Equal(new string[][] { [], [], [], [Said], [], [], [], [Said] }, said);
+    }
+
+    // A caution that already shows when the monitoring starts is not said, and neither is this one when the
+    // ground state is the value that comes late: the first known value of a name is its baseline. From
+    // there on the ground state is followed as any other.
+    [Fact]
+    public void A_waste_level_caution_whose_ground_state_comes_late_is_a_baseline()
+    {
+        const string Said = "Cabin caution: Waste tank not empty, check level: ground service required";
+        var events = new FenixCabinEvents();
+        FenixCabinData At(FenixDataValue ground)
+            => Poll((FenixCabinNames.WasteTank, Num(42)), (FenixCabinNames.OnGround, ground));
+
+        string[][] said = Run(events, A320, At(Unknown), At(True), At(False), At(True));
+
+        Assert.Equal(new string[][] { [], [], [], [Said] }, said);
+    }
+
     [Theory]
     [InlineData("de-DE")]
     [InlineData("sv-SE")]
@@ -365,14 +404,14 @@ public class FenixCabinEventsTests
                 .Concat(new[]
                 {
                     (Door("d1l"), False), (FenixCabinNames.CargoForward, False), (FenixCabinNames.CargoFwdMoving, False),
-                    (FenixCabinNames.WasteTank, Num(29.5))
+                    (FenixCabinNames.WasteTank, Num(29.5)), (FenixCabinNames.OnGround, True)
                 }).ToArray()), A320);
 
             var said = events.Next(Poll(PassengerSlides(False)
                 .Concat(new[]
                 {
                     (Door("d1l"), True), (FenixCabinNames.CargoForward, True), (FenixCabinNames.CargoFwdMoving, False),
-                    (FenixCabinNames.WasteTank, Num(30.5))
+                    (FenixCabinNames.WasteTank, Num(30.5)), (FenixCabinNames.OnGround, True)
                 }).ToArray()), A320);
 
             Assert.Equal(new[]
