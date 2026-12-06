@@ -1,1 +1,1 @@
-The Fenix cabin caution "Waste tank not empty" now shows and is spoken only on the ground, as the flight attendant panel shows it since Fenix 3.0.0.8283. In flight you no longer hear it; with the tank above 30 percent it comes at touchdown.
+The Fenix cabin caution "Waste tank not empty" now shows and is spoken only on the ground, as the flight attendant panel shows it since Fenix 3.0.0.8283. In flight you no longer hear it; with the tank above 30 percent it is spoken about a minute after landing, once the landing roll is over.

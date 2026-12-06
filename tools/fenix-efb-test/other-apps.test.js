@@ -1603,6 +1603,52 @@ test('Unlabeled_pictures_on_Charts_and_quick_settings_are_hidden_and_their_butto
   }
 });
 
+// The Charts map's three pictures beside the zoom icons. fixtures/charts-map.html is the map (app-charts-map) cut from
+// a Fenix 3.0.0.8283 capture, which keeps the pictures the 3.0.0.7438 capture's snippet removed; the `hidden` the page
+// sets on "Stop tracking aircraft" is put back as read on the live page (that day's snippet kept only a picture's id,
+// class, src and alt). Read live on 3.0.0.8283: each picture takes the page's click, and "Track aircraft" and "Stop
+// tracking aircraft" trade the `hidden` attribute when one is pressed.
+test('The_Charts_map_pictures_the_page_clicks_are_buttons_named_by_their_own_alt', async () => {
+  const window = await load('charts-map');
+  try {
+    const ALTS = ['Centre map on aircraft position', 'Stop tracking aircraft', 'Track aircraft'];
+    const pictures = all(window, 'div.chart-viewer-controls img');
+    assert.deepStrictEqual(pictures.map(attr('alt')), ALTS, 'as captured: the page\'s own words');
+    assert.deepStrictEqual(pictures.map(p => p.hasAttribute('hidden')), [false, true, false], 'the page shows one tracking picture at a time');
+    assert.deepStrictEqual(pictures.map(attr('aria-label')), ALTS, 'named by its alt');
+    for (const picture of pictures) {
+      assert.strictEqual(picture.getAttribute('role'), 'button');
+      assert.strictEqual(picture.tabIndex, 0);
+      assert.strictEqual(picture.hasAttribute('aria-hidden'), false);
+    }
+    assert.deepStrictEqual(pressed(window, pictures[0]), { caught: true, clicks: 1 });
+    assert.deepStrictEqual(pressed(window, pictures[2], ' '), { caught: true, clicks: 1 });
+
+    // The zoom icons beside them are the buttons they were, and the element that holds all five is no control.
+    assert.deepStrictEqual(all(window, 'div.chart-viewer-controls i').map(nameOf), ['Zoom in', 'Zoom out']);
+    assert.deepStrictEqual(layerStamp(one(window, 'div.chart-viewer-controls')), NO_STAMP);
+    assert.deepStrictEqual(all(window, 'div.map-control-item').map(nameOf),
+      ['Map settings', 'World Map', 'High Airways', 'Low Airways', 'VFR', 'Dark map', 'Light map']);
+
+    // A second pass writes nothing, and the page's own alt, src and hidden state are as they were.
+    const attributes = attributesOf(window);
+    window.__msfsbaFenixEfb.pass();
+    assert.deepStrictEqual(attributesOf(window), attributes);
+    assert.deepStrictEqual(pictures.map(attr('src')),
+      ['/assets/img/locationon.svg', '/assets/img/navigatoroff.svg', '/assets/img/navigatoron.svg']);
+    assert.deepStrictEqual(pictures.map(p => p.hasAttribute('hidden')), [false, true, false]);
+
+    // A picture there with an empty alt is the page's word that it says nothing: no button, and nothing of the layer's.
+    const plain = window.document.createElement('img');
+    plain.setAttribute('alt', '');
+    pictures[0].parentElement.appendChild(plain);
+    await turns();
+    assert.deepStrictEqual(layerStamp(plain), NO_STAMP);
+  } finally {
+    window.close();
+  }
+});
+
 test('The_moving_map_is_named_without_a_role_or_a_Tab_stop_of_ours_and_the_chart_list_toggle_is_a_button', async () => {
   const window = await load('charts');
   try {

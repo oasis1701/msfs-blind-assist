@@ -72,6 +72,10 @@ public sealed class FenixCabinData
 
     /// <summary>True when any stored value is known (not <c>""</c> and not JSON null).</summary>
     public bool AnyKnown => _values.Values.Any(value => value.IsKnown);
+
+    /// <summary>True when any stored value but the named one's is known.</summary>
+    public bool AnyKnownBut(string name)
+        => _values.Any(pair => pair.Value.IsKnown && !string.Equals(pair.Key, name, StringComparison.Ordinal));
 }
 
 /// <summary>

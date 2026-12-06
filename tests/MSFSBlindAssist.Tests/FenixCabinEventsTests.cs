@@ -354,43 +354,109 @@ public class FenixCabinEventsTests
         Assert.Equal("Cautions: " + string.Join("; ", said.Select(e => e.Text["Cabin caution: ".Length..])), status);
     }
 
-    // Fenix 3.0.0.8283's FAP shows the waste-level caution on the ground only (B>30&&onGround), so a tank
-    // that passes 30 percent in flight says nothing until the aircraft is down.
+    // ---- The waste-level caution and the ground state ---------------------------------------------
+    // Fenix 3.0.0.8283's FAP shows the waste-level caution on the ground only (B>30&&onGround). The announcement
+    // follows a ground state that has lasted, so it never talks over the flare and the landing roll and a bounce
+    // or a bump never repeats it.
+
+    private const string WasteSaid = "Cabin caution: Waste tank not empty, check level: ground service required";
+    private const int OnGroundPolls = FenixCabinEvents.GroundHoldPolls;
+    private const int AirbornePolls = FenixCabinEvents.AirborneHoldPolls;
+
+    private static FenixCabinData WasteAt(double waste, FenixDataValue ground)
+        => Poll((FenixCabinNames.WasteTank, Num(waste)), (FenixCabinNames.OnGround, ground));
+
+    // What is said over `count` polls of the same values.
+    private static string[] Over(FenixCabinEvents events, int count, FenixCabinData poll)
+        => Enumerable.Range(0, count).SelectMany(_ => Texts(events.Next(poll, A320))).ToArray();
+
     [Fact]
-    public void The_waste_level_caution_is_said_on_the_ground_never_in_flight()
+    public void The_waste_level_caution_waits_until_the_aircraft_has_stayed_on_the_ground()
     {
-        const string Said = "Cabin caution: Waste tank not empty, check level: ground service required";
         var events = new FenixCabinEvents();
-        FenixCabinData At(double waste, FenixDataValue ground)
-            => Poll((FenixCabinNames.WasteTank, Num(waste)), (FenixCabinNames.OnGround, ground));
 
-        string[][] said = Run(events, A320,
-            At(29.5, False),      // The baseline, in flight.
-            At(30.5, False),      // Passing 30 percent in flight: nothing.
-            At(42, False),
-            At(42, True),         // Touchdown: the FAP shows it now.
-            At(42, True),
-            At(42, Unknown),      // A read without the ground state keeps the last known one.
-            At(42, False),        // Airborne again: the caution goes, and going is not said.
-            At(42, True));        // The next landing says it again.
+        // In flight: the baseline, then the level passing 30 percent says nothing.
+        Assert.Empty(Over(events, 1, WasteAt(29.5, False)));
+        Assert.Empty(Over(events, 1, WasteAt(30.5, False)));
+        Assert.Empty(Over(events, 3, WasteAt(42, False)));
 
-        Assert.Equal(new string[][] { [], [], [], [Said], [], [], [], [Said] }, said);
+        // Touchdown and the roll: nothing, until the aircraft has been on the ground for the whole hold.
+        Assert.Empty(Over(events, OnGroundPolls - 1, WasteAt(42, True)));
+        Assert.Equal([WasteSaid], Over(events, 1, WasteAt(42, True)));
+        Assert.Empty(Over(events, 10, WasteAt(42, True)));
+    }
+
+    [Fact]
+    public void A_bounce_or_a_bump_never_repeats_the_waste_level_caution()
+    {
+        var events = new FenixCabinEvents();
+        Assert.Empty(Over(events, 1, WasteAt(42, False)));
+
+        // A bounce: the wheels touch, leave and touch again. The hold starts over; nothing is said twice.
+        Assert.Empty(Over(events, 3, WasteAt(42, True)));
+        Assert.Empty(Over(events, 2, WasteAt(42, False)));
+        Assert.Empty(Over(events, OnGroundPolls - 1, WasteAt(42, True)));
+        Assert.Equal([WasteSaid], Over(events, 1, WasteAt(42, True)));
+
+        // The flag dropping for a moment while taxiing is no flight: the caution is not said again.
+        Assert.Empty(Over(events, AirbornePolls - 1, WasteAt(42, False)));
+        Assert.Empty(Over(events, OnGroundPolls + 5, WasteAt(42, True)));
+    }
+
+    [Fact]
+    public void A_touch_and_go_says_no_waste_level_caution()
+    {
+        var events = new FenixCabinEvents();
+        Assert.Empty(Over(events, 1, WasteAt(42, False)));
+
+        Assert.Empty(Over(events, OnGroundPolls - 1, WasteAt(42, True)));
+        Assert.Empty(Over(events, 30, WasteAt(42, False)));
+        Assert.Empty(Over(events, OnGroundPolls - 1, WasteAt(42, True)));
+    }
+
+    [Fact]
+    public void The_next_landing_says_the_waste_level_caution_again()
+    {
+        var events = new FenixCabinEvents();
+        Assert.Empty(Over(events, 1, WasteAt(42, False)));
+        Assert.Equal([WasteSaid], Over(events, OnGroundPolls, WasteAt(42, True)));
+
+        // Airborne for good: the caution goes, and going is not said.
+        Assert.Empty(Over(events, AirbornePolls + 20, WasteAt(42, False)));
+        Assert.Equal([WasteSaid], Over(events, OnGroundPolls, WasteAt(42, True)));
+    }
+
+    [Fact]
+    public void On_the_ground_the_waste_level_caution_is_said_as_soon_as_the_level_passes_30_percent()
+    {
+        // At the gate the ground state is the first one known, so it holds at once.
+        var events = new FenixCabinEvents();
+        Assert.Empty(Over(events, 2, WasteAt(29.5, True)));
+        Assert.Equal([WasteSaid], Over(events, 1, WasteAt(30.5, True)));
+        Assert.Empty(Over(events, 5, WasteAt(30.5, True)));
+    }
+
+    [Fact]
+    public void A_read_without_the_ground_state_neither_counts_toward_the_hold_nor_restarts_it()
+    {
+        var events = new FenixCabinEvents();
+        Assert.Empty(Over(events, 1, WasteAt(42, False)));
+
+        Assert.Empty(Over(events, OnGroundPolls - 2, WasteAt(42, True)));
+        Assert.Empty(Over(events, 3, WasteAt(42, Unknown)));
+        Assert.Empty(Over(events, 1, WasteAt(42, True)));
+        Assert.Equal([WasteSaid], Over(events, 1, WasteAt(42, True)));
     }
 
     // A caution that already shows when the monitoring starts is not said, and neither is this one when the
-    // ground state is the value that comes late: the first known value of a name is its baseline. From
-    // there on the ground state is followed as any other.
+    // ground state is the value that comes late: the first known ground state is the baseline at once.
     [Fact]
     public void A_waste_level_caution_whose_ground_state_comes_late_is_a_baseline()
     {
-        const string Said = "Cabin caution: Waste tank not empty, check level: ground service required";
         var events = new FenixCabinEvents();
-        FenixCabinData At(FenixDataValue ground)
-            => Poll((FenixCabinNames.WasteTank, Num(42)), (FenixCabinNames.OnGround, ground));
 
-        string[][] said = Run(events, A320, At(Unknown), At(True), At(False), At(True));
-
-        Assert.Equal(new string[][] { [], [], [], [Said] }, said);
+        Assert.Empty(Over(events, 2, WasteAt(42, Unknown)));
+        Assert.Empty(Over(events, OnGroundPolls + 5, WasteAt(42, True)));
     }
 
     [Theory]
