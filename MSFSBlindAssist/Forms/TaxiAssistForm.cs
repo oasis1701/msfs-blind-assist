@@ -1250,6 +1250,12 @@ public class TaxiAssistForm : Form
             ? Array.Empty<(string, double, double, double, double)>()
             : _graph.GetNamedEdges().ToList();
 
+    /// <summary>The scenery's own name for a taxiway the loaded airport lists under an
+    /// alias, through the graph's alias map. Returns <paramref name="name"/> unchanged
+    /// when it is no alias, or before an airport is loaded.</summary>
+    public string ResolveTaxiwayAlias(string name) =>
+        _graph == null ? name : _graph.ResolveTaxiwayName(name);
+
     /// <summary>Selects the first candidate that names a real entry in the form's
     /// destination list. The form owns its label formats — callers pass a normalized
     /// identifier ("15L", "A9"), never a constructed "Runway 15L".
@@ -1331,7 +1337,30 @@ public class TaxiAssistForm : Form
                 ? (runwayLabels ??= ListDestinations(true))
                 : (gateLabels ??= ListDestinations(false));
 
-            string? match = MatchDestinationLabel(offered, candidate.IsRunway, candidate.Identifier);
+            // A gate NAME can match several stands: the comparison keeps only what follows
+            // the kind word, so "Gate 7" and "Spot 7" are one name. All of them are
+            // collected and the position published for that name chooses ([SI-32]); the
+            // first listed is whichever sorts nearest the AIRCRAFT, which at KMEM was a
+            // general aviation ramp spot 1,288 m from the assigned gate.
+            string nameStep = "name";
+            string? match;
+            if (candidate.IsRunway)
+            {
+                match = MatchDestinationLabel(offered, true, candidate.Identifier);
+            }
+            else
+            {
+                var namesakes = MatchDestinationLabels(offered, false, candidate.Identifier);
+                // _destinationThresholdMap holds GATE entries only while gate mode is the
+                // selected type (see the fallbacks below), and it is read only to choose.
+                if (namesakes.Count > 1) SelectDestinationType(false);
+                match = ChooseNameMatch(
+                    namesakes, PublishedPositionFor(candidates, candidate),
+                    gateLabel => _destinationThresholdMap.TryGetValue(gateLabel, out var centre)
+                        ? centre
+                        : null,
+                    out nameStep);
+            }
 
             // BOTH GATE FALLBACKS RUN HERE, ON THIS CANDIDATE, AND MUST NEVER BE MOVED
             // BELOW THE LOOP. The chain ends with the ARRIVAL RUNWAY — that is the whole
@@ -1400,7 +1429,7 @@ public class TaxiAssistForm : Form
             // The step is DERIVED from substitution rather than tracked beside it, so
             // destProbe and the gateSubstitution field on the same log line can never
             // disagree about which step seated the stand.
-            probeTrace?.Add($"{probe}={(substitution is not GateSubstitution seated ? "name"
+            probeTrace?.Add($"{probe}={(substitution is not GateSubstitution seated ? nameStep
                 : seated.Kind == GateSubstitutionKind.Alias ? "alias" : "position")}");
 
             // Silently: this is the import seating its own destination, not the pilot
@@ -1434,12 +1463,29 @@ public class TaxiAssistForm : Form
     internal static string? MatchDestinationLabel(
         IReadOnlyList<string> offered, bool isRunway, string? identifier)
     {
-        if (string.IsNullOrWhiteSpace(identifier)) return null;
+        var matches = MatchDestinationLabels(offered, isRunway, identifier);
+        return matches.Count > 0 ? matches[0] : null;
+    }
+
+    /// <summary>EVERY destination label matching a normalized identifier, in list order;
+    /// empty when none does. Same comparison as <see cref="MatchDestinationLabel"/>, which
+    /// is its first entry.
+    ///
+    /// A gate name can match more than one stand, because NormalizeParkingName keeps only
+    /// what follows the kind word: a terminal "Gate 7" and a general aviation "Spot 7"
+    /// both compare as "7". The caller must see all of them to choose
+    /// (<see cref="ChooseNameMatch"/>); taking the first is taking whichever the list
+    /// happens to sort nearest the aircraft ([SI-32]).</summary>
+    internal static List<string> MatchDestinationLabels(
+        IReadOnlyList<string> offered, bool isRunway, string? identifier)
+    {
+        var matches = new List<string>();
+        if (string.IsNullOrWhiteSpace(identifier)) return matches;
 
         string wanted = isRunway
             ? SayIntentionsClearanceParser.CleanRunway(identifier) ?? ""
             : SayIntentionsClearanceParser.NormalizeParkingName(identifier);
-        if (wanted.Length == 0) return null;
+        if (wanted.Length == 0) return matches;
 
         foreach (string text in offered)
         {
@@ -1448,7 +1494,89 @@ public class TaxiAssistForm : Form
                 : SayIntentionsClearanceParser.NormalizeParkingName(text);
 
             if (candidate.Length > 0 && candidate.Equals(wanted, StringComparison.OrdinalIgnoreCase))
-                return text;
+                matches.Add(text);
+        }
+
+        return matches;
+    }
+
+    /// <summary>Which of the stands a gate NAME matched is seated, and the word
+    /// sayintentions.log records for it in destProbe.
+    ///
+    /// One match is taken wherever the published position is: the name outranks the
+    /// position (owner, 2026-09-26), so the point never vetoes the one stand the name
+    /// found. Several matches are told apart by that point, the one nearest it winning
+    /// (<see cref="SayIntentionsGatePositionMatcher.NearestNamesake"/>). With no published
+    /// position the first listed stands, as before, and the log says there was a choice.
+    ///
+    /// Live KMEM, 2026-12-04: "Terminal 1 Gate 7" matched a ramp "Spot 7" listed first and
+    /// the terminal's Gate 7; the first match routed a 737 to the general aviation ramp,
+    /// 1,288 m from the gate, along the cleared taxiways ([SI-32]).
+    ///
+    /// <paramref name="centreOf"/> gives a label's stand centre, or null when it is not
+    /// known. Pure, so the choice is tested without building the form.</summary>
+    internal static string? ChooseNameMatch(
+        IReadOnlyList<string> namesakes, GeoPoint? published,
+        Func<string, (double lat, double lon)?> centreOf, out string step)
+    {
+        step = "name";
+        if (namesakes.Count == 0) return null;
+        if (namesakes.Count == 1) return namesakes[0];
+
+        if (published is not GeoPoint point)
+        {
+            step = $"name(first of {namesakes.Count}, no published position)";
+            return namesakes[0];
+        }
+
+        var located = new List<GatePositionCandidate>(namesakes.Count);
+        foreach (string label in namesakes)
+        {
+            if (centreOf(label) is { } centre)
+                located.Add(new GatePositionCandidate(label, centre.lat, centre.lon, RadiusMetres: 0));
+        }
+
+        string? nearest = SayIntentionsGatePositionMatcher.NearestNamesake(
+            located, point.Latitude, point.Longitude);
+        if (nearest == null)
+        {
+            step = $"name(first of {namesakes.Count}, no stand centre known)";
+            return namesakes[0];
+        }
+
+        step = $"name(nearest of {namesakes.Count} to the published position)";
+        return nearest;
+    }
+
+    /// <summary>The position a source published for the stand a gate candidate names: the
+    /// candidate's own, or that of another gate candidate naming the SAME stand.
+    ///
+    /// On a known arrival the controller's gate ("7") is probed ahead of the assigned gate
+    /// ("Terminal 1 Gate 7"), and only the second carries assigned_gate_lat/lon. They are
+    /// one stand spelled two ways, so the coordinate says where the first is as well.
+    /// A controller who named ANOTHER gate borrows nothing: the coordinate belongs to the
+    /// assigned stand and must not choose between two stands of a different name.
+    ///
+    /// This feeds <see cref="ChooseNameMatch"/> only. The coordinate FALLBACK, which seats
+    /// a stand no name found, still attaches to the assigned gate alone ([SI-7]).</summary>
+    internal static GeoPoint? PublishedPositionFor(
+        IReadOnlyList<ExternalDestination> candidates, ExternalDestination candidate)
+    {
+        if (candidate.IsRunway) return null;
+        if (candidate.Position is GeoPoint own) return own;
+
+        string wanted = SayIntentionsClearanceParser.NormalizeParkingName(candidate.Identifier);
+        if (wanted.Length == 0) return null;
+
+        foreach (var other in candidates)
+        {
+            if (other.IsRunway || other.Position is not GeoPoint position) continue;
+
+            if (SayIntentionsClearanceParser.NormalizeParkingName(other.Identifier)
+                    .Equals(wanted, StringComparison.OrdinalIgnoreCase))
+            {
+                return position;
+            }
         }
 
         return null;
