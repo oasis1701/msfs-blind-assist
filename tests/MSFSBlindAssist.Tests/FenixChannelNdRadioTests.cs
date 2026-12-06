@@ -335,6 +335,20 @@ public class FenixChannelNdRadioTests
         Assert.StartsWith("Center: course pointer at ", rows[^2]);
     }
 
+    // Fenix 3.0.0.8283, 2026-12-06, on the ground 16 NM from HAM (113.10), on its radial 233.5: each side in TO and in
+    // FROM. The side said is the aircraft's real side of the course every time, and a capture of the ND showed the bar
+    // left of the pointer with its arrow toward the head for 058, right with the arrow toward the tail for 238. The
+    // update's notes say it fixed a reversed deviation in TO; the mapping holds on it.
+    [Theory]
+    [InlineData(48, -1.101, 2, "Center: deviation bar 1.1 dots right, TO")]
+    [InlineData(58, 0.899, 2, "Center: deviation bar 0.9 dots left, TO")]
+    [InlineData(228, 1.101, 1, "Center: deviation bar 1.1 dots left, FROM")]
+    [InlineData(238, -0.899, 1, "Center: deviation bar 0.9 dots right, FROM")]
+    public void Rose_vor_reads_each_side_in_to_and_in_from_as_measured_on_8283(double course, double dots, double toFrom, string expected)
+    {
+        Assert.Equal(expected, VorBar(course, dots, toFrom)[^1]);
+    }
+
     [Fact]
     public void Rose_vor_deviation_edges_centered_and_missing_parts()
     {
@@ -426,6 +440,27 @@ public class FenixChannelNdRadioTests
         string[] swapped = Corner(Remote(Nav, 2, 1).Message(76, Corners()));
         Assert.EndsWith("; single-line arrow", swapped[0]);
         Assert.EndsWith("; double-line arrow", swapped[1]);
+    }
+
+    // Fenix 3.0.0.8283, 2026-12-06, both selectors at VOR on the ground: HAM tuned by hand with no DME distance, and
+    // VOR 2 untuned. The dashes are sent green, a usual corner color, so no color word joins them (the update's notes
+    // say it fixed the color of the ND's DME dashes).
+    [Fact]
+    public void A_corner_with_no_dme_distance_reads_its_dashes_with_no_color_word()
+    {
+        FenixChannelProtoWriter Dashes(string dashes) => new FenixChannelProtoWriter()
+            .Message(1, new FenixChannelProtoWriter().String(1, "wVOR1").String(2, "wHAM   suMul").String(3, dashes + "⠀⠀scNM"))
+            .Message(2, new FenixChannelProtoWriter().String(1, "wVOR2").String(2, "w 108.00").String(3, dashes + "⠀⠀scNM"));
+
+        Assert.Equal(
+            [
+                "Bottom left: VOR1; HAM M; --- NM; single-line arrow",
+                "Bottom right: VOR2; 108.00; --- NM; double-line arrow"
+            ],
+            Corner(Remote(Nav, 1, 1).Message(76, Dashes("g---"))));
+
+        // Amber dashes would be said: amber is spoken on every line.
+        Assert.Contains("amber", Corner(Remote(Nav, 1, 1).Message(76, Dashes("a---")))[0]);
     }
 
     [Fact]
