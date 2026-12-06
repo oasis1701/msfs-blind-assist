@@ -11,11 +11,12 @@ public sealed record AirportUpdateRequest(IReadOnlyList<string> Idents, string? 
     /// <summary>More than this many is a job for a full rebuild, not a quick update.</summary>
     public const int MaxAirports = 25;
 
-    // An airport ident in the navdatareader database: letters and digits only, 2 to 5 long
-    // (ICAO "EGLL", FAA-style "1G4", a few 5-character MSFS idents). Anything else is refused
+    // An airport ident in the navdatareader database: letters and digits only, 2 to 7 long
+    // (ICAO "EGLL", FAA-style "1G4", and the 6 and 7 character idents MSFS 2024 gives small
+    // fields, such as "AR0198": 297 of them in one FS2024 build). Anything else is refused
     // rather than passed on — above all the filter's own glob characters, because "*" or "EG*"
     // in IncludeAirportIcaoFilter would quietly turn a quick update into a whole-region one.
-    private static readonly Regex IdentShape = new("^[A-Z0-9]{2,5}$", RegexOptions.CultureInvariant);
+    private static readonly Regex IdentShape = new("^[A-Z0-9]{2,7}$", RegexOptions.CultureInvariant);
 
     public bool IsValid => Error == null && Idents.Count > 0;
 

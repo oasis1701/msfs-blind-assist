@@ -205,7 +205,7 @@ What is and is not updated:
 
 Your database is only replaced after the updated copy passes its checks. If anything goes wrong, or you cancel, a message box titled **Airports Not Updated** says why and your database is unchanged.
 
-The database from before the update is kept. To go back to it, press **Restore Previous Database** in the same window and choose **Yes**. Only the most recent previous database is kept, and restoring uses it up.
+The database from before the update is kept. To go back to it, press **Restore Previous Database** in the same window and choose **Yes**. Only the most recent previous database is kept, and restoring uses it up. Building the whole database again also removes it, because it is then older than the new build.
 
 If you type something that is not an airport code, a message box says which entry was refused, and nothing is updated.
 

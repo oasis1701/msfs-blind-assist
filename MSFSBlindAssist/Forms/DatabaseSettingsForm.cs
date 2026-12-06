@@ -323,6 +323,11 @@ public partial class DatabaseSettingsForm : Form
                         ? $"{simulatorVersion} database built successfully"
                         : progressForm.CompletionMessage;
 
+                    // A database kept from before an earlier airport update is now older than
+                    // the one just built. Left in place, Restore Previous Database would put it
+                    // back over this build.
+                    PartialAirportUpdater.DeleteBackup(simulatorVersion);
+
                     announcer?.AnnounceImmediate(completionText);
                     MessageBox.Show(
                         completionText,
@@ -397,26 +402,26 @@ public partial class DatabaseSettingsForm : Form
 
         bool replaced;
         string message;
-        IReadOnlyCollection<string> changed = Array.Empty<string>();
         using (var progressForm = new DatabaseBuildProgressForm(simulatorVersion, request.Idents, announcer))
         {
             progressForm.ShowDialog(this);
             replaced = progressForm.AirportUpdater?.DatabaseReplaced == true;
             message = progressForm.CompletionMessage;
-            var result = progressForm.AirportUpdater?.Result;
-            if (result != null)
-                changed = result.Replaced.Concat(result.Added).ToList();
         }
 
         if (replaced)
         {
-            // The file changed under the app: reload exactly as after a full build, then drop
-            // what was built in memory from the old data for these airports.
+            // The file changed under the app: reload exactly as after a full build. That reload
+            // also disposes the taxi window, so nothing built from the old data survives it.
             mainForm?.ReopenDatabaseConnections();
-            mainForm?.OnAirportsUpdatedInDatabase(changed);
         }
 
         UpdateDatabaseStatus();
+        // A confirmed cancel closes the progress window before the updater has reported back,
+        // so there is no message yet. The updater checks for the cancel before every attempt
+        // to put the new file in place, so "not changed" is certain here.
+        if (!replaced && string.IsNullOrWhiteSpace(message))
+            message = "Airport update cancelled. Your database was not changed.";
         if (!string.IsNullOrWhiteSpace(message))
         {
             MessageBox.Show(message,
@@ -444,7 +449,6 @@ public partial class DatabaseSettingsForm : Form
         if (ok)
         {
             mainForm?.ReopenDatabaseConnections();
-            mainForm?.OnAirportsUpdatedInDatabase(null);
         }
         UpdateDatabaseStatus();
         MessageBox.Show(message, "Restore Previous Database", MessageBoxButtons.OK,

@@ -554,6 +554,15 @@ public class NavdataReaderBuilder
         => MsfsPackagesLocator.TryGetInstalledPackagesPath(simulatorVersion);
 
     /// <summary>
+    /// The tail of the success message when the exclusion did not apply. One text, because the
+    /// airport update (<see cref="PartialAirportUpdater"/>) looks for it in the filtered read's
+    /// success message to pass the warning on.
+    /// </summary>
+    internal const string ExclusionWarning =
+        "the GSX World of Jetways exclusion did not take effect, so some add-on " +
+        "airport stands may still show default names.";
+
+    /// <summary>
     /// Confirms the World of Jetways exclusion actually applied, and returns the success
     /// message to report.
     ///
@@ -586,9 +595,7 @@ public class NavdataReaderBuilder
             {
                 Log.Warn("Database",
                     $"{leaked} World of Jetways BGL file(s) were still compiled into the database - the exclusion did not apply.");
-                return success +
-                    ", but the GSX World of Jetways exclusion did not take effect, so some add-on " +
-                    "airport stands may still show default names.";
+                return success + ", but " + ExclusionWarning;
             }
 
             Log.Debug("Database", "Verified: no World of Jetways BGL files were compiled into the database.");

@@ -791,11 +791,12 @@ and why nothing can be half-done (rules NAV-6 to NAV-8, docs/invariants/navdata-
 3. `AirportDatabaseMerger.Merge` swaps the airports in the copy in one transaction.
 4. `AirportDatabaseMerger.Verify` and `PartialAirportUpdater.CheckTaxiNetworks` must pass.
 5. `File.Replace` swaps the copy in, keeping `<db>.before-airport-update` for the Restore Previous
-   Database button. Any earlier failure deletes the copy; the database is unchanged.
+   Database button. Any earlier failure deletes the copy; the database is unchanged. A later
+   successful full build deletes that backup (`PartialAirportUpdater.DeleteBackup`): it is then older
+   than the database just built, and restoring it would throw the build away.
 
-After a swap the Nav Database window calls `ReopenDatabaseConnections` (the same reset as a full build)
-and `OnAirportsUpdatedInDatabase`, which marks the taxi window's loaded airport stale so its next load
-rebuilds its graph.
+After a swap the Nav Database window calls `ReopenDatabaseConnections`, the same reset as a full build.
+It disposes the taxi window, so the next time it opens it builds its graph from the new data.
 
 Characterised by `AirportDatabaseMergerTests` / `AirportUpdateRequestTests`. `tools/AirportUpdateProbe`
 (builds on its own, not part of the solution) runs the merge against COPIES of a real database.

@@ -10,6 +10,7 @@ public sealed class AirportUpdateRequestTests
 {
     [Theory]
     [InlineData("EGLL", new[] { "EGLL" })]
+    [InlineData("ar0198", new[] { "AR0198" })]   // MSFS 2024 gives small fields 6 and 7 character idents
     [InlineData("egll lmml", new[] { "EGLL", "LMML" })]
     [InlineData(" EGLL, LMML;KJFK\tegll ", new[] { "EGLL", "LMML", "KJFK" })]
     [InlineData("1G4 RJTIH", new[] { "1G4", "RJTIH" })]
@@ -35,7 +36,7 @@ public sealed class AirportUpdateRequestTests
     [InlineData("EG*")]        // a glob would turn the update into a whole-region read
     [InlineData("EGLL ?")]
     [InlineData("E")]
-    [InlineData("EGLLXX")]
+    [InlineData("EGLLXXXX")]   // 8 characters: longer than any ident in the database
     [InlineData("EG-LL")]
     public void Anything_that_is_not_an_airport_code_is_refused(string text)
     {

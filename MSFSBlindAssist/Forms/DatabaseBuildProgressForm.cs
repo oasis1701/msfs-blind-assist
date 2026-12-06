@@ -221,6 +221,9 @@ public partial class DatabaseBuildProgressForm : Form
                 // The updater has no completion event of its own; finish through the same
                 // handler a full build uses, so buttons, status and the failure announcement
                 // behave the same. After a cancel the handler skips the failure wording.
+                // A confirmed cancel closes (and disposes) this window while the updater is
+                // still winding down, so there may be nothing left to update by now.
+                if (IsDisposed) return;
                 Builder_BuildCompleted(this, new BuildCompletedEventArgs { Success = ok, Message = message });
                 return;
             }
@@ -300,14 +303,15 @@ public partial class DatabaseBuildProgressForm : Form
             announcer?.AnnounceImmediate(completionMessage);
         }
 
+        bool airportUpdate = airportIdents != null;
         if (e.Success)
         {
-            UpdateStatus(100, "Build completed successfully!", e.Message);
+            UpdateStatus(100, airportUpdate ? "Airports updated." : "Build completed successfully!", e.Message);
         }
         else if (!userCancelled)
         {
             // Skip the "Build failed" relabel on user cancel; CancelButton_Click already set it to "Build cancelled".
-            UpdateStatus(0, "Build failed", e.Message);
+            UpdateStatus(0, airportUpdate ? "Airports not updated" : "Build failed", e.Message);
         }
 
         // Enable close button, hide cancel button
@@ -348,14 +352,23 @@ public partial class DatabaseBuildProgressForm : Form
 
     private void CancelButton_Click(object? sender, EventArgs e)
     {
+        bool airportUpdate = airportIdents != null;
         var result = MessageBox.Show(
-            "Are you sure you want to cancel the database build?",
-            "Cancel Build",
+            airportUpdate
+                ? "Are you sure you want to cancel the airport update?"
+                : "Are you sure you want to cancel the database build?",
+            airportUpdate ? "Cancel Update" : "Cancel Build",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Question);
 
         if (result == DialogResult.Yes)
         {
+            // The work can finish while this question is open (the message box keeps the window's
+            // messages flowing). There is then nothing left to cancel, and going on would close
+            // the window as "cancelled" over a database that has in fact been replaced.
+            if (buildCompleted)
+                return;
+
             // Cancellation is user-triggered, so don't announce it as a failure. The builder will
             // call OnBuildCompleted(false, ...) with the same channel as a genuine error, but we
             // suppress both the announcement and the "Build failed" relabel.
@@ -365,7 +378,10 @@ public partial class DatabaseBuildProgressForm : Form
             builder.CancelBuild();
             airportUpdater?.Cancel();
 
-            UpdateStatus(0, "Build cancelled", "The database build was cancelled by the user.");
+            if (airportUpdate)
+                UpdateStatus(0, "Airport update cancelled", "The airport update was cancelled. Your database was not changed.");
+            else
+                UpdateStatus(0, "Build cancelled", "The database build was cancelled by the user.");
 
             cancelButton.Visible = false;
             closeButton.Visible = true;
@@ -389,8 +405,10 @@ public partial class DatabaseBuildProgressForm : Form
         {
             e.Cancel = true;
             MessageBox.Show(
-                "Please wait for the build to complete or click Cancel to stop it.",
-                "Build in Progress",
+                airportIdents != null
+                    ? "Please wait for the airport update to finish or click Cancel to stop it."
+                    : "Please wait for the build to complete or click Cancel to stop it.",
+                airportIdents != null ? "Update in Progress" : "Build in Progress",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
             return;

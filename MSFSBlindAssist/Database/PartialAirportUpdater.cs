@@ -38,6 +38,8 @@ public sealed class PartialAirportUpdater
 
     private readonly NavdataReaderBuilder _builder = new();
     private string? _buildFailure;
+    // The filtered read succeeded, but its World of Jetways check found the exclusion had not applied.
+    private bool _exclusionDidNotApply;
 
     /// <summary>The previous database, kept after an airport update so it can be restored.</summary>
     public static string GetBackupPath(string simulatorVersion) =>
@@ -63,16 +65,25 @@ public sealed class PartialAirportUpdater
 
         string finalPath = DatabasePathResolver.GetCanonicalDatabasePath(simulatorVersion);
         string stagingPath = GetStagingPath(simulatorVersion);
-        string workDir = Path.Combine(Path.GetTempPath(), "MSFSBlindAssist", "airport-update");
+        // A folder of its own for every run. A cancelled run keeps going for a moment after its
+        // window has closed (killing navdatareader, or finishing a merge that cannot be
+        // interrupted), and its clean-up must not delete the config or the new data of a run the
+        // pilot started straight after it.
+        string workDir = Path.Combine(Path.GetTempPath(), "MSFSBlindAssist", "airport-update", Guid.NewGuid().ToString("N"));
         string newDataPath = Path.Combine(workDir, "new-airports.sqlite");
         string configPath = Path.Combine(workDir, "navdatareader-airports.cfg");
 
         Log.Info("AirportUpdate", $"Updating {string.Join(",", idents)} in {livePath} ({simulatorVersion})");
         try
         {
-            TryDelete(stagingPath);
+            // The staging copy sits beside the canonical database. A pilot whose database is
+            // still in the old FBWBA folder may not have the canonical folder at all yet; without
+            // it the copy fails only after the whole read from the simulator has been done.
+            string? stagingDirectory = Path.GetDirectoryName(stagingPath);
+            if (!string.IsNullOrEmpty(stagingDirectory))
+                Directory.CreateDirectory(stagingDirectory);
+            DeleteStagingFiles(stagingPath);
             Directory.CreateDirectory(workDir);
-            TryDelete(newDataPath);
 
             // 1. Read only these airports.
             string shippedConfig = NavdataReaderBuilder.GetNavdataReaderConfigPath();
@@ -123,12 +134,17 @@ public sealed class PartialAirportUpdater
 
             // 5. Swap it in, keeping the previous database as the backup.
             Report(96, "Putting the updated database in place...", null);
-            await SwapInAsync(stagingPath, livePath, finalPath, simulatorVersion);
+            await SwapInAsync(stagingPath, livePath, finalPath, simulatorVersion, cancellationToken);
             DatabaseReplaced = true;
             Result = result;
 
             Report(100, "Airports updated.", null);
             string summary = DescribeResult(result, BackupExists(simulatorVersion));
+            // A full build passes this warning on in its success message; the filtered read
+            // reports success through the same builder, so say it here or it is never heard.
+            if (_exclusionDidNotApply)
+                summary += "\nWarning: " + char.ToUpperInvariant(NavdataReaderBuilder.ExclusionWarning[0]) +
+                           NavdataReaderBuilder.ExclusionWarning[1..];
             Log.Info("AirportUpdate", summary.Replace('\n', ' '));
             return (true, summary);
         }
@@ -149,11 +165,35 @@ public sealed class PartialAirportUpdater
         finally
         {
             SqliteConnection.ClearAllPools();
-            if (!DatabaseReplaced) TryDelete(stagingPath);
-            TryDelete(newDataPath);
-            TryDelete(newDataPath + "-journal");
-            TryDelete(configPath);
+            if (!DatabaseReplaced) DeleteStagingFiles(stagingPath);
+            try { if (Directory.Exists(workDir)) Directory.Delete(workDir, recursive: true); }
+            catch (Exception ex) { Log.Debug("AirportUpdate", $"could not delete {workDir}: {ex.Message}"); }
         }
+    }
+
+    /// <summary>
+    /// Deletes the staging copy together with the files SQLite keeps beside it. A journal left
+    /// by a run that died mid-merge must go with its database: SQLite would otherwise replay it
+    /// into the NEXT staging copy, which is a copy of a database that may have changed since.
+    /// </summary>
+    private static void DeleteStagingFiles(string stagingPath)
+    {
+        TryDelete(stagingPath);
+        TryDelete(stagingPath + "-journal");
+        TryDelete(stagingPath + "-wal");
+        TryDelete(stagingPath + "-shm");
+    }
+
+    /// <summary>
+    /// Removes the database kept from before the last airport update. Called after a full build:
+    /// that backup is older than the database just built, so restoring it would throw the build away.
+    /// </summary>
+    public static void DeleteBackup(string simulatorVersion)
+    {
+        string backupPath = GetBackupPath(simulatorVersion);
+        if (!File.Exists(backupPath)) return;
+        TryDelete(backupPath);
+        Log.Info("AirportUpdate", $"Removed {backupPath}: a full build replaced the database it belonged to");
     }
 
     /// <summary>Merges, verifies and builds every updated airport's taxi network, all on the staging copy.</summary>
@@ -206,7 +246,8 @@ public sealed class PartialAirportUpdater
         return problems;
     }
 
-    private static async Task SwapInAsync(string stagingPath, string livePath, string finalPath, string simulatorVersion)
+    private static async Task SwapInAsync(string stagingPath, string livePath, string finalPath, string simulatorVersion,
+        CancellationToken cancellationToken)
     {
         string backupPath = GetBackupPath(simulatorVersion);
         bool sameFile = string.Equals(Path.GetFullPath(livePath), Path.GetFullPath(finalPath), StringComparison.OrdinalIgnoreCase);
@@ -216,6 +257,10 @@ public sealed class PartialAirportUpdater
         // and retry a few times rather than fail the whole update on one unlucky moment.
         for (int attempt = 1; ; attempt++)
         {
+            // Checked before EVERY attempt, not only the first: a cancel confirmed while this
+            // loop waits between attempts closes the progress window at once, and the caller then
+            // tells the pilot nothing was changed. A later attempt must not make that untrue.
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 SqliteConnection.ClearAllPools();
@@ -289,6 +334,7 @@ public sealed class PartialAirportUpdater
     private void OnBuilderCompleted(object? sender, BuildCompletedEventArgs e)
     {
         if (!e.Success) _buildFailure = e.Message;
+        else if (e.Message.Contains(NavdataReaderBuilder.ExclusionWarning, StringComparison.Ordinal)) _exclusionDidNotApply = true;
     }
 
     private void Report(int percent, string? status, string? details) =>
