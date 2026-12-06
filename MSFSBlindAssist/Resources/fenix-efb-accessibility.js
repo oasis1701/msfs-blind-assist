@@ -1345,11 +1345,13 @@
   // "Stop tracking aircraft": the page's own alt text, read on Fenix 3.0.0.8283). The page gives each a click handler
   // and shows one of the two tracking pictures at a time (the `hidden` attribute, which also keeps the other out of the
   // Tab order). Each is a button named by its alt; a picture with an empty alt is the page's word that it says nothing.
+  // The name is said in US spelling, as the app's own text is (the owner's word, 2026-12-06): "Center map on aircraft
+  // position". The page's alt is left as it is.
   RULES.push(function (root) {
     var pictures = root.querySelectorAll('div.chart-viewer-controls > img[alt]');
     for (var i = 0; i < pictures.length; i++) {
       var alt = pictures[i].getAttribute('alt').replace(/\s+/g, ' ').trim();
-      if (alt) { button(pictures[i], alt); }
+      if (alt) { button(pictures[i], alt.replace(/\bCentre\b/g, 'Center').replace(/\bcentre\b/g, 'center')); }
     }
   });
 

@@ -1,1 +1,1 @@
-In the Fenix EFB's Charts app, the map's "Centre map on aircraft position", "Track aircraft" and "Stop tracking aircraft" controls are now buttons you can reach with Tab and press with Enter or Space.
+In the Fenix EFB's Charts app, the map's "Center map on aircraft position", "Track aircraft" and "Stop tracking aircraft" controls are now buttons you can reach with Tab and press with Enter or Space.

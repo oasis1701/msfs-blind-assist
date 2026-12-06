@@ -1612,10 +1612,12 @@ test('The_Charts_map_pictures_the_page_clicks_are_buttons_named_by_their_own_alt
   const window = await load('charts-map');
   try {
     const ALTS = ['Centre map on aircraft position', 'Stop tracking aircraft', 'Track aircraft'];
+    // The app's text is US English (the owner's word, 2026-12-06): the page's "Centre" is said "Center".
+    const NAMES = ['Center map on aircraft position', 'Stop tracking aircraft', 'Track aircraft'];
     const pictures = all(window, 'div.chart-viewer-controls img');
     assert.deepStrictEqual(pictures.map(attr('alt')), ALTS, 'as captured: the page\'s own words');
     assert.deepStrictEqual(pictures.map(p => p.hasAttribute('hidden')), [false, true, false], 'the page shows one tracking picture at a time');
-    assert.deepStrictEqual(pictures.map(attr('aria-label')), ALTS, 'named by its alt');
+    assert.deepStrictEqual(pictures.map(attr('aria-label')), NAMES, 'named by its alt, in US spelling');
     for (const picture of pictures) {
       assert.strictEqual(picture.getAttribute('role'), 'button');
       assert.strictEqual(picture.tabIndex, 0);

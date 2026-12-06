@@ -165,13 +165,14 @@ is fine; delete any value you find, keeping the element. Connections holds the c
   - Found in that check and fixed in the same round: the Charts map's `div.chart-viewer-controls` holds three pictures
     the page gives a click handler ("Centre map on aircraft position", "Track aircraft" and "Stop tracking aircraft",
     one of the last two hidden with the `hidden` attribute at a time). They had the page's own alt text and no role or
-    Tab stop; the layer now makes each a button named by its alt. The 7438 capture cannot show whether they are new
+    Tab stop; the layer now makes each a button named by its alt, with "Centre" said "Center" (US spelling, as the
+    app's own text is; the alt itself is not changed). The 7438 capture cannot show whether they are new
     (its snippet removed every picture), so the map was cut from the 8283 `charts` capture into `charts-map.html`,
     with the `hidden` attribute put back on "Stop tracking aircraft" as read live (the snippet did not keep it then;
     it does now). Read live with the layer loaded: Enter on "Track aircraft" and Space on "Stop tracking aircraft"
     each ran the page's click and the two pictures traded places; the page hides the pressed picture, so the focus
     drops to the page, and the next Shift+Tab (after "Track aircraft") or Tab (after "Stop tracking aircraft") lands
-    on the one shown in its place. "Centre map on aircraft position" was read in the tree, not pressed.
+    on the one shown in its place. The first picture's button was read in the tree, not pressed.
 
 ## Check live after every Fenix update
 
