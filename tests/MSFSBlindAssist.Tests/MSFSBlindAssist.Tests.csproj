@@ -49,6 +49,10 @@
     <None Update="Fixtures\*.js">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <!-- navdatareader's table definitions (no data), for AirportDatabaseMergerTests. -->
+    <None Update="Fixtures\NavdataSchema\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <!-- The golden layout files the reading tests load (GoldenLayouts). -->
     <None Update="Layouts\**\*.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

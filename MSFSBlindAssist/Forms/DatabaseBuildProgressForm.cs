@@ -17,6 +17,10 @@ public partial class DatabaseBuildProgressForm : Form
 
     private readonly NavdataReaderBuilder builder;
     private readonly string simulatorVersion;
+    // Set for an airport update (the second constructor): the form then runs the updater instead
+    // of a full build, with the same progress, cancel and close behaviour.
+    private readonly IReadOnlyList<string>? airportIdents;
+    private readonly PartialAirportUpdater? airportUpdater;
     private readonly string outputPath;
     private CancellationTokenSource cancellationTokenSource;
     private readonly ScreenReaderAnnouncer announcer;
@@ -35,10 +39,26 @@ public partial class DatabaseBuildProgressForm : Form
 
     public bool BuildSucceeded => buildSucceeded;
 
+    /// <summary>The airport update this form ran, or null for a full build.</summary>
+    public PartialAirportUpdater? AirportUpdater => airportUpdater;
+
+    /// <summary>Updates only <paramref name="idents"/> in the existing database (<see cref="PartialAirportUpdater"/>).</summary>
+    public DatabaseBuildProgressForm(string simulatorVersion, IReadOnlyList<string> idents, ScreenReaderAnnouncer announcer)
+        : this(simulatorVersion, announcer, idents)
+    {
+    }
+
     public DatabaseBuildProgressForm(string simulatorVersion, ScreenReaderAnnouncer announcer)
+        : this(simulatorVersion, announcer, null)
+    {
+    }
+
+    private DatabaseBuildProgressForm(string simulatorVersion, ScreenReaderAnnouncer announcer, IReadOnlyList<string>? idents)
     {
         this.announcer = announcer;
         this.simulatorVersion = simulatorVersion;
+        this.airportIdents = idents;
+        if (idents != null) airportUpdater = new PartialAirportUpdater();
         this.builder = new NavdataReaderBuilder();
         // Always build to the canonical location, even if a legacy DB exists.
         // GetDefaultDatabasePath() now falls back to the legacy folder when the
@@ -54,7 +74,9 @@ public partial class DatabaseBuildProgressForm : Form
 
     private void InitializeComponent()
     {
-        Text = $"Building {simulatorVersion} Database";
+        Text = airportIdents == null
+            ? $"Building {simulatorVersion} Database"
+            : $"Updating Airports in the {simulatorVersion} Database";
         Size = new Size(500, 250);
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -93,7 +115,9 @@ public partial class DatabaseBuildProgressForm : Form
         yPos += 40;
 
         // Details TextBox (read-only, multiline, accessible) - show simulator-specific requirements
-        string detailsText = "This may take 2-5 minutes depending on your system and scenery complexity.\n\n";
+        string detailsText = airportIdents == null
+            ? "This may take 2-5 minutes depending on your system and scenery complexity.\n\n"
+            : $"Updating {string.Join(", ", airportIdents)}. Your database is only replaced if the update passes its checks.\n\n";
         if (simulatorVersion == "FS2024")
         {
             detailsText += "Requirement: FS2024 must be running (uses SimConnect API)";
@@ -175,6 +199,11 @@ public partial class DatabaseBuildProgressForm : Form
 
     private void SetupBuilder()
     {
+        if (airportUpdater != null)
+        {
+            airportUpdater.ProgressUpdated += Builder_ProgressUpdated;
+            return;
+        }
         builder.ProgressUpdated += Builder_ProgressUpdated;
         builder.BuildCompleted += Builder_BuildCompleted;
     }
@@ -185,6 +214,16 @@ public partial class DatabaseBuildProgressForm : Form
         {
             buildCompleted = false;
             buildSucceeded = false;
+
+            if (airportUpdater != null && airportIdents != null)
+            {
+                var (ok, message) = await airportUpdater.UpdateAsync(simulatorVersion, airportIdents, cancellationTokenSource.Token);
+                // The updater has no completion event of its own; finish through the same
+                // handler a full build uses, so buttons, status and the failure announcement
+                // behave the same. After a cancel the handler skips the failure wording.
+                Builder_BuildCompleted(this, new BuildCompletedEventArgs { Success = ok, Message = message });
+                return;
+            }
 
             // Start the build
             bool result = await builder.BuildDatabaseAsync(
@@ -324,6 +363,7 @@ public partial class DatabaseBuildProgressForm : Form
 
             cancellationTokenSource.Cancel();
             builder.CancelBuild();
+            airportUpdater?.Cancel();
 
             UpdateStatus(0, "Build cancelled", "The database build was cancelled by the user.");
 
@@ -362,6 +402,8 @@ public partial class DatabaseBuildProgressForm : Form
             builder.ProgressUpdated -= Builder_ProgressUpdated;
             builder.BuildCompleted -= Builder_BuildCompleted;
         }
+        if (airportUpdater != null)
+            airportUpdater.ProgressUpdated -= Builder_ProgressUpdated;
 
         cancellationTokenSource?.Dispose();
     }

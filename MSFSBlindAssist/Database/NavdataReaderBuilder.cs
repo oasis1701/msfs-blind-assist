@@ -28,8 +28,14 @@ public class NavdataReaderBuilder
     /// <param name="simulatorVersion">FS2020 or FS2024</param>
     /// <param name="outputPath">Full path where the database should be created</param>
     /// <param name="cancellationToken">Optional cancellation token</param>
+    /// <param name="configPathOverride">A navdatareader config to use instead of the shipped
+    /// Resources\navdatareader.cfg. The airport update passes a copy of it with
+    /// IncludeAirportIcaoFilter filled in (<see cref="NavdataReaderConfig.WithAirportFilter"/>).
+    /// It goes through the same usability check as the shipped file, so a copy that vanished
+    /// or lost its filters stops the build instead of reading the whole world.</param>
     /// <returns>True if build succeeded, false otherwise</returns>
-    public async Task<bool> BuildDatabaseAsync(string simulatorVersion, string outputPath, CancellationToken cancellationToken = default)
+    public async Task<bool> BuildDatabaseAsync(string simulatorVersion, string outputPath, CancellationToken cancellationToken = default,
+        string? configPathOverride = null)
     {
         _isCancelled = false;
         // Hoisted above the try so the outer catch can clean it up too (see below) — it is
@@ -82,7 +88,7 @@ public class NavdataReaderBuilder
             // "fall back to defaults" — it means a build with every filter disabled, which
             // is worse than not building at all. Refuse here, BEFORE the existing database
             // is touched, so a broken deploy costs the pilot nothing.
-            string configPath = GetNavdataReaderConfigPath();
+            string configPath = configPathOverride ?? GetNavdataReaderConfigPath();
             if (!NavdataReaderConfig.IsUsableFile(configPath))
             {
                 OnBuildCompleted(false,
@@ -424,7 +430,7 @@ public class NavdataReaderBuilder
     /// <summary>
     /// Gets the path to the navdatareader config shipped in Resources.
     /// </summary>
-    private static string GetNavdataReaderConfigPath()
+    internal static string GetNavdataReaderConfigPath()
     {
         return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Resources", "navdatareader.cfg");
     }

@@ -441,6 +441,25 @@ public class TaxiAssistForm : Form
         _guidanceManager.ClearedCrossingsChanged += OnClearedCrossingsChanged;
     }
 
+    // Set when the database changed under the loaded airport (Nav Database, Update These
+    // Airports, or a restore): the next load of that airport rebuilds instead of keeping the
+    // graph built from the old data (MarkAirportDataStale).
+    private bool _airportDataStale;
+
+    /// <summary>
+    /// The database's data for <paramref name="icaos"/> changed (null = it may have changed for
+    /// any airport). If one of them is the airport this window has loaded, its next load rebuilds
+    /// the taxi network from the database instead of keeping the old one. Never reloads on the
+    /// spot: a route being planned or flown keeps the graph it was built on, and the pilot's
+    /// steps survive the reload (it is a same-airport reload).
+    /// </summary>
+    public void MarkAirportDataStale(IReadOnlyCollection<string>? icaos)
+    {
+        if (string.IsNullOrEmpty(_currentIcao)) return;
+        if (icaos != null && !icaos.Any(i => i.Equals(_currentIcao, StringComparison.OrdinalIgnoreCase))) return;
+        _airportDataStale = true;
+    }
+
     /// <summary>
     /// Sets the aircraft position for initial taxiway sorting and graph building.
     /// Call before Show().
@@ -2013,7 +2032,9 @@ public class TaxiAssistForm : Form
         // throw away a good graph, exactly as the dropdown cache treats the same token.
         string graphToken = _gateSource?.GetGateListVersion(icao) ?? "none";
         if (icao.Equals(_currentIcao, StringComparison.OrdinalIgnoreCase) && _graph != null
-            && !Services.GateDataSource.ShouldRebuildGateList(_graphSourceToken, graphToken)) return;
+            && !Services.GateDataSource.ShouldRebuildGateList(_graphSourceToken, graphToken)
+            && !_airportDataStale) return;
+        _airportDataStale = false;
 
         // DROP THE OLD AIRPORT'S GRAPH BEFORE ANYTHING ELSE, and do not claim the new
         // ICAO until one is actually built (below, right after BuildAsync).

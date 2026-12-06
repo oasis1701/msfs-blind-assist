@@ -1563,6 +1563,18 @@ public partial class MainForm
     }
 
     /// <summary>
+    /// Some airports in the database file were replaced (Nav Database, Update These Airports;
+    /// null = a restore, any airport may differ). Call AFTER <see cref="ReopenDatabaseConnections"/>.
+    /// The providers read the file per query, so they already see the new data; this drops what
+    /// was built from the OLD data and kept in memory: the taxi window's loaded airport.
+    /// </summary>
+    public void OnAirportsUpdatedInDatabase(IReadOnlyCollection<string>? icaos)
+    {
+        if (taxiAssistForm != null && !taxiAssistForm.IsDisposed)
+            taxiAssistForm.MarkAirportDataStale(icaos);
+    }
+
+    /// <summary>
     /// Automatically switches database setting if detected simulator version doesn't match
     /// </summary>
     private void CheckAndSwitchDatabase()
