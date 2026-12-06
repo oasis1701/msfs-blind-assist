@@ -718,7 +718,7 @@ Sometimes BA cannot tell which side of the runway you are now on, and says inste
 
 If you fly with SayIntentions, BA can fill in the planner from the taxi clearance SayIntentions gave you. Press **Input Ctrl+Shift+Y**, or the **Fill from SayIntentions** button in the planner. BA fills in the destination and the Clearance list, and names anything it could not apply, so you can check it against what you heard. Any steps you had entered are replaced.
 
-- Each cleared taxiway becomes a Via step, in the order given. A taxiway the clearance comes back to after a hold short ("N, hold short of runway 15R, N") gets a step each time.
+- Each cleared taxiway becomes a Via step, in the order given. A taxiway SayIntentions lists again after a runway it crosses ("N, RWY15R, N") is entered once.
 - Each runway hold short becomes a Hold short of runway step, straight after the taxiway it comes after in the clearance. Two hold shorts after one taxiway ("hold short of runways 4L and 4R") get a step each.
 - The fill never enters a Cross step, even when the clearance says "cross": only you can clear a runway. When ATC has cleared you across, add the crossing yourself (Alt+X) before you calculate, or press Input Y once BA counts you down to that runway. Nor does it enter Left onto or Right onto: every taxiway it adds is a Via step.
 
