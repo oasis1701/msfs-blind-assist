@@ -133,6 +133,21 @@ is fine; delete any value you find, keeping the element. Connections holds the c
     are set, PACKS, the Navigraph sidebar, Material's running id numbers) and by how many Settings articles the page had
     rendered, which the tests pin. Audio's new "ANC in Flight Deck Only" and Misc's "Window Dirt" use the markup the
     captures already hold.
+- Fenix 3.0.0.8283 (2026-12-06, A320-214 CFM, pounds and inHg, the snippet run in a Chromium browser pane and posted
+  to a local file writer): all 22 screens were captured and swept with the layer (every control named), and every
+  class, id and tag the layer keys on is still on the page. No capture was committed: the two 7852 captures
+  (`quick-settings`, `settings-connections`) and their 8283 captures hold the same tags, classes and ids, and the other
+  twenty differ from their 7438 captures only by what the older snippet removed (the pictures), by session state (units,
+  the airframe's limits, badges, which failures are set, no SimBrief plan on Charts, Material's running id numbers, the
+  startup veil of a fresh page, the overlay container a first pop-up leaves) and by how many Settings articles the page
+  had rendered. Credential search: nothing of this round is committed.
+  - The live check below, with the built layer loaded in the page: no unnamed control, no unlabeled picture and no
+    hidden checkbox on any screen; the app switcher says "expanded" and "collapsed" and names its nine apps; a "More
+    options" menu takes the focus to its first item. Panel States' pop-up was captured and swept, not read live.
+  - Seen in that check, not changed: the Charts map's `div.chart-viewer-controls` holds three pictures the page gives a
+    click handler ("Centre map on aircraft position", "Track aircraft" and the hidden "Stop tracking aircraft"). They
+    have the page's own alt text, and no role or Tab stop: the layer makes buttons of the two zoom icons there only.
+    The 7438 capture cannot show whether they are new (its snippet removed every picture).
 
 ## Check live after every Fenix update
 
