@@ -27,6 +27,7 @@ paths:
   - "tests/MSFSBlindAssist.Tests/Pmdg737NavDisplay*.cs"
   - "tests/MSFSBlindAssist.Tests/Pmdg737Pfd*.cs"
   - "tests/MSFSBlindAssist.Tests/Pmdg737DisplayFilesNoticeTests.cs"
+  - "tests/MSFSBlindAssist.Tests/DisplayMonitorTests.cs"
   - "tests/MSFSBlindAssist.Tests/ModuleFmaSamplerTests.cs"
   - "tests/MSFSBlindAssist.Tests/ModuleEngineDisplaySamplerTests.cs"
   - "tests/MSFSBlindAssist.Tests/ModuleNavDisplaySamplerTests.cs"
@@ -62,3 +63,7 @@ Loaded when Claude reads matching code. Background: docs/wasm-memory.md. Full te
 - [WASM-29] With no layout file loaded (no builds), the four readers say only `Pmdg737DisplaySpeech.FilesNotLoaded`, once per module session (`Pmdg737DisplayFilesNotice`), by the first not muted; any other reason keeps a reader's own line. Output Alt+E, Alt+N and Alt+P that cannot read go to the AI read, silent but for the PFD's classic EFIS line. Full: docs/invariants/wasm-memory.md#wasm-29
 - [WASM-30] `ProcessLayoutGenerator` puts every process it starts in its `KillOnCloseJob` right after it starts, so the app exiting, crashing or being killed ends it; the shared instance's job is never disposed, not even on a profile switch. A job Windows refuses only logs once: the run goes on without it, never failing or throwing. Full: docs/invariants/wasm-memory.md#wasm-30
 - [WASM-31] `LayoutStore` reads layouts from `%APPDATA%\MSFSBlindAssist\layouts` and the bundled `layouts` folder beside the exe (`LayoutStore.BundledRoot`), writes to neither, and of the current files uses the highest generator version, `%APPDATA%` first on a tie; the generator writes only under `%APPDATA%`. Full: docs/invariants/wasm-memory.md#wasm-31
+
+Mirrored from b757.md (it does not load on `Services/WasmMemory/**`):
+
+- [B757-30] Never judge a 757 display reading by a simulator value: `DisplayMonitor` trusts any reading not `Corrupt`; none is spoken while `Lit` is false or for 10 s after, and the first good reading after a start or reload is a silent baseline. Full: docs/invariants/b757.md#b757-30

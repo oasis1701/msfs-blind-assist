@@ -430,6 +430,71 @@ public class SayIntentionsFlightContextTests : IDisposable
         Assert.Contains("Contact ground", context.LastFlightJsonTransmission.Message);
     }
 
+    // current_flight.taxi_route is SayIntentions' own route string; it is stored exactly as
+    // published and only a JSON string counts. Values here are invented.
+    [Theory]
+    [InlineData("RWY24, E7, T, G1")]
+    [InlineData("T, G1")]
+    public void TaxiRouteIsReadAsPublishedBesideItsTrack(string published)
+    {
+        string json = $$"""
+        {
+          "flight_details": {
+            "current_flight": {
+              "taxi_object": "si_orb_s_cyan",
+              "taxi_path": [
+                { "heading": 90.0, "point": { "lon": 8.5, "lat": 50.0 } },
+                { "heading": 91.0, "point": { "lon": 8.501, "lat": 50.0 } }
+              ],
+              "taxi_route": "{{published}}"
+            }
+          }
+        }
+        """;
+
+        var context = ServiceFor(json).ReadFlightContext();
+
+        Assert.Equal(published, context.TaxiRoute);
+        Assert.Equal(2, context.TaxiPathPoints.Count);
+    }
+
+    [Fact]
+    public void TheAirborneShapeReadsAsNoRouteAndNoTrack()
+    {
+        var context = ServiceFor("""
+        {"flight_details":{"on_ground":0,"current_flight":{"taxi_route":"","taxi_path":null,"taxi_object":null}}}
+        """).ReadFlightContext();
+
+        Assert.Equal("", context.TaxiRoute);
+        Assert.Empty(context.TaxiPathPoints);
+        Assert.Null(context.Error);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("123")]
+    [InlineData("true")]
+    [InlineData("[\"A\"]")]
+    [InlineData("{\"a\":1}")]
+    public void ATaxiRouteThatIsNotAStringIsIgnored(string value)
+    {
+        var context = ServiceFor(
+            "{\"flight_details\":{\"current_flight\":{\"taxi_route\": " + value + " }}}").ReadFlightContext();
+
+        Assert.Null(context.TaxiRoute);
+        Assert.Null(context.Error);
+    }
+
+    [Fact]
+    public void AMissingTaxiRouteIsNull()
+    {
+        var context = ServiceFor("""{ "flight_details": { "current_flight": { "flight_origin": "EDDF" } } }""")
+            .ReadFlightContext();
+
+        Assert.Null(context.TaxiRoute);
+        Assert.Null(context.Error);
+    }
+
     // Nothing but the pilot's own calls: there is no ATC transmission to speak, and
     // the pilot must be told that rather than left with silence or a misleading
     // "nothing found" — they DID hear something, it just was not the controller.

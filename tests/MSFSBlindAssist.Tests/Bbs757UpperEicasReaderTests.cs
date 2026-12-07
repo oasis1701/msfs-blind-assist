@@ -201,7 +201,7 @@ public class Bbs757UpperEicasReaderTests
     private static Bbs757UpperEicasReading Decode(Bbs757UpperEicasRaw raw, bool manual = false) =>
         Bbs757UpperEicasReader.Decode(L, raw, manual);
 
-    private static Bbs757SimValues Sim(double? manual) =>
+    private static DisplaySimValues Sim(double? manual) =>
         new(manual is double v ? new Dictionary<string, double> { [Bbs757UpperEicasReader.ManualKey] = v } : new Dictionary<string, double>());
 
     private static Bbs757EicasValue? Row(Bbs757UpperEicasReading reading, string label) =>

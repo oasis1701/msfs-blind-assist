@@ -15,12 +15,14 @@
 //      a pure function (MatchDestinationLabel) over a list the form snapshots once.
 //
 // The form itself is not constructed here (full WinForms control tree, database and
-// taxi-graph dependencies); seating behavior that needs live combos is verified in
+// taxi-graph dependencies). The steps the fill writes are built by a pure function
+// (BuildImportedSteps) and tested below; seating them in the live window is verified in
 // the sim per the PR's test plan.
 
 using MSFSBlindAssist;
 using MSFSBlindAssist.Database.Models;
 using MSFSBlindAssist.Forms;
+using MSFSBlindAssist.Navigation;
 using MSFSBlindAssist.Services.SayIntentions;
 
 namespace MSFSBlindAssist.Tests;
@@ -220,6 +222,48 @@ public class SayIntentionsExternalRouteTests
         Assert.Equal(3, mapped[1].TaxiwayIndex);
     }
 
+    // "Hold short of runways 4L and 4R": two hold shorts after ONE mention of the taxiway.
+    // Consuming repeats in order sent the second one looking for a later Alpha the clearance
+    // never said, so it was reported as unset; the step list carries both after the same Via step.
+    [Fact]
+    public void Two_hold_shorts_after_one_mention_of_a_taxiway_both_map_to_it()
+    {
+        var (taxiways, holdShorts, _) = MainForm.ParseClearanceTaxiPlan(
+            "Runway 22 taxi via Alpha, hold short of runways 4L and 4R, then Bravo", new[] { "A", "B" });
+
+        var mapped = MainForm.MapHoldShortsToTaxiways(holdShorts, taxiways);
+
+        Assert.Equal(
+            new[] { new TaxiAssistForm.ExternalHoldShort(0, "04L"), new TaxiAssistForm.ExternalHoldShort(0, "04R") },
+            mapped);
+    }
+
+    [Fact]
+    public void A_second_runway_of_one_hold_short_stays_before_a_later_mention_of_the_taxiway()
+    {
+        // Both runways follow the FIRST November; the second November comes after them.
+        var (taxiways, holdShorts, _) = MainForm.ParseClearanceTaxiPlan(
+            "Taxi to runway 22R via November, hold short of runways 15R and 33L, November, Kilo", KnownTaxiways);
+        Assert.Equal(new[] { "N", "N", "K" }, taxiways);
+
+        var mapped = MainForm.MapHoldShortsToTaxiways(holdShorts, taxiways);
+
+        Assert.Equal(new[] { 0, 0 }, mapped.Select(h => h.TaxiwayIndex));
+    }
+
+    [Fact]
+    public void Two_hold_shorts_after_one_mention_both_seat_on_the_ground_track_too()
+    {
+        // The clearance owns the hold shorts on both paths ([SI-16]); on the geometry path the
+        // track's names are what they are mapped onto.
+        var (_, holdShorts, _) = MainForm.ParseClearanceTaxiPlan(
+            "Runway 22 taxi via Alpha, hold short of runways 4L and 4R, then Bravo", new[] { "A", "B" });
+
+        var mapped = MainForm.MapHoldShortsToTaxiways(holdShorts, new[] { "D", "A", "B" });
+
+        Assert.Equal(new[] { 1, 1 }, mapped.Select(h => h.TaxiwayIndex));
+    }
+
     [Fact]
     public void A_hold_short_anchor_matches_its_taxiway_however_the_graph_spaces_it()
     {
@@ -279,25 +323,296 @@ public class SayIntentionsExternalRouteTests
         Assert.Equal(-1, TaxiAssistForm.FindRunwayItemIndex(new[] { "(none)" }, "22"));
     }
 
-    // The same combo lists taxiways and named holding points after the runways, and their
-    // names carry digits too. A runway the airport does not list (SayIntentions and the
-    // scenery often disagree by one renumbering: 12 against 11) must be reported as not
-    // found, never matched to taxiway A12 or holding point B12 and set as that stop. The
-    // combo holds runways as text and the others as entries; only the text is searched.
+    // Taxiways and named holding points carry digits too. A runway the airport does not list
+    // (SayIntentions and the scenery often disagree by one renumbering: 12 against 11) must be
+    // reported as not found, never matched to taxiway A12 or holding point B12 and set as that
+    // stop. The fill matches a hold short against the airport's RUNWAYS alone, never a list that
+    // also holds the taxiway and holding-point names.
     [Fact]
     public void A_runway_the_airport_lacks_never_matches_a_taxiway_or_holding_point()
     {
-        var items = new object[] { "(none)", "11", "29" }
-            .Concat(MSFSBlindAssist.Navigation.HoldShortTargetList.Merge(
-                new[] { "A12" },
-                new[] { new MSFSBlindAssist.Navigation.NamedHoldingPoint { Name = "B12", NodeId = 1 } }))
-            .ToList();
+        var imported = Import(
+            new[] { "A12" },
+            new[] { new TaxiAssistForm.ExternalHoldShort(0, "12"), new TaxiAssistForm.ExternalHoldShort(0, "11") },
+            knownTaxiways: new[] { "A12", "B12" },
+            runwayIds: new[] { "11", "29" });
 
-        var texts = TaxiAssistForm.RunwayItemTexts(items);
+        Assert.Equal(new[] { "Via A12", "Hold short of runway 11" }, Sentences(imported.Steps));
+        Assert.Equal(new[] { "12" }, imported.SkippedHoldShortRunways);
+    }
 
-        Assert.Equal(items.Count, texts.Count);   // indices still line up with the combo
-        Assert.Equal(-1, TaxiAssistForm.FindRunwayItemIndex(texts, "12"));
-        Assert.Equal(1, TaxiAssistForm.FindRunwayItemIndex(texts, "11"));
+    // --- BuildImportedSteps: the fill writes the step list ----------------------------
+    //
+    // Each taxiway the airport has becomes a Via step, and each hold short a "Hold short of
+    // runway" step straight after the taxiway it follows. Nothing else: a crossing is cleared
+    // only by the pilot, and the clearance's turn words are not read (PR #355's import set every
+    // Turn list back to Automatic).
+
+    private static readonly string[] AirportRunways = { "15R", "22R", "33L", "4L", "4R" };
+
+    private sealed record ImportedSteps(
+        List<ClearanceStep> Steps,
+        List<string> AppliedTaxiways,
+        List<string> SkippedTaxiways,
+        List<TaxiAssistForm.AppliedHoldShort> AppliedHoldShorts,
+        List<string> SkippedHoldShortRunways);
+
+    private static ImportedSteps Import(
+        IReadOnlyList<string> taxiways, IReadOnlyList<TaxiAssistForm.ExternalHoldShort> holdShorts,
+        string[]? knownTaxiways = null, string[]? runwayIds = null)
+    {
+        var applied = new List<string>();
+        var skipped = new List<string>();
+        var appliedHoldShorts = new List<TaxiAssistForm.AppliedHoldShort>();
+        var skippedHoldShorts = new List<string>();
+        var steps = TaxiAssistForm.BuildImportedSteps(
+            taxiways, holdShorts, knownTaxiways ?? KnownTaxiways, runwayIds ?? AirportRunways,
+            applied, skipped, appliedHoldShorts, skippedHoldShorts);
+        return new ImportedSteps(steps, applied, skipped, appliedHoldShorts, skippedHoldShorts);
+    }
+
+    /// <summary>A clearance as the import hands it to the form: parsed, then each hold short tied to its taxiway.</summary>
+    private static ImportedSteps ImportClearance(string clearance)
+    {
+        var (taxiways, holdShorts, _) = MainForm.ParseClearanceTaxiPlan(clearance, KnownTaxiways);
+        return Import(taxiways, MainForm.MapHoldShortsToTaxiways(holdShorts, taxiways));
+    }
+
+    private static string[] Sentences(IEnumerable<ClearanceStep> steps) => steps.Select(s => s.Sentence()).ToArray();
+
+    // Main's #367 clearance (above) through the step list, after merging main on 2026-11-27: the fill writes Via K, Via
+    // K7 and the hold short after K7, where main's import seats it on K7's row, and the planner keeps it a stop on the
+    // way after K7 with 30R the destination, so the router carries the route on over 12R/30L ([RTE-17]) and the stop
+    // there is ATC's own. Never a Cross step: a crossing is cleared only by the pilot.
+    private static readonly string[] DubaiRunways = { "12L", "12R", "30L", "30R" };
+
+    [Theory]
+    [InlineData("Runway 30R taxi via Kilo, Kilo-7, hold short of runway 30L.")]
+    [InlineData("Taxi to runway 30 Right via K, K7, hold short of runway 30 Left.")]
+    [InlineData("Runway three zero right, taxi via Kilo, Kilo Seven, hold short of runway three zero left.")]
+    public void A_clearance_over_the_other_runway_fills_the_steps_with_its_hold_short_after_the_crossing_taxiway(string clearance)
+    {
+        var (taxiways, holdShorts, _) = MainForm.ParseClearanceTaxiPlan(clearance, DubaiTaxiways);
+        var imported = Import(taxiways, MainForm.MapHoldShortsToTaxiways(holdShorts, taxiways),
+            knownTaxiways: DubaiTaxiways, runwayIds: DubaiRunways);
+
+        Assert.Equal(new[] { "Via K", "Via K7", "Hold short of runway 30L" }, Sentences(imported.Steps));
+        Assert.Equal(new[] { new TaxiAssistForm.AppliedHoldShort("30L", "K7") }, imported.AppliedHoldShorts);
+        Assert.Empty(imported.SkippedTaxiways);
+        Assert.Empty(imported.SkippedHoldShortRunways);
+
+        var plan = ClearancePlanner.Build(imported.Steps, hasDestination: true);
+        Assert.Null(plan.Refusal);
+        Assert.Equal(new[] { "K", "K7" }, plan.TaxiwaySequence);
+        var hold = Assert.Single(plan.Holds);
+        Assert.Equal(1, hold.SeqIndex);
+        Assert.Equal(new ClearanceStep(ClearanceStepKind.HoldShort, ClearanceTargetKind.Runway, "30L"), hold.Step);
+        Assert.Empty(plan.Crossings);
+    }
+
+    // The list #367 imported from SayIntentions' own track ("K4, K, K, K7", hold short of 30L on K7) keeps every taxiway
+    // in its order, the repeat included, as main's rows did: the router gets the same sequence.
+    [Fact]
+    public void The_imported_track_list_keeps_its_repeat_and_its_hold_short_after_the_last_taxiway()
+    {
+        var imported = Import(new[] { "K4", "K", "K", "K7" }, new[] { new TaxiAssistForm.ExternalHoldShort(3, "30L") },
+            knownTaxiways: DubaiTaxiways, runwayIds: DubaiRunways);
+
+        Assert.Equal(new[] { "Via K4", "Via K", "Via K", "Via K7", "Hold short of runway 30L" }, Sentences(imported.Steps));
+        var plan = ClearancePlanner.Build(imported.Steps, hasDestination: true);
+        Assert.Equal(new[] { "K4", "K", "K", "K7" }, plan.TaxiwaySequence);
+        Assert.Equal(3, Assert.Single(plan.Holds).SeqIndex);
+        Assert.Empty(plan.Crossings);
+    }
+
+    [Fact]
+    public void Two_hold_shorts_after_one_taxiway_are_both_seated()
+    {
+        var imported = Import(
+            new[] { "N" },
+            new[] { new TaxiAssistForm.ExternalHoldShort(0, "15R"), new TaxiAssistForm.ExternalHoldShort(0, "22R") });
+
+        Assert.Equal(new[] { "Via N", "Hold short of runway 15R", "Hold short of runway 22R" },
+            Sentences(imported.Steps));
+        Assert.All(imported.Steps.Skip(1), s =>
+        {
+            Assert.Equal(ClearanceStepKind.HoldShort, s.Kind);
+            Assert.Equal(ClearanceTargetKind.Runway, s.TargetKind);
+        });
+        Assert.Equal(
+            new[] { new TaxiAssistForm.AppliedHoldShort("15R", "N"), new TaxiAssistForm.AppliedHoldShort("22R", "N") },
+            imported.AppliedHoldShorts);
+        Assert.Empty(imported.SkippedHoldShortRunways);
+        Assert.Equal(new[] { "N" }, imported.AppliedTaxiways);
+    }
+
+    [Fact]
+    public void A_plural_hold_short_from_the_clearance_seats_both_runways_as_the_airport_spells_them()
+    {
+        // "Hold short of runways 4L and 4R": two hold shorts after the same taxiway, which the
+        // rows could not both carry. The clearance zero-pads (04L), the airport need not (4L):
+        // the step names the runway as the airport does.
+        var imported = ImportClearance("Runway 22 taxi via Alpha, hold short of runways 4L and 4R, then Bravo");
+
+        Assert.Equal(new[] { "Via A", "Hold short of runway 4L", "Hold short of runway 4R", "Via B" },
+            Sentences(imported.Steps));
+        Assert.Equal(
+            new[] { new TaxiAssistForm.AppliedHoldShort("4L", "A"), new TaxiAssistForm.AppliedHoldShort("4R", "A") },
+            imported.AppliedHoldShorts);
+        Assert.Empty(imported.SkippedHoldShortRunways);
+    }
+
+    [Fact]
+    public void Both_runways_of_one_hold_short_come_before_the_taxiway_said_again()
+    {
+        var imported = ImportClearance(
+            "Taxi to runway 22R via November, hold short of runways 15R and 33L, November, Kilo");
+
+        Assert.Equal(
+            new[] { "Via N", "Hold short of runway 15R", "Hold short of runway 33L", "Via N", "Via K" },
+            Sentences(imported.Steps));
+        Assert.Empty(imported.SkippedHoldShortRunways);
+    }
+
+    [Fact]
+    public void A_taxiway_repeated_across_a_hold_short_keeps_its_place_in_the_steps()
+    {
+        // KBOS: each November gets its own Via step, each hold short follows its own.
+        var imported = ImportClearance(
+            "Taxi to runway 22R via Kilo, Bravo, November, hold short of runway 15R, November, hold short of runway 33L");
+
+        Assert.Equal(
+            new[] { "Via K", "Via B", "Via N", "Hold short of runway 15R", "Via N", "Hold short of runway 33L" },
+            Sentences(imported.Steps));
+        Assert.Equal(new[] { "K", "B", "N", "N" }, imported.AppliedTaxiways);
+    }
+
+    [Fact]
+    public void An_unknown_taxiway_is_skipped_with_its_hold_shorts()
+    {
+        var imported = Import(
+            new[] { "A", "Q", "B" },
+            new[] { new TaxiAssistForm.ExternalHoldShort(1, "15R"), new TaxiAssistForm.ExternalHoldShort(2, "22R") });
+
+        Assert.Equal(new[] { "Via A", "Via B", "Hold short of runway 22R" }, Sentences(imported.Steps));
+        Assert.Equal(new[] { "A", "B" }, imported.AppliedTaxiways);
+        Assert.Equal(new[] { "Q" }, imported.SkippedTaxiways);
+        Assert.Equal(new[] { new TaxiAssistForm.AppliedHoldShort("22R", "B") }, imported.AppliedHoldShorts);
+        Assert.Equal(new[] { "15R" }, imported.SkippedHoldShortRunways);
+    }
+
+    [Fact]
+    public void A_hold_short_with_no_taxiway_is_skipped()
+    {
+        var imported = Import(
+            new[] { "A" },
+            new[]
+            {
+                new TaxiAssistForm.ExternalHoldShort(-1, "22R"),
+                new TaxiAssistForm.ExternalHoldShort(0, "15R"),
+                new TaxiAssistForm.ExternalHoldShort(5, "33L"),
+            });
+
+        Assert.Equal(new[] { "Via A", "Hold short of runway 15R" }, Sentences(imported.Steps));
+        Assert.Equal(new[] { "22R", "33L" }, imported.SkippedHoldShortRunways);
+        Assert.Equal(new[] { new TaxiAssistForm.AppliedHoldShort("15R", "A") }, imported.AppliedHoldShorts);
+    }
+
+    [Fact]
+    public void A_runway_the_airport_lacks_is_skipped()
+    {
+        var imported = Import(
+            new[] { "A", "B" },
+            new[] { new TaxiAssistForm.ExternalHoldShort(0, "31"), new TaxiAssistForm.ExternalHoldShort(1, "22L") });
+
+        Assert.Equal(new[] { "Via A", "Via B" }, Sentences(imported.Steps));
+        Assert.Equal(new[] { "31", "22L" }, imported.SkippedHoldShortRunways);
+        Assert.Empty(imported.AppliedHoldShorts);
+        Assert.Equal(new[] { "A", "B" }, imported.AppliedTaxiways);
+    }
+
+    [Fact]
+    public void An_empty_clearance_fills_no_step()
+    {
+        // The shortest path, as "(None - calculate shortest path)" was.
+        var imported = Import(Array.Empty<string>(), Array.Empty<TaxiAssistForm.ExternalHoldShort>());
+
+        Assert.Empty(imported.Steps);
+        Assert.Empty(imported.AppliedTaxiways);
+    }
+
+    [Theory]
+    [InlineData("Taxi to runway 22 via Alpha, cross runway 15R, Bravo")]
+    [InlineData("Taxi to runway 22R via Kilo, cross runways 4L and 4R, Bravo, hold short of runway 15R")]
+    [InlineData("cross-runway 4R, then continue taxi via K, N")]
+    [InlineData("Taxi to gate A9 via Alpha, Bravo, cross taxiway Charlie, Delta")]
+    [InlineData("Taxi to runway 22R via November, hold short of runway 33L, cross runway 33L, November")]
+    public void The_fill_never_enters_a_crossing(string clearance)
+    {
+        var imported = ImportClearance(clearance);
+
+        Assert.NotEmpty(imported.Steps);
+        Assert.DoesNotContain(imported.Steps, s => s.Kind == ClearanceStepKind.Cross);
+    }
+
+    [Theory]
+    [InlineData("Taxi to runway 22 via Alpha, turn left on Bravo, hold short of runway 15R")]
+    [InlineData("Taxi to gate A9 via Alpha, right onto Charlie")]
+    [InlineData("Taxi to runway 22R via Kilo, left Bravo, hold short of runway 22R, right turn onto Bravo")]
+    [InlineData("Taxi to gate A9 via left Kilo, right November")]
+    public void The_fill_never_enters_a_turn(string clearance)
+    {
+        var imported = ImportClearance(clearance);
+
+        Assert.NotEmpty(imported.Steps);
+        Assert.DoesNotContain(imported.Steps,
+            s => s.Kind is ClearanceStepKind.LeftOnto or ClearanceStepKind.RightOnto);
+        Assert.All(imported.Steps.Where(s => s.IsVia), s => Assert.Equal(ClearanceStepKind.Via, s.Kind));
+    }
+
+    // --- A clearance whose last taxiway crosses the OTHER runway (OMDB, PR 367) ---------
+
+    // Every taxiway name the MSFS 2024 navdata holds for Dubai (read 2026-11-26). The traps
+    // for this clearance are in it: taxiways L and R beside "30 Left" and "30 Right", and
+    // K17 beside "Kilo, Kilo-7".
+    private static readonly string[] DubaiTaxiways =
+    {
+        "A", "F", "J", "J1", "J2", "J3", "J4", "J5", "K", "K1", "K10", "K11", "K13", "K14", "K15",
+        "K15A", "K16", "K17", "K18", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "L", "L1", "L2B",
+        "L3", "L4", "M", "M1", "M10A", "M10B", "M11", "M12A", "M12B", "M13", "M13A", "M13B", "M14A",
+        "M14B", "M15", "M15A", "M15B", "M16", "M17", "M18", "M18A", "M19", "M1A", "M1B", "M1C", "M2",
+        "M20", "M21", "M3", "M3A", "M4", "M5A", "M5B", "M6", "M7A", "M7B", "M8", "M9", "N", "N1", "N10",
+        "N11", "N12", "N1A", "N1B", "N1C", "N2", "N3", "N3A", "N4", "N5", "N5A", "N6", "N7", "N8", "N8A",
+        "N9", "P", "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "Q", "R", "R1", "S", "T", "U",
+        "U1", "U3", "U4", "U5", "U6", "V", "V1", "V2", "V3", "V4", "W", "W1", "Y", "Y1", "Z", "Z1", "Z10",
+        "Z11", "Z15", "Z16", "Z17", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7"
+    };
+
+    // "Taxi to Runway 30 Right via K, K7, hold short of Runway 30 Left": K7 crosses 12R/30L on
+    // the way to 30R. What the import hands the Taxi window decides whether the router can
+    // carry the route on over that runway ([RTE-17]) and whether the stop there is ATC's own:
+    // the two taxiways in order, the hold short on K7's row under the name ATC gave, and 30R
+    // (never the runway to hold short of) as the destination. Three ways to say it: as
+    // SayIntentions writes a clearance (the Frankfurt and Boston captures in
+    // SayIntentionsLiveClearanceTests), with the side spelled out, and spoken throughout.
+    [Theory]
+    [InlineData("Runway 30R taxi via Kilo, Kilo-7, hold short of runway 30L.")]
+    [InlineData("Taxi to runway 30 Right via K, K7, hold short of runway 30 Left.")]
+    [InlineData("Runway three zero right, taxi via Kilo, Kilo Seven, hold short of runway three zero left.")]
+    public void A_clearance_over_the_other_runway_keeps_its_hold_short_on_the_crossing_taxiway(string clearance)
+    {
+        var (taxiways, holdShorts, unknown) = MainForm.ParseClearanceTaxiPlan(clearance, DubaiTaxiways);
+
+        Assert.Equal(new[] { "K", "K7" }, taxiways);
+        Assert.Empty(unknown);
+        Assert.Equal(new MainForm.ClearanceHoldShort("K7", "30L"), Assert.Single(holdShorts));
+        Assert.Equal("30R", SayIntentionsClearanceParser.ParseDestinationRunway(clearance));
+
+        // The second row of the Taxi window, and the runway as its "Hold short of" list has it.
+        var mapped = Assert.Single(MainForm.MapHoldShortsToTaxiways(holdShorts, taxiways));
+        Assert.Equal(new TaxiAssistForm.ExternalHoldShort(1, "30L"), mapped);
+        Assert.Equal(3, TaxiAssistForm.FindRunwayItemIndex(
+            new[] { "(none)", "12L", "12R", "30L", "30R" }, mapped.Runway));
     }
 
     // --- MatchDestinationLabel --------------------------------------------------------
@@ -365,6 +680,159 @@ public class SayIntentionsExternalRouteTests
     {
         Assert.Null(TaxiAssistForm.MatchDestinationLabel(new[] { "Runway 05L" }, true, identifier));
         Assert.Null(TaxiAssistForm.MatchDestinationLabel(new[] { "A9" }, false, identifier));
+    }
+
+    // --- Several stands under one name -------------------------------------------------
+    //
+    // Live KMEM arrival, 2026-12-04, PMDG 737. SayIntentions assigned "Terminal 1 Gate 7"
+    // and the controller said gate 7. This scenery has TWO stands numbered 7 with no
+    // concourse letter: the terminal's Gate 7 and a general aviation ramp spot the list
+    // calls "Spot 7". NormalizeParkingName drops the word in front, so both compare as
+    // "7"; the list is sorted by taxi distance from the aircraft, and the first match won.
+    // The import routed the 737 to the GA ramp, 1,288 m from the assigned gate, along
+    // exactly the taxiways the controller had given (C, J, T, N), so nothing else sounded
+    // wrong. The gate position SayIntentions published sat 30 m from the right stand and
+    // was never looked at, because a name had matched.
+    //
+    // The ramp spot's label is the one logged that night; the gate's terminal words were
+    // not captured and are made up. The centres are the fs2024 navdata's.
+
+    private const string KmemSpot7Label = "Spot 7 - Ramp GA Large, Ramp [Marshaller]";
+    private const string KmemGate7Label = "Gate 7 - Gate Medium, Terminal B (Jetway)";
+
+    /// <summary>assigned_gate_lat / assigned_gate_lon as flight.json published them.</summary>
+    private static readonly GeoPoint KmemGatePosition = new(35.0423913324082, -89.9821806558074);
+
+    private static (double lat, double lon)? KmemCentre(string label) => label switch
+    {
+        KmemSpot7Label => (35.030880, -89.983574),
+        KmemGate7Label => (35.042496, -89.982483),
+        _ => null
+    };
+
+    [Fact]
+    public void Every_stand_the_name_matches_is_found_in_list_order()
+    {
+        var gates = new[]
+        {
+            KmemSpot7Label, "Gate 8 - Gate Medium (Jetway)", KmemGate7Label, "Spot 17 - Ramp GA Large",
+        };
+
+        Assert.Equal(new[] { KmemSpot7Label, KmemGate7Label },
+            TaxiAssistForm.MatchDestinationLabels(gates, false, "7"));
+        Assert.Equal(new[] { KmemSpot7Label, KmemGate7Label },
+            TaxiAssistForm.MatchDestinationLabels(gates, false, "Terminal 1 Gate 7"));
+        Assert.Empty(TaxiAssistForm.MatchDestinationLabels(gates, false, "9"));
+        Assert.Empty(TaxiAssistForm.MatchDestinationLabels(gates, false, " "));
+    }
+
+    [Fact]
+    public void The_published_position_chooses_between_two_stands_of_one_name()
+    {
+        string? chosen = TaxiAssistForm.ChooseNameMatch(
+            new[] { KmemSpot7Label, KmemGate7Label }, KmemGatePosition, KmemCentre, out string step);
+
+        Assert.Equal(KmemGate7Label, chosen);
+        Assert.Equal("name(nearest of 2 to the published position)", step);
+    }
+
+    [Fact]
+    public void Without_a_published_position_the_first_listed_namesake_stands_and_the_log_says_so()
+    {
+        // Nothing but the list order tells the two apart here, and that is unchanged. What
+        // is new is that sayintentions.log records the import had a choice to make.
+        string? chosen = TaxiAssistForm.ChooseNameMatch(
+            new[] { KmemSpot7Label, KmemGate7Label }, null, KmemCentre, out string step);
+
+        Assert.Equal(KmemSpot7Label, chosen);
+        Assert.Equal("name(first of 2, no published position)", step);
+    }
+
+    [Fact]
+    public void A_single_name_match_is_taken_wherever_the_published_position_is()
+    {
+        // The name still outranks the position (owner, 2026-09-26): the point only chooses
+        // AMONG stands the name found, and never vetoes the one stand it did find.
+        string? chosen = TaxiAssistForm.ChooseNameMatch(
+            new[] { KmemSpot7Label }, KmemGatePosition, KmemCentre, out string step);
+
+        Assert.Equal(KmemSpot7Label, chosen);
+        Assert.Equal("name", step);
+    }
+
+    [Fact]
+    public void Namesakes_with_no_known_centre_leave_the_first_listed_in_place()
+    {
+        string? chosen = TaxiAssistForm.ChooseNameMatch(
+            new[] { KmemSpot7Label, KmemGate7Label }, KmemGatePosition, _ => null, out string step);
+
+        Assert.Equal(KmemSpot7Label, chosen);
+        Assert.Equal("name(first of 2, no stand centre known)", step);
+    }
+
+    [Fact]
+    public void No_name_match_chooses_nothing()
+    {
+        Assert.Null(TaxiAssistForm.ChooseNameMatch(
+            Array.Empty<string>(), KmemGatePosition, KmemCentre, out _));
+    }
+
+    [Fact]
+    public void The_controllers_gate_borrows_the_position_published_for_the_same_stand()
+    {
+        // "7" and "Terminal 1 Gate 7" are one stand spelled two ways, so the coordinate
+        // published beside the second also says where the first is.
+        var candidates = new[]
+        {
+            new TaxiAssistForm.ExternalDestination(false, "7"),
+            new TaxiAssistForm.ExternalDestination(false, "Terminal 1 Gate 7", KmemGatePosition),
+        };
+
+        Assert.Equal(KmemGatePosition, TaxiAssistForm.PublishedPositionFor(candidates, candidates[0]));
+        Assert.Equal(KmemGatePosition, TaxiAssistForm.PublishedPositionFor(candidates, candidates[1]));
+    }
+
+    [Fact]
+    public void A_gate_the_controller_revised_borrows_no_position_from_the_assigned_one()
+    {
+        // The coordinate belongs to gate 7. A controller who said gate 9 named another
+        // stand, and gate 7's position must not choose between two stands numbered 9.
+        var candidates = new[]
+        {
+            new TaxiAssistForm.ExternalDestination(false, "9"),
+            new TaxiAssistForm.ExternalDestination(false, "Terminal 1 Gate 7", KmemGatePosition),
+        };
+
+        Assert.Null(TaxiAssistForm.PublishedPositionFor(candidates, candidates[0]));
+    }
+
+    [Fact]
+    public void A_runway_candidate_never_borrows_a_gate_position()
+    {
+        var candidates = new[]
+        {
+            new TaxiAssistForm.ExternalDestination(true, "7"),
+            new TaxiAssistForm.ExternalDestination(false, "Gate 7", KmemGatePosition),
+        };
+
+        Assert.Null(TaxiAssistForm.PublishedPositionFor(candidates, candidates[0]));
+    }
+
+    // The form is not built in tests, so the call that hands the import's name matches to
+    // ChooseNameMatch is pinned on the source: without it the first listed stand wins again.
+    [Fact]
+    public void The_import_chooses_among_its_name_matches_instead_of_taking_the_first()
+    {
+        string form = File.ReadAllText(Path.Combine(
+            ClaudeContextBudgetTests.RepoRoot(), "MSFSBlindAssist", "Forms", "TaxiAssistForm.cs"));
+        int start = form.IndexOf("public bool TryResolveExternalDestination(", StringComparison.Ordinal);
+        int end = form.IndexOf("internal static string? MatchDestinationLabel(", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        string probe = form[start..end];
+
+        Assert.Contains("MatchDestinationLabels(offered, false, candidate.Identifier)", probe);
+        Assert.Contains("PublishedPositionFor(candidates, candidate)", probe);
+        Assert.Contains("ChooseNameMatch(", probe);
     }
 
     // --- MatchDestinationAlias --------------------------------------------------------
@@ -484,11 +952,265 @@ public class SayIntentionsExternalRouteTests
         bool disagreed = false,
         bool clearanceNamedTaxiways = true,
         string? clearanceLookupProblem = null,
-        TaxiAssistForm.GateSubstitution? gateSubstitution = null)
+        TaxiAssistForm.GateSubstitution? gateSubstitution = null,
+        TaxiRoutePlan? taxiRoute = null)
         => MainForm.BuildExternalRouteAnnouncement(
             outcome, unknownTaxiways ?? Array.Empty<string>(), destination,
             gateSubstitution, autoStart,
-            source, disagreed, snap, clearanceNamedTaxiways, clearanceLookupProblem);
+            source, disagreed, snap, clearanceNamedTaxiways, clearanceLookupProblem,
+            taxiRoute);
+
+    private const string TaxiRouteEnd =
+        " Review the fields, then press Calculate Route to start guidance.";
+
+    private static TaxiRoutePlan Plan(params TaxiRouteLeg[] legs)
+        => new(legs, Array.Empty<TaxiRouteLeg>(), TrackPosition.NoTrack, null);
+
+    private static TaxiRouteLeg Leg(string name)
+        => new(name, TaxiRouteLegSource.Exact, name);
+
+    private static TaxiRouteLeg Fill(string name, string forToken)
+        => new(name, TaxiRouteLegSource.TrackFill, forToken);
+
+    private static string AnnounceRoute(
+        TaxiAssistForm.ExternalRouteOutcome outcome, string destination,
+        TaxiRoutePlan? plan = null, string[]? unknownTaxiways = null,
+        string? clearanceLookupProblem = null, SnapResult? snap = null,
+        bool disagreed = false, bool clearanceNamedTaxiways = true)
+        => Announce(outcome, destination, autoStart: false, unknownTaxiways: unknownTaxiways,
+                    source: MainForm.TaxiwaySource.TaxiRoute, snap: snap, disagreed: disagreed,
+                    clearanceNamedTaxiways: clearanceNamedTaxiways,
+                    clearanceLookupProblem: clearanceLookupProblem,
+                    taxiRoute: plan ?? Plan());
+
+    [Fact]
+    public void A_taxi_route_import_names_every_leg_and_no_source_line()
+    {
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "T", "G1" }), "Gate 24");
+
+        Assert.Equal("SayIntentions route to Gate 24. Via T, G1." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void An_alias_is_spoken_right_after_the_lead()
+    {
+        var plan = Plan(new TaxiRouteLeg("HAWKER", TaxiRouteLegSource.Alias, "B9"), Leg("C"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "HAWKER", "C" }), "Runway 27", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. SayIntentions named taxiway B9, " +
+            "which this scenery lists as HAWKER. Via HAWKER, C." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void A_track_fill_names_what_replaced_the_taxiway()
+    {
+        var plan = Plan(Leg("A"), Fill("B2", "X"), Fill("B", "X"), Leg("C"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "A", "B2", "B", "C" }), "Runway 27", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. This scenery does not have taxiway X. " +
+            "Using B2, B from the ground track instead. Via A, B2, B, C." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void A_track_fill_for_two_tokens_says_taxiways()
+    {
+        var plan = Plan(Leg("A"), Fill("B", "X, Y"), Fill("C", "X, Y"), Leg("D"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "A", "B", "C", "D" }), "Runway 27", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. This scenery does not have taxiways X, Y. " +
+            "Using B, C from the ground track instead. Via A, B, C, D." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void A_failed_transcript_read_says_no_hold_shorts_were_read()
+    {
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "T", "G1" }), "Gate 24",
+            clearanceLookupProblem: "SayIntentions comms history timed out.");
+
+        Assert.Equal(
+            "SayIntentions route to Gate 24. SayIntentions comms history timed out. " +
+            "No hold-shorts were read. Via T, G1." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void A_taxi_route_of_five_legs_is_not_capped()
+    {
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "Y", "Y1", "W", "D", "D3" }), "Runway 27");
+
+        Assert.Contains("Via Y, Y1, W, D, D3.", spoken);
+        Assert.DoesNotContain(" more", spoken);
+    }
+
+    [Fact]
+    public void An_unresolved_token_is_spoken_and_the_transcripts_unknown_words_are_not()
+    {
+        var plan = Plan(new TaxiRouteLeg("GATE 24", TaxiRouteLegSource.Unresolved, "GATE 24"));
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "A" }), "Runway 27", plan, unknownTaxiways: new[] { "North" });
+
+        Assert.Contains("Could not apply GATE 24.", spoken);
+        Assert.DoesNotContain("North", spoken);
+    }
+
+    [Fact]
+    public void A_taxi_route_with_nothing_applied_says_so()
+    {
+        string spoken = AnnounceRoute(Outcome(), "Runway 27");
+
+        Assert.Contains(
+            "No taxiways from the SayIntentions route matched this airport. Using shortest path.",
+            spoken);
+    }
+
+    [Fact]
+    public void A_taxi_route_import_never_speaks_the_fallback_paths_lines()
+    {
+        var snap = new SnapResult(Array.Empty<string>(), 10, 9, 0, 0, 0, Array.Empty<string>());
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "A" }), "Runway 27", snap: snap, disagreed: true,
+            clearanceNamedTaxiways: false);
+
+        Assert.DoesNotContain("Route from SayIntentions ground track.", spoken);
+        Assert.DoesNotContain("SayIntentions ground track differs from the clearance. Using the clearance.", spoken);
+        Assert.DoesNotContain("No cleared taxiways to check it against", spoken);
+        Assert.DoesNotContain("ground track points were off the taxiways", spoken);
+    }
+
+    [Fact]
+    public void An_alias_used_twice_is_spoken_once_and_via_names_both_legs()
+    {
+        var hawker = new TaxiRouteLeg("HAWKER", TaxiRouteLegSource.Alias, "B9");
+        var plan = Plan(hawker, Leg("C"), hawker);
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "HAWKER", "C", "HAWKER" }), "Runway 27", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. SayIntentions named taxiway B9, " +
+            "which this scenery lists as HAWKER. Via HAWKER, C, HAWKER." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void Could_not_apply_names_each_name_once()
+    {
+        var plan = Plan(
+            new TaxiRouteLeg("X", TaxiRouteLegSource.Unresolved, "X"), Leg("A"),
+            new TaxiRouteLeg("x", TaxiRouteLegSource.Unresolved, "x"));
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "A" }, skipped: new[] { "X", "D", "D" }), "Runway 27", plan);
+
+        Assert.Contains("Could not apply X, D.", spoken);
+    }
+
+    [Fact]
+    public void A_taxi_route_import_with_auto_start_ends_with_guidance_started()
+    {
+        string spoken = Announce(
+            Outcome(applied: new[] { "T", "G1" }), "Gate 24", autoStart: true,
+            source: MainForm.TaxiwaySource.TaxiRoute, taxiRoute: Plan(Leg("T"), Leg("G1")));
+
+        Assert.Equal("SayIntentions route to Gate 24. Via T, G1. Guidance started.", spoken);
+    }
+
+    [Fact]
+    public void Could_not_apply_names_the_unresolved_token_before_the_skipped_name()
+    {
+        var plan = Plan(new TaxiRouteLeg("X", TaxiRouteLegSource.Unresolved, "X"), Leg("A"), Leg("D"));
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "A" }, skipped: new[] { "D" }), "Runway 27", plan);
+
+        Assert.Contains("Could not apply X, D.", spoken);
+    }
+
+    private static TaxiRouteLeg Crossed(string name, string? sayIntentionsName = null)
+        => new(name, sayIntentionsName == null ? TaxiRouteLegSource.Exact : TaxiRouteLegSource.Alias,
+               sayIntentionsName ?? name) { Omission = TaxiRouteLegOmission.CrossedOnly };
+
+    private static TaxiRouteLeg Again(string name)
+        => Leg(name) with { Omission = TaxiRouteLegOmission.SameTaxiwayAgain };
+
+    [Fact]
+    public void A_taxiway_the_track_only_crosses_is_said_to_be_left_out()
+    {
+        var plan = Plan(Leg("J"), Leg("G"), Crossed("H1"), Again("G"), Leg("H10"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "J", "G", "H10" }), "Runway 35L", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 35L. SayIntentions named taxiway H1, " +
+            "which its ground track only crosses. Left out. Via J, G, H10." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void Two_left_out_taxiways_share_one_sentence_and_a_repeat_is_named_once()
+    {
+        var plan = Plan(
+            Leg("G"), Crossed("H1"), Again("G"), Crossed("H1"), Again("G"),
+            Leg("H10"), Crossed("H"), Again("H10"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "G", "H10" }), "Runway 35L", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 35L. SayIntentions named taxiways H1, H, " +
+            "which its ground track only crosses. Left out. Via G, H10." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void A_taxiway_crossed_at_one_place_and_driven_at_another_is_in_both_lines()
+    {
+        // "A, B, A, D, B": B is only crossed where A passes it, and driven at the end.
+        var plan = Plan(Leg("A"), Crossed("B"), Again("A"), Leg("D"), Leg("B"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "A", "D", "B" }), "Runway 27", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. SayIntentions named taxiway B, " +
+            "which its ground track only crosses. Left out. Via A, D, B." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void A_left_out_taxiway_is_named_as_SayIntentions_named_it_with_no_alias_line()
+    {
+        var plan = Plan(Leg("A"), Crossed("HAWKER", "B9"), Again("A"), Leg("C"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "A", "C" }), "Runway 27", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. SayIntentions named taxiway B9, " +
+            "which its ground track only crosses. Left out. Via A, C." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void The_left_out_line_follows_the_alias_and_fill_lines_and_leads_the_lookup_problem()
+    {
+        var plan = Plan(
+            new TaxiRouteLeg("HAWKER", TaxiRouteLegSource.Alias, "B9"), Fill("B2", "X"),
+            Leg("A"), Crossed("K"), Again("A"));
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "HAWKER", "B2", "A" }), "Runway 27", plan,
+            clearanceLookupProblem: "SayIntentions comms history timed out.");
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. SayIntentions named taxiway B9, " +
+            "which this scenery lists as HAWKER. This scenery does not have taxiway X. " +
+            "Using B2 from the ground track instead. SayIntentions named taxiway K, " +
+            "which its ground track only crosses. Left out. " +
+            "SayIntentions comms history timed out. No hold-shorts were read. " +
+            "Via HAWKER, B2, A." + TaxiRouteEnd, spoken);
+    }
 
     private static TaxiAssistForm.GateSubstitution ByAlias(string assignedName)
         => new(assignedName, TaxiAssistForm.GateSubstitutionKind.Alias);
@@ -1482,38 +2204,63 @@ public class SayIntentionsExternalRouteTests
     // --- The route-shaping state a FAILED import must put back -------------------------
     //
     // TryResolveExternalDestination promises "probing leaves no mark", but probing a gate
-    // candidate switches the destination type, and OnDestTypeChanged unticks the
-    // intersection-departure and CAT III boxes on the way out. A pilot who hand-built an
-    // intersection departure, pressed Ctrl+Shift+Y and heard "SayIntentions route
-    // unavailable" — i.e. "nothing happened" — silently lost it, and the next Calculate
-    // lined them up at the full-length threshold holding at the CAT I line.
+    // candidate switches the destination type, and OnDestTypeChanged puts the runway entry
+    // list back at Full length and unticks the CAT III box on the way out. A pilot who
+    // hand-built an intersection departure, pressed Ctrl+Shift+Y and heard "SayIntentions
+    // route unavailable" — i.e. "nothing happened" — silently lost it, and the next
+    // Calculate lined them up at the full-length threshold holding at the CAT I line. The
+    // runway entry choice is put back, a picked holding point as well (stage 4, D15: the
+    // old restore kept only the intersection).
+
+    private static TaxiGraph.RunwayIntersection RunwayEntry(string name, double along, double remaining) =>
+        new()
+        {
+            TaxiwayName = name,
+            Latitude = 50.0 + along / 111132.0,
+            Longitude = 8.0,
+            AlongMetersFromThreshold = along,
+            RemainingMeters = remaining,
+        };
+
+    private static IReadOnlyList<RunwayEntryItem> RunwayEntries(
+        IReadOnlyList<TaxiGraph.RunwayIntersection> intersections,
+        IReadOnlyList<(TaxiGraph.RunwayIntersection Entry, string Kind, bool Partway)> holds) =>
+        RunwayEntryList.Build(intersections, holds, 50.0, 8.0, 50.0 + 4000.0 / 111132.0, 8.0,
+            m => FormattableString.Invariant($"{m:0} m"));
 
     [Fact]
-    public void A_restored_intersection_departure_goes_back_to_the_taxiway_it_named()
+    public void A_restored_runway_entry_goes_back_to_the_entry_it_named()
     {
-        Assert.Equal(1, TaxiAssistForm.RestoredIntersectionIndex(
-            new[] { "T3 — 2100 m remaining", "T4 — 1800 m remaining" }, "T4 — 1800 m remaining"));
+        var before = RunwayEntries([RunwayEntry("T3", 1900, 2100), RunwayEntry("T4", 2200, 1800)],
+            [(RunwayEntry("A2", 0, 4000), "runway", false)]);
+        var t4 = before.Single(i => i.Name == "T4");
+        var a2 = before.Single(i => i.Name == "A2");
+
+        var after = RunwayEntries([RunwayEntry("T3", 1900, 2100), RunwayEntry("T4", 2200, 1800)],
+            [(RunwayEntry("A2", 0, 4000), "runway", false)]);
+        Assert.Equal(after.ToList().FindIndex(i => i.Name == "T4"), TaxiAssistForm.RestoredRunwayEntryIndex(after, t4));
+        // A picked holding point comes back too.
+        Assert.Equal(after.ToList().FindIndex(i => i.Name == "A2"), TaxiAssistForm.RestoredRunwayEntryIndex(after, a2));
     }
 
     [Fact]
-    public void A_restored_intersection_falls_back_to_the_first_when_its_taxiway_is_gone()
+    public void A_restored_runway_entry_falls_back_to_full_length_when_it_is_gone()
     {
         // The probe can leave a different runway selected than the one the pilot's
-        // intersection belonged to. A checked box over a blank list is the worse outcome:
-        // Calculate silently reverts to a full-length departure while the box still reads
-        // as ticked.
-        Assert.Equal(0, TaxiAssistForm.RestoredIntersectionIndex(
-            new[] { "T3 — 2100 m remaining" }, "T4 — 1800 m remaining"));
+        // entry belonged to: Full length, never another runway's entry.
+        var t4 = RunwayEntries([RunwayEntry("T4", 2200, 1800)], []).Single(i => i.Name == "T4");
+        var offered = RunwayEntries([RunwayEntry("T3", 1900, 2100)], []);
 
-        Assert.Equal(0, TaxiAssistForm.RestoredIntersectionIndex(
-            new[] { "T3 — 2100 m remaining" }, null));
+        Assert.Equal(0, TaxiAssistForm.RestoredRunwayEntryIndex(offered, t4));
+        Assert.Equal(RunwayEntryKind.FullLength, offered[0].Kind);
+        Assert.Equal(0, TaxiAssistForm.RestoredRunwayEntryIndex(offered, null));
     }
 
     [Fact]
-    public void A_runway_with_no_intersections_restores_nothing()
+    public void An_empty_runway_entry_list_restores_nothing()
     {
-        Assert.Equal(-1, TaxiAssistForm.RestoredIntersectionIndex(
-            Array.Empty<string>(), "T4 — 1800 m remaining"));
+        var t4 = RunwayEntries([RunwayEntry("T4", 2200, 1800)], []).Single(i => i.Name == "T4");
+        Assert.Equal(-1, TaxiAssistForm.RestoredRunwayEntryIndex(Array.Empty<RunwayEntryItem>(), t4));
     }
 
     // --- NearestSpotMatchesAssignedGate: the "at the assigned gate" status readout -----

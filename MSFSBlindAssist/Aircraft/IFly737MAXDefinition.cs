@@ -1001,7 +1001,7 @@ public partial class IFly737MAXDefinition : BaseAircraftDefinition
             // within the 250 ms would be overwritten by the stale queued value, so
             // the delayed send is latest-wins gated per key. Plain async local
             // function on the UI thread (not Task.Run): keeps the supersede check
-            // race-free and any failure announcement on the Tolk thread.
+            // race-free and any failure announcement on the announcer's (UI) thread.
             if (w.DoubleSend)
             {
                 int gen = _doubleSendGen.TryGetValue(varKey, out var g) ? g + 1 : 1;
@@ -1172,7 +1172,7 @@ public partial class IFly737MAXDefinition : BaseAircraftDefinition
 
     /// <summary>Fire-and-forget write verify: after ~800 ms (plugin action + poll
     /// refresh), if the check still fails against the live snapshot, speaks the
-    /// hint on the UI thread (Tolk thread affinity — the A380 RMP lesson).</summary>
+    /// hint on the UI thread (the announcer's thread — the A380 RMP lesson).</summary>
     private void VerifyWriteAfterDelay(ScreenReaderAnnouncer announcer,
         Func<IFlySdkSnapshot, bool> writeFailed, string hint)
     {
@@ -1758,14 +1758,6 @@ public partial class IFly737MAXDefinition : BaseAircraftDefinition
         }
     }
 
-    /// <summary>Altimeter announce phrase — 29.92 inHg reads as "Altimeter standard";
-    /// otherwise dual-unit (hPa, inHg). Shared by the background ALTIMETER_SETTING
-    /// change announce and the B hotkey readout so a set and a read sound alike.</summary>
-    private static string AltimeterPhrase(double inHg) =>
-        Math.Abs(inHg - 29.92) < 0.005
-            ? "Altimeter standard"
-            : $"Altimeter: {(int)Math.Round(inHg * 33.8639)}, {inHg:0.00}";
-
     // COM1/COM2 active/standby announce baselines (key = var key). Absent key =
     // baseline not yet seen; the first read after launch/reconnect stays silent.
     private readonly Dictionary<string, double> _lastComFreq = new();
@@ -2297,7 +2289,8 @@ public partial class IFly737MAXDefinition : BaseAircraftDefinition
             if (Math.Abs(value - _lastAnnouncedAltimeter) < 0.005)
                 return true;
             _lastAnnouncedAltimeter = value;
-            announcer.Announce(AltimeterPhrase(value));
+            // The shared phrase, so the change announce and the B readout sound alike: "Altimeter standard" at 29.92.
+            announcer.Announce(AltimeterPhrase.Sentence(value));
             return true;
         }
 
@@ -2323,7 +2316,7 @@ public partial class IFly737MAXDefinition : BaseAircraftDefinition
                 "COM2_ACTIVE_FREQ" => "COM2 active",
                 _ => "COM2 standby",
             };
-            announcer.Announce($"{comLabel} {value:F3}");
+            announcer.Announce(FormattableString.Invariant($"{comLabel} {value:F3}"));
             return true;
         }
 
@@ -2386,7 +2379,7 @@ public partial class IFly737MAXDefinition : BaseAircraftDefinition
                 else
                     AnnounceWindow(varName, value == IFlySdkClient.SyntheticBlank
                         ? "MCP speed blank, FMC managed"
-                        : value < 10 ? $"MCP speed Mach {value:F2}" : $"MCP speed {value:F0}", announcer);
+                        : value < 10 ? FormattableString.Invariant($"MCP speed Mach {value:F2}") : $"MCP speed {value:F0}", announcer);
                 return true;
             case "SYN_MCP_HEADING":
                 if (value != IFlySdkClient.SyntheticBlank)
@@ -2723,7 +2716,7 @@ public partial class IFly737MAXDefinition : BaseAircraftDefinition
                     return true;
                 }
                 double inHg = inHgRaw.Value;
-                announcer.AnnounceImmediate(AltimeterPhrase(inHg));
+                announcer.AnnounceImmediate(AltimeterPhrase.Sentence(inHg));
                 return true;
             }
 

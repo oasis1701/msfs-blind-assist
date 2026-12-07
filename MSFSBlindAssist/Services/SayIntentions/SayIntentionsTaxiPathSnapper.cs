@@ -67,6 +67,11 @@ public sealed record SnapResult(
     int ExcursionRunCount, int PreExcursionTaxiwayCount,
     IReadOnlyList<string> ExcursionTaxiways);
 
+/// <summary>Where the aircraft stands on SayIntentions' ground track: there is no track,
+/// it is at the track's first point, somewhere along it, or off it (farther than
+/// <see cref="SayIntentionsTaxiPathSnapper.SnapToleranceMetres"/> from every point).</summary>
+public enum TrackPosition { NoTrack, AtStart, Along, OffTrack }
+
 /// <summary>
 /// Turns SayIntentions' taxi_path GEOMETRY into a taxiway sequence, by snapping each
 /// published point to the nearest named taxiway segment.
@@ -186,9 +191,9 @@ public static class SayIntentionsTaxiPathSnapper
     /// still taxis along X. The worst case for the ROUTE is a genuine short detour
     /// flattened into the straight run it departed from, which is still a route the pilot
     /// can fly. It is not the worst case overall: dropping the filling also merges the two
-    /// anchors into ONE row, and rows are what hold-shorts hang on, so a clearance with two
-    /// hold-shorts on the same taxiway (the KBOS "N, hold short 15R, N" shape) loses the
-    /// second one to MapHoldShortsToTaxiways' forward-only scan. That is announced
+    /// anchors into ONE Via step, and a hold-short follows the Via step of the mention it was
+    /// given after, so a clearance with two hold-shorts on the same taxiway (the KBOS "N, hold
+    /// short 15R, N" shape) loses the second one to MapHoldShortsToTaxiways' forward-only scan. That is announced
     /// ("Could not set hold short of runway ..."), never silent — but it is a runway
     /// hold-short, so weigh it before widening anything here.
     ///
@@ -256,9 +261,21 @@ public static class SayIntentionsTaxiPathSnapper
     /// standing is the expected answer, not a warning.
     /// </summary>
     public static IReadOnlyList<GeoPoint> TrimToPointsAhead(
+        IReadOnlyList<GeoPoint> path, double aircraftLatitude, double aircraftLongitude) =>
+        LocateOnTrack(path, aircraftLatitude, aircraftLongitude).Ahead;
+
+    /// <summary>
+    /// The trim of <see cref="TrimToPointsAhead"/> plus where the aircraft stands on the
+    /// track. NoTrack: a null or empty path. OffTrack (tested before AtStart): the nearest
+    /// point is farther than <see cref="SnapToleranceMetres"/>; Ahead is the whole path.
+    /// AtStart: the nearest point is index 0; the whole path. Along: Ahead starts AT the
+    /// nearest point (ties to the earlier index).
+    /// </summary>
+    public static (IReadOnlyList<GeoPoint> Ahead, TrackPosition Position) LocateOnTrack(
         IReadOnlyList<GeoPoint> path, double aircraftLatitude, double aircraftLongitude)
     {
-        if (path is null || path.Count == 0) return path ?? (IReadOnlyList<GeoPoint>)Array.Empty<GeoPoint>();
+        if (path is null || path.Count == 0)
+            return (path ?? (IReadOnlyList<GeoPoint>)Array.Empty<GeoPoint>(), TrackPosition.NoTrack);
 
         int nearest = 0;
         double nearestMetres = double.MaxValue;
@@ -275,12 +292,19 @@ public static class SayIntentionsTaxiPathSnapper
             }
         }
 
-        if (nearest == 0 || nearestMetres > SnapToleranceMetres) return path;
+        if (nearestMetres > SnapToleranceMetres) return (path, TrackPosition.OffTrack);
+        if (nearest == 0) return (path, TrackPosition.AtStart);
 
         var ahead = new List<GeoPoint>(path.Count - nearest);
         for (int i = nearest; i < path.Count; i++) ahead.Add(path[i]);
-        return ahead;
+        return (ahead, TrackPosition.Along);
     }
+
+    /// <summary>Whether a track of <paramref name="trackLegs"/> legs is short enough to be a
+    /// description OF a route with <paramref name="namedLegs"/> named legs rather than a route
+    /// of its own: two track legs per named leg, plus one.</summary>
+    public static bool IsShortEnoughToDescribe(int namedLegs, int trackLegs) =>
+        trackLegs <= (namedLegs * 2) + 1;
 
     /// <summary>
     /// The taxiways <paramref name="path"/> runs along, in order. Empty in, empty out —

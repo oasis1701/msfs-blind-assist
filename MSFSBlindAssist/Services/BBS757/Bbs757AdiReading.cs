@@ -1,3 +1,5 @@
+using MSFSBlindAssist.Services.WasmMemory;
+
 namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>What the center of the ADI shows: the horizon, the ATT flag, or nothing (blank while the IRS aligns).</summary>
@@ -102,7 +104,7 @@ public sealed record Bbs757AdiReading(
     Bbs757AdiTcasReading? Tcas,
     double? Vref30,
     double? Vref25,
-    bool Corrupt) : IBbs757Reading
+    bool Corrupt) : IDisplayReading
 {
     /// <summary>Why <see cref="Attitude"/> is not read, in a lit reading whose layout lacks the part; else null.</summary>
     public string? AttitudeMissing { get; init; }
