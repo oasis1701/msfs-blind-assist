@@ -286,6 +286,17 @@ public class SayIntentionsTaxiRouteResolverTests
     }
 
     [Fact]
+    public void A_late_press_fills_a_hole_after_a_taxiway_the_route_returns_to()
+    {
+        // Pressed on B: the first A is behind. It must not take the track leg of the second A,
+        // or B and the second A find no track leg and the hole after them has no left anchor.
+        var (plan, _) = Plan("A, B, A, X, C", TrackPosition.Along, "B,A,D,C");
+        Assert.Equal(new[] { "B", "A", "D", "C" }, plan.Taxiways);
+        Assert.Empty(plan.Unresolved);
+        Assert.Equal(new[] { "A" }, plan.Behind.Select(l => l.Name));
+    }
+
+    [Fact]
     public void A_hole_at_a_standstill_snaps_once_fills_and_does_not_cut()
     {
         var (plan, snaps) = Plan("A, X, C", TrackPosition.AtStart, "A,B,C");

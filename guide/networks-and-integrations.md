@@ -134,7 +134,7 @@ You can also start the import from inside the taxi planner. The **Fill from SayI
 ### What it fills in {#si-taxi-fills}
 
 - **The destination** — the runway or gate the controller cleared you to. A runway you are told to hold short of, or to cross, is never taken as your destination.
-- **The taxiways** — the taxiways of your route, in order, each as a Via step in the planner's Clearance list. A taxiway the route comes back to, as in "N, hold short of runway 15R, N", gets a Via step each time.
+- **The taxiways** — the taxiways of your route, in order, each as a Via step in the planner's Clearance list. When there is no route list and BA uses the words of the clearance (see [When SayIntentions publishes no route list](#si-taxi-source-fallback)), a taxiway the clearance comes back to after a hold short, as in "N, hold short of runway 15R, N", gets a Via step each time.
 - **The hold-shorts** — each hold-short becomes a Hold short of runway step, straight after the taxiway it comes after in the clearance, so the stop is placed at the right crossing. There can be any number after one taxiway: "hold short of runways 4L and 4R" gives two.
 
 The fill never enters a Cross step, even when the clearance says "cross runway 22R": only you can clear a runway. Add the crossing yourself (Alt+X in the planner) before you calculate, or press Input Y once BA counts you down to that runway. If the fill entered a hold short of that runway, the Cross step you add replaces it (see [A crossing replaces a hold short](taxi-guidance.md#taxi-step-replaces)). The fill never enters a Left onto or Right onto step either: every taxiway it adds is a Via step. The steps are added silently; the summary below is what you hear.

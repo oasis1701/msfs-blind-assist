@@ -69,8 +69,11 @@ public static class SayIntentionsTaxiRouteResolver
         return legs;
     }
 
+    /// <param name="firstLegAhead">After a late press, the leg the route resumes at
+    /// (<see cref="CutLegsBehind"/> on the legs before the fill); otherwise 0. The legs
+    /// before it are behind the aircraft and are not looked for in the track.</param>
     public static IReadOnlyList<TaxiRouteLeg> FillFromTrack(
-        IReadOnlyList<TaxiRouteLeg> legs, IReadOnlyList<string> trackLegs)
+        IReadOnlyList<TaxiRouteLeg> legs, IReadOnlyList<string> trackLegs, int firstLegAhead = 0)
     {
         int n = legs.Count;
         var trackKeys = new string[trackLegs.Count];
@@ -80,10 +83,13 @@ public static class SayIntentionsTaxiRouteResolver
         // One forward cursor locates each resolved leg in the track. A taxiway named again
         // directly after itself is the same leg going on ([SITR-11]): it shares the track
         // leg of the mention before it, so a hole beside it still has both anchors.
+        // A leg behind the aircraft takes no track leg: on a route that returns to its
+        // taxiway ("A, B, A, X, C" pressed on B) it would take the track leg of the later
+        // mention, and every anchor after it would be missed.
         var index = new int?[n];
         int cursor = 0;
         string? previousKey = null;
-        for (int i = 0; i < n; i++)
+        for (int i = firstLegAhead; i < n; i++)
         {
             if (legs[i].Source == TaxiRouteLegSource.Unresolved) { previousKey = null; continue; }
             string key = SayIntentionsClearanceParser.NormalizeTaxiwayName(legs[i].Name);
@@ -355,7 +361,12 @@ public static class SayIntentionsTaxiRouteResolver
             snap = snapTrackAhead();
 
         if (snap != null && hasHole)
-            legs = FillFromTrack(legs, snap.Taxiways);
+        {
+            int firstLegAhead = trackPosition == TrackPosition.Along
+                ? CutLegsBehind(legs, snap.Taxiways).Behind.Count
+                : 0;
+            legs = FillFromTrack(legs, snap.Taxiways, firstLegAhead);
+        }
 
         IReadOnlyList<TaxiRouteLeg> behind = Array.Empty<TaxiRouteLeg>();
         if (snap != null && trackPosition == TrackPosition.Along)
