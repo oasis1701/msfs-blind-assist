@@ -931,10 +931,12 @@ public partial class MainForm
         // The Airport box the first time; then the step kind list with a route live (its list trimmed to what is
         // still ahead), else the destination type (spec 8.2). Chosen before Show(), so the window's activation lands
         // there and the screen reader names one control once; after Show() it is focused only if activation did not.
-        // Activated and flashed topmost like every other window the app opens, so a window already open behind the
-        // sim comes to the front too; BringToFront alone only reorders it among this app's own windows.
+        // Activated and flashed topmost like the EFB and CDU windows, so a window already open behind the sim comes to
+        // the front too; BringToFront alone only reorders it among this app's own windows. Restored first when
+        // minimized: activation alone leaves a minimized window down with no control focused.
         taxiAssistForm.PrepareForOpening();
         taxiAssistForm.Show();
+        if (taxiAssistForm.WindowState == FormWindowState.Minimized) taxiAssistForm.WindowState = FormWindowState.Normal;
         taxiAssistForm.BringToFront();
         taxiAssistForm.Activate();
         taxiAssistForm.TopMost = true;

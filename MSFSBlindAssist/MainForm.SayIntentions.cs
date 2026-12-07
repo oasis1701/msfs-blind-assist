@@ -305,13 +305,8 @@ public partial class MainForm
             // Show BEFORE announcing so the screen reader's own form-focus
             // announcement does not collide with the route summary — and before the
             // destination probe, which is the first thing here that mutates the form.
-            // Activated and flashed topmost like every other window the app opens, so a
-            // window already open behind the sim comes to the front too.
             form.Show();
             form.BringToFront();
-            form.Activate();
-            form.TopMost = true;
-            form.TopMost = false;
 
             var destProbe = new List<string>();
             if (!TryResolveSayIntentionsDestination(
@@ -341,6 +336,16 @@ public partial class MainForm
             }
 
             var outcome = form.ApplyExternalRoute(isRunway, label, taxiways, holdShorts);
+
+            // A window already open behind the sim comes to the front only now, filled and
+            // before the summary is spoken: activated earlier, the focused control (often the
+            // destination type) was read at every switch the probe and the fill made. Restored
+            // first when minimized (activation alone leaves it down with nothing focused), then
+            // activated and flashed topmost like the EFB and CDU windows.
+            if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
+            form.Activate();
+            form.TopMost = true;
+            form.TopMost = false;
 
             // Which STEP seated the destination, not just that one did: name, online
             // alias, or published coordinate. A future capture that ends up at the wrong
