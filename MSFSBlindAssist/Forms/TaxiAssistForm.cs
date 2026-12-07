@@ -4337,8 +4337,8 @@ public class TaxiAssistForm : Form
     }
 
     /// <summary>
-    /// Called by MainForm after <c>Show()</c>: focuses the control <see cref="PrepareForOpening"/> chose, only when the
-    /// window's activation has not already (a window already open is not activated again), so it is named once.
+    /// Called by MainForm after <c>Show()</c> and <c>Activate()</c>: focuses the control <see cref="PrepareForOpening"/>
+    /// chose, only when the window's activation has not already (Windows can refuse the activation), so it is named once.
     /// </summary>
     public void FocusForOpening()
     {
