@@ -1,8 +1,8 @@
 namespace MSFSBlindAssist.Services;
 
 /// <summary>
-/// The 80 Fenix data-service names behind the Cabin window. Everything but the cargo doors, the door
-/// control names, the height above ground and the lavatory flush name is the Fenix 3.0.0.7426 FAP
+/// The 81 Fenix data-service names behind the Cabin window. Everything but the cargo doors, the door
+/// control names, the height above ground, the on-ground flag and the lavatory flush name is the Fenix 3.0.0.7426 FAP
 /// bundle's own data-name table (webpack module 3716:
 /// <c>cabinReady:"aircraft.communication.cids.cabinReady"</c>, <c>doors:"aircraft.communication.cids.door"</c>,
 /// <c>fapSpeakerVolume:"aircraft.communication.cids.fap.speakerVolume"</c>, and the rest). The door
@@ -13,7 +13,9 @@ namespace MSFSBlindAssist.Services;
 /// the EFB's too (EFB chunk 964 @33101: <c>aircraftAltitudeAboveGround={dataRef:"aircraft.altitude.aboveGround"</c>,
 /// a Float in feet): its ground-services page,
 /// which holds the door and cargo toggles, shows them only while it is at most 100 and otherwise says
-/// "This section can only be used when on the ground" (EFB chunk 856 @50828). The
+/// "This section can only be used when on the ground" (EFB chunk 856 @50828). The on-ground flag is
+/// the Fenix 3.0.0.8283 FAP bundle's (<c>onGround:"aircraft.ground"</c>, a Boolean): since that build
+/// the FAP shows its waste-level caution only while it is true. The
 /// lavatory flush name is the FAP's <c>`${n.t.lavatories}.${K.toLowerCase()}.${n.t.flushOperational}`</c>.
 /// Names from open sources only ([FNX-3]); an unknown name reads "" ([FNX-1]).
 /// </summary>
@@ -60,6 +62,9 @@ public static class FenixCabinNames
 
     // The height the EFB's ground-services page guards the door and cargo toggles on (feet).
     public const string AltitudeAboveGround = "aircraft.altitude.aboveGround";
+
+    // The on-ground flag the FAP shows its waste-level caution on (a Boolean).
+    public const string OnGround = "aircraft.ground";
 
     private const string DoorPrefix = "aircraft.communication.cids.door";
     private const string DoorPressurePrefix = "aircraft.communication.cids.doorPressure";
@@ -115,7 +120,7 @@ public static class FenixCabinNames
             VacuumGeneratorOperational, VacuumSystemPowered,
             WaterServicePanelOpen, WasteServicePanelOpen,
             CargoForward, CargoAft, CargoBulk, CargoFwdMoving, CargoAftMoving,
-            AltitudeAboveGround
+            AltitudeAboveGround, OnGround
         };
         foreach (string key in DoorKeys)
         {

@@ -1,5 +1,5 @@
 // The Fenix options window shows the Fenix EFB's own words for each option, so a pilot reads what a
-// sighted pilot reads in the EFB. These pin the snapshot of those words (EFB bundle 3.0.0.7852): the
+// sighted pilot reads in the EFB. These pin the snapshot of those words (EFB bundle 3.0.0.8283): the
 // right count, labels scoped to their own option, descriptions whole and unescaped, and the control hints.
 using MSFSBlindAssist.Services;
 
@@ -18,8 +18,8 @@ public class FenixOptionLabelsTests
     [InlineData(null, false)]             // unknown: nothing to compare
     [InlineData("", false)]
     [InlineData(FenixOptionLabels.SourceVersion, false)]
-    [InlineData("3.0.0.7613", true)]      // a checked build the table was not taken from
-    [InlineData("3.0.0.7852 ", true)]     // exact, as the build check is
+    [InlineData("3.0.0.7852", true)]      // a checked build the table was not taken from
+    [InlineData("3.0.0.8283 ", true)]     // exact, as the build check is
     public void The_table_knows_when_the_running_Fenix_is_another_build(string? running, bool another)
         => Assert.Equal(another, FenixOptionLabels.IsFromAnotherBuild(running));
 
@@ -28,6 +28,7 @@ public class FenixOptionLabelsTests
     [InlineData("window_dirt_enabled", "Window Dirt")]                    // new in 3.0.0.7852
     [InlineData("pushover_application_key", "Pushover: API Token")]       // renamed in 3.0.0.7852
     [InlineData("pushover_token", "Pushover: User Key")]                  // renamed in 3.0.0.7852
+    [InlineData("takeoff_shift_unit", "Length Units")]                    // renamed in 3.0.0.8283
     [InlineData("encoder_acceleration_enabled", "Encoder Acceleration")]
     [InlineData("efis_baro_linking_type", "EFIS Linking: Baro")]
     [InlineData("fd_ls_sync_enabled", "EFIS Linking: FD/LS")]
