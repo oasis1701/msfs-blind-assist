@@ -185,6 +185,13 @@ public sealed class TaxiRouteRunwayEvent
     /// </summary>
     public bool Cleared { get; set; }
 
+    /// <summary>
+    /// A crossing round the runway's END between two of its own hold lines, never on the pavement
+    /// (<see cref="MSFSBlindAssist.Navigation.RunwayPassage.RoundTheEnd"/>, [HLD-27]). Its stop is still the line of
+    /// a crossing: the incursion guard says "Crossing runway X." there, not "Passing the X hold line." ([HLD-29]).
+    /// </summary>
+    public bool RoundTheEnd { get; init; }
+
     private int _stopNodeIndex = -1;
 
     /// <summary>

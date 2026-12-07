@@ -337,6 +337,16 @@ public partial class MainForm
 
             var outcome = form.ApplyExternalRoute(isRunway, label, taxiways, holdShorts);
 
+            // A window already open behind the sim comes to the front only now, filled and
+            // before the summary is spoken: activated earlier, the focused control (often the
+            // destination type) was read at every switch the probe and the fill made. Restored
+            // first when minimized (activation alone leaves it down with nothing focused), then
+            // activated and flashed topmost like the EFB and CDU windows.
+            if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
+            form.Activate();
+            form.TopMost = true;
+            form.TopMost = false;
+
             // Which STEP seated the destination, not just that one did: name, online
             // alias, or published coordinate. A future capture that ends up at the wrong
             // stand is diagnosed by knowing which of the three answered for it.

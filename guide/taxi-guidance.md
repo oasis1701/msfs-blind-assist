@@ -771,7 +771,7 @@ The leg ends at its last step. In this section, "your last taxiway" is the taxiw
 - Only that one crossing is cleared: the first time the leg crosses that runway, or the crossing at the place in the At box.
 - If you are already past that crossing, or its stop is also a hold short of a taxiway or holding point you entered there, nothing is cleared, and a later crossing of the same runway keeps its stop.
 - If ATC takes the crossing back, press Input Alt+Y to stop at the hold line after all (see [Holding short after all](#holding-short-after-all)).
-- If your route never goes onto that runway but passes one of its hold lines, you hear *"Past the runway 15L at N hold line."* when you calculate, and nothing else changes (see [A runway your route only passes](#cleared-crossing-hold-line-only)).
+- If your route never goes onto that runway but passes one of its hold lines, you hear *"Past the runway 09L at F hold line."* when you calculate, and nothing else changes (see [A runway your route only passes](#cleared-crossing-hold-line-only)).
 
 **A last step that is Left onto or Right onto.** A leg that ends at the end of that taxiway, or at a hold short of a taxiway, ends in the picked direction:
 
@@ -888,7 +888,7 @@ When the route ends more than 400 metres to the side of the runway, usually beca
 
 **"Runway 27L is not met at B. You will be stopped where the route meets it."** You entered a Hold short of runway step with B in the At box, and your route meets that runway only somewhere else. BA still stops you before the runway where your route meets it, as before every runway, but not at B. Check the clearance and the taxiways you entered. With a holding point in the At box, the sentence names it.
 
-**"The route does not cross runway 04L."** The route neither crosses the runway of a Cross step you entered nor passes one of its hold lines, so nothing was cleared. (When it only passes a hold line, you hear *"Past the runway 15L at N hold line."* instead; see [A runway your route only passes](#cleared-crossing-hold-line-only).) Check the runway and the taxiways you entered.
+**"The route does not cross runway 04L."** The route neither crosses the runway of a Cross step you entered nor passes one of its hold lines, so nothing was cleared. (When it only passes a hold line, you hear *"Past the runway 09L at F hold line."* instead; see [A runway your route only passes](#cleared-crossing-hold-line-only).) Check the runway and the taxiways you entered.
 
 **"The route does not cross taxiway B."** You entered a Cross taxiway step, and the route never meets that taxiway. The route is not changed for it. Check the clearance and the taxiways you entered.
 
@@ -949,7 +949,7 @@ Straight after that, BA may add, in this order:
 - For a route filled from SayIntentions, its import summary (see [SayIntentions Taxi Import](#taxi-sayintentions)).
 - *"No backtrack entrance found for this runway. Full length departure."*, when you ticked the backtrack box and BA could not plan one.
 - Any warning about the route itself, such as a runway with no stop, a step the route does not follow, or a taxiway left out (see [Warnings in the summary, and what to do](#warnings-in-the-summary-and-what-to-do)).
-- Each runway crossing you entered as a Cross step, in the order you will cross them: *"Cleared across runway 24L at P."* BA will not stop you there (see [Crossings you are cleared for](#cleared-crossings)). Then, for each Cross step whose runway your route never goes onto but whose hold line it passes: *"Past the runway 15L at N hold line."* (see [A runway your route only passes](#cleared-crossing-hold-line-only)).
+- Each runway crossing you entered as a Cross step, in the order you will cross them: *"Cleared across runway 24L at P."* BA will not stop you there (see [Crossings you are cleared for](#cleared-crossings)). Then, for each Cross step whose runway your route never goes onto but whose hold line it passes: *"Past the runway 09L at F hold line."* (see [A runway your route only passes](#cleared-crossing-hold-line-only)).
 - Your intersection or holding point, for example *"Intersection B3 departure, runway 27L. About 2400 metres of runway ahead."*
 - Any warning about unmapped ground at the start.
 - A warning that the route does not reach the runway. When you hear it, the turn cue below is not said.
@@ -1145,6 +1145,8 @@ At the hold for your departure runway you hear *"Stop. Hold short of Runway 27L.
 
 Every runway your route crosses or enters gets a stop, as described above, including your own departure runway if you cross it on the way to its threshold. A recalculated route gets its runway stops too, and a stop you have already rolled past is dropped, so you are never told to stop on a runway you were cleared across.
 
+A taxiway that passes the end of a runway between that runway's hold lines counts as crossing it, even though you never roll onto its pavement. At Boston, taxiway N passes the end of runway 15L between two 15L hold lines: BA names 15L among the crossings (*"crossing runways 15R at N, 15L at N and 22R at N"*), stops you at the first of the two lines, and takes a Hold short of or Cross step for runway 15L like one for any other crossing. As you pass the second line you hear *"Passing the runway 15L at N hold line."*, as you do at a hold line on the far side of any runway you have crossed. BA never stops you between the two lines. If the route is recalculated just as you reach the first line, BA can no longer stop you there, and you hear the usual warning that the runway is crossed with no hold short point: judge that crossing yourself.
+
 ### Crossings you are cleared for {#cleared-crossings}
 
 A cleared crossing is a runway crossing you are cleared for. It has no stop, but BA never lets you cross a runway in silence.
@@ -1171,25 +1173,25 @@ A clearance is for one crossing, at one place:
 
 ### A runway your route only passes {#cleared-crossing-hold-line-only}
 
-ATC sometimes clears you across a runway your route never goes onto, because your taxiway only passes beyond its end. For example, at Boston ATC says "cross runway 15L, continue via N" to runway 22R, and taxiway N passes the 15L hold lines without touching its pavement.
+ATC sometimes clears you across a runway your route never goes onto and does not cross: your taxiway passes one hold line of that runway, with no second line of it on the other side. For example, a line set back to protect the ILS of runway 09L stands beside taxiway F, and ATC says "cross runway 09L" as you taxi along F. (A taxiway that passes the end of a runway between two of its hold lines is different: that is a crossing, with a stop, as at Boston's runway 15L on N. See [Runway Crossings](#taxi-crossings).)
 
 Enter the Cross step as usual. Then:
 
-- When you calculate, you hear *"Past the runway 15L at N hold line."* in place of "The route does not cross runway 15L."
-- At the line, you hear the usual *"Passing the runway 15L at N hold line."*, never "Crossing".
+- When you calculate, you hear *"Past the runway 09L at F hold line."* in place of "The route does not cross runway 09L."
+- At the line, you hear the usual *"Passing the runway 09L at F hold line."*, never "Crossing".
 - Once you are past that line, the Cross step leaves the Clearance list, as a crossing made does.
 - The step adds no stop and removes none. So Input Alt+Y has no stop to put back at such a line: if ATC tells you to hold short there, stop on your own.
 
-Which hold line counts: BA takes the first such hold line on your route, at either end of the runway, or the one at N when you enter N in the At box. A hold line you are standing at when you calculate never counts.
+Which hold line counts: BA takes the first such hold line on your route, at either end of the runway, or the one at F when you enter F in the At box. A hold line you are standing at when you calculate never counts.
 
-This does not apply if the route goes onto the runway, or only meets its hold line at the end of the route. If the route neither crosses the runway nor passes one of its hold lines, you still hear *"The route does not cross runway 15L."*
+This does not apply if the route crosses or goes onto the runway, or only meets its hold line at the end of the route. If the route neither crosses the runway nor passes one of its hold lines, you still hear *"The route does not cross runway 09L."*
 
 ### Reminders and warnings near hold lines {#reminders-and-warnings-near-hold-lines}
 
 BA watches for runway hold lines as you move, whether or not they are on your route.
 
 - *"Crossing runway 22R at B."* A reminder that the hold line just ahead is part of your route, a runway crossing you have planned.
-- *"Passing the runway 09L at F hold line."* The route passes a runway hold line but does not then go onto the runway, for example a line set back to protect an ILS beside your taxiway. You are not crossing a runway here.
+- *"Passing the runway 09L at F hold line."* The route passes a runway hold line but does not then go onto the runway, for example a line set back to protect an ILS beside your taxiway. You are not crossing a runway here. You also hear it at the hold line on the far side of a runway you have just crossed, as you leave it behind.
 - Neither reminder is said about the hold short point BA is about to stop you at, once it is within 600 feet along your route: the countdown covers that one. The same goes for the end of a Progressive Taxi leg, and for a runway you are cleared across, which BA counts you down to and names once, at its hold line. A hold line the scenery draws with two hold points may still be named as you pass the first.
 - *"Warning: approaching runway 36L at M8, off route."* You are heading towards a runway hold line that is **not** on your route, for example because you turned the wrong way or missed a turn. Stop and check where you are with Output Alt+Y. This only speaks for a hold line actually ahead of you, on your heading or on the taxiway you are turning onto, not for lines beside a parallel taxiway you are correctly following. It repeats for the same line no more than every ten seconds.
 
@@ -1377,7 +1379,7 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 | *"Cleared across runway 04L at C."* | Once guidance has started: a crossing you entered as a Cross step, one sentence for each, in the order you will cross them. BA counts you down to it but does not stop you. | Check it matches your clearance. |
 | *"... cleared across runway 04L at C."* | In the summary: the same crossings. | Check it matches your clearance. |
 | *"Runway 04L is not crossed at C. It is not cleared; you will be stopped there."* | The runway of your Cross step is crossed only somewhere else than its At. | Check the clearance; press Input Y at that stop once cleared. |
-| *"Past the runway 15L at N hold line."* | Once guidance has started: your Cross step names a runway the route never goes onto, but the route passes that runway's hold line. Nothing is cleared and no stop changes. | Check it matches your clearance. |
+| *"Past the runway 09L at F hold line."* | Once guidance has started: your Cross step names a runway the route never goes onto, but the route passes that runway's hold line. Nothing is cleared and no stop changes. | Check it matches your clearance. |
 | *"The route does not cross runway 04L."* | The route neither crosses the runway of your Cross step nor passes one of its hold lines. | Check your entry. |
 | *"Runway 27L is not met at B. You will be stopped where the route meets it."* | The runway of your Hold short of step is met only somewhere else than its At. BA stops you there instead. | Check the clearance and your steps. |
 | *"Taxiway A. Steering guidance active."* | Guidance has started; you are on A. | Start taxiing. |

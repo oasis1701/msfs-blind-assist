@@ -4571,13 +4571,14 @@ public partial class TaxiGuidanceManager : IDisposable
         {
             // Planned crossing — informational, not a warning. Silent for the landed runway's own
             // hold line while vacating it; "Passing … hold line" for a line the route passes
-            // without then going onto runway pavement.
+            // without then going onto runway pavement, unless it is the stop of a runway passed
+            // round its end between its hold lines (PlannedLineIsACrossing, HLD-29).
             bool vacatingOwnRunway = _rolloutRunway != null && IsVacatingLandedRunwayHold(
                 _isLandingExitRoute, _rolloutRunway.RunwayID, rwy,
                 AbsLateralFromRunwayMeters(lat, lon, _rolloutRunway.StartLat, _rolloutRunway.StartLon, _rolloutRunwayHeadingTrue),
                 AbsLateralFromRunwayMeters(pickNode.Latitude, pickNode.Longitude, _rolloutRunway.StartLat, _rolloutRunway.StartLon, _rolloutRunwayHeadingTrue));
             if (!vacatingOwnRunway)
-                SpeakNow(RouteReachesRunwayAfter(pick.Value.NodeId)
+                SpeakNow(PlannedLineIsACrossing(pick.Value.NodeId)
                     ? $"Crossing {rwy}."
                     : $"Passing the {rwy} hold line.");
         }
@@ -4724,6 +4725,21 @@ public partial class TaxiGuidanceManager : IDisposable
         }
         return false;
     }
+
+    /// <summary>
+    /// Whether the guard words a planned hold line as "Crossing runway X." rather than "Passing the X hold line.":
+    /// the route goes onto runway pavement after it ([HLD-14], <see cref="RouteReachesRunwayAfter(int)"/>), or the
+    /// line is the stop of a runway the route passes round the END of between its hold lines ([HLD-29]: the pilot
+    /// was just held short of that runway there, so it is a crossing, measured at OIII on D round the end of 29R).
+    /// </summary>
+    private bool PlannedLineIsACrossing(int holdNodeId)
+        => RouteReachesRunwayAfter(holdNodeId) || RouteRunwayCrossings.IsEndCrossingStop(_route, holdNodeId);
+
+    /// <summary><see cref="PlannedLineIsACrossing(int)"/> on a given route. Pure — <c>RunwayEndCrossingHoldTests</c>.</summary>
+    internal static bool PlannedLineIsACrossing(
+        TaxiRoute route, int currentSegmentIndex, int holdNodeId, IReadOnlyList<TaxiGraph.RunwayCenterline>? runways)
+        => RouteReachesRunwayAfter(route.Segments, currentSegmentIndex, holdNodeId, runways)
+           || RouteRunwayCrossings.IsEndCrossingStop(route, holdNodeId);
 
     /// <summary>
     /// Whether the route has left a node behind, whichever way the nose points: its LAST place on the
