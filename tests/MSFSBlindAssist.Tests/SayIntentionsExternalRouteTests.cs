@@ -682,6 +682,159 @@ public class SayIntentionsExternalRouteTests
         Assert.Null(TaxiAssistForm.MatchDestinationLabel(new[] { "A9" }, false, identifier));
     }
 
+    // --- Several stands under one name -------------------------------------------------
+    //
+    // Live KMEM arrival, 2026-12-04, PMDG 737. SayIntentions assigned "Terminal 1 Gate 7"
+    // and the controller said gate 7. This scenery has TWO stands numbered 7 with no
+    // concourse letter: the terminal's Gate 7 and a general aviation ramp spot the list
+    // calls "Spot 7". NormalizeParkingName drops the word in front, so both compare as
+    // "7"; the list is sorted by taxi distance from the aircraft, and the first match won.
+    // The import routed the 737 to the GA ramp, 1,288 m from the assigned gate, along
+    // exactly the taxiways the controller had given (C, J, T, N), so nothing else sounded
+    // wrong. The gate position SayIntentions published sat 30 m from the right stand and
+    // was never looked at, because a name had matched.
+    //
+    // The ramp spot's label is the one logged that night; the gate's terminal words were
+    // not captured and are made up. The centres are the fs2024 navdata's.
+
+    private const string KmemSpot7Label = "Spot 7 - Ramp GA Large, Ramp [Marshaller]";
+    private const string KmemGate7Label = "Gate 7 - Gate Medium, Terminal B (Jetway)";
+
+    /// <summary>assigned_gate_lat / assigned_gate_lon as flight.json published them.</summary>
+    private static readonly GeoPoint KmemGatePosition = new(35.0423913324082, -89.9821806558074);
+
+    private static (double lat, double lon)? KmemCentre(string label) => label switch
+    {
+        KmemSpot7Label => (35.030880, -89.983574),
+        KmemGate7Label => (35.042496, -89.982483),
+        _ => null
+    };
+
+    [Fact]
+    public void Every_stand_the_name_matches_is_found_in_list_order()
+    {
+        var gates = new[]
+        {
+            KmemSpot7Label, "Gate 8 - Gate Medium (Jetway)", KmemGate7Label, "Spot 17 - Ramp GA Large",
+        };
+
+        Assert.Equal(new[] { KmemSpot7Label, KmemGate7Label },
+            TaxiAssistForm.MatchDestinationLabels(gates, false, "7"));
+        Assert.Equal(new[] { KmemSpot7Label, KmemGate7Label },
+            TaxiAssistForm.MatchDestinationLabels(gates, false, "Terminal 1 Gate 7"));
+        Assert.Empty(TaxiAssistForm.MatchDestinationLabels(gates, false, "9"));
+        Assert.Empty(TaxiAssistForm.MatchDestinationLabels(gates, false, " "));
+    }
+
+    [Fact]
+    public void The_published_position_chooses_between_two_stands_of_one_name()
+    {
+        string? chosen = TaxiAssistForm.ChooseNameMatch(
+            new[] { KmemSpot7Label, KmemGate7Label }, KmemGatePosition, KmemCentre, out string step);
+
+        Assert.Equal(KmemGate7Label, chosen);
+        Assert.Equal("name(nearest of 2 to the published position)", step);
+    }
+
+    [Fact]
+    public void Without_a_published_position_the_first_listed_namesake_stands_and_the_log_says_so()
+    {
+        // Nothing but the list order tells the two apart here, and that is unchanged. What
+        // is new is that sayintentions.log records the import had a choice to make.
+        string? chosen = TaxiAssistForm.ChooseNameMatch(
+            new[] { KmemSpot7Label, KmemGate7Label }, null, KmemCentre, out string step);
+
+        Assert.Equal(KmemSpot7Label, chosen);
+        Assert.Equal("name(first of 2, no published position)", step);
+    }
+
+    [Fact]
+    public void A_single_name_match_is_taken_wherever_the_published_position_is()
+    {
+        // The name still outranks the position (owner, 2026-09-26): the point only chooses
+        // AMONG stands the name found, and never vetoes the one stand it did find.
+        string? chosen = TaxiAssistForm.ChooseNameMatch(
+            new[] { KmemSpot7Label }, KmemGatePosition, KmemCentre, out string step);
+
+        Assert.Equal(KmemSpot7Label, chosen);
+        Assert.Equal("name", step);
+    }
+
+    [Fact]
+    public void Namesakes_with_no_known_centre_leave_the_first_listed_in_place()
+    {
+        string? chosen = TaxiAssistForm.ChooseNameMatch(
+            new[] { KmemSpot7Label, KmemGate7Label }, KmemGatePosition, _ => null, out string step);
+
+        Assert.Equal(KmemSpot7Label, chosen);
+        Assert.Equal("name(first of 2, no stand centre known)", step);
+    }
+
+    [Fact]
+    public void No_name_match_chooses_nothing()
+    {
+        Assert.Null(TaxiAssistForm.ChooseNameMatch(
+            Array.Empty<string>(), KmemGatePosition, KmemCentre, out _));
+    }
+
+    [Fact]
+    public void The_controllers_gate_borrows_the_position_published_for_the_same_stand()
+    {
+        // "7" and "Terminal 1 Gate 7" are one stand spelled two ways, so the coordinate
+        // published beside the second also says where the first is.
+        var candidates = new[]
+        {
+            new TaxiAssistForm.ExternalDestination(false, "7"),
+            new TaxiAssistForm.ExternalDestination(false, "Terminal 1 Gate 7", KmemGatePosition),
+        };
+
+        Assert.Equal(KmemGatePosition, TaxiAssistForm.PublishedPositionFor(candidates, candidates[0]));
+        Assert.Equal(KmemGatePosition, TaxiAssistForm.PublishedPositionFor(candidates, candidates[1]));
+    }
+
+    [Fact]
+    public void A_gate_the_controller_revised_borrows_no_position_from_the_assigned_one()
+    {
+        // The coordinate belongs to gate 7. A controller who said gate 9 named another
+        // stand, and gate 7's position must not choose between two stands numbered 9.
+        var candidates = new[]
+        {
+            new TaxiAssistForm.ExternalDestination(false, "9"),
+            new TaxiAssistForm.ExternalDestination(false, "Terminal 1 Gate 7", KmemGatePosition),
+        };
+
+        Assert.Null(TaxiAssistForm.PublishedPositionFor(candidates, candidates[0]));
+    }
+
+    [Fact]
+    public void A_runway_candidate_never_borrows_a_gate_position()
+    {
+        var candidates = new[]
+        {
+            new TaxiAssistForm.ExternalDestination(true, "7"),
+            new TaxiAssistForm.ExternalDestination(false, "Gate 7", KmemGatePosition),
+        };
+
+        Assert.Null(TaxiAssistForm.PublishedPositionFor(candidates, candidates[0]));
+    }
+
+    // The form is not built in tests, so the call that hands the import's name matches to
+    // ChooseNameMatch is pinned on the source: without it the first listed stand wins again.
+    [Fact]
+    public void The_import_chooses_among_its_name_matches_instead_of_taking_the_first()
+    {
+        string form = File.ReadAllText(Path.Combine(
+            ClaudeContextBudgetTests.RepoRoot(), "MSFSBlindAssist", "Forms", "TaxiAssistForm.cs"));
+        int start = form.IndexOf("public bool TryResolveExternalDestination(", StringComparison.Ordinal);
+        int end = form.IndexOf("internal static string? MatchDestinationLabel(", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        string probe = form[start..end];
+
+        Assert.Contains("MatchDestinationLabels(offered, false, candidate.Identifier)", probe);
+        Assert.Contains("PublishedPositionFor(candidates, candidate)", probe);
+        Assert.Contains("ChooseNameMatch(", probe);
+    }
+
     // --- MatchDestinationAlias --------------------------------------------------------
     //
     // Live KDTW, 2026-07-31: "Taxi to South Terminal Gate A24 via Alpha-5, Alpha, Romeo,
@@ -799,11 +952,265 @@ public class SayIntentionsExternalRouteTests
         bool disagreed = false,
         bool clearanceNamedTaxiways = true,
         string? clearanceLookupProblem = null,
-        TaxiAssistForm.GateSubstitution? gateSubstitution = null)
+        TaxiAssistForm.GateSubstitution? gateSubstitution = null,
+        TaxiRoutePlan? taxiRoute = null)
         => MainForm.BuildExternalRouteAnnouncement(
             outcome, unknownTaxiways ?? Array.Empty<string>(), destination,
             gateSubstitution, autoStart,
-            source, disagreed, snap, clearanceNamedTaxiways, clearanceLookupProblem);
+            source, disagreed, snap, clearanceNamedTaxiways, clearanceLookupProblem,
+            taxiRoute);
+
+    private const string TaxiRouteEnd =
+        " Review the fields, then press Calculate Route to start guidance.";
+
+    private static TaxiRoutePlan Plan(params TaxiRouteLeg[] legs)
+        => new(legs, Array.Empty<TaxiRouteLeg>(), TrackPosition.NoTrack, null);
+
+    private static TaxiRouteLeg Leg(string name)
+        => new(name, TaxiRouteLegSource.Exact, name);
+
+    private static TaxiRouteLeg Fill(string name, string forToken)
+        => new(name, TaxiRouteLegSource.TrackFill, forToken);
+
+    private static string AnnounceRoute(
+        TaxiAssistForm.ExternalRouteOutcome outcome, string destination,
+        TaxiRoutePlan? plan = null, string[]? unknownTaxiways = null,
+        string? clearanceLookupProblem = null, SnapResult? snap = null,
+        bool disagreed = false, bool clearanceNamedTaxiways = true)
+        => Announce(outcome, destination, autoStart: false, unknownTaxiways: unknownTaxiways,
+                    source: MainForm.TaxiwaySource.TaxiRoute, snap: snap, disagreed: disagreed,
+                    clearanceNamedTaxiways: clearanceNamedTaxiways,
+                    clearanceLookupProblem: clearanceLookupProblem,
+                    taxiRoute: plan ?? Plan());
+
+    [Fact]
+    public void A_taxi_route_import_names_every_leg_and_no_source_line()
+    {
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "T", "G1" }), "Gate 24");
+
+        Assert.Equal("SayIntentions route to Gate 24. Via T, G1." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void An_alias_is_spoken_right_after_the_lead()
+    {
+        var plan = Plan(new TaxiRouteLeg("HAWKER", TaxiRouteLegSource.Alias, "B9"), Leg("C"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "HAWKER", "C" }), "Runway 27", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. SayIntentions named taxiway B9, " +
+            "which this scenery lists as HAWKER. Via HAWKER, C." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void A_track_fill_names_what_replaced_the_taxiway()
+    {
+        var plan = Plan(Leg("A"), Fill("B2", "X"), Fill("B", "X"), Leg("C"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "A", "B2", "B", "C" }), "Runway 27", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. This scenery does not have taxiway X. " +
+            "Using B2, B from the ground track instead. Via A, B2, B, C." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void A_track_fill_for_two_tokens_says_taxiways()
+    {
+        var plan = Plan(Leg("A"), Fill("B", "X, Y"), Fill("C", "X, Y"), Leg("D"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "A", "B", "C", "D" }), "Runway 27", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. This scenery does not have taxiways X, Y. " +
+            "Using B, C from the ground track instead. Via A, B, C, D." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void A_failed_transcript_read_says_no_hold_shorts_were_read()
+    {
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "T", "G1" }), "Gate 24",
+            clearanceLookupProblem: "SayIntentions comms history timed out.");
+
+        Assert.Equal(
+            "SayIntentions route to Gate 24. SayIntentions comms history timed out. " +
+            "No hold-shorts were read. Via T, G1." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void A_taxi_route_of_five_legs_is_not_capped()
+    {
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "Y", "Y1", "W", "D", "D3" }), "Runway 27");
+
+        Assert.Contains("Via Y, Y1, W, D, D3.", spoken);
+        Assert.DoesNotContain(" more", spoken);
+    }
+
+    [Fact]
+    public void An_unresolved_token_is_spoken_and_the_transcripts_unknown_words_are_not()
+    {
+        var plan = Plan(new TaxiRouteLeg("GATE 24", TaxiRouteLegSource.Unresolved, "GATE 24"));
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "A" }), "Runway 27", plan, unknownTaxiways: new[] { "North" });
+
+        Assert.Contains("Could not apply GATE 24.", spoken);
+        Assert.DoesNotContain("North", spoken);
+    }
+
+    [Fact]
+    public void A_taxi_route_with_nothing_applied_says_so()
+    {
+        string spoken = AnnounceRoute(Outcome(), "Runway 27");
+
+        Assert.Contains(
+            "No taxiways from the SayIntentions route matched this airport. Using shortest path.",
+            spoken);
+    }
+
+    [Fact]
+    public void A_taxi_route_import_never_speaks_the_fallback_paths_lines()
+    {
+        var snap = new SnapResult(Array.Empty<string>(), 10, 9, 0, 0, 0, Array.Empty<string>());
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "A" }), "Runway 27", snap: snap, disagreed: true,
+            clearanceNamedTaxiways: false);
+
+        Assert.DoesNotContain("Route from SayIntentions ground track.", spoken);
+        Assert.DoesNotContain("SayIntentions ground track differs from the clearance. Using the clearance.", spoken);
+        Assert.DoesNotContain("No cleared taxiways to check it against", spoken);
+        Assert.DoesNotContain("ground track points were off the taxiways", spoken);
+    }
+
+    [Fact]
+    public void An_alias_used_twice_is_spoken_once_and_via_names_both_legs()
+    {
+        var hawker = new TaxiRouteLeg("HAWKER", TaxiRouteLegSource.Alias, "B9");
+        var plan = Plan(hawker, Leg("C"), hawker);
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "HAWKER", "C", "HAWKER" }), "Runway 27", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. SayIntentions named taxiway B9, " +
+            "which this scenery lists as HAWKER. Via HAWKER, C, HAWKER." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void Could_not_apply_names_each_name_once()
+    {
+        var plan = Plan(
+            new TaxiRouteLeg("X", TaxiRouteLegSource.Unresolved, "X"), Leg("A"),
+            new TaxiRouteLeg("x", TaxiRouteLegSource.Unresolved, "x"));
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "A" }, skipped: new[] { "X", "D", "D" }), "Runway 27", plan);
+
+        Assert.Contains("Could not apply X, D.", spoken);
+    }
+
+    [Fact]
+    public void A_taxi_route_import_with_auto_start_ends_with_guidance_started()
+    {
+        string spoken = Announce(
+            Outcome(applied: new[] { "T", "G1" }), "Gate 24", autoStart: true,
+            source: MainForm.TaxiwaySource.TaxiRoute, taxiRoute: Plan(Leg("T"), Leg("G1")));
+
+        Assert.Equal("SayIntentions route to Gate 24. Via T, G1. Guidance started.", spoken);
+    }
+
+    [Fact]
+    public void Could_not_apply_names_the_unresolved_token_before_the_skipped_name()
+    {
+        var plan = Plan(new TaxiRouteLeg("X", TaxiRouteLegSource.Unresolved, "X"), Leg("A"), Leg("D"));
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "A" }, skipped: new[] { "D" }), "Runway 27", plan);
+
+        Assert.Contains("Could not apply X, D.", spoken);
+    }
+
+    private static TaxiRouteLeg Crossed(string name, string? sayIntentionsName = null)
+        => new(name, sayIntentionsName == null ? TaxiRouteLegSource.Exact : TaxiRouteLegSource.Alias,
+               sayIntentionsName ?? name) { Omission = TaxiRouteLegOmission.CrossedOnly };
+
+    private static TaxiRouteLeg Again(string name)
+        => Leg(name) with { Omission = TaxiRouteLegOmission.SameTaxiwayAgain };
+
+    [Fact]
+    public void A_taxiway_the_track_only_crosses_is_said_to_be_left_out()
+    {
+        var plan = Plan(Leg("J"), Leg("G"), Crossed("H1"), Again("G"), Leg("H10"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "J", "G", "H10" }), "Runway 35L", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 35L. SayIntentions named taxiway H1, " +
+            "which its ground track only crosses. Left out. Via J, G, H10." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void Two_left_out_taxiways_share_one_sentence_and_a_repeat_is_named_once()
+    {
+        var plan = Plan(
+            Leg("G"), Crossed("H1"), Again("G"), Crossed("H1"), Again("G"),
+            Leg("H10"), Crossed("H"), Again("H10"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "G", "H10" }), "Runway 35L", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 35L. SayIntentions named taxiways H1, H, " +
+            "which its ground track only crosses. Left out. Via G, H10." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void A_taxiway_crossed_at_one_place_and_driven_at_another_is_in_both_lines()
+    {
+        // "A, B, A, D, B": B is only crossed where A passes it, and driven at the end.
+        var plan = Plan(Leg("A"), Crossed("B"), Again("A"), Leg("D"), Leg("B"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "A", "D", "B" }), "Runway 27", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. SayIntentions named taxiway B, " +
+            "which its ground track only crosses. Left out. Via A, D, B." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void A_left_out_taxiway_is_named_as_SayIntentions_named_it_with_no_alias_line()
+    {
+        var plan = Plan(Leg("A"), Crossed("HAWKER", "B9"), Again("A"), Leg("C"));
+
+        string spoken = AnnounceRoute(Outcome(applied: new[] { "A", "C" }), "Runway 27", plan);
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. SayIntentions named taxiway B9, " +
+            "which its ground track only crosses. Left out. Via A, C." + TaxiRouteEnd, spoken);
+    }
+
+    [Fact]
+    public void The_left_out_line_follows_the_alias_and_fill_lines_and_leads_the_lookup_problem()
+    {
+        var plan = Plan(
+            new TaxiRouteLeg("HAWKER", TaxiRouteLegSource.Alias, "B9"), Fill("B2", "X"),
+            Leg("A"), Crossed("K"), Again("A"));
+
+        string spoken = AnnounceRoute(
+            Outcome(applied: new[] { "HAWKER", "B2", "A" }), "Runway 27", plan,
+            clearanceLookupProblem: "SayIntentions comms history timed out.");
+
+        Assert.Equal(
+            "SayIntentions route to Runway 27. SayIntentions named taxiway B9, " +
+            "which this scenery lists as HAWKER. This scenery does not have taxiway X. " +
+            "Using B2 from the ground track instead. SayIntentions named taxiway K, " +
+            "which its ground track only crosses. Left out. " +
+            "SayIntentions comms history timed out. No hold-shorts were read. " +
+            "Via HAWKER, B2, A." + TaxiRouteEnd, spoken);
+    }
 
     private static TaxiAssistForm.GateSubstitution ByAlias(string assignedName)
         => new(assignedName, TaxiAssistForm.GateSubstitutionKind.Alias);
