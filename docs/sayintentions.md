@@ -697,11 +697,15 @@ What follows from it:
 5. **The route itself was right.** Guidance loaded 62 segments and 3,702 m, with
    `crosses=15R,22R` and no runway without a stop. The router read "N, N, N, N" as a
    repeat, built its plain and its honoured route ([RTE-33]) and took the plain one.
-6. **`RWY15L` is in the string, and this scenery's route does not cross 15L.** In the
-   FS2024 navdata no edge of N crosses 15L's centerline between the runway's ends (N meets
-   that line at the runway end), so the app counts 15R and 22R only. SayIntentions' own
-   track does not cross it between the ends either: its nearest point is 26 m from that
-   centerline.
+6. **`RWY15L` is in the string, and on that day the app did not count 15L.** In the
+   FS2024 navdata no edge of N crosses 15L's centerline between the runway's ends: N meets
+   that line 27 m beyond the pavement end, between two hold lines named "runway 15L at N".
+   The app counted 15R and 22R only and never stopped for 15L. The owner ruled the same
+   day that this is a crossing to hold short of, and the hold pass now counts a runway
+   passed round its end between its own hold lines ([HLD-27],
+   [invariants/runway-end-crossings.md](invariants/runway-end-crossings.md)): the same
+   route says "crossing runways 15R at N, 15L at N and 22R at N" and stops at the near
+   line.
 
 **The same route with N named once.** Run outside the simulator the same day with
 `tools/VirtualPilot` on the FS2024 navdata, from the logged position of the press
