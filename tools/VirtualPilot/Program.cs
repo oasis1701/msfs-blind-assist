@@ -3237,7 +3237,10 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
             var rUnder = TaxiGuidanceHarnessBridge.RunwayUnder(w.Graph, lat, lon);
             // A stop for a runway the pilot then passes round the END of, never on its pavement (HLD-27). The
             // harness's own sum, from the track flown: changing side of a runway's extended centerline up to 150 m
-            // beyond its pavement end marks the latest stop naming that runway, at most 220 m behind. Entering
+            // beyond its pavement end, where the graph has a hold line of that runway on each side
+            // (DepartureRig.HoldLineOnEachSide: without the two lines it is a taxiway looping round an end, and a
+            // stop or a "Crossing" call for it stays the finding it was), marks the latest stop naming that runway,
+            // at most 220 m behind. Entering
             // that runway within the next 150 m makes it an ordinary entry stop after all (a lineup that swings
             // round the threshold: YBBN 19L from B1); otherwise the end pass uses the stop up. The flight's LAST
             // stop, when it is for the destination runway itself, is never used up this way: a lineup that swings
@@ -3255,6 +3258,7 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
                     if (sideBefore * sideNow > 0 || sideBefore == sideNow) continue;
                     double beyondEnd = Math.Max(endShape.ExtentMinMeters - alongNow, alongNow - endShape.ExtentMaxMeters);
                     if (beyondEnd <= 0 || beyondEnd > 150) continue;
+                    if (!DepartureRig.HoldLineOnEachSide(w.Graph, endRwy, endShape, lat, lon)) continue;
                     if (pendingCrossing is { } pcRound && DepartureRig.NamesRunway(pcRound.text, endRwy)) pendingCrossing = null;
                     var endStop = stops.LastOrDefault(x => !x.Used && x.EndPass == null && DepartureRig.NamesRunway(x.Text, endRwy));
                     if (endStop == null || odo - endStop.Odo > 220) continue;
@@ -3266,6 +3270,8 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
             {
                 var pass = passed.EndPass!.Value;
                 if (rUnder != null && DepartureRig.NamesRunway(passed.Text, rUnder)) { passed.EndPass = null; continue; }
+                // On ANOTHER runway's pavement the pass is closed at once, on purpose: the entry check below gives
+                // that runway the last stop not yet used, and would take this one.
                 if (rUnder == null && odo - pass.Odo <= 150) continue;
                 if (pass.DestRunway && ReferenceEquals(passed, stops[^1])) continue;
                 passed.Used = true;
@@ -4636,6 +4642,31 @@ static class DepartureRig
             if (d == Norm(r.Name1) || d == Norm(r.Name2)) return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Whether the graph has a hold line of this runway on EACH side of it within 200 m of the point: a hold node
+    /// named for the runway (either end), beside its pavement and within 150 m of its centerline, as
+    /// <c>RunwayRouteClassifier.AddHoldLineEndCrossings</c> takes the two lines of an end crossing (HLD-27). Read
+    /// from the graph, never from the route, so the app's own verdict is not what accepts its stop. 200 m in a
+    /// straight line stands for the rule's 150 m of route to the node where the route changes side.
+    /// </summary>
+    public static bool HoldLineOnEachSide(TaxiGraph graph, TaxiGraph.RunwayCenterline runway, RunwayShape shape, double lat, double lon)
+    {
+        bool left = false, right = false;
+        foreach (var node in graph.Nodes.Values)
+        {
+            if (node.Type != TaxiNodeType.HoldShort && node.Type != TaxiNodeType.ILSHoldShort) continue;
+            if (Geo.Dist(lat, lon, node.Latitude, node.Longitude) > 200) continue;
+            var (along, lateral) = shape.Project(node.Latitude, node.Longitude);
+            if (Math.Abs(lateral) <= shape.HalfWidthMeters) continue;
+            double beyond = Math.Max(0.0, Math.Max(shape.ExtentMinMeters - along, along - shape.ExtentMaxMeters));
+            if (Math.Sqrt(beyond * beyond + lateral * lateral) > 150) continue;
+            if (!RouteRunwayCrossings.ExtractRunwayDesignators(node.HoldShortName)
+                    .Any(d => RouteRunwayCrossings.CenterlineHasDesignator(runway, d))) continue;
+            if (lateral > 0) left = true; else right = true;
+        }
+        return left && right;
     }
 }
 

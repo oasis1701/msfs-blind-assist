@@ -198,6 +198,39 @@ public class RunwayRouteClassifierEndCrossingTests
     }
 
     [Fact]
+    public void Two_copies_that_disagree_about_the_pavement_end_still_give_one_crossing()
+    {
+        // The second layer's pavement begins 40 m further out, so the taxiway runs over ITS pavement where it
+        // passes beyond the end of the first: one meeting read two ways, over the same stretch of route.
+        var longer = Runway();
+        longer.Lon1 = longer.PavementLon1 = Lon(-40);
+
+        var passages = RunwayRouteClassifier.ClassifyAll(
+            RoundTheEnd(NearLine, FarLine), new[] { Runway(), longer }, holdLineEndCrossings: true);
+
+        Assert.Single(passages);
+    }
+
+    [Fact]
+    public void An_entry_from_the_far_line_is_a_second_passage_and_not_a_copy_of_the_end_crossing()
+    {
+        // The far line is where the end crossing ends and where the route then goes onto the pavement from.
+        var nodes = new[]
+        {
+            Node(1, 62, 237), Hold(2, 8, 83), Node(3, -20, 20), Hold(4, -30, -40), Node(5, 40, -5), Node(6, 300, 0),
+            Node(7, 300, -140),
+        };
+
+        var passages = RunwayRouteClassifier.ClassifyAll(nodes, new[] { Runway(), Runway() }, holdLineEndCrossings: true);
+
+        Assert.Equal(2, passages.Count);
+        Assert.True(passages[0].RoundTheEnd);
+        Assert.Equal(3, passages[0].ExitIndex);
+        Assert.Equal(RunwayEventKind.Entry, passages[1].Kind);
+        Assert.Equal(3, passages[1].EntryIndex);
+    }
+
+    [Fact]
     public void A_regular_crossing_and_an_end_crossing_come_back_in_route_order()
     {
         // Round the end of 15L first, then across 04L further on.

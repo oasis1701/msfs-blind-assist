@@ -170,6 +170,11 @@ public static class RunwayRouteClassifier
     {
         int aEnd = a.ExitIndex < 0 ? int.MaxValue : a.ExitIndex;
         int bEnd = b.ExitIndex < 0 ? int.MaxValue : b.ExitIndex;
+        // [HLD-27] An end crossing and a passage over the pavement that only SHARE a node are two meetings: the
+        // far hold line the route then enters the runway from, or the near one it has just left the runway at.
+        // Two copies reading one meeting differently (one as an end crossing, one over its longer pavement)
+        // cover the same stretch of route, so they still overlap.
+        if (a.RoundTheEnd != b.RoundTheEnd) return a.EntryIndex < bEnd && b.EntryIndex < aEnd;
         return a.EntryIndex <= bEnd && b.EntryIndex <= aEnd;
     }
 

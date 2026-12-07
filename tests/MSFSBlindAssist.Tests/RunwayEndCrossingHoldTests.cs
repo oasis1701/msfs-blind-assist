@@ -127,6 +127,103 @@ public class RunwayEndCrossingHoldTests
         Assert.All(route.Segments, s => Assert.False(s.IsHoldShortPoint));
     }
 
+    // A recalculation starts the route at the nearest node, on the approach the near line itself, and never starts
+    // held. The only node left before the axis lies between the runway's two hold lines: clear of the pavement, but
+    // inside what the near line guards, so it is never the stop. The crossing is reported as not held instead.
+    [Fact]
+    public void A_recalculated_route_starting_at_the_near_line_gets_no_stop_between_the_lines()
+    {
+        var route = RouteOf(
+            Node(3, 8, 83, TaxiNodeType.HoldShort, Line), Node(4, -5, 46), Node(5, -27, -0.1), Node(6, -34, -16),
+            Node(7, -64, -76, TaxiNodeType.HoldShort, Line), Node(8, -68, -84), Node(9, -164, -285));
+        // 4 m short of the near line, taxiing toward it.
+        var aircraft = new RouteRunwayCrossings.AircraftPosition(Lat(87), Lon(9), MayStartHeld: false);
+
+        var ev = Assert.Single(Pass(route, new[] { Runway() }, aircraft: aircraft));
+
+        Assert.True(ev.RoundTheEnd);
+        Assert.False(ev.Held);
+        Assert.False(ev.Passed);
+        Assert.All(route.Segments, s => Assert.False(s.IsHoldShortPoint));
+        Assert.Null(route.StartHoldRunway);
+    }
+
+    // The same route once the aircraft is 20 m past that line: passed, never reported as a missing hold.
+    [Fact]
+    public void A_recalculated_route_starting_at_a_near_line_already_passed_reports_it_passed()
+    {
+        var route = RouteOf(
+            Node(3, 8, 83, TaxiNodeType.HoldShort, Line), Node(4, -5, 46), Node(5, -27, -0.1), Node(6, -34, -16),
+            Node(7, -64, -76, TaxiNodeType.HoldShort, Line), Node(8, -68, -84), Node(9, -164, -285));
+        var aircraft = new RouteRunwayCrossings.AircraftPosition(Lat(64), Lon(1.5), MayStartHeld: false);
+
+        var ev = Assert.Single(Pass(route, new[] { Runway() }, aircraft: aircraft));
+
+        Assert.False(ev.Held);
+        Assert.True(ev.Passed);
+        Assert.All(route.Segments, s => Assert.False(s.IsHoldShortPoint));
+    }
+
+    // Another stop between the two lines ends the search for the near line. The end crossing does not share it: a
+    // stop there would be "hold short of runway 15L" past that runway's own line.
+    [Fact]
+    public void A_stop_between_the_lines_is_not_shared_by_the_end_crossing()
+    {
+        var route = RoundTheEnd();
+        route.Segments[2].IsHoldShortPoint = true;   // ends at node 4, between the near line and the axis
+        route.Segments[2].HoldShortRunway = "N2";
+
+        var ev = Assert.Single(Pass(route, new[] { Runway() }));
+
+        Assert.False(ev.Held);
+        Assert.Equal("N2", route.Segments[2].HoldShortRunway);
+        Assert.False(route.Segments[1].IsHoldShortPoint);
+    }
+
+    // The destination runway passed round its end on the way to its entrance: that is held and named as the crossing
+    // it is. Only the route's own arrival onto the runway is left to the destination hold.
+    [Fact]
+    public void An_end_crossing_of_the_destination_runway_is_held_before_its_entrance()
+    {
+        var route = RouteOf(
+            Node(1, 62, 237), Node(2, 10, 90), Node(3, 8, 83, TaxiNodeType.HoldShort, Line), Node(4, -5, 46),
+            Node(5, -27, -0.1), Node(6, -34, -16), Node(7, -64, -76, TaxiNodeType.HoldShort, Line),
+            Node(8, -20, -30), Node(9, 20, 0), Node(10, 300, 0));
+        foreach (var segment in route.Segments) segment.TaxiwayName = "N";
+
+        var ev = Assert.Single(Pass(route, new[] { Runway() }, destination: "Runway 15L"));
+
+        Assert.Equal(RunwayEventKind.Crossing, ev.Kind);
+        Assert.True(ev.RoundTheEnd);
+        Assert.True(ev.Held);
+        Assert.Equal("15L", ev.Designator);
+        Assert.Equal(2, ev.StopNodeIndex);
+        Assert.Equal(1, route.Segments.Count(s => s.IsHoldShortPoint));
+        Assert.Equal("crossing runway 15L at N", RouteRunwayCrossings.DescribeRunwayEvents(route.RunwayEvents));
+    }
+
+    // The far hold line is also the last node before the route goes onto the runway's pavement: two meetings of the
+    // one runway that share a node, not two centerline copies' readings of one meeting. Both are held.
+    [Fact]
+    public void An_entry_of_the_runway_from_the_far_line_is_kept_beside_the_end_crossing()
+    {
+        var route = RouteOf(
+            Node(1, 62, 237), Node(2, 8, 83, TaxiNodeType.HoldShort, Line), Node(3, -20, 20),
+            Node(4, -30, -40, TaxiNodeType.HoldShort, Line), Node(5, 40, -5), Node(6, 300, 0), Node(7, 300, -140));
+
+        var events = Pass(route, new[] { Runway() });
+
+        Assert.Equal(2, events.Count);
+        Assert.True(events[0].RoundTheEnd);
+        Assert.Equal(RunwayEventKind.Crossing, events[0].Kind);
+        Assert.Equal(1, events[0].StopNodeIndex);   // the near line
+        Assert.False(events[1].RoundTheEnd);
+        Assert.Equal(RunwayEventKind.Entry, events[1].Kind);
+        Assert.Equal(3, events[1].StopNodeIndex);   // the far line
+        Assert.True(route.Segments[0].IsHoldShortPoint);
+        Assert.True(route.Segments[2].IsHoldShortPoint);
+    }
+
     // After "Stop. Hold short of runway 15L at N." and Continue, the guard names the line just ahead. It is the
     // stop of a crossing, so "Crossing runway 15L at N.", never "Passing the runway 15L at N hold line." ([HLD-29];
     // measured at OIII, D round the end of 29R). The far line stays a line passed, as after any crossing.

@@ -696,7 +696,10 @@ public static class RouteRunwayCrossings
     /// clear node between it and the runway that walk 2 would place. Ending there instead left such a
     /// route with no stop at all: <see cref="PlaceHold"/> refuses the start hold and the runway is
     /// reported unheld, although a recalculation starts at the nearest node, which on the approach to a
-    /// runway is routinely the hold node itself.</param>
+    /// runway is routinely the hold node itself. Not so for a runway passed round its end
+    /// (<see cref="RunwayPassage.RoundTheEnd"/>, [HLD-27]): the only nodes between its near hold line and its
+    /// axis lie between its two hold lines, so walk 1 may end on node 0 and walk 2 is never run; such a
+    /// passage is held at its near line or reported unheld.</param>
     public static HoldStop ResolveHoldStop(
         IReadOnlyList<TaxiRouteSegment> segments, RunwayPassage passage,
         IReadOnlyList<RunwayShape>? otherRunways = null, bool startHoldPlaced = false,
@@ -752,13 +755,20 @@ public static class RouteRunwayCrossings
                 // 7.2 m out on a 4.0 m half-width), where walk 2 below, which invents a stop of its own,
                 // demands the full clear margin. Extent-aware since PR #238 §3 — an on-axis scenery hold
                 // line BEYOND the runway end used to read as a node on the pavement and be rejected.
+                // An end crossing's near line is its stop at the route's start too: walk 2 has no stop to offer it
+                // (below), and PlaceHold then reports a start it may not hold at as passed or not held.
                 if (shape.IsClearOfAt(at.Along, at.Lateral, 0.0)
                     && !IsOnAnyRunway(others, node)
-                    && (k > 0 || startNodeAllowed))
+                    && (k > 0 || startNodeAllowed || passage.RoundTheEnd))
                     return new HoldStop(k, IsExistingStop(segments, k));
             }
             if (IsExistingStop(segments, k)) break;
         }
+
+        // [HLD-27] A runway passed round its end is held at its near hold line or not at all. The nodes walk 2 would
+        // take lie between the runway's two hold lines: clear of the pavement, but inside what the near line guards
+        // (a recalculated route starting at that line got its stop 39 m past it). Reported unheld instead, and said.
+        if (passage.RoundTheEnd) return new HoldStop(-1, false);
 
         bool crossedOther = false;
         for (int k = passage.EntryIndex; k >= 0; k--)
@@ -876,11 +886,15 @@ public static class RouteRunwayCrossings
     /// is no <c>allowStartHold</c> flag any more — see <see cref="AircraftPosition.MayStartHeld"/>
     /// and PR #238 deferred finding §2.
     /// </param>
+    /// <param name="holdLineEndCrossings">Whether a runway passed round its END between its own hold lines is held
+    /// for too ([HLD-27]). On for guidance; the route briefing passes false and keeps the pavement-only reading
+    /// until it is measured ([HLD-28]).</param>
     public static IReadOnlyList<TaxiRouteRunwayEvent> InsertRunwayHoldShorts(
         TaxiRoute route,
         IReadOnlyList<TaxiGraph.RunwayCenterline> runways,
         string destinationName,
-        AircraftPosition? aircraft = null)
+        AircraftPosition? aircraft = null,
+        bool holdLineEndCrossings = true)
     {
         // A null runway list is a wiring error; returning "no runways met" would present it as a
         // safe route, so it fails loudly. A null or empty route legitimately meets nothing.
@@ -891,8 +905,9 @@ public static class RouteRunwayCrossings
 
         string destBare = StripRunwayPrefix(destinationName);
         var nodes = ClassificationNodes(route, aircraft, out bool aircraftPrepended);
-        // With the runways passed round their END between their own hold lines ([HLD-27]): a hold is owed there too.
-        var passages = RunwayRouteClassifier.ClassifyAll(nodes, runways, holdLineEndCrossings: true)
+        // With the runways passed round their END between their own hold lines ([HLD-27]), a hold is owed there too;
+        // only the briefing asks without them ([HLD-28]).
+        var passages = RunwayRouteClassifier.ClassifyAll(nodes, runways, holdLineEndCrossings)
             .Select(p => ToRouteIndices(p, aircraftPrepended))
             .ToList();
         foreach (var passage in passages)
@@ -1250,7 +1265,8 @@ public static class RouteRunwayCrossings
                                    startNodeAllowed: startNodeAllowed);
 
         // -1: walk 2 met this runway's own earlier pavement before a clear node, or another runway's
-        // with no existing stop behind it — no safe stop for THIS passage (see ResolveHoldStop).
+        // with no existing stop behind it, or the near hold line of an end crossing could not be used
+        // — no safe stop for THIS passage (see ResolveHoldStop).
         // Report unheld rather than place nothing at all.
         if (stop.NodeIndex < 0) return false;
 
