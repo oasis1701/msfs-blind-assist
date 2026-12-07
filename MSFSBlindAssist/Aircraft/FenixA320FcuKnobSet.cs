@@ -133,9 +133,13 @@ internal static class FenixA320FcuKnobSet
     /// <summary>
     /// Said in place of a set when the calc-path probe has concluded unverified (no MobiFlight WASM module):
     /// the knob clicks would go nowhere, and the loop would report the unmoved knob as a miss
-    /// ("Altitude set to 100, not 25000.").
+    /// ("Altitude set to 100, not 25000."). Also said for a miss while the probe is still running
+    /// (<see cref="Spoken"/>).
     /// </summary>
-    internal static string NoModule(FenixFcuKnob knob) => $"{knob.Name} not set: MobiFlight module not responding.";
+    internal static string NoModule(FenixFcuKnob knob) => NoModule(knob.Name);
+
+    /// <summary><see cref="NoModule(FenixFcuKnob)"/> for a set that is not one knob: "Altimeter not set: …".</summary>
+    internal static string NoModule(string what) => $"{what} not set: MobiFlight module not responding.";
 
     /// <summary>The shortest heading change, -180 to +180: 340 to 20 is +40, 20 to 340 is -40.</summary>
     internal static int HeadingDelta(int currentHeading, int targetHeading)
@@ -265,11 +269,19 @@ internal static class FenixA320FcuKnobSet
     /// What a set says when it ends, or null for none: a landed set is silent ([CORE-7]: the screen reader read
     /// what was typed, and the FCU value's own announcement speaks the change), and so is a superseded one. A
     /// miss is said once, in the pilot's terms: "Altitude set to 7100, not 7000."
+    ///
+    /// While the calc-path probe has not verified (<paramref name="calcPathVerified"/> false: still running,
+    /// about a minute with no MobiFlight WASM module), a miss after ONE write is the module's: the loop never
+    /// writes an unmoved knob again, and a write that moves it is followed by another or lands, so one write and
+    /// a miss means that write moved nothing. That is said as <see cref="NoModule(FenixFcuKnob)"/>, never
+    /// "Altitude set to 100, not 25000." about a knob the dead channel could not move.
     /// </summary>
-    internal static string? Spoken(FenixFcuKnob knob, FenixFcuSetResult result, double target) => result.End switch
+    internal static string? Spoken(FenixFcuKnob knob, FenixFcuSetResult result, double target,
+        bool calcPathVerified = true) => result.End switch
     {
         FenixFcuSetEnd.Landed or FenixFcuSetEnd.Superseded => null,
         FenixFcuSetEnd.StillDashed => $"{knob.Name} still dashed, not {knob.Format(target)}.",
+        FenixFcuSetEnd.Missed when !calcPathVerified && result.Writes == 1 && result.Value is not null => NoModule(knob),
         FenixFcuSetEnd.Missed when result.Value is double value => $"{knob.Name} set to {knob.Format(value)}, not {knob.Format(target)}.",
         _ when result.Writes == 0 => $"{knob.Name} not set: no read-back.",
         _ => $"{knob.Name} not confirmed.",

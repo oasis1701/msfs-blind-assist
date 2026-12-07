@@ -132,12 +132,22 @@ public class CalcEventCodeTests
     }
 
     [Fact]
-    public void Two_writes_of_one_value_produce_distinct_command_strings()
+    public void The_unique_channel_draws_a_new_seq_for_every_call()
     {
         string rpn = SimConnectManager.BuildSetLVarCalcCode("S_FCU_ALTITUDE_SCALE", 0);
 
         Assert.Equal("0 (>L:S_FCU_ALTITUDE_SCALE)", rpn);
         Assert.NotEqual(SimConnectManager.BuildUniqueCalcCode(rpn, 1), SimConnectManager.BuildUniqueCalcCode(rpn, 2));
+
+        // Distinct seqs help only if every call draws a new one: a fixed seq would make two writes of one value
+        // byte-identical again. ExecuteCalculatorCodeUnique is expression-bodied, so its one statement is read.
+        string src = File.ReadAllText(Path.Combine(ClaudeContextBudgetTests.RepoRoot(),
+            "MSFSBlindAssist", "SimConnect", "SimConnectManager.EventSend.cs"));
+        int at = src.IndexOf("public void ExecuteCalculatorCodeUnique(", StringComparison.Ordinal);
+        Assert.True(at >= 0, "ExecuteCalculatorCodeUnique is declared in SimConnectManager.EventSend.cs");
+        string member = src[at..(src.IndexOf(';', at) + 1)];
+        Assert.Contains("BuildUniqueCalcCode(", member);
+        Assert.Contains("Interlocked.Increment(ref calcEventSeq)", member);
     }
 
     [Theory]

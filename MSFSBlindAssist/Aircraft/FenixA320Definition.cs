@@ -12526,6 +12526,10 @@ public partial class FenixA320Definition : BaseAircraftDefinition
     /// </summary>
     public async System.Threading.Tasks.Task SetFCUBaro(int? targetHpa, double? targetInHg, SimConnect.SimConnectManager simConnect, Accessibility.ScreenReaderAnnouncer announcer)
     {
+        // The STD push and the baro knobs are calculator writes too ([FNX-5]): refused before the first write
+        // (the mode write would land), never a read-back of the unchanged setting as "Both altimeters set".
+        if (RefusedWithoutModule("Altimeter", targetHpa ?? targetInHg ?? 0, simConnect, announcer)) return;
+
         isSettingBaro = true;
         try
         {
@@ -13226,6 +13230,21 @@ public partial class FenixA320Definition : BaseAircraftDefinition
             ct => DataService.GetSettingsAsync(ct), () => Environment.TickCount64);
 
     /// <summary>
+    /// True, once said, when a typed FCU or altimeter set cannot land: its knobs turn only through the calculator
+    /// ([FNX-5]), and the probe has concluded that nothing lands there ([SIM-8], <c>CalcWriteCanLand</c>). Asked
+    /// before the set's FIRST write, the altitude scale and the baro mode included, so a refused set changes
+    /// nothing. A probe false negative refuses too: the same trade as the MD-11 and the 757 ([FNX-20]).
+    /// </summary>
+    private static bool RefusedWithoutModule(string what, double target,
+        SimConnect.SimConnectManager simConnect, Accessibility.ScreenReaderAnnouncer announcer)
+    {
+        if (simConnect.CalcWriteCanLand) return false;
+        Log.Warn("Fenix", FormattableString.Invariant($"{what} set to {target} refused: calc path not available (no MobiFlight WASM module)"));
+        announcer.AnnounceImmediate(FenixA320FcuKnobSet.NoModule(what));
+        return true;
+    }
+
+    /// <summary>
     /// A typed FCU set ([FNX-20]): turns <paramref name="knob"/> to <paramref name="target"/> as a closed loop
     /// (<see cref="FenixA320FcuKnobSet.RunAsync"/>), at most 20 counts a write with the Fenix's encoder
     /// acceleration on or unread, one write of the whole difference with it off, each write read back before
@@ -13239,14 +13258,7 @@ public partial class FenixA320Definition : BaseAircraftDefinition
     private async Task<FenixFcuSetEnd?> SetFcuKnobAsync(FenixFcuKnob knob, double target,
         SimConnect.SimConnectManager simConnect, Accessibility.ScreenReaderAnnouncer announcer)
     {
-        // The knob turns only through the calculator ([FNX-5]): once the probe says nothing lands there,
-        // say so before writing, never a miss on a knob that could not have moved.
-        if (!simConnect.CalcWriteCanLand)
-        {
-            Log.Warn("Fenix", FormattableString.Invariant($"{knob.Name} set to {target} refused: calc path not available (no MobiFlight WASM module)"));
-            announcer.AnnounceImmediate(FenixA320FcuKnobSet.NoModule(knob));
-            return null;
-        }
+        if (RefusedWithoutModule(knob.Name, target, simConnect, announcer)) return null;
 
         int turn = _fcuSetTurns.Begin(knob, target);
         bool StillWanted() => _fcuSetTurns.IsLatest(knob.CounterVar, turn) && simConnect.IsConnected;
@@ -13277,7 +13289,8 @@ public partial class FenixA320Definition : BaseAircraftDefinition
             // Finished before the sentence, so the quiet after a miss covers the value's next delivery.
             _fcuSetTurns.Finish(knob.CounterVar, turn, result.End, Environment.TickCount64);
             if (!StillWanted()) return FenixFcuSetEnd.Superseded;
-            string? text = FenixA320FcuKnobSet.Spoken(knob, result, target);
+            // While the probe is still running, a first write that moved nothing is said as the module's.
+            string? text = FenixA320FcuKnobSet.Spoken(knob, result, target, simConnect.CalcPathVerified);
             if (text != null) announcer.AnnounceImmediate(text);
             return result.End;
         }
@@ -13397,6 +13410,10 @@ public partial class FenixA320Definition : BaseAircraftDefinition
         }
 
         // No announcement - screen reader already announced the user's input
+
+        // Refused before the scale write: that write lands without the module, so a refused set would
+        // otherwise leave the FCU on 100 ft steps.
+        if (RefusedWithoutModule(FenixFcuKnob.Altitude.Name, targetAltitude, simConnect, announcer)) return;
 
         // ALWAYS use 100ft mode to avoid rounding issues with 1000ft mode
         // (In 1000ft mode, increments round to nearest thousand instead of adding 1000)
