@@ -37,6 +37,12 @@ public sealed class GsxDialogTracker
     /// <summary>The readable dialog now open, else null.</summary>
     public GsxDialog? Current { get; private set; }
 
+    /// <summary>
+    /// True while the pilot has been told of a dialog that has not closed yet: a readable one, or
+    /// an unreadable one that was reported. Bad reads not reported yet do not count.
+    /// </summary>
+    public bool HasDialog => Current is not null || _unreadableReported;
+
     /// <summary>The text of the unreadable layout last seen in the current run of bad reads, "" when none.</summary>
     public string UnreadablePlainText { get; private set; } = "";
 
@@ -54,7 +60,7 @@ public sealed class GsxDialogTracker
 
         if (pagePresent == false || read is { State: GsxDialogState.NoDialog })
         {
-            bool hadSomething = Current is not null || _unreadableReported;
+            bool hadSomething = HasDialog;
             Reset();
             return hadSomething ? GsxDialogChange.Closed : GsxDialogChange.None;
         }

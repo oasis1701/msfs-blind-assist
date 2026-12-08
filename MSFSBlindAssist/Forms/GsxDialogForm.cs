@@ -359,6 +359,7 @@ public sealed class GsxDialogForm : Form
             if (MovedOn(sequence)) return;
 
             bool inFront = WindowForeground.IsForeground(Handle);
+            string outcome = "in front";
             if (!inFront)
             {
                 // Windows can refuse a background program the foreground. One stronger try.
@@ -368,7 +369,11 @@ public sealed class GsxDialogForm : Form
                 if (MovedOn(sequence)) return;
                 inFront = WindowForeground.IsForeground(Handle);
                 if (inFront) FocusFirstControl();
+                outcome = inFront ? "in front after the stronger try" : "refused, spoken in full instead";
             }
+            // The pilot cannot see which it was, and the technique is not measured on every
+            // setup: the log has to say.
+            Log.Debug("GsxDialog", $"Dialog {dialog.Number} window: {outcome}");
 
             if (!inFront)
             {
@@ -412,10 +417,8 @@ public sealed class GsxDialogForm : Form
 
         try
         {
-            // GSX's own index of the selected row, not its position in the list.
-            int? choice = _choiceList is { SelectedIndex: >= 0 } list && list.SelectedIndex < dialog.Choices.Count
-                ? dialog.Choices[list.SelectedIndex].Index
-                : null;
+            // GSX's own number of the selected row, not its position in the list.
+            int? choice = _choiceList is { } list ? dialog.ChoiceIndexAt(list.SelectedIndex) : null;
             string[] values = _inputBoxes.Select(box => box.Text).ToArray();
 
             GsxDialogAnswerResult result;

@@ -114,9 +114,31 @@ namespace MSFSBlindAssist.SimConnect
                 return "";
             }
             catch { return ""; }
-            finally
+            finally { await CloseBoundedAsync(ws); }
+        }
+
+        /// <summary>How long a one-shot waits for the sim to answer its socket's close.</summary>
+        internal const int CloseTimeoutMs = 1000;
+
+        /// <summary>
+        /// Closes a one-shot's socket and never waits longer than <paramref name="timeoutMs"/> for
+        /// it: the close is a handshake the sim has to answer, and a sim that has stopped
+        /// answering would otherwise hold the caller, and every lock the caller holds, for good.
+        /// A close that does not finish in time is aborted. Never throws.
+        /// </summary>
+        internal static async Task CloseBoundedAsync(WebSocket ws, int timeoutMs = CloseTimeoutMs)
+        {
+            try
             {
-                try { if (ws.State == WebSocketState.Open) await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None); }
+                if (ws.State != WebSocketState.Open) return;
+                using var cts = new CancellationTokenSource(timeoutMs);
+                // WaitAsync as well as the token: the wait must end even for a socket that does
+                // not act on its token.
+                await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "", cts.Token).WaitAsync(cts.Token);
+            }
+            catch
+            {
+                try { ws.Abort(); }
                 catch { }
             }
         }

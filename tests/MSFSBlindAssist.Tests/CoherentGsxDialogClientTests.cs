@@ -1,3 +1,4 @@
+using System.Net.WebSockets;
 using System.Text.Json;
 using MSFSBlindAssist.Services.Gsx.Dialogs;
 using MSFSBlindAssist.SimConnect;
@@ -7,7 +8,8 @@ namespace MSFSBlindAssist.Tests;
 /// <summary>
 /// The pure parts of the one-shot client for GSX's dialog page: finding the page in the sim's
 /// page list by its URL, building the expressions evaluated in it, and reading the answer
-/// script's verdict. The socket itself is sim-facing and has no unit test.
+/// script's verdict. The socket itself is sim-facing and has no unit test, except for how long
+/// its close may take.
 /// </summary>
 public class CoherentGsxDialogClientTests
 {
@@ -133,5 +135,79 @@ public class CoherentGsxDialogClientTests
         using var doc = JsonDocument.Parse(reply);
 
         Assert.Equal(expected, CoherentEvalClient.ExtractValue(doc.RootElement, emptyOnThrown));
+    }
+
+    // A debugger socket as the one-shot's last step sees it. With answers = false it is a
+    // simulator that stopped answering: the close handshake never completes, whatever the token.
+    private sealed class FakeSocket(bool answers, WebSocketState state = WebSocketState.Open) : WebSocket
+    {
+        private WebSocketState _state = state;
+        public int CloseCalls;
+        public bool Aborted;
+
+        public override WebSocketCloseStatus? CloseStatus => null;
+        public override string? CloseStatusDescription => null;
+        public override WebSocketState State => _state;
+        public override string? SubProtocol => null;
+
+        public override void Abort()
+        {
+            Aborted = true;
+            _state = WebSocketState.Aborted;
+        }
+
+        public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)
+        {
+            CloseCalls++;
+            if (!answers) return new TaskCompletionSource().Task;
+            _state = WebSocketState.Closed;
+            return Task.CompletedTask;
+        }
+
+        public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public override void Dispose() { }
+
+        public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task Closing_a_socket_the_sim_never_answers_gives_up_and_aborts_it()
+    {
+        // An unbounded close would hold the one-shot, the lock around it and the pilot's answer
+        // for as long as the simulator stays silent.
+        var socket = new FakeSocket(answers: false);
+
+        await CoherentEvalClient.CloseBoundedAsync(socket, timeoutMs: 50).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1, socket.CloseCalls);
+        Assert.True(socket.Aborted);
+    }
+
+    [Fact]
+    public async Task A_socket_that_closes_in_time_is_not_aborted()
+    {
+        var socket = new FakeSocket(answers: true);
+
+        await CoherentEvalClient.CloseBoundedAsync(socket, timeoutMs: 5000).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1, socket.CloseCalls);
+        Assert.False(socket.Aborted);
+    }
+
+    [Fact]
+    public async Task A_socket_that_is_no_longer_open_is_left_alone()
+    {
+        var socket = new FakeSocket(answers: false, WebSocketState.Closed);
+
+        await CoherentEvalClient.CloseBoundedAsync(socket, timeoutMs: 50).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(0, socket.CloseCalls);
+        Assert.False(socket.Aborted);
     }
 }

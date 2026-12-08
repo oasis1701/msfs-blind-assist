@@ -42,6 +42,25 @@ public class GsxDialogTests
     }
 
     [Fact]
+    public void ChoiceIndexAt_gives_GSX_its_own_index_not_the_list_position()
+    {
+        // GSX numbers the rows itself; nothing says the numbers start at 0 or have no gaps.
+        // The window shows the rows by position, and the answer must carry GSX's number.
+        var d = GsxDialog.Parse(
+            "{\"present\":true,\"n\":5,\"text\":\"Which truck?\",\"choices\":["
+            + "{\"index\":3,\"text\":\"Small\",\"selected\":false},{\"index\":7,\"text\":\"Large\",\"selected\":true}],"
+            + "\"buttons\":[{\"answer\":\"ok\",\"text\":\"OK\"}]}");
+
+        Assert.Equal(1, d.SelectedChoiceIndex);
+        Assert.Equal(3, d.ChoiceIndexAt(0));
+        Assert.Equal(7, d.ChoiceIndexAt(1));
+        Assert.Equal(7, d.ChoiceIndexAt(d.SelectedChoiceIndex));
+        Assert.Null(d.ChoiceIndexAt(-1));
+        Assert.Null(d.ChoiceIndexAt(2));
+        Assert.Null(GsxDialog.Parse(InputsJson).ChoiceIndexAt(0));
+    }
+
+    [Fact]
     public void Parse_reads_inputs_and_progress()
     {
         var inputs = GsxDialog.Parse(InputsJson);

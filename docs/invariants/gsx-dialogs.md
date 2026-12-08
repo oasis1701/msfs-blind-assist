@@ -12,7 +12,7 @@ Measured on 2026-12-08 at EGLL with the iniBuilds profile (Couatl 3.2.0.7236), u
 
 The page's title is `GSX`, which other GSX pages can share, and its id changes from session to session (it was 39 in the capture). Its URL ends in `ingamePanels/FSDT_GSX_Windows/FSDT_GSX_Dialog.html`. The page is in `http://127.0.0.1:19999/pagelist.json` only while a dialog is open: it was there with the dialog up and absent with none. That is what makes the poll cheap: one small request a second (4 to 37 ms, median 21 ms, 4.7 KB) says whether there is anything to read, and no socket is opened while there is nothing.
 
-The simulator allows one inspector connection per page ([DBG-9]). A held socket would shut out GSX's own debugging and anyone else's probe, and the page goes away with every dialog anyway, so each read and each answer opens a socket, evaluates once and closes it (`CoherentEvalClient.EvalByUrlAsync`).
+The simulator allows one inspector connection per page ([DBG-9]). A held socket would shut out GSX's own debugging and anyone else's probe, and the page goes away with every dialog anyway, so each read and each answer opens a socket, evaluates once and closes it (`CoherentEvalClient.EvalByUrlAsync`). Closing is a handshake the simulator has to answer; a simulator that has stopped answering would hold the call, the semaphore below and the pilot's answer for good, so the close waits one second at most and then aborts the socket (`CloseBoundedAsync`).
 
 `CoherentViewOwnership.TryEnterOneShot` does not keep two one-shots apart: it refuses only a view another client has CLAIMED and merely counts one-shots. A poll's read and the pilot's answer could therefore open two sockets to the page at once, and the second would be rejected. `CoherentGsxDialogClient` serializes its own read and answer with a semaphore.
 
@@ -21,6 +21,8 @@ The simulator allows one inspector connection per page ([DBG-9]). A held socket 
 - `coherent-gsx-dialog-agent.js` never focuses a GSX input: focus inside the simulator hands the pilot's keyboard to the simulator. It writes `.value` only, and answers through GSX's own `_answer`, with a mousedown on the button as the fallback.
 
 GSX's page asks the simulator for the keyboard when one of its inputs gets focus (`FOCUS_INPUT_FIELD` in its page code). The pilot is typing in MSFS Blind Assist's window at that moment; a focus call from the agent would move their keys into the simulator. The agent sets each input's `value` and never calls `focus()`. The jsdom tests count focus calls on every input and require zero.
+
+The agent is not the only thing that can do this: GSX's page does it by itself. When a text entry appears, its own code focuses and selects the first field, and every field answers OK on Enter and Cancel on Escape (`FSDT_GSX_Dialog.js`; read from the code, not seen live). So while the SIMULATOR has the keyboard, keys can go into GSX's field and Enter or Escape can answer that dialog: in the second before the app's window comes forward, when Windows refuses it the foreground, and after the pilot put the window away. That is GSX's behavior with or without the app. The agent does not add to it, and it does not take it away either (by blurring the field, say): a read changes nothing in GSX's page, and whether keys reach the field without a click is unmeasured. The guide warns the pilot instead.
 
 The answer goes through the page element's own `_answer(answer)`, which sends `dialog.answer { n, answer, values, choice }` and reads the values from the inputs in `data-index` order. Calling `_answer("cancel")` from the debugger closed the EGLL dialog, and GSX carried on within a second. When the element has no `_answer` (a later GSX build), the agent dispatches a `mousedown` on the button, which is what GSX's own click handling listens for.
 
@@ -38,7 +40,7 @@ The window then says "GSX no longer shows this dialog." and follows the next pol
 
 - Nothing answers a GSX dialog but the pilot's own button press in `GsxDialogForm`: no default, no timeout, no remembered answer. A dialog whose layout is not understood is never answered; it is announced once, after `GsxDialogTracker.BadReadsBeforeUnreadable` unreadable reads in a row.
 
-A profile may store an answer for good. In the nine handler scripts looked at, OK stores the chosen mode with `setGlobalPersistentVariable` (the eight iniBuilds airports share one key), and the question never returns. An answer given for the pilot could therefore not be taken back from inside the sim. So the app answers nothing by itself, however obvious the choice looks.
+A profile may store an answer for good. In the nine handler scripts looked at, OK stores the chosen mode with `setGlobalPersistentVariable` (the eight iniBuilds airports share one key), and the question never returns. An answer given for the pilot could therefore not be taken back from inside the sim. So the app answers nothing by itself, however obvious the choice looks. (`GsxDialogWatcher.AnswerTimeoutMs` is not a timeout of that kind: it gives up on DELIVERING an answer the pilot pressed, after eight seconds, and the window then says "Could not answer the GSX dialog.")
 
 The agent understands a layout only when it finds the message element, at least one answer button or a gauge, and GSX's own number on every choice row and input. Anything else is reported as unreadable with its plain text. One bad read says nothing: GSX rebuilds its layout between dialogs, and a frame can be slow. After three in a row (`BadReadsBeforeUnreadable`) the pilot is told once that GSX shows a dialog the app cannot answer, with its text when the page had any, whatever the background-monitoring setting says: without that, they wait for a service that will not start.
 
@@ -49,6 +51,8 @@ The agent understands a layout only when it finds the message element, at least 
 The window opens by itself, in front of whatever the pilot is doing (the owner's choice: "Open its window"). They may be pressing Enter, Escape, Space or a letter for the simulator at that instant. With a default button, that key would answer a question they have not heard, and the answer may be stored for good ([GDLG-4]). Asked whether Enter and Escape should answer, the owner said: "No, buttons only."
 
 So: no `AcceptButton`, no `CancelButton`, `UseMnemonic = false` on every button and label, first focus on the choice list, else the first text field, else the message, never a button. Typed letters do not move the choice list's selection (list boxes search by letter). Escape does nothing on a question and hides a progress bar's window; Alt+F4 hides the window without answering, and opening Access GSX brings it back. The pilot answers by tabbing to a button and pressing it.
+
+The rule covers the app's window, which is all the app controls. GSX's own text field inside the simulator answers on Enter and Escape while the simulator has the keyboard ([GDLG-2]).
 
 ## GDLG-6
 
@@ -67,6 +71,8 @@ When Windows refuses to bring the window to the front, the whole dialog is spoke
 The page list is asked once a second over HTTP. A request that times out, or a simulator busy loading, says nothing about whether GSX still shows its dialog. Treated as "no dialog", one missed poll would close the pilot's window, give the keyboard back to the simulator, and open the window again a second later with their typed text gone. `Observe(null, ...)` therefore changes nothing.
 
 A read that fails outright (the socket refused, the agent returned an error) is the same kind of non-answer: with a dialog on record it neither counts toward the three bad reads of [GDLG-4] nor resets them. Only a layout positively seen and not understood counts. The watcher never polls fast after a bad read, so three of them span seconds.
+
+GSX's own connection dropping is no answer either. The watcher starts LOOKING for a dialog only while the Remote API is connected, but once it has reported one (`GsxDialogTracker.HasDialog`), only the simulator's page list says it is gone: the Remote API's socket can drop for a second and come back with the dialog still on screen. The tests `A_dropped_GSX_connection_keeps_the_dialog_the_sim_still_shows` and `A_dropped_GSX_connection_keeps_an_unreadable_dialog_on_record` pin this.
 
 ## GDLG-8
 

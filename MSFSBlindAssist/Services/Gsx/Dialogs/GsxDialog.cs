@@ -81,6 +81,14 @@ public sealed class GsxDialog
         }
     }
 
+    /// <summary>
+    /// GSX's own number for the row at <paramref name="position"/> in <see cref="Choices"/>, null
+    /// when there is no such row. An answer carries this number, never the position: GSX numbers
+    /// the rows itself, and nothing says its numbers start at 0 or have no gaps.
+    /// </summary>
+    public int? ChoiceIndexAt(int position) =>
+        position >= 0 && position < Choices.Count ? Choices[position].Index : null;
+
     private GsxDialog(GsxDialogState state) => State = state;
 
     private GsxDialog(string plainText, string html)

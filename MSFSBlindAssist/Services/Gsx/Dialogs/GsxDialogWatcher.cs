@@ -24,6 +24,12 @@ public sealed class GsxDialogWatcher : IDisposable
     /// <summary>How long the fast poll lasts when the dialog does not change.</summary>
     public const int FastPollWindowMs = 3000;
 
+    /// <summary>
+    /// How long an answer may take before it counts as failed. A healthy sim takes one well
+    /// under a second; this leaves room for a sim that hitches for a few seconds.
+    /// </summary>
+    internal int AnswerTimeoutMs { get; set; } = 8000;
+
     private const string LogCategory = "GsxDialog";
 
     private readonly IGsxDialogSource _source;
@@ -42,7 +48,7 @@ public sealed class GsxDialogWatcher : IDisposable
     private volatile bool _lastReadBad;
 
     /// <param name="source">Where the dialog is read from and answered.</param>
-    /// <param name="gsxAvailable">False while GSX is not running: then the source is not asked at all.</param>
+    /// <param name="gsxAvailable">False while GSX is not running: then nobody looks for a new dialog. One already reported is followed until the sim stops listing its page.</param>
     /// <param name="postToUi">Runs an action on the UI thread; must not throw when the UI is going away (A380C-6).</param>
     /// <param name="log">The gsx.log sink; <see cref="GsxDialogLog.Write"/> when null.</param>
     public GsxDialogWatcher(IGsxDialogSource source, Func<bool> gsxAvailable, Action<Action> postToUi, Action<string>? log = null)
@@ -113,10 +119,20 @@ public sealed class GsxDialogWatcher : IDisposable
     {
         ArgumentNullException.ThrowIfNull(dialog);
         GsxDialogAnswerResult result;
+        // A sim that stalls mid-answer must not leave the pilot with a window that says nothing
+        // and takes no second press: the token calls the work in flight off, and WaitAsync ends
+        // the wait even if that work does not listen.
+        using var timeout = new CancellationTokenSource(AnswerTimeoutMs);
         try
         {
             string? text = dialog.Kind == GsxDialogKind.Blocking ? dialog.Text : null;
-            result = await _source.AnswerAsync(dialog.Number, text, answer, choice, values, CancellationToken.None).ConfigureAwait(false);
+            result = await _source.AnswerAsync(dialog.Number, text, answer, choice, values, timeout.Token)
+                .WaitAsync(timeout.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            Log.Debug(LogCategory, $"Answer timed out after {AnswerTimeoutMs} ms");
+            result = GsxDialogAnswerResult.Failed;
         }
         catch (Exception ex)
         {
@@ -142,7 +158,14 @@ public sealed class GsxDialogWatcher : IDisposable
         bool? pagePresent = false;
         GsxDialog? read = null;
 
-        if (_gsxAvailable())
+        // "GSX is not there" only keeps the watcher from LOOKING for a dialog. Once the pilot
+        // has been told of one, the sim's page list alone says when it is gone: GSX's connection
+        // can drop for a second and come back with the dialog still on screen, and closing the
+        // answer window over that would throw away what the pilot typed.
+        bool dialogOnRecord;
+        lock (_gate) dialogOnRecord = _tracker.HasDialog;
+
+        if (dialogOnRecord || _gsxAvailable())
         {
             pagePresent = await _source.IsDialogPagePresentAsync(ct).ConfigureAwait(false);
             if (pagePresent == true) read = GsxDialog.Parse(await _source.ReadAsync(ct).ConfigureAwait(false));

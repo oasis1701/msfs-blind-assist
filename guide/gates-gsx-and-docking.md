@@ -145,7 +145,7 @@ When GSX is running two or more services at the same time — boarding and refue
 
 ### Dialogs from an airport or aircraft profile {#gsx-profile-dialogs}
 
-Some GSX profiles ask you something before a service starts. A profile is the file that tells GSX how an airport or an aircraft is set up, and its author can make GSX show a dialog: a message with buttons such as OK and Cancel or Yes and No, a list to choose from, or one or more text boxes to fill in. For example, some airport profiles ask which pushback method you want the first time you request pushback. GSX draws these dialogs inside the simulator, where a screen reader cannot see them, and it waits: until the question is answered, the service you asked for does not start.
+Some GSX profiles ask you something before a service starts. A profile is the file that tells GSX how an airport or an aircraft is set up, and its author can make GSX show a dialog: a message with buttons such as OK and Cancel or Yes and No, a list to choose from, or one or more text boxes to fill in. For example, some airport profiles ask once whether they should pick the ground handling, catering and fueling companies for you or show you a list each time. GSX draws these dialogs inside the simulator, where a screen reader cannot see them, and it waits: until the question is answered, the service you asked for does not start.
 
 BA shows the same dialog as an ordinary window. It opens by itself, in front of whatever you are doing, and its title is the one the profile gave the dialog. Your screen reader says the title and the control you land on, and BA reads the message. The window has:
 
@@ -163,6 +163,12 @@ To answer, press Tab until you reach the button you want, then press Space or En
 </div>
 
 If you are not ready to answer, press **Alt+F4**. The window goes away without answering and GSX keeps waiting. Press **Input Alt+G** to get it back: the dialog window opens on top of the Access GSX window. While GSX waits, the GSX status line in the Access GSX window ends with *"Waiting for an answer to a GSX dialog."*
+
+<div class="callout note" role="note" markdown="1">
+
+**Note:** A dialog with text boxes also listens to the keyboard inside the simulator. GSX puts the cursor in its own first text box, and there Enter answers OK and Escape answers Cancel. So while such a dialog waits and the simulator has the keyboard, for the moment before BA's window opens or after you have put that window away, keys you press may go to GSX's text box instead of the simulator. That is GSX's own behavior, with or without BA. Answer the dialog in BA's window before you carry on in the simulator.
+
+</div>
 
 Sometimes Windows keeps the simulator in front and will not let another window take over. BA then reads the whole dialog to you instead, starting with *"GSX dialog:"* — the title, the message, the choices, the names of the text boxes and the buttons — and ends with *"Open Access GSX to answer."* Press Input Alt+G and answer in the window.
 

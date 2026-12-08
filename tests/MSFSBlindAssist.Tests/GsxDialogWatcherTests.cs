@@ -18,6 +18,8 @@ public class GsxDialogWatcherTests
         public string ReadJson = "";
         public GsxDialogAnswerResult AnswerResult = GsxDialogAnswerResult.Ok;
         public bool Throw;
+        public bool AnswerNeverReturns;
+        public CancellationToken AnswerToken;
         public (int Number, string? Text, string Answer, int? Choice, IReadOnlyList<string> Values)? Answered;
         public readonly TaskCompletionSource CalledTwice = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -50,6 +52,9 @@ public class GsxDialogWatcherTests
         {
             Note("answer");
             Answered = (number, text, answer, choice, values);
+            AnswerToken = ct;
+            // A simulator that stopped answering: the call never comes back and ignores its token.
+            if (AnswerNeverReturns) return new TaskCompletionSource<GsxDialogAnswerResult>().Task;
             return Task.FromResult(AnswerResult);
         }
     }
@@ -132,16 +137,62 @@ public class GsxDialogWatcherTests
     }
 
     [Fact]
-    public async Task GSX_going_away_closes_the_open_dialog()
+    public async Task A_dropped_GSX_connection_keeps_the_dialog_the_sim_still_shows()
     {
+        // GSX's connection (port 8744) can drop for a second and come back while its dialog
+        // stays on screen. Closing the window then, and reopening it a poll later, would throw
+        // away what the pilot typed and could put a key meant for the old window into the new
+        // one. With a dialog on record, only the sim's page list says it is gone.
         var rig = new Rig();
         rig.Source.ReadJson = Choice;
         await rig.Poll();
 
         rig.GsxAvailable = false;
         await rig.Poll();
+        await rig.Poll();
+
+        Assert.Equal(new[] { GsxDialogChange.Opened }, rig.Changes);
+        Assert.Equal(1, rig.Watcher.Current!.Number);
+        Assert.Equal(new[] { "page", "read", "page", "read", "page", "read" }, rig.Source.Calls);
+        Assert.Single(rig.Log);
+    }
+
+    [Fact]
+    public async Task With_GSX_away_the_dialog_closes_once_the_sim_stops_listing_its_page()
+    {
+        var rig = new Rig();
+        rig.Source.ReadJson = Choice;
+        await rig.Poll();
+
+        rig.GsxAvailable = false;
+        rig.Source.Page = false;
+        await rig.Poll();
 
         Assert.Equal(new[] { GsxDialogChange.Opened, GsxDialogChange.Closed }, rig.Changes);
+        Assert.Null(rig.Watcher.Current);
+
+        // Nothing is on record any more, so with GSX still away nobody looks for a new dialog.
+        int callsBefore = rig.Source.Calls.Length;
+        await rig.Poll();
+        Assert.Equal(callsBefore, rig.Source.Calls.Length);
+    }
+
+    [Fact]
+    public async Task A_dropped_GSX_connection_keeps_an_unreadable_dialog_on_record()
+    {
+        // Else the "closed" and a fresh "unreadable" follow each other, and the pilot hears the
+        // same unreadable dialog announced again.
+        var rig = new Rig();
+        rig.Source.ReadJson = UnreadableJson;
+        for (int i = 0; i < GsxDialogTracker.BadReadsBeforeUnreadable; i++) await rig.Poll();
+        Assert.Equal(new[] { GsxDialogChange.Unreadable }, rig.Changes);
+
+        rig.GsxAvailable = false;
+        await rig.Poll();
+        rig.GsxAvailable = true;
+        for (int i = 0; i < GsxDialogTracker.BadReadsBeforeUnreadable; i++) await rig.Poll();
+
+        Assert.Equal(new[] { GsxDialogChange.Unreadable }, rig.Changes);
     }
 
     [Fact]
@@ -236,6 +287,25 @@ public class GsxDialogWatcherTests
 
         Assert.Equal(GsxDialogAnswerResult.Failed, result);
         Assert.Equal(new[] { "ev=dialog what=answered n=2 button=ok choice=(none) result=failed" }, rig.Log);
+    }
+
+    [Fact]
+    public async Task An_answer_the_sim_never_takes_is_reported_Failed_and_called_off()
+    {
+        // A simulator that stalls mid-answer must not leave the pilot with a window that says
+        // nothing and accepts no second press: after the timeout the answer counts as failed,
+        // and the work still in flight is told to stop.
+        var rig = new Rig();
+        rig.Source.AnswerNeverReturns = true;
+        rig.Watcher.AnswerTimeoutMs = 50;
+
+        var result = await rig.Watcher.AnswerAsync(GsxDialogSample.Dialog(2, "T", "Go?"), "ok", null, [])
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(GsxDialogAnswerResult.Failed, result);
+        Assert.True(rig.Source.AnswerToken.IsCancellationRequested);
+        Assert.Equal(new[] { "ev=dialog what=answered n=2 button=ok choice=(none) result=failed" }, rig.Log);
+        Assert.Equal(GsxDialogWatcher.PollMs, rig.Watcher.NextDelayMs());
     }
 
     [Fact]

@@ -183,6 +183,27 @@ public class GsxDialogTrackerTests
     }
 
     [Fact]
+    public void HasDialog_covers_an_open_dialog_and_a_reported_unreadable_one()
+    {
+        var t = new GsxDialogTracker();
+        Assert.False(t.HasDialog);
+
+        t.Observe(true, D(1, "a"));
+        Assert.True(t.HasDialog);
+        t.Observe(false, null);
+        Assert.False(t.HasDialog);
+
+        // Bad reads that have not been reported yet are nothing the pilot knows about.
+        for (int i = 0; i < GsxDialogTracker.BadReadsBeforeUnreadable - 1; i++) t.Observe(true, Unreadable());
+        Assert.False(t.HasDialog);
+        t.Observe(true, Unreadable());
+        Assert.True(t.HasDialog);
+
+        t.Reset();
+        Assert.False(t.HasDialog);
+    }
+
+    [Fact]
     public void The_page_without_a_dialog_counts_as_closed()
     {
         var t = new GsxDialogTracker();
