@@ -1,0 +1,360 @@
+using MSFSBlindAssist.Services.Gsx.Dialogs;
+
+namespace MSFSBlindAssist.Tests;
+
+/// <summary>
+/// <see cref="GsxDialogWatcher"/>: the poll that feeds the tracker, the events it posts, the
+/// gsx.log lines it writes and the answer it forwards. The source is faked; the real one needs
+/// a simulator.
+/// </summary>
+public class GsxDialogWatcherTests
+{
+    private sealed class FakeSource : IGsxDialogSource
+    {
+        private readonly object _gate = new();
+        private readonly List<string> _calls = new();
+
+        public bool? Page = true;
+        public string ReadJson = "";
+        public GsxDialogAnswerResult AnswerResult = GsxDialogAnswerResult.Ok;
+        public bool Throw;
+        public (int Number, string? Text, string Answer, int? Choice, IReadOnlyList<string> Values)? Answered;
+        public readonly TaskCompletionSource CalledTwice = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public string[] Calls { get { lock (_gate) return _calls.ToArray(); } }
+
+        private void Note(string call)
+        {
+            lock (_gate)
+            {
+                _calls.Add(call);
+                if (_calls.Count >= 2) CalledTwice.TrySetResult();
+            }
+            if (Throw) throw new InvalidOperationException("boom");
+        }
+
+        public Task<bool?> IsDialogPagePresentAsync(CancellationToken ct)
+        {
+            Note("page");
+            return Task.FromResult(Page);
+        }
+
+        public Task<string> ReadAsync(CancellationToken ct)
+        {
+            Note("read");
+            return Task.FromResult(ReadJson);
+        }
+
+        public Task<GsxDialogAnswerResult> AnswerAsync(
+            int number, string? text, string answer, int? choice, IReadOnlyList<string> values, CancellationToken ct)
+        {
+            Note("answer");
+            Answered = (number, text, answer, choice, values);
+            return Task.FromResult(AnswerResult);
+        }
+    }
+
+    private sealed class Rig
+    {
+        public readonly FakeSource Source = new();
+        public readonly List<(GsxDialogChange Change, GsxDialog? Dialog, string Plain)> Events = new();
+        public readonly List<string> Log = new();
+        public readonly List<Action> Posted = new();
+        public bool GsxAvailable = true;
+        public bool RunPostedInline = true;
+        public readonly GsxDialogWatcher Watcher;
+
+        public Rig()
+        {
+            Watcher = new GsxDialogWatcher(
+                Source,
+                () => GsxAvailable,
+                action => { if (RunPostedInline) action(); else Posted.Add(action); },
+                line => { lock (Log) Log.Add(line); });
+            Watcher.DialogChanged += (change, dialog, plain) => Events.Add((change, dialog, plain));
+        }
+
+        public Task Poll() => Watcher.PollOnceAsync(CancellationToken.None);
+
+        public GsxDialogChange[] Changes => Events.Select(e => e.Change).ToArray();
+    }
+
+    private static readonly string Choice = GsxDialogTests.EgllJson;
+    private const string UnreadableJson = "{\"present\":true,\"unreadable\":true,\"plain\":\"Odd layout\",\"html\":\"<p>Odd layout</p>\"}";
+
+    [Fact]
+    public async Task A_dialog_is_reported_opened_once_then_closed()
+    {
+        var rig = new Rig();
+        rig.Source.ReadJson = Choice;
+
+        await rig.Poll();
+        await rig.Poll();
+
+        Assert.Equal(new[] { GsxDialogChange.Opened }, rig.Changes);
+        Assert.Equal(1, rig.Events[0].Dialog!.Number);
+        Assert.Equal(1, rig.Watcher.Current!.Number);
+
+        rig.Source.Page = false;
+        await rig.Poll();
+        await rig.Poll();
+
+        Assert.Equal(new[] { GsxDialogChange.Opened, GsxDialogChange.Closed }, rig.Changes);
+        Assert.Equal(1, rig.Events[1].Dialog!.Number);
+        Assert.Null(rig.Watcher.Current);
+        Assert.Equal(2, rig.Log.Count);
+        Assert.StartsWith("ev=dialog what=opened kind=blocking n=1 ", rig.Log[0]);
+        Assert.Equal("ev=dialog what=closed n=1", rig.Log[1]);
+    }
+
+    [Fact]
+    public async Task The_page_is_not_read_while_it_is_not_listed()
+    {
+        var rig = new Rig();
+        rig.Source.Page = false;
+
+        await rig.Poll();
+
+        Assert.Equal(new[] { "page" }, rig.Source.Calls);
+        Assert.Empty(rig.Events);
+    }
+
+    [Fact]
+    public async Task GSX_not_available_never_touches_the_source()
+    {
+        var rig = new Rig { GsxAvailable = false };
+        rig.Source.ReadJson = Choice;
+
+        await rig.Poll();
+
+        Assert.Empty(rig.Source.Calls);
+        Assert.Empty(rig.Events);
+    }
+
+    [Fact]
+    public async Task GSX_going_away_closes_the_open_dialog()
+    {
+        var rig = new Rig();
+        rig.Source.ReadJson = Choice;
+        await rig.Poll();
+
+        rig.GsxAvailable = false;
+        await rig.Poll();
+
+        Assert.Equal(new[] { GsxDialogChange.Opened, GsxDialogChange.Closed }, rig.Changes);
+    }
+
+    [Fact]
+    public async Task An_unreachable_debugger_changes_nothing()
+    {
+        var rig = new Rig();
+        rig.Source.ReadJson = Choice;
+        await rig.Poll();
+
+        rig.Source.Page = null;
+        await rig.Poll();
+        await rig.Poll();
+
+        Assert.Equal(new[] { GsxDialogChange.Opened }, rig.Changes);
+        Assert.NotNull(rig.Watcher.Current);
+        Assert.Single(rig.Log);
+    }
+
+    [Fact]
+    public async Task A_source_that_throws_does_not_end_the_loop()
+    {
+        var rig = new Rig();
+        rig.Source.Throw = true;
+
+        rig.Watcher.Start();
+        rig.Watcher.Start();
+        var done = await Task.WhenAny(rig.Source.CalledTwice.Task, Task.Delay(TimeSpan.FromSeconds(5)));
+        rig.Watcher.Stop();
+        rig.Watcher.Stop();
+
+        Assert.Same(rig.Source.CalledTwice.Task, done);
+        Assert.Empty(rig.Events);
+        rig.Watcher.Dispose();
+    }
+
+    [Fact]
+    public async Task Answering_passes_number_text_choice_and_values_and_logs_no_value()
+    {
+        var rig = new Rig();
+        var dialog = GsxDialogSample.Dialog(4, "Flight Info", "Enter flight details:", inputs: [("Callsign", "")]);
+
+        var result = await rig.Watcher.AnswerAsync(dialog, "ok", 1, ["4711"]);
+
+        Assert.Equal(GsxDialogAnswerResult.Ok, result);
+        Assert.NotNull(rig.Source.Answered);
+        var sent = rig.Source.Answered!.Value;
+        Assert.Equal(4, sent.Number);
+        Assert.Equal("Enter flight details:", sent.Text);
+        Assert.Equal("ok", sent.Answer);
+        Assert.Equal(1, sent.Choice);
+        Assert.Equal(new[] { "4711" }, sent.Values);
+        Assert.Equal(new[] { "ev=dialog what=answered n=4 button=ok choice=1 result=ok" }, rig.Log);
+        Assert.DoesNotContain(rig.Log, line => line.Contains("4711"));
+    }
+
+    [Fact]
+    public async Task A_progress_answer_skips_the_text_check()
+    {
+        // A progress bar's message changes while it runs; its Cancel must not be refused for that.
+        var rig = new Rig();
+        var dialog = GsxDialogSample.Dialog(7, "Boarding", "Loading passengers...", buttons: [("cancel", "Cancel")], percent: 40);
+
+        await rig.Watcher.AnswerAsync(dialog, "cancel", null, []);
+
+        Assert.Null(rig.Source.Answered!.Value.Text);
+        Assert.Equal(7, rig.Source.Answered!.Value.Number);
+    }
+
+    [Theory]
+    [InlineData(GsxDialogAnswerResult.Changed, "changed")]
+    [InlineData(GsxDialogAnswerResult.Gone, "gone")]
+    [InlineData(GsxDialogAnswerResult.Failed, "failed")]
+    public async Task A_refused_answer_is_reported_and_logged(GsxDialogAnswerResult refused, string word)
+    {
+        var rig = new Rig();
+        rig.Source.AnswerResult = refused;
+
+        var result = await rig.Watcher.AnswerAsync(GsxDialogSample.Dialog(2, "T", "Go?"), "ok", null, []);
+
+        Assert.Equal(refused, result);
+        Assert.Equal(new[] { "ev=dialog what=answered n=2 button=ok choice=(none) result=" + word }, rig.Log);
+        Assert.Equal(GsxDialogWatcher.PollMs, rig.Watcher.NextDelayMs());
+    }
+
+    [Fact]
+    public async Task A_source_that_throws_on_answer_reports_Failed()
+    {
+        var rig = new Rig();
+        rig.Source.Throw = true;
+
+        var result = await rig.Watcher.AnswerAsync(GsxDialogSample.Dialog(2, "T", "Go?"), "ok", null, []);
+
+        Assert.Equal(GsxDialogAnswerResult.Failed, result);
+        Assert.Equal(new[] { "ev=dialog what=answered n=2 button=ok choice=(none) result=failed" }, rig.Log);
+    }
+
+    [Fact]
+    public async Task After_an_accepted_answer_the_next_polls_come_fast_until_the_dialog_changes()
+    {
+        var rig = new Rig();
+        rig.Source.ReadJson = Choice;
+        await rig.Poll();
+        Assert.Equal(GsxDialogWatcher.PollMs, rig.Watcher.NextDelayMs());
+
+        await rig.Watcher.AnswerAsync(rig.Watcher.Current!, "ok", 0, []);
+        Assert.Equal(GsxDialogWatcher.FastPollMs, rig.Watcher.NextDelayMs());
+        await rig.Poll();
+        Assert.Equal(GsxDialogWatcher.FastPollMs, rig.Watcher.NextDelayMs());
+
+        rig.Source.Page = false;
+        await rig.Poll();
+        Assert.Equal(GsxDialogWatcher.PollMs, rig.Watcher.NextDelayMs());
+    }
+
+    [Fact]
+    public async Task A_bad_read_never_polls_fast()
+    {
+        // Three bad reads make a dialog "unreadable"; they must span seconds, not 750 ms.
+        var rig = new Rig();
+        rig.Source.ReadJson = Choice;
+        await rig.Poll();
+        await rig.Watcher.AnswerAsync(rig.Watcher.Current!, "ok", 0, []);
+
+        rig.Source.ReadJson = "";
+        await rig.Poll();
+
+        Assert.Equal(GsxDialogWatcher.PollMs, rig.Watcher.NextDelayMs());
+    }
+
+    [Fact]
+    public async Task An_unreadable_dialog_is_reported_once_with_its_text()
+    {
+        var rig = new Rig();
+        rig.Source.ReadJson = UnreadableJson;
+
+        for (int i = 0; i < GsxDialogTracker.BadReadsBeforeUnreadable + 2; i++) await rig.Poll();
+
+        Assert.Equal(new[] { GsxDialogChange.Unreadable }, rig.Changes);
+        Assert.Null(rig.Events[0].Dialog);
+        Assert.Equal("Odd layout", rig.Events[0].Plain);
+        Assert.Equal(new[] { "ev=dialog what=unreadable text=\"Odd layout\" html=\"<p>Odd layout</p>\"" }, rig.Log);
+
+        rig.Source.Page = false;
+        await rig.Poll();
+
+        Assert.Equal(new[] { GsxDialogChange.Unreadable, GsxDialogChange.Closed }, rig.Changes);
+        Assert.Null(rig.Events[1].Dialog);
+        // Nothing with a number closed, so there is no closed line to write.
+        Assert.Single(rig.Log);
+    }
+
+    [Fact]
+    public async Task Stop_forgets_the_dialog_without_an_event()
+    {
+        var rig = new Rig();
+        rig.Source.ReadJson = Choice;
+        await rig.Poll();
+
+        rig.Watcher.Stop();
+
+        Assert.Null(rig.Watcher.Current);
+        Assert.Equal(new[] { GsxDialogChange.Opened }, rig.Changes);
+        rig.Source.Page = false;
+        await rig.Poll();
+        Assert.Equal(new[] { GsxDialogChange.Opened }, rig.Changes);
+    }
+
+    [Fact]
+    public async Task An_event_still_on_its_way_when_the_watcher_stops_is_dropped()
+    {
+        // The window must not open for an aircraft session that has already ended.
+        var rig = new Rig { RunPostedInline = false };
+        rig.Source.ReadJson = Choice;
+        await rig.Poll();
+        Assert.Single(rig.Posted);
+
+        rig.Watcher.Stop();
+        foreach (var action in rig.Posted) action();
+
+        Assert.Empty(rig.Events);
+    }
+
+    [Fact]
+    public async Task Percent_ticks_are_events_but_not_log_lines()
+    {
+        var rig = new Rig();
+        rig.Source.ReadJson = GsxDialogTests.ProgressJson("10");
+        await rig.Poll();
+        rig.Source.ReadJson = GsxDialogTests.ProgressJson("20");
+        await rig.Poll();
+        rig.Source.ReadJson = GsxDialogTests.ProgressJson("20", text: "Phase two");
+        await rig.Poll();
+
+        Assert.Equal(
+            new[] { GsxDialogChange.Opened, GsxDialogChange.ProgressTick, GsxDialogChange.ProgressChanged },
+            rig.Changes);
+        Assert.Equal(20, rig.Events[1].Dialog!.ProgressPercent);
+        Assert.Equal("Phase two", rig.Events[2].Dialog!.Text);
+        Assert.Single(rig.Log);
+        Assert.StartsWith("ev=dialog what=opened kind=progress n=7 ", rig.Log[0]);
+    }
+
+    [Fact]
+    public async Task A_replaced_dialog_is_logged_as_opened()
+    {
+        var rig = new Rig();
+        rig.Source.ReadJson = Choice;
+        await rig.Poll();
+        rig.Source.ReadJson = GsxDialogSample.Json(2, "Next", "Second question?");
+        await rig.Poll();
+
+        Assert.Equal(new[] { GsxDialogChange.Opened, GsxDialogChange.Replaced }, rig.Changes);
+        Assert.Equal(2, rig.Log.Count);
+        Assert.StartsWith("ev=dialog what=opened kind=blocking n=2 ", rig.Log[1]);
+    }
+}
