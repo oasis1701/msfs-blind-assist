@@ -6,7 +6,8 @@ const { JSDOM } = require('jsdom');
 const AGENT = path.join(__dirname, '..', '..', 'MSFSBlindAssist', 'Resources', 'coherent-gsx-dialog-agent.js');
 
 // Load a fixture and the real agent into jsdom. A fixture is GSX's dialog page from its custom
-// element down (FSDT_GSX_Dialog.html's shell around one layout). jsdom does not know the element,
+// element down, captured in the sim through the debugger (the element's outerHTML, svg icons
+// dropped); each fixture's first line says where and when. jsdom does not know the element,
 // so the parts of GSX's page code the agent meets are put on it here: the fields, and _showChoice
 // and _answer TRANSCRIBED from GSX's FSDT_GSX_Dialog.js (files of 2026-12-03). _answer records
 // what it would send over GSX's bus in window.__sent. This pins the AGENT, not GSX: a change to

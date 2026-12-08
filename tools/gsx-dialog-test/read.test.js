@@ -36,49 +36,117 @@ test('with no choice field the painted class decides', () => {
   assert.deepStrictEqual(r.choices.map((c) => c.selected), [true, false]);
 });
 
+// The fields GSX's page held when each live fixture was captured (2026-12-09).
+const INPUT_THREE = { dialog: { n: 7, choice: null } };
+const PROGRESS = { dialog: { n: 9, choice: null }, progress: { n: 9, value: 20, max: 50, text: 'Phase two of two' } };
+const PROGRESS_NO_CANCEL = { dialog: { n: 10, choice: null }, progress: { n: 10, value: 25, max: 100, text: 'No Cancel button here' } };
+
+test('the four live message boxes read with their own buttons', () => {
+  const ok = read('message-ok', { dialog: { n: 1, choice: null } });
+  assert.equal(ok.caption, 'MSFSBA TEST 1 - message OK');
+  assert.equal(ok.text, 'One button only.\nThis is the second line.');
+  assert.deepStrictEqual(ok.buttons, [{ answer: 'ok', text: 'OK' }]);
+  // The page's own header (its title, its minimize and close buttons) is not the dialog.
+  assert.equal(ok.plain, 'One button only.\nThis is the second line.\nOK');
+
+  const okCancel = read('message-ok-cancel', { dialog: { n: 2, choice: null } });
+  assert.equal(okCancel.text, 'Fuel < 5000 kg & rising? "Quoted" text, 50 % done.');
+  assert.deepStrictEqual(okCancel.buttons, [{ answer: 'ok', text: 'OK' }, { answer: 'cancel', text: 'Cancel' }]);
+
+  const yesNo = read('message-yes-no', { dialog: { n: 3, choice: null } });
+  assert.equal(yesNo.text, 'Apply de-icing?');
+  assert.deepStrictEqual(yesNo.buttons, [{ answer: 'yes', text: 'Yes' }, { answer: 'no', text: 'No' }]);
+
+  const yesNoCancel = read('message-yes-no-cancel', { dialog: { n: 4, choice: null } });
+  assert.equal(yesNoCancel.text, 'Save the changes?\n\nThird line, after an empty one.');
+  assert.deepStrictEqual(yesNoCancel.buttons,
+    [{ answer: 'yes', text: 'Yes' }, { answer: 'no', text: 'No' }, { answer: 'cancel', text: 'Cancel' }]);
+  for (const r of [ok, okCancel, yesNo, yesNoCancel]) {
+    assert.equal(r.unreadable, undefined);
+    assert.deepStrictEqual(r.choices, []);
+    assert.deepStrictEqual(r.inputs, []);
+    assert.equal(r.progress, null);
+  }
+});
+
+test('a message box a script gave no caption is titled GSX by GSX itself', () => {
+  const r = read('message-no-caption', { dialog: { n: 5, choice: null } });
+  assert.equal(r.caption, 'GSX');
+  assert.equal(r.text, 'MSFSBA TEST 5 - no caption and no icon given.');
+});
+
+test('a single text field has no label of its own', () => {
+  const r = read('input-one', { dialog: { n: 6, choice: null } });
+  assert.equal(r.text, 'Enter fuel amount (kg):');
+  assert.deepStrictEqual(r.inputs, [{ index: 0, label: '', value: '15000' }]);
+  assert.deepStrictEqual(r.buttons, [{ answer: 'ok', text: 'OK' }, { answer: 'cancel', text: 'Cancel' }]);
+});
+
+test('the live three-way choice reads its default row', () => {
+  const r = read('choice-three', { dialog: { n: 8, choice: 1 }, choice: 1 });
+  assert.equal(r.caption, 'MSFSBA TEST 8 - choice of three');
+  assert.equal(r.text, 'Select pushback type:');
+  assert.deepStrictEqual(r.choices, [
+    { index: 0, text: 'Any', selected: false },
+    { index: 1, text: 'Towbar', selected: true },
+    { index: 2, text: 'Towbarless', selected: false }]);
+});
+
 test('inputs come in data-index order with their labels and values', () => {
-  const r = read('input-three', { dialog: { n: 4 } });
+  // GSX paints them in order; the reader must not depend on that, so the last field is moved first.
+  const r = read('input-three', INPUT_THREE, ({ document }) => {
+    const fields = document.querySelectorAll('.gsx-dialog-field');
+    fields[0].parentNode.insertBefore(fields[2], fields[0]);
+  });
   assert.deepStrictEqual(r.inputs, [
     { index: 0, label: 'Callsign', value: 'DAL123' },
     { index: 1, label: 'Gate', value: '' },
     { index: 2, label: 'Fuel (kg)', value: '15000' }]);
-  assert.equal(r.caption, 'Flight Info');
+  assert.equal(r.caption, 'MSFSBA TEST 7 - input three fields');
   assert.equal(r.text, 'Enter flight details:');
 });
 
 test('an input reads the value typed since, not the attribute', () => {
-  const r = read('input-three', { dialog: { n: 4 } }, ({ document }) => {
+  const r = read('input-three', INPUT_THREE, ({ document }) => {
     document.querySelector('[data-index="1"]').value = 'B12';
   });
   assert.equal(r.inputs[1].value, 'B12');
 });
 
 test('a progress bar reads its percent and its Cancel button', () => {
-  const r = read('progress', { dialog: { n: 7 }, progress: { n: 7, value: 40, max: 100, text: 'Loading passengers...' } });
+  const r = read('progress', PROGRESS);
   assert.deepStrictEqual(r.progress, { percent: 40 });
   assert.deepStrictEqual(r.buttons, [{ answer: 'cancel', text: 'Cancel' }]);
-  assert.equal(r.text, 'Loading passengers...');
+  assert.equal(r.text, 'Phase two of two');
+  assert.equal(r.caption, 'MSFSBA TEST 9 - progress with Cancel');
 });
 
 test('a progress bar without a Cancel button is still understood', () => {
-  const r = read('progress', { dialog: { n: 7 } }, ({ document }) => {
-    document.querySelector('.gsx-prompt-buttons').remove();
-  });
+  // Live: GSX keeps the button row and leaves it empty.
+  const r = read('progress-no-cancel', PROGRESS_NO_CANCEL);
   assert.equal(r.unreadable, undefined);
   assert.deepStrictEqual(r.buttons, []);
-  assert.deepStrictEqual(r.progress, { percent: 40 });
+  assert.deepStrictEqual(r.progress, { percent: 25 });
+  assert.equal(r.text, 'No Cancel button here');
+  // And with no button row at all.
+  const bare = read('progress-no-cancel', PROGRESS_NO_CANCEL, ({ document }) => {
+    document.querySelector('.gsx-prompt-buttons').remove();
+  });
+  assert.equal(bare.unreadable, undefined);
+  assert.deepStrictEqual(bare.progress, { percent: 25 });
 });
 
 test('progress percent is clamped', () => {
   const gauge = (text) => ({ document }) => { document.querySelector('#gsxDlgGaugeText').textContent = text; };
-  assert.equal(read('progress', { dialog: { n: 7 } }, gauge('250 %')).progress.percent, 100);
-  assert.equal(read('progress', { dialog: { n: 7 } }, gauge('-3 %')).progress.percent, 0);
+  const bare = { dialog: { n: 9 } };
+  assert.equal(read('progress', bare, gauge('250 %')).progress.percent, 100);
+  assert.equal(read('progress', bare, gauge('-3 %')).progress.percent, 0);
   // No number painted: the element's own progress field decides, as GSX computes it.
-  assert.equal(read('progress', { dialog: { n: 7 }, progress: { n: 7, value: 1, max: 0 } }, gauge('NaN %')).progress.percent, 100);
-  assert.equal(read('progress', { dialog: { n: 7 }, progress: { n: 7, value: 25, max: 50 } }, gauge('')).progress.percent, 50);
-  assert.equal(read('progress', { dialog: { n: 7 } }, gauge('NaN %')).progress.percent, 0);
+  assert.equal(read('progress', { dialog: { n: 9 }, progress: { n: 9, value: 1, max: 0 } }, gauge('NaN %')).progress.percent, 100);
+  assert.equal(read('progress', { dialog: { n: 9 }, progress: { n: 9, value: 25, max: 50 } }, gauge('')).progress.percent, 50);
+  assert.equal(read('progress', bare, gauge('NaN %')).progress.percent, 0);
   // A progress record of ANOTHER dialog is not this one's.
-  assert.equal(read('progress', { dialog: { n: 7 }, progress: { n: 6, value: 9, max: 10 } }, gauge('')).progress.percent, 0);
+  assert.equal(read('progress', { dialog: { n: 9 }, progress: { n: 8, value: 9, max: 10 } }, gauge('')).progress.percent, 0);
 });
 
 test('a missing title falls back to GSX', () => {
@@ -103,7 +171,7 @@ test('a layout with no message is unreadable and carries its plain text', () => 
   });
   assert.equal(r.present, true);
   assert.equal(r.unreadable, true);
-  assert.ok(r.plain.includes('Override pushback direction?'));
+  assert.ok(r.plain.includes('Fuel < 5000 kg & rising?'));
   assert.ok(r.plain.includes('OK'));
 });
 
@@ -123,14 +191,14 @@ test('a choice row GSX gave no number is not understood', () => {
 });
 
 test('a text field GSX gave no number is not understood', () => {
-  const r = read('input-three', { dialog: { n: 4 } }, ({ document }) => {
+  const r = read('input-three', INPUT_THREE, ({ document }) => {
     document.querySelector('[data-index="1"]').removeAttribute('data-index');
   });
   assert.equal(r.unreadable, true);
 });
 
 test('unreadable html carries no input value', () => {
-  const r = read('input-three', { dialog: { n: 4 } }, ({ document }) => {
+  const r = read('input-three', INPUT_THREE, ({ document }) => {
     document.querySelector('#gsxDlgText').removeAttribute('id');
     document.querySelector('[data-index="1"]').value = 'TYPED-SECRET';
   });
@@ -142,7 +210,7 @@ test('unreadable html carries no input value', () => {
 });
 
 test('read never focuses anything and changes nothing', () => {
-  const ctx = load('input-three', { dialog: { n: 4 } });
+  const ctx = load('input-three', INPUT_THREE);
   const before = ctx.el.outerHTML;
   ctx.A.read();
   assert.equal(ctx.window.__focuses, 0);

@@ -1,6 +1,26 @@
-<!-- hand-built from GSX's class names, NOT captured live; replace with a live capture when one exists -->
-<ingamepanel-gsx-dialog>
-<ingame-ui id="gsx-dialog" panel-id="PANEL_FSDT_GSX_DIALOG" title="Pushback" class="ingameUiFrame" resize="both" min-width="26" min-height="14" content-fit="true">
-<div class="gsx-window-root gsx-dark gsx-dialog-root" data-gsx-layout><div class="gsx-prompt-box gsx-dialog-box"><div class="gsx-dialog-body"><div class="gsx-prompt-row"><div id="gsxDlgText" class="gsx-prompt-text">Override pushback direction?</div></div></div><div class="gsx-prompt-buttons"><div class="gsx-button gsx-icon-button" data-act="dialog.answer" data-answer="ok"><div class="gsx-icon-label">OK</div><div class="gsx-icon gsx-prompt-answer-icon"></div></div><div class="gsx-button gsx-icon-button" data-act="dialog.answer" data-answer="cancel"><div class="gsx-icon-label">Cancel</div><div class="gsx-icon gsx-prompt-answer-icon"></div></div></div></div></div>
-</ingame-ui>
-</ingamepanel-gsx-dialog>
+<!-- captured live 2026-12-09 at WSSS through the sim's debugger (GSX files of 2026-12-03), shown by a test handler script; the page from its custom element down as captured, svg icons dropped -->
+<ingamepanel-gsx-dialog created="true" data-input-group="INGAMEPANEL-GSX-DIALOG">
+      <!-- the window GSX/handlerDialogWindow.py drives: the handler scripts' messageBox, inputBox, choiceBox and
+           progressBar, one at a time. Its title is the script's caption; its box arrives over the bus -->
+      <ingame-ui id="gsx-dialog" panel-id="PANEL_FSDT_GSX_DIALOG" title="MSFSBA TEST 2 - message OK Cancel" class="ingameUiFrame fittedContent draggable" resize="both" min-width="26" min-height="14" content-fit="true" default-child-button="ingame-ui-header" auto-inside="" vertical-navigation="ingame-ui-header, .ingameUiContent" created="true" data-input-group="INGAME-UI" style="--min-width: 123.5px; --open-min-height: 66.5px; left: 0px; top: 0px; width: 100vw; height: 100vh;" shortcut="" collapsible="false">
+        
+      <ingame-ui-header title="MSFSBA TEST 2 - message OK Cancel" externalizable="true" default-child-button=".action-list" auto-inside="" created="true" data-input-group="INGAME-UI-HEADER" shortcut=""><ui-button class="wrap not-highlightable" created="true" data-input-group="UI-BUTTON" tabindex="1" guid="GUID_727bab62-f449-9c1e-402a-3727ed7b528b">
+        <div class="title">MSFSBA TEST 2 - message OK Cancel</div>
+        <div class="shortcut hide"></div>
+    </ui-button><ui-element class="action-list" horizontal-navigation="icon-button" default-child-button=".Close, .Detach" auto-inside="">
+        <div class="icons nodrag">            
+            <icon-button class="Reduce nodrag condensed-interactive hide no-focus-border" icon-tooltip="TT:GAME.PANEL_TOOLTIP_MINIMIZE" data-url="/icons/reduce.svg" created="true" data-input-group="ICON-BUTTON" tabindex="1" guid="GUID_ba1c2c7a-a010-2d0b-93f1-7be61b60f651" no-focus-white="" style="background-image: linear-gradient(rgb(59, 114, 191) 0%, rgb(37, 79, 139) 100%); background-color: rgb(47, 98, 168); background-position: initial initial; background-repeat: initial initial;"><icon-element class="Icon" data-url="/icons/reduce.svg?2D"></icon-element></icon-button>
+            <icon-button class="Maximize nodrag condensed-interactive hide" icon-tooltip="TT:GAME.PANEL_TOOLTIP_MAXIMIZE" data-url="/icons/Open.svg" created="true" data-input-group="ICON-BUTTON" tabindex="1" guid="GUID_ac8073c9-d4ad-2b3c-0411-93ce28e68e52"><icon-element class="Icon" data-url="/icons/Open.svg?2D"></icon-element></icon-button>
+        </div>
+        <div class="anchor nodrag">
+            <icon-button class="Extern nodrag condensed-interactive no-focus-border" icon-tooltip="TT:GAME.PANEL_TOOLTIP_EXTERNAL" data-url="/icons/toolbar/ICON_PANEL_EXTERNAL.svg" created="true" data-input-group="ICON-BUTTON" tabindex="1" guid="GUID_6859d6fe-6259-e5a4-76e5-c835eef8675f" no-focus-white="" style="background-image: linear-gradient(rgb(59, 114, 191) 0%, rgb(37, 79, 139) 100%); background-color: rgb(47, 98, 168); background-position: initial initial; background-repeat: initial initial;"><icon-element class="Icon" data-url="/icons/toolbar/ICON_PANEL_EXTERNAL.svg?2D"></icon-element></icon-button>
+            <icon-button class="Detach nodrag condensed-interactive hide" icon-tooltip="TT:GAME.PANEL_TOOLTIP_DETACH" data-url="/icons/toolbar/ICON_TOOLBAR_PIN.svg" created="true" data-input-group="ICON-BUTTON" tabindex="1" guid="GUID_6c017135-074f-cfae-7f52-4176412ae4a3"><icon-element class="Icon" data-url="/icons/toolbar/ICON_TOOLBAR_PIN.svg?2D"></icon-element></icon-button>
+            <icon-button class="Close nodrag condensed-interactive no-focus-border" icon-tooltip="TT:CLOSE" data-url="/icons/toolbar/ICON_TOOLBAR_CLOSE.svg" created="true" data-input-group="ICON-BUTTON" tabindex="1" guid="GUID_56980584-d312-d789-3914-7c7d7cb5352c" no-focus-white="" style="background-image: linear-gradient(rgb(59, 114, 191) 0%, rgb(37, 79, 139) 100%); background-color: rgb(47, 98, 168); background-position: initial initial; background-repeat: initial initial;"><icon-element class="Icon" data-url="/icons/toolbar/ICON_TOOLBAR_CLOSE.svg?2D"></icon-element></icon-button>
+        </div>
+        
+    </ui-element></ingame-ui-header><ui-element class="ingameUiContent" auto-inside="" default-child-button="[default-button]">
+        <div class="ingameUiWrapper" no-child-tooltip="" template-slot="null">
+            <div class="gsx-window-root gsx-dark gsx-dialog-root" data-gsx-layout=""><div class="gsx-prompt-box gsx-dialog-box"><div class="gsx-dialog-body"><div class="gsx-prompt-row"><div class="gsx-icon gsx-prompt-icon"></div><div id="gsxDlgText" class="gsx-prompt-text">Fuel &lt; 5000 kg &amp; rising? "Quoted" text, 50 % done.</div></div></div><div class="gsx-prompt-buttons"><div class="gsx-button gsx-icon-button" data-act="dialog.answer" data-answer="ok"><div class="gsx-icon-label">OK</div><div class="gsx-icon gsx-prompt-answer-icon"></div></div><div class="gsx-button gsx-icon-button" data-act="dialog.answer" data-answer="cancel"><div class="gsx-icon-label">Cancel</div><div class="gsx-icon gsx-prompt-answer-icon"></div></div></div></div></div>
+        </div>
+    </ui-element><div class="resize-handle__x-left"></div><div class="resize-handle__x-right"></div><div class="resize-handle__y"></div><div class="resize-handle__corner"></div></ingame-ui>
+    </ingamepanel-gsx-dialog>

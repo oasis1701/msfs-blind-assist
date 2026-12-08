@@ -89,8 +89,8 @@ jobs:
           npm test
 
       # The GSX handler-dialog agent (coherent-gsx-dialog-agent.js): reading a dialog and answering
-      # it, replayed on one live-captured layout and three hand-built ones, against a transcription
-      # of the parts of GSX's page code the agent calls.
+      # it, replayed on eleven layouts captured in the simulator (every kind of dialog), against a
+      # transcription of the parts of GSX's page code the agent calls.
       - name: GSX dialog reader
         working-directory: tools/gsx-dialog-test
         run: |
