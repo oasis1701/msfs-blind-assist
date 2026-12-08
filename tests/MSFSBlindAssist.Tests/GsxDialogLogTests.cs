@@ -75,6 +75,7 @@ public class GsxDialogLogTests
             GsxDialogLog.FormatClosed(2),
             GsxDialogLog.FormatUnreadable("Odd\nlayout \"x\"", "<div class=\"a\">\n<b>Odd</b></div>"),
             GsxDialogLog.FormatUnreadable("", ""),
+            GsxDialogLog.FormatNotTaken(2),
         ];
 
         foreach (string line in lines)
@@ -95,6 +96,7 @@ public class GsxDialogLogTests
         Assert.Equal("ev=dialog what=answered n=7 button=ok choice=1 result=ok", GsxDialogLog.FormatAnswered(7, "ok", 1, "ok"));
         Assert.Equal("ev=dialog what=answered n=7 button=cancel choice=(none) result=gone", GsxDialogLog.FormatAnswered(7, "cancel", null, "gone"));
         Assert.Equal("ev=dialog what=closed n=7", GsxDialogLog.FormatClosed(7));
+        Assert.Equal("ev=dialog what=not-taken n=7", GsxDialogLog.FormatNotTaken(7));
     }
 
     [Fact]
@@ -127,6 +129,7 @@ public class GsxDialogLogTests
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
 
             Assert.Equal("ev=dialog what=closed n=-12345", GsxDialogLog.FormatClosed(-12345));
+            Assert.Equal("ev=dialog what=not-taken n=12345", GsxDialogLog.FormatNotTaken(12345));
             Assert.Equal("ev=dialog what=answered n=12345 button=ok choice=1000 result=ok", GsxDialogLog.FormatAnswered(12345, "ok", 1000, "ok"));
         }
         finally

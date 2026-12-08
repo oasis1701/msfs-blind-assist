@@ -795,6 +795,7 @@ public partial class MainForm : Form
                 catch (InvalidOperationException) { }
             });
         _gsxDialogWatcher.DialogChanged += OnGsxDialogChanged;
+        _gsxDialogWatcher.AnswerNotTaken += OnGsxDialogAnswerNotTaken;
 
         simVarMonitor = new SimVarMonitor();
         simVarMonitor.ValueChanged += OnSimVarValueChanged;

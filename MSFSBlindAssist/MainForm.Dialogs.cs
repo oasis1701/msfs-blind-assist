@@ -134,6 +134,16 @@ public partial class MainForm
         if (_accessGsxForm is { IsDisposed: false }) _accessGsxForm.RefreshStatus();
     }
 
+    /// <summary>
+    /// GSX's page took the pilot's answer and still shows the same dialog seconds later
+    /// (<c>GsxDialogWatcher.AnswerNotTaken</c>, posted to this thread). The window says so and
+    /// takes a second press (GDLG-11).
+    /// </summary>
+    private void OnGsxDialogAnswerNotTaken(GsxDialog dialog)
+    {
+        if (_gsxDialogForm is { IsDisposed: false } window) window.AnswerNotTaken(dialog);
+    }
+
     private void OnGsxProgressDialog(Forms.GsxDialogForm? window, GsxDialog dialog)
     {
         bool windowSpeaks = false;

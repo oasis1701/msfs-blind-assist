@@ -31,8 +31,23 @@ public sealed class GsxDialogTracker
     /// </summary>
     public const int BadReadsBeforeUnreadable = 3;
 
+    /// <summary>
+    /// Reads in a row of a LISTED page that shows no dialog before a dialog on record counts as
+    /// closed (GDLG-10). Between two dialogs GSX lists the next dialog's page before that page has
+    /// its dialog: 0.2 s, and 0.35 s after a progress bar (measured 2026-12-09). At the fast
+    /// poll this many reads span about a second.
+    /// </summary>
+    public const int EmptyReadsBeforeClosed = 4;
+
     private int _badReads;
+    private int _emptyReads;
     private bool _unreadableReported;
+
+    /// <summary>
+    /// True while a dialog on record is kept over a listed page that shows none: the next read
+    /// is worth making soon.
+    /// </summary>
+    public bool HoldingEmptyPage => _emptyReads > 0;
 
     /// <summary>The readable dialog now open, else null.</summary>
     public GsxDialog? Current { get; private set; }
@@ -52,13 +67,20 @@ public sealed class GsxDialogTracker
     /// <summary>
     /// One poll. <paramref name="pagePresent"/>: true when the sim lists GSX's dialog page, false
     /// when it does not, null when that is unknown (the debugger did not answer). Unknown changes
-    /// nothing (GDLG-7): the answer window must not close and reopen over one missed poll.
+    /// nothing (GDLG-7): the answer window must not close and reopen over one missed poll. A
+    /// listed page that shows no dialog closes the one on record only after
+    /// <see cref="EmptyReadsBeforeClosed"/> such reads in a row (GDLG-10).
     /// </summary>
     public GsxDialogChange Observe(bool? pagePresent, GsxDialog? read)
     {
         if (pagePresent is null) return GsxDialogChange.None;
 
-        if (pagePresent == false || read is { State: GsxDialogState.NoDialog })
+        bool emptyPage = pagePresent == true && read is { State: GsxDialogState.NoDialog };
+        // GDLG-10: the page is listed and has no dialog yet. With a dialog on record that is
+        // most likely the next dialog's page still loading, so it is not "closed" at once.
+        if (emptyPage && HasDialog && ++_emptyReads < EmptyReadsBeforeClosed) return GsxDialogChange.None;
+
+        if (pagePresent == false || emptyPage)
         {
             bool hadSomething = HasDialog;
             Reset();
@@ -83,6 +105,8 @@ public sealed class GsxDialogTracker
         bool unreadable = read is { State: GsxDialogState.Unreadable };
         if (unreadable)
         {
+            // Something is showing again: the run of empty reads is over.
+            _emptyReads = 0;
             UnreadablePlainText = read!.PlainText;
             UnreadableHtml = read.Html;
         }
@@ -102,6 +126,7 @@ public sealed class GsxDialogTracker
     {
         Current = null;
         _badReads = 0;
+        _emptyReads = 0;
         _unreadableReported = false;
         UnreadablePlainText = "";
         UnreadableHtml = "";

@@ -137,6 +137,68 @@ public class CoherentGsxDialogClientTests
         Assert.Equal(expected, CoherentEvalClient.ExtractValue(doc.RootElement, emptyOnThrown));
     }
 
+    [Fact]
+    public async Task A_read_the_sim_never_answers_gives_up_after_its_own_short_timeout()
+    {
+        // Measured 2026-12-09: a read started while GSX takes its dialog page down (0.2 to 0.4 s
+        // after an answer) hangs. With the one-shot's own 5 s reply timeout the answer window
+        // stayed up for six seconds after an answer that had worked (GDLG-9).
+        CancellationToken seen = default;
+        int calls = 0;
+        var client = new CoherentGsxDialogClient(async (_, _, token) =>
+        {
+            seen = token;
+            if (++calls == 1) await Task.Delay(Timeout.Infinite, token);
+            return "{\"present\":false}";
+        })
+        { ReadTimeoutMs = 50 };
+
+        string hung = await client.ReadAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal("", hung);
+        Assert.True(seen.IsCancellationRequested);
+        // And the next read is not locked out.
+        Assert.Equal("{\"present\":false}", await client.ReadAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public async Task A_read_stopped_by_its_caller_is_not_mistaken_for_a_timeout()
+    {
+        using var caller = new CancellationTokenSource();
+        var client = new CoherentGsxDialogClient(async (_, _, token) =>
+        {
+            caller.Cancel();
+            await Task.Delay(Timeout.Infinite, token);
+            return "";
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => client.ReadAsync(caller.Token).WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public async Task An_answer_is_not_cut_short_by_the_read_timeout()
+    {
+        // An answer stopped half way may or may not have reached GSX. It keeps the watcher's own,
+        // longer limit (GsxDialogWatcher.AnswerTimeoutMs).
+        var client = new CoherentGsxDialogClient(async (_, _, token) =>
+        {
+            await Task.Delay(300, token);
+            return "{\"ok\":true,\"route\":\"_answer\"}";
+        })
+        { ReadTimeoutMs = 20 };
+
+        var result = await client.AnswerAsync(1, "Go?", "ok", null, [], CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(GsxDialogAnswerResult.Ok, result);
+    }
+
+    [Fact]
+    public void A_read_may_take_far_less_than_the_one_shots_own_reply_timeout()
+    {
+        Assert.InRange(new CoherentGsxDialogClient().ReadTimeoutMs, 500, 2000);
+    }
+
     // A debugger socket as the one-shot's last step sees it. With answers = false it is a
     // simulator that stopped answering: the close handshake never completes, whatever the token.
     private sealed class FakeSocket(bool answers, WebSocketState state = WebSocketState.Open) : WebSocket

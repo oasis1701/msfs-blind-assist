@@ -4,15 +4,15 @@ Each section is the complete text of one rule. Its one-line form, under the same
 
 What the rules guard: an airport or aircraft profile for GSX can carry a handler script, and that script can ask the pilot something (a message box, a text entry, a choice) or show a progress bar. GSX draws these in a panel inside the simulator that no screen reader sees, and its Remote API publishes nothing about them. A question holds the script until it is answered, so the requested service sits at "requested" and the pilot hears nothing. MSFS Blind Assist reads the panel over the simulator's Coherent debugger, shows the dialog in an accessible window, and sends the pilot's answer back.
 
-Measured on 2026-12-08 at EGLL with the iniBuilds profile (Couatl 3.2.0.7236), unless a section says otherwise. Only the choice dialog has been seen live; the message box, the text entry and the progress bar are built from GSX's page code and are marked as such in `tools/gsx-dialog-test/fixtures`.
+Measured on 2026-12-08 at EGLL with the iniBuilds profile, and on 2026-12-09 at WSSS with a test handler script that showed every kind of dialog, ten in a row (GSX's engine for MSFS 2024, `couatl64_MSFS2024.exe` 5.0.0.7271; its dialog page files of 2026-12-03), unless a section says otherwise. Every layout in `tools/gsx-dialog-test/fixtures` is a capture from the simulator. The app's own window has not been run against these dialogs in the simulator yet: the 2026-12-09 run read and answered them with a separate tool, through the agent's selectors and answer routes.
 
 ## GDLG-1
 
 - GSX's dialog page is found by its URL (`CoherentGsxDialogClient.PageUrlNeedle`, `FSDT_GSX_Dialog.html`), never by title or page id, and the sim lists it only while a dialog is open. Talk to it one-shot, never hold its inspector socket, and keep a read and an answer from running at the same time.
 
-The page's title is `GSX`, which other GSX pages can share, and its id changes from session to session (it was 39 in the capture). Its URL ends in `ingamePanels/FSDT_GSX_Windows/FSDT_GSX_Dialog.html`. The page is in `http://127.0.0.1:19999/pagelist.json` only while a dialog is open: it was there with the dialog up and absent with none. That is what makes the poll cheap: one small request a second (4 to 37 ms, median 21 ms, 4.7 KB) says whether there is anything to read, and no socket is opened while there is nothing.
+The page's title is `GSX`, which other GSX pages can share, and its id changes with every dialog: each dialog gets a page of its own (39 at EGLL; 50 to 59 for the ten dialogs of 2026-12-09). Its URL ends in `ingamePanels/FSDT_GSX_Windows/FSDT_GSX_Dialog.html`. The page is in `http://127.0.0.1:19999/pagelist.json` only while a dialog is open: it was there with the dialog up and absent with none. That is what makes the poll cheap: one small request a second (4 to 37 ms, median 21 ms, 4.7 KB) says whether there is anything to read, and no socket is opened while there is nothing.
 
-The simulator allows one inspector connection per page ([DBG-9]). A held socket would shut out GSX's own debugging and anyone else's probe, and the page goes away with every dialog anyway, so each read and each answer opens a socket, evaluates once and closes it (`CoherentEvalClient.EvalByUrlAsync`). Closing is a handshake the simulator has to answer; a simulator that has stopped answering would hold the call, the semaphore below and the pilot's answer for good, so the close waits one second at most and then aborts the socket (`CloseBoundedAsync`).
+The simulator allows one inspector connection per page ([DBG-9]). A held socket would shut out GSX's own debugging and anyone else's probe, and the page goes away with every dialog anyway, so each read and each answer opens a socket, evaluates once and closes it (`CoherentEvalClient.EvalByUrlAsync`). Closing is a handshake the simulator has to answer; a simulator that has stopped answering would hold the call, the semaphore below and the pilot's answer for good, so the close waits one second at most and then aborts the socket (`CloseBoundedAsync`). Measured 2026-12-09 over 374 closes in two runs: 10 to 73 ms, medians 33 and 34. The close is awaited, never fired and forgotten: a connection opened to the page before the previous socket's close had completed was refused.
 
 `CoherentViewOwnership.TryEnterOneShot` does not keep two one-shots apart: it refuses only a view another client has CLAIMED and merely counts one-shots. A poll's read and the pilot's answer could therefore open two sockets to the page at once, and the second would be rejected. `CoherentGsxDialogClient` serializes its own read and answer with a semaphore.
 
@@ -22,9 +22,9 @@ The simulator allows one inspector connection per page ([DBG-9]). A held socket 
 
 GSX's page asks the simulator for the keyboard when one of its inputs gets focus (`FOCUS_INPUT_FIELD` in its page code). The pilot is typing in MSFS Blind Assist's window at that moment; a focus call from the agent would move their keys into the simulator. The agent sets each input's `value` and never calls `focus()`. The jsdom tests count focus calls on every input and require zero.
 
-The agent is not the only thing that can do this: GSX's page does it by itself. When a text entry appears, its own code focuses and selects the first field, and every field answers OK on Enter and Cancel on Escape (`FSDT_GSX_Dialog.js`; read from the code, not seen live). So while the SIMULATOR has the keyboard, keys can go into GSX's field and Enter or Escape can answer that dialog: in the second before the app's window comes forward, when Windows refuses it the foreground, and after the pilot put the window away. That is GSX's behavior with or without the app. The agent does not add to it, and it does not take it away either (by blurring the field, say): a read changes nothing in GSX's page, and whether keys reach the field without a click is unmeasured. The guide warns the pilot instead.
+The agent is not the only thing that can do this: GSX's page does it by itself. When a text entry appears, its own code focuses and selects the first field, and every field answers OK on Enter and Cancel on Escape (`FSDT_GSX_Dialog.js`). Measured 2026-12-09: the first field had the cursor when the dialog was read, and a key pressed in the simulator, with no click, replaced its content. Enter and Escape are read from the code and were not pressed live, since each would have used up the dialog under test. So while the SIMULATOR has the keyboard, keys go into GSX's field and Enter or Escape can answer that dialog: in the second before the app's window comes forward, when Windows refuses it the foreground, and after the pilot put the window away. That is GSX's behavior with or without the app. The agent does not add to it, and it does not take it away either: a read changes nothing in GSX's page. Taking the cursor off the field would stop it (measured the same day: after `blur()` through the debugger a key pressed in the simulator no longer reached the field, and GSX did not put the cursor back in the 61 seconds that followed; GSX's own blur handler then gives the simulator its keys back, `UNFOCUS_INPUT_FIELD`). Doing that from a read changes GSX's page for a sighted user too, who would have to click the field before typing, so it is the owner's decision and not made yet. Until then the guide warns the pilot.
 
-The answer goes through the page element's own `_answer(answer)`, which sends `dialog.answer { n, answer, values, choice }` and reads the values from the inputs in `data-index` order. Calling `_answer("cancel")` from the debugger closed the EGLL dialog, and GSX carried on within a second. When the element has no `_answer` (a later GSX build), the agent dispatches a `mousedown` on the button, which is what GSX's own click handling listens for.
+The answer goes through the page element's own `_answer(answer)`, which sends `dialog.answer { n, answer, values, choice }` and reads the values from the inputs in `data-index` order. Calling `_answer("cancel")` from the debugger closed the EGLL dialog, and GSX carried on within a second. When the element has no `_answer` (a later GSX build), the agent dispatches a `mousedown` on the button, which is what GSX's own click handling listens for. Both routes were used on 2026-12-09, `_answer` for nine dialogs and the mousedown for one, and the handler script received every answer: the button (a message box returns 1 for OK, 2 for Cancel, 6 for Yes, 7 for No), three values written without focus in field order, and the chosen row of a choice.
 
 A script that throws comes back from the debugger with `result.wasThrown = true`, not with `exceptionDetails` (measured against the simulator's "transition" page). `CoherentEvalClient.ExtractValue` reads that flag.
 
@@ -40,7 +40,7 @@ The window then says "GSX no longer shows this dialog." and follows the next pol
 
 - Nothing answers a GSX dialog but the pilot's own button press in `GsxDialogForm`: no default, no timeout, no remembered answer. A dialog whose layout is not understood is never answered; it is announced once, after `GsxDialogTracker.BadReadsBeforeUnreadable` unreadable reads in a row.
 
-A profile may store an answer for good. In the nine handler scripts looked at, OK stores the chosen mode with `setGlobalPersistentVariable` (the eight iniBuilds airports share one key), and the question never returns. An answer given for the pilot could therefore not be taken back from inside the sim. So the app answers nothing by itself, however obvious the choice looks. (`GsxDialogWatcher.AnswerTimeoutMs` is not a timeout of that kind: it gives up on DELIVERING an answer the pilot pressed, after eight seconds, and the window then says "Could not answer the GSX dialog.")
+A profile may store an answer for good. In the nine handler scripts looked at, OK stores the chosen mode with `setGlobalPersistentVariable` (the eight iniBuilds airports share one key), and the question never returns. An answer given for the pilot could therefore not be taken back from inside the sim. So the app answers nothing by itself, however obvious the choice looks. (`GsxDialogWatcher.AnswerTimeoutMs` is not a timeout of that kind: it gives up on DELIVERING an answer the pilot pressed, after eight seconds, and the window then says "Could not answer the GSX dialog." What is said after an answer that WAS delivered: [GDLG-11].)
 
 The agent understands a layout only when it finds the message element, at least one answer button or a gauge, and GSX's own number on every choice row and input. Anything else is reported as unreadable with its plain text. One bad read says nothing: GSX rebuilds its layout between dialogs, and a frame can be slow. After three in a row (`BadReadsBeforeUnreadable`) the pilot is told once that GSX shows a dialog the app cannot answer, with its text when the page had any, whatever the background-monitoring setting says: without that, they wait for a service that will not start.
 
@@ -81,3 +81,59 @@ GSX's own connection dropping is no answer either. The watcher starts LOOKING fo
 A text entry can ask for anything a profile author thinks of, and the default GSX shows can be the pilot's own earlier entry. Logs get attached to bug reports, and speech is heard by whoever is in the room. The log records that a dialog opened (kind, number, caption, message, the choice rows, the button labels, the text fields' labels), which button answered it and which row was chosen, that it closed, and an unreadable layout's text and markup with every input's value attribute removed. The window is the only place a value is shown.
 
 `ev=dialog` is its own tag ([GSX-12]); values are quoted with `GsxDiagnosticLog.Quote`. One line per event: a progress bar ticking from 40 to 41 percent writes nothing, and neither does a poll that found nothing new.
+
+## GDLG-9
+
+- After an accepted answer `GsxDialogWatcher` leaves GSX's page alone for `AnswerSettleMs`, starts no poll while an answer is on its way and drops a poll an answer overlapped: GSX takes the page down then, and a read of that moment hangs. `CoherentGsxDialogClient.ReadTimeoutMs` bounds a hung read; an answer never gets that short limit.
+
+Measured 2026-12-09 at WSSS, on one PC, by asking the page list and the page about ten times a second after each of nine answers:
+
+- At once: the old page still answers. When another dialog follows, it can already carry that dialog's number (after the answer to dialog 3, page 52 reported number 4).
+- 214 to 235 ms after the answer: a connection to the old page is refused; once the read hung instead.
+- 375 to 393 ms: the page is no longer listed, or, when another dialog follows, a NEW page is listed that has no dialog yet ([GDLG-10]).
+- 589 to 731 ms: the new page has its dialog. After a progress bar's Cancel everything came later: the old page answered until 356 ms, and the new one had its dialog at 1023 ms.
+- In two earlier runs that day, every read started about 270 ms after an answer hung until its one-second limit, 8 of 8.
+
+As first built, the watcher polled 250 ms after an accepted answer, which is that window. `CoherentEvalClient` allows 4 s to connect and 5 s for the reply, so such a poll could hold the loop for seconds while the window's own three-second timer ran out and said "Could not answer the GSX dialog." over an answer that had worked ([GDLG-11]). This follows from the timings and the code; the app's window was not run against these dialogs.
+
+So, in `GsxDialogWatcher`:
+
+- No poll starts before `AnswerSettleMs` (800 ms) has passed since the acceptance. `NextDelayMs` returns what is left of it, and `RunAsync`, woken by the answer, starts its wait over instead of polling at once. At 800 ms the first poll finds no page (the window closes), the new page with its dialog (the window is rebuilt), or a new page still empty, which [GDLG-10] holds.
+- No poll starts while an answer is on its way, and a poll that was under way when an answer went out is dropped (`_answerEpoch`): what it read is the page GSX is about to take down.
+- After the settle time the polls come at `FastPollMs` until the dialog changes or `FastPollWindowMs` after the acceptance, so the window follows GSX within a quarter of a second.
+
+`CoherentGsxDialogClient.ReadTimeoutMs` (1.5 s for the page list, the connection and the reply together) is for the PC where GSX takes its page down later than 800 ms: the read that lands in it gives up after a second and a half instead of nine. A list request and a read together stayed under 0.2 s in the run. A read that runs out is a failed read and says nothing about the dialog ([GDLG-7]). The answer keeps the watcher's `AnswerTimeoutMs`: cut short at 1.5 s it may or may not have reached GSX, and the pilot would be told it failed.
+
+The numbers come from one PC and one GSX build. They are a floor to tune against, not a contract.
+
+## GDLG-10
+
+- A listed page with no dialog closes the dialog on record only after `GsxDialogTracker.EmptyReadsBeforeClosed` such reads in a row: the next dialog's page is listed before it has its dialog, and closing at once hides and reopens the window. While held (`HoldingEmptyPage`) the watcher polls at `FastPollMs`; an unlisted page closes at once.
+
+Every dialog gets a page of its own. When one follows another, the simulator lists the new page about 0.2 s before its element carries a dialog: listed at 375 to 393 ms after the answer with `dialog` null, dialog there at 589 to 731 ms (681 and 1023 ms after a progress bar). The agent reports that moment as `{"present":false}`, which parses to `GsxDialogState.NoDialog`.
+
+As first built, `GsxDialogTracker.Observe(true, NoDialog)` returned `Closed` on the first such read. A poll landing in that gap would have hidden the answer window, handed the keyboard to the simulator, and brought the window back a moment later for the next dialog; a key pressed in between goes to the simulator, or into GSX's own text field ([GDLG-2]).
+
+So, with a dialog on record (an unreadable one too), a listed page with no dialog only counts. The fourth such read in a row closes (`EmptyReadsBeforeClosed`), and while the count runs the watcher polls at `FastPollMs`, so a page that stays empty closes about a second after it was first seen empty. A dialog arriving in that time is `Replaced`, with no close in between. A failed read neither counts nor clears the count ([GDLG-7]). With nothing on record there is nothing to hold.
+
+A page no longer LISTED closes at once, as before: that is the simulator saying the dialog is gone. A listed page that stays empty for good has never been seen; the count is there so the window does not stay up if it happens.
+
+## GDLG-11
+
+- After an ACCEPTED answer, "Could not answer the GSX dialog." is said only on evidence: `GsxDialogWatcher.AnswerNotTaken`, raised once when a read that WORKED, begun `AnswerNotTakenMs` or more after it, still shows that dialog. Never by time alone: `GsxDialogForm` unlocks its buttons silently; a failed or hung read says nothing.
+
+The agent's `{"ok":true}` says GSX's page took the call: `_answer` ran, or the mousedown was dispatched. Whether GSX acted on it shows only in the page: the dialog goes away or another takes its place.
+
+As first built, `GsxDialogForm` waited three seconds after an accepted answer and, when it still showed the same dialog, said "Could not answer the GSX dialog." That is a claim made by the clock. With the reads after an answer hanging ([GDLG-9]), the window had no news of the dialog at three seconds although GSX had taken the answer, and the pilot would have been told the opposite of what happened.
+
+Now the watcher keeps the accepted answer on record (the dialog's number and the time) and looks at it on every poll:
+
+- The dialog changed (opened, replaced, closed, unreadable, another number): the answer worked. The record is dropped and nothing is said ([CORE-7]).
+- A read that worked (`GsxDialogState.Readable`), begun `AnswerNotTakenMs` (3 s) or more after the acceptance, still shows that number: `AnswerNotTaken` is raised once, `gsx.log` gets `ev=dialog what=not-taken n=<N>`, and the window says the sentence and takes a second press. It is said with the window put away too: the pilot pressed a button and GSX still waits.
+- A read that failed or ran out is no evidence either way and raises nothing.
+
+The window's own three-second timer only lets the buttons take a press again, silently. When reads keep failing, the pilot hears nothing and may press again; a press on a dialog that is no longer there is refused by the agent ([GDLG-3]) and says "GSX no longer shows this dialog."
+
+An answer that was refused or could not be delivered (`gone`, `changed`, failed) is spoken at once, as before, and is not followed up. A progress bar's Cancel follows the same rule. `Stop` forgets the record with everything else.
+
+A GSX that takes an answer and keeps its dialog has not been seen. The rule exists because the first-built code claimed it without looking.

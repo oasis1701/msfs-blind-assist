@@ -204,14 +204,90 @@ public class GsxDialogTrackerTests
     }
 
     [Fact]
-    public void The_page_without_a_dialog_counts_as_closed()
+    public void A_listed_page_without_a_dialog_closes_only_after_several_reads()
+    {
+        // Measured 2026-12-09: between two dialogs GSX lists the next dialog's page 0.2 to 0.35 s
+        // before that page has its dialog. Closing on the first such read would hide the answer
+        // window and hand the keyboard to the simulator, only to take it back (GDLG-10).
+        var t = new GsxDialogTracker();
+        var a = D(1, "a");
+        t.Observe(true, a);
+
+        for (int i = 1; i < GsxDialogTracker.EmptyReadsBeforeClosed; i++)
+        {
+            Assert.Equal(GsxDialogChange.None, t.Observe(true, NoDialog));
+            Assert.Same(a, t.Current);
+            Assert.True(t.HoldingEmptyPage);
+        }
+        Assert.Equal(GsxDialogChange.Closed, t.Observe(true, NoDialog));
+        Assert.Null(t.Current);
+        Assert.False(t.HoldingEmptyPage);
+        Assert.Equal(GsxDialogChange.None, t.Observe(true, NoDialog));
+    }
+
+    [Fact]
+    public void The_next_dialog_after_an_empty_page_replaces_without_a_close()
     {
         var t = new GsxDialogTracker();
         t.Observe(true, D(1, "a"));
 
-        Assert.Equal(GsxDialogChange.Closed, t.Observe(true, NoDialog));
-        Assert.Null(t.Current);
         Assert.Equal(GsxDialogChange.None, t.Observe(true, NoDialog));
+        var second = D(2, "b");
+        Assert.Equal(GsxDialogChange.Replaced, t.Observe(true, second));
+        Assert.Same(second, t.Current);
+        Assert.False(t.HoldingEmptyPage);
+
+        // The count starts over with the new dialog.
+        for (int i = 1; i < GsxDialogTracker.EmptyReadsBeforeClosed; i++)
+            Assert.Equal(GsxDialogChange.None, t.Observe(true, NoDialog));
+        Assert.Equal(GsxDialogChange.Closed, t.Observe(true, NoDialog));
+    }
+
+    [Fact]
+    public void A_page_no_longer_listed_closes_at_once_even_while_an_empty_page_is_held()
+    {
+        var t = new GsxDialogTracker();
+        t.Observe(true, D(1, "a"));
+        t.Observe(true, NoDialog);
+
+        Assert.Equal(GsxDialogChange.Closed, t.Observe(false, null));
+        Assert.False(t.HoldingEmptyPage);
+    }
+
+    [Fact]
+    public void A_failed_read_neither_counts_as_an_empty_page_nor_clears_the_count()
+    {
+        var t = new GsxDialogTracker();
+        t.Observe(true, D(1, "a"));
+        for (int i = 1; i < GsxDialogTracker.EmptyReadsBeforeClosed; i++) t.Observe(true, NoDialog);
+
+        Assert.Equal(GsxDialogChange.None, t.Observe(true, Failed));
+        Assert.Equal(GsxDialogChange.None, t.Observe(null, null));
+        Assert.NotNull(t.Current);
+        Assert.Equal(GsxDialogChange.Closed, t.Observe(true, NoDialog));
+    }
+
+    [Fact]
+    public void An_empty_page_with_nothing_on_record_is_nothing_to_hold()
+    {
+        var t = new GsxDialogTracker();
+
+        Assert.Equal(GsxDialogChange.None, t.Observe(true, NoDialog));
+        Assert.False(t.HoldingEmptyPage);
+        Assert.Equal(GsxDialogChange.Opened, t.Observe(true, D(1, "a")));
+    }
+
+    [Fact]
+    public void A_reported_unreadable_dialog_is_held_over_an_empty_page_too()
+    {
+        var t = new GsxDialogTracker();
+        for (int i = 0; i < GsxDialogTracker.BadReadsBeforeUnreadable; i++) t.Observe(true, Unreadable());
+
+        for (int i = 1; i < GsxDialogTracker.EmptyReadsBeforeClosed; i++)
+            Assert.Equal(GsxDialogChange.None, t.Observe(true, NoDialog));
+        Assert.True(t.HasDialog);
+        Assert.Equal(GsxDialogChange.Closed, t.Observe(true, NoDialog));
+        Assert.False(t.HasDialog);
     }
 
     [Fact]

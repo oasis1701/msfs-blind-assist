@@ -34,8 +34,25 @@ public sealed class CoherentGsxDialogClient : IGsxDialogSource
     private const string AgentObject = "__MSFSBA_GSX_DIALOG";
 
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
+    private readonly Func<string, string, CancellationToken, Task<string>> _eval;
     private string? _agent;
     private bool _agentMissingLogged;
+
+    /// <summary>
+    /// How long one READ may take, page list, connection and reply together (GDLG-9). A read
+    /// takes a fraction of a second; one started while GSX takes its page down hangs, and the
+    /// one-shot's own limits (4 s to connect, 5 s for the reply) would hold the poll, and with
+    /// it the answer window, for that long. A read that runs out is a failed read: it says
+    /// nothing about the dialog (GDLG-7). An answer does not get this limit: cut short, it may
+    /// or may not have reached GSX.
+    /// </summary>
+    internal int ReadTimeoutMs { get; set; } = 1500;
+
+    public CoherentGsxDialogClient() : this(CoherentEvalClient.EvalByUrlAsync) { }
+
+    /// <param name="eval">(URL needle, expression, token) to the script's result; "" when it failed. Replaced in tests.</param>
+    internal CoherentGsxDialogClient(Func<string, string, CancellationToken, Task<string>> eval) =>
+        _eval = eval ?? throw new ArgumentNullException(nameof(eval));
 
     public Task<bool?> IsDialogPagePresentAsync(CancellationToken ct) =>
         CoherentEvalClient.IsPageListedByUrlAsync(PageUrlNeedle, ct);
@@ -47,7 +64,15 @@ public sealed class CoherentGsxDialogClient : IGsxDialogSource
         await _oneAtATime.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            return await CoherentEvalClient.EvalByUrlAsync(PageUrlNeedle, BuildReadExpression(agent), ct).ConfigureAwait(false);
+            // The limit starts once the read has its turn, not while it waits for an answer.
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(ReadTimeoutMs);
+            try
+            {
+                return await _eval(PageUrlNeedle, BuildReadExpression(agent), limit.Token).ConfigureAwait(false);
+            }
+            // The one-shot returns "" when its token ends it; this is for an eval that throws.
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return ""; }
         }
         finally { _oneAtATime.Release(); }
     }
@@ -61,7 +86,7 @@ public sealed class CoherentGsxDialogClient : IGsxDialogSource
         try
         {
             string expression = BuildAnswerExpression(agent, number, text, answer, choice, values);
-            return ParseAnswerResult(await CoherentEvalClient.EvalByUrlAsync(PageUrlNeedle, expression, ct).ConfigureAwait(false));
+            return ParseAnswerResult(await _eval(PageUrlNeedle, expression, ct).ConfigureAwait(false));
         }
         finally { _oneAtATime.Release(); }
     }

@@ -18,10 +18,13 @@ public sealed class GsxDialogWatcher : IDisposable
     /// <summary>The steady poll, dialog or not.</summary>
     public const int PollMs = 1000;
 
-    /// <summary>The poll after an accepted answer, so the window closes as soon as GSX took it.</summary>
+    /// <summary>
+    /// The poll once the page has settled after an accepted answer, and while the next dialog's
+    /// page is loading: the window then follows GSX within a quarter of a second.
+    /// </summary>
     public const int FastPollMs = 250;
 
-    /// <summary>How long the fast poll lasts when the dialog does not change.</summary>
+    /// <summary>How long after an accepted answer the fast poll lasts when the dialog does not change.</summary>
     public const int FastPollWindowMs = 3000;
 
     /// <summary>
@@ -29,6 +32,23 @@ public sealed class GsxDialogWatcher : IDisposable
     /// under a second; this leaves room for a sim that hitches for a few seconds.
     /// </summary>
     internal int AnswerTimeoutMs { get; set; } = 8000;
+
+    /// <summary>
+    /// How long GSX's page is left alone after it took an answer (GDLG-9). Measured 2026-12-09:
+    /// GSX takes the page down 0.2 to 0.4 s after an answer, and a read started then hung until
+    /// its timeout (8 of 8). 0.4 s after the answer the page is gone, or the next dialog's page
+    /// is listed and has its dialog by 0.6 s.
+    /// </summary>
+    public const int AnswerSettleMs = 800;
+
+    /// <summary>
+    /// A successful read begun this long after an accepted answer that still shows the answered
+    /// dialog means GSX did not act on it (GDLG-11).
+    /// </summary>
+    public const int AnswerNotTakenMs = 3000;
+
+    /// <summary>Milliseconds that only go up. Replaced in tests.</summary>
+    internal Func<long> Clock { get; set; } = () => Environment.TickCount64;
 
     private const string LogCategory = "GsxDialog";
 
@@ -46,6 +66,15 @@ public sealed class GsxDialogWatcher : IDisposable
     private volatile int _generation;
     private long _fastUntilTick;
     private volatile bool _lastReadBad;
+    private volatile bool _holdingEmptyPage;
+
+    // All under _gate. GDLG-9: no poll starts while an answer is on its way or the page settles
+    // after one, and a poll an answer overlapped is dropped (_answerEpoch moved under it).
+    private int _answersInFlight;
+    private int _answerEpoch;
+    private long _settleUntilTick;
+    // GDLG-11: the accepted answer GSX has not yet been seen to act on.
+    private (int Number, long AcceptedTick)? _awaitingEffect;
 
     /// <param name="source">Where the dialog is read from and answered.</param>
     /// <param name="gsxAvailable">False while GSX is not running: then nobody looks for a new dialog. One already reported is followed until the sim stops listing its page.</param>
@@ -66,6 +95,13 @@ public sealed class GsxDialogWatcher : IDisposable
     /// through <c>postToUi</c>.
     /// </summary>
     public event Action<GsxDialogChange, GsxDialog?, string>? DialogChanged;
+
+    /// <summary>
+    /// GSX's page took the pilot's answer, and a read made <see cref="AnswerNotTakenMs"/> or more
+    /// later still shows that dialog. Raised once per accepted answer, through <c>postToUi</c>,
+    /// and only on such a read: one that failed is no evidence either way (GDLG-11).
+    /// </summary>
+    public event Action<GsxDialog>? AnswerNotTaken;
 
     /// <summary>The readable dialog now open, else null. Safe from any thread.</summary>
     public GsxDialog? Current
@@ -99,9 +135,13 @@ public sealed class GsxDialogWatcher : IDisposable
             _cts = null;
             _generation++;
             _tracker.Reset();
+            // Not _answersInFlight: an answer still on its way counts itself down.
+            _settleUntilTick = 0;
+            _awaitingEffect = null;
         }
         Interlocked.Exchange(ref _fastUntilTick, 0);
         _lastReadBad = false;
+        _holdingEmptyPage = false;
         if (cts is null) return;
         try { cts.Cancel(); }
         catch (ObjectDisposedException) { }
@@ -118,7 +158,14 @@ public sealed class GsxDialogWatcher : IDisposable
     public async Task<GsxDialogAnswerResult> AnswerAsync(GsxDialog dialog, string answer, int? choice, IReadOnlyList<string> values)
     {
         ArgumentNullException.ThrowIfNull(dialog);
-        GsxDialogAnswerResult result;
+        GsxDialogAnswerResult result = GsxDialogAnswerResult.Failed;
+        int generation;
+        lock (_gate)
+        {
+            generation = _generation;
+            _answersInFlight++;
+            _answerEpoch++;
+        }
         // A sim that stalls mid-answer must not leave the pilot with a window that says nothing
         // and takes no second press: the token calls the work in flight off, and WaitAsync ends
         // the wait even if that work does not listen.
@@ -139,15 +186,27 @@ public sealed class GsxDialogWatcher : IDisposable
             Log.Debug(LogCategory, $"Answer failed: {ex.Message}");
             result = GsxDialogAnswerResult.Failed;
         }
+        finally
+        {
+            lock (_gate)
+            {
+                _answersInFlight--;
+                // Not for a session that ended while the answer was on its way.
+                if (result == GsxDialogAnswerResult.Ok && generation == _generation)
+                {
+                    long now = Clock();
+                    _settleUntilTick = now + AnswerSettleMs;
+                    _awaitingEffect = (dialog.Number, now);
+                    Interlocked.Exchange(ref _fastUntilTick, now + FastPollWindowMs);
+                }
+            }
+        }
 
         // The button and the chosen row, never a typed value (GDLG-8).
         _log(GsxDialogLog.FormatAnswered(dialog.Number, answer, choice, ResultWord(result)));
 
-        if (result == GsxDialogAnswerResult.Ok)
-        {
-            Interlocked.Exchange(ref _fastUntilTick, Environment.TickCount64 + FastPollWindowMs);
-            Wake();
-        }
+        // The loop's wait starts over: with the settle time after an accepted answer.
+        if (result == GsxDialogAnswerResult.Ok) Wake();
         return result;
     }
 
@@ -163,7 +222,15 @@ public sealed class GsxDialogWatcher : IDisposable
         // can drop for a second and come back with the dialog still on screen, and closing the
         // answer window over that would throw away what the pilot typed.
         bool dialogOnRecord;
-        lock (_gate) dialogOnRecord = _tracker.HasDialog;
+        int answerEpoch;
+        long startedTick = Clock();
+        lock (_gate)
+        {
+            // GDLG-9: GSX takes its page down right after an answer; a read of that moment hangs.
+            if (_answersInFlight > 0 || startedTick < _settleUntilTick) return;
+            answerEpoch = _answerEpoch;
+            dialogOnRecord = _tracker.HasDialog;
+        }
 
         if (dialogOnRecord || _gsxAvailable())
         {
@@ -172,22 +239,53 @@ public sealed class GsxDialogWatcher : IDisposable
         }
 
         GsxDialogChange change;
-        GsxDialog? previous, current;
+        GsxDialog? previous, current, notTaken = null;
         string plain, html;
         lock (_gate)
         {
             // Stopped while this poll was in flight: its answer belongs to a session that ended.
             if (generation != _generation) return;
+            // An answer went out while this poll was under way: it read the page GSX was about
+            // to take down, which can already carry the next dialog's number (GDLG-9).
+            if (answerEpoch != _answerEpoch || _answersInFlight > 0) return;
             previous = _tracker.Current;
             change = _tracker.Observe(pagePresent, read);
             current = _tracker.Current;
             plain = _tracker.UnreadablePlainText;
             html = _tracker.UnreadableHtml;
+            _holdingEmptyPage = _tracker.HoldingEmptyPage;
+
+            // GDLG-11: only a read that worked says whether GSX acted on the answer.
+            if (_awaitingEffect is { } awaited)
+            {
+                bool movedOn = change is GsxDialogChange.Opened or GsxDialogChange.Replaced
+                    or GsxDialogChange.Closed or GsxDialogChange.Unreadable
+                    || current is null || current.Number != awaited.Number;
+                if (movedOn)
+                {
+                    _awaitingEffect = null;
+                }
+                else if (read is { State: GsxDialogState.Readable } && startedTick - awaited.AcceptedTick >= AnswerNotTakenMs)
+                {
+                    _awaitingEffect = null;
+                    notTaken = current;
+                }
+            }
         }
 
         // Never fast after a bad read: three of them call a dialog unreadable, and they must
         // span seconds, not three quarters of one.
         _lastReadBad = pagePresent == true && read is not { State: GsxDialogState.Readable or GsxDialogState.NoDialog };
+
+        if (notTaken is not null)
+        {
+            _log(GsxDialogLog.FormatNotTaken(notTaken.Number));
+            _postToUi(() =>
+            {
+                if (generation != _generation) return;
+                AnswerNotTaken?.Invoke(notTaken);
+            });
+        }
 
         GsxDialog? reported;
         switch (change)
@@ -229,8 +327,15 @@ public sealed class GsxDialogWatcher : IDisposable
     /// <summary>How long the loop waits before its next poll.</summary>
     internal int NextDelayMs()
     {
+        long now = Clock();
+        long settleLeft;
+        lock (_gate) settleLeft = _settleUntilTick - now;
+        // GDLG-9: the rest of the settle time after an accepted answer, whatever else holds.
+        if (settleLeft > 0) return (int)Math.Min(settleLeft, AnswerSettleMs);
         if (_lastReadBad) return PollMs;
-        return Environment.TickCount64 < Interlocked.Read(ref _fastUntilTick) ? FastPollMs : PollMs;
+        // GDLG-10: the next dialog's page is loading; it has its dialog a moment later.
+        if (_holdingEmptyPage) return FastPollMs;
+        return now < Interlocked.Read(ref _fastUntilTick) ? FastPollMs : PollMs;
     }
 
     private async Task RunAsync(CancellationToken ct)
@@ -258,8 +363,9 @@ public sealed class GsxDialogWatcher : IDisposable
 
             try
             {
-                // Returns early when an answer was just accepted (Wake).
-                await _wake.WaitAsync(NextDelayMs(), ct).ConfigureAwait(false);
+                // Woken when an answer was just accepted: the wait starts over, now with the
+                // settle time (GDLG-9), and the poll follows when a wait runs out.
+                while (await _wake.WaitAsync(NextDelayMs(), ct).ConfigureAwait(false)) { }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
             catch (OperationCanceledException) { }

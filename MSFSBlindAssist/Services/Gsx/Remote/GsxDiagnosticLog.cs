@@ -114,8 +114,8 @@ public enum SpeechRoute
 /// to one line; an absent value is <c>(none)</c>, never an empty field. The first field is
 /// always <c>ev=</c> so one search partitions the file: <c>ev=session</c>, <c>ev=connection</c>,
 /// <c>ev=state</c>, <c>ev=publish</c>, <c>ev=hushed</c>, <c>ev=summary</c>, <c>ev=verb</c>,
-/// <c>ev=reset</c>, <c>ev=dialog</c> (a profile's handler dialog: opened, answered, closed,
-/// unreadable; built by <c>GsxDialogLog</c>). Never hand-stamp a timestamp, level or category —
+/// <c>ev=reset</c>, <c>ev=dialog</c> (a profile's handler dialog: opened, answered, not-taken,
+/// closed, unreadable; built by <c>GsxDialogLog</c>). Never hand-stamp a timestamp, level or category —
 /// <c>LogFormatter</c> adds all three.
 ///
 /// <para>

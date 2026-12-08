@@ -30,8 +30,9 @@ public sealed class GsxDialogForm : Form
     // After the stronger try, Windows needs a moment before the foreground window reads true.
     private const int ForceSettleMs = 200;
 
-    // An accepted answer closes the dialog within a poll or two. Still open after this: say so.
-    private const int AnswerFollowUpMs = 3000;
+    // An accepted answer closes the dialog within a second. Still open after this: the buttons
+    // take a press again. Whether the answer failed is not this timer's to say (GDLG-11).
+    private const int AnswerFollowUpMs = GsxDialogWatcher.AnswerNotTakenMs;
 
     private const int MaxVisibleChoices = 8;
 
@@ -408,6 +409,18 @@ public sealed class GsxDialogForm : Form
 
     // ── Answering ────────────────────────────────────────────────────────────────────────
 
+    /// <summary>
+    /// GSX's page took the answer for <paramref name="dialog"/>, and a read made seconds later
+    /// still shows it (<c>GsxDialogWatcher.AnswerNotTaken</c>): say so, and take a second press.
+    /// Said with the window put away too: the pilot pressed a button and GSX still waits.
+    /// </summary>
+    public void AnswerNotTaken(GsxDialog dialog)
+    {
+        if (dialog is null || ShownDialog is not { } shown || !IsSameDialog(shown, dialog)) return;
+        _answering = false;
+        _announcer.Announce(GsxDialogSpeech.AnswerFailed);
+    }
+
     private async void OnAnswerPressed(string answerName)
     {
         var dialog = ShownDialog;
@@ -438,8 +451,12 @@ public sealed class GsxDialogForm : Form
                     // dialog down, and GSX's next menu or status speaks for itself.
                     await Task.Delay(AnswerFollowUpMs);
                     if (MovedOn(sequence)) return;
+                    // Still open. The buttons take a press again, and nothing is said here
+                    // (GDLG-11): time alone does not say the answer failed. Measured 2026-12-09,
+                    // the read after an answer can hang while GSX takes its page down, and
+                    // "Could not answer" was then said over an answer that had worked. Only the
+                    // watcher's read of the page says it (AnswerNotTaken).
                     _answering = false;
-                    _announcer.Announce(GsxDialogSpeech.AnswerFailed);
                     break;
                 case GsxDialogAnswerResult.Gone:
                 case GsxDialogAnswerResult.Changed:

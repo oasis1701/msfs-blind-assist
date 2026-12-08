@@ -19,6 +19,9 @@ public class GsxDialogWatcherTests
         public GsxDialogAnswerResult AnswerResult = GsxDialogAnswerResult.Ok;
         public bool Throw;
         public bool AnswerNeverReturns;
+        // When set, a read or an answer does not come back until the test completes it.
+        public TaskCompletionSource<string>? HeldRead;
+        public TaskCompletionSource<GsxDialogAnswerResult>? HeldAnswer;
         public CancellationToken AnswerToken;
         public (int Number, string? Text, string Answer, int? Choice, IReadOnlyList<string> Values)? Answered;
         public readonly TaskCompletionSource CalledTwice = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -44,7 +47,7 @@ public class GsxDialogWatcherTests
         public Task<string> ReadAsync(CancellationToken ct)
         {
             Note("read");
-            return Task.FromResult(ReadJson);
+            return HeldRead?.Task ?? Task.FromResult(ReadJson);
         }
 
         public Task<GsxDialogAnswerResult> AnswerAsync(
@@ -55,7 +58,7 @@ public class GsxDialogWatcherTests
             AnswerToken = ct;
             // A simulator that stopped answering: the call never comes back and ignores its token.
             if (AnswerNeverReturns) return new TaskCompletionSource<GsxDialogAnswerResult>().Task;
-            return Task.FromResult(AnswerResult);
+            return HeldAnswer?.Task ?? Task.FromResult(AnswerResult);
         }
     }
 
@@ -63,10 +66,13 @@ public class GsxDialogWatcherTests
     {
         public readonly FakeSource Source = new();
         public readonly List<(GsxDialogChange Change, GsxDialog? Dialog, string Plain)> Events = new();
+        public readonly List<GsxDialog> NotTaken = new();
         public readonly List<string> Log = new();
         public readonly List<Action> Posted = new();
         public bool GsxAvailable = true;
         public bool RunPostedInline = true;
+        // The watcher's clock, in milliseconds: a test moves it, nothing else does.
+        public long Now = 1_000_000;
         public readonly GsxDialogWatcher Watcher;
 
         public Rig()
@@ -76,10 +82,20 @@ public class GsxDialogWatcherTests
                 () => GsxAvailable,
                 action => { if (RunPostedInline) action(); else Posted.Add(action); },
                 line => { lock (Log) Log.Add(line); });
+            Watcher.Clock = () => Now;
             Watcher.DialogChanged += (change, dialog, plain) => Events.Add((change, dialog, plain));
+            Watcher.AnswerNotTaken += dialog => NotTaken.Add(dialog);
         }
 
         public Task Poll() => Watcher.PollOnceAsync(CancellationToken.None);
+
+        /// <summary>Opens the EGLL choice dialog and presses its OK: the page takes the answer.</summary>
+        public async Task OpenAndAnswer()
+        {
+            Source.ReadJson = Choice;
+            await Poll();
+            Assert.Equal(GsxDialogAnswerResult.Ok, await Watcher.AnswerAsync(Watcher.Current!, "ok", 0, []));
+        }
 
         public GsxDialogChange[] Changes => Events.Select(e => e.Change).ToArray();
     }
@@ -309,7 +325,31 @@ public class GsxDialogWatcherTests
     }
 
     [Fact]
-    public async Task After_an_accepted_answer_the_next_polls_come_fast_until_the_dialog_changes()
+    public async Task After_an_accepted_answer_the_page_is_left_alone_until_it_has_settled()
+    {
+        // Measured 2026-12-09: GSX tears its dialog page down 0.2 to 0.4 s after an answer, and
+        // a read started in that time hung until its timeout, 8 times of 8 (GDLG-9).
+        var rig = new Rig();
+        await rig.OpenAndAnswer();
+        int callsBefore = rig.Source.Calls.Length;
+
+        Assert.Equal(GsxDialogWatcher.AnswerSettleMs, rig.Watcher.NextDelayMs());
+        await rig.Poll();
+        rig.Now += GsxDialogWatcher.AnswerSettleMs - 1;
+        Assert.Equal(1, rig.Watcher.NextDelayMs());
+        await rig.Poll();
+        Assert.Equal(callsBefore, rig.Source.Calls.Length);
+
+        rig.Now += 1;
+        rig.Source.Page = false;
+        await rig.Poll();
+
+        Assert.Equal(callsBefore + 1, rig.Source.Calls.Length);
+        Assert.Equal(new[] { GsxDialogChange.Opened, GsxDialogChange.Closed }, rig.Changes);
+    }
+
+    [Fact]
+    public async Task Once_the_page_has_settled_the_polls_come_fast_until_the_dialog_changes()
     {
         var rig = new Rig();
         rig.Source.ReadJson = Choice;
@@ -317,6 +357,7 @@ public class GsxDialogWatcherTests
         Assert.Equal(GsxDialogWatcher.PollMs, rig.Watcher.NextDelayMs());
 
         await rig.Watcher.AnswerAsync(rig.Watcher.Current!, "ok", 0, []);
+        rig.Now += GsxDialogWatcher.AnswerSettleMs;
         Assert.Equal(GsxDialogWatcher.FastPollMs, rig.Watcher.NextDelayMs());
         await rig.Poll();
         Assert.Equal(GsxDialogWatcher.FastPollMs, rig.Watcher.NextDelayMs());
@@ -327,18 +368,193 @@ public class GsxDialogWatcherTests
     }
 
     [Fact]
+    public async Task The_fast_polls_end_with_their_window()
+    {
+        var rig = new Rig();
+        await rig.OpenAndAnswer();
+
+        rig.Now += GsxDialogWatcher.FastPollWindowMs;
+
+        Assert.Equal(GsxDialogWatcher.PollMs, rig.Watcher.NextDelayMs());
+    }
+
+    [Fact]
+    public async Task A_poll_an_answer_overlapped_is_dropped()
+    {
+        // Measured 2026-12-09: right after an answer the OLD page already carries the next
+        // dialog's number, and is gone 0.2 s later. What a read of that moment returns is not
+        // acted on; the poll after the settle time reads the page that stays.
+        var rig = new Rig();
+        rig.Source.ReadJson = Choice;
+        await rig.Poll();
+
+        rig.Source.HeldRead = new TaskCompletionSource<string>();
+        Task pollInFlight = rig.Poll();
+        await rig.Watcher.AnswerAsync(rig.Watcher.Current!, "ok", 0, []);
+        rig.Source.HeldRead.SetResult(GsxDialogSample.Json(2, "Next", "Second question?"));
+        await pollInFlight;
+
+        Assert.Equal(new[] { GsxDialogChange.Opened }, rig.Changes);
+        Assert.Equal(1, rig.Watcher.Current!.Number);
+
+        rig.Source.HeldRead = null;
+        rig.Source.ReadJson = GsxDialogSample.Json(2, "Next", "Second question?");
+        rig.Now += GsxDialogWatcher.AnswerSettleMs;
+        await rig.Poll();
+
+        Assert.Equal(new[] { GsxDialogChange.Opened, GsxDialogChange.Replaced }, rig.Changes);
+    }
+
+    [Fact]
+    public async Task No_poll_starts_while_an_answer_is_on_its_way()
+    {
+        var rig = new Rig();
+        rig.Source.ReadJson = Choice;
+        await rig.Poll();
+        int callsBefore = rig.Source.Calls.Length;
+
+        rig.Source.HeldAnswer = new TaskCompletionSource<GsxDialogAnswerResult>();
+        Task<GsxDialogAnswerResult> answer = rig.Watcher.AnswerAsync(rig.Watcher.Current!, "ok", 0, []);
+        await rig.Poll();
+        Assert.Equal(callsBefore + 1, rig.Source.Calls.Length);
+        Assert.Equal("answer", rig.Source.Calls[^1]);
+
+        rig.Source.HeldAnswer.SetResult(GsxDialogAnswerResult.Changed);
+        await answer;
+        await rig.Poll();
+
+        // A refused answer changed nothing on the page: the poll goes on at once.
+        Assert.Equal(new[] { "page", "read" }, rig.Source.Calls[^2..]);
+    }
+
+    [Fact]
     public async Task A_bad_read_never_polls_fast()
     {
         // Three bad reads make a dialog "unreadable"; they must span seconds, not 750 ms.
         var rig = new Rig();
-        rig.Source.ReadJson = Choice;
-        await rig.Poll();
-        await rig.Watcher.AnswerAsync(rig.Watcher.Current!, "ok", 0, []);
+        await rig.OpenAndAnswer();
+        rig.Now += GsxDialogWatcher.AnswerSettleMs;
 
         rig.Source.ReadJson = "";
         await rig.Poll();
 
         Assert.Equal(GsxDialogWatcher.PollMs, rig.Watcher.NextDelayMs());
+    }
+
+    [Fact]
+    public async Task A_listed_page_without_a_dialog_is_polled_fast_while_it_is_held()
+    {
+        // Between two dialogs the next one is there a fraction of a second later (GDLG-10).
+        var rig = new Rig();
+        rig.Source.ReadJson = Choice;
+        await rig.Poll();
+
+        rig.Source.ReadJson = "{\"present\":false}";
+        for (int i = 1; i < GsxDialogTracker.EmptyReadsBeforeClosed; i++)
+        {
+            await rig.Poll();
+            Assert.Equal(GsxDialogWatcher.FastPollMs, rig.Watcher.NextDelayMs());
+        }
+        Assert.Equal(new[] { GsxDialogChange.Opened }, rig.Changes);
+
+        await rig.Poll();
+
+        Assert.Equal(new[] { GsxDialogChange.Opened, GsxDialogChange.Closed }, rig.Changes);
+        Assert.Equal(GsxDialogWatcher.PollMs, rig.Watcher.NextDelayMs());
+    }
+
+    [Fact]
+    public async Task An_accepted_answer_GSX_does_not_act_on_is_reported_once_on_evidence()
+    {
+        // The page took the answer and GSX still shows the same dialog seconds later: the pilot
+        // has to hear that, or they wait on a service that will not start (GDLG-11).
+        var rig = new Rig();
+        await rig.OpenAndAnswer();
+
+        rig.Now += GsxDialogWatcher.AnswerNotTakenMs - 1;
+        await rig.Poll();
+        Assert.Empty(rig.NotTaken);
+
+        rig.Now += 1;
+        await rig.Poll();
+        await rig.Poll();
+
+        Assert.Single(rig.NotTaken);
+        Assert.Equal(1, rig.NotTaken[0].Number);
+        Assert.Equal(new[] { GsxDialogChange.Opened }, rig.Changes);
+        Assert.Equal("ev=dialog what=not-taken n=1", rig.Log[^1]);
+        Assert.Single(rig.Log, line => line.Contains("what=not-taken"));
+    }
+
+    [Fact]
+    public async Task A_read_that_fails_is_no_evidence_that_an_answer_was_not_taken()
+    {
+        // Measured 2026-12-09: the read after an answer can hang while GSX takes its page down.
+        // Saying "Could not answer the GSX dialog." over that was false: the answer had worked.
+        var rig = new Rig();
+        await rig.OpenAndAnswer();
+
+        rig.Now += GsxDialogWatcher.AnswerNotTakenMs + 5000;
+        rig.Source.ReadJson = "";
+        await rig.Poll();
+        rig.Source.Page = null;
+        await rig.Poll();
+        rig.Source.Page = false;
+        await rig.Poll();
+
+        Assert.Empty(rig.NotTaken);
+        Assert.Equal(new[] { GsxDialogChange.Opened, GsxDialogChange.Closed }, rig.Changes);
+    }
+
+    [Fact]
+    public async Task An_answer_GSX_acted_on_is_never_reported_as_not_taken()
+    {
+        var rig = new Rig();
+        await rig.OpenAndAnswer();
+
+        // The next dialog is not the one that was answered, however long it stays.
+        rig.Now += GsxDialogWatcher.AnswerSettleMs;
+        rig.Source.ReadJson = GsxDialogSample.Json(2, "Next", "Second question?");
+        await rig.Poll();
+        rig.Now += GsxDialogWatcher.AnswerNotTakenMs + 5000;
+        await rig.Poll();
+
+        Assert.Empty(rig.NotTaken);
+        Assert.Equal(new[] { GsxDialogChange.Opened, GsxDialogChange.Replaced }, rig.Changes);
+    }
+
+    [Fact]
+    public async Task A_refused_answer_is_not_followed_up()
+    {
+        // The window has already said why: nothing was sent, so there is nothing to wait for.
+        var rig = new Rig();
+        rig.Source.ReadJson = Choice;
+        await rig.Poll();
+        rig.Source.AnswerResult = GsxDialogAnswerResult.Failed;
+        await rig.Watcher.AnswerAsync(rig.Watcher.Current!, "ok", 0, []);
+
+        rig.Now += GsxDialogWatcher.AnswerNotTakenMs + 5000;
+        await rig.Poll();
+
+        Assert.Empty(rig.NotTaken);
+    }
+
+    [Fact]
+    public async Task Stop_forgets_an_answer_and_its_settle_time()
+    {
+        var rig = new Rig();
+        await rig.OpenAndAnswer();
+
+        rig.Watcher.Stop();
+        Assert.Equal(GsxDialogWatcher.PollMs, rig.Watcher.NextDelayMs());
+
+        // A new session, the same dialog number: nothing of the old answer is left to report.
+        rig.Now += GsxDialogWatcher.AnswerNotTakenMs + 5000;
+        await rig.Poll();
+        await rig.Poll();
+
+        Assert.Empty(rig.NotTaken);
+        Assert.Equal(new[] { GsxDialogChange.Opened, GsxDialogChange.Opened }, rig.Changes);
     }
 
     [Fact]

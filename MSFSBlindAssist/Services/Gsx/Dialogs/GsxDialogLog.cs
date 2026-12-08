@@ -5,7 +5,8 @@ namespace MSFSBlindAssist.Services.Gsx.Dialogs;
 
 /// <summary>
 /// The <c>ev=dialog</c> lines in gsx.log: one when a handler dialog opens, one when it is
-/// answered, one when it closes, one when it cannot be read. Same shape as the rest of the
+/// answered, one when GSX's page took an answer and still shows the dialog, one when it
+/// closes, one when it cannot be read. Same shape as the rest of the
 /// file (GSX-12: bare tokens or <see cref="GsxDiagnosticLog.Quote"/>d values, one line).
 ///
 /// <para>
@@ -47,6 +48,12 @@ public static class GsxDialogLog
         $"choice={(choice is int c ? Number(c) : GsxDiagnosticLog.None)} result={Token(result)}";
 
     public static string FormatClosed(int number) => $"ev=dialog what=closed n={Number(number)}";
+
+    /// <summary>
+    /// GSX's page took the answer, and a later read still shows the same dialog
+    /// (<see cref="GsxDialogWatcher.AnswerNotTaken"/>): once per answer, never per poll.
+    /// </summary>
+    public static string FormatNotTaken(int number) => $"ev=dialog what=not-taken n={Number(number)}";
 
     public static string FormatUnreadable(string? plain, string? html) =>
         $"ev=dialog what=unreadable text={Capped(plain, MaxTextChars)} html={Capped(html, MaxHtmlChars)}";
