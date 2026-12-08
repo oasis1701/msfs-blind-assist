@@ -30,9 +30,11 @@ test('typed values go out in data-index order and no input is focused', () => {
   assert.equal(ctx.document.activeElement, ctx.document.body);
 });
 
-test('a value with quotes, a backslash and a line break arrives unchanged', () => {
+test('a value with quotes, a backslash and a line separator arrives unchanged', () => {
   const ctx = load('input-three', { dialog: { n: 4 } });
-  const odd = 'a"b\\c\'d e';
+  // Code point 0x2028 is the Unicode line separator: it ends a line in JavaScript source, so
+  // it is built here instead of typed.
+  const odd = 'a"b\\c\'d' + String.fromCharCode(0x2028) + 'e';
   ctx.A.answer(4, textOf(ctx), 'ok', null, [odd, '', '0']);
   assert.equal(ctx.window.__sent[0].values[0], odd);
 });

@@ -25,18 +25,43 @@ namespace MSFSBlindAssist.SimConnect
         private const string DebuggerBase = "http://127.0.0.1:19999";
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(4) };
 
-        public static async Task<string> EvalAsync(string titleNeedle, string js, CancellationToken ct = default)
+        public static Task<string> EvalAsync(string titleNeedle, string js, CancellationToken ct = default) =>
+            EvalCoreAsync(titleNeedle, list => ResolvePageId(list, titleNeedle), js, emptyOnThrown: false, ct);
+
+        /// <summary>
+        /// The same one-shot eval for a page found by a needle in its URL instead of its title:
+        /// for pages whose title names nothing (every GSX window is titled "GSX"). Also returns
+        /// "" when the script threw, so a caller never parses an error text as its result.
+        /// </summary>
+        public static Task<string> EvalByUrlAsync(string urlNeedle, string js, CancellationToken ct = default) =>
+            EvalCoreAsync(urlNeedle, list => ResolvePageIdByUrl(list, urlNeedle), js, emptyOnThrown: true, ct);
+
+        /// <summary>
+        /// Whether the sim lists a page whose URL contains the needle: one HTTP GET, no socket.
+        /// Null when that cannot be told (the debugger did not answer, or not with a page list).
+        /// </summary>
+        public static async Task<bool?> IsPageListedByUrlAsync(string urlNeedle, CancellationToken ct = default)
+        {
+            try
+            {
+                return IsListedByUrl(await Http.GetStringAsync($"{DebuggerBase}/pagelist.json", ct), urlNeedle);
+            }
+            catch { return null; }
+        }
+
+        private static async Task<string> EvalCoreAsync(
+            string ownershipKey, Func<string, int> resolvePageId, string js, bool emptyOnThrown, CancellationToken ct)
         {
             // Never a second socket on a view a persistent client owns; while this one runs, the
             // owner-to-be waits for it instead of connecting on top of it.
-            using var oneShot = CoherentViewOwnership.TryEnterOneShot(titleNeedle);
+            using var oneShot = CoherentViewOwnership.TryEnterOneShot(ownershipKey);
             if (oneShot == null) return "";
 
             int pageId;
             try
             {
                 string list = await Http.GetStringAsync($"{DebuggerBase}/pagelist.json", ct);
-                pageId = ResolvePageId(list, titleNeedle);
+                pageId = resolvePageId(list);
             }
             catch { return ""; }
             if (pageId < 0) return "";
@@ -82,7 +107,7 @@ namespace MSFSBlindAssist.SimConnect
                         using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length));
                         if (doc.RootElement.TryGetProperty("id", out var idEl)
                             && idEl.ValueKind == JsonValueKind.Number && idEl.GetInt32() == 1)
-                            return ExtractValue(doc.RootElement);
+                            return ExtractValue(doc.RootElement, emptyOnThrown);
                     }
                     catch { /* not a JSON message we care about */ }
                 }
@@ -112,11 +137,49 @@ namespace MSFSBlindAssist.SimConnect
             return -1;
         }
 
-        private static string ExtractValue(JsonElement root)
+        /// <summary>The id of the first page whose URL contains the needle (ignoring case), -1 when none does.</summary>
+        internal static int ResolvePageIdByUrl(string pagelistJson, string urlNeedle)
         {
-            // {"id":1,"result":{"result":{"type":"string","value":"..."}}}
-            if (root.TryGetProperty("result", out var outer)
-                && outer.TryGetProperty("result", out var inner)
+            using var doc = JsonDocument.Parse(pagelistJson);
+            foreach (var view in doc.RootElement.EnumerateArray())
+            {
+                if (view.ValueKind != JsonValueKind.Object) continue;
+                if (!view.TryGetProperty("url", out var u) || u.ValueKind != JsonValueKind.String) continue;
+                if ((u.GetString() ?? "").IndexOf(urlNeedle, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (view.TryGetProperty("id", out var idEl))
+                {
+                    if (idEl.ValueKind == JsonValueKind.Number && idEl.TryGetInt32(out var id)) return id;
+                    if (idEl.ValueKind == JsonValueKind.String
+                        && int.TryParse(idEl.GetString(), System.Globalization.NumberStyles.Integer,
+                            System.Globalization.CultureInfo.InvariantCulture, out var n)) return n;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>
+        /// True or false for a page list that could be read; null for anything else. "Not listed"
+        /// and "could not tell" are different answers: a caller that closes a window on the first
+        /// must not do so on the second.
+        /// </summary>
+        internal static bool? IsListedByUrl(string pagelistJson, string urlNeedle)
+        {
+            try { return ResolvePageIdByUrl(pagelistJson, urlNeedle) >= 0; }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException) { return null; }
+        }
+
+        internal static string ExtractValue(JsonElement root, bool emptyOnThrown = false)
+        {
+            // {"id":1,"result":{"result":{"type":"string","value":"..."},"wasThrown":false}}
+            // Measured 2026-12-08: a script that threw comes back with result.wasThrown = true
+            // and its error text as the value (this debugger sends no exceptionDetails).
+            if (!root.TryGetProperty("result", out var outer) || outer.ValueKind != JsonValueKind.Object) return "";
+            if (emptyOnThrown
+                && ((outer.TryGetProperty("wasThrown", out var thrown) && thrown.ValueKind == JsonValueKind.True)
+                    || outer.TryGetProperty("exceptionDetails", out _)))
+                return "";
+            if (outer.TryGetProperty("result", out var inner)
+                && inner.ValueKind == JsonValueKind.Object
                 && inner.TryGetProperty("value", out var val))
                 return val.ValueKind == JsonValueKind.String ? (val.GetString() ?? "") : val.ToString();
             return "";
