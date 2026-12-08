@@ -47,6 +47,33 @@ Access GSX speaks meaningful changes from the tooltip/status feed instead of eve
 
 The Access GSX window speaks announcements while it is visible. When the window is hidden, background tooltip announcements follow the user's Announcement Settings option for GSX background monitoring. Nothing is read out for the state GSX is already in when the app connects — only what changes afterwards.
 
+## Handler Dialogs
+
+An airport or aircraft profile for GSX can carry a handler script, and that script can put a dialog on screen: a message box (OK, OK and Cancel, Yes and No, or Yes, No and Cancel), a text entry with one or several fields, a choice from a list, or a progress bar. GSX draws these in a panel inside the simulator. A screen reader sees nothing of it, and the Remote API publishes nothing about it: a snapshot taken with a dialog open held no prompt, an empty menu and no trace of the text. A question also holds the script until it is answered, so the service the pilot asked for sits at "requested" and nothing is heard. This is how a pushback at an iniBuilds airport stalled on 2026-12-08, behind a question about which pushback method to use.
+
+**What the pilot gets**
+
+- A question (message box, text entry, choice) opens a window titled with GSX's caption, in front of whatever they are doing. It has the message in a read-only box, the choices as a list, one text box per field with GSX's label, and GSX's buttons with GSX's labels. The screen reader says the title and the focused control; the app adds the message. It opens and speaks whatever "GSX background monitoring" says, because GSX waits on it.
+- Nothing is answered for them. There is no default button: Enter and Escape do nothing, and focus never starts on a button. They tab to a button and press it. Alt+F4 puts the window away without answering; opening Access GSX (Input mode > `Alt+G`) brings it back, and the Access GSX status line says "Waiting for an answer to a GSX dialog." meanwhile.
+- When Windows will not bring the window to the front, the whole dialog is spoken instead, ending with "Open Access GSX to answer."
+- A progress bar is speech only: its message when it appears and when it changes, never its percent. It follows "GSX background monitoring" and never opens a window. Opening Access GSX while it runs shows its window, where its Cancel button is, if the script gave it one.
+- A dialog the app cannot make sense of is announced once, with its text when there is any, and is never answered.
+- An answer GSX no longer takes says "GSX no longer shows this dialog."; one that could not be delivered says "Could not answer the GSX dialog."
+
+**The parts**
+
+- `Resources/coherent-gsx-dialog-agent.js` — runs inside GSX's dialog page. `read()` returns the dialog as JSON (number, caption, message, choices, text fields, buttons, percent), or says the layout is not one it understands; `answer(...)` re-checks the dialog, selects the choice, writes the text fields without focusing them and calls GSX's own `_answer`.
+- `SimConnect/CoherentGsxDialogClient.cs` — finds the page by its URL and evaluates the agent on it, one socket per call (`CoherentEvalClient.EvalByUrlAsync`), read and answer never at once.
+- `Services/Gsx/Dialogs/` — `GsxDialog` (the parsed read; `Parse` never throws), `GsxDialogTracker` (what one poll changed: opened, replaced, progress message, progress tick, closed, unreadable), `GsxDialogWatcher` (the once-a-second loop; it asks only while the Remote API is connected, and polls four times a second for up to three seconds after an accepted answer so the window closes promptly), `GsxDialogSpeech` (every sentence) and `GsxDialogLog` (the `ev=dialog` lines in `gsx.log`).
+- `Forms/GsxDialogForm.cs` — the window, one instance rebuilt per dialog and hidden between them. `Utils/WindowForeground.cs` checks whether it really came to the front and makes one stronger attempt when it did not.
+- `MainForm.Dialogs.cs` (`OnGsxDialogChanged`, `ShowAccessGSXForm`) decides when the window shows and what is spoken; the watcher starts and stops with `GsxService` in `MainForm.AircraftSwitch.cs`.
+
+**What is known about GSX's page** (measured 2026-12-08, Couatl 3.2.0.7236): its Coherent title is `GSX` and its URL ends in `ingamePanels/FSDT_GSX_Windows/FSDT_GSX_Dialog.html`; the simulator's page list (`http://127.0.0.1:19999/pagelist.json`) holds it only while a dialog is open; the element `ingamepanel-gsx-dialog` carries the dialog's number and selected choice; calling its `_answer("cancel")` closed the dialog and GSX carried on within a second. The rules that follow from this are in `docs/invariants/gsx-dialogs.md`.
+
+**Testing.** `tools/gsx-dialog-test` runs the agent in jsdom against saved layouts: `npm ci`, then `npm test`, in that folder (CI runs it in the `efb-readers` job). `fixtures/choice-egll.html` is the real choice dialog; the message box, text entry and progress fixtures are built by hand from GSX's page code and say so. Everything else pure is covered in `tests/MSFSBlindAssist.Tests` (`GsxDialog*Tests`, `CoherentGsxDialogClientTests`).
+
+**Not verified yet.** A message box, a text entry and a progress bar have never been seen live: no profile installed on the test PC uses one. How GSX names the Yes and No buttons is assumed, though nothing depends on the guess, since the window shows whatever buttons the page carries. Whether Windows lets the window take the foreground from the simulator is unmeasured; the spoken fallback covers a refusal. An answer whose profile stores it for good (the OK of the iniBuilds pushback question) can be tested once per stored value.
+
 ## Implementation Notes
 
 Access GSX talks to GSX itself, not to a scrape of its UI. GSX ships a first-party **Couatl Remote API** — a WebSocket JSON protocol served on `ws://127.0.0.1:8744/` (the same origin and port as GSX's own "GSX Remote" PWA, reached via the WebSocket `Upgrade`; no pairing, no auth). Menu entries, service state, settings and billing arrive as typed, structured data — the 294 lines of tooltip regex (the old `GsxService.TextRules`) and the SimConnect-L:var / Windows-message path that used to carry menu, tooltip, status and settings are gone.
