@@ -832,9 +832,25 @@ public sealed class AccessGSXForm : Form
     // ─────────────────────────────────────────────────────────────────────
     private void UpdateStatus()
     {
-        string text = _gsxService.StatusText;
+        string text = MSFSBlindAssist.Services.Gsx.Dialogs.GsxDialogSpeech.StatusLine(
+            _gsxService.StatusText, DialogPending?.Invoke() == true);
         if (_statusTextBox.Text != text)
             _statusTextBox.Text = text;
+    }
+
+    /// <summary>
+    /// True while GSX waits for an answer to a dialog from an airport or aircraft profile. Set
+    /// by MainForm, which owns the dialog watcher. The status line then says so: a pilot who put
+    /// the answer window away reads here why GSX does nothing.
+    /// </summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Func<bool>? DialogPending { get; set; }
+
+    /// <summary>Rewrites the status line. MainForm calls it when a GSX dialog opens or closes. UI thread.</summary>
+    public void RefreshStatus()
+    {
+        if (IsDisposed) return;
+        UpdateStatus();
     }
 
     /// <summary>Repopulates the menu list and returns the text that was written into it

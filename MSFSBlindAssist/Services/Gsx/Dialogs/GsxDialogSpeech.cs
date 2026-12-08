@@ -21,6 +21,13 @@ public static class GsxDialogSpeech
 
     private const string DefaultInputLabel = "Text";
 
+    /// <summary>
+    /// Access GSX's status line: the service's own, plus <see cref="StatusSuffix"/> while GSX
+    /// waits for an answer, joined the way that line joins its parts.
+    /// </summary>
+    public static string StatusLine(string status, bool dialogPending) =>
+        dialogPending ? status + " | " + StatusSuffix : status;
+
     /// <summary>The message alone, for a window that took the keyboard: the reader says the rest.</summary>
     public static string Message(GsxDialog d) => Sentence(OneLine(d.Text));
 

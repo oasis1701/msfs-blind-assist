@@ -95,7 +95,16 @@ public sealed class GsxDialogForm : Form
 
         int sequence = ++_sequence;
         _answering = false;
-        Rebuild(dialog);
+        if (ShownDialog is { } shown && IsSameDialog(shown, dialog))
+        {
+            // Brought back (Access GSX) with the dialog it already holds: what the pilot typed
+            // and selected stays; a progress bar gets its newest message and percent.
+            UpdateProgress(dialog);
+        }
+        else
+        {
+            Rebuild(dialog);
+        }
         ShownDialog = dialog;
 
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
@@ -109,6 +118,12 @@ public sealed class GsxDialogForm : Form
 
         _ = SpeakOnceInFrontAsync(dialog, sequence);
     }
+
+    // The tracker's own idea of "still the same dialog": a question by its number and message,
+    // a progress bar by its number alone (its message changes while it runs).
+    private static bool IsSameDialog(GsxDialog a, GsxDialog b) =>
+        a.Number == b.Number && a.Kind == b.Kind
+        && (a.Kind == GsxDialogKind.Progress || string.Equals(a.Text, b.Text, StringComparison.Ordinal));
 
     /// <summary>A progress bar's message and percent, in place: no focus change, no speech.</summary>
     public void UpdateProgress(GsxDialog dialog)

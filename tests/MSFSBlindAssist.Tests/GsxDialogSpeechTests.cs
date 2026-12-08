@@ -154,6 +154,17 @@ public class GsxDialogSpeechTests
     }
 
     [Fact]
+    public void StatusLine_says_GSX_is_waiting_only_while_a_dialog_is_pending()
+    {
+        const string status = "Status: Connected to GSX | Couatl started";
+
+        Assert.Equal(status, GsxDialogSpeech.StatusLine(status, dialogPending: false));
+        Assert.Equal(
+            "Status: Connected to GSX | Couatl started | Waiting for an answer to a GSX dialog.",
+            GsxDialogSpeech.StatusLine(status, dialogPending: true));
+    }
+
+    [Fact]
     public void PercentText_is_invariant_under_a_comma_decimal_culture()
     {
         string expectedFull = GsxDialogSpeech.Full(Fuel);

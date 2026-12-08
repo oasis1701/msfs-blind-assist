@@ -269,6 +269,14 @@ public partial class MainForm : Form
 
     private Forms.AccessGSXForm? _accessGsxForm;
 
+    // The dialogs GSX shows for an airport or aircraft profile (a question, a text entry, a
+    // choice, a progress bar). GSX draws them in an in-sim panel no screen reader sees, and a
+    // question holds the requested service until it is answered. The watcher reads that panel
+    // over the Coherent debugger and runs with _gsxService; the window is built on the first
+    // dialog and hidden, never closed, between dialogs (MainForm.Dialogs.cs: OnGsxDialogChanged).
+    private MSFSBlindAssist.Services.Gsx.Dialogs.GsxDialogWatcher? _gsxDialogWatcher;
+    private Forms.GsxDialogForm? _gsxDialogForm;
+
     // Per-aircraft gsx.cfg geometry — docking consumes only the door SIDE (the spoken
     // "jetway on your left/right" cue); the stop math is datum-aligned and takes no door
     // offset. Constructed once; background scan is warmed at startup so the first docking
@@ -774,6 +782,19 @@ public partial class MainForm : Form
         _gsxService = new GsxService(this.Handle, announcer);
         _gsxService.AnnounceWhenFormHidden =
             MSFSBlindAssist.Settings.SettingsManager.Current.GsxBackgroundMonitoring;
+
+        // GSX's handler dialogs. The watcher asks only while GSX answers on its Remote API, and
+        // posts what it finds to this thread; a post into a window that is going away is
+        // dropped (A380C-6: an IsHandleCreated check alone races handle destruction).
+        _gsxDialogWatcher = new MSFSBlindAssist.Services.Gsx.Dialogs.GsxDialogWatcher(
+            new CoherentGsxDialogClient(),
+            gsxAvailable: () => _gsxService?.RemoteApiAvailable == true,
+            postToUi: action =>
+            {
+                try { if (IsHandleCreated) BeginInvoke(action); }
+                catch (InvalidOperationException) { }
+            });
+        _gsxDialogWatcher.DialogChanged += OnGsxDialogChanged;
 
         simVarMonitor = new SimVarMonitor();
         simVarMonitor.ValueChanged += OnSimVarValueChanged;
@@ -1423,6 +1444,13 @@ public partial class MainForm : Form
 
         _goAroundTimer?.Stop();
         _goAroundTimer?.Dispose();
+
+        // The GSX dialog watcher's poll loop, then the window it opened: stopped first, so
+        // nothing it has already posted can show or speak through Disconnect()'s DoEvents pump.
+        StopGsxDialogWatcher();
+        _gsxDialogWatcher?.Dispose();
+        if (_gsxDialogForm is { IsDisposed: false }) _gsxDialogForm.Dispose();
+        _gsxDialogForm = null;
 
         _displayRepaintDebounce?.Stop();
         _displayRepaintDebounce?.Dispose();

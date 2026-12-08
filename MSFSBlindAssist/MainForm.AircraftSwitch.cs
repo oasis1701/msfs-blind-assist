@@ -299,6 +299,10 @@ public partial class MainForm
                 Log.Debug("MainForm", $"GsxService.Start failed: {ex.Message}");
             }
 
+            // GSX's handler dialogs are watched for as long as the GSX service runs. Start()
+            // does nothing when the loop already runs.
+            _gsxDialogWatcher?.Start();
+
             // After SimConnect connects, if current aircraft is a PMDG type, initialize data manager.
             // Use IPMDGAircraft (not == "PMDG_777") so the 737 NG3 is initialized too.
             if (currentAircraft is IPMDGAircraft)
@@ -460,6 +464,10 @@ public partial class MainForm
             {
                 Log.Debug("MainForm", $"GsxService.Stop failed: {ex.Message}");
             }
+
+            // With the simulator gone there is no dialog to answer: stop asking and put the
+            // answer window away.
+            StopGsxDialogWatcher();
         }
     }
 
