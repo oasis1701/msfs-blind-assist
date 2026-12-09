@@ -5,8 +5,8 @@ namespace MSFSBlindAssist.Services.Gsx.Dialogs;
 
 /// <summary>
 /// The <c>ev=dialog</c> lines in gsx.log: one when a handler dialog opens, one when it is
-/// answered, one when GSX's page took an answer and still shows the dialog, one when it
-/// closes, one when it cannot be read. Same shape as the rest of the
+/// answered, one when GSX's page took an answer and still shows the dialog, one when the
+/// cursor was taken off GSX's own text field, one when it closes, one when it cannot be read. Same shape as the rest of the
 /// file (GSX-12: bare tokens or <see cref="GsxDiagnosticLog.Quote"/>d values, one line).
 ///
 /// <para>
@@ -54,6 +54,12 @@ public static class GsxDialogLog
     /// (<see cref="GsxDialogWatcher.AnswerNotTaken"/>): once per answer, never per poll.
     /// </summary>
     public static string FormatNotTaken(int number) => $"ev=dialog what=not-taken n={Number(number)}";
+
+    /// <summary>
+    /// The reader script took the cursor off GSX's own text field (GDLG-12): once per dialog,
+    /// on the read that did it. Without this line nothing shows that it happened.
+    /// </summary>
+    public static string FormatCursorOff(int number) => $"ev=dialog what=cursor-off n={Number(number)}";
 
     public static string FormatUnreadable(string? plain, string? html) =>
         $"ev=dialog what=unreadable text={Capped(plain, MaxTextChars)} html={Capped(html, MaxHtmlChars)}";

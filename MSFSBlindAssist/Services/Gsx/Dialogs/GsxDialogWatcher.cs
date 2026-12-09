@@ -287,10 +287,17 @@ public sealed class GsxDialogWatcher : IDisposable
             });
         }
 
+        // GDLG-12: the reader took the cursor off GSX's own text field on this read. Logged after
+        // the dialog's "opened" line, and nothing for the window to do.
+        string? cursorOffLine = read is { State: GsxDialogState.Readable, CursorTakenOff: true }
+            ? GsxDialogLog.FormatCursorOff(read.Number)
+            : null;
+
         GsxDialog? reported;
         switch (change)
         {
             case GsxDialogChange.None:
+                if (cursorOffLine is not null) _log(cursorOffLine);
                 return;
             case GsxDialogChange.Opened:
             case GsxDialogChange.Replaced:
@@ -311,6 +318,7 @@ public sealed class GsxDialogWatcher : IDisposable
                 reported = current;
                 break;
         }
+        if (cursorOffLine is not null) _log(cursorOffLine);
 
         // The dialog changed: what the fast poll was waiting for has happened.
         if (change != GsxDialogChange.ProgressTick && change != GsxDialogChange.ProgressChanged)

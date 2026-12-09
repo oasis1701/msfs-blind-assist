@@ -78,6 +78,30 @@ public class GsxDialogTests
         Assert.Equal(new[] { new GsxDialogButton("cancel", "Cancel") }, progress.Buttons);
     }
 
+    [Fact]
+    public void Parse_reads_that_the_cursor_was_taken_off_GSXs_text_field()
+    {
+        // GDLG-12: the reader says so on the one read that did it.
+        string took = InputsJson.Replace("\"plain\":", "\"cursorOff\":true,\"plain\":");
+
+        Assert.True(GsxDialog.Parse(took).CursorTakenOff);
+        Assert.False(GsxDialog.Parse(InputsJson).CursorTakenOff);
+        Assert.False(GsxDialog.Parse("{\"present\":false,\"cursorOff\":true}").CursorTakenOff);
+    }
+
+    [Theory]
+    [InlineData("false")]
+    [InlineData("1")]
+    [InlineData("\"true\"")]
+    [InlineData("null")]
+    public void Only_a_true_says_the_cursor_was_taken_off(string value)
+    {
+        var d = GsxDialog.Parse(InputsJson.Replace("\"plain\":", "\"cursorOff\":" + value + ",\"plain\":"));
+
+        Assert.Equal(GsxDialogState.Readable, d.State);
+        Assert.False(d.CursorTakenOff);
+    }
+
     [Theory]
     [InlineData("250", 100)]
     [InlineData("-5", 0)]

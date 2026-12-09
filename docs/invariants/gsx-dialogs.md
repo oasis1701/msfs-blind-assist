@@ -22,7 +22,7 @@ The simulator allows one inspector connection per page ([DBG-9]). A held socket 
 
 GSX's page asks the simulator for the keyboard when one of its inputs gets focus (`FOCUS_INPUT_FIELD` in its page code). The pilot is typing in MSFS Blind Assist's window at that moment; a focus call from the agent would move their keys into the simulator. The agent sets each input's `value` and never calls `focus()`. The jsdom tests count focus calls on every input and require zero.
 
-The agent is not the only thing that can do this: GSX's page does it by itself. When a text entry appears, its own code focuses and selects the first field, and every field answers OK on Enter and Cancel on Escape (`FSDT_GSX_Dialog.js`). Measured 2026-12-09: the first field had the cursor when the dialog was read, and a key pressed in the simulator, with no click, replaced its content. Enter and Escape are read from the code and were not pressed live, since each would have used up the dialog under test. So while the SIMULATOR has the keyboard, keys go into GSX's field and Enter or Escape can answer that dialog: in the second before the app's window comes forward, when Windows refuses it the foreground, and after the pilot put the window away. That is GSX's behavior with or without the app. The agent does not add to it, and it does not take it away either: a read changes nothing in GSX's page. Taking the cursor off the field would stop it (measured the same day: after `blur()` through the debugger a key pressed in the simulator no longer reached the field, and GSX did not put the cursor back in the 61 seconds that followed; GSX's own blur handler then gives the simulator its keys back, `UNFOCUS_INPUT_FIELD`). Doing that from a read changes GSX's page for a sighted user too, who would have to click the field before typing, so it is the owner's decision and not made yet. Until then the guide warns the pilot.
+The agent is not the only thing that can do this: GSX's page does it by itself. When a text entry appears, its own code focuses and selects the first field, and every field answers OK on Enter and Cancel on Escape (`FSDT_GSX_Dialog.js`). Measured 2026-12-09: the first field had the cursor when the dialog was read, and a key pressed in the simulator, with no click, replaced its content. Enter and Escape are read from the code and were not pressed live, since each would have used up the dialog under test. So while the SIMULATOR has the keyboard, keys go into GSX's field and Enter or Escape can answer that dialog: in the second before the app's window comes forward, when Windows refuses it the foreground, and after the pilot put the window away. That is GSX's behavior with or without the app. The agent does not add to it, and since the owner's decision of 2026-12-09 it takes it away: the first read that finds the cursor in one of the dialog's fields takes it off, once per dialog ([GDLG-12]). What remains is the time before that first read, up to about a second, and the guide tells the pilot.
 
 The answer goes through the page element's own `_answer(answer)`, which sends `dialog.answer { n, answer, values, choice }` and reads the values from the inputs in `data-index` order. Calling `_answer("cancel")` from the debugger closed the EGLL dialog, and GSX carried on within a second. When the element has no `_answer` (a later GSX build), the agent dispatches a `mousedown` on the button, which is what GSX's own click handling listens for. Both routes were used on 2026-12-09, `_answer` for nine dialogs and the mousedown for one, and the handler script received every answer: the button (a message box returns 1 for OK, 2 for Cancel, 6 for Yes, 7 for No), three values written without focus in field order, and the chosen row of a choice.
 
@@ -52,7 +52,7 @@ The window opens by itself, in front of whatever the pilot is doing (the owner's
 
 So: no `AcceptButton`, no `CancelButton`, `UseMnemonic = false` on every button and label, first focus on the choice list, else the first text field, else the message, never a button. Typed letters do not move the choice list's selection (list boxes search by letter). Escape does nothing on a question and hides a progress bar's window; Alt+F4 hides the window without answering, and opening Access GSX brings it back. The pilot answers by tabbing to a button and pressing it.
 
-The rule covers the app's window, which is all the app controls. GSX's own text field inside the simulator answers on Enter and Escape while the simulator has the keyboard ([GDLG-2]).
+The rule covers the app's window. GSX's own text field inside the simulator answers on Enter and Escape while it has the cursor and the simulator has the keyboard ([GDLG-2]); the reader takes the cursor off it ([GDLG-12]).
 
 ## GDLG-6
 
@@ -78,7 +78,7 @@ GSX's own connection dropping is no answer either. The watcher starts LOOKING fo
 
 - `gsx.log`'s `ev=dialog` lines (`GsxDialogLog`) carry a text field's LABEL, never its value, whether typed or GSX's default, and speech never reads a value either; no line is written per poll or per percent tick ([GSX-8]).
 
-A text entry can ask for anything a profile author thinks of, and the default GSX shows can be the pilot's own earlier entry. Logs get attached to bug reports, and speech is heard by whoever is in the room. The log records that a dialog opened (kind, number, caption, message, the choice rows, the button labels, the text fields' labels), which button answered it and which row was chosen, that it closed, and an unreadable layout's text and markup with every input's value attribute removed. The window is the only place a value is shown.
+A text entry can ask for anything a profile author thinks of, and the default GSX shows can be the pilot's own earlier entry. Logs get attached to bug reports, and speech is heard by whoever is in the room. The log records that a dialog opened (kind, number, caption, message, the choice rows, the button labels, the text fields' labels), which button answered it and which row was chosen, that GSX kept a dialog after taking an answer ([GDLG-11]), that the cursor was taken off GSX's text field ([GDLG-12]), that it closed, and an unreadable layout's text and markup with every input's value attribute removed. The window is the only place a value is shown.
 
 `ev=dialog` is its own tag ([GSX-12]); values are quoted with `GsxDiagnosticLog.Quote`. One line per event: a progress bar ticking from 40 to 41 percent writes nothing, and neither does a poll that found nothing new.
 
@@ -137,3 +137,31 @@ The window's own three-second timer only lets the buttons take a press again, si
 An answer that was refused or could not be delivered (`gone`, `changed`, failed) is spoken at once, as before, and is not followed up. A progress bar's Cancel follows the same rule. `Stop` forgets the record with everything else.
 
 A GSX that takes an answer and keeps its dialog has not been seen. The rule exists because the first-built code claimed it without looking.
+
+## GDLG-12
+
+- The agent's `read` takes the cursor off GSX's own text field (`takeCursorOff`) once per dialog, and only in a text entry it understands (the owner's decision, 2026-12-09): with the cursor there, simulator keys go into GSX's field and Enter or Escape answer the dialog. Never blur again after that, nor focus anything ([GDLG-2]).
+
+The owner's decision of 2026-12-09 ("Yes, take it off"), made on that day's measurement at WSSS, with a text entry of one field open and the simulator in front:
+
+- When the dialog was read, GSX's first field had the cursor. GSX's own page code puts it there (`first.focus(); first.select()`).
+- The owner pressed 7 in the simulator, with no click. The field's content, 15000, became 7.
+- `blur()` on the field, sent through the debugger, moved the cursor to the page body. The owner pressed 7 again and the content did not change. GSX did not put the cursor back in the 61 seconds until the dialog was answered.
+- From GSX's page code, not pressed live: every field answers OK on Enter and Cancel on Escape, and a field's blur handler tells the simulator to take its keys back (`UNFOCUS_INPUT_FIELD`).
+
+Why it matters: [GDLG-5] keeps any single key from answering a dialog in the app's window. GSX's own field undid that for a text entry whenever the simulator had the keyboard (the second before the app's window comes forward, when Windows refuses it the foreground, after the pilot put the window away), and keys meant for the simulator went into the field instead of reaching it.
+
+What the agent does: `read`, after it has read the values and only for a layout it understood, checks whether `document.activeElement` is one of the dialog's text fields. If it is, it calls `blur()` on it and reports `"cursorOff":true` on that read. It notes the dialog's number on GSX's page element (`__msfsbaCursorOffFor`), so this happens once per dialog:
+
+- A later click on the field is left alone. Someone typing in GSX's own panel must not have the cursor pulled away every second.
+- The number is noted only when the cursor really left. A field that keeps it is tried again on the next read, and a field GSX focuses only after the first read (its focus runs from a timer) loses the cursor on the read that finds it there.
+- A layout that was not understood is left alone ([GDLG-4]), and so is anything on the page that is not one of the dialog's fields.
+- A `blur()` that throws does not fail the read.
+
+`GsxDialog.CursorTakenOff` carries the flag for that one read, and `GsxDialogWatcher` writes `ev=dialog what=cursor-off n=<N>` to `gsx.log`, after the dialog's opened line. That line is the only sign that it happened: nothing is spoken and the window does not change.
+
+What it does not cover: the time before the first read. The watcher asks the page list once a second, so for up to about a second after a text entry appears, a key pressed in the simulator still goes into GSX's field. Closing that gap would mean polling faster all the time.
+
+The cost: a sighted user who wants to type in GSX's own panel clicks the field first.
+
+Not verified: the agent's `read` doing this in the simulator. The measurement used a separate command with the same check and the same `blur()`.

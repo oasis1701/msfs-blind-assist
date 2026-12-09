@@ -6,11 +6,13 @@
 // screen reader sees the page, and GSX's Remote API does not publish it.
 //
 // Evaluated on every call by CoherentGsxDialogClient (one-shot, GDLG-1): it defines
-// window.__MSFSBA_GSX_DIALOG again each time and installs nothing else: no listener, no timer,
-// no change to the page until answer() is called.
+// window.__MSFSBA_GSX_DIALOG again each time and installs nothing else: no listener, no timer.
+// Until answer() is called it changes one thing in the page, once per dialog: it takes the
+// cursor off GSX's own text field (GDLG-12).
 //
 //   read()   -> JSON string. {"present":false} | the dialog | {"present":true,"unreadable":true,...}
-//               | {"error":...}. Changes nothing and focuses nothing.
+//               | {"error":...}. Focuses nothing. The dialog carries "cursorOff":true on the one
+//               read that took the cursor off a text field.
 //   answer(n, text, answer, choice, values) -> JSON string. {"ok":true,"route":...} |
 //               {"ok":false,"why":"gone"|"changed"|"no-button"|"error"}.
 //
@@ -20,6 +22,8 @@
 //           mismatch is refused, never applied to the dialog now showing.
 //   GDLG-4  a layout this script does not understand is reported as unreadable, never guessed at,
 //           and never answered.
+//   GDLG-12 read() takes the cursor off GSX's own text field the first time it finds it there,
+//           once per dialog, and only in a text entry it understands.
 //
 // ES5 only: the page runs in the sim's Coherent GT engine.
 (function () {
@@ -105,6 +109,29 @@
     return clampPercent((p.value / Math.max(1, p.max)) * 100);
   }
 
+  // GDLG-12 (the owner's decision, 2026-12-09). GSX puts the cursor in its own first text field
+  // when a text entry appears. With the cursor there, a key pressed in the simulator goes into
+  // that field instead of the simulator (measured), and Enter or Escape answer the dialog
+  // (GSX's page code). The first read that finds the cursor in one of the dialog's fields takes
+  // it off (measured: keys then no longer reach the field; by GSX's page code its own blur
+  // handler hands the keys back to the simulator, UNFOCUS_INPUT_FIELD). Once per dialog: a
+  // later click on the field, by someone typing in GSX's own panel, is left alone. A field
+  // that keeps the cursor is tried again on the next read.
+  function takeCursorOff(el, fields) {
+    try {
+      var n = el.dialog.n;
+      if (el.__msfsbaCursorOffFor === n) return false;
+      var active = document.activeElement;
+      if (!active || fields.indexOf(active) < 0) return false;
+      active.blur();
+      if (document.activeElement === active) return false;
+      el.__msfsbaCursorOffFor = n;
+      return true;
+    } catch (e) {
+      return false; // the read matters more than the cursor
+    }
+  }
+
   function read() {
     try {
       var el = panel();
@@ -130,7 +157,8 @@
           selected: fieldChoice === null ? hasClass(row, 'gsx-on') : fieldChoice === index };
       });
 
-      var inputs = sortedInputs(host).map(function (input) {
+      var fields = sortedInputs(host);
+      var inputs = fields.map(function (input) {
         var index = intAttr(input, 'data-index');
         if (isNaN(index)) understood = false;
         var field = closestWithClass(input, 'gsx-dialog-field', host);
@@ -143,7 +171,7 @@
       if (!understood) {
         return JSON.stringify({ present: true, unreadable: true, plain: plain, html: safeHtml(host) });
       }
-      return JSON.stringify({
+      var result = {
         present: true,
         n: el.dialog.n,
         caption: caption(el),
@@ -153,7 +181,10 @@
         buttons: buttons,
         progress: hasGauge ? { percent: percentOf(el, gaugeText) } : null,
         plain: plain
-      });
+      };
+      // After the values are read, and only for a layout that was understood (GDLG-4, GDLG-12).
+      if (fields.length > 0 && takeCursorOff(el, fields)) result.cursorOff = true;
+      return JSON.stringify(result);
     } catch (e) {
       return JSON.stringify({ error: String(e && e.message ? e.message : e) });
     }

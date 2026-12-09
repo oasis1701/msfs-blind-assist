@@ -209,13 +209,127 @@ test('unreadable html carries no input value', () => {
   assert.ok(r.html.length <= 4000);
 });
 
-test('read never focuses anything and changes nothing', () => {
+test('read never focuses anything, and changes nothing while no field has the cursor', () => {
   const ctx = load('input-three', INPUT_THREE);
   const before = ctx.el.outerHTML;
   ctx.A.read();
   assert.equal(ctx.window.__focuses, 0);
   assert.equal(ctx.document.activeElement, ctx.document.body);
   assert.equal(ctx.el.outerHTML, before);
+});
+
+// GDLG-12: GSX puts the cursor in its own first text field, and with the cursor there a key
+// pressed in the simulator goes into that field. The reader takes the cursor off, once.
+const INPUT_ONE = { dialog: { n: 6, choice: null } };
+
+// What GSX does by itself when a text entry appears: focus() on a field.
+function gsxFocuses(ctx, index) {
+  const input = ctx.document.querySelector('[data-index="' + index + '"]');
+  input.focus();
+  assert.equal(ctx.document.activeElement, input);
+  return input;
+}
+
+test('the first read takes the cursor off the text field GSX focused', () => {
+  const ctx = load('input-one', INPUT_ONE);
+  const input = gsxFocuses(ctx, 0);
+  let blurs = 0;
+  // GSX's own blur handler hangs here: it is what gives the simulator its keys back.
+  input.addEventListener('blur', () => blurs++);
+  const before = ctx.el.outerHTML;
+
+  const r = JSON.parse(ctx.A.read());
+
+  assert.equal(r.cursorOff, true);
+  assert.equal(ctx.document.activeElement, ctx.document.body);
+  assert.equal(blurs, 1);
+  assert.equal(r.inputs[0].value, '15000');
+  assert.equal(input.value, '15000');
+  assert.equal(ctx.el.outerHTML, before);
+  assert.equal(ctx.window.__focuses, 1, 'the only focus is the one GSX made');
+});
+
+test('the cursor is taken off once: a later click on the field is left alone', () => {
+  const ctx = load('input-one', INPUT_ONE);
+  gsxFocuses(ctx, 0);
+  assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);
+
+  // A sighted user clicks GSX's own field to type there.
+  const input = gsxFocuses(ctx, 0);
+  const r = JSON.parse(ctx.A.read());
+
+  assert.equal(r.cursorOff, undefined);
+  assert.equal(ctx.document.activeElement, input);
+  assert.equal(r.n, 6);
+});
+
+test('a field GSX focuses only after the first read still loses the cursor', () => {
+  const ctx = load('input-one', INPUT_ONE);
+  assert.equal(JSON.parse(ctx.A.read()).cursorOff, undefined);
+
+  gsxFocuses(ctx, 0);
+
+  assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);
+  assert.equal(ctx.document.activeElement, ctx.document.body);
+});
+
+test('the cursor is taken off whichever field has it', () => {
+  const ctx = load('input-three', INPUT_THREE);
+  gsxFocuses(ctx, 2);
+
+  assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);
+  assert.equal(ctx.document.activeElement, ctx.document.body);
+});
+
+test('the next dialog on the same page has its own turn', () => {
+  const ctx = load('input-one', INPUT_ONE);
+  gsxFocuses(ctx, 0);
+  assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);
+
+  ctx.el.dialog = { n: 7, choice: null };
+  gsxFocuses(ctx, 0);
+
+  assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);
+  assert.equal(ctx.document.activeElement, ctx.document.body);
+});
+
+test('a layout that is not understood keeps its cursor', () => {
+  const ctx = load('input-three', INPUT_THREE);
+  ctx.document.querySelector('#gsxDlgText').removeAttribute('id');
+  const input = gsxFocuses(ctx, 0);
+
+  const r = JSON.parse(ctx.A.read());
+
+  assert.equal(r.unreadable, true);
+  assert.equal(r.cursorOff, undefined);
+  assert.equal(ctx.document.activeElement, input);
+});
+
+test('only GSX\'s dialog fields lose the cursor, nothing else on the page', () => {
+  const ctx = load('input-one', INPUT_ONE);
+  const other = ctx.document.createElement('input');
+  ctx.document.body.appendChild(other);
+  other.focus();
+
+  const r = JSON.parse(ctx.A.read());
+
+  assert.equal(r.cursorOff, undefined);
+  assert.equal(ctx.document.activeElement, other);
+});
+
+test('a field that will not let go does not fail the read, and is tried again', () => {
+  const ctx = load('input-one', INPUT_ONE);
+  const input = gsxFocuses(ctx, 0);
+  const realBlur = input.blur;
+  input.blur = () => { throw new Error('no'); };
+
+  const r = JSON.parse(ctx.A.read());
+  assert.equal(r.n, 6);
+  assert.equal(r.cursorOff, undefined);
+  assert.equal(ctx.document.activeElement, input);
+
+  input.blur = realBlur;
+  assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);
 });
 
 test('a page that throws gives an error, never an exception', () => {

@@ -68,6 +68,12 @@ public sealed class GsxDialog
     /// <summary>An unreadable dialog's markup, for the log (input values already removed by the script); "" otherwise.</summary>
     public string Html { get; } = "";
 
+    /// <summary>
+    /// True on the one read in which the reader script took the cursor off GSX's own text field
+    /// (GDLG-12). It describes that read, not the dialog: the reads after it carry false.
+    /// </summary>
+    public bool CursorTakenOff { get; }
+
     public GsxDialogKind Kind => ProgressPercent.HasValue ? GsxDialogKind.Progress : GsxDialogKind.Blocking;
 
     /// <summary>Position in <see cref="Choices"/> of the selected row, -1 when none is.</summary>
@@ -106,6 +112,7 @@ public sealed class GsxDialog
         if (caption.Length > 0) Caption = caption;
         Text = Str(root, "text");
         PlainText = Str(root, "plain");
+        CursorTakenOff = Bool(root, "cursorOff");
 
         var choices = new List<GsxDialogChoice>();
         foreach (var e in Objects(root, "choices"))

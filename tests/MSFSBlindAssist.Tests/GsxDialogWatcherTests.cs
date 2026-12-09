@@ -128,6 +128,40 @@ public class GsxDialogWatcherTests
         Assert.Equal("ev=dialog what=closed n=1", rig.Log[1]);
     }
 
+    // GDLG-12: the reader takes the cursor off GSX's own text field and says so on that one read.
+    private static readonly string InputsTookCursor =
+        GsxDialogTests.InputsJson.Replace("\"plain\":", "\"cursorOff\":true,\"plain\":");
+
+    [Fact]
+    public async Task Taking_the_cursor_off_GSXs_text_field_is_logged_once_after_the_opened_line()
+    {
+        var rig = new Rig();
+        rig.Source.ReadJson = InputsTookCursor;
+        await rig.Poll();
+        rig.Source.ReadJson = GsxDialogTests.InputsJson;
+        await rig.Poll();
+
+        Assert.Equal(2, rig.Log.Count);
+        Assert.StartsWith("ev=dialog what=opened kind=blocking n=4 ", rig.Log[0]);
+        Assert.Equal("ev=dialog what=cursor-off n=4", rig.Log[1]);
+        Assert.Equal(new[] { GsxDialogChange.Opened }, rig.Changes);
+    }
+
+    [Fact]
+    public async Task The_cursor_taken_off_on_a_later_read_is_logged_and_changes_nothing_for_the_window()
+    {
+        // GSX focused its field only after the first read.
+        var rig = new Rig();
+        rig.Source.ReadJson = GsxDialogTests.InputsJson;
+        await rig.Poll();
+        rig.Source.ReadJson = InputsTookCursor;
+        await rig.Poll();
+
+        Assert.Equal(2, rig.Log.Count);
+        Assert.Equal("ev=dialog what=cursor-off n=4", rig.Log[1]);
+        Assert.Equal(new[] { GsxDialogChange.Opened }, rig.Changes);
+    }
+
     [Fact]
     public async Task The_page_is_not_read_while_it_is_not_listed()
     {

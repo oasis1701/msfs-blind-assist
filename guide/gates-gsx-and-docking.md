@@ -166,7 +166,7 @@ If you are not ready to answer, press **Alt+F4**. The window goes away without a
 
 <div class="callout note" role="note" markdown="1">
 
-**Note:** A dialog with text boxes also listens to the keyboard inside the simulator. GSX puts the cursor in its own first text box, and there Enter answers OK and Escape answers Cancel. So while such a dialog waits and the simulator has the keyboard, for the moment before BA's window opens or after you have put that window away, keys you press may go to GSX's text box instead of the simulator. That is GSX's own behavior, with or without BA. Answer the dialog in BA's window before you carry on in the simulator.
+**Note:** A dialog with text boxes also has a text box of its own inside the simulator, and GSX puts the cursor in it. While the cursor is there, keys you press in the simulator go into that box instead of the simulator, and Enter or Escape there would answer the dialog. BA takes the cursor out of GSX's box as soon as it has read the dialog, which can take up to about a second, so this can only happen in that first moment. After that, keys you press in the simulator no longer go into GSX's box. Anyone who wants to type in GSX's own box inside the simulator clicks it first.
 
 </div>
 

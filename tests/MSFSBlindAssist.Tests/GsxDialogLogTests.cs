@@ -76,6 +76,7 @@ public class GsxDialogLogTests
             GsxDialogLog.FormatUnreadable("Odd\nlayout \"x\"", "<div class=\"a\">\n<b>Odd</b></div>"),
             GsxDialogLog.FormatUnreadable("", ""),
             GsxDialogLog.FormatNotTaken(2),
+            GsxDialogLog.FormatCursorOff(2),
         ];
 
         foreach (string line in lines)
@@ -97,6 +98,7 @@ public class GsxDialogLogTests
         Assert.Equal("ev=dialog what=answered n=7 button=cancel choice=(none) result=gone", GsxDialogLog.FormatAnswered(7, "cancel", null, "gone"));
         Assert.Equal("ev=dialog what=closed n=7", GsxDialogLog.FormatClosed(7));
         Assert.Equal("ev=dialog what=not-taken n=7", GsxDialogLog.FormatNotTaken(7));
+        Assert.Equal("ev=dialog what=cursor-off n=7", GsxDialogLog.FormatCursorOff(7));
     }
 
     [Fact]
@@ -130,6 +132,7 @@ public class GsxDialogLogTests
 
             Assert.Equal("ev=dialog what=closed n=-12345", GsxDialogLog.FormatClosed(-12345));
             Assert.Equal("ev=dialog what=not-taken n=12345", GsxDialogLog.FormatNotTaken(12345));
+            Assert.Equal("ev=dialog what=cursor-off n=12345", GsxDialogLog.FormatCursorOff(12345));
             Assert.Equal("ev=dialog what=answered n=12345 button=ok choice=1000 result=ok", GsxDialogLog.FormatAnswered(12345, "ok", 1000, "ok"));
         }
         finally
