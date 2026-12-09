@@ -833,10 +833,18 @@ public sealed class AccessGSXForm : Form
     private void UpdateStatus()
     {
         string text = MSFSBlindAssist.Services.Gsx.Dialogs.GsxDialogSpeech.StatusLine(
-            _gsxService.StatusText, DialogPending?.Invoke() == true);
+            _gsxService.StatusText, DialogPending?.Invoke() == true, DialogUnreadable?.Invoke() == true);
         if (_statusTextBox.Text != text)
             _statusTextBox.Text = text;
     }
+
+    /// <summary>
+    /// True while GSX shows a dialog that was announced as one MSFS Blind Assist cannot answer.
+    /// Set by MainForm. That announcement is made once and a key press cuts it off; the status
+    /// line keeps saying it for as long as GSX waits.
+    /// </summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Func<bool>? DialogUnreadable { get; set; }
 
     /// <summary>
     /// True while GSX waits for an answer to a dialog from an airport or aircraft profile. Set

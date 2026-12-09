@@ -28,8 +28,9 @@ public sealed class GsxDialogWatcher : IDisposable
     public const int FastPollWindowMs = 3000;
 
     /// <summary>
-    /// How long an answer may take before it counts as failed. A healthy sim takes one well
-    /// under a second; this leaves room for a sim that hitches for a few seconds.
+    /// How long the wait for an answer's reply lasts. A healthy sim takes well under a second;
+    /// this leaves room for a sim that hitches for a few seconds. An answer cut short here is
+    /// <see cref="GsxDialogAnswerResult.Unknown"/>, never failed: GSX's page may have taken it.
     /// </summary>
     internal int AnswerTimeoutMs { get; set; } = 8000;
 
@@ -73,8 +74,12 @@ public sealed class GsxDialogWatcher : IDisposable
     private int _answersInFlight;
     private int _answerEpoch;
     private long _settleUntilTick;
-    // GDLG-11: the accepted answer GSX has not yet been seen to act on.
+    // GDLG-11: the answer GSX's page took, or may have taken, that GSX has not yet been seen to
+    // act on.
     private (int Number, long AcceptedTick)? _awaitingEffect;
+    // GDLG-12: the dialog whose cursor-off line is written; the reader repeats the flag on
+    // every read of that dialog.
+    private int? _cursorOffLoggedFor;
 
     /// <param name="source">Where the dialog is read from and answered.</param>
     /// <param name="gsxAvailable">False while GSX is not running: then nobody looks for a new dialog. One already reported is followed until the sim stops listing its page.</param>
@@ -109,6 +114,15 @@ public sealed class GsxDialogWatcher : IDisposable
         get { lock (_gate) return _tracker.Current; }
     }
 
+    /// <summary>
+    /// True from the moment a dialog was reported as unreadable until GSX stops showing it: GSX
+    /// waits, and nothing here can answer. Safe from any thread.
+    /// </summary>
+    public bool UnreadableShowing
+    {
+        get { lock (_gate) return _tracker.UnreadableReported; }
+    }
+
     /// <summary>Starts the loop. Does nothing when it already runs.</summary>
     public void Start()
     {
@@ -138,6 +152,7 @@ public sealed class GsxDialogWatcher : IDisposable
             // Not _answersInFlight: an answer still on its way counts itself down.
             _settleUntilTick = 0;
             _awaitingEffect = null;
+            _cursorOffLoggedFor = null;
         }
         Interlocked.Exchange(ref _fastUntilTick, 0);
         _lastReadBad = false;
@@ -166,9 +181,8 @@ public sealed class GsxDialogWatcher : IDisposable
             _answersInFlight++;
             _answerEpoch++;
         }
-        // A sim that stalls mid-answer must not leave the pilot with a window that says nothing
-        // and takes no second press: the token calls the work in flight off, and WaitAsync ends
-        // the wait even if that work does not listen.
+        // A sim that stalls mid-answer must not hold the pilot's window for good: the token calls
+        // the work in flight off, and WaitAsync ends the wait even if that work does not listen.
         using var timeout = new CancellationTokenSource(AnswerTimeoutMs);
         try
         {
@@ -178,8 +192,9 @@ public sealed class GsxDialogWatcher : IDisposable
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
+            // Cut short: GSX's page may have taken it. The next read that works says (GDLG-11).
             Log.Debug(LogCategory, $"Answer timed out after {AnswerTimeoutMs} ms");
-            result = GsxDialogAnswerResult.Failed;
+            result = GsxDialogAnswerResult.Unknown;
         }
         catch (Exception ex)
         {
@@ -192,7 +207,7 @@ public sealed class GsxDialogWatcher : IDisposable
             {
                 _answersInFlight--;
                 // Not for a session that ended while the answer was on its way.
-                if (result == GsxDialogAnswerResult.Ok && generation == _generation)
+                if (MayHaveReachedGsx(result) && generation == _generation)
                 {
                     long now = Clock();
                     _settleUntilTick = now + AnswerSettleMs;
@@ -205,10 +220,15 @@ public sealed class GsxDialogWatcher : IDisposable
         // The button and the chosen row, never a typed value (GDLG-8).
         _log(GsxDialogLog.FormatAnswered(dialog.Number, answer, choice, ResultWord(result)));
 
-        // The loop's wait starts over: with the settle time after an accepted answer.
-        if (result == GsxDialogAnswerResult.Ok) Wake();
+        // The loop's wait starts over: with the settle time after an answer the page took.
+        if (MayHaveReachedGsx(result)) Wake();
         return result;
     }
+
+    // An answer with no reply is treated as one the page took: GSX may be taking its page down
+    // (GDLG-9), and whether it acted shows on the next read that works (GDLG-11).
+    private static bool MayHaveReachedGsx(GsxDialogAnswerResult result) =>
+        result is GsxDialogAnswerResult.Ok or GsxDialogAnswerResult.Unknown;
 
     /// <summary>One poll: ask, read, track, log, post. Exceptions from the source pass through to the loop.</summary>
     internal async Task PollOnceAsync(CancellationToken ct)
@@ -241,6 +261,7 @@ public sealed class GsxDialogWatcher : IDisposable
         GsxDialogChange change;
         GsxDialog? previous, current, notTaken = null;
         string plain, html;
+        string? cursorOffLine = null;
         lock (_gate)
         {
             // Stopped while this poll was in flight: its answer belongs to a session that ended.
@@ -271,6 +292,21 @@ public sealed class GsxDialogWatcher : IDisposable
                     notTaken = current;
                 }
             }
+
+            // GDLG-12: the reader took the cursor off GSX's own text field for this dialog. It
+            // says so on every read of it, so a read that was lost cannot take the line with
+            // it; the line is written once per dialog, after the dialog's "opened" line, and
+            // there is nothing for the window to do.
+            if (current is null)
+            {
+                _cursorOffLoggedFor = null;
+            }
+            else if (read is { State: GsxDialogState.Readable, CursorTakenOff: true }
+                && _cursorOffLoggedFor != current.Number)
+            {
+                _cursorOffLoggedFor = current.Number;
+                cursorOffLine = GsxDialogLog.FormatCursorOff(current.Number);
+            }
         }
 
         // Never fast after a bad read: three of them call a dialog unreadable, and they must
@@ -286,12 +322,6 @@ public sealed class GsxDialogWatcher : IDisposable
                 AnswerNotTaken?.Invoke(notTaken);
             });
         }
-
-        // GDLG-12: the reader took the cursor off GSX's own text field on this read. Logged after
-        // the dialog's "opened" line, and nothing for the window to do.
-        string? cursorOffLine = read is { State: GsxDialogState.Readable, CursorTakenOff: true }
-            ? GsxDialogLog.FormatCursorOff(read.Number)
-            : null;
 
         GsxDialog? reported;
         switch (change)
@@ -310,6 +340,8 @@ public sealed class GsxDialogWatcher : IDisposable
                 reported = previous;
                 break;
             case GsxDialogChange.Unreadable:
+                // The readable dialog it took the place of is gone, and its window closes.
+                if (previous is not null) _log(GsxDialogLog.FormatClosed(previous.Number));
                 _log(GsxDialogLog.FormatUnreadable(plain, html));
                 reported = null;
                 break;
@@ -391,6 +423,7 @@ public sealed class GsxDialogWatcher : IDisposable
         GsxDialogAnswerResult.Ok => "ok",
         GsxDialogAnswerResult.Gone => "gone",
         GsxDialogAnswerResult.Changed => "changed",
+        GsxDialogAnswerResult.Unknown => "unknown",
         _ => "failed",
     };
 }

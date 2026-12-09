@@ -163,6 +163,68 @@ public class GsxDialogWatcherTests
     }
 
     [Fact]
+    public async Task The_cursor_off_line_is_written_once_however_often_the_reader_reports_it()
+    {
+        // The reader says it on every read of that dialog, so a read that was lost (cut at its
+        // time limit, or dropped because an answer overlapped it) cannot take the line with it.
+        var rig = new Rig();
+        rig.Source.ReadJson = InputsTookCursor;
+        await rig.Poll();
+        await rig.Poll();
+        await rig.Poll();
+
+        Assert.Equal(2, rig.Log.Count);
+        Assert.Equal("ev=dialog what=cursor-off n=4", rig.Log[1]);
+    }
+
+    [Fact]
+    public async Task The_cursor_off_line_survives_the_read_that_took_the_cursor_off_being_lost()
+    {
+        var rig = new Rig();
+        rig.Source.ReadJson = GsxDialogTests.InputsJson;
+        await rig.Poll();
+        // The read in which the page took the cursor off never came back.
+        rig.Source.ReadJson = "";
+        await rig.Poll();
+        rig.Source.ReadJson = InputsTookCursor;
+        await rig.Poll();
+
+        Assert.Equal("ev=dialog what=cursor-off n=4", rig.Log[^1]);
+        Assert.Single(rig.Log, line => line.Contains("what=cursor-off"));
+    }
+
+    [Fact]
+    public async Task A_dialog_with_the_same_number_after_a_close_gets_its_own_cursor_off_line()
+    {
+        // GSX restarted and counts from 1 again.
+        var rig = new Rig();
+        rig.Source.ReadJson = InputsTookCursor;
+        await rig.Poll();
+        rig.Source.Page = false;
+        await rig.Poll();
+        rig.Source.Page = true;
+        await rig.Poll();
+
+        Assert.Equal(2, rig.Log.Count(line => line == "ev=dialog what=cursor-off n=4"));
+    }
+
+    [Fact]
+    public async Task A_readable_dialog_that_turns_unreadable_is_logged_as_closed()
+    {
+        // Its window closes then, so its opened line must not stay without a closed one.
+        var rig = new Rig();
+        rig.Source.ReadJson = Choice;
+        await rig.Poll();
+        rig.Source.ReadJson = UnreadableJson;
+        for (int i = 0; i < GsxDialogTracker.BadReadsBeforeUnreadable; i++) await rig.Poll();
+
+        Assert.Equal(new[] { GsxDialogChange.Opened, GsxDialogChange.Unreadable }, rig.Changes);
+        Assert.Equal(3, rig.Log.Count);
+        Assert.Equal("ev=dialog what=closed n=1", rig.Log[1]);
+        Assert.StartsWith("ev=dialog what=unreadable ", rig.Log[2]);
+    }
+
+    [Fact]
     public async Task The_page_is_not_read_while_it_is_not_listed()
     {
         var rig = new Rig();
@@ -340,11 +402,12 @@ public class GsxDialogWatcherTests
     }
 
     [Fact]
-    public async Task An_answer_the_sim_never_takes_is_reported_Failed_and_called_off()
+    public async Task An_answer_the_sim_never_replies_to_is_unknown_and_called_off()
     {
-        // A simulator that stalls mid-answer must not leave the pilot with a window that says
-        // nothing and accepts no second press: after the timeout the answer counts as failed,
-        // and the work still in flight is told to stop.
+        // A simulator that stalls mid-answer must not hold the pilot's window for good: after
+        // the timeout the wait ends and the work still in flight is told to stop. Whether GSX's
+        // page took the answer is not known then, so it is never called failed, and the page
+        // gets its settle time as after an answer it took (GDLG-9, GDLG-11).
         var rig = new Rig();
         rig.Source.AnswerNeverReturns = true;
         rig.Watcher.AnswerTimeoutMs = 50;
@@ -352,10 +415,45 @@ public class GsxDialogWatcherTests
         var result = await rig.Watcher.AnswerAsync(GsxDialogSample.Dialog(2, "T", "Go?"), "ok", null, [])
             .WaitAsync(TimeSpan.FromSeconds(10));
 
-        Assert.Equal(GsxDialogAnswerResult.Failed, result);
+        Assert.Equal(GsxDialogAnswerResult.Unknown, result);
         Assert.True(rig.Source.AnswerToken.IsCancellationRequested);
-        Assert.Equal(new[] { "ev=dialog what=answered n=2 button=ok choice=(none) result=failed" }, rig.Log);
-        Assert.Equal(GsxDialogWatcher.PollMs, rig.Watcher.NextDelayMs());
+        Assert.Equal(new[] { "ev=dialog what=answered n=2 button=ok choice=(none) result=unknown" }, rig.Log);
+        Assert.Equal(GsxDialogWatcher.AnswerSettleMs, rig.Watcher.NextDelayMs());
+    }
+
+    [Fact]
+    public async Task An_answer_with_no_reply_is_settled_by_the_next_read_that_works()
+    {
+        // The dialog still showing seconds later: GSX has not acted, and the pilot hears it once.
+        var rig = new Rig();
+        rig.Source.ReadJson = Choice;
+        await rig.Poll();
+        rig.Source.AnswerResult = GsxDialogAnswerResult.Unknown;
+        Assert.Equal(GsxDialogAnswerResult.Unknown, await rig.Watcher.AnswerAsync(rig.Watcher.Current!, "ok", 0, []));
+
+        rig.Now += GsxDialogWatcher.AnswerNotTakenMs;
+        await rig.Poll();
+        await rig.Poll();
+
+        Assert.Single(rig.NotTaken);
+        Assert.Equal(1, rig.NotTaken[0].Number);
+    }
+
+    [Fact]
+    public async Task An_answer_with_no_reply_that_GSX_took_says_nothing()
+    {
+        var rig = new Rig();
+        rig.Source.ReadJson = Choice;
+        await rig.Poll();
+        rig.Source.AnswerResult = GsxDialogAnswerResult.Unknown;
+        await rig.Watcher.AnswerAsync(rig.Watcher.Current!, "ok", 0, []);
+
+        rig.Now += GsxDialogWatcher.AnswerNotTakenMs + 5000;
+        rig.Source.Page = false;
+        await rig.Poll();
+
+        Assert.Empty(rig.NotTaken);
+        Assert.Equal(new[] { GsxDialogChange.Opened, GsxDialogChange.Closed }, rig.Changes);
     }
 
     [Fact]

@@ -165,6 +165,39 @@ public class GsxDialogSpeechTests
     }
 
     [Fact]
+    public void StatusLine_keeps_saying_that_GSX_shows_a_dialog_the_app_cannot_answer()
+    {
+        // That dialog is announced once; after that the status line is the only place it shows.
+        const string status = "Status: Connected to GSX | Couatl started";
+
+        Assert.Equal(
+            "Status: Connected to GSX | Couatl started | GSX is showing a dialog that MSFS Blind Assist cannot answer.",
+            GsxDialogSpeech.StatusLine(status, dialogPending: false, dialogUnreadable: true));
+        Assert.Equal(status, GsxDialogSpeech.StatusLine(status, dialogPending: false, dialogUnreadable: false));
+    }
+
+    [Fact]
+    public void An_answer_GSX_has_not_acted_on_is_not_called_failed()
+    {
+        // GSX's page took it: a progress bar's Cancel, or a busy GSX, can act on it later.
+        Assert.Equal("GSX has not acted on your answer yet.", GsxDialogSpeech.AnswerNotActedOn);
+        Assert.NotEqual(GsxDialogSpeech.AnswerFailed, GsxDialogSpeech.AnswerNotActedOn);
+    }
+
+    [Theory]
+    // The reader has read the message box's first displayed line; the app adds what follows it.
+    [InlineData("First line\r\nSecond line", 12, "Second line.")]
+    [InlineData("A long first line that wraps here and goes on", 34, "and goes on.")]
+    [InlineData("One\r\n\r\nThree?", 5, "Three?")]
+    [InlineData("Only line", -1, "")]
+    [InlineData("Only line", 9, "")]
+    [InlineData("Line\r\n", 6, "")]
+    public void MessageFrom_is_the_message_after_what_the_reader_read(string shown, int start, string expected)
+    {
+        Assert.Equal(expected, GsxDialogSpeech.MessageFrom(shown, start));
+    }
+
+    [Fact]
     public void PercentText_is_invariant_under_a_comma_decimal_culture()
     {
         string expectedFull = GsxDialogSpeech.Full(Fuel);

@@ -86,13 +86,13 @@ public class GsxDialogTrackerTests
     }
 
     [Fact]
-    public void Unreadable_fires_once_after_three_bad_reads()
+    public void Unreadable_fires_once_after_three_unreadable_reads()
     {
         var t = new GsxDialogTracker();
 
-        Assert.Equal(GsxDialogChange.None, t.Observe(true, Failed));
-        Assert.Equal(GsxDialogChange.None, t.Observe(true, null));
-        Assert.Equal(GsxDialogChange.Unreadable, t.Observe(true, Failed));
+        Assert.Equal(GsxDialogChange.None, t.Observe(true, Unreadable()));
+        Assert.Equal(GsxDialogChange.None, t.Observe(true, Unreadable()));
+        Assert.Equal(GsxDialogChange.Unreadable, t.Observe(true, Unreadable()));
         Assert.Equal(GsxDialogChange.None, t.Observe(true, Failed));
         Assert.Equal(GsxDialogChange.None, t.Observe(true, Unreadable()));
         Assert.Null(t.Current);
@@ -101,14 +101,51 @@ public class GsxDialogTrackerTests
     }
 
     [Fact]
+    public void Reads_that_fail_with_no_dialog_on_record_need_many_more_in_a_row()
+    {
+        // A sim that stutters as the dialog page appears fails a few reads in a row and then
+        // shows a dialog that reads fine. Three such reads must not announce a dialog that
+        // "cannot be read"; a page whose reads never work is still announced, later.
+        var t = new GsxDialogTracker();
+
+        for (int i = 1; i < GsxDialogTracker.FailedReadsBeforeUnreadable; i++)
+            Assert.Equal(GsxDialogChange.None, t.Observe(true, i % 2 == 0 ? Failed : null));
+        Assert.False(t.HasDialog);
+        Assert.Equal(GsxDialogChange.Unreadable, t.Observe(true, Failed));
+        Assert.Equal("", t.UnreadablePlainText);
+        Assert.Equal(GsxDialogChange.None, t.Observe(true, Failed));
+    }
+
+    [Fact]
+    public void A_dialog_that_reads_after_a_few_failed_reads_just_opens()
+    {
+        var t = new GsxDialogTracker();
+
+        for (int i = 0; i <= GsxDialogTracker.BadReadsBeforeUnreadable; i++)
+            Assert.Equal(GsxDialogChange.None, t.Observe(true, Failed));
+        Assert.Equal(GsxDialogChange.Opened, t.Observe(true, D(1, "a")));
+    }
+
+    [Fact]
+    public void A_failed_read_counts_toward_the_long_limit_only()
+    {
+        var t = new GsxDialogTracker();
+        t.Observe(true, Unreadable());
+        t.Observe(true, Failed);
+
+        Assert.Equal(GsxDialogChange.None, t.Observe(true, Unreadable()));
+        Assert.Equal(GsxDialogChange.Unreadable, t.Observe(true, Unreadable()));
+    }
+
+    [Fact]
     public void Unknown_page_state_does_not_count_as_a_bad_read()
     {
         var t = new GsxDialogTracker();
-        t.Observe(true, Failed);
-        t.Observe(true, Failed);
+        t.Observe(true, Unreadable());
+        t.Observe(true, Unreadable());
 
         Assert.Equal(GsxDialogChange.None, t.Observe(null, null));
-        Assert.Equal(GsxDialogChange.Unreadable, t.Observe(true, Failed));
+        Assert.Equal(GsxDialogChange.Unreadable, t.Observe(true, Unreadable()));
     }
 
     [Fact]
@@ -159,12 +196,12 @@ public class GsxDialogTrackerTests
     {
         var t = new GsxDialogTracker();
 
-        Assert.Equal(GsxDialogChange.None, t.Observe(true, Failed));
-        Assert.Equal(GsxDialogChange.None, t.Observe(true, Failed));
+        Assert.Equal(GsxDialogChange.None, t.Observe(true, Unreadable()));
+        Assert.Equal(GsxDialogChange.None, t.Observe(true, Unreadable()));
         Assert.Equal(GsxDialogChange.Opened, t.Observe(true, D(1, "a")));
         Assert.Equal(GsxDialogChange.Closed, t.Observe(false, null));
-        Assert.Equal(GsxDialogChange.None, t.Observe(true, Failed));
-        Assert.Equal(GsxDialogChange.None, t.Observe(true, Failed));
+        Assert.Equal(GsxDialogChange.None, t.Observe(true, Unreadable()));
+        Assert.Equal(GsxDialogChange.None, t.Observe(true, Unreadable()));
     }
 
     [Fact]
@@ -201,6 +238,23 @@ public class GsxDialogTrackerTests
 
         t.Reset();
         Assert.False(t.HasDialog);
+    }
+
+    [Fact]
+    public void UnreadableReported_holds_from_the_report_until_the_dialog_is_gone()
+    {
+        // What Access GSX's status line shows after the one announcement has passed.
+        var t = new GsxDialogTracker();
+        t.Observe(true, D(1, "a"));
+        Assert.False(t.UnreadableReported);
+
+        for (int i = 0; i < GsxDialogTracker.BadReadsBeforeUnreadable; i++) t.Observe(true, Unreadable());
+        Assert.True(t.UnreadableReported);
+        t.Observe(true, Unreadable());
+        Assert.True(t.UnreadableReported);
+
+        t.Observe(false, null);
+        Assert.False(t.UnreadableReported);
     }
 
     [Fact]
@@ -295,7 +349,7 @@ public class GsxDialogTrackerTests
     {
         var t = new GsxDialogTracker();
         t.Observe(true, Unreadable("first"));
-        t.Observe(true, Failed);
+        t.Observe(true, Unreadable("second"));
 
         Assert.Equal(GsxDialogChange.Unreadable, t.Observe(true, Unreadable("Pick a truck", "<b>Pick a truck</b>")));
         Assert.Equal("Pick a truck", t.UnreadablePlainText);
@@ -310,8 +364,7 @@ public class GsxDialogTrackerTests
     public void Failed_reads_alone_carry_no_text()
     {
         var t = new GsxDialogTracker();
-        t.Observe(true, Failed);
-        t.Observe(true, Failed);
+        for (int i = 1; i < GsxDialogTracker.FailedReadsBeforeUnreadable; i++) t.Observe(true, Failed);
 
         Assert.Equal(GsxDialogChange.Unreadable, t.Observe(true, Failed));
         Assert.Equal("", t.UnreadablePlainText);
@@ -328,8 +381,13 @@ public class GsxDialogTrackerTests
         Assert.Null(t.Current);
         Assert.Equal(GsxDialogChange.None, t.Observe(false, null));
 
-        for (int i = 0; i < GsxDialogTracker.BadReadsBeforeUnreadable; i++) t.Observe(true, Failed);
+        for (int i = 0; i < GsxDialogTracker.BadReadsBeforeUnreadable; i++) t.Observe(true, Unreadable());
         t.Reset();
         Assert.Equal(GsxDialogChange.None, t.Observe(false, null));
+
+        // And the count of failed reads starts over.
+        for (int i = 1; i < GsxDialogTracker.FailedReadsBeforeUnreadable; i++) t.Observe(true, Failed);
+        t.Reset();
+        Assert.Equal(GsxDialogChange.None, t.Observe(true, Failed));
     }
 }

@@ -37,6 +37,15 @@ namespace MSFSBlindAssist.SimConnect
             EvalCoreAsync(urlNeedle, list => ResolvePageIdByUrl(list, urlNeedle), js, emptyOnThrown: true, ct);
 
         /// <summary>
+        /// <see cref="EvalByUrlAsync(string, string, CancellationToken)"/> for a caller that has
+        /// to tell "never reached the page" from "reached it and no reply came back":
+        /// <paramref name="onSent"/> runs once the expression has gone out on the socket. A ""
+        /// after that does not say the script did not run.
+        /// </summary>
+        public static Task<string> EvalByUrlAsync(string urlNeedle, string js, Action onSent, CancellationToken ct = default) =>
+            EvalCoreAsync(urlNeedle, list => ResolvePageIdByUrl(list, urlNeedle), js, emptyOnThrown: true, ct, onSent);
+
+        /// <summary>
         /// Whether the sim lists a page whose URL contains the needle: one HTTP GET, no socket.
         /// Null when that cannot be told (the debugger did not answer, or not with a page list).
         /// </summary>
@@ -50,7 +59,8 @@ namespace MSFSBlindAssist.SimConnect
         }
 
         private static async Task<string> EvalCoreAsync(
-            string ownershipKey, Func<string, int> resolvePageId, string js, bool emptyOnThrown, CancellationToken ct)
+            string ownershipKey, Func<string, int> resolvePageId, string js, bool emptyOnThrown, CancellationToken ct,
+            Action? onSent = null)
         {
             // Never a second socket on a view a persistent client owns; while this one runs, the
             // owner-to-be waits for it instead of connecting on top of it.
@@ -82,6 +92,7 @@ namespace MSFSBlindAssist.SimConnect
                     @params = new { expression = js, returnByValue = true, awaitPromise = true }
                 });
                 await ws.SendAsync(Encoding.UTF8.GetBytes(msg), WebSocketMessageType.Text, true, ct);
+                onSent?.Invoke();
 
                 using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 readCts.CancelAfter(5000);
@@ -159,10 +170,17 @@ namespace MSFSBlindAssist.SimConnect
             return -1;
         }
 
-        /// <summary>The id of the first page whose URL contains the needle (ignoring case), -1 when none does.</summary>
+        /// <summary>
+        /// The id of the page whose URL contains the needle (ignoring case), -1 when none does.
+        /// Of several, the highest id: the simulator numbers its pages upward, so that is the
+        /// newest. GSX gives every dialog a page of its own, and should the one it is taking
+        /// down still be listed beside the next dialog's, the next dialog's is the one to read.
+        /// Two such pages listed together have not been seen; this is a precaution.
+        /// </summary>
         internal static int ResolvePageIdByUrl(string pagelistJson, string urlNeedle)
         {
             using var doc = JsonDocument.Parse(pagelistJson);
+            int newest = -1;
             foreach (var view in doc.RootElement.EnumerateArray())
             {
                 if (view.ValueKind != JsonValueKind.Object) continue;
@@ -170,13 +188,13 @@ namespace MSFSBlindAssist.SimConnect
                 if ((u.GetString() ?? "").IndexOf(urlNeedle, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 if (view.TryGetProperty("id", out var idEl))
                 {
-                    if (idEl.ValueKind == JsonValueKind.Number && idEl.TryGetInt32(out var id)) return id;
-                    if (idEl.ValueKind == JsonValueKind.String
+                    if (idEl.ValueKind == JsonValueKind.Number && idEl.TryGetInt32(out var id)) newest = Math.Max(newest, id);
+                    else if (idEl.ValueKind == JsonValueKind.String
                         && int.TryParse(idEl.GetString(), System.Globalization.NumberStyles.Integer,
-                            System.Globalization.CultureInfo.InvariantCulture, out var n)) return n;
+                            System.Globalization.CultureInfo.InvariantCulture, out var n)) newest = Math.Max(newest, n);
                 }
             }
-            return -1;
+            return newest;
         }
 
         /// <summary>

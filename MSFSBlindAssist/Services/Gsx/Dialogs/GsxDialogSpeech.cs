@@ -13,23 +13,44 @@ public static class GsxDialogSpeech
     /// <summary>The answer was refused because GSX shows another dialog now, or none.</summary>
     public const string AnswerGone = "GSX no longer shows this dialog.";
 
-    /// <summary>The answer could not be delivered, or GSX did not act on it.</summary>
+    /// <summary>The answer could not be delivered.</summary>
     public const string AnswerFailed = "Could not answer the GSX dialog.";
+
+    /// <summary>
+    /// GSX's page took the answer, or may have, and the dialog is still showing seconds later.
+    /// Not "failed": a progress bar's Cancel is acted on when the profile's script next looks
+    /// at it, and a busy GSX acts late (GDLG-11).
+    /// </summary>
+    public const string AnswerNotActedOn = "GSX has not acted on your answer yet.";
 
     /// <summary>Added to Access GSX's status line while a blocking dialog is open.</summary>
     public const string StatusSuffix = "Waiting for an answer to a GSX dialog.";
+
+    /// <summary>Added to Access GSX's status line while GSX shows a dialog that was reported as unreadable.</summary>
+    public const string UnreadableStatusSuffix = "GSX is showing a dialog that MSFS Blind Assist cannot answer.";
 
     private const string DefaultInputLabel = "Text";
 
     /// <summary>
     /// Access GSX's status line: the service's own, plus <see cref="StatusSuffix"/> while GSX
-    /// waits for an answer, joined the way that line joins its parts.
+    /// waits for an answer, or <see cref="UnreadableStatusSuffix"/> while it shows a dialog the
+    /// app cannot answer, joined the way that line joins its parts.
     /// </summary>
-    public static string StatusLine(string status, bool dialogPending) =>
-        dialogPending ? status + " | " + StatusSuffix : status;
+    public static string StatusLine(string status, bool dialogPending, bool dialogUnreadable = false) =>
+        dialogPending ? status + " | " + StatusSuffix
+        : dialogUnreadable ? status + " | " + UnreadableStatusSuffix
+        : status;
 
     /// <summary>The message alone, for a window that took the keyboard: the reader says the rest.</summary>
     public static string Message(GsxDialog d) => Sentence(OneLine(d.Text));
+
+    /// <summary>
+    /// The message from position <paramref name="start"/> of the text the window shows, for a
+    /// reader that has just read what comes before it (CORE-7). "" when nothing is left, and
+    /// for a <paramref name="start"/> below zero, which is how a text box says it has no such line.
+    /// </summary>
+    public static string MessageFrom(string shown, int start) =>
+        string.IsNullOrEmpty(shown) || start < 0 || start >= shown.Length ? "" : Sentence(OneLine(shown[start..]));
 
     /// <summary>The whole dialog, for when Windows refused to bring its window to the front.</summary>
     public static string Full(GsxDialog d)

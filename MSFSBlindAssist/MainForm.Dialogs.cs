@@ -44,8 +44,10 @@ public partial class MainForm
         {
             _accessGsxForm = new Forms.AccessGSXForm(_gsxService, announcer)
             {
-                // The status line says when GSX waits for an answer to a profile's dialog.
+                // The status line says when GSX waits for an answer to a profile's dialog, and
+                // when it shows one this app cannot answer.
                 DialogPending = GsxDialogAwaitsAnswer,
+                DialogUnreadable = GsxDialogCannotBeAnswered,
             };
             _accessGsxForm.RefreshStatus();
         }
@@ -72,6 +74,10 @@ public partial class MainForm
 
     private bool GsxDialogAwaitsAnswer() =>
         _gsxDialogWatcher?.Current is { Kind: GsxDialogKind.Blocking };
+
+    // The dialog that was announced once as one this app cannot answer is still showing: GSX
+    // waits, and the announcement may have been cut off by a key.
+    private bool GsxDialogCannotBeAnswered() => _gsxDialogWatcher?.UnreadableShowing == true;
 
     /// <summary>The one answer window, built on the first dialog and reused for every later one.</summary>
     private Forms.GsxDialogForm EnsureGsxDialogForm()
@@ -135,9 +141,9 @@ public partial class MainForm
     }
 
     /// <summary>
-    /// GSX's page took the pilot's answer and still shows the same dialog seconds later
-    /// (<c>GsxDialogWatcher.AnswerNotTaken</c>, posted to this thread). The window says so and
-    /// takes a second press (GDLG-11).
+    /// GSX's page took the pilot's answer, or may have, and still shows the same dialog seconds
+    /// later (<c>GsxDialogWatcher.AnswerNotTaken</c>, posted to this thread). The window says
+    /// that GSX has not acted on it and takes a second press (GDLG-11).
     /// </summary>
     private void OnGsxDialogAnswerNotTaken(GsxDialog dialog)
     {

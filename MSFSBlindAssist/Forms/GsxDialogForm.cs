@@ -30,10 +30,6 @@ public sealed class GsxDialogForm : Form
     // After the stronger try, Windows needs a moment before the foreground window reads true.
     private const int ForceSettleMs = 200;
 
-    // An accepted answer closes the dialog within a second. Still open after this: the buttons
-    // take a press again. Whether the answer failed is not this timer's to say (GDLG-11).
-    private const int AnswerFollowUpMs = GsxDialogWatcher.AnswerNotTakenMs;
-
     private const int MaxVisibleChoices = 8;
 
     private readonly ScreenReaderAnnouncer _announcer;
@@ -48,10 +44,14 @@ public sealed class GsxDialogForm : Form
     // The window that had the keyboard before this one took it; it gets it back.
     private IntPtr _previousForeground;
 
-    // Bumped whenever the window is shown, hidden or rebuilt: a pending foreground check or
-    // answer follow-up that finds another number belongs to a dialog that has moved on.
+    // Bumped whenever the window is shown, hidden or rebuilt: a pending foreground check that
+    // finds another number belongs to a showing that has moved on.
     private int _sequence;
-    private bool _answering;
+
+    // Which press is taken and what becomes of an answer's result. It follows the DIALOG the
+    // window holds, not the window being on screen: bringing the window back mid-answer must
+    // not unlock the buttons, and putting it away must not swallow a failure.
+    private readonly GsxDialogAnswerLock _answerLock = new();
 
     /// <param name="answer">Sends (dialog, button answer name, GSX's index of the chosen row or null, the text fields' values) to GSX.</param>
     public GsxDialogForm(
@@ -95,15 +95,16 @@ public sealed class GsxDialogForm : Form
         if (foreground != Handle) _previousForeground = foreground;
 
         int sequence = ++_sequence;
-        _answering = false;
         if (ShownDialog is { } shown && IsSameDialog(shown, dialog))
         {
             // Brought back (Access GSX) with the dialog it already holds: what the pilot typed
-            // and selected stays; a progress bar gets its newest message and percent.
+            // and selected stays, and so does an answer that is on its way; a progress bar
+            // gets its newest message and percent.
             UpdateProgress(dialog);
         }
         else
         {
+            _answerLock.DialogChanged();
             Rebuild(dialog);
         }
         ShownDialog = dialog;
@@ -141,7 +142,7 @@ public sealed class GsxDialogForm : Form
     public void CloseDialog()
     {
         _sequence++;
-        _answering = false;
+        _answerLock.DialogChanged();
         ShownDialog = null;
         HideAndGiveKeyboardBack();
     }
@@ -385,10 +386,10 @@ public sealed class GsxDialogForm : Form
                 return;
             }
 
-            // In front: the reader says the title and the focused control. The message is added
-            // unless the reader has just read all of it as that control (CORE-7).
-            string message = GsxDialogSpeech.Message(dialog);
-            if (message.Length > 0 && !ReaderReadTheWholeMessage()) _announcer.Announce(message);
+            // In front: the reader says the title and the focused control. The message is added,
+            // less what the reader has just read of it as that control (CORE-7).
+            string message = MessageTheReaderLeftOut(dialog);
+            if (message.Length > 0) _announcer.Announce(message);
         }
         catch (Exception ex)
         {
@@ -396,13 +397,15 @@ public sealed class GsxDialogForm : Form
         }
     }
 
-    // With focus on the message box a screen reader reads the line the caret is on. When the
-    // whole message is that one line, the pilot has heard it.
-    private bool ReaderReadTheWholeMessage()
+    // With focus on the message box a screen reader reads the line the caret is on: the first
+    // one as the box shows it, wrapped. The pilot has heard that much; what follows it is
+    // spoken, and nothing when the message is that one line. Not settled by ear with a screen
+    // reader yet.
+    private string MessageTheReaderLeftOut(GsxDialog dialog)
     {
-        if (_messageBox is null || !ReferenceEquals(FirstControl, _messageBox) || !_messageBox.Focused) return false;
-        int length = _messageBox.TextLength;
-        return length == 0 || _messageBox.GetLineFromCharIndex(length - 1) == 0;
+        if (_messageBox is null || !ReferenceEquals(FirstControl, _messageBox) || !_messageBox.Focused)
+            return GsxDialogSpeech.Message(dialog);
+        return GsxDialogSpeech.MessageFrom(_messageBox.Text, _messageBox.GetFirstCharIndexFromLine(1));
     }
 
     private bool MovedOn(int sequence) => IsDisposed || Disposing || sequence != _sequence;
@@ -410,23 +413,24 @@ public sealed class GsxDialogForm : Form
     // ── Answering ────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// GSX's page took the answer for <paramref name="dialog"/>, and a read made seconds later
-    /// still shows it (<c>GsxDialogWatcher.AnswerNotTaken</c>): say so, and take a second press.
-    /// Said with the window put away too: the pilot pressed a button and GSX still waits.
+    /// GSX's page took the answer for <paramref name="dialog"/>, or may have, and a read made
+    /// seconds later still shows it (<c>GsxDialogWatcher.AnswerNotTaken</c>): say that GSX has
+    /// not acted on it, and take a second press. Never "failed": a progress bar's Cancel, or a
+    /// busy GSX, acts late. Said with the window put away too: the pilot pressed a button and
+    /// GSX still waits.
     /// </summary>
     public void AnswerNotTaken(GsxDialog dialog)
     {
         if (dialog is null || ShownDialog is not { } shown || !IsSameDialog(shown, dialog)) return;
-        _answering = false;
-        _announcer.Announce(GsxDialogSpeech.AnswerFailed);
+        _answerLock.VerdictArrived();
+        _announcer.Announce(GsxDialogSpeech.AnswerNotActedOn);
     }
 
     private async void OnAnswerPressed(string answerName)
     {
         var dialog = ShownDialog;
-        if (dialog is null || _answering) return;
-        _answering = true;
-        int sequence = _sequence;
+        // Not taken while an answer is on its way or GSX has not been seen to act on one.
+        if (dialog is null || !_answerLock.TryBegin(out int ticket)) return;
 
         try
         {
@@ -441,38 +445,36 @@ public sealed class GsxDialogForm : Form
                 Log.Debug("GsxDialog", $"Answering failed: {ex.Message}");
                 result = GsxDialogAnswerResult.Failed;
             }
-            // Closed or replaced while the answer was on its way: the watcher has spoken for it.
-            if (MovedOn(sequence)) return;
+            if (IsDisposed || Disposing) return;
 
-            switch (result)
+            // The result is this dialog's whether the window is on screen or was put away
+            // meanwhile. For a dialog closed or replaced meanwhile the watcher has spoken.
+            switch (_answerLock.Complete(ticket, result))
             {
-                case GsxDialogAnswerResult.Ok:
-                    // Nothing is said on success (CORE-7): the window closes when GSX takes the
-                    // dialog down, and GSX's next menu or status speaks for itself.
-                    await Task.Delay(AnswerFollowUpMs);
-                    if (MovedOn(sequence)) return;
-                    // Still open. The buttons take a press again, and nothing is said here
-                    // (GDLG-11): time alone does not say the answer failed. Measured 2026-12-09,
-                    // the read after an answer can hang while GSX takes its page down, and
-                    // "Could not answer" was then said over an answer that had worked. Only the
-                    // watcher's read of the page says it (AnswerNotTaken).
-                    _answering = false;
+                case GsxDialogAnswerFollowUp.AwaitVerdict:
+                    // Nothing is said (CORE-7): the window closes when GSX takes the dialog
+                    // down, and GSX's next menu or status speaks for itself. Whether GSX acted
+                    // is not a timer's to say (GDLG-11). Measured 2026-12-09, the read after an
+                    // answer can hang while GSX takes its page down, and "Could not answer" was
+                    // then said over an answer that had worked. Only the watcher's read of the
+                    // page says it (AnswerNotTaken), and that frees the buttons. This wait is
+                    // for reads that keep failing: no verdict comes, and the buttons must not
+                    // stay locked.
+                    await Task.Delay(GsxDialogAnswerLock.UnlockWithoutVerdictMs);
+                    _answerLock.Release(ticket);
                     break;
-                case GsxDialogAnswerResult.Gone:
-                case GsxDialogAnswerResult.Changed:
+                case GsxDialogAnswerFollowUp.SayGone:
                     // The window follows the next poll: it closes, or is rebuilt for the new dialog.
-                    _answering = false;
                     _announcer.Announce(GsxDialogSpeech.AnswerGone);
                     break;
-                default:
-                    _answering = false;
+                case GsxDialogAnswerFollowUp.SayFailed:
                     _announcer.Announce(GsxDialogSpeech.AnswerFailed);
                     break;
             }
         }
         catch (Exception ex)
         {
-            _answering = false;
+            _answerLock.Release(ticket);
             Log.Debug("GsxDialog", $"Answer handling failed: {ex.Message}");
         }
     }

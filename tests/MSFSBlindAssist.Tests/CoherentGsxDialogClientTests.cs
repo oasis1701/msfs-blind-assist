@@ -41,6 +41,22 @@ public class CoherentGsxDialogClientTests
     }
 
     [Theory]
+    // Every dialog gets a page of its own, with a higher id than the one before. Should the
+    // page GSX is taking down still be listed beside the next dialog's, the newer one is read.
+    [InlineData("52", "53", 53)]
+    [InlineData("53", "52", 53)]
+    [InlineData("\"52\"", "53", 53)]
+    [InlineData("53", "null", 53)]
+    public void ResolvePageIdByUrl_takes_the_newest_of_two_dialog_pages(string firstId, string secondId, int expected)
+    {
+        string list = "[{\"id\":" + firstId + ",\"title\":\"GSX\",\"url\":\"coui://html_ui/InGamePanels/FSDT_GSX_Windows/FSDT_GSX_Dialog.html\"},"
+            + "{\"id\":99,\"title\":\"GSX\",\"url\":\"coui://html_ui/ingamePanels/FSDT_GSX_Windows/FSDT_GSX_Map.html\"},"
+            + "{\"id\":" + secondId + ",\"title\":\"GSX\",\"url\":\"coui://html_ui/InGamePanels/FSDT_GSX_Windows/FSDT_GSX_Dialog.html\"}]";
+
+        Assert.Equal(expected, CoherentEvalClient.ResolvePageIdByUrl(list, Needle));
+    }
+
+    [Theory]
     [InlineData("not json")]
     [InlineData("")]
     [InlineData("{}")]
@@ -191,6 +207,37 @@ public class CoherentGsxDialogClientTests
         var result = await client.AnswerAsync(1, "Go?", "ok", null, [], CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.Equal(GsxDialogAnswerResult.Ok, result);
+    }
+
+    [Fact]
+    public async Task An_answer_that_went_out_and_got_no_reply_is_unknown_not_failed()
+    {
+        // GSX's page may have run it all the same: the pilot must not be told it failed.
+        var client = new CoherentGsxDialogClient(
+            (_, _, _) => Task.FromResult(""),
+            (_, _, onSent, _) => { onSent(); return Task.FromResult(""); });
+
+        Assert.Equal(GsxDialogAnswerResult.Unknown, await client.AnswerAsync(1, "Go?", "ok", null, [], CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task An_answer_that_never_went_out_is_failed()
+    {
+        var client = new CoherentGsxDialogClient(
+            (_, _, _) => Task.FromResult(""),
+            (_, _, _, _) => Task.FromResult(""));
+
+        Assert.Equal(GsxDialogAnswerResult.Failed, await client.AnswerAsync(1, "Go?", "ok", null, [], CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task An_answer_the_page_refused_is_what_the_page_said()
+    {
+        var client = new CoherentGsxDialogClient(
+            (_, _, _) => Task.FromResult(""),
+            (_, _, onSent, _) => { onSent(); return Task.FromResult("{\"ok\":false,\"why\":\"changed\"}"); });
+
+        Assert.Equal(GsxDialogAnswerResult.Changed, await client.AnswerAsync(1, "Go?", "ok", null, [], CancellationToken.None));
     }
 
     [Fact]

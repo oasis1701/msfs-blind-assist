@@ -8,11 +8,11 @@
 // Evaluated on every call by CoherentGsxDialogClient (one-shot, GDLG-1): it defines
 // window.__MSFSBA_GSX_DIALOG again each time and installs nothing else: no listener, no timer.
 // Until answer() is called it changes one thing in the page, once per dialog: it takes the
-// cursor off GSX's own text field (GDLG-12).
+// cursor off GSX's own text field (GDLG-12), and keeps a note of that on GSX's page element.
 //
 //   read()   -> JSON string. {"present":false} | the dialog | {"present":true,"unreadable":true,...}
-//               | {"error":...}. Focuses nothing. The dialog carries "cursorOff":true on the one
-//               read that took the cursor off a text field.
+//               | {"error":...}. Focuses nothing. The dialog carries "cursorOff":true on the read
+//               that took the cursor off a text field and on every later read of that dialog.
 //   answer(n, text, answer, choice, values) -> JSON string. {"ok":true,"route":...} |
 //               {"ok":false,"why":"gone"|"changed"|"no-button"|"error"}.
 //
@@ -23,7 +23,8 @@
 //   GDLG-4  a layout this script does not understand is reported as unreadable, never guessed at,
 //           and never answered.
 //   GDLG-12 read() takes the cursor off GSX's own text field the first time it finds it there,
-//           once per dialog, and only in a text entry it understands.
+//           once per dialog, only in a dialog's first seconds and only in a text entry it
+//           understands.
 //
 // ES5 only: the page runs in the sim's Coherent GT engine.
 (function () {
@@ -114,22 +115,41 @@
   // that field instead of the simulator (measured), and Enter or Escape answer the dialog
   // (GSX's page code). The first read that finds the cursor in one of the dialog's fields takes
   // it off (measured: keys then no longer reach the field; by GSX's page code its own blur
-  // handler hands the keys back to the simulator, UNFOCUS_INPUT_FIELD). Once per dialog: a
-  // later click on the field, by someone typing in GSX's own panel, is left alone. A field
-  // that keeps the cursor is tried again on the next read.
+  // handler hands the keys back to the simulator, UNFOCUS_INPUT_FIELD). Once per dialog, and
+  // only while the dialog is new (CURSOR_WATCH_MS from its first read): what is taken off is
+  // the cursor GSX put there itself. A later click on the field, by someone typing in GSX's
+  // own panel, is left alone, whether or not a cursor was taken off before. A field that keeps
+  // the cursor is tried again on the next read.
+  //
+  // Returns true on the read that took the cursor off AND on every later read of that dialog:
+  // the reply to the read that did it can be lost (a read cut short, a poll dropped), and the
+  // app writes its log line from whichever read arrives first. The note is kept on GSX's page
+  // element, since this script is evaluated afresh on every call.
+  var CURSOR_WATCH_MS = 3000;
+
   function takeCursorOff(el, fields) {
     try {
       var n = el.dialog.n;
-      if (el.__msfsbaCursorOffFor === n) return false;
+      var note = el.__msfsbaCursor;
+      if (!note || note.n !== n) note = el.__msfsbaCursor = { n: n, since: Date.now(), took: false };
+      if (note.took) return true;
+      if (Date.now() - note.since > CURSOR_WATCH_MS) return false;
       var active = document.activeElement;
       if (!active || fields.indexOf(active) < 0) return false;
       active.blur();
       if (document.activeElement === active) return false;
-      el.__msfsbaCursorOffFor = n;
+      note.took = true;
       return true;
     } catch (e) {
       return false; // the read matters more than the cursor
     }
+  }
+
+  // GSX numbers its dialogs with whole numbers. answer() is refused unless the number matches
+  // (GDLG-3), and the app reads anything else as 0: a dialog with another kind of number would
+  // open a window that can never be answered, so it is not understood (GDLG-4).
+  function isWholeNumber(value) {
+    return typeof value === 'number' && isFinite(value) && Math.floor(value) === value;
   }
 
   function read() {
@@ -141,7 +161,7 @@
       var gaugeFill = host.querySelector('#gsxDlgGaugeFill');
       var gaugeText = host.querySelector('#gsxDlgGaugeText');
       var hasGauge = !!(gaugeFill || gaugeText);
-      var understood = !!textEl;
+      var understood = !!textEl && isWholeNumber(el.dialog.n);
 
       var buttons = list(host.querySelectorAll('[data-answer]')).map(function (b) {
         var label = b.querySelector('.gsx-icon-label');

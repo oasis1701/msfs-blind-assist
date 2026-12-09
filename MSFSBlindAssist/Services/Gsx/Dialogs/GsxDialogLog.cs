@@ -42,7 +42,7 @@ public static class GsxDialogLog
 
     /// <param name="button">GSX's answer name of the pressed button.</param>
     /// <param name="choice">GSX's index of the chosen row, null when the dialog has no choices.</param>
-    /// <param name="result"><c>ok</c>, <c>gone</c>, <c>changed</c> or <c>failed</c>.</param>
+    /// <param name="result"><c>ok</c>, <c>gone</c>, <c>changed</c>, <c>failed</c>, or <c>unknown</c> for an answer that went out and got no reply.</param>
     public static string FormatAnswered(int number, string button, int? choice, string result) =>
         $"ev=dialog what=answered n={Number(number)} button={Token(button)} " +
         $"choice={(choice is int c ? Number(c) : GsxDiagnosticLog.None)} result={Token(result)}";
@@ -57,7 +57,7 @@ public static class GsxDialogLog
 
     /// <summary>
     /// The reader script took the cursor off GSX's own text field (GDLG-12): once per dialog,
-    /// on the read that did it. Without this line nothing shows that it happened.
+    /// on the first read that reports it. Without this line nothing shows that it happened.
     /// </summary>
     public static string FormatCursorOff(int number) => $"ev=dialog what=cursor-off n={Number(number)}";
 

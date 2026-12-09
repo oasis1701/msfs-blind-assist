@@ -147,14 +147,14 @@ When GSX is running two or more services at the same time — boarding and refue
 
 Some GSX profiles ask you something before a service starts. A profile is the file that tells GSX how an airport or an aircraft is set up, and its author can make GSX show a dialog: a message with buttons such as OK and Cancel or Yes and No, a list to choose from, or one or more text boxes to fill in. For example, some airport profiles ask once whether they should pick the ground handling, catering and fueling companies for you or show you a list each time. GSX draws these dialogs inside the simulator, where a screen reader cannot see them, and it waits: until the question is answered, the service you asked for does not start.
 
-BA shows the same dialog as an ordinary window. It opens by itself, in front of whatever you are doing, and its title is the one the profile gave the dialog. Your screen reader says the title and the control you land on, and BA reads the message. The window has:
+BA shows the same dialog as an ordinary window. It opens by itself, in front of whatever you are doing, and its title is the one the profile gave the dialog. Your screen reader says the title and the control you land on, and BA reads the message. When you land on the message itself, your screen reader reads its first line and BA reads the rest. The window has:
 
 - **Message** — the question, in a read-only box.
 - **Choices** — a list, when the dialog offers one. Use the Up and Down arrow keys to pick. The choice GSX had selected is selected when the window opens.
 - **Text boxes** — one for each thing the dialog asks you to type, named as GSX names them. A box may already hold a suggested value.
 - **Buttons** — the dialog's own buttons, with GSX's wording.
 
-To answer, press Tab until you reach the button you want, then press Space or Enter on it. When GSX has taken your answer the window closes and you are back where you were.
+To answer, press Tab until you reach the button you want, then press Space or Enter on it. When GSX has taken your answer the window closes and you are back where you were. This usually takes less than a second. Until BA knows what became of your answer, the buttons do not take a second press, so a dialog is never answered twice.
 
 <div class="callout tip" role="note" markdown="1">
 
@@ -177,8 +177,9 @@ A profile can also show a **progress bar** while it works on something. Nothing 
 You may also hear:
 
 - *"GSX no longer shows this dialog."* — GSX moved on before your answer arrived. If another dialog took its place, the window shows that one.
-- *"Could not answer the GSX dialog."* — the answer did not get through, or GSX did not act on it. Press the button again. If it keeps failing, restart GSX with **D** in the Access GSX window and request the service again.
-- *"GSX is showing a dialog in the simulator that MSFS Blind Assist cannot answer. It says:"* followed by its text, or *"... that MSFS Blind Assist cannot read."* — GSX is showing something BA does not recognize. BA never answers it for you. If GSX stays stuck, restart it with **D** in the Access GSX window. Please send in gsx.log (see [Logs and Getting Help](getting-started.md#logs-and-help)) so support for it can be added.
+- *"Could not answer the GSX dialog."* — the answer did not get through to GSX. Press the button again. If it keeps failing, restart GSX with **D** in the Access GSX window and request the service again.
+- *"GSX has not acted on your answer yet."* — a few seconds after your answer, GSX still shows the same dialog. GSX may only be busy, and a progress bar's Cancel can take a while to work. Give it a moment. If nothing happens, press the button again; if GSX stays stuck, restart it with **D** in the Access GSX window and request the service again.
+- *"GSX is showing a dialog in the simulator that MSFS Blind Assist cannot answer. It says:"* followed by its text, or *"... that MSFS Blind Assist cannot read."* — GSX is showing something BA does not recognize. BA never answers it for you. BA says this once; for as long as GSX shows that dialog, the GSX status line in the Access GSX window ends with *"GSX is showing a dialog that MSFS Blind Assist cannot answer."* If GSX stays stuck, restart it with **D** in the Access GSX window. Please send in gsx.log (see [Logs and Getting Help](getting-started.md#logs-and-help)) so support for it can be added.
 
 ### If GSX cannot be reached {#if-gsx-cannot-be-reached}
 

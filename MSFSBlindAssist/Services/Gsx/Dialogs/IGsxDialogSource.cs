@@ -11,6 +11,12 @@ public enum GsxDialogAnswerResult
     Changed,
     /// <summary>The answer could not be delivered (no connection, no such button, a script error).</summary>
     Failed,
+    /// <summary>
+    /// The answer went out and no reply came back, or the wait for it ran out: GSX's page may or
+    /// may not have taken it. Never reported as failed; the next read of the page that works
+    /// says what became of it (GDLG-11).
+    /// </summary>
+    Unknown,
 }
 
 /// <summary>

@@ -26,10 +26,20 @@ public enum GsxDialogChange
 public sealed class GsxDialogTracker
 {
     /// <summary>
-    /// Bad reads in a row before a dialog is called unreadable: one slow frame, or the moment
-    /// GSX rebuilds its layout, must say nothing.
+    /// Reads in a row of a layout that is not understood before a dialog is called unreadable:
+    /// the moment GSX rebuilds its layout must say nothing.
     /// </summary>
     public const int BadReadsBeforeUnreadable = 3;
+
+    /// <summary>
+    /// Bad reads in a row before a dialog is called unreadable when the reads FAILED (no reply,
+    /// a timeout, a script error) and no dialog is on record. A failed read is not a layout seen
+    /// and not understood: a simulator that stutters while the dialog's page appears fails a few
+    /// reads and then shows a dialog that reads fine, and three such reads must not announce a
+    /// dialog that "cannot be read". A page whose reads never work is still announced, later:
+    /// with the steady poll this many reads span eight seconds or more.
+    /// </summary>
+    public const int FailedReadsBeforeUnreadable = 8;
 
     /// <summary>
     /// Reads in a row of a LISTED page that shows no dialog before a dialog on record counts as
@@ -40,8 +50,15 @@ public sealed class GsxDialogTracker
     public const int EmptyReadsBeforeClosed = 4;
 
     private int _badReads;
+    private int _failedReads;
     private int _emptyReads;
     private bool _unreadableReported;
+
+    /// <summary>
+    /// True from the report of an unreadable dialog until it is gone: GSX shows something the
+    /// pilot was told of once and cannot answer here.
+    /// </summary>
+    public bool UnreadableReported => _unreadableReported;
 
     /// <summary>
     /// True while a dialog on record is kept over a listed page that shows none: the next read
@@ -114,7 +131,12 @@ public sealed class GsxDialogTracker
         // counts nor clears the count; only a layout positively seen and not understood does.
         if (Current is not null && !unreadable) return GsxDialogChange.None;
         if (_unreadableReported) return GsxDialogChange.None;
-        if (++_badReads < BadReadsBeforeUnreadable) return GsxDialogChange.None;
+        // A layout seen and not understood counts toward the short limit. A read that failed
+        // counts toward the long one only (see FailedReadsBeforeUnreadable).
+        if (unreadable) _badReads++;
+        else _failedReads++;
+        if (_badReads < BadReadsBeforeUnreadable && _badReads + _failedReads < FailedReadsBeforeUnreadable)
+            return GsxDialogChange.None;
 
         Current = null;
         _unreadableReported = true;
@@ -126,6 +148,7 @@ public sealed class GsxDialogTracker
     {
         Current = null;
         _badReads = 0;
+        _failedReads = 0;
         _emptyReads = 0;
         _unreadableReported = false;
         UnreadablePlainText = "";

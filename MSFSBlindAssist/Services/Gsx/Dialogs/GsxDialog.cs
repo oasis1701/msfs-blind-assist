@@ -69,8 +69,10 @@ public sealed class GsxDialog
     public string Html { get; } = "";
 
     /// <summary>
-    /// True on the one read in which the reader script took the cursor off GSX's own text field
-    /// (GDLG-12). It describes that read, not the dialog: the reads after it carry false.
+    /// True once the reader script has taken the cursor off GSX's own text field for this
+    /// dialog (GDLG-12): on the read that did it and on every later read of that dialog, so a
+    /// read that was lost cannot take the news with it. Not part of what makes two reads the
+    /// same dialog; <c>GsxDialogWatcher</c> logs it once per dialog.
     /// </summary>
     public bool CursorTakenOff { get; }
 

@@ -197,6 +197,18 @@ test('a text field GSX gave no number is not understood', () => {
   assert.equal(r.unreadable, true);
 });
 
+test('a dialog whose number is not a whole number is not understood', () => {
+  // The answer is refused unless the number matches, and the app reads a number that is not a
+  // whole one as 0: such a dialog would open a window that can never be answered.
+  for (const n of ['3', undefined, null, 2.5, NaN, Infinity]) {
+    const r = read('message-ok-cancel', { dialog: { n: n } });
+    assert.equal(r.unreadable, true, String(n));
+    assert.equal(r.n, undefined, String(n));
+    assert.ok(r.plain.includes('OK'), String(n));
+  }
+  assert.equal(read('message-ok-cancel', { dialog: { n: 0 } }).n, 0);
+});
+
 test('unreadable html carries no input value', () => {
   const r = read('input-three', INPUT_THREE, ({ document }) => {
     document.querySelector('#gsxDlgText').removeAttribute('id');
@@ -219,8 +231,14 @@ test('read never focuses anything, and changes nothing while no field has the cu
 });
 
 // GDLG-12: GSX puts the cursor in its own first text field, and with the cursor there a key
-// pressed in the simulator goes into that field. The reader takes the cursor off, once.
+// pressed in the simulator goes into that field. The reader takes the cursor off, once, and
+// only in a dialog's first seconds.
 const INPUT_ONE = { dialog: { n: 6, choice: null } };
+
+// The reader notes when it first read a dialog; this moves that moment into the past.
+function secondsPass(ctx, seconds) {
+  ctx.el.__msfsbaCursor.since -= seconds * 1000;
+}
 
 // What GSX does by itself when a text entry appears: focus() on a field.
 function gsxFocuses(ctx, index) {
@@ -258,9 +276,36 @@ test('the cursor is taken off once: a later click on the field is left alone', (
   const input = gsxFocuses(ctx, 0);
   const r = JSON.parse(ctx.A.read());
 
-  assert.equal(r.cursorOff, undefined);
   assert.equal(ctx.document.activeElement, input);
   assert.equal(r.n, 6);
+});
+
+test('once the cursor was taken off, every read of that dialog says so', () => {
+  // The read that took it off can be lost on its way back; the next one still carries the flag.
+  const ctx = load('input-one', INPUT_ONE);
+  gsxFocuses(ctx, 0);
+  assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);
+
+  assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);
+  secondsPass(ctx, 60);
+  assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);
+  assert.equal(ctx.window.__focuses, 1);
+});
+
+test('a field that gets the cursor after a dialog\'s first seconds keeps it', () => {
+  // GSX did not put the cursor there, so nothing was taken off. Seconds later someone clicks
+  // the field to type in GSX's own panel: that is theirs.
+  const ctx = load('input-one', INPUT_ONE);
+  assert.equal(JSON.parse(ctx.A.read()).cursorOff, undefined);
+  secondsPass(ctx, 4);
+
+  const input = gsxFocuses(ctx, 0);
+  const r = JSON.parse(ctx.A.read());
+
+  assert.equal(r.cursorOff, undefined);
+  assert.equal(ctx.document.activeElement, input);
+  assert.equal(JSON.parse(ctx.A.read()).cursorOff, undefined);
+  assert.equal(ctx.document.activeElement, input);
 });
 
 test('a field GSX focuses only after the first read still loses the cursor', () => {
@@ -286,11 +331,22 @@ test('the next dialog on the same page has its own turn', () => {
   gsxFocuses(ctx, 0);
   assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);
 
+  secondsPass(ctx, 60);
   ctx.el.dialog = { n: 7, choice: null };
   gsxFocuses(ctx, 0);
 
   assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);
   assert.equal(ctx.document.activeElement, ctx.document.body);
+});
+
+test('the next dialog does not inherit the flag', () => {
+  const ctx = load('input-one', INPUT_ONE);
+  gsxFocuses(ctx, 0);
+  assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);
+
+  ctx.el.dialog = { n: 7, choice: null };
+
+  assert.equal(JSON.parse(ctx.A.read()).cursorOff, undefined);
 });
 
 test('a layout that is not understood keeps its cursor', () => {

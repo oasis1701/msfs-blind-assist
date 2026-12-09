@@ -783,12 +783,15 @@ public partial class MainForm : Form
         _gsxService.AnnounceWhenFormHidden =
             MSFSBlindAssist.Settings.SettingsManager.Current.GsxBackgroundMonitoring;
 
-        // GSX's handler dialogs. The watcher asks only while GSX answers on its Remote API, and
-        // posts what it finds to this thread; a post into a window that is going away is
-        // dropped (A380C-6: an IsHandleCreated check alone races handle destruction).
+        // GSX's handler dialogs. The watcher looks for one only while GSX runs: its Remote API
+        // answers, or GSX's engine says it has started. Reading and answering go through the
+        // simulator's debugger and need no Remote API, so a connection that dropped (Restart
+        // GSX, a port conflict) must not hide a profile's question. It posts what it finds to
+        // this thread; a post into a window that is going away is dropped (A380C-6: an
+        // IsHandleCreated check alone races handle destruction).
         _gsxDialogWatcher = new MSFSBlindAssist.Services.Gsx.Dialogs.GsxDialogWatcher(
             new CoherentGsxDialogClient(),
-            gsxAvailable: () => _gsxService?.RemoteApiAvailable == true,
+            gsxAvailable: () => _gsxService?.RemoteApiAvailable == true || GsxCouatlRunning(),
             postToUi: action =>
             {
                 try { if (IsHandleCreated) BeginInvoke(action); }

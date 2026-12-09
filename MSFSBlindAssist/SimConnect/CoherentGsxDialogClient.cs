@@ -35,6 +35,7 @@ public sealed class CoherentGsxDialogClient : IGsxDialogSource
 
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
     private readonly Func<string, string, CancellationToken, Task<string>> _eval;
+    private readonly Func<string, string, Action, CancellationToken, Task<string>> _evalAnswer;
     private string? _agent;
     private bool _agentMissingLogged;
 
@@ -48,11 +49,17 @@ public sealed class CoherentGsxDialogClient : IGsxDialogSource
     /// </summary>
     internal int ReadTimeoutMs { get; set; } = 1500;
 
-    public CoherentGsxDialogClient() : this(CoherentEvalClient.EvalByUrlAsync) { }
+    public CoherentGsxDialogClient() : this(CoherentEvalClient.EvalByUrlAsync, CoherentEvalClient.EvalByUrlAsync) { }
 
     /// <param name="eval">(URL needle, expression, token) to the script's result; "" when it failed. Replaced in tests.</param>
-    internal CoherentGsxDialogClient(Func<string, string, CancellationToken, Task<string>> eval) =>
+    /// <param name="evalAnswer">The same for an answer, with a callback it runs once the expression has gone out. Null: <paramref name="eval"/>, which never says so.</param>
+    internal CoherentGsxDialogClient(
+        Func<string, string, CancellationToken, Task<string>> eval,
+        Func<string, string, Action, CancellationToken, Task<string>>? evalAnswer = null)
+    {
         _eval = eval ?? throw new ArgumentNullException(nameof(eval));
+        _evalAnswer = evalAnswer ?? ((needle, expression, _, ct) => eval(needle, expression, ct));
+    }
 
     public Task<bool?> IsDialogPagePresentAsync(CancellationToken ct) =>
         CoherentEvalClient.IsPageListedByUrlAsync(PageUrlNeedle, ct);
@@ -86,7 +93,12 @@ public sealed class CoherentGsxDialogClient : IGsxDialogSource
         try
         {
             string expression = BuildAnswerExpression(agent, number, text, answer, choice, values);
-            return ParseAnswerResult(await _eval(PageUrlNeedle, expression, ct).ConfigureAwait(false));
+            bool sent = false;
+            string reply = await _evalAnswer(PageUrlNeedle, expression, () => sent = true, ct).ConfigureAwait(false);
+            // It went out and nothing came back (a simulator that hitched, a socket that
+            // dropped): GSX's page may have run it all the same. Never "failed" (GDLG-11).
+            if (sent && string.IsNullOrWhiteSpace(reply)) return GsxDialogAnswerResult.Unknown;
+            return ParseAnswerResult(reply);
         }
         finally { _oneAtATime.Release(); }
     }
