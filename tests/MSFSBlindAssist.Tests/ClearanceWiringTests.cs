@@ -155,7 +155,7 @@ public class ClearanceWiringTests
         Assert.Contains("_clearanceProgress = _clearanceProgress.WithPutBack(restoredCrossings, stopNodeId);",
             Member(manager, "private void PutClearedStopBack("));
 
-        string recalc = Member(RoutingSource(), "private void TryRecalculateRoute(");
+        string recalc = Member(RoutingSource(), "private bool TryRecalculateRoute(");
         int settle = recalc.IndexOf("_clearanceProgress = _clearanceProgress.Settled(", StringComparison.Ordinal);
         int adopt = recalc.IndexOf("AdoptRoute(newRoute,", StringComparison.Ordinal);
         int placed = recalc.IndexOf("_clearanceProgress = _clearanceProgress.WithPlaced(recalcPlacedStops)", StringComparison.Ordinal);
@@ -169,7 +169,7 @@ public class ClearanceWiringTests
     [Fact]
     public void A_recalculation_keeps_a_stop_with_no_row_only_while_it_is_not_passed()
     {
-        string recalc = Member(RoutingSource(), "private void TryRecalculateRoute(");
+        string recalc = Member(RoutingSource(), "private bool TryRecalculateRoute(");
 
         Assert.Contains("int rowsBehind = sequenceRemains ? seqOffset : int.MaxValue;", recalc);
         Assert.Contains("var remappedRwy = ClearanceRows.After(_clearanceProgress.CarriedOver(_userRunwayHoldShorts, loadedRows,", recalc);
@@ -195,7 +195,7 @@ public class ClearanceWiringTests
         Assert.Contains("_clearanceProgress = _clearanceProgress.WithPlaced(placedStops) with { RouteFirstRow = taxiwaySequence is { Count: > 0 } ? 0 : -1 };",
             Member(routing, "public string? LoadRoute("));
         Assert.Contains("_clearanceProgress = _clearanceProgress.WithPlaced(recalcPlacedStops) with { RouteFirstRow = sequenceRemains ? seqOffset : -1 };",
-            Member(routing, "private void TryRecalculateRoute("));
+            Member(routing, "private bool TryRecalculateRoute("));
     }
 
     // Fix round 1: the turns made on the route a recalculation replaces (Made at its cursor, or made by a corner cut)
@@ -203,7 +203,7 @@ public class ClearanceWiringTests
     [Fact]
     public void Turns_made_are_remembered_across_a_recalculation()
     {
-        string recalc = Member(RoutingSource(), "private void TryRecalculateRoute(");
+        string recalc = Member(RoutingSource(), "private bool TryRecalculateRoute(");
 
         // Read at the cursor as the aircraft stands: one back while holding short (HandleHoldShort has moved it past the
         // stop), so a turn just beyond a stop is not made while the aircraft holds short of it.

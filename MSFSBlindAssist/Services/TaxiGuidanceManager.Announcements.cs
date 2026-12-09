@@ -875,6 +875,10 @@ public partial class TaxiGuidanceManager
             }
         }
 
+        string offer = _rerouteOffered && _state == TaxiGuidanceState.Taxiing
+            ? Navigation.RerouteOffer.StatusSuffix
+            : "";
+
         // The next stop of any kind (the Hold short key's finder), the route's last segment left out: the sentence's end
         // already names it. A cleared crossing is named as one, so the pilot hears BA will not stop there.
         string stopClause = "";
@@ -889,7 +893,7 @@ public partial class TaxiGuidanceManager
         // runway is not the runway (_routeEndsFarFromRunway): "450 metres to Runway 20L" there
         // was 450 m to a point 1,500 m from it.
         string distanceTo = Navigation.RunwayReachGate.StatusDistanceTarget(_destinationName, _routeEndsFarFromRunway);
-        return $"{taxiway}{nextTurn}{stopClause}, {distStr} to {distanceTo}.";
+        return $"{taxiway}{nextTurn}{stopClause}, {distStr} to {distanceTo}.{offer}";
         } // end lock(_stateLock)
     }
 
