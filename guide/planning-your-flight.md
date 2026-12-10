@@ -647,7 +647,7 @@ The Basic controls panel, the panels that add-ons put on the simulator's toolbar
 - ***"Could not open the Weather panel."*** (with the panel's name) The simulator did not open the panel, or BA could not read it. Choose its button again.
 - ***"Weather panel did not close."*** (with the panel's name) BA pressed the panel's toolbar button to close it, and the simulator still shows it as open. You can hear this a few seconds after you have hidden the window. The panel's button in the window says *"(open)"*: choose it, then choose another panel or hide the window, and BA presses it once more.
 - **The panel's content gives way to *"Opening Weather…"* by itself.** BA lost the panel's page in the simulator and is looking for it again. The content comes back by itself; if it does not, you hear *"Could not open the Weather panel."*
-- **A press does nothing.** When the panel changes just as you press, as the ATC choices in Communication do by themselves, BA does not send the press, so that it cannot reach another control than the one you heard. The window then shows the panel as it is now: press again.
+- **A press does nothing.** When the panel changes just as you press, as the ATC choices in Communication do by themselves, BA does not send the press, because it could reach another control than the one you heard. The window then shows the panel as it is now: press again.
 - ***"Waiting for the simulator's toolbar."*** BA has lost the simulator's toolbar. For the panel that was shown, BA says, for example, *"Weather panel closed."*, and closes it in the simulator when the toolbar comes back. Nothing opens by itself, so choose the panel again then.
 
 ## Flows and Checklists {#checklists}
