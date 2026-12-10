@@ -323,17 +323,143 @@ test('a dropdown row that never comes is scrolled to once, and the dropdown left
   assert.equal(list.getAttribute('data-vis'), null);
 });
 
-test('a dropdown row showing another text is not pressed', async () => {
+test('a choice whose option text is the data\'s title is picked while its row shows another text', async () => {
+  const { agent: A, window, document } = load('weather', AGENT);
+  const dd = amslDropdown(document);
+  simulateOpenClose(document, dd);
+  // At the scrape row 0 shows nothing, so its option reads as the data's title.
+  const span = dd.querySelector('[data-virtual-list-index="0"] [name=Title] span');
+  span.firstChild.nodeValue = '';
+  const els = JSON.parse(A.scrape()).elements;
+  const e = els.filter(x => x.controlType === 'select' && x.value === 'AGL')[0];
+  assert.deepEqual(e.options, ['TT:MENU.WEATHER_PRESETS_AMSL', 'AGL']);
+  // By the pick the row shows its translated text: the guard is the data, not the row's text.
+  span.firstChild.nodeValue = 'AMSL';
+  assert.equal(A.setValue(e.idx, 'TT:MENU.WEATHER_PRESETS_AMSL'), true);
+  await sleep(650);
+  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
+});
+
+test('a pick after the dropdown\'s data changed is refused, and the next scrape is a full pass', async () => {
+  const { els, A, window, document } = read('weather');
+  const dd = amslDropdown(document);
+  A._obs.disconnect();
+  dd.manipulator.m_virtualFetcher.m_arrayData[0].payload.title = 'TT:MENU.SOMETHING_ELSE';
+  assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), false);
+  // A choice count that changed refuses as well.
+  dd.manipulator.m_virtualFetcher.m_arrayData[0].payload.title = 'TT:MENU.WEATHER_PRESETS_AMSL';
+  dd.manipulator.m_virtualFetcher.m_arrayData.push({ index: 2, payload: { title: 'TT:X' } });
+  A._dirty = false;
+  assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), false);
+  assert.equal(A._dirty, true);
+  await sleep(250);
+  assert.deepEqual(window.__presses, []);
+  const next = JSON.parse(A.scrape());
+  assert.equal(next.unchanged, undefined);
+  assert.ok(next.elements.length > 0);
+});
+
+test('a dropdown row still loading is waited for, not scrolled to', async () => {
   const { els, A, window, document } = read('weather');
   const dd = amslDropdown(document);
   simulateOpenClose(document, dd);
+  const w = dd.querySelector('[data-virtual-list-index="0"]');
+  w.className += ' loading';
   assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), true);
-  // The row changes before the reader looks at it (100 ms).
-  dd.querySelector('[data-virtual-list-index="0"] [name=Title] span').firstChild.nodeValue = 'AGL';
   await sleep(250);
-  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdown']);
+  assert.deepEqual(window.__presses, ['click:Dropdown']);
+  w.className = w.className.replace(' loading', '');
+  await sleep(150);
+  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem']);
   await sleep(450);
-  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdown']);
+  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
+});
+
+// --- one pick at a time ---
+
+// The presets dropdown (the other select in Weather), and a stand-in for a pick taking effect: a
+// row's click shows the row's text as the dropdown's choice.
+function presetsDropdown(document) {
+  return [...document.querySelectorAll('[resource-path$="/dropdown.uxml"]')].filter(d => d !== amslDropdown(document))[0];
+}
+function simulatePickShown(dd) {
+  const shown = [...dd.querySelectorAll('[name=Title]')].filter(t => !t.closest('[name=List]'))[0];
+  dd.addEventListener('click', e => {
+    if (e.target.getAttribute('name') !== 'Dropdownlistitem') return;
+    shown.textContent = e.target.querySelector('[name=Title] .marquee__content').textContent;
+  });
+}
+function rowClickRecorder(document) {
+  const rows = [];
+  document.addEventListener('click', ev => {
+    if (ev.target.getAttribute('name') === 'Dropdownlistitem') {
+      rows.push(ev.target.closest('[data-virtual-list-index]').getAttribute('data-virtual-list-index'));
+    }
+  }, true);
+  return rows;
+}
+
+test('picks arrowed through one after another: the first runs, the last waits, the one between is dropped', async () => {
+  const { els, A, window, document } = read('weather');
+  const dd = presetsDropdown(document);
+  const list = simulateOpenClose(document, dd);
+  simulatePickShown(dd);
+  const rows = rowClickRecorder(document);
+  const e = els.filter(x => x.controlType === 'select' && x.value === 'Clear skies')[0];
+  assert.equal(A.setValue(e.idx, 'Few clouds'), true);
+  await sleep(50);
+  assert.equal(A.setValue(e.idx, 'Scattered clouds'), true);
+  await sleep(50);
+  assert.equal(A.setValue(e.idx, 'Broken clouds'), true);
+  await sleep(450);   // ~550 ms: the first has closed its dropdown and the third has opened it
+  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown', 'click:Dropdown']);
+  await sleep(600);   // ~1150 ms: the third has ended
+  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown',
+    'click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
+  assert.deepEqual(rows, ['2', '4']);
+  assert.equal(list.getAttribute('data-vis'), null);
+  assert.deepEqual(window.__focused, []);
+});
+
+test('a waiting pick for the choice the running one just made sends nothing', async () => {
+  const { els, A, window, document } = read('weather');
+  const dd = amslDropdown(document);
+  simulateOpenClose(document, dd);
+  simulatePickShown(dd);
+  const e = selectOf(els);
+  assert.equal(A.setValue(e.idx, 'AMSL'), true);
+  await sleep(50);
+  assert.equal(A.setValue(e.idx, 'AMSL'), true);
+  await sleep(1100);
+  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
+});
+
+test('one pick at a time across dropdowns, and a waiting pick whose dropdown is gone sends nothing', async () => {
+  const { els, A, window, document } = read('weather');
+  const amsl = amslDropdown(document), presets = presetsDropdown(document);
+  simulateOpenClose(document, amsl);
+  simulateOpenClose(document, presets);
+  const rows = rowClickRecorder(document);
+  const p = els.filter(x => x.controlType === 'select' && x.value === 'Clear skies')[0];
+  assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), true);
+  await sleep(50);
+  assert.equal(A.setValue(p.idx, 'Few clouds'), true);   // waits for the AMSL pick
+  await sleep(500);   // ~550 ms: AMSL done, the preset pick started
+  await sleep(600);   // ~1150 ms: the preset pick done
+  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown',
+    'click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
+  assert.deepEqual(rows, ['0', '2']);
+
+  // Now a preset pick runs, an AMSL pick waits, and the AMSL dropdown leaves the page.
+  window.__presses.length = 0;
+  rows.length = 0;
+  assert.equal(A.setValue(p.idx, 'Scattered clouds'), true);
+  await sleep(50);
+  assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), true);
+  amsl.remove();
+  await sleep(1100);
+  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
+  assert.deepEqual(rows, ['3']);
 });
 
 // --- list rows and paging (M7) ---

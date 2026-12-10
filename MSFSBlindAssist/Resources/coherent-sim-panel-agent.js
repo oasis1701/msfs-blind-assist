@@ -201,9 +201,11 @@
   A._nodes = {};
   A._scrapeId = 0;
   // Kept by idx for the pressing half, never returned: a list button's list and direction, and a
-  // row item's row index and text as scraped (a row element is reused for other rows, M7).
+  // row item's row index and text as scraped (a row element is reused for other rows, M7); a
+  // dropdown's options and its choices' data titles as scraped (the pick's guard).
   A._listOf = {};
   A._rowOf = {};
+  A._choicesOf = {};
 
   A.stamp = function (node) { node.setAttribute(A.ATTR, String(++A._idx)); A._nodes[A._idx] = node; return A._idx; };
   A.el = function (node, f) {
@@ -318,9 +320,18 @@
   // A dropdown (M4) is ONE select: its shown choice and every choice in list order. A choice reads
   // as its row shows it when the row is in the DOM, else as the data holds it; nothing inside the
   // dropdown is read again, open or closed.
+  // The options and every choice's payload.title as scraped are kept by idx for the pick.
   A.PARTS.dropdown = function (el) {
-    A.push(A.el(el, { controlType: 'select', text: A.labelFor(el), value: A.dropdownShown(el),
-                      options: A.dropdownOptions(el), disabled: A.isOff(el) }));
+    var item = A.el(el, { controlType: 'select', text: A.labelFor(el), value: A.dropdownShown(el),
+                          options: A.dropdownOptions(el), disabled: A.isOff(el) });
+    A._choicesOf[item.idx] = { options: item.options.slice(0), titles: A.dropdownTitles(el) };
+    A.push(item);
+  };
+  // Each choice's payload.title in the dropdown's data, in order.
+  A.dropdownTitles = function (el) {
+    var data = (A.manip(el).m_virtualFetcher || {}).m_arrayData || [], out = [];
+    for (var i = 0; i < data.length; i++) out.push(String((data[i] && data[i].payload && data[i].payload.title) || ''));
+    return out;
   };
   // The shown choice: the dropdown's [name=Title] outside its list. Also read by setValue.
   A.dropdownShown = function (el) {
@@ -603,6 +614,7 @@
     A._nodes = {};
     A._listOf = {};
     A._rowOf = {};
+    A._choicesOf = {};
     A._scrapeId++;
     A._els = [];
     A._byName = [];
@@ -621,7 +633,7 @@
     // A label is claimed by its control only when the control is reached, after the walk may have
     // read it as a line ("Live Weather" comes before its switch): drop those lines now.
     // The items left are numbered again from 1, so the idx run has no gap.
-    var out = [], nodes = {}, listOf = {}, rowOf = {};
+    var out = [], nodes = {}, listOf = {}, rowOf = {}, choicesOf = {};
     for (var i = 0; i < A._els.length; i++) {
       var e = A._els[i], node = A._nodes[e.idx];
       if (e.kind === 'static' && node && A.isClaimed(node)) { node.removeAttribute(A.ATTR); continue; }
@@ -630,12 +642,14 @@
       if (node) { node.setAttribute(A.ATTR, String(idx)); nodes[idx] = node; }
       if (A._listOf[e.idx]) listOf[idx] = A._listOf[e.idx];
       if (A._rowOf[e.idx]) rowOf[idx] = A._rowOf[e.idx];
+      if (A._choicesOf[e.idx]) choicesOf[idx] = A._choicesOf[e.idx];
       e.idx = idx;
       out.push(e);
     }
     A._nodes = nodes;
     A._listOf = listOf;
     A._rowOf = rowOf;
+    A._choicesOf = choicesOf;
     A._idx = out.length;
     return out;
   };
@@ -776,7 +790,7 @@
       var part = A.partName(el);
       if (part === 'toggleelement') return A.setSwitch(el, text);
       if (part === 'sliderelement') return A.setSlider(el, text);
-      if (part === 'dropdown') return A.pick(el, text);
+      if (part === 'dropdown') return A.pick(idx, el, text);
       if (el.tagName === 'INPUT') return A.setBox(el, text);
       return false;
     } catch (e) {
@@ -837,20 +851,29 @@
 
   // M4, a dropdown pick. UNMEASURED live: the pick was never made (docs/sim-toolbar.md, M4), so
   // this sequence is kept exactly as the plan fixes it:
-  //   1. the choice by its option text; missing or " (unavailable)": false, nothing sent; the
-  //      choice already shown: true, nothing sent;
+  //   1. the choice i: the position of the text in the options as scraped (A._choicesOf); missing
+  //      or " (unavailable)": false, nothing sent. Guarded by the list's DATA, never by a row's
+  //      shown text: when the data no longer holds as many choices, or choice i's payload.title is
+  //      not the one scraped, false, nothing sent, and the reader is marked dirty. The choice
+  //      already shown: true, nothing sent;
   //   2. closed (its [name=List] hidden): one dropdown.click(), measured to open the list;
-  //   3. 100 ms later, the row [data-virtual-list-index=i] in the dropdown's list; missing: one
-  //      scrollToIndex(i), then a look every 100 ms for at most 1 s;
-  //   4. the row there with its dropdownlistitem part and showing the choice's text: one click()
-  //      on that part; 400 ms later, still open: one dropdown.click() to close it;
-  //   5. the row never there, or showing another text: no row click, and the dropdown closed again
-  //      if this call opened it.
-  // Returns true once the sequence has started.
+  //   3. 100 ms later, the row [data-virtual-list-index=i] in the dropdown's list (a wrapper
+  //      belongs to an index, M7); not there: one scrollToIndex(i), then a look every 100 ms for
+  //      at most 1 s;
+  //   4. the row there, holding its dropdownlistitem part and not carrying the class "loading":
+  //      one click() on that part; 400 ms later, still open: one dropdown.click() to close it;
+  //   5. the row never ready: no row click, and the dropdown closed again if this call opened it.
+  // ONE pick runs at a time, across all dropdowns: the window's select fires one setValue per
+  // arrow key. A pick asked for meanwhile waits; a newer one replaces it (the last choice wins).
+  // When the running pick has ended (its closing check, or giving up), the waiting one is checked
+  // again from the page as it is then (step 1, open or closed) and run; a dropdown gone, or no
+  // longer at its idx, gets nothing. Returns true for a pick running or waiting.
   A.PICK_FIRST_LOOK_MS = 100;
   A.PICK_LOOK_EVERY_MS = 100;
-  A.PICK_LOOKS = 10;              // 10 x 100 ms after the scroll: at most 1 s
+  A.PICK_LOOKS = 10;              // 10 x 100 ms after the first look: at most 1 s
   A.PICK_CLOSE_AFTER_MS = 400;
+  A._picking = false;
+  A._pickWaiting = null;
 
   A.dropdownOpen = function (dd) {
     var lists = dd.querySelectorAll('[name=List]');
@@ -858,42 +881,79 @@
     return false;
   };
 
-  A.pick = function (dd, text) {
-    if (A.isOff(dd)) return false;
-    var opts = A.dropdownOptions(dd), i = -1;
-    for (var k = 0; k < opts.length; k++) if (opts[k] === text) { i = k; break; }
-    if (i < 0 || / \(unavailable\)$/.test(opts[i])) return false;
-    if (A.dropdownShown(dd) === text) return true;
-    var opened = false;
-    if (!A.dropdownOpen(dd)) { A.press(dd); opened = true; }
-    A.pickRow(dd, i, text, opened);
+  // Step 1, against the page now: the choice's index to pick, 'shown' when it is already shown,
+  // or -1 when refused.
+  A.pickCheck = function (idx, dd, text) {
+    if (A.target(idx) !== dd || A.partName(dd) !== 'dropdown' || A.isOff(dd)) return -1;
+    var kept = A._choicesOf[idx];
+    if (!kept) return -1;
+    var i = -1;
+    for (var k = 0; k < kept.options.length; k++) if (kept.options[k] === text) { i = k; break; }
+    if (i < 0 || / \(unavailable\)$/.test(kept.options[i])) return -1;
+    var titles = A.dropdownTitles(dd);
+    if (titles.length !== kept.titles.length || titles[i] !== kept.titles[i]) { A._dirty = true; return -1; }
+    var data = A.manip(dd).m_virtualFetcher.m_arrayData;
+    if (data[i] && data[i].payload && data[i].payload.disabled) return -1;
+    if (A.dropdownShown(dd) === text) return 'shown';
+    return i;
+  };
+
+  A.pick = function (idx, dd, text) {
+    var r = A.pickCheck(idx, dd, text);
+    if (r === -1) return false;
+    if (A._picking) { A._pickWaiting = { idx: idx, dd: dd, text: text }; return true; }
+    if (r !== 'shown') A.runPick(dd, r);
     return true;
   };
 
-  // Steps 3 to 5 of the pick, on timers.
-  A.pickRow = function (dd, i, text, opened) {
+  // Steps 2 to 5, on timers. Every way out ends in done(), which starts the waiting pick.
+  A.runPick = function (dd, i) {
+    A._picking = true;
     var list = dd.querySelector('[name=List] virtual-list-v2');
-    var scrolled = false, looks = 0;
-    function giveUp() { if (opened && document.documentElement.contains(dd) && A.dropdownOpen(dd)) A.press(dd); }
-    function look() {
-      if (!document.documentElement.contains(dd)) return;
-      var w = list ? list.querySelector('[data-virtual-list-index="' + i + '"]') : null;
-      var item = w ? w.querySelector('[resource-path$="/dropdownlistitem.uxml"]') : null;
-      if (!item) {
-        if (!list || typeof list.scrollToIndex !== 'function' || looks >= A.PICK_LOOKS) { giveUp(); return; }
-        if (!scrolled) { scrolled = true; list.scrollToIndex(i); }
-        looks++;
-        setTimeout(look, A.PICK_LOOK_EVERY_MS);
-        return;
-      }
-      var t = w.querySelector('[name=Title]');
-      if (A.textOf(t || w, true) !== text) { giveUp(); return; }
-      A.press(item);
-      setTimeout(function () {
-        if (document.documentElement.contains(dd) && A.dropdownOpen(dd)) A.press(dd);
-      }, A.PICK_CLOSE_AFTER_MS);
+    var opened = false, scrolled = false, looks = 0, ended = false;
+    function here() { return document.documentElement.contains(dd); }
+    function done() {
+      if (ended) return;
+      ended = true;
+      A._picking = false;
+      var w = A._pickWaiting;
+      A._pickWaiting = null;
+      if (!w) return;
+      try {
+        var r = A.pickCheck(w.idx, w.dd, w.text);
+        if (typeof r === 'number' && r >= 0) A.runPick(w.dd, r);
+      } catch (e) { A._picking = false; }
     }
-    setTimeout(look, A.PICK_FIRST_LOOK_MS);
+    function giveUp() {
+      try { if (opened && here() && A.dropdownOpen(dd)) A.press(dd); } finally { done(); }
+    }
+    function look() {
+      try {
+        if (!here()) { done(); return; }
+        var w = list ? list.querySelector('[data-virtual-list-index="' + i + '"]') : null;
+        var item = w ? w.querySelector('[resource-path$="/dropdownlistitem.uxml"]') : null;
+        var loading = w ? (' ' + (w.className || '') + ' ').indexOf(' loading ') >= 0 : false;
+        if (!item || loading) {
+          if (!list || looks >= A.PICK_LOOKS) { giveUp(); return; }
+          if (!w && !scrolled && typeof list.scrollToIndex === 'function') { scrolled = true; list.scrollToIndex(i); }
+          looks++;
+          setTimeout(look, A.PICK_LOOK_EVERY_MS);
+          return;
+        }
+        A.press(item);
+        setTimeout(function () {
+          try { if (here() && A.dropdownOpen(dd)) A.press(dd); } finally { done(); }
+        }, A.PICK_CLOSE_AFTER_MS);
+      } catch (e) {
+        done();
+      }
+    }
+    try {
+      if (!A.dropdownOpen(dd)) { A.press(dd); opened = true; }
+      setTimeout(look, A.PICK_FIRST_LOOK_MS);
+    } catch (e) {
+      done();
+    }
   };
 
   // handBackKeyboard(): blurs a focused input or textarea inside the panel, now and after 0, 150
