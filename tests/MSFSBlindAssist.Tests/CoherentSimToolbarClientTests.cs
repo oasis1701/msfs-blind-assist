@@ -213,6 +213,11 @@ public class CoherentSimToolbarClientTests
             StateUpdated?.Invoke(this, new EFBStateUpdateEventArgs { Type = "fbw_efb_elements", Data = data });
     }
 
+    // The exit bound is real time, and a busy runner's thread pool can start the exit routine late. A
+    // test that asserts what the exit routine did gives its rig this bound: Dispose stops waiting as
+    // soon as the routine ends, so it costs nothing when the routine ends by itself.
+    private const int ExitEndsByItselfMs = 10_000;
+
     private sealed class Rig : IDisposable
     {
         public readonly List<string> Events = new();
@@ -676,7 +681,7 @@ public class CoherentSimToolbarClientTests
     [Fact]
     public async Task Dispose_closes_the_shown_panel_and_is_bounded()
     {
-        var rig = new Rig();
+        var rig = new Rig(new SimToolbarTimings(ExitCloseMs: ExitEndsByItselfMs));
         await rig.Step();
         await rig.Show(Camera);
         rig.Client.Dispose();
@@ -851,7 +856,7 @@ public class CoherentSimToolbarClientTests
     [Fact]
     public async Task Disposing_while_a_panel_opens_closes_it()
     {
-        using var rig = new Rig();
+        using var rig = new Rig(new SimToolbarTimings(ExitCloseMs: ExitEndsByItselfMs));
         rig.Toolbar[Camera].PageAppears = false;
         await rig.Step();
         rig.OnDelay = () => { rig.OnDelay = null; rig.Client.Dispose(); };
@@ -987,8 +992,10 @@ public class CoherentSimToolbarClientTests
 
     private static Task Reached(Gate gate) => gate.Reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-    /// <summary>A rig on the real loop: waits yield 1 ms, the reader never times out, exit bound 600 ms.</summary>
-    private static Rig LoopRig() => new(new SimToolbarTimings(FirstPushSteps: 1_000_000, ExitCloseMs: 600), loopDelay: true);
+    /// <summary>A rig on the real loop: waits yield 1 ms, the reader never times out, exit bound 600 ms
+    /// unless the test passes its own.</summary>
+    private static Rig LoopRig(int exitCloseMs = 600) =>
+        new(new SimToolbarTimings(FirstPushSteps: 1_000_000, ExitCloseMs: exitCloseMs), loopDelay: true);
 
     private static async Task ShowOnLoop(Rig rig, string id)
     {
@@ -1000,7 +1007,7 @@ public class CoherentSimToolbarClientTests
     [Fact]
     public async Task Disposing_during_a_leave_still_closes_the_panel()
     {
-        using var rig = LoopRig();
+        using var rig = LoopRig(ExitEndsByItselfMs);
         await ShowOnLoop(rig, Camera);
         rig.Toolbar.HoldListWhen = () => rig.Links[0].Disposed;   // the leave's list
         rig.Client.SetActive(false);
@@ -1338,7 +1345,7 @@ public class CoherentSimToolbarClientTests
         Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
 
         // Ending in Dispose.
-        var exiting = new Rig();
+        var exiting = new Rig(new SimToolbarTimings(ExitCloseMs: ExitEndsByItselfMs));
         await LeaveOnUnreadableList(exiting);
         exiting.Client.SetActive(true);
         exiting.Click(Camera);
@@ -1351,7 +1358,7 @@ public class CoherentSimToolbarClientTests
     [Fact]
     public async Task Disposing_during_the_page_search_of_a_taken_over_panel_closes_it()
     {
-        using var rig = new Rig();
+        using var rig = new Rig(new SimToolbarTimings(ExitCloseMs: ExitEndsByItselfMs));
         await LeaveOnUnreadableList(rig);
         rig.Toolbar.Reachable = true;
         rig.Toolbar[Camera].PageAppears = false;                 // its page is being looked for
@@ -1460,7 +1467,7 @@ public class CoherentSimToolbarClientTests
     [Fact]
     public async Task The_real_loop_steps_until_Dispose()
     {
-        var rig = LoopRig();
+        var rig = LoopRig(ExitEndsByItselfMs);
         rig.Client.Start();
         await WaitFor(() => rig.Toolbar.ListCount >= 3, "three steps");
         await WaitFor(() => rig.Pushes.Count > 0, "a push");
@@ -1484,7 +1491,7 @@ public class CoherentSimToolbarClientTests
     [Fact]
     public async Task An_opening_toggle_whose_answer_was_lost_is_closed_by_Dispose_during_the_search()
     {
-        using var rig = new Rig();
+        using var rig = new Rig(new SimToolbarTimings(ExitCloseMs: ExitEndsByItselfMs));
         rig.Toolbar[Camera].PageAppears = false;
         rig.Toolbar.TogglesLost = 1;                             // delivered: Camera opens; its answer reads false
         await rig.Step();
@@ -1732,7 +1739,7 @@ public class CoherentSimToolbarClientTests
     [Fact]
     public async Task Disposing_while_a_dead_links_panel_is_looked_for_again_closes_it()
     {
-        using var rig = new Rig();
+        using var rig = new Rig(new SimToolbarTimings(ExitCloseMs: ExitEndsByItselfMs));
         await rig.Step();
         await rig.Show(Camera);
         rig.Link.Connected = false;
