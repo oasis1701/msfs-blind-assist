@@ -28,6 +28,8 @@ public class CoherentSimToolbarClientTests
         public int ListsUntilTurn;
         /// <summary>The sim takes this panel's toggles (they answer true) but its state never changes.</summary>
         public bool IgnoresToggles;
+        /// <summary>This panel's own state lag, in place of <see cref="FakeToolbar.StateLag"/>.</summary>
+        public int? Lag;
     }
 
     /// <summary>A call the test holds open: it waits for <see cref="Release"/> or its token's cancel.</summary>
@@ -65,8 +67,12 @@ public class CoherentSimToolbarClientTests
         public int StateLag;
         /// <summary>The next this many FindPanelPageAsync calls throw.</summary>
         public int FindThrows;
-        /// <summary>The next this many toggles answer false and are not sent (not in <see cref="Toggles"/>).</summary>
+        /// <summary>The next this many toggles reach the toolbar but are not delivered: they answer false.</summary>
         public int TogglesRefused;
+        /// <summary>The next this many toggles are delivered (the state turns) but their answer is lost: false.</summary>
+        public int TogglesLost;
+        /// <summary>Calls that ended because their token was canceled.</summary>
+        public int CanceledCalls;
         /// <summary>The first list (or toggle) for which the predicate holds waits at the gate.</summary>
         public volatile Func<bool>? HoldListWhen, HoldToggleWhen;
         /// <summary>Lists answered null because the toolbar was not reachable.</summary>
@@ -95,11 +101,11 @@ public class CoherentSimToolbarClientTests
             ListHelds.Add(heldPageId);
             Interlocked.Increment(ref _listCount);
             if (Hang != null) await Hang.Task;
-            if (ct.IsCancellationRequested) return null;
+            if (ct.IsCancellationRequested) { Interlocked.Increment(ref CanceledCalls); return null; }
             if (HoldListWhen != null && HoldListWhen())
             {
                 HoldListWhen = null;
-                if (!await ListGate.PassAsync(ct)) return null;
+                if (!await ListGate.PassAsync(ct)) { Interlocked.Increment(ref CanceledCalls); return null; }
             }
             if (!Reachable) { Interlocked.Increment(ref UnreachableAnswers); return null; }
             foreach (var (_, panel) in Panels)
@@ -114,23 +120,27 @@ public class CoherentSimToolbarClientTests
         public async Task<bool> ToggleAsync(string panelId, int? heldPageId, CancellationToken ct)
         {
             if (Hang != null) await Hang.Task;
-            if (ct.IsCancellationRequested) return false;
+            if (ct.IsCancellationRequested) { Interlocked.Increment(ref CanceledCalls); return false; }
             if (HoldToggleWhen != null && HoldToggleWhen())
             {
                 HoldToggleWhen = null;
-                if (!await ToggleGate.PassAsync(ct)) return false;
+                if (!await ToggleGate.PassAsync(ct)) { Interlocked.Increment(ref CanceledCalls); return false; }
             }
-            if (TogglesRefused > 0) { TogglesRefused--; return false; }
+            // Every toggle that reached the toolbar is recorded, whatever it answers.
             Toggles.Add(panelId);
             ToggleHelds.Add(heldPageId);
             _events.Add("toggle:" + panelId);
+            if (TogglesRefused > 0) { TogglesRefused--; return false; }
+            bool answer = true;
+            if (TogglesLost > 0) { TogglesLost--; answer = false; }
             var panel = this[panelId];
-            if (panel.IgnoresToggles) return true;
+            if (panel.IgnoresToggles) return answer;
             bool open = panel.TurningTo != null ? panel.TurningTo != "Invisible" : panel.IsOpen;
             string next = open ? "Invisible" : "Detached";
-            if (StateLag <= 0) { panel.State = next; panel.TurningTo = null; }
-            else { panel.TurningTo = next; panel.ListsUntilTurn = StateLag; }
-            return true;
+            int lag = panel.Lag ?? StateLag;
+            if (lag <= 0) { panel.State = next; panel.TurningTo = null; }
+            else { panel.TurningTo = next; panel.ListsUntilTurn = lag; }
+            return answer;
         }
 
         public async Task<int?> FindPanelPageAsync(string shownName, CancellationToken ct)
@@ -989,19 +999,25 @@ public class CoherentSimToolbarClientTests
         Assert.True(rig.Link.Disposed);
     }
 
+    // Replaces Disposing_during_the_closing_toggle_does_not_send_a_second_one, whose premise (the
+    // toggle canceled at half of ExitCloseMs) ruling H removed.
     [Fact]
-    public async Task Disposing_during_the_closing_toggle_does_not_send_a_second_one()
+    public async Task Dispose_does_not_cancel_a_closing_toggle_in_flight()
     {
-        using var rig = LoopRig();
+        using var rig = LoopRig();                               // ExitCloseMs 600
         await ShowOnLoop(rig, Camera);
-        rig.Toolbar.HoldToggleWhen = () => rig.Links[0].Disposed; // the closing toggle
+        rig.Toolbar.HoldToggleWhen = () => rig.Links[0].Disposed; // the leave's closing toggle
         rig.Client.SetActive(false);
         await Reached(rig.Toolbar.ToggleGate);
 
         var watch = Stopwatch.StartNew();
-        rig.Client.Dispose();                                    // the held toggle is canceled: not sent
+        var dispose = Task.Run(rig.Client.Dispose);
+        await Task.Delay(400);                                   // past half of ExitCloseMs, inside it
+        rig.Toolbar.ToggleGate.Release();
+        await dispose;
 
         Assert.True(watch.ElapsedMilliseconds < 2000, $"Dispose took {watch.ElapsedMilliseconds} ms");
+        Assert.Equal(0, rig.Toolbar.CanceledCalls);
         Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
         Assert.Equal("Invisible", rig.Toolbar[Camera].State);
     }
@@ -1025,25 +1041,62 @@ public class CoherentSimToolbarClientTests
         Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
     }
 
+    // Replaces A_closing_toggle_that_was_not_sent_is_sent_on_the_next_open_reading (ruling G).
     [Fact]
-    public async Task A_closing_toggle_that_was_not_sent_is_sent_on_the_next_open_reading()
+    public async Task A_closing_toggle_that_was_not_delivered_is_repeated_once_after_the_deadline()
+    {
+        int closeCheckMs = new SimToolbarTimings().CloseCheckMs;
+        using var rig = new Rig();
+        await rig.Step();
+        await rig.Show(Camera);
+        rig.Toolbar.TogglesRefused = 2;                          // neither press reaches the panel
+        rig.Client.SetActive(false);
+        await rig.Step();                                        // the closing toggle: answers false
+        Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
+
+        await rig.Step();                                        // reads open, inside CloseCheckMs: no toggle
+        rig.Now += closeCheckMs - 1;
+        rig.Client.SetActive(true);
+        await rig.Step();
+        Assert.Equal(2, rig.Toolbar.Toggles.Count);
+
+        rig.Now += 1;                                            // CloseCheckMs after its start
+        await rig.Step();                                        // the one repeat, on an open reading
+        Assert.Equal(new[] { Camera, Camera, Camera }, rig.Toolbar.Toggles);
+        await rig.Step();
+        Assert.Equal(3, rig.Toolbar.Toggles.Count);
+        Assert.Empty(rig.Notices);
+
+        rig.Now += closeCheckMs;                                 // still open after the repeat
+        await rig.Step();
+        Assert.Equal(new[] { "Camera panel did not close." }, rig.Notices);
+        await rig.Step();
+        await rig.Step();
+        Assert.Single(rig.Notices);
+        Assert.Equal(3, rig.Toolbar.Toggles.Count);
+    }
+
+    [Fact]
+    public async Task A_closing_toggle_whose_answer_was_lost_is_not_sent_twice()
     {
         using var rig = new Rig();
         await rig.Step();
         await rig.Show(Camera);
-        rig.Toolbar.TogglesRefused = 1;
+        rig.Toolbar[Camera].Lag = 2;                             // the press lands; the state turns on the 2nd list
+        rig.Toolbar.TogglesLost = 1;                             // ... but its answer is lost: false
         rig.Client.SetActive(false);
         await rig.Step();
-        Assert.Equal(new[] { Camera }, rig.Toolbar.Toggles);
-
-        await rig.Step();
         Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
+
+        await rig.Step();                                        // still reads open: no second toggle
+        Assert.Equal(2, rig.Toolbar.Toggles.Count);
+        await rig.Step();                                        // reads closed: cleared
         Assert.Equal("Invisible", rig.Toolbar[Camera].State);
         int lists = rig.Toolbar.ListHelds.Count;
-        await rig.Step();                                        // reads closed: settled
         await rig.Step();
-        Assert.Equal(lists + 1, rig.Toolbar.ListHelds.Count);
+        Assert.Equal(lists, rig.Toolbar.ListHelds.Count);        // nothing owned: no call
         Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
+        Assert.Empty(rig.Notices);
     }
 
     [Fact]
@@ -1230,6 +1283,155 @@ public class CoherentSimToolbarClientTests
         Assert.Equal(new[] { Camera }, rig.Toolbar.Toggles);
         Assert.Empty(rig.Notices);
         Assert.Equal(pushes, rig.Pushes.Count);
+    }
+
+    // ---- Fix round 2: a taken-over panel stays owned; a lost toggle answer is never pressed twice --
+
+    /// <summary>Camera shown, then left on an unreadable list: a CloseWhenOpen entry, kind (ii).</summary>
+    private static async Task LeaveOnUnreadableList(Rig rig)
+    {
+        await rig.Step();
+        await rig.Show(Camera);
+        rig.Toolbar.Reachable = false;
+        rig.Client.SetActive(false);
+        await rig.Step();
+        Assert.Equal(new[] { Camera }, rig.Toolbar.Toggles);
+    }
+
+    [Fact]
+    public async Task Taking_over_a_pending_close_on_an_unanswered_list_keeps_the_panel_owned()
+    {
+        // Ending in a hide.
+        using var rig = new Rig();
+        await LeaveOnUnreadableList(rig);
+        rig.Client.SetActive(true);
+        rig.Click(Camera);
+        await rig.Step();                                        // the take-over step: no list answer
+        rig.Client.SetActive(false);
+        await rig.Step();                                        // hidden: the entry is ordinary again
+        Assert.Equal(new[] { Camera }, rig.Toolbar.Toggles);
+        rig.Toolbar.Reachable = true;
+        await rig.Step();                                        // a list answers, Camera open
+        Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
+
+        // Ending in Dispose.
+        var exiting = new Rig();
+        await LeaveOnUnreadableList(exiting);
+        exiting.Client.SetActive(true);
+        exiting.Click(Camera);
+        await exiting.Step();
+        exiting.Toolbar.Reachable = true;
+        exiting.Client.Dispose();
+        Assert.Equal(new[] { Camera, Camera }, exiting.Toolbar.Toggles);
+    }
+
+    [Fact]
+    public async Task Disposing_during_the_page_search_of_a_taken_over_panel_closes_it()
+    {
+        using var rig = new Rig();
+        await LeaveOnUnreadableList(rig);
+        rig.Toolbar.Reachable = true;
+        rig.Toolbar[Camera].PageAppears = false;                 // its page is being looked for
+        rig.Client.SetActive(true);
+        rig.OnDelay = () => { rig.OnDelay = null; rig.Client.Dispose(); };
+        rig.Click(Camera);
+        await rig.Step();                                        // reads open: no opening toggle; Dispose mid-search
+
+        Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
+        Assert.Equal("Invisible", rig.Toolbar[Camera].State);
+    }
+
+    [Fact]
+    public async Task The_panel_being_opened_is_not_closed_by_its_own_pending_entry()
+    {
+        using var rig = new Rig();
+        await LeaveOnUnreadableList(rig);
+        rig.Toolbar.Reachable = true;
+        rig.Client.SetActive(true);
+        rig.Click(Camera);
+        await rig.Step();                                        // reads open: shown, no closing toggle
+
+        Assert.Equal(Camera, rig.Client.ShownPanelId);
+        Assert.Equal(new[] { Camera }, rig.Toolbar.Toggles);
+        rig.Link.Push(Camera, "Zoom");
+        await rig.Step();
+        Assert.Equal(new[] { Camera }, rig.Toolbar.Toggles);
+
+        rig.Client.SetActive(false);                             // its own leave: exactly one closing toggle
+        await rig.Step();
+        await rig.Step();
+        Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
+    }
+
+    [Fact]
+    public async Task Nothing_is_sent_once_Dispose_returned()
+    {
+        using var rig = new Rig();
+        rig.Toolbar[Camera].IgnoresToggles = true;               // the opening toggle has not turned (however many lists)
+        await rig.Step();
+        rig.OnDelay = () => { rig.OnDelay = null; rig.Client.Dispose(); };
+        rig.Click(Camera);
+        await rig.Step();                                        // Dispose mid-opening: the exit polls until time is up
+        Assert.Equal(new[] { Camera }, rig.Toolbar.Toggles);
+
+        rig.Toolbar[Camera].State = "Detached";                  // the opening lands after Dispose returned
+        rig.Toolbar[Camera].TurningTo = null;
+        await Task.Delay(100);
+        Assert.Equal(new[] { Camera }, rig.Toolbar.Toggles);
+    }
+
+    [Fact]
+    public async Task An_entry_for_a_panel_no_longer_listed_is_cleared()
+    {
+        using var rig = new Rig();
+        await LeaveOnUnreadableList(rig);
+        rig.Toolbar.Panels.RemoveAll(p => p.Id == Camera);
+        rig.Toolbar.Reachable = true;
+        await rig.Step();                                        // an answered list without Camera: cleared
+        int lists = rig.Toolbar.ListHelds.Count;
+        await rig.Step();
+        await rig.Step();
+        Assert.Equal(lists, rig.Toolbar.ListHelds.Count);        // nothing owned: no call
+        Assert.Equal(new[] { Camera }, rig.Toolbar.Toggles);
+    }
+
+    [Fact]
+    public async Task A_panel_that_finished_closing_during_the_leave_is_not_searched_for()
+    {
+        using var rig = new Rig();
+        await rig.Step();
+        await rig.Show(Camera);
+        rig.Toolbar[Camera].Lag = 2;                             // Camera's closing turns on the 2nd list
+        rig.Click(Weather);
+        await rig.Step();                                        // Camera left (closing), Weather shown
+        Assert.Equal(Weather, rig.Client.ShownPanelId);
+        Assert.Equal(new[] { Camera, Camera, Weather }, rig.Toolbar.Toggles);
+
+        rig.Click(Camera);                                       // back to Camera inside the lag
+        await rig.Step();                                        // Weather's leave reads Camera closed: step ends
+        Assert.Empty(rig.Notices);
+        Assert.Equal(new[] { Camera, Camera, Weather, Weather }, rig.Toolbar.Toggles);
+        Assert.Equal("Opening Camera…", rig.Item(4, "text"));
+
+        rig.Toolbar[Camera].Lag = 0;
+        await rig.Step();                                        // a fresh list: one opening toggle
+        Assert.Equal(new[] { Camera, Camera, Weather, Weather, Camera }, rig.Toolbar.Toggles);
+        Assert.Equal(Camera, rig.Client.ShownPanelId);
+        Assert.Empty(rig.Notices);
+    }
+
+    [Fact]
+    public async Task A_failed_opening_is_spoken_when_the_window_was_hidden_and_shown_again_meanwhile()
+    {
+        using var rig = new Rig();
+        rig.Toolbar[Camera].PageAppears = false;
+        await rig.Step();
+        rig.OnDelay = () => { rig.OnDelay = null; rig.Client.SetActive(false); rig.Client.SetActive(true); };
+        rig.Click(Camera);
+        await rig.Step();
+
+        Assert.Equal(new[] { "Could not open the Camera panel." }, rig.Notices);
+        Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
     }
 
     [Fact]
