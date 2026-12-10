@@ -24,6 +24,7 @@
         private System.Windows.Forms.ToolStripMenuItem headwindA330MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem ifly737MaxMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem tfdiMd11MenuItem = null!;
+        private System.Windows.Forms.ToolStripMenuItem synapticA220MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem bbs757MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem extrasMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem volantaMenuItem = null!;
@@ -68,6 +69,7 @@
             this.headwindA330MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.ifly737MaxMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.tfdiMd11MenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.synapticA220MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.bbs757MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.extrasMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.volantaMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -219,6 +221,7 @@
             this.horizonSim787MenuItem,
             this.ifly737MaxMenuItem,
             this.tfdiMd11MenuItem,
+            this.synapticA220MenuItem,
             this.bbs757MenuItem});
             this.aircraftMenuItem.Name = "aircraftMenuItem";
             this.aircraftMenuItem.Size = new System.Drawing.Size(75, 24);
@@ -314,6 +317,15 @@
             this.tfdiMd11MenuItem.Checked = false;
             this.tfdiMd11MenuItem.Click += new System.EventHandler(this.TFDiMD11MenuItem_Click);
             //
+            // synapticA220MenuItem
+            //
+            this.synapticA220MenuItem.AccessibleName = "Synaptic A220-300";
+            this.synapticA220MenuItem.AccessibleDescription = "Switch to the Synaptic Simulations A220-300";
+            this.synapticA220MenuItem.Name = "synapticA220MenuItem";
+            this.synapticA220MenuItem.Size = new System.Drawing.Size(240, 26);
+            this.synapticA220MenuItem.Text = "Synaptic A&220-300";
+            this.synapticA220MenuItem.Checked = false;
+            this.synapticA220MenuItem.Click += new System.EventHandler(this.SynapticA220MenuItem_Click);
             // bbs757MenuItem
             //
             this.bbs757MenuItem.AccessibleName = "BlueBird 757-200";

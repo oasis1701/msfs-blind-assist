@@ -77,12 +77,23 @@ public class TransitionAltimetersTests
             .Where(f => Regex.IsMatch(File.ReadAllText(f), @":\s*IFoPhaseMonitor\b"))
             .ToArray();
 
-        Assert.Equal(9, monitorTypes.Count);
+        Assert.Equal(10, monitorTypes.Count);
         Assert.Equal(monitorTypes.Count, files.Length);
         foreach (string file in files)
         {
             string src = StripComments(File.ReadAllText(file));
             string name = Path.GetFileName(file);
+            // The Synaptic A220 never writes an altimeter: its STD button is a momentary press with
+            // no readable STD state, so it speaks the reminder at every crossing whatever the setting
+            // says, and its no-plan reminder never promises automatic changes.
+            if (name == "A220FlightPhaseMonitor.cs")
+            {
+                Assert.Contains("TransitionAltimeters.ReminderInstead(", src);
+                Assert.Contains("TransitionAltimeters.NoTransitionLoadedReminder(false)", src);
+                Assert.DoesNotContain("SetBaroStd", src);
+                Assert.DoesNotContain("Load SimBrief in the First Officer window", src);
+                continue;
+            }
             Assert.True(Regex.Matches(src, @"\bAutoAltimetersEnabled\b").Count >= 3,
                 $"{name} must read AutoAltimetersEnabled at its transition crossings and its no-plan reminder.");
             Assert.Contains("TransitionAltimeters.NoTransitionLoadedReminder(AutoAltimetersEnabled)", src);

@@ -16,12 +16,13 @@ Chapter 1 of 2 in [Part 8: Aircraft Guides](index.md#part-7-aircraft-guides) of 
 - [Fenix A320 CEO](#airbus-fenix)
 - [FlyByWire A380X](#airbus-a380)
 - [Headwind A330-900neo](#airbus-a330)
+- [Synaptic A220-300](#airbus-a220)
 
 </nav>
 
-BA supports four Airbus aircraft: the FlyByWire A320neo (often called the A32NX), the Fenix A320 CEO, the FlyByWire A380X and the Headwind A330-900neo. Three of them come from the same family of code. The Headwind A330 is built on top of the FlyByWire A320, and the A380X is made by the same FlyByWire team, so once you have learned one of these three, the others will feel familiar. The Fenix is a separate product with its own way of working, and BA treats it differently in a few places.
+BA supports five Airbus aircraft: the FlyByWire A320neo (often called the A32NX), the Fenix A320 CEO, the FlyByWire A380X, the Headwind A330-900neo and the Synaptic A220-300. Three of them come from the same family of code; the A220 is a different design (it began as the Bombardier CSeries) and works differently, so it has its own section. The Headwind A330 is built on top of the FlyByWire A320, and the A380X is made by the same FlyByWire team, so once you have learned one of these three, the others will feel familiar. The Fenix is a separate product with its own way of working, and BA treats it differently in a few places.
 
-A few things are true of all four:
+A few things are true of all five:
 
 - BA does not switch profiles by itself: choose the aircraft from the Aircraft menu before you fly (see [Choosing Your Aircraft](getting-started.md#gs-aircraft)).
 - They all need the free MobiFlight WASM module to operate switches and knobs (see [What You Need](getting-started.md#gs-requirements)).
@@ -720,6 +721,60 @@ The hotkeys and automatic callouts are the A32NX's, including *"V1"*, *"Rotate"*
 
 - **The Ctrl+B altimeter window** sets both sides as on the A32NX. Its own change is not announced twice.
 - **Visual guidance and taxi guidance use widebody settings** on the A330: a heavier, faster approach profile and a slightly earlier turn cue when taxiing, to suit the longer aircraft.
+
+## Synaptic A220-300 {#airbus-a220}
+
+The Synaptic Simulations A220-300 is not built on the FlyByWire code, and its cockpit is not an A320's: it has a flight control panel (FCP) instead of an FCU, an EICAS with crew alerting messages instead of an ECAM, and an FMS driven from a keyboard. BA reads its systems from the aircraft's own data link, the same data its displays are drawn from. While that link is not up (the simulator still loading, the displays unpowered), readouts say "not available" rather than guess.
+
+### Before you fly {#before-you-fly-5}
+
+You need the A220, the MobiFlight WASM module, and the displays powered. Choose **Synaptic A220-300** from the Aircraft menu. Output Ctrl+M opens the A220's Monitor Manager, where you can mute any announcement.
+
+### How the panels are organised {#how-the-panels-are-organised-5}
+
+The sections follow the cockpit: **Overhead** in the order you work it (Electrical first, then Hydraulics, APU, Equipment Cooling, Fire Protection and on to the lights and signs), **Glareshield** (including the CTP Captain and CTP First Officer altimeter and minimums panels, Transponder and TCAS, and Flight Directors), **Center Panel** (Standby Instrument, Gear and Brakes), **Pedestal** (Engines, Flaps and Speedbrake, Trim and Parking Brake, Audio Control Panel) and **Utilities** (Simulation Options, Engine Data, Doors, IRS). Each panel starts with the switches you use every flight, and every guarded switch says so.
+
+### Autopilot / FCP windows {#autopilot-fcp-windows-5}
+
+The A220's knobs are turned for you, a click at a time, and read back, so a window's entry reaches the value you typed or tells you where it stopped:
+
+- **Input Ctrl+S** speed, **Ctrl+H** heading, **Ctrl+A** altitude, **Ctrl+V** vertical speed or flight path angle, and **Ctrl+P** the autopilot window (autopilot, autothrottle, modes, flight directors).
+- **Input Shift+1 to Shift+4 and Ctrl+1 to Ctrl+4** stand in for the push and pull keys. The A220's knobs have no pull, so each key is the A220 control that does that job, and a key never switches off a mode that is already on.
+- **Input Ctrl+B** is the altimeter and minimums window: QNH in hectopascals or inches, the unit, Standard, and the BARO or RADIO minimums, each read back.
+- **Input Ctrl+N** is the radios window: the navigation source, course, both NAV presets and AUTO or MANUAL tuning. The FMS tunes an approach's ILS itself on AUTO.
+
+### FMS {#fms-5}
+
+**Input Shift+M** opens the FMS window. It reads the FMS pages as text you arrow through, with fields you type into. **Alt+T** in the window lists the whole route in one window, and **Ctrl+C** on a waypoint copies its name to the scratchpad; committing it on a discontinuity or another waypoint then joins the route to it, as on the aircraft.
+
+### EFB {#efb-5}
+
+**Input Shift+T** opens the EFB tablet. Its "FMS navigation database" button updates the FMS's database from Navigraph.
+
+### Special windows {#special-windows-5}
+
+These four are read from the aircraft's own data, with no AI and no API key. Each is a list you arrow through; it refreshes live, and Escape closes. A value the aircraft has not sent yet is left out rather than shown as zero.
+
+- **PFD: Output Alt+P.** The flight mode annunciator, speed and V speeds, attitude, altitude, vertical speed, heading, altimeter, minimums, radio height and any warning showing.
+- **Navigation: Output Alt+N.** The next waypoint, the navigation source, both NAV radios, bearing pointers, ground speed, wind, outside air and the transponder.
+- **Engine and alerts: Output Alt+E.** Every crew alerting message first, warnings first, then the engine gauges.
+- **Systems: Output Alt+S.** Status, fuel, hydraulics, air and cabin pressure, the APU, flight controls and trim, gear and brakes, and doors.
+- **Electronic checklist: Output Ctrl+Shift+C.** The aircraft's own checklist, read item by item, with the items BA can do for you.
+- **First Officer: Output Shift+C.** Flows from power-on to power-off and the aircraft's own checklists, whose lines tick themselves from the cockpit (see [The First Officer](first-officer.md)).
+
+### Aircraft-specific hotkeys and callouts {#aircraft-specific-hotkeys-and-callouts-5}
+
+- **Crew alerting:** new warnings and cautions are spoken as they appear, advisories after them, and on connecting you hear one line with the ones already showing. **Output Ctrl+E** turns these call-outs off and on.
+- **Flight mode annunciator:** read from the aircraft's own autoflight data. Armed modes are said as "armed", and a change is spoken once it has settled. An approach downgrade is called above 50 feet. Every change is also written to fma.log in the logs folder.
+- **Take-off:** *"Rotate"* at VR and *"V2"* at V2. The aircraft calls V1 itself.
+- **Approach:** *"Localizer alive"* and *"Localizer within one dot"*, the cue the A220's procedures use for arming approach mode.
+- **Gear, engine starts, IRS alignment and doors** are announced as they change, each with its own Monitor Manager checkbox.
+- **Output Shift+1 to Shift+6** read V1, VR, V2, VREF, VAC and the flap speeds from the PFD. **Alt+F** reads the flight directors and what they are commanding. **D** and **Shift+D** read the distance and time to destination and the distance to top of descent from the FMS.
+
+### Things to know {#things-to-know-5}
+
+- **The A220 has no readable altimeter Standard state,** so at the transition altitude and level the First Officer reminds you to set the altimeters instead of setting them.
+- **The full key list** is on the File menu, under Hotkey List, when the A220 is selected.
 
 <nav class="guide-nav" aria-label="Guide chapters" markdown="1">
 

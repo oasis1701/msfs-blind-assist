@@ -411,6 +411,17 @@ public class UserSettings
         [JsonIgnore]
         public HashSet<string> Md11DisabledMonitorVariablesSet { get; private set; } = new HashSet<string>();
 
+        // Auto-announced A220 variables the user has muted via the A220 Monitor Manager
+        // (Ctrl+M, A220MonitorManagerForm). Consulted in MainForm.OnSimVarUpdated when
+        // AircraftCode == "SYNAPTIC_A220"; the def also honours the set itself for the
+        // vars it self-announces from inside ProcessSimVarUpdate (FG modes, lamps ride
+        // the generic path). Persisted across sessions.
+        public List<string> A220DisabledMonitorVariables { get; set; } = new List<string>();
+
+        /// <summary>Runtime-only HashSet sidecar of <see cref="A220DisabledMonitorVariables"/>. See <see cref="FenixDisabledMonitorVariablesSet"/>.</summary>
+        [JsonIgnore]
+        public HashSet<string> A220DisabledMonitorVariablesSet { get; private set; } = new HashSet<string>();
+
         // Auto-announced BlueBird 757-200 variables the user has muted via the 757 Monitor Manager
         // (Ctrl+M, BBS757MonitorManagerForm). Consulted in MainForm.OnSimVarUpdated when
         // AircraftCode == "BBS_757" — at the generic gate (the status rows) AND via the Suppressed
@@ -671,6 +682,7 @@ public class UserSettings
         A32NXDisabledMonitorVariablesSet = new HashSet<string>(A32NXDisabledMonitorVariables);
         IFlyDisabledMonitorVariablesSet = new HashSet<string>(IFlyDisabledMonitorVariables);
         Md11DisabledMonitorVariablesSet = new HashSet<string>(Md11DisabledMonitorVariables);
+        A220DisabledMonitorVariablesSet = new HashSet<string>(A220DisabledMonitorVariables);
         BBS757DisabledMonitorVariablesSet = new HashSet<string>(BBS757DisabledMonitorVariables);
     }
 

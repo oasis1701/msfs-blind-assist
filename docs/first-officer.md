@@ -592,6 +592,36 @@ pressure ([B757-61]); the center-pump ON gate sits at `Bbs757FoActionExecutor.Di
 ([B757-62]); the 400 ft push says only what a press did ([B757-63]). Every mechanism, spoken
 string and measurement: [docs/b757.md](b757.md#first-officer).
 
+**Synaptic A220-300 First Officer (`FirstOfficer/SynapticA220/`, 2026-10-19, not yet flown; registered for `SYNAPTIC_A220` in `FirstOfficerWindows`):** a
+tenth profile, and NOT an A320-card port: the A220 is the Bombardier CS300 (Pro Line Fusion, EICAS,
+its own normal checklist). Its read-back lists (`*_CL`) are the aircraft's OWN electronic normal
+checklists, challenge and response verbatim from the stock pack
+`Official\OneStore\inibuilds-aircraft-a220\Config\Default\checklists.json` (the same content the
+live ECL window on Ctrl+Shift+C shows; `Checklists/A220_Checklist.txt`, the generated copy, no longer ships and stays only as the tests' reference; pinned line for line by
+`SynapticA220FoProfileTests`): Power-on, Preflight, Before start, Before taxi, Before takeoff, After
+takeoff, High altitude climb, Descent and approach, Before landing, After landing, After go-around
+(read-back only, no flow), Shutdown and Power-off. A line the pack SENSES auto-detects on the control
+`A220EclActionMap` maps that sensed state to (`A220FoControls.Sensed`), so the FO list and the live
+ECL test the same switch at the same value; an unsensed or unmapped line (doors, equipment cooling,
+thrust levers) is the pilot's. The flows follow the Synaptic solo-pilot guide's order (right engine
+first, APU START held, external power off only with the APU generator on line, beacon after it,
+since the EFB's Auto GPU Disconnect pulls the GPU on beacon ON). Power-on waits for both battery reads and STOPS on a battery that does not come on; every switch write is verified on its own read-back; a toggle is refused unread and within 2 s of its last press; a flow stopped with an engine start unconfirmed speaks a Captain line (run switch OFF if the start failed) and moves nothing; After Landing's APU start is the Captain's (solo 19.1); takeoff flap is 2 to 4. The live ECL window is unchanged
+and stays on Ctrl+Shift+C; Shift+C opens the First Officer.
+
+Every write goes through `SynapticA220Definition.HandleUIVariableSet` (the panels' calculator-path
+writes with the `{seq} 0 *` prefix, the APU hold-to-start included) under a suppressed announcer,
+dispatched on the UI thread (the hold is a WinForms timer). There is no SetLVar fallback: an
+unregistered key is refused, and so is a TOGGLE the definition fires on an unknown cache (the
+batteries, external power) while its state is unread, and external power ON with no GPU attached.
+Engine start waits for N2 at idle (55 %; the vendor's taxi preset idles at 63 %) AND the starter out
+(`L:A22X Engine n Starter`, registered for this). The FO never writes the gear, flaps in flight, the
+autobrake, the altimeters (the STD button is a momentary press with no readable STD state, so the
+phase monitor always speaks the transition reminders, whatever the auto-altimeter setting), TOGA,
+the transponder or TCAS. No auto-flap schedule (no speed-tape variables) and no centre-pump
+automation (the A220 has no crew-operated centre pumps: its boost pumps sit in AUTO in every vendor
+flight preset). Sources, where they disagree, and the live-verify items:
+[synaptic-a220-first-officer-test-plan.md](synaptic-a220-first-officer-test-plan.md).
+
 **Architecture — everything aircraft-specific is injected via `IFoProfile<TExec,TState>`.** The form is identical across aircraft; the profile (`FirstOfficer/Pmdg777FoProfile.cs`, `FirstOfficer/PMDG737/Pmdg737FoProfile.cs`) supplies the executor, state evaluator, checklist + flow data, auto/phase managers, window title, and the data-manager binding. Generic engine pieces: `ChecklistManager` (toggle / auto-detect / revert), `FlowManager` (step runner + events), `FlightPhaseMonitor`, `FOAutoManager`; per-aircraft: `AircraftActionExecutor` (PMDG switch dispatch), `AircraftStateEvaluator` (reads PMDG data fields), `PMDG7x7ChecklistDefinitions`, `PMDG7x7FlowDefinitions`. Interfaces live in `FirstOfficer/IFo*.cs`; models in `FirstOfficer/Models/` (`ChecklistItem`, `ChecklistGroup`, `FlowDefinition`, `FlowStep`).
 
 **Two-layer checklist model (per aircraft):**

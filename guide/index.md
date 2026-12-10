@@ -180,6 +180,7 @@ These guides do not teach you to fly the aircraft itself. For engine starts, flo
    - [Fenix A320 CEO](airbus-aircraft.md#airbus-fenix)
    - [FlyByWire A380X](airbus-aircraft.md#airbus-a380)
    - [Headwind A330-900neo](airbus-aircraft.md#airbus-a330)
+   - [Synaptic A220-300](airbus-aircraft.md#airbus-a220)
 2. [Boeing Aircraft and the MD-11](boeing-aircraft-and-the-md-11.md)
    - [PMDG 737 (NG3)](boeing-aircraft-and-the-md-11.md#boeing-pmdg737)
    - [PMDG 777](boeing-aircraft-and-the-md-11.md#boeing-pmdg777)

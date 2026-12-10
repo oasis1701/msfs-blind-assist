@@ -18,6 +18,8 @@ public static class FoDepartureGroups
         "AFTER_START", "AFTER_START_CL", "BEFORE_TAXI", "BEFORE_TAXI_CL", "TAXI", "TAXI_CL",
         "BEFORE_TAKEOFF", "BEFORE_TAKEOFF_CL", "BEFORE_TKOF_CL", "LINEUP", "LINEUP_CL",
         "AFTER_TAKEOFF", "AFTER_TAKEOFF_CL", "AFTER_TKOF_CL",
+        // Synaptic A220: its own Power-on read-back.
+        "POWER_UP_CL",
     };
 
     public static readonly IReadOnlySet<string> Arrival = new HashSet<string>(StringComparer.Ordinal)
@@ -25,6 +27,9 @@ public static class FoDepartureGroups
         "DESCENT", "DESCENT_CL", "APPROACH", "APPROACH_CL", "BEFORE_LANDING", "BEFORE_LANDING_CL",
         "LANDING", "LANDING_CL", "AFTER_LANDING", "AFTER_LANDING_CL", "PARKING", "PARKING_CL",
         "SHUTDOWN", "SHUTDOWN_CL", "SECURE", "SECURE_CL", "SECURING_CL", "ELEC_POWER_DOWN",
+        // Synaptic A220: the High altitude climb check (above FL350, en route) and the After
+        // go-around read-back.
+        "HIGH_ALTITUDE", "HIGH_ALTITUDE_CL", "AFTER_GO_AROUND_CL",
     };
 
     public static bool IsDeparture(string groupId) => Departure.Contains(groupId);
