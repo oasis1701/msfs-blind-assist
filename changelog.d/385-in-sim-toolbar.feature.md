@@ -1,0 +1,1 @@
+MSFS 2024's own toolbar panels now work with a screen reader: Extras, In-Sim Toolbar (FS2024 Native) reads and operates Weather (with time and date), Camera, Communication (ATC) and the Custom Toolbar, for every aircraft. Choosing a panel opens it in the simulator and leaving it closes it again, so the simulator never loses the keyboard.
