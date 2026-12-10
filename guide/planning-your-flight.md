@@ -598,9 +598,9 @@ At the top of the window are four panel buttons, with the simulator's own names 
 
 Inside a panel:
 
-- **Buttons and tabs:** press Enter or Space. A tab or button that is chosen has *"(selected)"* after its name.
+- **Buttons and tabs:** press Enter or Space. You hear *"Activating"* and the button's name, and the press goes to the panel in the simulator. A tab or button that is chosen has *"(selected)"* after its name. A button the panel has switched off has *", dimmed"* at the end of its name, and pressing it says *"Unavailable"*.
 - **Check boxes** are the panel's switches.
-- **Sliders and number boxes:** a setting with a number has a slider and, after it, an edit field with the same name. For an exact value, go into the edit field, type the number and press Enter. A comma or a point both work as the decimal separator. Do not type a thousands separator: type *5000*, not *5,000*. BA refuses such an entry and changes nothing.
+- **Sliders and number boxes:** a setting with a number has a slider and, after it, an edit field with the same name. For an exact value, go into the edit field, type the number and press Enter. A comma or a point both work as the decimal separator. Do not type a thousands separator: type *5000*, not *5,000*. BA refuses such an entry, changes nothing and says so, for example *"Pressure MSL: 5,000 not entered. Type a plain number, with no thousands separator."*
 - **Choice lists:** move through them with the arrow keys. BA sets your choice in the simulator a moment after you stop, so you can arrow past choices without each one being sent.
 - **Previous and next buttons:** a setting that steps through values, such as the month, is two buttons that say the value, for example *"Month December, previous"* and *"Month December, next"*. When you press one, BA says its new name with the new value.
 - **Long lists:** when a list holds more rows than the window shows, it has an **Earlier rows** button before its rows and a **Later rows** button after them, which say which rows are shown, for example *"Later rows (showing 16 to 24 of 24)"*. Press them to move through the list.
@@ -610,7 +610,7 @@ Pressing and typing in the window does not take your keyboard away from the simu
 ### Weather {#in-sim-toolbar-weather}
 
 - **Live** and **Custom** are the panel's two tabs.
-- Under the heading **Time**: the **Real time** check box, the local time and the UTC time, then a slider called *"Time, minute of the day"* (the minutes since local midnight). Two buttons step the time, for example *"Time 3:04 AM, less"* and *"Time 3:04 AM, more"*, and previous and next buttons set the **Month**, **Day** and **Year**. Each of these buttons says the new value when you press it. While the simulator follows real time, the Real time check box is dimmed.
+- Under the heading **Time**: the **Real time** check box, the local time and the UTC time, then a slider called *"Time, minute of the day"* (the minutes since local midnight). Two buttons step the time, for example *"Time 3:04 AM, less"* and *"Time 3:04 AM, more"*, and previous and next buttons set the **Month**, **Day** and **Year**. Each of these buttons says the new value when you press it. While the simulator follows real time, the Real time check box is unavailable.
 - Under **Weather**: the **Live Weather** check box.
 - Under **Clouds** and **Wind**: each layer has a numbered button and a bar button, which BA reads by number, for example *"Clouds layer 1"* and *"Clouds layer 1 bar"*. Wind also has an **Add** button.
 - Two choice lists with no name beside them, which both read *"Dropdown"*: the first shows a weather, such as *"Clear skies"*; the second *AMSL* or *AGL*.
@@ -631,8 +631,10 @@ A **Reset position** button, then one check box for each of the toolbar's other 
 ### What you will hear {#in-sim-toolbar-hear}
 
 - *"Weather panel closed."* (with the panel's name) when the panel shown in the window is closed in the simulator, for example from the simulator's own toolbar. Choose its button again to open it again.
+- *"Activating"* and the button's name when you press a button or a tab, as in the other tablet windows; *"Unavailable"* when the button is dimmed.
 - The new name of a previous, next, less, more, Earlier rows or Later rows button after you press it.
-- Nothing else for a press: your screen reader says the control, and the change shows in the window.
+- *"Pressure MSL: 5,000 not entered. Type a plain number, with no thousands separator."* (with the setting's name and what you typed) when BA refuses a number you typed. Nothing is changed in the simulator.
+- Nothing else for a check box, a slider or a choice list: your screen reader says the control, and the change shows in the window.
 
 ### What it does not cover {#in-sim-toolbar-not-covered}
 
@@ -643,7 +645,9 @@ The Basic controls panel, the panels that add-ons put on the simulator's toolbar
 - ***"The in-sim toolbar is only supported in MSFS 2024."*** You are flying MSFS 2020, which has no such toolbar.
 - ***"In-sim toolbar not connected. Make sure MSFS 2024 is running and a flight is loaded."*** (from F6) MSFS 2024 is not running or is still loading the flight. The window connects by itself once the flight has loaded.
 - ***"Could not open the Weather panel."*** (with the panel's name) The simulator did not open the panel, or BA could not read it. Choose its button again.
-- ***"Weather panel did not close."*** (with the panel's name) BA pressed the panel's toolbar button to close it, and the simulator still shows it as open. Its button in the window says *"(open)"*: choose it, then choose another panel or hide the window, and BA presses it once more.
+- ***"Weather panel did not close."*** (with the panel's name) BA pressed the panel's toolbar button to close it, and the simulator still shows it as open. You can hear this a few seconds after you have hidden the window. The panel's button in the window says *"(open)"*: choose it, then choose another panel or hide the window, and BA presses it once more.
+- **The panel's content gives way to *"Opening Weather…"* by itself.** BA lost the panel's page in the simulator and is looking for it again. The content comes back by itself; if it does not, you hear *"Could not open the Weather panel."*
+- **A press does nothing.** When the panel changes just as you press, as the ATC choices in Communication do by themselves, BA does not send the press, so that it cannot reach another control than the one you heard. The window then shows the panel as it is now: press again.
 - ***"Waiting for the simulator's toolbar."*** BA has lost the simulator's toolbar. For the panel that was shown, BA says, for example, *"Weather panel closed."*, and closes it in the simulator when the toolbar comes back. Nothing opens by itself, so choose the panel again then.
 
 ## Flows and Checklists {#checklists}
