@@ -2,23 +2,108 @@
 
 > **Read this when:** working on the in-sim toolbar (Extras, In-Sim Toolbar): the toolbar page and its script `Resources/coherent-sim-toolbar-agent.js`, the panel reader `Resources/coherent-sim-panel-agent.js`, or the panel lifecycle. Rules: [invariants/sim-toolbar.md](invariants/sim-toolbar.md).
 
-MSFS 2024's toolbar opens the sim's own panels (Weather, Camera, Communication, Custom Toolbar and the panels add-ons install). Each is a Coherent page of its own, listed by the sim's debugger (`127.0.0.1:19999`) only while the panel is open; [tooling.md](tooling.md) covers the debugger.
+MSFS 2024's toolbar opens the sim's own panels (Weather, Camera, Communication, Custom Toolbar and the panels add-ons install). Each is a Coherent page of its own, listed by the sim's debugger (`127.0.0.1:19999`) only while the panel is open; [tooling.md](tooling.md) covers the debugger. MSFSBA offers the four panels the sim itself ships, for every aircraft, in the shared tablet window (`Forms/FBWA380/FbwEfbForm.cs`, the window the flyPad, PMDG, MD-11 and sim tablets use): a row of four panel buttons, and under it the chosen panel, opened in the sim and read and operated from the window. MSFS 2020 has no such toolbar.
 
-## The toolbar page
+Not offered: Basic controls (`PANEL_CONTROLS`), the EFB (the In-Sim Tablet has its own window, [sim-tablet.md](sim-tablet.md)), active pause, the panels add-ons put on the toolbar, and the toolbar itself.
+
+## Transport
+
+Two kinds of connection, both over the Coherent debugger, one socket per page (DBG-9):
+
+- **The toolbar page, one-shot** (`SimConnect/CoherentSimToolbar.cs`, TBAR-4): each call reads the page list, evaluates `coherent-sim-toolbar-agent.js` afresh with one method call after it and closes the socket. Calls run one at a time under one lock. No call evaluates on the page a panel link holds (`heldPageId`).
+- **The open panel's page, held** (`CoherentPmdgEfbClient.ForSimPanel(pageId)`, the same client as the PMDG, MD-11 and sim tablets): it installs `coherent-sim-panel-agent.js` into that one page by its page id and polls its `scrape()`, as for any tablet. A new link is made for every opening, since the sim gives a panel a new page id each time it opens ("A panel page" under Measured).
+
+`SimConnect/CoherentSimToolbarClient.cs` sits between the window and both: it is the window's `IMcduBridge`, runs the panel lifecycle on one loop (one step a second, or at once when woken by a command, the window's visibility or a link's push), and merges the row and the link's items into one payload.
+
+## The pages
+
+### The toolbar page
 
 The toolbar is one Coherent page, titled `Toolbar` (`coui://html_UI/Global/Panel.html`, the URL every panel page shares). Its `ui-panel` element carries `m_panelInfos.panelID = "PANEL_TOOLBAR_REWORKED"`. Each button is a `[name=IconButton_ToolBar]` element; its `manipulator.getData().panelData` holds the panel's `id`, its `name` (often a translation key) and its `state` (`Invisible` when closed). The shown name is the text of the button's `[name=Title]` child. A press is the button's own `manipulator._toggleVisible()`.
 
-`coherent-sim-toolbar-agent.js` is evaluated afresh on every call and defines `window.__MSFSBA_SIM_TOOLBAR`: `identify()`, `list(ids)` and `toggle(id)`, each returning a JSON string.
+`coherent-sim-toolbar-agent.js` is evaluated afresh on every call and defines `window.__MSFSBA_SIM_TOOLBAR`: `identify()`, `list(ids)` and `toggle(id)`, each returning a JSON string. It installs no listener and no timer.
 
-## Tests
+The title is translated, so the toolbar page is found by ID (TBAR-3): `CoherentSimToolbar` asks each `Panel.html` page in the list `identify()` until one answers `PANEL_TOOLBAR_REWORKED`, skipping the held page, and keeps that page id until a call to it comes back empty or the list no longer holds it (`SimToolbarPageList` reads the page list). `list` returns the four panels in row order with the name the button shows and the state; `toggle` presses once and answers `{"ok":true,"before":…}`, or `{"ok":false,"why":"missing"}` when the button is gone. A panel is open when its state is anything but `Invisible`, `Unset` or empty (`SimPanelInfo.IsOpen`; only `Invisible` and `Detached` were seen, M12).
 
-`tools/sim-panel-test` runs the page scripts in jsdom against fixtures captured from the sim (`npm test`). `capture.js` captures a page: `pwsh -File tools/coherent-eval.ps1 -Title Toolbar -ExprFile tools/sim-panel-test/capture.js`, keeping the last output line as `fixtures/<page>.html`. `-Title` matches a part of the title, so `Toolbar` also finds "Custom Toolbar" while that panel is open: capture by `-PageId` then.
+### A panel page
+
+`FindPanelPageAsync` finds an opened panel's page from the page list alone, without evaluating anything: the `Panel.html` page, not the toolbar's, whose title equals the name the toolbar's `list` gave for the panel, the newest of two (TBAR-3). The link then reads it, and its reader reports the page's own panel ID; a link that reads another panel's ID is dropped (TBAR-3, `DropBrokenLinkAsync`).
+
+## Reading
+
+`coherent-sim-panel-agent.js` walks the panel's `ui-panel` in DOM order and maps each part (a `ui-resource-element`, named by the last segment of its `resource-path`) to items for the window, ES5 only. A part it has no handler for is read as its text lines and its clickable elements as buttons; only the panel header (Reduce, Extend, Close) is left out (TBAR-8). The recorded readings of the four panels, line by line, are `tools/sim-panel-test/expected/*.txt`; that is what the pilot hears.
+
+- **Labels.** A control's label is the text of the `settingline*` part it sits in without its own text, else the nearest rendered text beside it, else its `name` attribute in words (M11). The sim's own narration text is empty ("The parts" under Measured: "NO ALT TEXT"), so nothing else names a control.
+- **Headings.** A section title is the first `[name=Title]` holding only text in its own part (M10): Weather's "Time", "Weather", "Settings", the "Clouds" and "Wind" tool titles; Communication's tuned station. Custom Toolbar and Camera have none.
+- **Switches** are check boxes (`manipulator.isToggled`).
+- **A dropdown is one choice list**: its value is the shown choice (its `[name=Title]` outside the list), its options come from the dropdown's own data (`manipulator.m_virtualFetcher.m_arrayData[i].payload`), in list order, an unavailable choice reading " (unavailable)". A choice reads as its row shows it when the row is in the DOM, else as the data holds it. Nothing inside the dropdown is read as separate items. Weather's two dropdowns have no text beside them and read "Dropdown".
+- **A previous/next block** (`switchblocklight`: Month, Day, Year, Camera's "Camera type" and "Zoom type") is two buttons, "<label> <value>, previous" and "<label> <value>, next", keyed `step-prev:` and `step-next:` and flagged `announceChange`, so the window speaks the pressed button's new label once (MD11-26). The time block's Less and More read "Time <local time>, less" and "…, more" the same way (`step-less:`, `step-more:`).
+- **A slider** is a range item; with a number box beside it, both are read, with the same label. The numbers sit on a clean decimal grid (TBAR-12): with a box, as many decimals as the box shows; without one, the decimals of the slider's own step. Weather's time slider reads "Time, minute of the day" (0 to 1439).
+- **Buttons and tabs.** A text button is a button; one in a tab row (`texttab`, or a part in an element named `Tabs`) is a tab. A button or tab with the sim's `selected` flag reads " (selected)". An accordion header (Camera's view groups) reads "<title> (collapsed)" or "<title> (expanded)". A paging arrow beside a tab row reads "Tabs, previous" and "Tabs, next". Icon-only buttons are named from their `name` or icon (M11), numbered when two share a name under one heading. Weather's layer tools have no text: their bars read "<title> layer n bar" and their buttons "<title> layer n".
+- **Long lists.** A virtual list holding rows the DOM lacks (Camera's views with a group open, M7) gets "Earlier rows (showing a to b of n)" before its rows and "Later rows (…)" after them; at either end the button is disabled. Only the rows in the page are read.
+- Text lines: an element holding text of its own is one line with everything rendered inside it ("3:04 AM UTC+2").
+
+`scrape()` uses the tablet readers' dirty gate (a MutationObserver, a full pass every tenth poll) and answers `{ok, page, elements}`, `page` being the panel's ID.
+
+## Input
+
+Every press and set is one the measurements show (M1 to M7) or a sequence fixed from the page's code; nothing is ever focused, and the keyboard is handed back (`A.handBackKeyboard`) after every press and set and at the first read (TBAR-1). Every refusal returns false having sent nothing.
+
+- **A press** (`clickElement`) is one `el.click()` on a button, tab, switch, accordion header, previous/next arrow or the time's Less and More; a disabled or locked control, an input, or an item in a list row that moved is refused (TBAR-2, TBAR-11).
+- **Paging** ("Earlier rows", "Later rows") is one `list.scrollToIndex(n)`, n computed from the rows in the page at the press: later, the row after the last shown; earlier, back by half the rows shown. For 500 ms after it every scrape answers "unchanged" while the rows load (M7), then a full pass follows.
+- **A switch set** (`setValue` with "true" or "false") is one `click()` when the state differs.
+- **A slider set**: in a slider block, `sliderblock.manipulator.setValue(v)` (M2, commits by itself 300 ms later); a bare slider (the time), `sliderelement.manipulator.setValue(v, true)`. The window's number is passed as it is, never converted (TBAR-12): Camera's sliders hold a percent of their range, as the panel itself does (M2).
+- **A number box**: `input.value` plus a bubbling `change` event (M3). Typed text goes through `A.typedNumber` (TBAR-10), the rule of `NumberParsing.TryParseTyped` (CORE-17): a comma or a point is the decimal separator; text that could be a thousands group ("5,000", "1.500"), both separators, or a repeated one is refused and nothing is sent. The reader also refuses an exponent.
+- **A dropdown pick** (`A.pick`, TBAR-9): one pick sequence at a time for the whole reader. A pick waits 300 ms for a newer one (a closed choice list in the window sends one set per arrow key), the newest wins, and a replaced one is never pressed; the waiting pick is checked again against the page when it starts. It is guarded by the dropdown's data (the same number of choices, the same `payload.title` at that index as scraped), never by a row's shown text. The sequence: one click to open if closed; 100 ms later, if the row is not in the page, one `scrollToIndex`, then a look every 100 ms for at most 1 s; one click on the row once loaded; 400 ms later, one closing click only if the dropdown is still open. A row that never loads gets no click, and the dropdown is closed again only if this sequence opened it.
+
+## Panel lifecycle
+
+`CoherentSimToolbarClient`, one step at a time on its loop; commands, the window's visibility and a link's pushes only set a field and wake it (A380C-3). Its timings are `SimToolbarTimings`: a list every 1 s (`ListIntervalMs`), 20 looks for the page 250 ms apart (`OpenAttempts`, `PollMs`), 10 steps for the link's first push (`FirstPushSteps`), `CloseCheckMs` 3 s, `ExitCloseMs` 1.5 s, three unanswered lists before the toolbar counts as gone.
+
+- **Opening the window** lists the panels and shows the row; it toggles nothing (TBAR-7). The window shows "Choose a panel." under the row.
+- **Choosing a panel**: the shown one, if any, is left first. The panel is toggled open only when it reads closed, and from that toggle it is the client's to close, link or no link. While its page is looked for the window shows "Opening <name>…". Once found, the page is named as held, a link is made, and the panel's items follow the row; its button reads " (current page)". A panel open in the sim but not shown reads " (open)". When the page is not found in time, or the link never pushes, keeps being refused or reads another panel, the panel is left and the pilot hears "Could not open the <name> panel.".
+- **Leaving** (another choice, the window hidden, exit) and its closing toggle are TBAR-5 and TBAR-13. A panel the client must still close stays in one owner list (`_owned`) until a list that ANSWERED settles it: never a deadline alone, an exception, a cancellation or `Dispose` starting. An entry is "close when it reads open" or "closing". The closing toggle goes out only on a fresh open reading; after any closing toggle, whatever it answered, none follows for that panel before `CloseCheckMs` from its start. One that answered true is never repeated; one that answered false is repeated at most once (the real toolbar answers false both when nothing was sent and when the press was delivered but its answer was lost). A panel still open after that is spoken, "<name> panel did not close.". A panel that reads closed is never toggled to close it; a panel no longer on the toolbar's list is dropped with a warning. The log says `Closed <id>: state <state>` when one settles.
+- **Opening against a pending close**: no second opening toggle within `CloseCheckMs` of the first; a panel still closing is neither toggled nor shown until it settles; a panel the pilot chooses again keeps its pending close entry until the opening has taken it.
+- **Closed in the sim**: a shown panel that reads closed is dropped with "<name> panel closed." (not within `CloseCheckMs` of the client's own opening toggle, as the toolbar's state may not have turned yet).
+- **The toolbar going away** (three unanswered lists) drops the shown panel with "<name> panel closed." and keeps it owned, so it is closed when the toolbar answers again; a wanted panel not yet shown is forgotten with "Could not open the <name> panel."; the window shows "Waiting for the simulator's toolbar.". Nothing opens by itself afterwards.
+- **Hidden**: the shown panel is left and the choice forgotten. A hidden client reads the list for its owner-list entries only until each entry's deadline; after that an entry waits for the next list that answers (the window shown again, or exit).
+- **Exit** (`Dispose`, from `MainForm.cs`): marks shutdown first (no opening toggle, no notice, no payload from then on), lets a call in flight end, then closes everything owned on open readings, all within `ExitCloseMs`, and sends nothing after it returned.
+- The held page id is named on every toolbar call from the moment the link exists and through the leave (TBAR-4).
+- Notices go to the announcer through `Notice`, marshaled to the UI thread in `ShowSimToolbarDialog`. Nothing else is spoken for a press, a tick or a pick (CORE-7), except the window's once-only read-back of a button the reader flags `announceChange` (the previous/next, less/more and paging buttons).
+
+The payload's page is always "Panels" (`CoherentSimToolbarClient.PageName`), so the window never rebuilds on a panel change; the row buttons carry the key `panel:<ID>` and reserved indexes (`PanelButtonIdxBase`), and the link's items follow them, their indexes shifted (TBAR-6).
+
+## Opening it
+
+Extras, In-Sim Toolbar (FS2024 Native) (`MainForm.MenuHandlers.cs`, then `ShowSimToolbarDialog` in `MainForm.Dialogs.cs`), for every aircraft, with no hotkey (TBAR-7). On MSFS 2020 it says *"The in-sim toolbar is only supported in MSFS 2024."* and opens nothing; before the sim connects the version is unknown, so the window opens and lists the panels once MSFS 2024 answers. The window's visibility drives the client (`SetActive`); F6 says "In-sim toolbar not connected. Make sure MSFS 2024 is running and a flight is loaded." until a list answers. The client lives until exit, which closes any panel it opened.
+
+## Testing
+
+`tools/sim-panel-test` runs the page scripts in jsdom against fixtures captured from the sim (`npm ci && npm test`, also in CI's `efb-readers` job): `toolbar.test.js` (the toolbar script), `read.test.js` (each fixture against `expected/<fixture>.txt`), `input.test.js` (presses, sets, the pick, paging, the hand-back), `fixtures.test.js` (the public-data check below). `capture.js` captures a page: `pwsh -File tools/coherent-eval.ps1 -Title Toolbar -ExprFile tools/sim-panel-test/capture.js`, keeping the last output line as `fixtures/<page>.html`. `-Title` matches a part of the title, so `Toolbar` also finds "Custom Toolbar" while that panel is open: capture by `-PageId` then. `node run.js <fixture>` prints a fixture as the reader sees it.
+
+The lifecycle is tested in C# against a scripted toolbar and link: `CoherentSimToolbarClientTests`, `CoherentSimToolbarTests` and `SimToolbarPageListTests` in `tests/MSFSBlindAssist.Tests`. Everything else needs the sim; what has not been tried there is listed below.
 
 A fixture is the page's `body` without scripts and styles, each element carrying as `data-` attributes what a reader needs from the live page (`capture.js` lists them). `run.js` puts them back on the jsdom elements: `manipulator`, `visualFlags`, `traits`, `m_panelInfos`, an input part's `m_options` and a virtual list's `getTotalDataSize()`. It also makes a `text-marquee` read `undefined` for `textContent` and `innerHTML`, as in the sim, so a reader that uses them fails here too. jsdom has no `innerText`.
 
 Fixtures: `toolbar`, `custom-toolbar`, `communication`, `camera`, `camera-accordion-open` (Camera with its "Instrument" accordion open), `camera-accordion-scrolled` (the same list scrolled to its end: rows 15 to 23 of 24 in the DOM), `weather`, `weather-dropdown-open` (Weather with its AMSL/AGL dropdown open). `camera` and `camera-accordion-open` show Freelook Speed at 45.56, the state the slider measurement below left it in before it was put back; `camera-accordion-scrolled` shows 50. In jsdom a virtual list's `scrollToIndex(n)` is recorded as `'scrollToIndex:<n>'` in `window.__presses` and moves no row.
 
 Fixtures are public. Before one is committed, each add-on panel's name, ID and icon becomes `Add-on Panel n`, `PANEL_ADDON_n` and `ICON_ADDON_n`, a saved weather preset's name `Weather Preset n`, an ATC station's name a neutral one ("SAMPLE GROUND"), each ATC frequency a made-up one (a real set of them points to the airport), and any callsign, tail number, player name or chat line a placeholder; a search for the real names and numbers then has to find none. `fixtures.test.js` checks the add-on buttons of the toolbar fixture and the add-on rows of the Custom Toolbar fixture.
+
+## Not yet tried in the sim
+
+These rest on reading the page's code and on jsdom only:
+
+- the dropdown pick sequence and its timings (the 300 ms settle, 100 ms to the first look, a look every 100 ms for 1 s, the closing click 400 ms after the row's);
+- a bare slider's `setValue(v, true)` (the time slider);
+- a press of a previous/next block (Month, Day, Year, Camera type, Zoom type) and the time's Less and More;
+- a press on a control inside a list row (Camera's views);
+- paging with `scrollToIndex` from the window, and the 500 ms hold after it (M7 called `scrollToIndex` over the debugger, not from the window);
+- the `blur()` in the keyboard hand-back (no field ever held focus);
+- scrolling Weather's preset list;
+- what Weather's layer buttons and bars do when pressed;
+- the whole panel lifecycle against a real sim: open, find the page, read it through a link, close;
+- how quickly the toolbar's own state turns after a toggle, in either direction, and whether a panel's page is listed before its state turns;
+- whether closing on exit fits into `ExitCloseMs` (1.5 s).
 
 ## Measured
 
