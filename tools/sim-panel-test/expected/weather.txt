@@ -1,0 +1,53 @@
+tab|Live
+tab|Custom (selected)
+heading|Time
+/checkbox|Real time=true [dim]
+static|3:04 AM UTC+2
+static|1:04 AM UTC
+/range|Time=184
+button|Time 3:04 AM, less
+button|Time 3:04 AM, more
+button|Month December, previous
+button|Month December, next
+button|Day 10, previous
+button|Day 10, next
+button|Year 2026, previous
+button|Year 2026, next
+heading|Weather
+/checkbox|Live Weather=false
+static|Clouds
+static|Mean ground level
+button|Weather Tool Cloud 1
+button|Weather Tool Cloud 2
+button|Weather Tool Cloud 3
+button|Cloud 1
+button|Cloud 2
+button|Cloud 3
+static|Wind
+static|Mean ground level
+static|10000 ft
+static|20000 ft
+static|30000 ft
+static|40000 ft
+static|50000 ft
+button|Weather Tool Wind
+button|Cloud 4
+button|Add
+/select|Dropdown=Clear skies
+button|Quick Save [dim]
+button|Save [dim]
+button|Settings [dim]
+button|Trash [dim]
+heading|Settings
+/range|Precipitation=0
+/text|Precipitation=0.00
+/range|Snow Depth=0
+/text|Snow Depth=0.0
+/range|Lightning=0
+/text|Lightning=0
+/range|Temperature MSL=59.400000000000006
+/text|Temperature MSL=59
+/range|Pressure MSL=29.919773960113528
+/text|Pressure MSL=29.92
+/select|Dropdown=AGL
+/checkbox|Show 3D thermal=false

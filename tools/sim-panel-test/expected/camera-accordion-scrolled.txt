@@ -1,0 +1,30 @@
+tab|Cockpit (selected)
+tab|External
+tab|Showcase
+tab|Addons
+button|Reset position
+/checkbox|TRACK IR=false
+button|Camera type Freelook, previous
+button|Camera type Freelook, next
+/checkbox|Upper position=false
+/checkbox|Smartcam=false
+button|Zoom type Manual, previous
+button|Zoom type Manual, next
+/range|Zoom level=50
+/text|Zoom level=50
+/range|Freelook Speed=50
+/text|Freelook Speed=50
+/range|Freelook Momentum=50
+/text|Freelook Momentum=50
+/checkbox|Instruments autoselect=false
+button|Earlier rows (showing 16 to 24 of 24)
+button|Cabin
+button|Cabin Seat (Left Forward)
+button|Cabin Seat (Left Middle)
+button|Cabin Seat (Left Aft)
+button|Cabin Seat (Right Forward)
+button|Cabin Seat (Right Middle)
+button|Cabin Seat (Right Aft)
+button|Quickview (collapsed)
+button|Smartcam targets (collapsed)
+button|Later rows (showing 16 to 24 of 24) [dim]

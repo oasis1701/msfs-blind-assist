@@ -35,6 +35,9 @@ function load(fixtureName, agentFile) {
   const { window } = dom;
   const doc = window.document;
   global.window = window; global.document = doc;
+  // window.eval resolves bare identifiers against the Node global (a jsdom quirk), so a script's
+  // `new MutationObserver(...)` needs it here too (as tools/sim-tablet-test/run.js).
+  global.MutationObserver = window.MutationObserver;
 
   const vis = el => el.getAttribute && el.getAttribute('data-vis') === '1';
   window.getComputedStyle = function (el) {

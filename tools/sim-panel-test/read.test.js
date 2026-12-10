@@ -1,0 +1,256 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { load, scrape, lines } = require('./run');
+
+const AGENT = 'coherent-sim-panel-agent.js';
+const ATTR = 'data-sim-panel-idx';
+const PANELS = ['custom-toolbar', 'communication', 'camera', 'camera-accordion-open', 'camera-accordion-scrolled', 'weather', 'weather-dropdown-open'];
+
+// One scrape that keeps its page, so a test can find the element an item was stamped on.
+function read(fixture, before) {
+  const loaded = load(fixture, AGENT);
+  if (before) before(loaded.document);
+  const r = JSON.parse(loaded.agent.scrape());
+  assert.equal(r.ok, true, r.error);
+  const node = e => loaded.document.querySelector('[' + ATTR + '="' + e.idx + '"]');
+  return Object.assign({ result: r, els: r.elements, node }, loaded);
+}
+
+function part(el) {
+  const p = el.getAttribute('resource-path') || '';
+  return p.slice(p.lastIndexOf('/') + 1).replace(/\.uxml$/, '');
+}
+function insidePart(el, name) {
+  for (let n = el; n; n = n.parentElement) if (n.getAttribute && part(n) === name) return true;
+  return false;
+}
+// Every text the page renders, outside the panel header: a text node whose element is rendered.
+function renderedTexts(document, keepHeader) {
+  const out = [];
+  const walker = document.createTreeWalker(document.querySelector('ui-panel'), 4);
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    const el = t.parentElement;
+    const s = t.nodeValue.replace(/\s+/g, ' ').trim();
+    if (s.length < 2 || !el || el.getAttribute('data-vis') !== '1') continue;
+    if (!keepHeader && insidePart(el, 'panel_header')) continue;
+    out.push(s);
+  }
+  return out;
+}
+function carried(els, s) {
+  return els.some(e => (e.text || '').indexOf(s) >= 0 || (e.value || '').indexOf(s) >= 0 ||
+    (e.options || []).some(o => o.indexOf(s) >= 0));
+}
+function find(els, text) { return els.filter(e => e.text === text); }
+
+test('weather: the common parts read as controls', () => {
+  const L = lines(scrape('weather'));
+  for (const name of ['Real time', 'Live Weather', 'Show 3D thermal']) assert.ok(L.some(l => l.indexOf('/checkbox|' + name) === 0), name);
+  assert.ok(L.indexOf('tab|Custom (selected)') >= 0 || L.indexOf('tab|Live (selected)') >= 0);
+  assert.ok(L.some(l => l.indexOf('/range|Pressure MSL') === 0));
+  assert.ok(L.some(l => l.indexOf('/text|Pressure MSL=') === 0));
+});
+
+test('a switch reads checked and unavailable from the framework state', () => {
+  const { els, node } = read('weather');
+  for (const name of ['Real time', 'Show 3D thermal']) {
+    const e = find(els, name).filter(x => x.controlType === 'checkbox');
+    assert.equal(e.length, 1, name);
+    const el = node(e[0]);
+    assert.equal(part(el), 'toggleelement', name);
+    assert.equal(e[0].value, String(el.manipulator.isToggled), name);
+    assert.equal(e[0].disabled, !!el.visualFlags.disabled, name);
+  }
+  // The fixture's own state: real time is on and disabled, the thermals off and free.
+  const real = find(els, 'Real time')[0], thermal = find(els, 'Show 3D thermal')[0];
+  assert.deepEqual([real.value, real.disabled, thermal.value, thermal.disabled], ['true', true, 'false', false]);
+});
+
+test('the panel header is left out', () => {
+  for (const f of PANELS) {
+    const { els, node } = read(f);
+    for (const e of els) {
+      const el = node(e);
+      if (el) assert.ok(!insidePart(el, 'panel_header'), f + ': ' + e.text);
+    }
+    assert.equal(find(els, 'Reduce').length + find(els, 'Extend').length + find(els, 'Close').length, 0, f);
+  }
+});
+
+test('nothing a sighted pilot sees is dropped', () => {
+  for (const f of PANELS) {
+    const { els, document } = read(f);
+    for (const s of renderedTexts(document)) assert.ok(carried(els, s), f + ': "' + s + '"');
+  }
+});
+
+test('an unknown part still reads', () => {
+  const { els, node, document } = read('camera', doc => {
+    for (const el of doc.querySelectorAll('[resource-path]')) el.setAttribute('resource-path', 'x/unknown.uxml');
+  });
+  for (const s of renderedTexts(document, true)) assert.ok(carried(els, s), '"' + s + '"');
+  const buttons = new Set(els.filter(e => e.kind === 'button').map(node));
+  const clickable = [].filter.call(document.querySelectorAll('[data-vis="1"]'), el => el.traits && el.traits.clickable);
+  assert.ok(clickable.length > 20);
+  for (const el of clickable) assert.ok(buttons.has(el), el.getAttribute('name'));
+});
+
+test('the page is the panel\'s own ID', () => {
+  assert.equal(read('weather').result.page, 'PANEL_WEATHER_REWORKED');
+  assert.equal(read('camera').result.page, 'PANEL_CAMERA');
+  const { agent, document } = load('weather', AGENT);
+  const panel = document.querySelector('ui-panel');
+  panel.m_panelInfos = undefined;
+  assert.equal(JSON.parse(agent.scrape()).page, '');
+});
+
+test('a second scrape with nothing changed says unchanged', async () => {
+  const { agent, document } = load('camera', AGENT);
+  const first = JSON.parse(agent.scrape());
+  assert.equal(first.ok, true);
+  assert.ok(first.elements.length > 0);
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(JSON.parse(agent.scrape()), { ok: true, unchanged: true });
+  // A change on the page makes the next scrape a full one again (the observer's record is a microtask).
+  [].find.call(document.querySelectorAll('span'), s => !s.children.length && s.textContent === 'Reset position').textContent = 'Reset';
+  await new Promise(r => setImmediate(r));
+  const third = JSON.parse(agent.scrape());
+  assert.equal(third.unchanged, undefined);
+  assert.ok(third.elements.some(e => e.text === 'Reset'));
+});
+
+test('every full pass stamps idx from 1 in order', () => {
+  for (const f of PANELS) {
+    const { agent, document } = load(f, AGENT);
+    const els = JSON.parse(agent.scrape()).elements;
+    const a = els.map(e => e.idx);
+    assert.deepEqual(a, a.map((_, i) => i + 1), f);
+    // Each stamp on the page names the item it was made for, and no other node keeps one.
+    const stamped = document.querySelectorAll('[' + ATTR + ']');
+    for (const el of stamped) assert.ok(els[Number(el.getAttribute(ATTR)) - 1], f);
+    assert.equal(stamped.length, els.filter(e => !/^rows-/.test(e.key || '')).length, f);
+    agent._dirty = true;
+    assert.deepEqual(JSON.parse(agent.scrape()).elements.map(e => e.idx), a, f);
+  }
+});
+
+test('a dropdown is one select, read the same open and closed', () => {
+  const pick = f => read(f).els.filter(e => e.controlType === 'select');
+  const closed = pick('weather'), open = pick('weather-dropdown-open');
+  assert.equal(closed.length, 2);
+  const shape = e => [e.text, e.value, e.options];
+  assert.deepEqual(open.map(shape), closed.map(shape));
+  const amgl = closed[1];
+  assert.equal(amgl.value, 'AGL');
+  assert.deepEqual(amgl.options, ['AMSL', 'AGL']);
+  // The preset list holds 14 choices, 11 of them in the DOM: the rest come from the data as they are.
+  const presets = closed[0];
+  assert.equal(presets.value, 'Clear skies');
+  assert.equal(presets.options.length, 14);
+  assert.deepEqual(presets.options.slice(0, 2), ['Live Weather', 'Clear skies']);
+  assert.deepEqual(presets.options.slice(-4), ['Weather Preset 1', 'Weather Preset 2', 'Weather Preset 3', 'Weather Preset 4']);
+  // The open list adds no button and no line carrying a choice.
+  const others = read('weather-dropdown-open').els.filter(e => e.controlType !== 'select');
+  for (const o of amgl.options) assert.equal(others.filter(e => (e.text || '').indexOf(o) >= 0).length, 0, o);
+  assert.equal(read('weather-dropdown-open').els.length, read('weather').els.length);
+});
+
+test('a choice the data marks disabled reads as unavailable', () => {
+  const { els } = read('weather', doc => {
+    const d = [].find.call(doc.querySelectorAll('[resource-path$="/dropdown.uxml"]'), x => x.getAttribute('title') === 'TT:WEATHER.AMGL');
+    d.manipulator.m_virtualFetcher.m_arrayData[0].payload.disabled = true;
+  });
+  assert.deepEqual(els.filter(e => e.controlType === 'select')[1].options, ['AMSL (unavailable)', 'AGL']);
+});
+
+test('a previous/next block is two buttons that say their value', () => {
+  const { els, node } = read('camera');
+  const prev = find(els, 'Camera type Freelook, previous')[0], next = find(els, 'Camera type Freelook, next')[0];
+  assert.ok(prev && next);
+  assert.equal(node(prev).getAttribute('name'), 'Switch_Left');
+  assert.equal(node(next).getAttribute('name'), 'Switch_Right');
+  assert.equal(prev.announceChange, true);
+  assert.equal(prev.key, 'step-prev:/Camera type');
+  assert.equal(next.key, 'step-next:/Camera type');
+  const w = read('weather').els;
+  assert.equal(find(w, 'Month December, previous')[0].key, 'step-prev:Time/Month');
+  assert.equal(find(w, 'Year 2026, next')[0].key, 'step-next:Time/Year');
+});
+
+test('the time steps by its Less and More', () => {
+  const { els, node } = read('weather');
+  const less = find(els, 'Time 3:04 AM, less')[0], more = find(els, 'Time 3:04 AM, more')[0];
+  assert.ok(less && more);
+  assert.equal(node(less).getAttribute('name'), 'IconButton_Squared_Less');
+  assert.equal(node(more).getAttribute('name'), 'IconButton_Squared_More');
+  assert.deepEqual([less.key, more.key, less.announceChange, more.announceChange], ['step-less:Time/Time', 'step-more:Time/Time', true, true]);
+});
+
+test('a slider reads its own numbers, its number box beside it', () => {
+  const { els, node } = read('camera');
+  const speed = find(els, 'Freelook Speed');
+  assert.deepEqual(speed.map(e => e.controlType), ['range', 'text']);
+  assert.deepEqual([speed[0].value, speed[0].min, speed[0].max, speed[0].step], ['46', 10, 100, 1]);
+  assert.equal(speed[1].value, '45.56');
+  assert.equal(node(speed[1]).tagName, 'INPUT');
+  const time = read('weather').els.filter(e => e.controlType === 'range' && e.text === 'Time');
+  assert.equal(time.length, 1);
+  assert.deepEqual([time[0].value, time[0].min, time[0].max], ['184', 0, 1439]);
+});
+
+test('an accordion header says whether it is open', () => {
+  const open = lines(scrape('camera-accordion-open'));
+  assert.ok(open.indexOf('button|Pilot (collapsed)') >= 0);
+  assert.ok(open.indexOf('button|Instrument (expanded)') >= 0);
+  assert.ok(lines(scrape('camera')).indexOf('button|Instrument (collapsed)') >= 0);
+});
+
+test('an icon button is named from its part name, else its icon, numbered under one heading', () => {
+  const L = lines(scrape('weather'));
+  for (const l of ['button|Quick Save [dim]', 'button|Save [dim]', 'button|Settings [dim]', 'button|Trash [dim]', 'button|Add',
+    'button|Cloud 1', 'button|Cloud 2', 'button|Cloud 3', 'button|Cloud 4']) assert.ok(L.indexOf(l) >= 0, l);
+  assert.equal(L.filter(l => l === 'button|Cloud').length, 0);
+});
+
+test('section titles are headings', () => {
+  const heads = f => scrape(f).filter(e => e.kind === 'heading').map(e => e.text + '/' + e.level);
+  assert.deepEqual(heads('weather'), ['Time/2', 'Weather/2', 'Settings/2']);
+  assert.deepEqual(heads('communication'), ['SAMPLE GROUND - 121.900 MHz/2']);
+  assert.deepEqual(heads('camera'), []);
+  assert.deepEqual(heads('custom-toolbar'), []);
+});
+
+test('a list with rows outside the DOM offers its earlier and later rows', () => {
+  const rows = f => scrape(f).filter(e => /^rows-/.test(e.key || ''));
+  const open = rows('camera-accordion-open');
+  assert.deepEqual(open.map(e => [e.kind, e.text, !!e.disabled, e.announceChange]), [
+    ['button', 'Earlier rows (showing 1 to 12 of 24)', true, true],
+    ['button', 'Later rows (showing 1 to 12 of 24)', false, true]]);
+  assert.deepEqual(open.map(e => e.key), ['rows-earlier:/Accordions', 'rows-later:/Accordions']);
+  const scrolled = rows('camera-accordion-scrolled');
+  assert.deepEqual(scrolled.map(e => [e.text, !!e.disabled]), [
+    ['Earlier rows (showing 16 to 24 of 24)', false], ['Later rows (showing 16 to 24 of 24)', true]]);
+  assert.deepEqual(rows('camera'), []);
+  // They sit around the list's rows.
+  const L = lines(scrape('camera-accordion-open'));
+  const first = L.indexOf('button|Pilot (collapsed)'), last = L.indexOf('button|Main Panel (Right)');
+  assert.equal(L[first - 1], 'button|Earlier rows (showing 1 to 12 of 24) [dim]');
+  assert.equal(L[last + 1], 'button|Later rows (showing 1 to 12 of 24)');
+});
+
+test('the reader keeps each row item\'s index and text, and each list button\'s list, by idx', () => {
+  const { agent, document } = load('camera-accordion-scrolled', AGENT);
+  const els = JSON.parse(agent.scrape()).elements;
+  const cabin = find(els, 'Cabin')[0];
+  assert.deepEqual(agent._rowOf[cabin.idx], { index: 15, text: 'Cabin' });
+  const later = els.filter(e => e.key && e.key.indexOf('rows-later:') === 0)[0];
+  assert.equal(agent._listOf[later.idx].list, document.querySelector('virtual-list-v2'));
+  assert.equal(agent._listOf[later.idx].dir, 'later');
+  assert.equal(JSON.stringify(els).indexOf('_rowOf'), -1);
+});
+
+for (const f of PANELS) test(f + ' reads as recorded', () =>
+  assert.deepEqual(lines(scrape(f)), fs.readFileSync(path.join(__dirname, 'expected', f + '.txt'), 'utf8').trim().split(/\r?\n/)));

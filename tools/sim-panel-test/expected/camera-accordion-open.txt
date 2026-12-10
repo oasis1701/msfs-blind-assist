@@ -1,0 +1,33 @@
+tab|Cockpit (selected)
+tab|External
+tab|Showcase
+tab|Addons
+button|Reset position
+/checkbox|TRACK IR=false
+button|Camera type Freelook, previous
+button|Camera type Freelook, next
+/checkbox|Upper position=false
+/checkbox|Smartcam=false
+button|Zoom type Manual, previous
+button|Zoom type Manual, next
+/range|Zoom level=50
+/text|Zoom level=50
+/range|Freelook Speed=46
+/text|Freelook Speed=45.56
+/range|Freelook Momentum=50
+/text|Freelook Momentum=50
+/checkbox|Instruments autoselect=false
+button|Earlier rows (showing 1 to 12 of 24) [dim]
+button|Pilot (collapsed)
+button|Instrument (expanded)
+button|MCDU (Captain)
+button|MCDU (FO)
+button|EFB (Captain)
+button|EFB (FO)
+button|Overhead
+button|Pedestal
+button|FCU
+button|Main Panel (Left)
+button|Main Panel (Center)
+button|Main Panel (Right)
+button|Later rows (showing 1 to 12 of 24)

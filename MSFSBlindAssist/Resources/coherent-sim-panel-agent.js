@@ -1,0 +1,578 @@
+// MSFS Blind Assist: the panel reader for MSFS 2024's own toolbar panels (Weather, Camera,
+// Communication, Custom Toolbar). Installed into the open panel's Coherent page
+// (coui://html_UI/Global/Panel.html, the URL every panel page shares) as window.__MSFSBA_SIM_PANEL,
+// once per page. Background and measurements: docs/sim-toolbar.md ("Measured", M1 to M12).
+//
+// ES5 ONLY: the reader must not depend on what the page's engine accepts. var (no const/let), no
+// arrow functions, no template literals, no String.includes / Array.from / Object.assign.
+//
+// Contract, the one the shared tablet window consumes (as coherent-sim-tablet-agent.js):
+//   scrape() -> JSON string {ok, unchanged?, page, elements:[...]}
+//     page: the page's own panel ID (ui-panel's m_panelInfos.panelID), or ''.
+//     Element: {idx,text,value,controlType,kind,clickable,level,live,disabled,options,
+//               key?,announceChange?,min?,max?,step?}
+//       kind: 'tab' | 'button' | 'heading' (+level) | 'static'
+//       controlType: 'checkbox' | 'select' | 'range' | 'text'
+//   Every full pass stamps idx from 1, in DOM order, as the attribute data-sim-panel-idx.
+//
+// The page is built from the sim's UI framework: ui-resource-element "parts", each named by the last
+// segment of its resource-path (".../toggleelement.uxml" is a toggleelement), with the framework's
+// state on the element (manipulator, visualFlags, traits). The reader maps each part it knows to an
+// item, and reads any other part as its texts and its clickable elements. It reads; it presses,
+// focuses and changes nothing.
+//
+// Traps (docs/sim-toolbar.md, "Traps"): a text-marquee's textContent reads undefined, so text is
+// always read from text nodes; an ancestor's textContent holds hidden text ("NO ALT TEXT"), so text
+// is gathered from rendered elements only; entry-point is 1036 x 0 px, so "hidden" means both
+// sides 0, or a computed style that hides it.
+(function () {
+  if (window.__MSFSBA_SIM_PANEL && window.__MSFSBA_SIM_PANEL.INSTALLED === 'MSFSBA_SIM_PANEL_INSTALLED') {
+    return window.__MSFSBA_SIM_PANEL.INSTALLED;
+  }
+
+  var A = {};
+  A.INSTALLED = 'MSFSBA_SIM_PANEL_INSTALLED';
+  A.ATTR = 'data-sim-panel-idx';
+
+  // ---------------------------------------------------------------------------------
+  // helpers
+  // ---------------------------------------------------------------------------------
+
+  A.norm = function (s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').replace(/^ | $/g, ''); };
+
+  // Hidden when both sides of its box are 0, or when its computed style hides it: the test capture.js
+  // recorded the fixtures with. Never "both sides above 0": entry-point is 1036 x 0.
+  A.isHidden = function (el) {
+    if (!el || !el.getBoundingClientRect) return false;
+    var r = el.getBoundingClientRect();
+    if (r.width <= 0 && r.height <= 0) return true;
+    var st = null;
+    try { st = window.getComputedStyle(el); } catch (e) { return false; }
+    if (!st) return false;
+    return st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0';
+  };
+
+  A.root = function () { return document.querySelector('ui-panel') || document.body; };
+
+  // A part's name: the last segment of its resource-path without ".uxml"; '' for any other element.
+  A.partName = function (el) {
+    if (!el || el.nodeType !== 1 || !el.getAttribute) return '';
+    var p = el.getAttribute('resource-path');
+    if (!p) return '';
+    return p.slice(p.lastIndexOf('/') + 1).replace(/\.uxml$/i, '').toLowerCase();
+  };
+  A.closestPart = function (el, name) {
+    for (var n = el; n && n.nodeType === 1; n = n.parentElement) if (A.partName(n) === name) return n;
+    return null;
+  };
+  // The nearest part an element sits in (itself excluded).
+  A.ownerPart = function (el) {
+    for (var n = el.parentElement; n && n.nodeType === 1; n = n.parentElement) if (A.partName(n)) return n;
+    return null;
+  };
+
+  A.flags = function (el) { return (el && el.visualFlags) || {}; };
+  A.isOff = function (el) { var f = A.flags(el); return !!(f.disabled || f.locked); };
+  A.isSelected = function (el) { return !!A.flags(el).selected; };
+  A.isClickable = function (el) { return !!(el && el.traits && el.traits.clickable); };
+  A.manip = function (el) { return (el && el.manipulator) || {}; };
+
+  A.SKIP_TAGS = { svg: 1, script: 1, style: 1, canvas: 1, img: 1 };
+
+  // The text of an element as one line, from its text nodes (never textContent: a text-marquee
+  // reads undefined). 'model' mode reads hidden elements too (a closed dropdown's rows); otherwise
+  // only rendered ones. skip(el) leaves an element and all inside it out.
+  A.textOf = function (el, model, skip) {
+    var parts = [];
+    (function rec(n) {
+      for (var i = 0; i < n.childNodes.length; i++) {
+        var c = n.childNodes[i];
+        if (c.nodeType === 3) { if (c.nodeValue) parts.push(c.nodeValue); continue; }
+        if (c.nodeType !== 1 || A.SKIP_TAGS[c.tagName.toLowerCase()]) continue;
+        if (!model && A.isHidden(c)) continue;
+        if (skip && skip(c)) continue;
+        rec(c);
+      }
+    })(el);
+    return A.norm(parts.join(' '));
+  };
+  A.ownText = function (el) {
+    var s = '';
+    for (var i = 0; i < el.childNodes.length; i++) if (el.childNodes[i].nodeType === 3) s += el.childNodes[i].nodeValue + ' ';
+    return A.norm(s);
+  };
+
+  // Does a rendered clickable element sit inside this one (itself excluded)?
+  A.holdsClickable = function (el) {
+    var all = el.getElementsByTagName('*');
+    for (var i = 0; i < all.length; i++) if (A.isClickable(all[i]) && !A.isHidden(all[i])) return true;
+    return false;
+  };
+
+  // ---------------------------------------------------------------------------------
+  // names and labels
+  // ---------------------------------------------------------------------------------
+
+  // M11: an icon button has no usable text. Its name is its name attribute without its part prefix,
+  // split into words ("IconButton_Squared_QuickSave" -> "Quick Save"); when nothing is left (a bare
+  // "IconButton_Squared"), the icon file's name ("Weather/Cloud.svg" -> "Cloud"). Any other element
+  // with no text is named the same way from its name attribute ("Switch_Left" -> "Switch Left").
+  A.NAME_PREFIX = /^(IconButton_Squared|Roundediconbutton|IconButton)(_|$)/i;
+  A.words = function (s) {
+    return A.norm(String(s || '').replace(/_+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2'));
+  };
+  A.iconName = function (el) {
+    var n = A.words((el.getAttribute('name') || '').replace(A.NAME_PREFIX, ''));
+    if (n) return n;
+    var icon = el.getAttribute('icon') || '';
+    return A.words(icon.slice(icon.lastIndexOf('/') + 1).replace(/\.svg$/i, ''));
+  };
+
+  // A label element is used by its control and is not read again as a line.
+  A.claim = function (el) { el.__simPanelClaim = A._scrapeId; };
+  A.isClaimed = function (el) { return el.__simPanelClaim === A._scrapeId; };
+
+  // A control's label:
+  //   1. the text of its enclosing settingline* part without the control's own text;
+  //   2. else the nearest rendered text beside it in the same parent: before it, else after it
+  //      ("Real time" follows its switch in the DOM, and shows left of it). A section title and an
+  //      element holding a control are never a label; the search stops at a control;
+  //   3. else its name attribute in words (M11).
+  A.labelFor = function (ctl) {
+    for (var n = ctl.parentElement; n && n !== A._rootEl; n = n.parentElement) {
+      if (A.partName(n).indexOf('settingline') === 0) {
+        var t = A.textOf(n, false, function (c) { return c === ctl; });
+        if (t) return t;
+        break;
+      }
+    }
+    var dirs = ['previousElementSibling', 'nextElementSibling'];
+    for (var d = 0; d < dirs.length; d++) {
+      for (var sib = ctl[dirs[d]]; sib; sib = sib[dirs[d]]) {
+        if (A.isHidden(sib) || A.isSectionTitle(sib)) continue;
+        if (A.isClickable(sib) || A.holdsClickable(sib)) break;
+        var s = A.textOf(sib);
+        if (s) { A.claim(sib); return s; }
+      }
+    }
+    return A.iconName(ctl);
+  };
+
+  // M10, section titles. No panel marks a title with a heading element or a class: a title is a
+  // [name=Title] element holding its text itself. THE RULE: such a Title is a section title when it
+  // is the first one of its own part (the nearest ui-resource-element it sits in), in DOM order.
+  // That gives Weather's "Time" (flight_conditions_time), "Weather" (panel_weather_custom) and
+  // "Settings" (weather_settings), and Communication's tuned station (communications_focused), and
+  // leaves out the labels beside a control (the time block's Month, Day and Year come after its
+  // "Time"), and a Title that holds its text in a child element (weather_tool's "Clouds"). A
+  // dropdown's Title (its current choice) and an accordion header's are read by their own parts and
+  // never reach this test.
+  A.isSectionTitle = function (el) {
+    if (el.getAttribute('name') !== 'Title' || !A.ownText(el)) return false;
+    var part = A.ownerPart(el);
+    if (!part) return false;
+    var ts = part.querySelectorAll('[name=Title]');
+    for (var i = 0; i < ts.length; i++) {
+      if (A.ownerPart(ts[i]) !== part || !A.ownText(ts[i])) continue;
+      return ts[i] === el;
+    }
+    return false;
+  };
+
+  // ---------------------------------------------------------------------------------
+  // element records
+  // ---------------------------------------------------------------------------------
+
+  A._idx = 0;
+  A._nodes = {};
+  A._scrapeId = 0;
+  // Kept by idx for the pressing half, never returned: a list button's list and direction, and a
+  // row item's row index and text as scraped (a row element is reused for other rows, M7).
+  A._listOf = {};
+  A._rowOf = {};
+
+  A.stamp = function (node) { node.setAttribute(A.ATTR, String(++A._idx)); A._nodes[A._idx] = node; return A._idx; };
+  A.el = function (node, f) {
+    var o = { idx: node ? A.stamp(node) : ++A._idx, text: '', value: '', controlType: '', kind: '',
+              clickable: false, level: 0, live: '', disabled: false, options: null };
+    for (var k in f) if (f.hasOwnProperty(k)) o[k] = f[k];
+    return o;
+  };
+  A.button = function (node, text, extra) {
+    var f = { kind: 'button', clickable: true, text: text, disabled: A.isOff(node) };
+    if (extra) for (var k in extra) if (extra.hasOwnProperty(k)) f[k] = extra[k];
+    return A.el(node, f);
+  };
+
+  // A key's <path>: the heading above, the label, and a count when that pair repeats.
+  A.path = function (label) {
+    var p = A._heading + '/' + label;
+    var n = (A._paths[p] || 0) + 1;
+    A._paths[p] = n;
+    return n > 1 ? p + '#' + n : p;
+  };
+
+  // ---------------------------------------------------------------------------------
+  // part mapping
+  // ---------------------------------------------------------------------------------
+
+  // Each handler reads its part and everything inside it, pushing items through A.push.
+  A.PARTS = {};
+
+  // Left out, with everything inside it: the panel's own Reduce, Extend and Close.
+  A.PARTS.panel_header = function () {};
+
+  // A switch (M1): checked from manipulator.isToggled.
+  A.PARTS.toggleelement = function (el) {
+    A.push(A.el(el, { controlType: 'checkbox', text: A.labelFor(el),
+                      value: A.manip(el).isToggled ? 'true' : 'false', disabled: A.isOff(el) }));
+  };
+
+  // A slider's own numbers (M2), never converted: the slider's position, its range and its step.
+  A.range = function (slider, label) {
+    var m = A.manip(slider), c = m.calculator || {};
+    return A.el(slider, { controlType: 'range', text: label, value: m.m_nValue == null ? '' : String(m.m_nValue),
+                          min: c.MinValue, max: c.MaxValue, step: c.Step, disabled: A.isOff(slider) });
+  };
+
+  // A slider with its number box (M2, M3): the range, then the box with the same label, stamped on
+  // its input (a set is input.value plus a change event).
+  A.PARTS.sliderblock = function (el) {
+    var label = A.labelFor(el);
+    var slider = el.querySelector('[resource-path$="/sliderelement.uxml"]');
+    if (slider && !A.isHidden(slider)) A.push(A.range(slider, label));
+    var box = el.querySelector('[resource-path$="/textbox.uxml"]');
+    var input = box ? box.querySelector('input') : null;
+    if (input && !A.isHidden(box)) {
+      A.push(A.el(input, { controlType: 'text', text: label, value: String(input.value == null ? '' : input.value),
+                           disabled: A.isOff(box) || !!A.manip(box).disabled }));
+    }
+  };
+
+  // A slider on its own. In the time block it is the local time's minute (0 to 1439), named by the
+  // block's title, as its Less and More are.
+  A.PARTS.sliderelement = function (el) {
+    A.push(A.range(el, A.timeBlock(el) ? A._heading : A.labelFor(el)));
+  };
+
+  // A dropdown (M4) is ONE select: its shown choice and every choice in list order. A choice reads
+  // as its row shows it when the row is in the DOM, else as the data holds it; nothing inside the
+  // dropdown is read again, open or closed.
+  A.PARTS.dropdown = function (el) {
+    var shown = '', titles = el.querySelectorAll('[name=Title]');
+    for (var i = 0; i < titles.length; i++) {
+      if (A.insideNamed(titles[i], 'List', el)) continue;
+      shown = A.textOf(titles[i]);
+      break;
+    }
+    var rows = {}, wrappers = el.querySelectorAll('[data-virtual-list-index]');
+    for (var w = 0; w < wrappers.length; w++) {
+      var t = wrappers[w].querySelector('[name=Title]');
+      rows[wrappers[w].getAttribute('data-virtual-list-index')] = A.textOf(t || wrappers[w], true);
+    }
+    var fetcher = A.manip(el).m_virtualFetcher || {};
+    var data = fetcher.m_arrayData || [];
+    var opts = [];
+    for (var j = 0; j < data.length; j++) {
+      var p = (data[j] && data[j].payload) || {};
+      var text = rows.hasOwnProperty(String(j)) && rows[String(j)] ? rows[String(j)] : A.norm(p.title);
+      opts.push(text + (p.disabled ? ' (unavailable)' : ''));
+    }
+    A.push(A.el(el, { controlType: 'select', text: A.labelFor(el), value: shown, options: opts, disabled: A.isOff(el) }));
+  };
+  A.insideNamed = function (el, name, stop) {
+    for (var n = el.parentElement; n && n !== stop; n = n.parentElement) if (n.getAttribute('name') === name) return true;
+    return false;
+  };
+
+  // A previous/next block (M5): two buttons that say the block's value, never a select (its setter
+  // is the panel's own, and nothing says it tells the sim).
+  A.PARTS.switchblocklight = function (el) {
+    var label = A.labelFor(el);
+    var value = A.textOf(el, false, function (c) { return A.partName(c) === 'switchelement'; });
+    var left = el.querySelector('[name=Switch_Left]'), right = el.querySelector('[name=Switch_Right]');
+    var p = A.path(label), base = label + (value ? ' ' + value : '');
+    if (left && !A.isHidden(left)) A.push(A.button(left, base + ', previous', { key: 'step-prev:' + p, announceChange: true }));
+    if (right && !A.isHidden(right)) A.push(A.button(right, base + ', next', { key: 'step-next:' + p, announceChange: true }));
+  };
+
+  // A text button, or a tab when it sits in a tab row (a texttab, or a part in an element named Tabs).
+  A.textButton = function (el) {
+    var text = A.textOf(el), named = false;
+    if (!text) { text = A.iconName(el); named = true; }
+    var tab = A.partName(el) === 'texttab' || (el.parentElement && el.parentElement.getAttribute('name') === 'Tabs');
+    var item = A.button(el, text + (A.isSelected(el) ? ' (selected)' : ''), tab ? { kind: 'tab' } : null);
+    if (named) A._byName.push(item);
+    A.push(item);
+  };
+  A.PARTS.textbutton_small = A.textButton;
+  A.PARTS.texttab = A.textButton;
+  A.PARTS.textbutton_small_value = A.textButton;
+
+  // An icon button, named from its text, else by M11. The time block's Less and More step the time
+  // and say it: "Time 3:04 AM, less".
+  A.iconButton = function (el) {
+    var n = el.getAttribute('name');
+    if (A.timeBlock(el) && (n === 'IconButton_Squared_Less' || n === 'IconButton_Squared_More')) {
+      var less = n === 'IconButton_Squared_Less', block = A.timeBlock(el);
+      // One path for the block's two buttons, as for a previous/next block's.
+      if (block.__simPanelPathScrape !== A._scrapeId) { block.__simPanelPathScrape = A._scrapeId; block.__simPanelPath = A.path(A._heading); }
+      var p = block.__simPanelPath;
+      A.push(A.button(el, A._heading + ' ' + A.localTime(el) + (less ? ', less' : ', more'),
+                      { key: (less ? 'step-less:' : 'step-more:') + p, announceChange: true }));
+      return;
+    }
+    A.textButton(el);
+  };
+  A.PARTS.iconbutton_squared = A.iconButton;
+  A.PARTS.iconbutton_rounded = A.iconButton;
+
+  A.timeBlock = function (el) { return A.closestPart(el, 'flight_conditions_time'); };
+  // The local time as the time block shows it: its [name=Time] element's time, without the zone
+  // written beside it ("UTC+2" "3:04 AM").
+  A.localTime = function (el) {
+    var t = A.timeBlock(el).querySelector('[name=Time]');
+    if (!t) return '';
+    var inner = '';
+    for (var i = 0; i < t.children.length; i++) if (!A.isHidden(t.children[i])) inner += ' ' + A.textOf(t.children[i]);
+    return A.norm(inner) || A.textOf(t);
+  };
+
+  // An accordion header (Camera's view groups): a button that says whether its group is open.
+  A.PARTS.accordion_empty = function (el) {
+    var t = el.querySelector('[name=Title]');
+    var title = t ? A.textOf(t) : A.textOf(el);
+    A.push(A.button(el, title + (A.manip(el).isWrapped ? ' (collapsed)' : ' (expanded)')));
+  };
+
+  // A settingline* part holding a control is that control's label: its text goes with the control,
+  // and only its controls are read. One holding none (Camera's view row) reads like any other part.
+  A.settingLine = function (el) {
+    if (!A.holdsClickable(el)) return false;
+    A.walkChildren(el, true);
+    return true;
+  };
+
+  // ---------------------------------------------------------------------------------
+  // lists that hold more rows than the DOM (M7)
+  // ---------------------------------------------------------------------------------
+
+  // The rows of a virtual list in the DOM: its own [data-virtual-list-index] wrappers that hold a
+  // part and do not carry the class "hide". Returns [first index, last index], or null.
+  A.domRows = function (list) {
+    var ws = list.querySelectorAll('[data-virtual-list-index]'), lo = -1, hi = -1;
+    for (var i = 0; i < ws.length; i++) {
+      var w = ws[i];
+      if (A.closestTag(w, 'VIRTUAL-LIST-V2') !== list) continue;
+      if ((' ' + (w.className || '') + ' ').indexOf(' hide ') >= 0) continue;
+      if (!w.querySelector('[resource-path]')) continue;
+      var n = parseInt(w.getAttribute('data-virtual-list-index'), 10);
+      if (isNaN(n)) continue;
+      if (lo < 0 || n < lo) lo = n;
+      if (n > hi) hi = n;
+    }
+    return lo < 0 ? null : [lo, hi];
+  };
+  A.closestTag = function (el, tag) {
+    for (var n = el.parentElement; n; n = n.parentElement) if (n.tagName === tag) return n;
+    return null;
+  };
+  // A list's name for its keys: its label, else the nearest named element it sits in ("Accordions").
+  A.listLabel = function (list) {
+    for (var n = list; n && n !== A._rootEl; n = n.parentElement) {
+      var nm = n.getAttribute && n.getAttribute('name');
+      if (nm) return A.words(nm);
+    }
+    return '';
+  };
+
+  // A list holding rows the DOM lacks gets "Earlier rows" before its rows and "Later rows" after
+  // them; a press on one (the pressing half) scrolls the list. Not page elements: an idx each, and
+  // the list kept by idx.
+  A.virtualList = function (list) {
+    var total = typeof list.getTotalDataSize === 'function' ? list.getTotalDataSize() : 0;
+    var rows = A.domRows(list);
+    if (!rows || !(total > rows[1] - rows[0] + 1)) { A.walkChildren(list, false); return; }
+    var p = A.path(A.listLabel(list));
+    var span = ' (showing ' + (rows[0] + 1) + ' to ' + (rows[1] + 1) + ' of ' + total + ')';
+    var earlier = A.el(null, { kind: 'button', clickable: true, text: 'Earlier rows' + span, key: 'rows-earlier:' + p,
+                               announceChange: true, disabled: rows[0] === 0 });
+    A._listOf[earlier.idx] = { list: list, dir: 'earlier' };
+    A.push(earlier);
+    A.walkChildren(list, false);
+    var later = A.el(null, { kind: 'button', clickable: true, text: 'Later rows' + span, key: 'rows-later:' + p,
+                             announceChange: true, disabled: rows[1] === total - 1 });
+    A._listOf[later.idx] = { list: list, dir: 'later' };
+    A.push(later);
+  };
+
+  // ---------------------------------------------------------------------------------
+  // the walk
+  // ---------------------------------------------------------------------------------
+
+  // Every item goes through here: a row item's row index and text are kept by idx, and each item
+  // notes the heading it sits under (for numbering; dropped before the items are returned).
+  A.push = function (item) {
+    if (A._row !== null) A._rowOf[item.idx] = { index: A._row, text: item.text };
+    item.__heading = A._heading;
+    A._els.push(item);
+  };
+
+  // consume: inside a settingline's label or a button's text, the texts are already read.
+  A.walkChildren = function (el, consume) {
+    for (var i = 0; i < el.children.length; i++) A.walk(el.children[i], consume);
+  };
+
+  A.walk = function (el, consume) {
+    if (!el || el.nodeType !== 1 || A.SKIP_TAGS[el.tagName.toLowerCase()]) return;
+    if (A.isHidden(el) || A.isClaimed(el)) return;
+
+    var savedRow = A._row;
+    var vli = el.getAttribute('data-virtual-list-index');
+    if (vli !== null && !isNaN(parseInt(vli, 10))) A._row = parseInt(vli, 10);
+    try {
+      var part = A.partName(el);
+      if (part && A.PARTS.hasOwnProperty(part)) { A.PARTS[part](el); return; }
+      if (part.indexOf('settingline') === 0 && A.settingLine(el)) return;
+      if (el.tagName === 'VIRTUAL-LIST-V2') { A.virtualList(el); return; }
+
+      // Anything else: a clickable element is a button named from its own text (a clickable inside
+      // it is read on its own), else from its name attribute.
+      if (A.isClickable(el)) {
+        var text = A.textOf(el, false, A.isClickable);
+        var item = A.button(el, (text || A.iconName(el)) + (A.isSelected(el) ? ' (selected)' : ''));
+        if (!text) A._byName.push(item);
+        A.push(item);
+        A.walkChildren(el, true);
+        return;
+      }
+      if (consume) { A.walkChildren(el, true); return; }
+
+      if (A.isSectionTitle(el)) {
+        var h = A.textOf(el);
+        if (h) { A.push(A.el(el, { kind: 'heading', level: 2, text: h })); A._heading = h; }
+        return;
+      }
+      // An element holding text itself is one line with everything rendered inside it ("UTC+2"
+      // "3:04 AM"), unless a clickable sits inside it.
+      if (A.ownText(el) && !A.holdsClickable(el)) {
+        var line = A.textOf(el);
+        if (line) A.push(A.el(el, { kind: 'static', text: line }));
+        return;
+      }
+      A.walkChildren(el, false);
+    } finally {
+      A._row = savedRow;
+    }
+  };
+
+  // Buttons named from their part or icon (M11) that share a name under one heading are numbered
+  // in DOM order ("Cloud 1", "Cloud 2").
+  A.numberNamed = function (byName) {
+    var count = {}, seen = {}, i, k;
+    for (i = 0; i < byName.length; i++) { k = byName[i].__heading + '\n' + byName[i].text; count[k] = (count[k] || 0) + 1; }
+    for (i = 0; i < byName.length; i++) {
+      k = byName[i].__heading + '\n' + byName[i].text;
+      if (count[k] > 1) {
+        seen[k] = (seen[k] || 0) + 1;
+        var sel = / \(selected\)$/.test(byName[i].text);
+        var base = byName[i].text.replace(/ \(selected\)$/, '');
+        byName[i].text = base + ' ' + seen[k] + (sel ? ' (selected)' : '');
+      }
+    }
+  };
+
+  A.collect = function () {
+    A._idx = 0;
+    A._nodes = {};
+    A._listOf = {};
+    A._rowOf = {};
+    A._scrapeId++;
+    A._els = [];
+    A._byName = [];
+    A._heading = '';
+    A._paths = {};
+    A._row = null;
+
+    var stale = document.querySelectorAll('[' + A.ATTR + ']');
+    for (var s = 0; s < stale.length; s++) stale[s].removeAttribute(A.ATTR);
+
+    var root = A.root();
+    A._rootEl = root;
+    A.walk(root, false);
+    A.numberNamed(A._byName);
+
+    // A label is claimed by its control only when the control is reached, after the walk may have
+    // read it as a line ("Live Weather" comes before its switch): drop those lines now.
+    // The items left are numbered again from 1, so the idx run has no gap.
+    var out = [], nodes = {}, listOf = {}, rowOf = {};
+    for (var i = 0; i < A._els.length; i++) {
+      var e = A._els[i], node = A._nodes[e.idx];
+      if (e.kind === 'static' && node && A.isClaimed(node)) { node.removeAttribute(A.ATTR); continue; }
+      delete e.__heading;
+      var idx = out.length + 1;
+      if (node) { node.setAttribute(A.ATTR, String(idx)); nodes[idx] = node; }
+      if (A._listOf[e.idx]) listOf[idx] = A._listOf[e.idx];
+      if (A._rowOf[e.idx]) rowOf[idx] = A._rowOf[e.idx];
+      e.idx = idx;
+      out.push(e);
+    }
+    A._nodes = nodes;
+    A._listOf = listOf;
+    A._rowOf = rowOf;
+    A._idx = out.length;
+    return out;
+  };
+
+  A.page = function () {
+    var panel = document.querySelector('ui-panel');
+    var infos = panel && panel.m_panelInfos;
+    return infos && infos.panelID ? String(infos.panelID) : '';
+  };
+
+  // ---------------------------------------------------------------------------------
+  // scrape, with the tablet reader's dirty gate
+  // ---------------------------------------------------------------------------------
+
+  A._dirty = true;
+  A._everScraped = false;
+  A._pollCount = 0;
+  A._obs = null;
+  A.OBSERVER_OPTS = { childList: true, subtree: true, characterData: true, attributes: true };
+  A.FORCE_FULL_EVERY = 10;
+  A._markDirty = function () { A._dirty = true; };
+
+  // The observer is disconnected around collect(): collect() stamps idx attributes itself, and an
+  // observer left running would re-arm the dirty flag from the reader's own bookkeeping, so
+  // "unchanged" could never fire. Every 10th poll is a full pass whatever the flag says.
+  A.scrape = function () {
+    try {
+      A._pollCount++;
+      var forceFull = !A._everScraped || (A._pollCount % A.FORCE_FULL_EVERY === 0);
+      if (!A._dirty && !forceFull) return JSON.stringify({ ok: true, unchanged: true });
+      A._dirty = false;
+      A._everScraped = true;
+      var page = A.page(), els;
+      if (A._obs) { try { A._obs.disconnect(); } catch (e1) {} }
+      try { els = A.collect(); }
+      finally { if (A._obs) { try { A._obs.observe(A.root(), A.OBSERVER_OPTS); } catch (e2) {} } }
+      return JSON.stringify({ ok: true, page: page, elements: els });
+    } catch (e) {
+      return JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) });
+    }
+  };
+
+  try {
+    var obs = new MutationObserver(A._markDirty);
+    obs.observe(A.root(), A.OBSERVER_OPTS);
+    A._obs = obs;
+  } catch (e) {
+    // No observer -> never gate. Slower, but a stale panel is far worse than a busy one.
+    A.scrape = (function (inner) {
+      return function () { A._dirty = true; return inner.apply(A, arguments); };
+    })(A.scrape);
+  }
+
+  window.__MSFSBA_SIM_PANEL = A;
+  return A.INSTALLED;
+})();
