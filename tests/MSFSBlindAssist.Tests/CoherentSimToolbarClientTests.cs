@@ -23,6 +23,9 @@ public class CoherentSimToolbarClientTests
         public int PageId;
         public bool PageAppears = true;
         public bool IsOpen => new SimPanelInfo("", Name, State).IsOpen;
+        /// <summary>The state a toggle set that the toolbar does not show yet, and the lists left until it does.</summary>
+        public string? TurningTo;
+        public int ListsUntilTurn;
     }
 
     private sealed class FakeToolbar : ISimToolbar
@@ -37,6 +40,10 @@ public class CoherentSimToolbarClientTests
         public bool Reachable = true;
         /// <summary>Set: every call waits on it, whatever its token says.</summary>
         public TaskCompletionSource? Hang;
+        /// <summary>A toggled panel's state turns only on the StateLag-th list after the toggle (0: at once).</summary>
+        public int StateLag;
+        /// <summary>The next this many FindPanelPageAsync calls throw.</summary>
+        public int FindThrows;
 
         public FakeToolbar(List<string> events)
         {
@@ -56,6 +63,12 @@ public class CoherentSimToolbarClientTests
             ListHelds.Add(heldPageId);
             if (Hang != null) await Hang.Task;
             if (!Reachable) return null;
+            foreach (var (_, panel) in Panels)
+                if (panel.TurningTo != null && --panel.ListsUntilTurn <= 0)
+                {
+                    panel.State = panel.TurningTo;
+                    panel.TurningTo = null;
+                }
             return Panels.Select(p => new SimPanelInfo(p.Id, p.Panel.Name, p.Panel.State)).ToList();
         }
 
@@ -66,13 +79,17 @@ public class CoherentSimToolbarClientTests
             ToggleHelds.Add(heldPageId);
             _events.Add("toggle:" + panelId);
             var panel = this[panelId];
-            panel.State = panel.IsOpen ? "Invisible" : "Detached";
+            bool open = panel.TurningTo != null ? panel.TurningTo != "Invisible" : panel.IsOpen;
+            string next = open ? "Invisible" : "Detached";
+            if (StateLag <= 0) { panel.State = next; panel.TurningTo = null; }
+            else { panel.TurningTo = next; panel.ListsUntilTurn = StateLag; }
             return true;
         }
 
         public async Task<int?> FindPanelPageAsync(string shownName, CancellationToken ct)
         {
             if (Hang != null) await Hang.Task;
+            if (FindThrows > 0) { FindThrows--; throw new InvalidOperationException("find failed"); }
             Finds.Add(shownName);
             foreach (var (_, panel) in Panels)
                 if (panel.Name == shownName && panel.IsOpen && panel.PageAppears) return panel.PageId;
@@ -732,5 +749,122 @@ public class CoherentSimToolbarClientTests
         await rig.Step();                        // cleared: no call
         Assert.Equal(lists + 2, rig.Toolbar.ListHelds.Count);
         Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
+    }
+
+    // ---- A panel being opened is closed on every way out -------------------------------------
+
+    [Fact]
+    public async Task Disposing_while_a_panel_opens_closes_it()
+    {
+        using var rig = new Rig();
+        rig.Toolbar[Camera].PageAppears = false;
+        await rig.Step();
+        rig.OnDelay = () => { rig.OnDelay = null; rig.Client.Dispose(); };
+        rig.Click(Camera);
+        await rig.Step();
+
+        Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
+        Assert.Equal("Invisible", rig.Toolbar[Camera].State);
+        Assert.Empty(rig.Links);
+        Assert.Null(rig.Client.ShownPanelId);
+    }
+
+    [Fact]
+    public async Task A_step_that_fails_mid_opening_still_closes_the_panel()
+    {
+        using var rig = new Rig();
+        rig.Toolbar.FindThrows = 1;
+        await rig.Step();
+        rig.Click(Camera);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => rig.Step());
+        Assert.Equal(new[] { Camera }, rig.Toolbar.Toggles);
+
+        await rig.Step();
+
+        Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
+        Assert.Equal("Invisible", rig.Toolbar[Camera].State);
+        Assert.Null(rig.Client.ShownPanelId);
+        Assert.Empty(rig.Links);
+        Assert.Equal(new[] { "Could not open the Camera panel." }, rig.Notices);
+        Assert.Equal("Choose a panel.", rig.Item(4, "text"));
+
+        await rig.Step();
+        Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
+    }
+
+    /// <summary>Chooses Camera and hides the window while it opens, before its state turned.</summary>
+    private static async Task HideWhileOpening(Rig rig)
+    {
+        await rig.Step();
+        rig.OnDelay = () => { rig.OnDelay = null; rig.Client.SetActive(false); };
+        rig.Click(Camera);
+        await rig.Step();
+    }
+
+    [Fact]
+    public async Task A_panel_hidden_before_its_state_turned_is_closed_when_it_reads_open()
+    {
+        using var rig = new Rig();
+        rig.Toolbar.StateLag = 2;
+        await HideWhileOpening(rig);
+        Assert.Equal(new[] { Camera }, rig.Toolbar.Toggles);   // it read closed: no closing toggle
+        int lists = rig.Toolbar.ListHelds.Count;
+
+        await rig.Step();                                     // it reads open: the one closing toggle
+        Assert.Equal(lists + 1, rig.Toolbar.ListHelds.Count);
+        Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
+
+        await rig.Step();                                     // still turning: the close check lists
+        await rig.Step();                                     // reads closed: settled
+        Assert.Equal(lists + 3, rig.Toolbar.ListHelds.Count);
+        Assert.Equal("Invisible", rig.Toolbar[Camera].State);
+
+        await rig.Step();                                     // nothing pending: no call
+        Assert.Equal(lists + 3, rig.Toolbar.ListHelds.Count);
+        Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
+        Assert.Empty(rig.Notices);
+    }
+
+    [Fact]
+    public async Task A_panel_that_never_opened_is_never_toggled_again()
+    {
+        using var rig = new Rig();
+        rig.Toolbar.StateLag = 1000;
+        await HideWhileOpening(rig);
+        int lists = rig.Toolbar.ListHelds.Count;
+
+        await rig.Step();                                     // reads closed, before the deadline: kept
+        Assert.Equal(lists + 1, rig.Toolbar.ListHelds.Count);
+
+        rig.Now += new SimToolbarTimings().CloseCheckMs + 1;
+        await rig.Step();                                     // past it: cleared
+        Assert.Equal(lists + 2, rig.Toolbar.ListHelds.Count);
+
+        await rig.Step();
+        await rig.Step();
+        Assert.Equal(lists + 2, rig.Toolbar.ListHelds.Count);
+        Assert.Equal(new[] { Camera }, rig.Toolbar.Toggles);
+    }
+
+    [Fact]
+    public async Task Choosing_the_panel_again_takes_over_a_pending_close()
+    {
+        using var rig = new Rig();
+        rig.Toolbar.StateLag = 2;
+        await HideWhileOpening(rig);
+        Assert.Equal(new[] { Camera }, rig.Toolbar.Toggles);
+
+        rig.Client.SetActive(true);
+        rig.Click(Camera);
+        await rig.Step();
+
+        Assert.Equal(Camera, rig.Client.ShownPanelId);
+        Assert.Equal(new[] { Camera }, rig.Toolbar.Toggles);
+        rig.Link.Push(Camera, "Zoom");
+        await rig.Step();
+        await rig.Step();
+        Assert.Equal(new[] { Camera }, rig.Toolbar.Toggles);
+        Assert.Equal("Zoom", rig.Item(4, "text"));
+        Assert.Empty(rig.Notices);
     }
 }
