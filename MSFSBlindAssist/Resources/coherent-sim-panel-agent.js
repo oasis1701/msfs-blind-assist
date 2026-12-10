@@ -102,6 +102,10 @@
     return A.norm(s);
   };
 
+  // The text an element shows, without the clickables inside it: what a list row's item is checked
+  // against before a press (A.push keeps it, clickElement compares it).
+  A.shownText = function (el) { return A.textOf(el, false, A.isClickable); };
+
   // Does a rendered clickable element sit inside this one (itself excluded)?
   A.holdsClickable = function (el) {
     var all = el.getElementsByTagName('*');
@@ -315,12 +319,20 @@
   // as its row shows it when the row is in the DOM, else as the data holds it; nothing inside the
   // dropdown is read again, open or closed.
   A.PARTS.dropdown = function (el) {
-    var shown = '', titles = el.querySelectorAll('[name=Title]');
+    A.push(A.el(el, { controlType: 'select', text: A.labelFor(el), value: A.dropdownShown(el),
+                      options: A.dropdownOptions(el), disabled: A.isOff(el) }));
+  };
+  // The shown choice: the dropdown's [name=Title] outside its list. Also read by setValue.
+  A.dropdownShown = function (el) {
+    var titles = el.querySelectorAll('[name=Title]');
     for (var i = 0; i < titles.length; i++) {
       if (A.insideNamed(titles[i], 'List', el)) continue;
-      shown = A.textOf(titles[i]);
-      break;
+      return A.textOf(titles[i]);
     }
+    return '';
+  };
+  // Every choice in list order, " (unavailable)" after a disabled one. Also read by setValue.
+  A.dropdownOptions = function (el) {
     var rows = {}, wrappers = el.querySelectorAll('[data-virtual-list-index]');
     for (var w = 0; w < wrappers.length; w++) {
       var t = wrappers[w].querySelector('[name=Title]');
@@ -334,7 +346,7 @@
       var text = rows.hasOwnProperty(String(j)) && rows[String(j)] ? rows[String(j)] : A.norm(p.title);
       opts.push(text + (p.disabled ? ' (unavailable)' : ''));
     }
-    A.push(A.el(el, { controlType: 'select', text: A.labelFor(el), value: shown, options: opts, disabled: A.isOff(el) }));
+    return opts;
   };
   A.insideNamed = function (el, name, stop) {
     for (var n = el.parentElement; n && n !== stop; n = n.parentElement) if (n.getAttribute('name') === name) return true;
@@ -453,9 +465,9 @@
   // ---------------------------------------------------------------------------------
 
   // The rows of a virtual list in the DOM: its own [data-virtual-list-index] wrappers that hold a
-  // part and do not carry the class "hide". Returns [first index, last index], or null.
+  // part and do not carry the class "hide". Returns [first index, last index, how many], or null.
   A.domRows = function (list) {
-    var ws = list.querySelectorAll('[data-virtual-list-index]'), lo = -1, hi = -1;
+    var ws = list.querySelectorAll('[data-virtual-list-index]'), lo = -1, hi = -1, count = 0;
     for (var i = 0; i < ws.length; i++) {
       var w = ws[i];
       if (A.closestTag(w, 'VIRTUAL-LIST-V2') !== list) continue;
@@ -465,8 +477,9 @@
       if (isNaN(n)) continue;
       if (lo < 0 || n < lo) lo = n;
       if (n > hi) hi = n;
+      count++;
     }
-    return lo < 0 ? null : [lo, hi];
+    return lo < 0 ? null : [lo, hi, count];
   };
   A.closestTag = function (el, tag) {
     for (var n = el.parentElement; n; n = n.parentElement) if (n.tagName === tag) return n;
@@ -505,10 +518,14 @@
   // the walk
   // ---------------------------------------------------------------------------------
 
-  // Every item goes through here: a row item's row index and text are kept by idx, and each item
-  // notes the heading it sits under (for numbering; dropped before the items are returned).
+  // Every item goes through here: a row item's row index and the text its element shows (A.shownText,
+  // before state words and numbering) are kept by idx, and each item notes the heading it sits under
+  // (for numbering; dropped before the items are returned).
   A.push = function (item) {
-    if (A._row !== null) A._rowOf[item.idx] = { index: A._row, text: item.text };
+    if (A._row !== null) {
+      var node = A._nodes[item.idx];
+      A._rowOf[item.idx] = { index: A._row, text: node ? A.shownText(node) : item.text };
+    }
     item.__heading = A._heading;
     A._els.push(item);
   };
@@ -644,10 +661,16 @@
   // The observer is disconnected around collect(): collect() stamps idx attributes itself, and an
   // observer left running would re-arm the dirty flag from the reader's own bookkeeping, so
   // "unchanged" could never fire. Every 10th poll is a full pass whatever the flag says.
+  // While a paging press's rows load (A._holdUntil, set by clickElement), every scrape answers
+  // unchanged; the reader is marked dirty then, so the first scrape after the hold is a full pass.
+  // The first full pass after install hands the keyboard back (A.handBackKeyboard).
   A.scrape = function () {
     try {
+      if (A._holdUntil && new Date().getTime() < A._holdUntil) return JSON.stringify({ ok: true, unchanged: true });
+      A._holdUntil = 0;
       A._pollCount++;
-      var forceFull = !A._everScraped || (A._pollCount % A.FORCE_FULL_EVERY === 0);
+      var first = !A._everScraped;
+      var forceFull = first || (A._pollCount % A.FORCE_FULL_EVERY === 0);
       if (!A._dirty && !forceFull) return JSON.stringify({ ok: true, unchanged: true });
       A._dirty = false;
       A._everScraped = true;
@@ -655,10 +678,235 @@
       if (A._obs) { try { A._obs.disconnect(); } catch (e1) {} }
       try { els = A.collect(); }
       finally { if (A._obs) { try { A._obs.observe(A.root(), A.OBSERVER_OPTS); } catch (e2) {} } }
+      if (first) A.handBackKeyboard();
       return JSON.stringify({ ok: true, page: page, elements: els });
     } catch (e) {
       return JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) });
     }
+  };
+
+  // =================================================================================
+  // THE ACTING HALF: clickElement, setValue, handBackKeyboard
+  // =================================================================================
+  //
+  // A press goes into a running flight simulator. Every call below is one the measurements show
+  // (docs/sim-toolbar.md, "Measured", M1 to M7) or a sequence fixed by the plan (the dropdown pick,
+  // marked UNMEASURED). The reader never focuses an element and never sends a pointer sequence: a
+  // press is one el.click(). Every refusal returns false having sent nothing.
+
+  A._holdUntil = 0;
+  A.HOLD_AFTER_PAGING_MS = 500;   // M7: a scroll's new rows are all in the DOM within 465 ms
+
+  // The element an idx was stamped on, still in the page; null when it is gone. An item inside a
+  // virtual list row must still sit in the row it was read in and show the text it showed then:
+  // rows are reused for other rows (M7), so a press on a changed row could hit another row. A
+  // changed row refuses, and marks the reader dirty so the next scrape is a full pass.
+  A.target = function (idx) {
+    var node = A._nodes[idx];
+    if (!node || !document.documentElement.contains(node)) return null;
+    var row = A._rowOf[idx];
+    if (row) {
+      var w = node;
+      while (w && w.nodeType === 1 && w.getAttribute('data-virtual-list-index') === null) w = w.parentElement;
+      var at = w && w.nodeType === 1 ? parseInt(w.getAttribute('data-virtual-list-index'), 10) : NaN;
+      if (at !== row.index || A.shownText(node) !== row.text) { A._dirty = true; return null; }
+    }
+    return node;
+  };
+
+  // A press (M1): one el.click(), then the keyboard is handed back. Never on a field: a text box
+  // is set by setValue, and a click on one could focus it.
+  A.press = function (el) {
+    el.click();
+    A.handBackKeyboard();
+  };
+  A.isField = function (el) { return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA'; };
+
+  // clickElement(idx) -> boolean. A page element: one click() (a button, a tab, a switch, an
+  // accordion header, a previous/next arrow of a switchblocklight (M5), the time's Less and More).
+  // "Earlier rows" and "Later rows": the list's scrollToIndex(n) (M7). false, nothing sent, for a
+  // missing, disabled or locked element.
+  A.clickElement = function (idx) {
+    try {
+      if (A._listOf.hasOwnProperty(idx)) return A.pageList(A._listOf[idx]);
+      var el = A.target(idx);
+      if (!el || A.isOff(el) || A.isField(el)) return false;
+      A.press(el);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  };
+
+  // Paging a list (M7): one scrollToIndex(n), n worked out from the rows in the DOM at the press,
+  // never from the last scrape. Later: the row after the last one. Earlier: back by half of the
+  // rows shown, at least one. At its end: false, nothing sent. Then every scrape answers unchanged
+  // for 500 ms while the rows load (else a poll reads a half-loaded list), then a full pass.
+  A.pageList = function (entry) {
+    var list = entry.list;
+    if (!list || !document.documentElement.contains(list) || typeof list.scrollToIndex !== 'function') return false;
+    var rows = A.domRows(list);
+    var total = typeof list.getTotalDataSize === 'function' ? list.getTotalDataSize() : 0;
+    if (!rows) return false;
+    var first = rows[0], last = rows[1], count = rows[2], n;
+    if (entry.dir === 'later') {
+      if (last >= total - 1) return false;
+      n = last + 1;
+    } else {
+      if (first <= 0) return false;
+      n = Math.max(0, first - Math.max(1, Math.floor(count / 2)));
+    }
+    list.scrollToIndex(n);
+    A._holdUntil = new Date().getTime() + A.HOLD_AFTER_PAGING_MS;
+    A._dirty = true;
+    A.handBackKeyboard();
+    return true;
+  };
+
+  // setValue(idx, text) -> boolean, by the kind of element the idx was stamped on:
+  //   switch (toggleelement, M1): one click() when its state differs from text ('true'/'false');
+  //   slider (sliderelement, M2): its block's manipulator.setValue, or a bare slider's own;
+  //   number box (input, M3): input.value plus a bubbling change event;
+  //   dropdown (M4): the pick sequence, A.pick.
+  A.setValue = function (idx, text) {
+    try {
+      var el = A.target(idx);
+      if (!el) return false;
+      text = String(text == null ? '' : text);
+      var part = A.partName(el);
+      if (part === 'toggleelement') return A.setSwitch(el, text);
+      if (part === 'sliderelement') return A.setSlider(el, text);
+      if (part === 'dropdown') return A.pick(el, text);
+      if (el.tagName === 'INPUT') return A.setBox(el, text);
+      return false;
+    } catch (e) {
+      return false;
+    }
+  };
+
+  A.setSwitch = function (el, text) {
+    if (A.isOff(el) || (text !== 'true' && text !== 'false')) return false;
+    if (!!A.manip(el).isToggled === (text === 'true')) return true;
+    A.press(el);
+    return true;
+  };
+
+  // The text as a number, or NaN: a plain decimal only ("29.5", "-130"), never "" or "Infinity".
+  A.number = function (text) {
+    var s = A.norm(text);
+    return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
+  };
+
+  // M2: in a sliderblock, sliderblock.manipulator.setValue(value), measured: it sets the text and
+  // the slider and commits by itself 300 ms later. A bare sliderelement (Weather's time slider):
+  // sliderelement.manipulator.setValue(value, true), the commit call M2 names; NOT measured on a
+  // bare slider. The value is sent as given, never converted: Camera's sliders store a percent of
+  // their range (M2), which is the sim's own panel code; the window sends the slider's own value,
+  // as a mouse would, and Weather's sliders send their value.
+  A.setSlider = function (el, text) {
+    var v = A.number(text);
+    if (A.isOff(el) || isNaN(v)) return false;
+    var block = A.closestPart(el.parentElement, 'sliderblock');
+    if (block) {
+      if (A.isOff(block) || typeof A.manip(block).setValue !== 'function') return false;
+      block.manipulator.setValue(v);
+    } else {
+      if (typeof A.manip(el).setValue !== 'function') return false;
+      el.manipulator.setValue(v, true);
+    }
+    A.handBackKeyboard();
+    return true;
+  };
+
+  // M3: input.value = text, then a bubbling change event; never focus(). A number box
+  // (ui-input m_options.type 'number') takes a decimal comma ("29,92" from a German or Swedish
+  // keyboard: one comma and no point) as a point, and refuses text that is no number.
+  A.setBox = function (input, text) {
+    var box = A.closestPart(input, 'textbox');
+    if (A.isOff(input) || (box && A.isOff(box)) || A.isOff(A.closestPart(input, 'sliderblock'))) return false;
+    var ui = A.closestTag(input, 'UI-INPUT');
+    if (ui && ui.m_options && ui.m_options.type === 'number') {
+      if (text.indexOf(',') >= 0 && text.indexOf(',') === text.lastIndexOf(',') && text.indexOf('.') < 0) text = text.replace(',', '.');
+      if (isNaN(A.number(text))) return false;
+    }
+    input.value = text;
+    input.dispatchEvent(new window.Event('change', { bubbles: true }));
+    A.handBackKeyboard();
+    return true;
+  };
+
+  // M4, a dropdown pick. UNMEASURED live: the pick was never made (docs/sim-toolbar.md, M4), so
+  // this sequence is kept exactly as the plan fixes it:
+  //   1. the choice by its option text; missing or " (unavailable)": false, nothing sent; the
+  //      choice already shown: true, nothing sent;
+  //   2. closed (its [name=List] hidden): one dropdown.click(), measured to open the list;
+  //   3. 100 ms later, the row [data-virtual-list-index=i] in the dropdown's list; missing: one
+  //      scrollToIndex(i), then a look every 100 ms for at most 1 s;
+  //   4. the row there with its dropdownlistitem part and showing the choice's text: one click()
+  //      on that part; 400 ms later, still open: one dropdown.click() to close it;
+  //   5. the row never there, or showing another text: no row click, and the dropdown closed again
+  //      if this call opened it.
+  // Returns true once the sequence has started.
+  A.PICK_FIRST_LOOK_MS = 100;
+  A.PICK_LOOK_EVERY_MS = 100;
+  A.PICK_LOOKS = 10;              // 10 x 100 ms after the scroll: at most 1 s
+  A.PICK_CLOSE_AFTER_MS = 400;
+
+  A.dropdownOpen = function (dd) {
+    var lists = dd.querySelectorAll('[name=List]');
+    for (var i = 0; i < lists.length; i++) if (A.ownerPart(lists[i]) === dd) return !A.isHidden(lists[i]);
+    return false;
+  };
+
+  A.pick = function (dd, text) {
+    if (A.isOff(dd)) return false;
+    var opts = A.dropdownOptions(dd), i = -1;
+    for (var k = 0; k < opts.length; k++) if (opts[k] === text) { i = k; break; }
+    if (i < 0 || / \(unavailable\)$/.test(opts[i])) return false;
+    if (A.dropdownShown(dd) === text) return true;
+    var opened = false;
+    if (!A.dropdownOpen(dd)) { A.press(dd); opened = true; }
+    A.pickRow(dd, i, text, opened);
+    return true;
+  };
+
+  // Steps 3 to 5 of the pick, on timers.
+  A.pickRow = function (dd, i, text, opened) {
+    var list = dd.querySelector('[name=List] virtual-list-v2');
+    var scrolled = false, looks = 0;
+    function giveUp() { if (opened && document.documentElement.contains(dd) && A.dropdownOpen(dd)) A.press(dd); }
+    function look() {
+      if (!document.documentElement.contains(dd)) return;
+      var w = list ? list.querySelector('[data-virtual-list-index="' + i + '"]') : null;
+      var item = w ? w.querySelector('[resource-path$="/dropdownlistitem.uxml"]') : null;
+      if (!item) {
+        if (!list || typeof list.scrollToIndex !== 'function' || looks >= A.PICK_LOOKS) { giveUp(); return; }
+        if (!scrolled) { scrolled = true; list.scrollToIndex(i); }
+        looks++;
+        setTimeout(look, A.PICK_LOOK_EVERY_MS);
+        return;
+      }
+      var t = w.querySelector('[name=Title]');
+      if (A.textOf(t || w, true) !== text) { giveUp(); return; }
+      A.press(item);
+      setTimeout(function () {
+        if (document.documentElement.contains(dd) && A.dropdownOpen(dd)) A.press(dd);
+      }, A.PICK_CLOSE_AFTER_MS);
+    }
+    setTimeout(look, A.PICK_FIRST_LOOK_MS);
+  };
+
+  // handBackKeyboard(): blurs a focused input or textarea inside the panel, now and after 0, 150
+  // and 400 ms, so a field never keeps the sim's keyboard. Called after the reader's own press or
+  // set, and by the first full scrape after install; by nothing else.
+  A.HAND_BACK_AFTER_MS = [0, 150, 400];
+  A.blurField = function () {
+    var a = document.activeElement;
+    if (a && A.isField(a) && A.root().contains(a) && typeof a.blur === 'function') a.blur();
+  };
+  A.handBackKeyboard = function () {
+    A.blurField();
+    for (var i = 0; i < A.HAND_BACK_AFTER_MS.length; i++) setTimeout(A.blurField, A.HAND_BACK_AFTER_MS[i]);
   };
 
   try {

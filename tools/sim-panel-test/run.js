@@ -27,7 +27,9 @@ function label(el) {
 // them a setter only): its text is its child span.marquee__content's. jsdom has no innerText.
 // Recorded: every click on any element as 'click:' + (name attribute || text) in
 // window.__presses, every focus() call in window.__focused (the same label), and a virtual list's
-// scrollToIndex(n) as 'scrollToIndex:' + n in window.__presses (the fixture's rows do not move).
+// scrollToIndex(n) as 'scrollToIndex:' + n in window.__presses (the fixture's rows do not move),
+// and a slider block's or slider element's manipulator.setValue(...) as
+// 'setValue:' + name + ':' + the arguments joined by a comma.
 // Returns { window, document, agent }: agent is the window.__MSFSBA_* object the script defined.
 function load(fixtureName, agentFile) {
   const html = fs.readFileSync(path.join(__dirname, 'fixtures', fixtureName + '.html'), 'utf8');
@@ -52,6 +54,10 @@ function load(fixtureName, agentFile) {
   window.__presses = [];
   window.__focused = [];
   doc.addEventListener('click', e => window.__presses.push('click:' + label(e.target)), true);
+  // A test that needs a field focused the way the sim's own panel would focus it calls this; the
+  // reader's own focus() calls are recorded instead.
+  const realFocus = window.HTMLElement.prototype.focus;
+  window.__focusDirectly = el => realFocus.call(el);
   window.HTMLElement.prototype.focus = function () { window.__focused.push(label(this)); };
 
   for (const el of doc.querySelectorAll('[data-m], [data-d]')) {
@@ -78,6 +84,13 @@ function load(fixtureName, agentFile) {
   }
   for (const el of doc.querySelectorAll('virtual-list-v2')) {
     el.scrollToIndex = n => { window.__presses.push('scrollToIndex:' + n); };
+  }
+  // M2: a slider block's and a slider element's manipulator.setValue, recorded and nothing else.
+  for (const el of doc.querySelectorAll('[resource-path$="/sliderblock.uxml"], [resource-path$="/sliderelement.uxml"]')) {
+    if (!el.manipulator) el.manipulator = {};
+    el.manipulator.setValue = function () {
+      window.__presses.push('setValue:' + label(el) + ':' + Array.prototype.join.call(arguments, ','));
+    };
   }
   for (const el of doc.querySelectorAll('text-marquee')) {
     for (const prop of ['textContent', 'innerHTML']) {
