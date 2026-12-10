@@ -250,7 +250,8 @@ namespace MSFSBlindAssist.SimConnect
 
         /// <summary>
         /// A press or a set on a panel item goes to the link only when the item with that index is the
-        /// same one (text and type) in what the window was last sent and in the reader's newest push.
+        /// same one (<see cref="SameItem"/>: the same type, and the same key where both carry one, else
+        /// the same text with neither keyed) in what the window was last sent and in the reader's newest push.
         /// The reader numbers its items afresh on every full read, and the window names an item by
         /// that number alone, so between a reader's push and the window's next payload the number can
         /// name another control. Such a command is dropped unsaid, and the window is sent the newest
@@ -265,7 +266,7 @@ namespace MSFSBlindAssist.SimConnect
             var shown = _sentToWindow;
             var inWindow = shown == null ? null : ItemAt(shown, index);
             var inReader = push == null || !ReferenceEquals(push.Link, link) ? null : ItemAt(push.Data, index);
-            if (inWindow == null || inReader == null || inWindow != inReader)
+            if (inWindow == null || inReader == null || !SameItem(inWindow.Value, inReader.Value))
             {
                 Log.Debug("SimToolbar", $"{command} dropped: item {index} is not the same in the window and in the reader's newest push");
                 Interlocked.Exchange(ref _pushRequested, 1);
@@ -275,8 +276,20 @@ namespace MSFSBlindAssist.SimConnect
             link.EnqueueCommand(command, payload);
         }
 
-        /// <summary>The text and type of the item with this aidx in a pushed payload; null when it holds none.</summary>
-        private static (string Text, string Type)? ItemAt(Dictionary<string, string> data, string aidx)
+        /// <summary>
+        /// Two views of an item are the same one when their types are equal and either both carry a
+        /// non-empty key and the keys are equal (the text is not compared: a keyed button holds its
+        /// value in its label), or neither carries a key and their texts are equal.
+        /// </summary>
+        private static bool SameItem((string Text, string Type, string Key) a, (string Text, string Type, string Key) b)
+        {
+            if (a.Type != b.Type) return false;
+            if (a.Key.Length > 0 || b.Key.Length > 0) return a.Key.Length > 0 && b.Key.Length > 0 && a.Key == b.Key;
+            return a.Text == b.Text;
+        }
+
+        /// <summary>The text, type and key (empty when it has none) of the item with this aidx in a pushed payload; null when it holds none.</summary>
+        private static (string Text, string Type, string Key)? ItemAt(Dictionary<string, string> data, string aidx)
         {
             if (aidx.Length == 0 || !data.TryGetValue("count", out var c)
                 || !int.TryParse(c, NumberStyles.None, CultureInfo.InvariantCulture, out int count)) return null;
@@ -286,7 +299,8 @@ namespace MSFSBlindAssist.SimConnect
                 if (!data.TryGetValue(p + "aidx", out var a) || a != aidx) continue;
                 data.TryGetValue(p + "text", out var text);
                 data.TryGetValue(p + "type", out var type);
-                return (text ?? "", type ?? "");
+                data.TryGetValue(p + "key", out var key);
+                return (text ?? "", type ?? "", key ?? "");
             }
             return null;
         }

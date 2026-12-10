@@ -1798,6 +1798,89 @@ public class CoherentSimToolbarClientTests
         Assert.Empty(rig.Link.Commands);
     }
 
+    private static Dictionary<string, string> OneItem(string type, string text, string? key)
+    {
+        var d = new Dictionary<string, string>
+        {
+            ["count"] = "1",
+            ["page"] = Camera,
+            ["items.0.aidx"] = "3",
+            ["items.0.text"] = text,
+            ["items.0.type"] = type,
+        };
+        if (key != null) d["items.0.key"] = key;
+        return d;
+    }
+
+    [Fact]
+    public async Task A_second_press_on_a_keyed_button_whose_label_changed_reaches_the_link()
+    {
+        using var rig = new Rig();
+        await rig.Step();
+        rig.Click(Camera);
+        await rig.Step();
+        rig.Link.PushRaw(OneItem("button", "Month November, next", "step-next:Date/Month"));
+        await rig.Step();
+        rig.Link.PushRaw(OneItem("button", "Month December, next", "step-next:Date/Month"));   // not merged yet
+
+        rig.Click(3);
+
+        var command = Assert.Single(rig.Link.Commands);
+        Assert.Equal("click_display_element", command.Command);
+        Assert.Equal("3", command.Payload!["index"]);
+    }
+
+    [Fact]
+    public async Task A_press_on_an_item_whose_key_changed_is_dropped()
+    {
+        using var rig = new Rig();
+        await rig.Step();
+        rig.Click(Camera);
+        await rig.Step();
+        rig.Link.PushRaw(OneItem("button", "Next", "step-next:Date/Month"));
+        await rig.Step();
+        rig.Link.PushRaw(OneItem("button", "Next", "step-next:Date/Day"));
+
+        rig.Click(3);
+
+        Assert.Empty(rig.Link.Commands);
+    }
+
+    [Fact]
+    public async Task A_press_on_an_item_keyed_in_only_one_view_is_dropped()
+    {
+        using var rig = new Rig();
+        await rig.Step();
+        rig.Click(Camera);
+        await rig.Step();
+        rig.Link.PushRaw(OneItem("button", "Next", "step-next:Date/Month"));
+        await rig.Step();
+        rig.Link.PushRaw(OneItem("button", "Next", null));        // keyed in the window's view only
+        rig.Click(3);
+        Assert.Empty(rig.Link.Commands);
+
+        await rig.Step();                                        // the window now holds the unkeyed item
+        rig.Link.PushRaw(OneItem("button", "Next", "step-next:Date/Month"));   // keyed in the newest push only
+        rig.Click(3);
+        Assert.Empty(rig.Link.Commands);
+    }
+
+    [Fact]
+    public async Task A_press_on_a_keyed_item_whose_type_changed_is_dropped()
+    {
+        using var rig = new Rig();
+        await rig.Step();
+        rig.Click(Camera);
+        await rig.Step();
+        rig.Link.PushRaw(OneItem("button", "Next", "step-next:Date/Month"));
+        await rig.Step();
+        rig.Link.PushRaw(OneItem("checkbox", "Next", "step-next:Date/Month"));
+
+        rig.Click(3);
+
+        Assert.Empty(rig.Link.Commands);
+    }
+
     [Fact]
     public async Task A_press_on_an_unchanged_item_reaches_the_link_though_another_item_changed()
     {
