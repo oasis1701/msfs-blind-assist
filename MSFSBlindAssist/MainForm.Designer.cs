@@ -28,6 +28,7 @@
         private System.Windows.Forms.ToolStripMenuItem extrasMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem volantaMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem simTabletMenuItem = null!;
+        private System.Windows.Forms.ToolStripMenuItem simToolbarMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem helpMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem userGuideMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem projectWebsiteMenuItem = null!;
@@ -72,6 +73,7 @@
             this.extrasMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.volantaMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.simTabletMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.simToolbarMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.helpMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.userGuideMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.projectWebsiteMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -330,7 +332,8 @@
             this.extrasMenuItem.AccessibleDescription = "Tools that work alongside the simulator";
             this.extrasMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.volantaMenuItem,
-            this.simTabletMenuItem});
+            this.simTabletMenuItem,
+            this.simToolbarMenuItem});
             this.extrasMenuItem.Name = "extrasMenuItem";
             this.extrasMenuItem.Size = new System.Drawing.Size(65, 24);
             this.extrasMenuItem.Text = "E&xtras";
@@ -352,6 +355,15 @@
             this.simTabletMenuItem.Size = new System.Drawing.Size(220, 26);
             this.simTabletMenuItem.Text = "&In-Sim Tablet (FS2024 Native)…";
             this.simTabletMenuItem.Click += new System.EventHandler(this.SimTabletMenuItem_Click);
+            //
+            // simToolbarMenuItem
+            //
+            this.simToolbarMenuItem.AccessibleName = "In-Sim Toolbar (FS2024 Native)";
+            this.simToolbarMenuItem.AccessibleDescription = "MSFS 2024's own toolbar panels: weather and time, camera, communication";
+            this.simToolbarMenuItem.Name = "simToolbarMenuItem";
+            this.simToolbarMenuItem.Size = new System.Drawing.Size(220, 26);
+            this.simToolbarMenuItem.Text = "In-Sim &Toolbar (FS2024 Native)…";
+            this.simToolbarMenuItem.Click += new System.EventHandler(this.SimToolbarMenuItem_Click);
             //
             // helpMenuItem
             //

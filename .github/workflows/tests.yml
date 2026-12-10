@@ -88,6 +88,12 @@ jobs:
           npm ci --no-audit --no-fund
           npm test
 
+      - name: Sim panel reader
+        working-directory: tools/sim-panel-test
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+
       # The GSX handler-dialog agent (coherent-gsx-dialog-agent.js): reading a dialog and answering
       # it, replayed on eleven layouts captured in the simulator (every kind of dialog), against a
       # transcription of the parts of GSX's page code the agent calls.

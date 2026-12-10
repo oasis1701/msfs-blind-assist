@@ -65,6 +65,7 @@ If you would rather read straight through or search the whole guide at once, [th
    - [The AI Route Briefing](planning-your-flight.md#planning-route-briefing)
    - [Aircraft EFBs](planning-your-flight.md#aircraft-efb)
    - [The In-Sim Tablet (MSFS 2024)](planning-your-flight.md#in-sim-tablet)
+   - [The In-Sim Toolbar (MSFS 2024)](planning-your-flight.md#in-sim-toolbar)
    - [Flows and Checklists](planning-your-flight.md#checklists)
    - [Tracking Waypoints](planning-your-flight.md#fix-tracking)
    - [NAV Radios](planning-your-flight.md#planning-nav-radios)
