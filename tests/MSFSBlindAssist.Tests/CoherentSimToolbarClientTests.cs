@@ -218,6 +218,12 @@ public class CoherentSimToolbarClientTests
     // soon as the routine ends, so it costs nothing when the routine ends by itself.
     private const int ExitEndsByItselfMs = 10_000;
 
+    // For a test whose exit cannot end by itself (the toolbar hangs), so Dispose waits out the whole
+    // bound. The exit routine frees the link before its first toolbar call, so it only has to start
+    // within the bound: long enough for a busy runner's thread pool to start it, short enough for
+    // the test's own 2,000 ms limit.
+    private const int ExitHungMs = 1_000;
+
     private sealed class Rig : IDisposable
     {
         public readonly List<string> Events = new();
@@ -689,7 +695,7 @@ public class CoherentSimToolbarClientTests
         Assert.Equal(2, rig.Toolbar.Toggles.Count);
         Assert.True(rig.Link.Disposed);
 
-        var hung = new Rig(new SimToolbarTimings(ExitCloseMs: 100));
+        var hung = new Rig(new SimToolbarTimings(ExitCloseMs: ExitHungMs));
         await hung.Step();
         await hung.Show(Camera);
         hung.Toolbar.Hang = new TaskCompletionSource();
