@@ -1,8 +1,9 @@
 using MSFSBlindAssist.Database.Models;
 using MSFSBlindAssist.Navigation;
 
-// ProgressiveTaxiProbe — asserts FindTaxiwayIntersectionNode and FindTaxiwayEndNode
-// on a hand-built synthetic graph.
+// ProgressiveTaxiProbe — asserts FindTaxiwayIntersectionNode on a hand-built synthetic
+// graph, then the hold-short and runway-crossing helpers below. (The end of the last
+// taxiway is ClearanceLegEnd.EndOfTaxiway's, covered by ClearanceLegEndTests.)
 //
 // Run:  dotnet run --project tools/ProgressiveTaxiProbe -p:Platform=x64
 // Exit 0 = all checks pass.
@@ -100,29 +101,6 @@ Check(noIntersection == -1,
 int noIntersectionComp1 = g.FindTaxiwayIntersectionNode("A", "B", 1);
 Check(noIntersectionComp1 == -1,
       $"A∩B in comp 1 == -1 (A and B are in comp 0 only, got {noIntersectionComp1})");
-
-// ---------------------------------------------------------------------------
-// Assert 3: FindTaxiwayEndNode from node 1 on taxiway A == node 5
-//   (node 5 is the farthest node on A from node 1 in the same component)
-// ---------------------------------------------------------------------------
-int endNode = g.FindTaxiwayEndNode(1, "A");
-Check(endNode == 5,
-      $"end of A from node 1 == node 5 (got {endNode})");
-
-// Assert 3b: from node 5 the farthest on A is node 1
-int endFromFive = g.FindTaxiwayEndNode(5, "A");
-Check(endFromFive == 1,
-      $"end of A from node 5 == node 1 (got {endFromFive})");
-
-// Assert 3c: unknown taxiway returns -1
-int endUnknown = g.FindTaxiwayEndNode(1, "Z");
-Check(endUnknown == -1,
-      $"end of unknown taxiway Z == -1 (got {endUnknown})");
-
-// Assert 3d: unknown fromNodeId returns -1
-int endBadNode = g.FindTaxiwayEndNode(999, "A");
-Check(endBadNode == -1,
-      $"FindTaxiwayEndNode with nonexistent fromNodeId == -1 (got {endBadNode})");
 
 // ---------------------------------------------------------------------------
 // Hold-short runway association (TaxiGraph.MatchHoldShortRunwayName)
@@ -673,8 +651,6 @@ Console.WriteLine("\n-- crossing label policy --");
         "label: empty -> 'runway 10L'");
     Check(RouteRunwayCrossings.ComposeCrossingLabel("A5", "10L") == "runway 10L at A5",
         "label: bare DB holding-point name upgraded");
-    Check(RouteRunwayCrossings.ComposeCrossingLabel("end of taxiway B", "10L") == null,
-        "label: user end-of-taxiway hold preserved");
     Check(RouteRunwayCrossings.ComposeCrossingLabel("runway 10R", "28L") == null,
         "label: user pick naming the same pavement (reciprocal) preserved");
     Check(RouteRunwayCrossings.ComposeCrossingLabel("runway 28L at Q", "28L") == null,

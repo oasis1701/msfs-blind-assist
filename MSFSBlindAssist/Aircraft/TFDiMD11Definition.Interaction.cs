@@ -25,6 +25,14 @@ public partial class TFDiMD11Definition
     /// </summary>
     private string _lastFlapSpoken = string.Empty;
 
+    /// <summary>
+    /// What a First Officer flap walk's quiet window held back: the read-out recorded before it
+    /// first held one back (null while nothing is held), and the announcer that would have spoken
+    /// it. <see cref="EndFoFlapWalk"/> settles both when the walk ends.
+    /// </summary>
+    private string? _flapTextBeforeFoWalk;
+    private ScreenReaderAnnouncer? _flapFoWalkAnnouncer;
+
     // Speedbrake: the lever's travel (detents) and its pull (armed), see Md11SpeedbrakeSystem.
     private double _spdbrkRng = double.NaN;
     private double _spdbrkHandle = double.NaN;
@@ -175,7 +183,8 @@ public partial class TFDiMD11Definition
         if (string.Equals(text, _lastSpoilerSpoken, StringComparison.Ordinal)) return;
         bool first = _lastSpoilerSpoken.Length == 0;
         _lastSpoilerSpoken = text;
-        if (!first) announcer.Announce(text);
+        // A First Officer stow runs the lever 50 -> 0 through every detent; its flow already said so.
+        if (!first && !_gate.IsQuietFor(Md11SpeedbrakeSystem.LeverKey, Environment.TickCount64)) announcer.Announce(text);
     }
 
     /// <summary>The pull var: armed / disarmed / extended, baseline-first, spoken on a real change.</summary>
@@ -185,6 +194,8 @@ public partial class TFDiMD11Definition
         bool changed = !first && (int)Math.Round(handle) != (int)Math.Round(_spdbrkHandle);
         _spdbrkHandle = handle;
         if (first || !changed) return;
+        // Quiet after a First Officer click: its stow passes through 1 ("armed") on its way to 0.
+        if (_gate.IsQuietFor(Md11SpeedbrakeSystem.LeverKey, Environment.TickCount64)) return;
         var text = Md11SpeedbrakeSystem.DescribeArm(handle);
         if (text != null) announcer.Announce(text);
     }
@@ -363,8 +374,8 @@ public partial class TFDiMD11Definition
     /// two overlapping entries would interleave their digits into a code nobody typed; instead the
     /// second waits for the first to finish (read-back included) and then enters its own, so the
     /// transponder ends on the code typed last and each entry gets its own confirmation — a pilot
-    /// who corrects a typo with a quick second Set hears "Squawk 1200." then "Squawk 1207.". Only
-    /// ever touched on the UI thread (the panel's Set button).
+    /// who corrects a typo with a quick second entry hears "Squawk 1200." then "Squawk 1207.". Only
+    /// ever touched on the UI thread (Enter in the panel's squawk field).
     /// </summary>
     private Task _squawkEntries = Task.CompletedTask;
 
@@ -448,6 +459,15 @@ public partial class TFDiMD11Definition
         if (Md11StdToggles.TryGet(varKey, out var std))
         {
             PressStdToggle(std, simConnect, announcer);
+            return true;
+        }
+
+        // The trim buttons (Md11TrimButtons): rows of this app's own that turn a trim knob through
+        // its own CEVENTs, ahead of the map lookup for the same reason as the STD toggles.
+        if (_trimByKey.TryGetValue(varKey, out var trim))
+        {
+            _uiContext ??= SynchronizationContext.Current;
+            PressTrim(trim, simConnect, announcer);
             return true;
         }
 
@@ -1055,6 +1075,176 @@ public partial class TFDiMD11Definition
     }
 
     /// <summary>
+    /// The trim knobs still moving from a press: held, or gliding to where the press sent them until
+    /// the read-back finds them settled. A press while its knob is in here is dropped, so a held-down
+    /// key cannot queue clicks or holds that outrun the trim (review of #346: two seconds of key repeat
+    /// queued enough aileron clicks to run the trim to its 10° stop).
+    /// </summary>
+    private readonly HashSet<string> _trimBusy = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The busy knobs whose dropped press has already said "still moving": said once per busy spell,
+    /// so key repeat (about 30 presses a second) is one sentence, not a stream. Cleared with the busy mark.
+    /// </summary>
+    private readonly HashSet<string> _trimDropSpoken = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// One trim button press (<see cref="Md11TrimButtons"/>): the knob held or clicked through its own
+    /// CEVENTs, then the trim read back once it settles, in TFDi's words ("Rudder Trim: 0.3 degrees Nose
+    /// Left"). A press while that knob is still moving is dropped, aloud once ("Aileron Trim still
+    /// moving"): the pilot's own press is refused aloud like every MD-11 write ([MD11-16]). Refused
+    /// aloud when nothing would land. UI thread.
+    /// </summary>
+    private void PressTrim(Md11TrimButton trim, SimConnectManager sim, ScreenReaderAnnouncer announcer)
+    {
+        var bus = _bus;
+        if (bus == null || !CanDeliver)
+        {
+            Log.Debug("MD11", $"{trim.Key}: refused — the transport cannot send.");
+            announcer.Announce(Md11Fcp.Unavailable(trim.Label));
+            return;
+        }
+        var control = trim.Control;
+        lock (_trimBusy)
+        {
+            if (!_trimBusy.Add(control.NodeId))
+            {
+                Log.Debug("MD11", $"{trim.Key}: dropped — {control.NodeId} is still moving.");
+                if (_trimDropSpoken.Add(control.NodeId)) announcer.Announce(Md11TrimButtons.StillMoving(control));
+                return;
+            }
+        }
+        _ = RunTrimPressAsync(trim, bus, sim, announcer);
+    }
+
+    /// <summary>
+    /// The press itself, with its knob marked busy (<see cref="_trimBusy"/>) from the press until its
+    /// read-back is done, whichever way that ends. Starts on the UI thread; never throws.
+    /// </summary>
+    private async Task RunTrimPressAsync(Md11TrimButton trim, Md11EventBus bus, SimConnectManager sim, ScreenReaderAnnouncer announcer)
+    {
+        var control = trim.Control;
+        int generation = _announceGeneration;
+        try
+        {
+            if (!trim.IsHold)
+            {
+                int backlogMs = bus.BacklogMs;   // sampled before the click joins the queue
+                if (!FireControlEvent(control.NodeId, trim.DownEvent))
+                {
+                    announcer.Announce(Md11Fcp.Unavailable(trim.Label));   // still on the UI thread: nothing awaited yet
+                    return;
+                }
+                await ReadBackTrimAsync(control, Md11EventBus.ReadBackDelayMs(Md11TrimButtons.SettleMs, backlogMs), sim, announcer).ConfigureAwait(false);
+                return;
+            }
+
+            bool taken = false;
+            try
+            {
+                taken = await bus.TryPressAndHoldAsync(control, Md11TrimButtons.HoldMs, trim.DownEvent, trim.UpEvents).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log.Debug("MD11", $"Trim hold for {trim.Key} threw: {ex.Message}");
+            }
+            if (!taken)
+            {
+                // A hold refused because an aircraft switch or reconnect disposed the bus under it is
+                // no news about this aircraft: the generation guard every deferred read-back has.
+                OnUiThread(() =>
+                {
+                    if (generation == _announceGeneration) announcer.Announce(Md11Fcp.Unavailable(trim.Label));
+                });
+                return;
+            }
+            // The UP is queued now; the settle is measured from when it is WRITTEN.
+            int delayMs = Md11EventBus.ReadBackDelayMs(Md11TrimButtons.SettleMs, bus.BacklogMs);
+            if (control.Readout != null)
+                await ReadBackTrimAsync(control, delayMs, sim, announcer).ConfigureAwait(false);
+            else if (_stabTrimRows.Contains(control.NodeId))
+                await ReadBackStabTrimAsync(control, delayMs, sim, announcer).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Log.Debug("MD11", $"Trim press for {trim.Key} threw: {ex.Message}");
+        }
+        finally
+        {
+            lock (_trimBusy)
+            {
+                _trimBusy.Remove(control.NodeId);
+                _trimDropSpoken.Remove(control.NodeId);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The trim's read-back: after <paramref name="delayMs"/>, the trim's var once it settles
+    /// (<see cref="ReadSettledAsync"/>, every read a DELIVERY, [MD11-9]), through TFDi's readout.
+    /// Nothing delivered, or still moving at the ceiling, is no evidence: a log line, no speech. A
+    /// context reset or aircraft switch drops it. The trim rows are read on request and are no Monitor
+    /// Manager rows, so there is no Ctrl+M mute to check. The delivery also relabels the row.
+    /// </summary>
+    private Task ReadBackTrimAsync(Md11Control control, int delayMs, SimConnectManager sim, ScreenReaderAnnouncer announcer)
+        => DeferToUiThreadAsync(delayMs, async () =>
+        {
+            var (settled, moving) = await ReadSettledAsync(control.NodeId, control.StateVar, Md11TrimButtons.TrimVarTolerance, sim).ConfigureAwait(false);
+            if (moving) return () => announcer.Announce(Md11TrimButtons.StillMoving(control));
+            if (settled is not double value) return null;
+            var sentence = Md11TrimButtons.ReadBackSentence(control,
+                name => string.Equals(name, control.StateVar, StringComparison.OrdinalIgnoreCase) ? value : ReadStateVar(name));
+            if (sentence == null) return null;
+            return () => announcer.Announce(sentence);
+        }, "Trim read-back threw", "Trim read-back (UI-thread tail) threw", guardGeneration: true);
+
+    /// <summary>
+    /// The Long Trim read-back: the stabiliser trim once it settles, "Stabilizer Trim: Trim up 3.0".
+    /// Spoken only while trim announcements are off: with them on, the stock trim announcement already
+    /// says where it ended up, and a read-back would say it twice ([CORE-7]). With them off, a press
+    /// that was taken and one that was dropped sounded the same (review of #346). The stock trim jitters
+    /// about 0.01° on hydraulics, so it settles within <see cref="BaseAircraftDefinition.TrimHysteresis"/>,
+    /// the trim announcement's own band, never the TFDi trim vars' 0.001. Both on/off checks and the
+    /// Ctrl+M mute of the trim row ([MD11-18]) are made on the UI thread, where the toggle is written.
+    /// </summary>
+    private Task ReadBackStabTrimAsync(Md11Control control, int delayMs, SimConnectManager sim, ScreenReaderAnnouncer announcer)
+        => DeferToUiThreadAsync(delayMs, async () =>
+        {
+            var (settled, moving) = await ReadSettledAsync(ElevatorTrimKey, ElevatorTrimKey, TrimHysteresis, sim).ConfigureAwait(false);
+            if (settled is not double value && !moving) return null;
+            var sentence = moving
+                ? Md11TrimButtons.StillMoving(control)   // the autopilot still trimming, say: never a mid-move value
+                : Md11TrimButtons.StabTrimReadBackSentence(control, DescribeElevatorTrim(settled!.Value).Phrase);
+            return () =>
+            {
+                if (_trimAnnouncementsEnabled) return;   // on: the stock trim announcement says it
+                if (Settings.SettingsManager.Current.Md11DisabledMonitorVariablesSet.Contains(ElevatorTrimKey)) return;
+                announcer.Announce(sentence);
+            };
+        }, "Long Trim read-back threw", "Long Trim read-back (UI-thread tail) threw", guardGeneration: true);
+
+    /// <summary>
+    /// Reads <paramref name="key"/> fresh until two deliveries in a row agree within
+    /// <paramref name="tolerance"/> (<see cref="Md11TrimButtons.ReadUntilSettledAsync"/>). The trim
+    /// GLIDES to its new value (an aileron click takes about a second), and one read after a fixed wait
+    /// caught it mid-move: 25.457 on its way to 26 was spoken "0.2 degrees Right Wing Down" (live,
+    /// 2026-11-06). <c>Settled</c> is null unless two reads agreed; <c>StillMoving</c> is true when
+    /// every read delivered but the trim was still moving at <see cref="Md11TrimButtons.SettleCeilingMs"/>
+    /// (a pilot's press is then answered "still moving", [CORE-7]); a read that delivered nothing is
+    /// neither, and no evidence ([MD11-9]).
+    /// </summary>
+    private static async Task<(double? Settled, bool StillMoving)> ReadSettledAsync(string key, string logName, double tolerance, SimConnectManager sim)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var (value, last, reads) = await Md11TrimButtons.ReadUntilSettledAsync(
+            () => sim.ReadFreshAsync(key, BatchReadBackTimeoutMs), tolerance,
+            () => sw.ElapsedMilliseconds, () => Task.Delay(Md11TrimButtons.SettlePollMs)).ConfigureAwait(false);
+        Log.Debug("MD11", $"Trim read-back: {logName}={last?.ToString("0.###", CultureInfo.InvariantCulture) ?? "null"} "
+            + $"({(value != null ? "settled" : "not settled")}, {reads} reads, {sw.ElapsedMilliseconds} ms).");
+        return (value, value == null && last != null);
+    }
+
+    /// <summary>
     /// A hold-to-test button (<see cref="Md11TestButtons"/>): cover lifted first when guarded,
     /// then DOWN, held, UP. The lights the test brings on speak for themselves through the lamp
     /// path.
@@ -1278,6 +1468,9 @@ public partial class TFDiMD11Definition
         // The DC-power gate: consumed silently; the hook reads it from the cache.
         if (varName == DcPowerKey) return true;
 
+        // The sim's fuel weight: consumed silently; only the fuel read-outs read it, from the cache.
+        if (varName == Md11FuelUnits.SimFuelKey) return true;
+
         // Every lamp is handled here (owner state or standalone lit/dark) and consumed, so the
         // generic announce path never speaks a raw "X light: on" again.
         if (_byNodeId.TryGetValue(varName, out var ctrl) && ctrl.Kind == Md11Kinds.Annunciator)
@@ -1368,9 +1561,46 @@ public partial class TFDiMD11Definition
         // wheel too, whose first sample may land after the lever's.
         bool complete = dial != null || _flaps.DetentFor(_flapRng)?.Dial != true;
 
+        string before = _lastFlapSpoken;
         var (speak, record) = Md11FlapSystem.ReadoutDecision(_lastFlapSpoken, text, complete);
         if (record) _lastFlapSpoken = text;
-        if (speak) announcer.Announce(text);
+        if (!speak) return;
+        // A First Officer flap move walks the handle through every detent between, and its flow
+        // already says where it is going: recorded, never spoken, inside its quiet window (the
+        // spoilers' rule above). The window was opened and never read here, so After Landing's walk
+        // from FULL spoke every detent on its way to UP over the flow's own step. Held back, not
+        // lost: a walk that stops short has its resting detent spoken when it ends (EndFoFlapWalk).
+        if (_gate.IsQuietFor(Md11FlapSystem.LeverKey, Environment.TickCount64))
+        {
+            _flapTextBeforeFoWalk ??= before;
+            _flapFoWalkAnnouncer = announcer;
+            return;
+        }
+        _flapTextBeforeFoWalk = null;
+        _flapFoWalkAnnouncer = null;
+        announcer.Announce(text);
+    }
+
+    /// <summary>
+    /// A First Officer flap walk is over (<see cref="EndFoActuation"/>). Reached, its flow step said
+    /// where the handle went: nothing is spoken. Stopped short — a lost wheel event, TFDi's gate at
+    /// 28 — the flow says only "Skipping", and every detent the walk passed was recorded quietly, so
+    /// the one the handle rests in would never be heard: it is spoken now, once, unless the handle is
+    /// back where the walk began, or still between detents (the delivery that lands it speaks, the
+    /// window being closed). Spoken outside ProcessSimVarUpdate, so it honours the Ctrl+M mute
+    /// itself (MD11-18).
+    /// </summary>
+    private void EndFoFlapWalk(bool reached)
+    {
+        var before = _flapTextBeforeFoWalk;
+        var announcer = _flapFoWalkAnnouncer;
+        _flapTextBeforeFoWalk = null;
+        _flapFoWalkAnnouncer = null;
+        if (reached || before == null || announcer == null || double.IsNaN(_flapRng)) return;
+        if (_flaps.DetentFor(_flapRng) == null) return;
+        if (string.Equals(_lastFlapSpoken, before, StringComparison.Ordinal)) return;
+        if (Settings.SettingsManager.Current.Md11DisabledMonitorVariablesSet.Contains(Md11FlapSystem.LeverKey)) return;
+        announcer.Announce(_lastFlapSpoken);
     }
 
     /// <summary>The thumbwheel's last sample, or null before the first — never a stand-in 0, which is a real 10°.</summary>
@@ -1505,9 +1735,8 @@ public partial class TFDiMD11Definition
                 (parentForm as MainForm)?.ShowMd11MonitorManagerDialog();
                 return true;
 
-            // Fuel twice, matching the PMDG convention: ReadFuelQuantity in pounds (the unit the
-            // aircraft itself reports and the CDU shows), ReadFuelInfo in kilograms for pilots who
-            // plan in metric.
+            // Fuel twice, matching the PMDG convention: ReadFuelQuantity in pounds, ReadFuelInfo in
+            // kilograms, whichever unit the EFB has the aircraft reporting in (Md11FuelUnits).
             case HotkeyAction.ReadFuelQuantity:
                 AnnounceFuel(simConnect, announcer, kilograms: false);
                 return true;
@@ -1681,43 +1910,16 @@ public partial class TFDiMD11Definition
     /// has a tail trim tank and an auxiliary tank that the stock left/right/center model has no
     /// slot for, so the stock read would omit real fuel. With no readable SD page these five vars
     /// are the pilot's only fuel picture.
+    ///
+    /// The vars read in the EFB's weight unit (<see cref="Md11FuelUnits"/>), so each value is
+    /// converted from that unit to the one asked for; with the unit unknown nothing is converted
+    /// and nothing is read, because a guess could halve or double the fuel the pilot hears.
     /// </summary>
     private static void AnnounceFuel(SimConnectManager sim, ScreenReaderAnnouncer announcer, bool kilograms)
     {
-        var tanks = new (string Key, string Name)[]
-        {
-            ("MD11_OVHD_TANK_1_VAL", "Tank 1"),
-            ("MD11_OVHD_TANK_2_VAL", "Tank 2"),
-            ("MD11_OVHD_TANK_3_VAL", "Tank 3"),
-            ("MD11_OVHD_TANK_AUX_VAL", "Auxiliary"),
-            ("MD11_OVHD_TANK_TAIL_VAL", "Tail"),
-        };
-
-        var parts = new List<string>(tanks.Length + 1);
-        double total = 0;
-        var anyRead = false;
-
-        foreach (var (key, name) in tanks)
-        {
-            var v = sim.GetCachedVariableValue(key);
-            if (v == null) continue;
-            anyRead = true;
-            total += v.Value;
-            // An empty aux/tail tank is normal on this aircraft, not a fault — say zero rather than
-            // omitting it, so the pilot can tell "empty" from "not reported".
-            parts.Add($"{name} {Convert(v.Value).ToString("0", CultureInfo.InvariantCulture)}");
-        }
-
-        if (!anyRead)
-        {
-            announcer.AnnounceImmediate("Fuel quantity unavailable");
-            return;
-        }
-
-        parts.Add($"Total {Convert(total).ToString("0", CultureInfo.InvariantCulture)} {(kilograms ? "kilograms" : "pounds")}");
-        announcer.AnnounceImmediate(string.Join(", ", parts));
-
-        double Convert(double lb) => kilograms ? lb * 0.45359237 : lb;
+        var readings = Md11FuelUnits.Tanks.Select(t => (t.Name, sim.GetCachedVariableValue(t.Key))).ToList();
+        announcer.AnnounceImmediate(Md11FuelUnits.Describe(readings, sim.GetCachedVariableValue(Md11FuelUnits.OptionsKey),
+            sim.GetCachedVariableValue(Md11FuelUnits.SimFuelKey), kilograms));
     }
 
     /// <summary>

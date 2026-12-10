@@ -18,7 +18,6 @@ public partial class SynapticA220Definition : BaseAircraftDefinition
 {
     public override string AircraftName => "Synaptic Simulations A220-300";
     public override string AircraftCode => "SYNAPTIC_A220";
-    public override string? ChecklistFileName => "A220_Checklist.txt";
 
     /// <summary>
     /// Taxi turn anticipation. This airframe was the ONLY one with no override, so it sat
@@ -167,6 +166,28 @@ public partial class SynapticA220Definition : BaseAircraftDefinition
 
     public override Dictionary<string, string> GetButtonStateMapping() => new();
 
+    /// <summary>The CAS column is read and spoken (the display pump), and it carries the
+    /// aircraft's own ICE caution and advisory, so the generic structural-ice announcer
+    /// stands down: one icing episode must not speak twice.</summary>
+    public override bool HasOwnIcingAnnouncer => true;
+
+    // The autopilot master: "A22X AP Master", continuous and so cached. The engage is the
+    // AP_MASTER toggle the panel and the autopilot window use (inputs.mdx: "Toggles the
+    // autopilot master on/off"); the stock AUTOPILOT_ON is not among the events this
+    // aircraft documents. A toggle is pressed only on a definite OFF, spaced like every
+    // other toggle engage, and the auto-engage waits for a reading rather than pressing blind.
+    public override bool? IsAutopilotEngaged(SimConnectManager simConnect)
+        => simConnect.GetCachedVariableValue("A22X_AP_MASTER") is double v && !double.IsNaN(v) ? v > 0.5 : null;
+
+    public override void EngageAutopilot(SimConnectManager simConnect)
+    {
+        if (IsAutopilotEngaged(simConnect) != false) return;
+        FireKeyEvent(simConnect, "AP_MASTER");
+    }
+
+    public override int AutopilotEngageRetryIntervalMs => ToggleAutopilotEngageRetryIntervalMs;
+    public override bool AutopilotEngageWaitsForState => true;
+
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
         // Gear-height biases NOT yet measured on the A220 (plan W9) — modest airliner
@@ -195,6 +216,7 @@ public partial class SynapticA220Definition : BaseAircraftDefinition
         // FMS + ECL forms (FmsEcl partial) — they share the display pump's socket,
         // which StopDisplayPump above already tore down.
         DisposeFmsEclForms();
+        DisposeDisplayWindows();
         DisposeRadiosForm();
         DisposeFlightIdDialog();
         DisposeAltimeterForm();
@@ -255,6 +277,12 @@ public partial class SynapticA220Definition : BaseAircraftDefinition
                 hotkeyManager.ExitOutputHotkeyMode();
                 ShowChecklistEclForm(simConnect, announcer);
                 return true;
+            // ---- Display windows (Alt+P / Alt+N / Alt+E / Alt+S) ----------------
+            case HotkeyAction.ReadDisplayPFD:
+            case HotkeyAction.ReadDisplayND:
+            case HotkeyAction.ReadDisplayUpperECAM:
+            case HotkeyAction.ReadDisplayLowerECAM:
+                return HandleDisplayWindowHotkey(action, hotkeyManager);
             case HotkeyAction.MonitorManager:
                 hotkeyManager.ExitOutputHotkeyMode();
                 (parentForm as MainForm)?.ShowA220MonitorManagerDialog();
@@ -518,22 +546,13 @@ public partial class SynapticA220Definition : BaseAircraftDefinition
                 announcer.AnnounceImmediate(A220Systems.FormatNdWaypoint(LatestSystems?.lnav));
                 return true;
 
-            // ---- AI display reads the A220 does not offer: say where the data is -------
-            case HotkeyAction.ReadDisplayND:
-                announcer.AnnounceImmediate("The A220 navigation display is not read here. Ctrl+W reads the next waypoint, D the distance to destination and Shift+D the top of descent; the FMS window has the route.");
-                return true;
-            case HotkeyAction.ReadDisplayPFD:
-                announcer.AnnounceImmediate("The A220 PFD is not read here. Shift+H, Shift+S, Shift+A and Shift+V read the flight control panel, Alt+F the flight directors, Shift+1 to Shift+6 the speed bugs and B the altimeter.");
-                return true;
+            // ---- The standby instrument has no window: say where the data is ----------
+            // (Alt+P / Alt+N / Alt+E / Alt+S are the display windows, DisplayWindows partial.)
             case HotkeyAction.ReadDisplayISIS:
                 announcer.AnnounceImmediate("The A220 standby instrument is not read here. B reads the altimeter; A, S and H read altitude, speed and heading.");
                 return true;
 
-            // ---- CAS: Alt+E window, Ctrl+E call-outs ---------------------------------
-            case HotkeyAction.ReadDisplayUpperECAM:
-                hotkeyManager.ExitOutputHotkeyMode();
-                ShowCasWindow(announcer);
-                return true;
+            // ---- CAS: Ctrl+E call-outs (the alerts list heads the Alt+E window) -------
             case HotkeyAction.ToggleECAMMonitoring:
                 announcer.AnnounceImmediate(ToggleCasCallouts());
                 return true;

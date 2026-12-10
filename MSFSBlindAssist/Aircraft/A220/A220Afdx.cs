@@ -57,6 +57,42 @@ internal static class A220Afdx
         public bool? ap_master { get; set; }
         public bool? at_master { get; set; }
         public int? approach_status { get; set; }
+
+        // The rest of the FMA, field for field as PFD/FMA/index.tsx draws it (see A220Fma).
+        public bool? lateral_appr { get; set; }
+        public bool? lateral_arm_appr { get; set; }
+        public bool? dead_reckoning { get; set; }
+        public bool? vertical_vnav { get; set; }
+        public bool? vertical_capture { get; set; }
+        public int? vertical_arm_hold { get; set; }
+        public bool? vertical_arm_hold_vnav { get; set; }
+        public bool? vertical_arm_vert_vnav { get; set; }
+        public int? vertical_arm_appr { get; set; }
+        public bool? vertical_arm_appr_vnav { get; set; }
+        public bool? vnav_invalid { get; set; }
+        public bool? vpath_invalid { get; set; }
+        public int? at_mode_armed { get; set; }
+        public double? vnav_target_alt_ft { get; set; }
+        public double? vnav_target_alt_m { get; set; }
+        public double? vnav_target_vs_fpm { get; set; }
+        public double? vnav_target_spd_ias { get; set; }
+        public double? vnav_target_spd_mach { get; set; }
+        public bool? vnav_target_spd_in_mach { get; set; }
+        public bool? ap_disengage { get; set; }
+        public bool? at_disengage { get; set; }
+    }
+
+    /// <summary>"A22X.L PFD Data" — the captain PFD's own bugs and flags: the V-speeds the
+    /// FMS posted, the minimums and the radio height.</summary>
+    internal sealed class PfdBlock
+    {
+        public double? ra_alt { get; set; }
+        public double? v1 { get; set; }
+        public double? vr { get; set; }
+        public double? v2 { get; set; }
+        public double? vref { get; set; }
+        public int? minimums_mode { get; set; }
+        public double? minimums { get; set; }
     }
 
     /// <summary>"A22X.FCP Data" (30 Hz) — the selected values on the glareshield panel.</summary>

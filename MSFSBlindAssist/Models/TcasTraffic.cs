@@ -40,19 +40,12 @@ public class TcasTraffic
     /// than a bare ahead/behind — it conveys side and angle in one word the way a real
     /// traffic call does ("traffic, two o'clock").
     /// </summary>
-    public int ClockPosition
-    {
-        get
-        {
-            int c = (int)Math.Round(((RelativeBearing + 360.0) % 360.0) / 30.0) % 12;
-            return c == 0 ? 12 : c;
-        }
-    }
+    public int ClockPosition => MSFSBlindAssist.Services.RelativeDirection.ClockPosition(RelativeBearing);
 
     private string FormatRelativePosition(bool includeAltitude)
     {
         string distStr = DistanceNm < 10.0
-            ? $"{DistanceNm:F1}nm"
+            ? FormattableString.Invariant($"{DistanceNm:F1}nm")
             : $"{(int)Math.Round(DistanceNm)}nm";
 
         string posStr = $"{ClockPosition} o'clock";
@@ -64,8 +57,8 @@ public class TcasTraffic
         string altStr = altDiff < 200
             ? "same altitude"
             : AltitudeDiffFt > 0
-                ? $"{altDiff:N0}ft above"
-                : $"{altDiff:N0}ft below";
+                ? FormattableString.Invariant($"{altDiff:N0}ft above")
+                : FormattableString.Invariant($"{altDiff:N0}ft below");
 
         return $"{distStr}, {altStr}, {posStr}";
     }

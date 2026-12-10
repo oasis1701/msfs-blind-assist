@@ -83,8 +83,6 @@ public partial class MainForm : Form
     private readonly Services.Geography.OfflineLocationService offlineLocationService =
         new(Services.Geography.LocationDataStore.Default);
 
-    private ChecklistForm? checklistForm;
-
     private FenixMonitorManagerForm? fenixMonitorManagerForm;
 
     private Forms.FBWA380.FBWA380MonitorManagerForm? fbwA380MonitorManagerForm;
@@ -108,6 +106,10 @@ public partial class MainForm : Form
     private MSFSBlindAssist.Services.FlyByWireMCDUService? flyByWireMCDUService;
 
     private System.Windows.Forms.Form? pmdgCDUForm;
+    /// <summary>The current aircraft's First Officer window (Shift+C, File → First Officer).
+    /// Built only by <see cref="Forms.FirstOfficer.FirstOfficerWindows.Create"/> (FO-24) and
+    /// disposed on every aircraft swap, so it always belongs to the loaded aircraft.</summary>
+    private Forms.FirstOfficer.IFirstOfficerWindow? firstOfficerForm;
 
     private Forms.FBWA380.FBWA380MCDUForm? fbwA380MCDUForm;
 
@@ -189,6 +191,14 @@ public partial class MainForm : Form
     private CoherentPmdgEfbClient? coherentMd11Efb;
     private Forms.FBWA380.FbwEfbForm? md11EfbForm;
 
+    // MSFS 2024's own tablet (Extras, In-Sim Tablet, for every aircraft): the same shared form and
+    // client, pointed at the sim's "Electronic Flight Bag" view. simTabletImportBusy keeps the
+    // SimBrief import to one run at a time; exit cancels a running one through simTabletImportCts.
+    private CoherentPmdgEfbClient? coherentSimTablet;
+    private Forms.FBWA380.FbwEfbForm? simTabletForm;
+    private bool simTabletImportBusy;
+    private CancellationTokenSource? simTabletImportCts;
+
     // MD-11 monitor manager (Ctrl+M) — the aircraft announces 532 annunciator lamps, so muting
     // them individually is not a nicety here.
     private Forms.MD11.Md11MonitorManagerForm? md11MonitorManagerForm;
@@ -259,6 +269,14 @@ public partial class MainForm : Form
     private GsxService? _gsxService;
 
     private Forms.AccessGSXForm? _accessGsxForm;
+
+    // The dialogs GSX shows for an airport or aircraft profile (a question, a text entry, a
+    // choice, a progress bar). GSX draws them in an in-sim panel no screen reader sees, and a
+    // question holds the requested service until it is answered. The watcher reads that panel
+    // over the Coherent debugger and runs with _gsxService; the window is built on the first
+    // dialog and hidden, never closed, between dialogs (MainForm.Dialogs.cs: OnGsxDialogChanged).
+    private MSFSBlindAssist.Services.Gsx.Dialogs.GsxDialogWatcher? _gsxDialogWatcher;
+    private Forms.GsxDialogForm? _gsxDialogForm;
 
     // Per-aircraft gsx.cfg geometry — docking consumes only the door SIDE (the spoken
     // "jetway on your left/right" cue); the stop math is datum-aligned and takes no door
@@ -337,10 +355,11 @@ public partial class MainForm : Form
     // Periodic auto-refresh for the currently-shown Status Display box. SD-page content
     // (FOB, engine N1/N2, fuel per-tank, etc.) is an OnRequest snapshot — without this it
     // freezes at whatever it read when the panel opened and never reflects live changes.
-    // While a panel with a "_REFRESH_" button is shown, this ticks every few seconds and
+    // While a panel with a "_DISPLAY_" status list is shown, this ticks every second and
     // (a) rebuilds any snapshot SD content via OnDisplayPanelShown and (b) re-pulls the
     // panel's OnRequest display vars — silently (the "Loading..." placeholder only shows on
-    // the first empty populate, so the box updates in place with no flash).
+    // the first empty populate, so the box updates in place with no flash). F5 runs the same
+    // refresh at once (RefreshDisplayNow).
     private System.Windows.Forms.Timer? _sdAutoRefreshTimer;
 
     // Liftoff → Hand Fly handoff guard. The handoff is ARMED on the on-ground→
@@ -362,7 +381,7 @@ public partial class MainForm : Form
     // OnHandFlyModeActiveChanged. The liftoff auto-handoff folds the
     // quick-access-keys warning into its breadcrumb: the breadcrumb's
     // AnnounceImmediate cancels pending speech on every backend
-    // (nvdaController_cancelSpeech / Tolk interrupt / SAPI SpeakAsyncCancelAll),
+    // (the screen reader's interrupt through Prism / SAPI SpeakAsyncCancelAll),
     // which would otherwise silently swallow the handler's standalone warning.
     private bool _handFlyQuickKeysRegistered = true;
     // Generation token for the liftoff handoff's fresh-position confirm. The
@@ -471,13 +490,6 @@ public partial class MainForm : Form
 
     private Dictionary<string, double> displayValues = new Dictionary<string, double>();  // Store display values
 
-    private Dictionary<string, TaskCompletionSource<bool>>? pendingDisplayRequests = null;  // Track pending display requests
-
-    // The control to return focus to after a status-box refresh (F5). The async refresh
-    // moves focus onto the Refresh button; the F5 handler captures the status box here so
-    // refreshButton.Click can restore it — otherwise the blind user "lands elsewhere".
-    private Control? _refreshFocusReturn = null;
-
     private ConcurrentDictionary<string, bool> pendingStateAnnouncements = new ConcurrentDictionary<string, bool>();  // Track state announcement requests
 
     private IAircraftDefinition currentAircraft;
@@ -525,6 +537,7 @@ public partial class MainForm : Form
         {
             sectionsListBox.Items.Add(section);
         }
+        WatchPanelVariant();
 
         // Sync menu items with the loaded aircraft (fixes first-launch menu mismatch)
         UpdateAircraftMenuItems();
@@ -555,6 +568,10 @@ public partial class MainForm : Form
         // The A220's CommBus bridge (MainForm.A220): bus-only panel states, silently.
         StartA220CommBusBridge();
 
+        // PMDG 737: the display readers wait for the PMDG SDK themselves, so they start with the aircraft.
+        StartPmdg737Displays();
+        StartBbs757Displays();   // likewise the BlueBird 757's, which wait for the simulator themselves
+
         // Don't set focus - let default tab order handle it for proper menu accessibility
     }
 
@@ -582,8 +599,8 @@ public partial class MainForm : Form
 
         if (!SettingsManager.Current.CheckForUpdatesOnStartup) return;
 
-        // A location download started from that dialog may still run: an update accepted now
-        // restarts the app and Shutdown cancels the download without a word. Skip this launch's
+        // A location data download started from those dialogs may still run: an update
+        // accepted now restarts the app and Shutdown cancels the download without a word. Skip this launch's
         // check; the next launch asks again (UPD-9).
         if (locationDataDownloader.IsRunning)
         {
@@ -708,6 +725,8 @@ public partial class MainForm : Form
         // to happen here as well — otherwise every panel row opens without a state, and nothing
         // is described until the pilot's first press. Idempotent: a later switch re-attaches.
         if (currentAircraft is TFDiMD11Definition startupMd11) startupMd11.Attach(simConnectManager);
+        // Likewise the 757's, for the engine type its first section list follows.
+        if (currentAircraft is BBS757Definition startupBbs757) startupBbs757.Attach(simConnectManager);
         simConnectManager.ConnectionStatusChanged += OnConnectionStatusChanged;
         // A calc path that never came up is a DEGRADED session on FBW aircraft — overhead
         // switches can silently revert and the FCU can ignore commands. Say so once, rather
@@ -722,10 +741,15 @@ public partial class MainForm : Form
         simConnectManager.SimulatorVersionDetected += OnSimulatorVersionDetected;
         simConnectManager.SimVarUpdated += OnSimVarUpdated;
         simConnectManager.ContinuousBatchDelivered += OnContinuousBatchDelivered;
+
+        // The universal (all-aircraft) auto-gear/AP service and its 1 Hz feed: MainForm.UniversalAutomation.cs.
+        InitializeUniversalAutomation();
         simConnectManager.QueuedEventDispatched += OnQueuedEventDispatched;
         simConnectManager.TakeoffRunwayReferenceSet += OnTakeoffRunwayReferenceSet;
         simConnectManager.AircraftIcaoTypeDetected += OnAircraftIcaoTypeDetected;
         simConnectManager.AircraftLoaded += OnAircraftLoaded;
+        simConnectManager.SimStateChanged += OnSimStateChanged;
+        simConnectManager.SimRateChanged += OnSimRateChanged;
         simConnectManager.ConnectionLost += OnConnectionLost;
 
         // Warm the GSX door-offset map in the background so docking sessions have
@@ -761,6 +785,23 @@ public partial class MainForm : Form
         _gsxService = new GsxService(this.Handle, announcer);
         _gsxService.AnnounceWhenFormHidden =
             MSFSBlindAssist.Settings.SettingsManager.Current.GsxBackgroundMonitoring;
+
+        // GSX's handler dialogs. The watcher looks for one only while GSX runs: its Remote API
+        // answers, or GSX's engine says it has started. Reading and answering go through the
+        // simulator's debugger and need no Remote API, so a connection that dropped (Restart
+        // GSX, a port conflict) must not hide a profile's question. It posts what it finds to
+        // this thread; a post into a window that is going away is dropped (A380C-6: an
+        // IsHandleCreated check alone races handle destruction).
+        _gsxDialogWatcher = new MSFSBlindAssist.Services.Gsx.Dialogs.GsxDialogWatcher(
+            new CoherentGsxDialogClient(),
+            gsxAvailable: () => _gsxService?.RemoteApiAvailable == true || GsxCouatlRunning(),
+            postToUi: action =>
+            {
+                try { if (IsHandleCreated) BeginInvoke(action); }
+                catch (InvalidOperationException) { }
+            });
+        _gsxDialogWatcher.DialogChanged += OnGsxDialogChanged;
+        _gsxDialogWatcher.AnswerNotTaken += OnGsxDialogAnswerNotTaken;
 
         simVarMonitor = new SimVarMonitor();
         simVarMonitor.ValueChanged += OnSimVarValueChanged;
@@ -906,6 +947,15 @@ public partial class MainForm : Form
         // second while something can change an answer, every three seconds otherwise; gates on
         // LastKnownOnGround each tick.
         groundTrafficMonitor = new GroundTrafficMonitor(announcer, simConnectManager);
+        // Every distance it speaks is between the two aircraft's nearest points, so it needs each
+        // one's outline: measured from the installed models (kept between runs beside the scenery
+        // index), and the pilot's own aircraft named by its title, type and reported wing span.
+        groundTrafficMonitor.ModelOutlines = new GroundTrafficModelCatalog(
+            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MSFSBlindAssist", "traffic-models"),
+            // The packages of the simulator that is flown: with both installed, MSFS 2024's were read for a 2020 flight.
+            () => AircraftCfgCatalog.FindInstalledPackagesPath(simConnectManager.DetectedSimulatorVersion));
+        groundTrafficMonitor.OwnAircraftProvider = () =>
+            (simConnectManager.CurrentAircraftTitle, simConnectManager.CurrentAircraftIcaoType, simConnectManager.AircraftWingSpan);
         // Suppress proximity/route/queue callouts in three contexts: during the takeoff roll (pilot's
         // hands are on rudder + throttle, can't act on a callout — keyed on takeoff assist), when Taxi
         // Guidance is not engaged, and during a landing rollout that is still rolling. The rule lives in
@@ -915,6 +965,18 @@ public partial class MainForm : Form
                 takeoffAssistManager.IsActive,
                 taxiGuidanceManager.State,
                 simConnectManager.LastKnownPosition?.GroundSpeedKnots);
+        // With taxi guidance not engaged (and no takeoff roll) the monitor still runs for a pushback and
+        // for an aircraft the pilot asked to be told about in the traffic window, and for nothing else.
+        groundTrafficMonitor.IdleCheck = () =>
+            GroundTrafficSuppression.IdleOnly(takeoffAssistManager.IsActive, taxiGuidanceManager.State);
+        // The airport's stands: an aircraft parked on one is not called out to a taxiing pilot.
+        groundTrafficMonitor.StandSupplier = icao =>
+        {
+            var provider = airportDataProvider;
+            if (provider == null || string.IsNullOrWhiteSpace(icao)) return Array.Empty<(double, double, double)>();
+            // A navdata stand's radius is in feet (ParkingSpot.Radius).
+            return provider.GetParkingSpots(icao).Select(s => (s.Latitude, s.Longitude, s.Radius * 0.3048)).ToList();
+        };
         // On the landing exit above taxi speed only "Stop", runway events on a runway and the runway
         // watch's status are spoken - never "Slow down" over the exit guidance (KMEM 36L 2026-09-26).
         groundTrafficMonitor.LandingExitWarningsOnlyCheck = () =>
@@ -976,9 +1038,11 @@ public partial class MainForm : Form
             PrepareRunwayProbeWarmUp = taxiGuidanceManager.PrepareRunwayShapeWarmUp,
         };
 
-        // Per-aircraft rollout-anticipation lead for the taxi steering tone
-        // (see IAircraftDefinition.TaxiTurnLeadSeconds).
+        // Per-aircraft rollout-anticipation leads for the taxi steering tone, and their ceiling
+        // (see IAircraftDefinition.TaxiTurnLeadSeconds / TaxiSharpTurnLeadSeconds / TaxiTurnLeadMaxDegrees).
         taxiGuidanceManager.TurnLeadSeconds = currentAircraft.TaxiTurnLeadSeconds;
+        taxiGuidanceManager.SharpTurnLeadSeconds = currentAircraft.TaxiSharpTurnLeadSeconds;
+        taxiGuidanceManager.TurnLeadMaxDegrees = currentAircraft.TaxiTurnLeadMaxDegrees;
 
         // Read the raw navdata provider into a LOCAL, not the field: the field is assigned exactly
         // once below, through WithTaxiAugmentation — see its doc comment and ProviderWrapGuardTests.
@@ -1051,7 +1115,11 @@ public partial class MainForm : Form
         waypointTracker = new MSFSBlindAssist.Navigation.WaypointTracker();
 
         // Initialize TCAS service (polls for AI/multiplayer traffic via SimConnect)
-        tcasService = new MSFSBlindAssist.Services.TcasService(simConnectManager);
+        tcasService = new MSFSBlindAssist.Services.TcasService(simConnectManager)
+        {
+            // Traffic in the window is named as the ground callouts name it: one catalog for both.
+            Models = groundTrafficMonitor.ModelOutlines,
+        };
 
         // ActiveSky weather-update announcer. Constructed always (so the settings
         // dialog can start it live via ApplyRuntimeSettings), but STARTED only when
@@ -1273,7 +1341,30 @@ public partial class MainForm : Form
 
     private void MarkUiSet(string? varName, double value)
     {
-        if (!string.IsNullOrEmpty(varName)) _uiSetEcho[varName] = (value, Environment.TickCount64);
+        if (string.IsNullOrEmpty(varName)) return;
+        long now = Environment.TickCount64;
+        _uiSetEcho[varName] = (value, now);
+        // A switch whose state comes back on a separate light (SimVarDefinition.UiEchoVariable)
+        // marks that light too: its change is the same echo the screen reader already spoke.
+        if (currentAircraft.GetVariables().TryGetValue(varName, out var def)
+            && !string.IsNullOrEmpty(def.UiEchoVariable))
+            _uiSetEcho[def.UiEchoVariable] = (value, now);
+    }
+
+    /// <summary>
+    /// A panel press of a button that flips its own state light (SimVarDefinition.PressTogglesStateVariable:
+    /// the Fenix EFIS FD, LS and map option buttons): marks the light with the value the press should leave, so the light's
+    /// change is not spoken after the screen reader read the button's new label (CORE-7). It rides the same
+    /// value-matched gate as a combo pick (CORE-8, CORE-9), so a change the pilot did not cause with this press
+    /// still speaks. Nothing is marked while disconnected (no press is sent) or while the light is unread. The Fenix
+    /// ND window's EFIS buttons use it too (FenixA320Definition.PanelPressEcho), so a press there is heard once.
+    /// </summary>
+    internal void MarkStateLightEchoForPress(SimVarDefinition buttonDef)
+    {
+        if (simConnectManager is not { IsConnected: true } || string.IsNullOrEmpty(buttonDef.StateVariable)) return;
+        double? cached = currentSimVarValues.TryGetValue(buttonDef.StateVariable, out double lit) ? lit : null;
+        if (buttonDef.StateVariableAfterPress(cached) is double expected)
+            MarkUiSet(buttonDef.StateVariable, expected);
     }
 
     /// <summary>
@@ -1316,10 +1407,10 @@ public partial class MainForm : Form
     }
 
     /// <summary>
-    /// True for the quick-access readout hotkeys (the H/V/Q/S/D/B/P/A/F set) — single
-    /// keypresses whose whole purpose is to speak a value. When one of these fires during
-    /// an active visual-guidance session, VG opens a grace window so its per-second
-    /// bank/centerline callouts don't talk over the readout.
+    /// True for the quick-access readout hotkeys (the H/V/Q/S/D/B/P/A/F set)
+    /// — single keypresses whose whole purpose is to speak a value. When
+    /// one of these fires during an active visual-guidance session, VG opens a grace window
+    /// so its per-second bank/centerline callouts don't talk over the readout.
     /// </summary>
     private static bool IsManualReadoutAction(HotkeyAction action) => action switch
     {
@@ -1361,11 +1452,25 @@ public partial class MainForm : Form
         _goAroundTimer?.Stop();
         _goAroundTimer?.Dispose();
 
+        // The GSX dialog watcher's poll loop, then the window it opened: stopped first, so
+        // nothing it has already posted can show or speak through Disconnect()'s DoEvents pump.
+        StopGsxDialogWatcher();
+        _gsxDialogWatcher?.Dispose();
+        if (_gsxDialogForm is { IsDisposed: false }) _gsxDialogForm.Dispose();
+        _gsxDialogForm = null;
+
         _displayRepaintDebounce?.Stop();
         _displayRepaintDebounce?.Dispose();
 
         _warmUpAfterLoadTimer?.Stop();
         _warmUpAfterLoadTimer?.Dispose();
+
+        // The First Officer window: only an aircraft switch disposed it, so on exit its 1 s timer
+        // and a running flow kept going through Disconnect()'s DoEvents pump below, still able to
+        // speak and to send writes. Its Dispose cancels the flow and detaches the executor.
+        firstOfficerForm?.Dispose(); firstOfficerForm = null;
+
+        DisposeUniversalAutomation();
 
         // Clean up taxi guidance, docking guidance, and ground traffic monitor
         taxiGuidanceManager?.Dispose();
@@ -1433,6 +1538,18 @@ public partial class MainForm : Form
         md11MonitorManagerForm = null;
         coherentMd11Efb?.Dispose();
 
+        // The in-sim tablet's window and client: no aircraft swap closes them (the view is the
+        // sim's), so exit is their one teardown. The window first, then the client, as above.
+        // A SimBrief import still running is cancelled first, so it stops and says nothing.
+        simTabletImportCts?.Cancel();
+        if (simTabletForm != null && !simTabletForm.IsDisposed) simTabletForm.Dispose();
+        coherentSimTablet?.Dispose();
+
+        // The 757's windows and the EFB client and bridge they share (same leak class: the CDU
+        // window's timer and the client's poll loop and socket), as on the swap path. The CDU's
+        // tablet client is the definition's own, disposed in its OnSwitchedAway.
+        DisposeBBS757Forms();
+
         // Clean up 787 forms + the IRS / CAS Coherent clients
         hs787FMCForm?.Dispose();
         hs787IrsClient?.Dispose();
@@ -1457,6 +1574,12 @@ public partial class MainForm : Form
         (currentAircraft as FlyByWireA380Definition)?.StopAllMotion();
         (currentAircraft as FlyByWireA320Definition)?.StopAllMotion();
         currentAircraft?.CancelDeferredFlush();
+        // The swap path's two other def hooks, which a quit never ran: the def's own timers that can
+        // still speak (OnSwitchedAway: the PMDG speed-brake settle call-out), and a held 737 warning
+        // test (stick shaker or overspeed clacker), released while the sim is still connected, or it
+        // kept sounding after MSFSBA had closed ([P737-6]).
+        (currentAircraft as BaseAircraftDefinition)?.OnSwitchedAway();
+        (currentAircraft as PMDG737Definition)?.ReleaseEngagedWarningTests(simConnectManager);
 
         // The MD-11 def owns the CEVENT pump and, during a hold-to-test's 3 s, a button the sim
         // still has pressed. Dispose it here — BEFORE Disconnect() — so its Dispose (which queues

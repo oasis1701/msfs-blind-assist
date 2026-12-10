@@ -5,7 +5,7 @@ using MSFSBlindAssist.Utils.Logging;
 
 namespace MSFSBlindAssist.Aircraft;
 
-public class FlyByWireA320Definition : BaseAircraftDefinition,
+public partial class FlyByWireA320Definition : BaseAircraftDefinition,
     ISupportsECAM,
     ISupportsNavigationDisplay,
     ISupportsPFDDisplay
@@ -27,6 +27,20 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
     private bool isRequestingVSFPA = false;
 
     private static readonly FcuSources Fcu = FcuSources.A32nx;
+
+    // Hotkey-readout twins ([A320-42], FcuReadoutTwins): the Shift+H/S/A readouts pair a display
+    // value (on request) with a managed flag, and the three flags stream on their own once-a-second
+    // subscriptions, so a forced read of one waited for its next delivery, 0-1 s. The readouts read
+    // these on-request twins instead; never point one back at an original.
+    internal static readonly IReadOnlyList<string> FcuReadoutOriginals = new[]
+    {
+        "A32NX_FCU_AFS_DISPLAY_HDG_TRK_MANAGED",
+        "A32NX_FCU_AFS_DISPLAY_SPD_MACH_MANAGED",
+        "A32NX_FCU_AFS_DISPLAY_LVL_CH_MANAGED",
+    };
+    private const string HeadingManagedReadout = "A32NX_FCU_AFS_DISPLAY_HDG_TRK_MANAGED" + FcuReadoutTwins.Suffix;
+    private const string SpeedManagedReadout = "A32NX_FCU_AFS_DISPLAY_SPD_MACH_MANAGED" + FcuReadoutTwins.Suffix;
+    private const string AltitudeManagedReadout = "A32NX_FCU_AFS_DISPLAY_LVL_CH_MANAGED" + FcuReadoutTwins.Suffix;
 
     /// <summary>Arm the FCU echo for the value vars <paramref name="evt"/> moves (FcuEchoKeys.For),
     /// given how the write is confirmed. Call BEFORE the event is sent.</summary>
@@ -102,7 +116,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             FcuWindowState.Unavailable => FcuValuePhrases.NotAvailableReadout("vertical speed"),
             FcuWindowState.Dashes => FcuValuePhrases.ManagedVerticalReadout(fpaMode),
             _ => fpaMode
-                ? $"FCU FPA {displayValue:+0.0;-0.0;0.0} degrees"
+                ? FormattableString.Invariant($"FCU FPA {displayValue:+0.0;-0.0;0.0} degrees")
                 : $"FCU VS {displayValue:+0;-0;0} feet per minute",
         };
     }
@@ -113,7 +127,6 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
 
     public override string AircraftName => "FlyByWire Airbus A320neo";
     public override string AircraftCode => "A320";
-    public override string? ChecklistFileName => "FBW_A320_Checklist.txt";
 
     // Coherent GT view title-needle hosting the MCDU instrument: the view the MCDU window's
     // Coherent client holds (FlyByWireMCDUService) AND the one the D / Shift+D flight-info
@@ -183,7 +196,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             Name = "A32NX_ELEC_BAT_1_POTENTIAL",
             DisplayName = "Battery 1 Voltage",
             Type = SimConnect.SimVarType.LVar,
-            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,  // Only on refresh button
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,  // Read by the status-display refresh (F5 / the 1 s tick)
             Units = "volts"
         },
         ["A32NX_ELEC_BAT_2_POTENTIAL"] = new SimConnect.SimVarDefinition
@@ -191,7 +204,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             Name = "A32NX_ELEC_BAT_2_POTENTIAL",
             DisplayName = "Battery 2 Voltage",
             Type = SimConnect.SimVarType.LVar,
-            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,  // Only on refresh button
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,  // Read by the status-display refresh (F5 / the 1 s tick)
             Units = "volts"
         },
 
@@ -378,7 +391,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             Name = "A32NX_ADIRS_ADIRU_1_STATE",
             DisplayName = "IRS 1 Status",
             Type = SimConnect.SimVarType.LVar,
-            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,  // Only on refresh button
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,  // Read by the status-display refresh (F5 / the 1 s tick)
             ValueDescriptions = new Dictionary<double, string> { [0] = "Off", [1] = "Aligning", [2] = "Aligned" }
         },
         ["A32NX_ADIRS_ADIRU_2_STATE"] = new SimConnect.SimVarDefinition
@@ -386,7 +399,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             Name = "A32NX_ADIRS_ADIRU_2_STATE",
             DisplayName = "IRS 2 Status",
             Type = SimConnect.SimVarType.LVar,
-            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,  // Only on refresh button
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,  // Read by the status-display refresh (F5 / the 1 s tick)
             ValueDescriptions = new Dictionary<double, string> { [0] = "Off", [1] = "Aligning", [2] = "Aligned" }
         },
         ["A32NX_ADIRS_ADIRU_3_STATE"] = new SimConnect.SimVarDefinition
@@ -394,7 +407,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             Name = "A32NX_ADIRS_ADIRU_3_STATE",
             DisplayName = "IRS 3 Status",
             Type = SimConnect.SimVarType.LVar,
-            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,  // Only on refresh button
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,  // Read by the status-display refresh (F5 / the 1 s tick)
             ValueDescriptions = new Dictionary<double, string> { [0] = "Off", [1] = "Aligning", [2] = "Aligned" }
         },
 
@@ -1306,6 +1319,18 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             Name = "FUEL TOTAL QUANTITY WEIGHT", DisplayName = "Fuel on board",
             Type = SimConnect.SimVarType.SimVar, Units = "kilograms", UpdateFrequency = SimConnect.UpdateFrequency.OnRequest
         },
+        // The same total fuel for the First Officer's Cockpit Preparation read-back ("Fuel
+        // quantity: CHECKED"), polled each second by the FO window (FbwA320StateEvaluator and
+        // HwA330StateEvaluator OnRequestPollFields). Never poll FUEL_QUANTITY_KG for it: that is
+        // the fuel hotkey's variable, and MainForm.HandleSpecialAnnouncements speaks every
+        // delivery of it, so the poll spoke "Fuel on board" every second. A silent cache, like
+        // the Fenix's FUEL TOTAL QUANTITY WEIGHT (FoPollSilenceTests).
+        ["FUEL_TOTAL_WEIGHT_KG"] = new SimConnect.SimVarDefinition
+        {
+            Name = "FUEL TOTAL QUANTITY WEIGHT", DisplayName = "Total Fuel Weight",
+            Type = SimConnect.SimVarType.SimVar, Units = "kilograms", UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,
+            ExcludeFromMonitorManager = true
+        },
         // Brake pressures (the "triple indicator" — normal/alternate/accumulator, psi) +
         // brake status (parity with the A380; useful for the taxi brake check). Live:
         // NORM 0 while not braking, ALTN ~2100, ACC ~3000.
@@ -1934,11 +1959,26 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             IsAnnounced = true,
             ValueDescriptions = new Dictionary<double, string> { [0] = "Off", [1] = "On" }
         },
+        // ENG MODE knob. The WRITE is HandleUIVariableSet's ENGINE_MODE_SELECTOR branch
+        // (see EngineModeSelectorRpn); the READBACK is the stock ignition-switch simvar
+        // (TURB ENG IGNITION SWITCH EX1:1, Enum 0=Crank/1=Norm/2=Ignition) — the same one
+        // the A380 definition reads, and the one MainForm's engine-mode combo comment
+        // already named. NOT XMLVAR_ENG_MODE_SEL, the knob-position var: it is written for
+        // the cockpit/EWD display, not as the state of the ignition system.
+        //
+        // ⚠️ This was Type = Event with Name = "ENGINE_MODE_SELECTOR" — not a readable
+        // variable at all — so nothing ever reached the value cache: the panel combo could
+        // not track the knob, and the First Officer's IsPosition("ENGINE_MODE_SELECTOR", n)
+        // guards could never match, so every engine-mode flow step ran unconditionally.
+        // Continuous so the combo tracks the real state and a knob change announces.
         ["ENGINE_MODE_SELECTOR"] = new SimConnect.SimVarDefinition
         {
-            Name = "ENGINE_MODE_SELECTOR",
+            Name = "TURB ENG IGNITION SWITCH EX1:1",
             DisplayName = "Engine Mode",
-            Type = SimConnect.SimVarType.Event,  // We'll handle this specially
+            Type = SimConnect.SimVarType.SimVar,
+            Units = "Enum",
+            UpdateFrequency = SimConnect.UpdateFrequency.Continuous,
+            IsAnnounced = true,
             ValueDescriptions = new Dictionary<double, string> { [0] = "CRANK", [1] = "NORM", [2] = "IGN" }
         },
 
@@ -3547,10 +3587,11 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             Type = SimConnect.SimVarType.LVar,
             UpdateFrequency = SimConnect.UpdateFrequency.Continuous,
             IsAnnounced = true,
-            // Keep an individual data def. The FCU readout force-reads this status leg via
-            // RequestVariable(forceUpdate), which NO-OPS for batch-covered vars (the SimConnect-
-            // ceiling strengthening skips their individual def). Without this the HDG readout's
-            // managed-status leg never arrives and the readout goes silent. (Regression fix.)
+            // An individual data def, on its own once-a-second subscription, kept from the time the
+            // FCU readout force-read this status leg (a batch-covered var's forced read then did
+            // nothing, and the readout went silent). The readout now reads the _READOUT twin
+            // ([A320-42]), since a forced read of this one waits for its next delivery; the
+            // push/pull state read-back (GetButtonStateMapping) still reads this key.
             ExcludeFromBatch = true,
             ValueDescriptions = new Dictionary<double, string> { [0] = "Select heading mode", [1] = "Managed heading mode" }
         },
@@ -3568,7 +3609,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             Type = SimConnect.SimVarType.LVar,
             UpdateFrequency = SimConnect.UpdateFrequency.Continuous,
             IsAnnounced = true,
-            ExcludeFromBatch = true,   // see HDG_TRK_MANAGED — keep individual def for the forced readout
+            ExcludeFromBatch = true,   // see HDG_TRK_MANAGED; the readout reads the _READOUT twin ([A320-42])
             ValueDescriptions = new Dictionary<double, string> { [0] = "Selected speed", [1] = "Managed speed" }
         },
         ["A32NX_FCU_AFS_DISPLAY_LVL_CH_MANAGED"] = new SimConnect.SimVarDefinition
@@ -3577,7 +3618,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             Type = SimConnect.SimVarType.LVar,
             UpdateFrequency = SimConnect.UpdateFrequency.Continuous,
             IsAnnounced = true,
-            ExcludeFromBatch = true,   // see HDG_TRK_MANAGED — keep individual def for the forced readout
+            ExcludeFromBatch = true,   // see HDG_TRK_MANAGED; the readout reads the _READOUT twin ([A320-42])
             ValueDescriptions = new Dictionary<double, string> { [0] = "Selected Altitude", [1] = "Managed altitude" }
         },
         ["A32NX_FCU_EXPED_LIGHT_ON"] = new SimConnect.SimVarDefinition
@@ -3700,6 +3741,31 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
                 [4] = "APU", [5] = "Air Conditioning", [6] = "Wheel / Brakes", [7] = "Bleed",
                 [8] = "Fuel", [9] = "Doors", [10] = "Engine", [11] = "Flight Controls"
             }
+        },
+        // The page the real SD shows: the DMC's OUTPUT since FBW #10700 (DmcSdPageLogic.ts, from
+        // the ECP keys, the FWC's request and the flight phase), never written by MSFSBA. The First
+        // Officer's ECAM page press reads it (FbwA320ActionExecutor.SdPageShownVar) to leave a page
+        // the SD already shows alone and to confirm the press. OnRequest: only that fresh read asks.
+        ["A32NX_ECAM_SD_PAGE_TO_DISPLAY"] = new SimConnect.SimVarDefinition
+        {
+            Name = "A32NX_ECAM_SD_PAGE_TO_DISPLAY",
+            DisplayName = "System Display Page Shown",
+            Type = SimConnect.SimVarType.LVar,
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,
+            ExcludeFromMonitorManager = true,
+            Units = "number"
+        },
+        // The same read on the MSFS 2020 build (fs2020-master predates #10700, so the ECP keys set
+        // A32NX_ECAM_SD_CURRENT_PAGE_INDEX and the SD shows it; A32NX_ECAM_SD_PAGE_TO_DISPLAY does not
+        // exist there). The First Officer picks the build's key (FbwA320ActionExecutor.SdPageShownVarFor).
+        [MSFSBlindAssist.FirstOfficer.FBWA320.FbwA320ActionExecutor.Fs2020SdPageShownKey] = new SimConnect.SimVarDefinition
+        {
+            Name = "A32NX_ECAM_SD_CURRENT_PAGE_INDEX",
+            DisplayName = "System Display Page Shown (MSFS 2020 build)",
+            Type = SimConnect.SimVarType.LVar,
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,
+            ExcludeFromMonitorManager = true,
+            Units = "number"
         },
         // Approach minimums (CORRECTED 2026-07, mirrors the A380 fix): read the
         // PLAIN-feet L:vars the MCDU PERF APPR page writes directly
@@ -4442,6 +4508,59 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             IsAnnounced = true,
             ValueDescriptions = new Dictionary<double, string> { [0] = "Crossfeed Valve Closed", [1] = "Crossfeed Valve Open" }
         },
+        // The SD FUEL page's center-to-inner transfer valves (FlyByWireCenterTransferValve):
+        // the CTR TK XFR buttons' valves 9/10 and the auto valves 11/12 as the SD reads them
+        // (0-1 open), and the junctions 4/5 whose option 2 is MANUAL routing. Pre-declared so the
+        // valves read as ratios, not the auto-register loop's "number". Valves 4/5 are the
+        // outer-to-inner transfer valves, read as the SD reads them (bool), like the crossfeed.
+        ["FUELSYSTEM VALVE OPEN:4"] = new SimConnect.SimVarDefinition
+        {
+            Name = "FUELSYSTEM VALVE OPEN:4", DisplayName = "Left outer transfer valve",
+            Type = SimConnect.SimVarType.SimVar, Units = "bool",
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest
+        },
+        ["FUELSYSTEM VALVE OPEN:5"] = new SimConnect.SimVarDefinition
+        {
+            Name = "FUELSYSTEM VALVE OPEN:5", DisplayName = "Right outer transfer valve",
+            Type = SimConnect.SimVarType.SimVar, Units = "bool",
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest
+        },
+        ["FUELSYSTEM VALVE OPEN:9"] = new SimConnect.SimVarDefinition
+        {
+            Name = "FUELSYSTEM VALVE OPEN:9", DisplayName = "Left center transfer button valve",
+            Type = SimConnect.SimVarType.SimVar, Units = "percent over 100",
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest
+        },
+        ["FUELSYSTEM VALVE OPEN:10"] = new SimConnect.SimVarDefinition
+        {
+            Name = "FUELSYSTEM VALVE OPEN:10", DisplayName = "Right center transfer button valve",
+            Type = SimConnect.SimVarType.SimVar, Units = "percent over 100",
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest
+        },
+        ["FUELSYSTEM VALVE OPEN:11"] = new SimConnect.SimVarDefinition
+        {
+            Name = "FUELSYSTEM VALVE OPEN:11", DisplayName = "Left auto transfer valve",
+            Type = SimConnect.SimVarType.SimVar, Units = "percent over 100",
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest
+        },
+        ["FUELSYSTEM VALVE OPEN:12"] = new SimConnect.SimVarDefinition
+        {
+            Name = "FUELSYSTEM VALVE OPEN:12", DisplayName = "Right auto transfer valve",
+            Type = SimConnect.SimVarType.SimVar, Units = "percent over 100",
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest
+        },
+        ["FUELSYSTEM JUNCTION SETTING:4"] = new SimConnect.SimVarDefinition
+        {
+            Name = "FUELSYSTEM JUNCTION SETTING:4", DisplayName = "Left transfer junction",
+            Type = SimConnect.SimVarType.SimVar, Units = "number",
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest
+        },
+        ["FUELSYSTEM JUNCTION SETTING:5"] = new SimConnect.SimVarDefinition
+        {
+            Name = "FUELSYSTEM JUNCTION SETTING:5", DisplayName = "Right transfer junction",
+            Type = SimConnect.SimVarType.SimVar, Units = "number",
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest
+        },
         // Stock per-tank fuel quantities (gallons base unit) for the SD FUEL page — the
         // row formatter converts gallons → weight via FUEL WEIGHT PER GALLON and follows
         // the metric toggle. Pre-declared (not auto-registered) so the Units are gallons,
@@ -4811,6 +4930,49 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             DisplayName = "F Speed",
             Units = "knots",
             UpdateFrequency = SimConnect.UpdateFrequency.OnRequest
+        },
+        ["A32NX_SPEEDS_VFEN"] = new SimConnect.SimVarDefinition
+        {
+            Name = "A32NX_SPEEDS_VFEN",
+            Type = SimConnect.SimVarType.LVar,
+            DisplayName = "VFE next",
+            Units = "knots",
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest
+        },
+        // Read by FbwA320FOAutoManager to cap flap extension at CONF 3 when the MCDU PERF APPR
+        // page selects a CONF 3 landing (FOA-6). Unregistered until 2026-08-30; then FBW #10890
+        // (2026-09-11) renamed it from A32NX_SPEEDS_LANDING_CONF3, which FlyByWire no longer writes,
+        // so the cap read NaN and took flaps FULL until 2026-10-09. The Headwind A330 still
+        // writes the OLD name: HeadwindA330Definition registers that one in place of this.
+        //
+        // OnRequest, exactly like the A32NX_SPEEDS_* siblings above and the A380's own CONF 3
+        // L:var: its delivery path is FirstOfficerForm's 1 s RequestVariable
+        // poll over the evaluators' OnRequestPollFields, which lists it. It must NOT be
+        // Continuous — every continuous delivery path (the batch gate and
+        // StartContinuousMonitoring in SimConnectManager.Setup.cs, and the per-var
+        // PERIOD.SECOND subscription an ExcludeFromBatch var gets) also requires
+        // IsAnnounced, which this silent input must never have. Continuous without
+        // IsAnnounced would declare a delivery nothing performs.
+        ["A32NX_FM_LANDING_CONF3"] = new SimConnect.SimVarDefinition
+        {
+            Name = "A32NX_FM_LANDING_CONF3",
+            DisplayName = "Landing CONF 3 Selected",
+            Type = SimConnect.SimVarType.LVar,
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,
+            ExcludeFromMonitorManager = true,
+            ValueDescriptions = new Dictionary<double, string> { [0] = "CONF FULL", [1] = "CONF 3" }
+        },
+        // The MSFS 2020 build (fs2020-master 2020.16.0) predates #10890 and still writes the old name
+        // (MCDU/mcdu.js); the A32NX_FM_ one does not exist there. Both are registered; the First
+        // Officer reads the running build's (FbwA320StateEvaluator.LandingConf3VarFor).
+        ["A32NX_SPEEDS_LANDING_CONF3"] = new SimConnect.SimVarDefinition
+        {
+            Name = "A32NX_SPEEDS_LANDING_CONF3",
+            DisplayName = "Landing CONF 3 Selected (MSFS 2020 build)",
+            Type = SimConnect.SimVarType.LVar,
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,
+            ExcludeFromMonitorManager = true,
+            ValueDescriptions = new Dictionary<double, string> { [0] = "CONF FULL", [1] = "CONF 3" }
         },
         ["A32NX_SPEEDS_VLS"] = new SimConnect.SimVarDefinition
         {
@@ -5282,6 +5444,25 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             Type = SimConnect.SimVarType.LVar, UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,
             ValueDescriptions = new Dictionary<double, string> { [0] = "Off", [1] = "On" }
         },
+        // Recorder ground control — plain bool, latches on a direct write of 1 while on
+        // the ground. Registered so the FO's PF_GNDCTL auto-detects it AND as a panel
+        // control (Overhead > Recorder and Misc).
+        ["A32NX_RCDR_GROUND_CONTROL_ON"] = new SimConnect.SimVarDefinition
+        {
+            Name = "A32NX_RCDR_GROUND_CONTROL_ON", DisplayName = "Recorder Ground Control",
+            Type = SimConnect.SimVarType.LVar, UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,
+            ValueDescriptions = new Dictionary<double, string> { [0] = "Off/Auto", [1] = "On" }
+        },
+        // CVR test — held test button (HOLD_SIMVAR in the cockpit; the FO's CvrTest holds
+        // it 1->3s->0). Exposed as an Off/Active combo (parity with the fire-test controls),
+        // written via the A32NX_ calc-path catch-all. The test tone only sounds while
+        // Recorder Ground Control is ON. Select Active to test, then Off.
+        ["A32NX_RCDR_TEST"] = new SimConnect.SimVarDefinition
+        {
+            Name = "A32NX_RCDR_TEST", DisplayName = "CVR Test",
+            Type = SimConnect.SimVarType.LVar, UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,
+            ValueDescriptions = new Dictionary<double, string> { [0] = "Off", [1] = "Active" }
+        },
         // APU auto-exit RESET — momentary held button (HOLD_SIMVAR, pairs with the existing TEST).
         ["A32NX_APU_AUTOEXITING_RESET"] = new SimConnect.SimVarDefinition
         {
@@ -5550,6 +5731,9 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
                 }
             }
         }
+
+        // The readout twins ([A320-42]).
+        FcuReadoutTwins.Register(variables, FcuReadoutOriginals);
 
         return variables;
     }
@@ -5946,6 +6130,8 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         {
             "A32NX_DFDR_EVENT_ON",
             "A32NX_CREW_HEAD_SET",
+            "A32NX_RCDR_GROUND_CONTROL_ON",
+            "A32NX_RCDR_TEST",
             "A32NX_AVIONICS_COMPLT_ON",
             // Completeness pass (2026-07): modelled-but-inop overhead switches.
             "A32NX_ELT_ON",
@@ -6339,6 +6525,28 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         };
     }
 
+    // FO-21: FlyByWire captures the stock AUTOPILOT_ON into a flag nothing reads, so the
+    // universal auto-engage presses the cockpit's AP 1 button (the ToggleAutopilot1 event above)
+    // and verifies on AP 1 / AP 2 active. Whether a press goes out at all, and why not, is
+    // FbwAutopilotEngage.PressFor's decision; the service waits for a definite state rather than
+    // press on an unknown one. The Headwind A330 inherits all four overrides.
+    public override void EngageAutopilot(SimConnect.SimConnectManager simConnect)
+    {
+        string? evt = FbwAutopilotEngage.PressFor(simConnect.GetCachedVariableValue,
+            FbwAutopilotEngage.PressWouldWait(simConnect.CanExecuteCalculatorCode,
+                simConnect.CalcPathVerified, simConnect.CalcPathProbeConcluded));
+        if (evt == null) return;
+        ArmFcuEchoFor(evt, FcuConfirmation.None);   // A320-38; the AP push moves no FCU value
+        simConnect.SendEvent(evt);
+    }
+
+    public override bool? IsAutopilotEngaged(SimConnect.SimConnectManager simConnect)
+        => FbwAutopilotEngage.IsEngaged(simConnect.GetCachedVariableValue);
+
+    public override int AutopilotEngageRetryIntervalMs => FbwAutopilotEngage.RetryIntervalMs;
+
+    public override bool AutopilotEngageWaitsForState => true;
+
     /// <summary>
     /// Handles complex hotkey actions that require custom dialogs or logic.
     /// </summary>
@@ -6397,7 +6605,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
                 }
                 announcer.AnnounceImmediate(baroMode == 0
                     ? "Altimeter standard"
-                    : $"Altimeter: {baroHpa:F0}, {inchesOut:F2}");
+                    : FormattableString.Invariant($"Altimeter: {baroHpa:F0}, {inchesOut:F2}"));
                 return true;
             }
             // Ctrl+W (output): ND TO-waypoint name/distance/bearing via SimVars (no Coherent — see NdWaypointReadout).
@@ -6530,7 +6738,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
                 if (fv.HasValue)
                 {
                     int i = (int)Math.Round(fv.Value);
-                    announcer.AnnounceImmediate("Flaps " + (i >= 0 && i < FlapsDetents.Length ? FlapsDetents[i] : fv.Value.ToString()));
+                    announcer.AnnounceImmediate("Flaps " + (i >= 0 && i < FlapsDetents.Length ? FlapsDetents[i] : fv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
                 }
                 else if (simConnect.IsConnected) { _reqFlaps = true; simConnect.RequestVariable("A32NX_FLAPS_HANDLE_INDEX", forceUpdate: true); }
                 return true;
@@ -6793,7 +7001,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         if (mode == 2)
         {
             double inches = (inUnit >= 22 && inUnit <= 33) ? inUnit : hpa * HpaToInHg;
-            return $"Altimeter {inches:F2} inches";
+            return FormattableString.Invariant($"Altimeter {inches:F2} inches");
         }
         double hpaVal = (inUnit >= 745 && inUnit <= 1100) ? inUnit : hpa;
         return $"Altimeter {hpaVal:F0} hectopascals";
@@ -6832,14 +7040,34 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
     private long _sdWriteSeq;   // makes the SD-page calc write unique each time (anti-dedup, see HandleUIVariableSet)
 
     // ---- Passengers on board (Status panel): the sum of occupied seats across the
-    // per-station *_DESIRED* seat-bitmask L:vars (A32NX_PAX_{A..D}_DESIRED — each holds
-    // an integer whose set-bit count = planned seats in that zone; ≤ 53 bits, so the
-    // value is exact as a double — the same float64 the FBW EFB reads). DESIRED (the
-    // planned load the flyPad headline / GSX / loadsheet agree on), NOT the boarded set
-    // (A32NX_PAX_{st}, no suffix) — the boarded bitmask lags and, under GSX boarding,
-    // settles below target (the A380 lesson, mirrored here). Popcounted per station in
-    // ProcessSimVarUpdate; total rendered by TryGetDisplayOverride on the station-A key.
-    private static readonly string[] PaxStationVars =
+    // per-station *_DESIRED* seat-bitmask L:vars (A32NX_PAX_{station}_DESIRED — each holds
+    // an integer whose set-bit count = planned seats in that zone). The value arrives as a
+    // double (the same float64 the FBW EFB reads), and a mask is exact only while it stays
+    // inside float64's exact-integer range, 2^53 = 9007199254740992.
+    //
+    // ⚠️ THE A330 IS THE TIGHT CASE, NOT THE A320 — the old "≤ 53 bits, so the value is
+    // exact" wording implied an A320-era margin this family no longer has. Measured live on
+    // the A339X in cruise 2026-08-31, station J read 9007197107257344: a FULL 53-bit mask,
+    // just 2^31 (2 147 483 648) below the limit. Still exact, but that is the whole
+    // remaining headroom — the A320's four zones sit far below it (station A read
+    // 135291469824, 37 bits). Any future station mask must stay under 2^53; the popcount
+    // maths below is correct and must not change.
+    //
+    // DESIRED (the planned load the flyPad headline / GSX / loadsheet agree on), NOT the
+    // boarded set (A32NX_PAX_{st}, no suffix) — the boarded bitmask lags and, under GSX
+    // boarding, settles below target (the A380 lesson, mirrored here). Popcounted per
+    // station in ProcessSimVarUpdate; total rendered by TryGetDisplayOverride on the
+    // station-A key.
+    //
+    // OVERRIDABLE because the station SET is airframe-specific: the A320 has four zones,
+    // the Headwind A330 ten (A..J). Registration is the ONLY thing a subclass has to
+    // supply — the popcount/sum consumer in ProcessSimVarUpdate matches any
+    // A32NX_PAX_*_DESIRED, so a newly registered station is counted with no other change.
+    // Station A must stay in the list: it carries the "Passengers on Board" DisplayName
+    // and is the Status panel's display row.
+    protected virtual string[] PaxStationVars => A320PaxStationVars;
+
+    private static readonly string[] A320PaxStationVars =
     {
         "A32NX_PAX_A_DESIRED", "A32NX_PAX_B_DESIRED", "A32NX_PAX_C_DESIRED", "A32NX_PAX_D_DESIRED"
     };
@@ -6986,6 +7214,14 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         [8] = "Fuel", [9] = "Doors", [10] = "Engine", [11] = "Flight Controls"
     };
 
+    // The SD FUEL page's two center-to-inner transfer indications: the row label, the CTR TK XFR
+    // button's valve (the row's own var), the auto valve, the transfer junction and the button.
+    private static readonly (string Label, string ButtonValve, string AutoValve, string Junction, string Button)[] CenterTransferSides =
+    {
+        ("Left center transfer valve", "FUELSYSTEM VALVE OPEN:9", "FUELSYSTEM VALVE OPEN:11", "FUELSYSTEM JUNCTION SETTING:4", "FUEL_PUMP_C1"),
+        ("Right center transfer valve", "FUELSYSTEM VALVE OPEN:10", "FUELSYSTEM VALVE OPEN:12", "FUELSYSTEM JUNCTION SETTING:5", "FUEL_PUMP_C2"),
+    };
+
     // Per-system SD readout rows (decoded SimVars). Added one system at a time.
     // Instance (not static) so the FUEL rows can follow the metric toggle via WeightUser.
     // `cache` (optional) lets a page pick the ACTIVE source among redundant controllers
@@ -6994,7 +7230,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
     // auto-register pass), each selector defaults to controller 1 AND every candidate var
     // is still emitted as a hidden registration row, so whichever the live cache later
     // picks is already registered for OnRequest reads.
-    private List<(string label, string var, Func<double, string> fmt)> SdSystemRows(int page, Func<string, double?> cache = null!)
+    internal List<(string label, string var, Func<double, string> fmt)> SdSystemRows(int page, Func<string, double?> cache = null!)
     {
         // ARINC429 decoders — for vars FBW publishes as ARINC words (verified via
         // useArinc429Var in the fbw-a32nx SD source: APU N/EGT/LOW_FUEL_PRESSURE_FAULT,
@@ -7020,7 +7256,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             }
             return $"{v:0} feet";
         }
-        string Lvl(double v) => $"{v:0.0} gal";
+        string Lvl(double v) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{v:0.0} gal");
         string OnOff(double v) => v > 0.5 ? "powered" : "not powered";
         string OpenShut(double v) => v > 0.5 ? "open" : "closed";
         string YesNo(double v) => v > 0.5 ? "yes" : "no";
@@ -7074,7 +7310,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             // the SD showing XX).
             string FtAir(double v) { var w = new SimConnect.Arinc429Word(v); return (w.IsNormalOperation || w.IsFunctionalTest) ? $"{w.Value:0} feet" : "not available"; }
             string FpmAir(double v) { var w = new SimConnect.Arinc429Word(v); return (w.IsNormalOperation || w.IsFunctionalTest) ? $"{w.Value:0} feet per minute" : "not available"; }
-            string PsiAir(double v) { var w = new SimConnect.Arinc429Word(v); return (w.IsNormalOperation || w.IsFunctionalTest) ? $"{w.Value:0.0} psi" : "not available"; }
+            string PsiAir(double v) { var w = new SimConnect.Arinc429Word(v); return (w.IsNormalOperation || w.IsFunctionalTest) ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{w.Value:0.0} psi") : "not available"; }
             // Select the ACTIVE CPC: CPC 1's discrete word bit 11 set = CPC 1 active, else CPC 2.
             // On the auto-register pass (cache == null) default to CPC 1 and emit the CPC 2
             // candidates as hidden registration rows.
@@ -7098,7 +7334,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             {
                 r.Add(("Cabin altitude (manual mode)", "A32NX_PRESS_MAN_CABIN_ALTITUDE", v => $"{v:0} feet"));
                 r.Add(("Cabin vertical speed (manual mode)", "A32NX_PRESS_MAN_CABIN_VS", v => $"{v:0} feet per minute"));
-                r.Add(("Differential pressure (manual mode)", "A32NX_PRESS_MAN_CABIN_DELTA_PRESSURE", v => $"{v:0.0} psi"));
+                r.Add(("Differential pressure (manual mode)", "A32NX_PRESS_MAN_CABIN_DELTA_PRESSURE", v => FormattableString.Invariant($"{v:0.0} psi")));
                 r.Add(("Outflow valve (manual mode)", "A32NX_PRESS_MAN_OUTFLOW_VALVE_OPEN_PERCENTAGE", v => $"{v:0} %"));
             }
             r.Add(("Safety valve", "A32NX_PRESS_SAFETY_VALVE_OPEN_PERCENTAGE", Pct));
@@ -7230,7 +7466,28 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             r.Add(("Left pump 2", "FUELSYSTEM PUMP ACTIVE:5", Running));
             r.Add(("Right pump 1", "FUELSYSTEM PUMP ACTIVE:3", Running));
             r.Add(("Right pump 2", "FUELSYSTEM PUMP ACTIVE:6", Running));
-            r.Add(("Center pump", "FUELSYSTEM PUMP ACTIVE:1", Running));
+            // Center-to-inner transfer valves, as the SD draws them (FlyByWireCenterTransferValve).
+            // Each row reads its CTR TK XFR button's valve and takes the auto valve, junction,
+            // button and MODE SEL from the cache. The null pass adds the on-request auto valve and
+            // junction as hidden rows so they are registered and force-read; the buttons and MODE
+            // SEL ride the continuous batch, so the cache always holds them and a force-read would
+            // only re-fire them through MainForm. They replace a "Center pump" row that read only
+            // the left jet pump, which neither the A32NX's SD nor the A339X's draws.
+            foreach (var side in CenterTransferSides)
+            {
+                r.Add((side.Label, side.ButtonValve, v => FlyByWireCenterTransferValve.Describe(
+                    cache?.Invoke(side.AutoValve), v, cache?.Invoke(side.Junction), cache?.Invoke(side.Button),
+                    cache?.Invoke("A32NX_OVHD_FUEL_MODESEL_MANUAL"))));
+                if (cache == null)
+                {
+                    r.Add((side.Label + " auto valve", side.AutoValve, _ => ""));
+                    r.Add((side.Label + " junction", side.Junction, _ => ""));
+                }
+            }
+            // Outer-to-inner transfer: both SDs draw an arrow from each outer tank while valve 4 / 5
+            // is open (FBW Fuel.tsx; the A339X's sd.js reads the same two).
+            r.Add(("Left outer transfer valve", "FUELSYSTEM VALVE OPEN:4", OpenShut));
+            r.Add(("Right outer transfer valve", "FUELSYSTEM VALVE OPEN:5", OpenShut));
             r.Add(("Engine 1 LP valve", "FUELSYSTEM VALVE OPEN:1", OpenShut));
             r.Add(("Engine 2 LP valve", "FUELSYSTEM VALVE OPEN:2", OpenShut));
             r.Add(("Crossfeed valve", "FUELSYSTEM VALVE OPEN:3", OpenShut));
@@ -7291,7 +7548,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         }
         else if (page == 10) // ENGINE — oil + vibration + igniters (N1/N2/EGT/FF are on the E/WD)
         {
-            string Vib(double v) => $"{v:0.0}";
+            string Vib(double v) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{v:0.0}");
             string IgOnOff(double v) => v > 0.5 ? "on" : "off";
             r.Add(("Engine 1 oil quantity", "ENG_OIL_QUANTITY:1", Pct));
             r.Add(("Engine 1 oil temperature", "GENERAL_ENG_OIL_TEMPERATURE:1", C));
@@ -7316,7 +7573,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
                 var w = new SimConnect.Arinc429Word(v);
                 if (!(w.IsNormalOperation || w.IsFunctionalTest)) return "not available";
                 double d = w.Value;
-                return Math.Abs(d) < 0.1 ? "neutral" : $"{Math.Abs(d):0.0} degrees {(d > 0 ? pos : neg)}";
+                return Math.Abs(d) < 0.1 ? "neutral" : FormattableString.Invariant($"{Math.Abs(d):0.0} degrees {(d > 0 ? pos : neg)}");
             }
             // THS: FBW shows DN for positive (nose-down trim), UP for negative.
             r.Add(("Pitch trim, THS", "A32NX_FCDC_1_ELEVATOR_TRIM_POS", v => ArDeg(v, "nose down", "nose up")));
@@ -7326,7 +7583,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             r.Add(("Right aileron", "A32NX_FCDC_1_AILERON_RIGHT_POS", v => ArDeg(v, "down", "up")));
             // Rudder deflection is a plain percent L:var (±100% ≈ ±25°); positive = right.
             r.Add(("Rudder", "A32NX_HYD_RUDDER_DEFLECTION",
-                v => Math.Abs(v) < 0.5 ? "neutral" : $"{Math.Abs(v * 0.25):0.0} degrees {(v > 0 ? "right" : "left")}"));
+                v => Math.Abs(v) < 0.5 ? "neutral" : FormattableString.Invariant($"{Math.Abs(v * 0.25):0.0} degrees {(v > 0 ? "right" : "left")}")));
             // Rudder trim ARINC word, positive = nose-left (matches the FCC-panel decode).
             // Pick the active FAC: use FAC 1 unless its discrete word 2 is invalid (then FAC 2).
             // On the auto-register pass (cache == null) default to FAC 1 and register FAC 2.
@@ -7422,10 +7679,10 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             {
                 "Thrust rating: " + thrMode,
                 "Thrust limit: "  + thrLimStr,
-                "N1: "          + Grp("A32NX_ENGINE_N1:{0}",  v => $"{v:0.0}%"),
-                "N1 command: "  + Grp("A32NX_AUTOTHRUST_N1_COMMANDED:{0}", v => $"{v:0.0}%"),
+                "N1: "          + Grp("A32NX_ENGINE_N1:{0}",  v => FormattableString.Invariant($"{v:0.0}%")),
+                "N1 command: "  + Grp("A32NX_AUTOTHRUST_N1_COMMANDED:{0}", v => FormattableString.Invariant($"{v:0.0}%")),
                 "EGT: "         + Grp("A32NX_ENGINE_EGT:{0}", v => $"{v:0}°C"),
-                "N2: "          + Grp("A32NX_ENGINE_N2:{0}",  v => $"{v:0.0}%"),
+                "N2: "          + Grp("A32NX_ENGINE_N2:{0}",  v => FormattableString.Invariant($"{v:0.0}%")),
                 "Fuel Flow: "   + Grp("A32NX_ENGINE_FF:{0}",  v => $"{v:0} kg/h"),
                 "Engine state: "+ Grp("A32NX_ENGINE_STATE:{0}", EngState),
                 "Fuel on board: " + fobStr,
@@ -7596,7 +7853,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         if (varKey.StartsWith("COM_ACTIVE_FREQUENCY:", StringComparison.Ordinal)
             || varKey.StartsWith("COM_STANDBY_FREQUENCY:", StringComparison.Ordinal))
         {
-            displayText = $"{value / 1000.0:F3}";
+            displayText = FormattableString.Invariant($"{value / 1000.0:F3}");
             return true;
         }
         // Wiper position readout (backed on the circuit-switch var, but the OFF/SLOW/FAST
@@ -7627,12 +7884,12 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         // VOR in MHz, ADF in kHz; out-of-band (0) = not tuned. Mirrors the A380.
         if (varKey == "ND_VOR1_FREQ" || varKey == "ND_VOR2_FREQ")
         {
-            displayText = value >= 108.0 && value <= 118.0 ? $"{value:0.00} MHz" : "--- (not tuned)";
+            displayText = value >= 108.0 && value <= 118.0 ? FormattableString.Invariant($"{value:0.00} MHz") : "--- (not tuned)";
             return true;
         }
         if (varKey == "ND_ADF1_FREQ" || varKey == "ND_ADF2_FREQ")
         {
-            displayText = value >= 150.0 && value <= 1800.0 ? $"{value:0.0} kHz" : "--- (not tuned)";
+            displayText = value >= 150.0 && value <= 1800.0 ? FormattableString.Invariant($"{value:0.0} kHz") : "--- (not tuned)";
             return true;
         }
         // Predicted takeoff pitch trim ("Not computed" until the FMS has perf
@@ -7646,7 +7903,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             double deg = w.Value;
             displayText = Math.Abs(deg) < 0.05
                 ? "Neutral"
-                : $"{Math.Abs(deg):0.0} degrees {(deg < 0 ? "up" : "down")}";
+                : FormattableString.Invariant($"{Math.Abs(deg):0.0} degrees {(deg < 0 ? "up" : "down")}");
             return true;
         }
 
@@ -7662,7 +7919,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             {
                 double dots = (s?.GetCachedVariableValue("A32NX_RADIO_RECEIVER_GS_DEVIATION") ?? 0) / 0.4;
                 displayText = Math.Abs(dots) < 0.05 ? "on the glideslope"
-                    : $"{Math.Abs(dots):0.0} dots {(dots > 0 ? "above" : "below")} glideslope";
+                    : FormattableString.Invariant($"{Math.Abs(dots):0.0} dots {(dots > 0 ? "above" : "below")} glideslope");
             }
             else if (value > 0.5)
             {
@@ -7699,7 +7956,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             if (!(w.IsNormalOperation || w.IsFunctionalTest)) { displayText = "Not available"; return true; }
             double deg = w.Value;
             displayText = Math.Abs(deg) < 0.1 ? "Neutral"
-                : $"{(deg > 0 ? "Left" : "Right")} {Math.Abs(deg):0.0} degrees";
+                : FormattableString.Invariant($"{(deg > 0 ? "Left" : "Right")} {Math.Abs(deg):0.0} degrees");
             return true;
         }
         // Nosewheel steering angle: 0.5 = centred, (v-0.5)*140 = degrees (±70° authority).
@@ -7747,14 +8004,14 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         {
             double deg = value * 180.0 / Math.PI;   // SimConnect: positive = nose DOWN
             displayText = Math.Abs(deg) < 0.5 ? "Level"
-                : $"{Math.Abs(deg):F1} degrees {(deg < 0 ? "up" : "down")}";
+                : FormattableString.Invariant($"{Math.Abs(deg):F1} degrees {(deg < 0 ? "up" : "down")}");
             return true;
         }
         if (varKey == "PLANE_BANK_DEGREES")
         {
             double deg = value * 180.0 / Math.PI;   // SimConnect: positive = bank LEFT
             displayText = Math.Abs(deg) < 0.5 ? "Wings level"
-                : $"{Math.Abs(deg):F1} degrees {(deg > 0 ? "left" : "right")}";
+                : FormattableString.Invariant($"{Math.Abs(deg):F1} degrees {(deg > 0 ? "left" : "right")}");
             return true;
         }
         if (varKey == "PLANE_HEADING_DEGREES_MAGNETIC")
@@ -7774,7 +8031,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         }
         if (varKey == "A32NX_EFIS_L_TO_WPT_DISTANCE")
         {
-            displayText = value <= 0 ? "--" : $"{value:F1} NM";
+            displayText = value <= 0 ? "--" : FormattableString.Invariant($"{value:F1} NM");
             return true;
         }
         if (varKey == "A32NX_EFIS_L_TO_WPT_BEARING")
@@ -7797,12 +8054,12 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             // /1852 made it read ~0.00 NM always. Sign: + = right of track.
             double nm = value;
             displayText = Math.Abs(nm) < 0.01 ? "On track"
-                : $"{Math.Abs(nm):F2} NM {(nm > 0 ? "right" : "left")}";
+                : FormattableString.Invariant($"{Math.Abs(nm):F2} NM {(nm > 0 ? "right" : "left")}");
             return true;
         }
         if (varKey == "A32NX_RADIO_RECEIVER_LOC_DEVIATION" || varKey == "A32NX_RADIO_RECEIVER_GS_DEVIATION")
         {
-            displayText = $"{value:F2} degrees";
+            displayText = FormattableString.Invariant($"{value:F2} degrees");
             return true;
         }
         if (varKey == "A32NX_EFIS_L_ND_FM_MESSAGE_FLAGS")
@@ -7863,7 +8120,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         }
         // Preselected speed / Mach (set in the MCDU PERF page; -1 = none).
         if (varKey == "A32NX_SpeedPreselVal") { displayText = value < 0 ? "none" : $"{value:0} knots"; return true; }
-        if (varKey == "A32NX_MachPreselVal") { displayText = value < 0 ? "none" : $"{value:0.00}"; return true; }
+        if (varKey == "A32NX_MachPreselVal") { displayText = value < 0 ? "none" : FormattableString.Invariant($"{value:0.00}"); return true; }
         // Selected vertical speed (FCU V/S window; 0 = not selected / not in V/S).
         if (varKey == "A32NX_AUTOPILOT_VS_SELECTED")
         {
@@ -7902,12 +8159,12 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         // ND tuned nav-radio frequencies / DME (stock simvars).
         if (varKey == "ND_VOR1_FREQ" || varKey == "ND_VOR2_FREQ")
         {
-            displayText = value > 1 ? $"{value:0.00} megahertz" : "not tuned";
+            displayText = value > 1 ? FormattableString.Invariant($"{value:0.00} megahertz") : "not tuned";
             return true;
         }
         if (varKey == "ND_VOR1_DME" || varKey == "ND_VOR2_DME")
         {
-            displayText = value > 0 ? $"{value:0.0} nautical miles" : "no DME";
+            displayText = value > 0 ? FormattableString.Invariant($"{value:0.0} nautical miles") : "no DME";
             return true;
         }
         if (varKey == "ND_ADF1_FREQ" || varKey == "ND_ADF2_FREQ")
@@ -8168,7 +8425,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             {
                 string com = varName.EndsWith(":2") ? "COM 2" : varName.EndsWith(":3") ? "COM 3" : "COM 1";
                 string kind = varName.Contains("ACTIVE") ? "active" : "standby";
-                announcer.Announce($"{com} {kind} {value / 1000.0:F3}");
+                announcer.Announce(FormattableString.Invariant($"{com} {kind} {value / 1000.0:F3}"));
             }
             return true;
         }
@@ -8194,7 +8451,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         {
             _reqFlaps = false;
             int i = (int)Math.Round(value);
-            announcer.AnnounceImmediate("Flaps " + (i >= 0 && i < FlapsDetents.Length ? FlapsDetents[i] : value.ToString()));
+            announcer.AnnounceImmediate("Flaps " + (i >= 0 && i < FlapsDetents.Length ? FlapsDetents[i] : value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             return true;
         }
         if (_reqGear && varName == "GEAR_HANDLE_POSITION")
@@ -8456,11 +8713,11 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             }
             return true; // Processed as part of FCU readout
         }
-        else if (varName == "A32NX_FCU_AFS_DISPLAY_HDG_TRK_MANAGED")
+        else if (varName == HeadingManagedReadout)
         {
-            // Only intercept if we're actively requesting heading
+            // The twin is read by the readout alone: one answering no pending readout says nothing
             if (!isRequestingHeading)
-                return false; // Not part of a readout request
+                return true;
 
             pendingHeadingStatus = value;
             if (pendingHeadingValue.HasValue)
@@ -8490,11 +8747,11 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             }
             return true;
         }
-        else if (varName == "A32NX_FCU_AFS_DISPLAY_SPD_MACH_MANAGED")
+        else if (varName == SpeedManagedReadout)
         {
-            // Only intercept if we're actively requesting speed
+            // The twin is read by the readout alone: one answering no pending readout says nothing
             if (!isRequestingSpeed)
-                return false;
+                return true;
 
             pendingSpeedStatus = value;
             if (pendingSpeedValue.HasValue)
@@ -8525,11 +8782,11 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             }
             return true;
         }
-        else if (varName == "A32NX_FCU_AFS_DISPLAY_LVL_CH_MANAGED")
+        else if (varName == AltitudeManagedReadout)
         {
-            // Only intercept if we're actively requesting altitude
+            // The twin is read by the readout alone: one answering no pending readout says nothing
             if (!isRequestingAltitude)
-                return false;
+                return true;
 
             pendingAltitudeStatus = value;
             if (pendingAltitudeValue.HasValue)
@@ -8807,7 +9064,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             int knob = (int)Math.Round((t - 18.0) / 12.0 * 300.0);
             string zone = varKey.Contains("CKPT") ? "CKPT" : varKey.Contains("FWD") ? "FWD" : "AFT";
             simConnect.ExecuteCalculatorCode($"{knob} (>L:A32NX_OVHD_COND_{zone}_SELECTOR_KNOB)");
-            announcer.Announce($"{(zone == "CKPT" ? "Cockpit" : zone == "FWD" ? "Forward cabin" : "Aft cabin")} temperature {t:0.#} degrees");
+            announcer.Announce(FormattableString.Invariant($"{(zone == "CKPT" ? "Cockpit" : zone == "FWD" ? "Forward cabin" : "Aft cabin")} temperature {t:0.#} degrees"));
             return true;
         }
 
@@ -8819,6 +9076,93 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         {
             uint eng = varKey == "ENGINE_2_MASTER" ? 2u : 1u;
             simConnect.SendEvent(value > 0.5 ? "FUELSYSTEM_VALVE_OPEN" : "FUELSYSTEM_VALVE_CLOSE", eng);
+            return true;
+        }
+
+        // ENG MODE selector (0 CRANK / 1 NORM / 2 IGN START).
+        //
+        // ⚠️ This key is EVENT-typed and had NO branch here, so it fell through to the
+        // bottom catch-all — which requires Type == LVar — and out of the method as FALSE.
+        // The First Officer executor's ApplySilent fallback then wrote a DEAD L:var
+        // literally named "ENGINE_MODE_SELECTOR" and reported SUCCESS, so the flow step
+        // announced done and the checklist item ticked while the knob never moved.
+        // Live-measured on the A339X 2026-08-31: writing L:ENGINE_MODE_SELECTOR = 2 left
+        // L:XMLVAR_ENG_MODE_SEL at 1 and A:TURB ENG IGNITION SWITCH EX1:1 at 1. The A380
+        // definition has carried this branch since its own fix, which is why the A380
+        // First Officer works and both A320-family ones did not.
+        //
+        // The mechanism is MainForm.PanelBuilder's engine-mode combo — the panel path that
+        // always worked — re-verified live on the A339X, where it moved TURB ENG IGNITION
+        // SWITCH EX1:1 from 1 to 2 and back. TWO engines here, not the A380's four. The
+        // knob-position L:var is written as well because the ignition events do not touch
+        // it and the cockpit/EWD read it. An ABSOLUTE set, so no state guard is needed.
+        //
+        // The combo keeps its own branch in MainForm and does not come through here, so
+        // this adds a write path rather than replacing one — which is also why routing the
+        // ignition events through the calculator (this file's convention for K: writes, and
+        // the A380's shape) costs a pilot without the MobiFlight module nothing: their
+        // combo still sends them, and their First Officer wrote a dead L:var before.
+        //
+        // No speech here: a combo set is echo-suppressed by MainForm's _uiSetEcho wrap, and
+        // any other change announces off the ENGINE_MODE_SELECTOR readback.
+        if (varKey == "ENGINE_MODE_SELECTOR")
+        {
+            simConnect.ExecuteCalculatorCode(EngineModeSelectorRpn(value));
+            return true;
+        }
+
+        // Ground-spoiler ARM (0 disarm / 1 arm).
+        //
+        // ⚠️ The same dead-write shape as ENGINE_MODE_SELECTOR above: an EVENT-typed key with
+        // no branch here fell through to the bottom catch-all — which requires Type == LVar —
+        // and out of the method as FALSE. The First Officer executors' ApplySilent fallback
+        // then wrote a DEAD L:var literally named "SPOILERS_ARM_TOGGLE" and reported SUCCESS,
+        // so the flow step announced done and the checklist item ticked while the lever never
+        // moved. (The panel button keeps its own MainForm path, which is why arming from the
+        // panel always worked; this adds a write path rather than replacing one.)
+        //
+        // The write is ABSOLUTE — the A380's proven form, FlyByWireA380Definition's
+        // A380X_MSFSBA_SPOILERS_ARM branch: the stock ARM_ON / ARM_OFF pair names the position
+        // wanted, so no state guard is needed and a repeat cannot flip the lever. The flow and
+        // checklist comments calling this key "a genuine toggle event" describe the EVENT NAME
+        // upstream, not what this branch emits; their re-run guards are now redundant rather
+        // than load-bearing, and are harmless either way.
+        //
+        // ExecuteCalculatorCodeUnique, NOT ExecuteCalculatorCode: the RPN carries no operand,
+        // so two consecutive writes of the SAME position are byte-identical and the MobiFlight
+        // command channel drops the second. That is not academic — the flows send DISARM in
+        // BOTH After Takeoff and After Landing, so a pilot who armed the lever by hand between
+        // them would have the second disarm silently swallowed (the wiper-toggle failure).
+        if (varKey == "SPOILERS_ARM_TOGGLE")
+        {
+            simConnect.ExecuteCalculatorCodeUnique(SpoilersArmRpn(value > 0.5));
+            return true;
+        }
+
+        // EFIS flight-director pushes — a GUARDED toggle, not a set.
+        //
+        // Same dead-write shape as the two branches above, but the rescue must not be a bare
+        // fire: A32NX.FCU_EFIS_{L,R}_FD_PUSH TOGGLE. Live-measured on the A339X 2026-08-31 —
+        // one fire took L:A32NX_FCU_EFIS_L_FD_LIGHT_ON from 1 to 0, and a second returned it
+        // to 1. Every First Officer step that writes these means ON ("Flight director 1/2:
+        // ON"), so an UNGUARDED branch would switch the flight director OFF on every
+        // already-lit button — an ACTIVE WRONG ACTION, which is worse than the silent no-op it
+        // replaces. FlightDirectorPushEvent owns the decision (and says why an UNKNOWN light
+        // is refused here, unlike the ELEC-gen guard further down).
+        //
+        // The light is read through the FdLeftLightVar / FdRightLightVar virtuals — the seam a
+        // future FBW fork repoints — which name the same vars GetButtonStateMapping already
+        // pairs with these pushes. SendEvent, not ExecuteCalculatorCode: that is the transport
+        // FireFCUButton uses, it keeps the A320 family's TransmitClientEvent fallback for a
+        // pilot with no MobiFlight module (IsFbwFcuEvent is A380-only for exactly that
+        // reason), and it applies the per-call uniqueness prefix centrally when it does take
+        // the calculator path.
+        if (varKey == "A32NX.FCU_EFIS_L_FD_PUSH" || varKey == "A32NX.FCU_EFIS_R_FD_PUSH")
+        {
+            bool left = varKey == "A32NX.FCU_EFIS_L_FD_PUSH";
+            string? fdPush = FlightDirectorPushEvent(varKey, value,
+                simConnect.GetCachedVariableValue(left ? FdLeftLightVar : FdRightLightVar));
+            if (fdPush != null) simConnect.SendEvent(fdPush);
             return true;
         }
 
@@ -9001,7 +9345,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             uint convertedValue = (uint)(value * 16);  // FlyByWire expects hPa * 16
 
             simConnect.SendEvent(varKey, convertedValue);
-            announcer.Announce($"Left baro set to {value:F2} hPa");
+            announcer.Announce(FormattableString.Invariant($"Left baro set to {value:F2} hPa"));
             return true; // Handled
         }
 
@@ -9012,7 +9356,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             uint convertedValue = (uint)(value * 16);  // FlyByWire expects hPa * 16
 
             simConnect.SendEvent(varKey, convertedValue);
-            announcer.Announce($"Right baro set to {value:F2} hPa");
+            announcer.Announce(FormattableString.Invariant($"Right baro set to {value:F2} hPa"));
             return true; // Handled
         }
 
@@ -9059,25 +9403,109 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             return true;
         }
 
-        // "All Landing Lights" buttons (RenderAsButton, Exterior Lighting panel). Drive the
-        // FBW switch L:vars directly — the SAME calls as the per-light Left/Right Landing Light
-        // combos (MainForm lighting block) — so the LDG LT memo stays in sync. The old wiring
-        // fired the stock LANDING_LIGHTS_ON/OFF events, which bypass the FBW switch and desync
-        // the memo (FBW issues #1507/#1528). On = 0 (extend + illuminate); Off = 2 (RETRACT —
-        // stows the lights and clears LDG LT). Nose light (LIGHTING_LANDING_1) stays independent.
+        // ── FBW A32NX exterior lights — SINGLE SOURCE OF TRUTH for every light WRITE ──────
+        // Shared by the panel combos (MainForm.PanelBuilder.cs calls HandleUIVariableSet FIRST,
+        // so these branches now serve the panel too) AND the First Officer executor
+        // (FbwA320ActionExecutor.ApplyUIVariable → here). Each mechanism is the FBW-template-
+        // verbatim actuator, LIVE-VERIFIED 2026-07-12 on the A32NX. The state vars themselves
+        // are NOT writable: a plain SetLVar / native write to LIGHT BEACON / LIGHT WING /
+        // LIGHT TAXI:2 / LIGHTING_LANDING_x / LIGHTING_STROBE_0 is a no-op or reverts within a
+        // frame. The FO used to fall straight through to exactly that write, so EVERY FO
+        // exterior light (beacon/wing/nose/turn-off/strobe/all-landing) silently did nothing.
+        // These branches must stay above the generic catch-all. (RPN "r" swaps the top two
+        // stack entries → "<value> <index> r" is stack-equivalent to "<index> <value>".)
+        // Every write here is ExecuteCalculatorCodeUnique (SIM-17): a set repeated after the
+        // pilot moved the switch in the cockpit is byte-identical to the last string MSFSBA
+        // sent, and MobiFlight drops a repeat, so "Beacon: On" after a cockpit OFF did nothing.
+
+        // Beacon + Wing: the cockpit switch (A320_NEO_INTERIOR.xml:1867-1878 / wing) fires the
+        // stock BEACON_LIGHTS_SET / WING_LIGHTS_SET event and reads state from A:LIGHT BEACON /
+        // A:LIGHT WING. Handle BOTH the panel state key ("LIGHT BEACON"/"LIGHT WING") and the
+        // FO event key ("BEACON_LIGHTS_SET"/"WING_LIGHTS_SET"). Verified: "{v} (>K:BEACON_LIGHTS_SET)"
+        // flips A:LIGHT BEACON 0<->1; a SetLVar/native write does nothing.
+        if (varKey == "LIGHT BEACON" || varKey == "BEACON_LIGHTS_SET")
+        {
+            simConnect.ExecuteCalculatorCodeUnique($"{(value > 0.5 ? 1 : 0)} (>K:BEACON_LIGHTS_SET)");
+            return true;
+        }
+        if (varKey == "LIGHT WING" || varKey == "WING_LIGHTS_SET")
+        {
+            simConnect.ExecuteCalculatorCodeUnique($"{(value > 0.5 ? 1 : 0)} (>K:WING_LIGHTS_SET)");
+            return true;
+        }
+        // Nose light (LIGHTING_LANDING_1): 0=T.O., 1=Taxi, 2=Off. The position L:var HOLDS the
+        // written value (mirror it so the combo/FO read-back tracks) but drives NO lamp — the
+        // lamp is the indexed stock event: nose T.O. = LIGHT LANDING:1, nose taxi = LIGHT TAXI:1
+        // (TAXI stays on in T.O., per SWITCH_OVHD_EXTLT_NOSE). Verified: L:var write alone left
+        // LIGHT TAXI:1 = 0; the indexed events lit it.
+        if (varKey == "LIGHTING_LANDING_1")
+        {
+            int pos = (int)Math.Round(value);
+            int takeoff = pos == 0 ? 1 : 0;
+            int taxi = (pos == 0 || pos == 1) ? 1 : 0;
+            simConnect.SetLVar("LIGHTING_LANDING_1", pos);
+            simConnect.ExecuteCalculatorCodeUnique(
+                $"{takeoff} 1 r (>K:2:LANDING_LIGHTS_SET) {taxi} 1 r (>K:2:TAXI_LIGHTS_SET)");
+            return true;
+        }
+        // L/R landing lights (LIGHTING_LANDING_2 = left, _3 = right): 0=On, 1=Off, 2=Retract.
+        // The position var is template-DERIVED (a direct write reverts) — drive the lamp via the
+        // indexed stock event + the retract animation L:var; the template converges the position
+        // var itself.
+        if (varKey == "LIGHTING_LANDING_2" || varKey == "LIGHTING_LANDING_3")
+        {
+            int idx = varKey.EndsWith("_3", StringComparison.Ordinal) ? 3 : 2;
+            int on = value < 0.5 ? 1 : 0;          // value 0 = On
+            int retr = value >= 1.5 ? 1 : 0;       // value 2 = Retract
+            simConnect.SetLVar($"LANDING_{idx}_RETRACTED", retr);
+            simConnect.ExecuteCalculatorCodeUnique($"{on} {idx} r (>K:2:LANDING_LIGHTS_SET)");
+            return true;
+        }
+        // "All Landing Lights" momentary buttons (Exterior Lighting panel + FO LU_LANDING_LT /
+        // AL_LANDING_OFF). Drive BOTH L/R via the indexed event + retract L:var — the SAME
+        // actuator as the per-side combo above. On = extend + illuminate; Off = retract.
+        // (Previously SetLVar("LIGHTING_LANDING_2/3") directly — VERIFIED a no-op: the lamp
+        // never lit because the position var reverts. The indexed event is the fix.)
         if (varKey == "LANDING_LIGHTS_ON_THIRD_PARTY" || varKey == "LANDING_LIGHTS_OFF_THIRD_PARTY")
         {
             if (value > 0.5)
             {
                 bool on = varKey == "LANDING_LIGHTS_ON_THIRD_PARTY";
-                int pos = on ? 0 : 2;     // LIGHTING_LANDING_x: 0 = On, 2 = Retract
-                int retr = on ? 0 : 1;    // LANDING_x_RETRACTED: 1 = retracted
-                simConnect.SetLVar("LIGHTING_LANDING_2", pos);
+                int ev = on ? 1 : 0;
+                int retr = on ? 0 : 1;
                 simConnect.SetLVar("LANDING_2_RETRACTED", retr);
-                simConnect.SetLVar("LIGHTING_LANDING_3", pos);
                 simConnect.SetLVar("LANDING_3_RETRACTED", retr);
+                simConnect.ExecuteCalculatorCodeUnique(
+                    $"{ev} 2 r (>K:2:LANDING_LIGHTS_SET) {ev} 3 r (>K:2:LANDING_LIGHTS_SET)");
                 announcer.Announce(on ? "All landing lights on" : "All landing lights retracted");
             }
+            return true;
+        }
+        // Runway turn-off lights: ONE RWY TURN OFF switch → both sides. State key "LIGHT TAXI:2"
+        // (representative; :3 is the right side). The FBW template drives LIGHT TAXI:2/3 via the
+        // indexed TAXI_LIGHTS_SET — a direct simvar write reverts (VERIFIED).
+        if (varKey == "LIGHT TAXI:2")
+        {
+            int on = value > 0.5 ? 1 : 0;
+            simConnect.ExecuteCalculatorCodeUnique($"{on} 2 r (>K:2:TAXI_LIGHTS_SET) {on} 3 r (>K:2:TAXI_LIGHTS_SET)");
+            simConnect.RequestVariable("LIGHT TAXI:2", forceUpdate: true);
+            simConnect.RequestVariable("LIGHT TAXI:3", forceUpdate: true);
+            return true;
+        }
+        // Strobe (LIGHTING_STROBE_0): 0=On, 1=Auto, 2=Off. Two writes are BOTH required —
+        // set the position L:var AND STROBE_0_AUTO, then fire STROBES_ON/OFF for the On/Off
+        // detents. VERIFIED 2026-07-12: STROBES_OFF alone leaves the lamp lit (the FBW template
+        // re-derives it from LIGHTING_STROBE_0), and a bare LIGHTING_STROBE_0 write reverts
+        // while STROBE_0_AUTO=1 — but writing the position TOGETHER with STROBE_0_AUTO holds
+        // and the lamp follows. (MainForm's panel path did the position write via its generic
+        // SetLVar before this branch; centralizing here, it must be explicit.)
+        if (varKey == "LIGHTING_STROBE_0")
+        {
+            int pos = (int)Math.Round(value);
+            simConnect.SetLVar("LIGHTING_STROBE_0", pos);
+            if (pos == 2)      { simConnect.SetLVar("STROBE_0_AUTO", 0); simConnect.ExecuteCalculatorCodeUnique("0 (>K:STROBES_OFF)"); }
+            else if (pos == 0) { simConnect.SetLVar("STROBE_0_AUTO", 0); simConnect.ExecuteCalculatorCodeUnique("0 (>K:STROBES_ON)"); }
+            else               { simConnect.SetLVar("STROBE_0_AUTO", 1); }
             return true;
         }
 
@@ -9093,7 +9521,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             bool on = value >= 0.5;
             if (on)
             {
-                simConnect.ExecuteCalculatorCode(
+                simConnect.ExecuteCalculatorCodeUnique(
                     "1 (>A:LIGHT NAV) 1 (>A:LIGHT LOGO) 0 1 (>K:2:LOGO_LIGHTS_SET) " +
                     "1 0 (>K:2:NAV_LIGHTS_SET) 2 0 (>K:2:NAV_LIGHTS_SET) 3 0 (>K:2:NAV_LIGHTS_SET) " +
                     "4 1 (>K:2:NAV_LIGHTS_SET) 5 1 (>K:2:NAV_LIGHTS_SET) 6 1 (>K:2:NAV_LIGHTS_SET) " +
@@ -9101,7 +9529,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             }
             else
             {
-                simConnect.ExecuteCalculatorCode(
+                simConnect.ExecuteCalculatorCodeUnique(
                     "0 (>A:LIGHT NAV) 0 (>A:LIGHT LOGO) 0 0 (>K:2:NAV_LIGHTS_SET) " +
                     "0 0 (>K:2:LOGO_LIGHTS_SET) 0 (>L:A32NX_LIGHTS_NAV_LOGO)");
             }
@@ -9139,7 +9567,8 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
                 announcer.AnnounceImmediate("Landing elevation must be -2000 to 15000 feet, or -4000 for Auto.");
                 return true;
             }
-            simConnect.ExecuteCalculatorCode($"{(int)Math.Round(value)} (>L:A32NX_OVHD_PRESS_LDG_ELEV_KNOB)");
+            // Invariant: a negative number (-4000 is Auto) keeps its ASCII minus. sv-SE writes U+2212, which the RPN parser rejects.
+            simConnect.ExecuteCalculatorCode(FormattableString.Invariant($"{(int)Math.Round(value)} (>L:A32NX_OVHD_PRESS_LDG_ELEV_KNOB)"));
             announcer.Announce(value == -4000 ? "Landing elevation Auto" : $"Landing elevation {value:0} feet");
             return true;
         }
@@ -9155,16 +9584,89 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             && (varDef.Name.StartsWith("A32NX_", StringComparison.Ordinal)
                 || varDef.Name.StartsWith("XMLVAR_", StringComparison.Ordinal)))
         {
-            simConnect.ExecuteCalculatorCode($"{(int)Math.Round(value)} (>L:{varDef.Name})");
+            simConnect.ExecuteCalculatorCode(FormattableString.Invariant($"{(int)Math.Round(value)} (>L:{varDef.Name})"));
             return true;
         }
 
         return false; // Not handled - use generic logic
     }
 
+    /// <summary>
+    /// The RPN the ENG MODE selector write emits — 0 = CRANK, 1 = NORM, 2 = IGN START.
+    /// Pure so the operand order and the event names are assertable (the
+    /// <see cref="HeadwindA330Definition.NavLogoRpn"/> convention).
+    ///
+    /// Each write pops exactly ONE operand, so each is handed exactly one value token;
+    /// the ignition events drive the real state on both engines and XMLVAR_ENG_MODE_SEL
+    /// keeps the knob position the cockpit/EWD read in step. The value is rounded to the
+    /// nearest detent and clamped to the three the knob has (a NaN falls to CRANK rather
+    /// than throwing), and formatted with InvariantCulture — every calculator write in this
+    /// codebase must be, because the MSFS RPN parser rejects comma-decimal output and a
+    /// locale-specific minus sign.
+    /// </summary>
+    public static string EngineModeSelectorRpn(double mode)
+    {
+        string m = Math.Clamp((int)Math.Round(mode), 0, 2)
+            .ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+        return $"{m} (>K:TURBINE_IGNITION_SWITCH_SET1) "
+             + $"{m} (>K:TURBINE_IGNITION_SWITCH_SET2) "
+             + $"{m} (>L:XMLVAR_ENG_MODE_SEL)";
+    }
+
+    /// <summary>
+    /// The RPN the ground-spoiler ARM write emits. ABSOLUTE, never a toggle: the stock
+    /// SPOILERS_ARM_ON / SPOILERS_ARM_OFF pair names the position wanted, so a repeat is a
+    /// no-op rather than a flip. Same form the A380 definition uses for its own arm combo.
+    /// Pure so the event names are assertable (the <see cref="EngineModeSelectorRpn"/>
+    /// convention).
+    ///
+    /// ⚠️ VALUELESS — a bare K-event with no operand — so every caller must send it through
+    /// <c>ExecuteCalculatorCodeUnique</c>; two consecutive writes of the same position are
+    /// byte-identical and the MobiFlight channel drops the second.
+    /// </summary>
+    public static string SpoilersArmRpn(bool armed) =>
+        armed ? "(>K:SPOILERS_ARM_ON)" : "(>K:SPOILERS_ARM_OFF)";
+
+    /// <summary>
+    /// The EFIS flight-director push to fire for <paramref name="varKey"/>, or null when
+    /// nothing should be fired. Pure so the GUARD — not merely the event name — is assertable.
+    ///
+    /// ⚠️ These events TOGGLE (live-measured on the A339X 2026-08-31: one fire took
+    /// A32NX_FCU_EFIS_L_FD_LIGHT_ON from 1 to 0, a second returned it to 1) while every First
+    /// Officer step writing them means ON. So a push is emitted only when the live light
+    /// DISAGREES with <paramref name="target"/>.
+    ///
+    /// An UNKNOWN light (<paramref name="lightOn"/> null or NaN) refuses the push. That is
+    /// deliberately the OPPOSITE of the two neighbouring guarded toggles in
+    /// HandleUIVariableSet — the ELEC gens and the blue electric pump override, which both
+    /// fire on an unread cache — and the difference is the resting position. Those switches
+    /// rest OFF, so a blind press moves them TOWARDS the state asked for. The FD button is
+    /// commonly already lit (the measurement above found it at 1), so a blind press here is a
+    /// coin flip that can switch the flight director off. A step that silently does nothing is
+    /// recoverable; one that turns off a flight director the pilot was told is on is not.
+    /// The lights are polled onto the cache by FirstOfficerForm via the evaluators'
+    /// OnRequestPollFields, so "unknown" is the first second after the window opens, not the
+    /// standing condition.
+    /// </summary>
+    public static string? FlightDirectorPushEvent(string varKey, double target, double? lightOn)
+    {
+        if (varKey != "A32NX.FCU_EFIS_L_FD_PUSH" && varKey != "A32NX.FCU_EFIS_R_FD_PUSH")
+            return null;
+        if (!lightOn.HasValue || double.IsNaN(lightOn.Value)) return null;
+        return (target > 0.5) == (lightOn.Value > 0.5) ? null : varKey;
+    }
+
+    // The four readouts below share two guards ([A320-42]). The pending flag is set only when both
+    // values have a data definition: the flags have no timeout and mute their window's dial callout,
+    // so one waiting on a read that is never sent stayed set. And the reads go through
+    // RequestFcuReadoutValues, which holds them after an MSFSBA FCU event until the FCU has acted and
+    // the batches have delivered: the readout's words (dashes or a value) come from those batches.
+    private static bool CanPair(SimConnect.SimConnectManager s, string valueKey, string statusKey) =>
+        s.IsConnected && s.HasDataDefinition(valueKey) && s.HasDataDefinition(statusKey);
+
     private void RequestFCUHeadingWithStatus(SimConnect.SimConnectManager simConnectMgr)
     {
-        if (simConnectMgr.IsConnected)
+        if (CanPair(simConnectMgr, "A32NX_FCU_AFS_DISPLAY_HDG_TRK_VALUE", HeadingManagedReadout))
         {
             // Set flag to indicate we're actively requesting heading
             isRequestingHeading = true;
@@ -9173,16 +9675,19 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             pendingHeadingValue = null;
             pendingHeadingStatus = null;
 
-            // Request both variables using existing registrations
-            // ProcessSimVarUpdate will combine them when both arrive
-            simConnectMgr.RequestVariable("A32NX_FCU_AFS_DISPLAY_HDG_TRK_VALUE", forceUpdate: true);
-            simConnectMgr.RequestVariable("A32NX_FCU_AFS_DISPLAY_HDG_TRK_MANAGED", forceUpdate: true);
+            // The value and the managed flag's on-request twin ([A320-42]);
+            // ProcessSimVarUpdate combines them when both arrive
+            RequestFcuReadoutValues(() =>
+            {
+                simConnectMgr.RequestVariable("A32NX_FCU_AFS_DISPLAY_HDG_TRK_VALUE", forceUpdate: true);
+                simConnectMgr.RequestVariable(HeadingManagedReadout, forceUpdate: true);
+            });
         }
     }
 
     private void RequestFCUSpeedWithStatus(SimConnect.SimConnectManager simConnectMgr)
     {
-        if (simConnectMgr.IsConnected)
+        if (CanPair(simConnectMgr, "A32NX_FCU_AFS_DISPLAY_SPD_MACH_VALUE", SpeedManagedReadout))
         {
             // Set flag to indicate we're actively requesting speed
             isRequestingSpeed = true;
@@ -9191,16 +9696,19 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             pendingSpeedValue = null;
             pendingSpeedStatus = null;
 
-            // Request both variables using existing registrations
-            // ProcessSimVarUpdate will combine them when both arrive
-            simConnectMgr.RequestVariable("A32NX_FCU_AFS_DISPLAY_SPD_MACH_VALUE", forceUpdate: true);
-            simConnectMgr.RequestVariable("A32NX_FCU_AFS_DISPLAY_SPD_MACH_MANAGED", forceUpdate: true);
+            // The value and the managed flag's on-request twin ([A320-42]);
+            // ProcessSimVarUpdate combines them when both arrive
+            RequestFcuReadoutValues(() =>
+            {
+                simConnectMgr.RequestVariable("A32NX_FCU_AFS_DISPLAY_SPD_MACH_VALUE", forceUpdate: true);
+                simConnectMgr.RequestVariable(SpeedManagedReadout, forceUpdate: true);
+            });
         }
     }
 
     private void RequestFCUAltitudeWithStatus(SimConnect.SimConnectManager simConnectMgr)
     {
-        if (simConnectMgr.IsConnected)
+        if (CanPair(simConnectMgr, "A32NX_FCU_AFS_DISPLAY_ALT_VALUE", AltitudeManagedReadout))
         {
             // Set flag to indicate we're actively requesting altitude
             isRequestingAltitude = true;
@@ -9209,16 +9717,19 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             pendingAltitudeValue = null;
             pendingAltitudeStatus = null;
 
-            // Request both variables using existing registrations
-            // ProcessSimVarUpdate will combine them when both arrive
-            simConnectMgr.RequestVariable("A32NX_FCU_AFS_DISPLAY_ALT_VALUE", forceUpdate: true);
-            simConnectMgr.RequestVariable("A32NX_FCU_AFS_DISPLAY_LVL_CH_MANAGED", forceUpdate: true);
+            // The value and the managed flag's on-request twin ([A320-42]);
+            // ProcessSimVarUpdate combines them when both arrive
+            RequestFcuReadoutValues(() =>
+            {
+                simConnectMgr.RequestVariable("A32NX_FCU_AFS_DISPLAY_ALT_VALUE", forceUpdate: true);
+                simConnectMgr.RequestVariable(AltitudeManagedReadout, forceUpdate: true);
+            });
         }
     }
 
     private void RequestFCUVerticalSpeedFPA(SimConnect.SimConnectManager simConnectMgr)
     {
-        if (simConnectMgr.IsConnected)
+        if (CanPair(simConnectMgr, "A32NX_FCU_AFS_DISPLAY_VS_FPA_VALUE", "A32NX_TRK_FPA_MODE_ACTIVE"))
         {
             // Set flag to indicate we're actively requesting VS/FPA
             isRequestingVSFPA = true;
@@ -9227,10 +9738,13 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             pendingVSFPAValue = null;
             pendingVSFPAMode = null;
 
-            // Request both variables using existing registrations
-            // ProcessSimVarUpdate will combine them when both arrive
-            simConnectMgr.RequestVariable("A32NX_FCU_AFS_DISPLAY_VS_FPA_VALUE", forceUpdate: true);
-            simConnectMgr.RequestVariable("A32NX_TRK_FPA_MODE_ACTIVE", forceUpdate: true);
+            // Both are read on request already;
+            // ProcessSimVarUpdate combines them when both arrive
+            RequestFcuReadoutValues(() =>
+            {
+                simConnectMgr.RequestVariable("A32NX_FCU_AFS_DISPLAY_VS_FPA_VALUE", forceUpdate: true);
+                simConnectMgr.RequestVariable("A32NX_TRK_FPA_MODE_ACTIVE", forceUpdate: true);
+            });
         }
     }
 
@@ -9294,7 +9808,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         // dot, once. internalSpeed < 100 is Mach*100 (e.g. 78 = 0.78).
         string spdStatus = (s.GetCachedVariableValue("A32NX_FCU_AFS_DISPLAY_SPD_MACH_MANAGED") ?? 0) > 0.5 ? "managed" : "selected";
         if (internalSpeed < 100)
-            a.AnnounceImmediate($"FCU speed mach {internalSpeed / 100.0:0.00}, {spdStatus}");
+            a.AnnounceImmediate(FormattableString.Invariant($"FCU speed mach {internalSpeed / 100.0:0.00}, {spdStatus}"));
         else
             a.AnnounceImmediate($"FCU speed {internalSpeed}, {spdStatus}");
         return true;
@@ -9352,10 +9866,10 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         // and is silently ignored by the aircraft — unfixable protocol quirk.
         int toSend = Math.Abs(value) < 100 ? (int)Math.Round(value * 10) : (int)Math.Round(value);
         SuppressFcuValueChangeEcho(Fcu.VerticalSpeed, Fcu.FlightPathAngle);
-        s.ExecuteCalculatorCode($"{toSend} (>K:A32NX.FCU_VS_SET)");
+        s.ExecuteCalculatorCode(FcuValueEntry.VerticalSpeedSetCode(toSend));
         // Consistent Fenix-style readback (V/S has no managed/selected dot, so just the value).
         if (Math.Abs(value) < 100)
-            a.AnnounceImmediate($"FCU flight path angle {value:0.0}");
+            a.AnnounceImmediate(FormattableString.Invariant($"FCU flight path angle {value:0.0}"));
         else
             a.AnnounceImmediate($"FCU vertical speed {value:0}");
         return true;
@@ -9382,8 +9896,11 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
         ArmFcuEchoFor(evt, readback ? FcuConfirmation.ValueReadout : FcuConfirmation.None);
         s.SendEvent(evt);
         if (!readback) return;
-        // Defer the read-out so the FBW FCU has processed the push/pull before we read the
-        // managed/selected status + value (otherwise it speaks the pre-push state — see DeferReadback).
+        // The read-out must not read before the FBW FCU has processed the push/pull, or it speaks
+        // the pre-push state. The arm above is what holds it: RequestFcuReadoutValues sends the
+        // reads once the FCU has acted and the batches have delivered. (This was DeferReadback's
+        // fixed 300 ms, off the UI thread; that left the readout's dashes-or-value word to the
+        // once-a-second batch, usually not yet delivered.)
         Action? readbackAction = evt switch
         {
             "A32NX.FCU_HDG_PUSH" or "A32NX.FCU_HDG_PULL" or "A32NX.FCU_TRK_FPA_TOGGLE_PUSH" => () => RequestFCUHeadingWithStatus(s),
@@ -9392,7 +9909,7 @@ public class FlyByWireA320Definition : BaseAircraftDefinition,
             "A32NX.FCU_VS_PUSH" or "A32NX.FCU_VS_PULL" => () => RequestFCUVerticalSpeedFPA(s),
             _ => null
         };
-        if (readbackAction != null) DeferReadback(readbackAction);
+        readbackAction?.Invoke();
     }
 
     // FCU/AP annunciator state-var keys read by the Ctrl+P Autopilot window. Virtual so a

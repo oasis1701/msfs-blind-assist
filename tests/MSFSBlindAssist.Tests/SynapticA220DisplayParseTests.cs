@@ -1,4 +1,4 @@
-using MSFSBlindAssist.Aircraft.A220;
+﻿using MSFSBlindAssist.Aircraft.A220;
 using static MSFSBlindAssist.Aircraft.A220.A220DisplayParsing;
 
 namespace MSFSBlindAssist.Tests;
@@ -23,7 +23,7 @@ public class SynapticA220DisplayParseTests
         var next = Toks(("HDG", "green"), ("ALT", "white"));
 
         var ann = DiffFma(prev, next);
-        Assert.Equal(new[] { "HDG", "ALT white" }, ann.Queued);
+        Assert.Equal(new[] { "HDG", "ALT armed" }, ann.Queued);
         Assert.Empty(ann.Immediate);
 
         // Identical poll again: nothing new (the pump also gates on signature).

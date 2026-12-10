@@ -181,4 +181,68 @@ public class SayIntentionsDestinationCandidatesTests
         Assert.True(candidates[0].IsRunway);
         Assert.DoesNotContain(candidates, c => c.Identifier == "Gate 52A");
     }
+
+    private static SayIntentionsFlightContext LeibLandingContext() => new()
+    {
+        Destination = "LEIB",
+        DepartureRunway = "18",
+        Runway = "24",
+        ArrivalRunway = "24"
+    };
+
+    [Fact]
+    public void A_trailing_route_runway_is_the_first_candidate_on_a_departure()
+    {
+        var context = new SayIntentionsFlightContext { Destination = "LEIB", DepartureRunway = "18" };
+
+        var (candidates, _) = MainForm.BuildSayIntentionsDestinationCandidates(
+            context, parkingName: null, "", "EDDF", routeDestinationRunway: "17L");
+
+        Assert.True(candidates[0].IsRunway);
+        Assert.Equal("17L", candidates[0].Identifier);
+    }
+
+    [Fact]
+    public void A_leading_route_runway_strikes_that_runway_from_the_flight_file_candidates()
+    {
+        var (candidates, _) = MainForm.BuildSayIntentionsDestinationCandidates(
+            LeibLandingContext(), parkingName: null, "", "LEIB", routeLeadingRunway: "24");
+
+        Assert.DoesNotContain(candidates, c => c.IsRunway
+            && SayIntentionsClearanceParser.CleanRunway(c.Identifier) == "24");
+        Assert.Contains(candidates, c => c.IsRunway
+            && SayIntentionsClearanceParser.CleanRunway(c.Identifier) == "18");
+    }
+
+    [Fact]
+    public void A_leading_route_runway_does_not_strike_the_controllers_own_runway()
+    {
+        var (candidates, _) = MainForm.BuildSayIntentionsDestinationCandidates(
+            LeibLandingContext(), parkingName: null, "Taxi to runway 24 via Tango.", "LEIB",
+            routeLeadingRunway: "24");
+
+        Assert.Contains(candidates, c => c.IsRunway
+            && SayIntentionsClearanceParser.CleanRunway(c.Identifier) == "24");
+    }
+
+    [Fact]
+    public void A_taxi_back_keeps_the_trailing_runway_it_also_leads_with()
+    {
+        var (candidates, _) = MainForm.BuildSayIntentionsDestinationCandidates(
+            LeibLandingContext(), parkingName: null, "", "LEIB",
+            routeDestinationRunway: "24", routeLeadingRunway: "24");
+
+        Assert.True(candidates[0].IsRunway);
+        Assert.Equal("24", candidates[0].Identifier);
+    }
+
+    [Fact]
+    public void A_known_arrival_still_offers_gates_only_whatever_the_route_names()
+    {
+        var (candidates, _) = MainForm.BuildSayIntentionsDestinationCandidates(
+            KlaxArrivalContext(), parkingName: null, KlaxArrivalClearance, "KLAX",
+            routeDestinationRunway: "24R", routeLeadingRunway: "24R");
+
+        Assert.All(candidates, c => Assert.False(c.IsRunway));
+    }
 }

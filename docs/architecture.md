@@ -94,17 +94,17 @@ replaced taxi guidance's own 507 position stream mid-flight.
 
 ### `SimConnectManager.SetLVar` — GLOBAL MobiFlight calc-path routing (2026-06)
 
-**An L:var write that reaches `SetLVar` is routed through the MobiFlight calculator path (`ExecuteCalculatorCode("{v} (>L:{var})")`) once that path is verified** — instead of the native `AddToDataDefinition` + `SetDataOnSimObject` write (which is unreliable for many add-on L:vars and silently reverts FBW vars a frame later). The routing lives in `SetLVar` (`SimConnect/SimConnectManager.EventSend.cs`) and is gated:
-- **`CalcPathVerified`** must be true (the end-to-end nonce probe — `IsMobiFlightConnected` is true even with NO WASM module installed, so it must never gate writes) — otherwise it falls through to the data-def write so users without the WASM module still work; FBW installs verify within ~3 s of detection. Only an aircraft whose definition registers the probe target `MSFSBA_BRIDGE_PROBE` can verify: the FBW A320 and A380, the Headwind A330 by inheritance, and the TFDi MD-11 (`CalcPathProbeOptInTests`). MainForm concludes every other profile unverified at once. The verdict belongs to the connection, and a VERIFIED one is kept across an aircraft switch (`ArmBridgeProbe`, `CalcPathVerdict.ShouldRearmOnAircraftSwitch`, MD11-16): an aircraft that registers no probe target gets the calculator path only when one that does was loaded earlier on the same connection, and the data-def write otherwise.
+**An L:var write that reaches `SetLVar` is routed through the MobiFlight calculator path (`{v} (>L:{var})`, sent unique per call so a repeated value is never dropped as a duplicate, SIM-17) once that path is verified** — instead of the native `AddToDataDefinition` + `SetDataOnSimObject` write (which is unreliable for many add-on L:vars and silently reverts FBW vars a frame later). The routing lives in `SetLVar` (`SimConnect/SimConnectManager.EventSend.cs`) and is gated:
+- **`CalcPathVerified`** must be true (the end-to-end nonce probe — `IsMobiFlightConnected` is true even with NO WASM module installed, so it must never gate writes) — otherwise it falls through to the data-def write so users without the WASM module still work; FBW installs verify within ~3 s of detection. Only an aircraft whose definition registers the probe target `MSFSBA_BRIDGE_PROBE` can verify: the FBW A320 and A380, the Headwind A330 by inheritance, the TFDi MD-11, the BlueBird 757 and the Fenix A320 (`CalcPathProbeOptInTests`). MainForm concludes every other profile unverified at once. The verdict belongs to the connection, and a VERIFIED one is kept across an aircraft switch (`ArmBridgeProbe`, `CalcPathVerdict.ShouldRearmOnAircraftSwitch`, MD11-16): an aircraft that registers no probe target gets the calculator path only when one that does was loaded earlier on the same connection, and the data-def write otherwise.
 - **Plain L:var names only** — a name containing a **space or colon** is left on the data-def path. Stock SimVar names have that shape (`TRANSPONDER STATE:1`, `INTERACTIVE POINT OPEN:0`), but the shape alone does not make a name a stock SimVar (VAR-2): add-on L:vars can be colon-indexed, and the HS787 passes `B787_IRS_Knob_State:1` to `SetLVar`, so it gets the data-def write. For such an L:var that route is unmeasured (SIM-12).
 
 **So "with MobiFlight connected, does everything use the calc path except PMDG?" — no. The route depends on the verdict, not on MobiFlight being connected, and PMDG does call `SetLVar`. The precise scope:**
-- **Routed through the calc path once verified:** every plain-L:var write that reaches `SetLVar` — panel combos/buttons (MainForm's `if (!handled) SetLVar(...)` fallbacks in `MainForm.PanelBuilder.cs`) and every aircraft def's own `SetLVar(key,value)` calls. In practice that is the probe registrants above, and any other aircraft only while a VERIFIED verdict carried over from one of them stands; otherwise these writes take the data-def path: the Fenix combos (the Fenix registers no probe target), the HS787's plain-named `XMLVAR_*` controls (fire handles, bleed isolation, crossfeed, standby power, baro STD, the autopilot mode flags), the PMDG 737's cabin, comfort and soundpack L:vars, and the PMDG 777's cockpit door. The FBW per-prefix catch-alls call `ExecuteCalculatorCode` themselves, unconditionally (VAR-3).
+- **Routed through the calc path once verified:** every plain-L:var write that reaches `SetLVar` — panel combos/buttons (MainForm's `if (!handled) SetLVar(...)` fallbacks in `MainForm.PanelBuilder.cs`) and every aircraft def's own `SetLVar(key,value)` calls. In practice that is the probe registrants above, and any other aircraft only while a VERIFIED verdict carried over from one of them stands; otherwise these writes take the data-def path: the HS787's plain-named `XMLVAR_*` controls (fire handles, bleed isolation, crossfeed, standby power, baro STD, the autopilot mode flags), the PMDG 737's cabin, comfort and soundpack L:vars, and the PMDG 777's cockpit door. The FBW per-prefix catch-alls call `ExecuteCalculatorCode` themselves, unconditionally (VAR-3).
 - **NOT routed (use their own mechanism regardless of MobiFlight):** **PMDG** cockpit controls (CDA `SetClientData`/`SendPMDGEvent`; only the L:var extras named above go through `SetLVar`), **K-events** (`SendEvent`/`TransmitClientEvent`), **H-events**, and **stock SimVars** (space/colon names, left on data-def). The HS787's K/H-event controls are unaffected too, and its colon-indexed L:var writes always take the data-def write (above).
 
-**`SendEvent` H:/dotted calc-path gate + pre-connection queue.** The H:/dotted FBW event classes (e.g. `H:A32NX_CHRONO_RST`, `A32NX.FCU_AP_1_PUSH`) prefer the MobiFlight calc path. `SendEvent` splits them: **H: events** go to the MobiFlight channel whenever `IsMobiFlightConnected` (queued during the brief connect window — they have no other transport on any branch). **Dotted events** prefer the calc path only once **`CalcPathVerified`** (except the A380's `A32NX.FCU_*` events, which go to it at once and never wait — SIM-10, `IsFbwFcuEvent`); while the probe is still running they are queued in the bounded `pendingCalcEvents` (cap `MaxPendingCalcEvents = 64`), then flushed via calc on `MarkCalcPathVerified` or via the legacy `MapClientEventToSimEvent` + `TransmitClientEvent` transport on `MarkCalcPathProbeConcluded` (module absent, or an aircraft whose definition does not register the probe target `MSFSBA_BRIDGE_PROBE` — MainForm concludes immediately and silently for those; the FBW defs, the Headwind A330 by inheritance and the TFDi MD-11 register it and get the spoken verdict). The queue is cleared on MobiFlight teardown so events never carry across a disconnect/aircraft swap. `FireCalcEvent` is the shared single-event dispatcher used by both the live path and the flush.
+**`SendEvent` H:/dotted calc-path gate + pre-connection queue.** The H:/dotted FBW event classes (e.g. `H:A32NX_CHRONO_RST`, `A32NX.FCU_AP_1_PUSH`) prefer the MobiFlight calc path. `SendEvent` splits them: **H: events** go to the MobiFlight channel whenever `IsMobiFlightConnected` (queued during the brief connect window — they have no other transport on any branch). **Dotted events** prefer the calc path only once **`CalcPathVerified`** (except the A380's `A32NX.FCU_*` events, which go to it at once and never wait — SIM-10, `IsFbwFcuEvent`); while the probe is still running they are queued in the bounded `pendingCalcEvents` (cap `MaxPendingCalcEvents = 64`), then flushed via calc on `MarkCalcPathVerified` or via the legacy `MapClientEventToSimEvent` + `TransmitClientEvent` transport on `MarkCalcPathProbeConcluded` (module absent, or an aircraft whose definition does not register the probe target `MSFSBA_BRIDGE_PROBE` — MainForm concludes immediately and silently for those; the FBW defs, the Headwind A330 by inheritance, the TFDi MD-11, the BlueBird 757 and the Fenix register it and get the spoken verdict). The queue is cleared on MobiFlight teardown so events never carry across a disconnect/aircraft swap. `FireCalcEvent` is the shared single-event dispatcher used by both the live path and the flush.
 
-**Catch-all standardization across aircraft — the verdict (verified, do NOT "fix" the Fenix):** the per-control explicit cases in `FenixA320Definition.HandleUIVariableSet` are **fine, not a gap**. MainForm ALREADY provides the effective catch-all: when `HandleUIVariableSet` returns false, the L:var combo and button paths call `SetLVar(varDef.Name, value)` (for the Fenix, which registers no probe target, that is the data-def write unless a VERIFIED verdict carried over; see above). So a plain Fenix L:var combo works with NO explicit case at all. The explicit Fenix cases that *matter* are the ones doing MORE than a plain write — button transitions (`ExecuteButtonTransition`, 0→1 pulse), COM frequency (validate + Hz + `SendEvent`), and encoder increment/decrement counters — and those **cannot** be replaced by a blanket `SetLVar` catch-all without breaking. A single cross-aircraft catch-all is impossible: **PMDG** writes its cockpit controls without L:vars (CDA struct offsets, inversions, momentary params), so a string-keyed `SetLVar` catch-all is meaningless for it, and the **HS787** drives many of its controls through K/H-event tables a `SetLVar` catch-all cannot replace; only its plain-named `XMLVAR_*` controls are ordinary L:var writes. The standard already exists at the MainForm `SetLVar`-fallback layer; each def only adds explicit cases for non-plain-write controls.
+**Catch-all standardization across aircraft — the verdict (verified, do NOT "fix" the Fenix):** the per-control explicit cases in `FenixA320Definition.HandleUIVariableSet` are **fine, not a gap**. MainForm ALREADY provides the effective catch-all: when `HandleUIVariableSet` returns false, the L:var combo and button paths call `SetLVar(varDef.Name, value)` (for the Fenix that is the calculator write once its probe verifies, and the data-def write before that and with no WASM module; see above. The Fenix registers the probe target since 2026-11-19, because its knob and push/pull steps are calculator-only, [FNX-5]). So a plain Fenix L:var combo works with NO explicit case at all. The explicit Fenix cases that *matter* are the ones doing MORE than a plain write — button transitions (`ExecuteButtonTransition`, 0→1 pulse), COM frequency (validate + Hz + `SendEvent`), and encoder increment/decrement counters — and those **cannot** be replaced by a blanket `SetLVar` catch-all without breaking. A single cross-aircraft catch-all is impossible: **PMDG** writes its cockpit controls without L:vars (CDA struct offsets, inversions, momentary params), so a string-keyed `SetLVar` catch-all is meaningless for it, and the **HS787** drives many of its controls through K/H-event tables a `SetLVar` catch-all cannot replace; only its plain-named `XMLVAR_*` controls are ordinary L:var writes. The standard already exists at the MainForm `SetLVar`-fallback layer; each def only adds explicit cases for non-plain-write controls.
 
 **RPN number formatting must be invariant fixed-point** — `value.ToString("0.################", InvariantCulture)` (or `"0.###"`-style) — NEVER default `{0}` formatting or `$"{double}"` interpolation: the former emits scientific notation for small/large magnitudes (`1E-05`) and the latter uses CurrentCulture (`87,5` on comma-decimal locales); the MSFS RPN parser rejects both. Same rule for every `ExecuteCalculatorCode` call that embeds a computed double (the A380 temp-selector was bitten).
 
@@ -582,12 +582,114 @@ git mv MSFSBlindAssist/Forms/SomeForm.cs MSFSBlindAssist/Forms/B737/SomeForm.cs
 ### ScreenReaderAnnouncer
 **File:** `Accessibility/ScreenReaderAnnouncer.cs`
 
-Multi-method screen reader communication with dual approach:
-- NVDA direct support via NvdaControllerWrapper
-- Universal screen reader support via TolkWrapper (JAWS, Window-Eyes, etc.)
-- Configurable announcement modes (ScreenReader vs SAPI)
-- Settings persistence for announcement preferences
-- Fallback SAPI TTS when screen readers unavailable
+Every announcement goes to the running screen reader through Prism (`ScreenReaderOutput`, below), spoken and
+brailled, or else to System.Speech (SAPI). `Announce` queues (`interrupt: false`), `AnnounceImmediate` cuts off what
+the reader is saying (`interrupt: true`). Screen readers are used only in Screen Reader mode
+(`ScreenReaderAnnouncer.UsesScreenReader`): SAPI mode keeps the Windows voice whatever reader is running, as the guide
+promises for a reader not working with BA. (Before Prism, a running NVDA or JAWS overrode a saved SAPI choice; the
+Settings status box says "SAPI is chosen" beside a found reader, so a pilot updating with SAPI saved learns why.)
+When System.Speech cannot start, or a `SpeakAsync` throws, the screen reader is used whatever the mode
+(`TriesScreenReader`): a broken SAPI never silences a pilot whose reader works.
+
+Where one announcement goes is the static `ScreenReaderAnnouncer.Route` (`AnnouncementDeliveryTests`). An
+interrupting announcement silences both voices: when the reader takes it, `SpeakAsyncCancelAll` still runs, because
+messages sent while the reader was away (closed, restarting) are queued in System.Speech, and that backlog would
+otherwise talk over the reader with nothing to stop it. A queued announcement cancels nothing.
+
+### ScreenReaderOutput and PrismScreenReaderBackends (every screen reader through Prism)
+**Files:** `Accessibility/ScreenReaderOutput.cs`, `Accessibility/PrismScreenReaderBackends.cs`,
+`Accessibility/SingleThreadScreenReaderBackends.cs`
+
+Prism ([github.com/ethindp/prism](https://github.com/ethindp/prism)) through its .NET package Prismatoid
+(NuGet `Prismatoid` 0.4.0, MPL-2.0; its native `prism.dll` comes from the package's `runtimes\win-x64` folder). It
+replaced Tolk and the NVDA controller client (2026-11, after PR #365's reviewer asked for ZDSR this way); neither
+DLL ships any more, and `RuntimeChecker.RequiredDlls` asks for `prism.dll` and `Prismatoid.dll` instead. The updater
+only overlays, so an install updated in place kept both; `Patching/RetiredScreenReaderLibrariesCleanup` removes them
+at start-up, only where `prism.dll` sits beside the exe, and only those two files.
+
+- **Which readers.** The nine screen readers Prism reaches on Windows, named one by one
+  (`PrismScreenReaderBackends.IsScreenReader`), in Prism's priority order: NVDA (103), then PC-Talker, ZDSR and Boy
+  PC Reader (101), then JAWS, ZoomText, Sense Reader, System Access and Window-Eyes (100). Prism's speech engines
+  (SAPI, OneCore) and its UI Automation backend are not used, and a backend a later Prism adds is used only once it
+  is added to that list: a speech engine always starts, so taken for a screen reader it would be "detected" on every
+  PC. Each reader's own library comes from its installation: ZDSR's `ZDSRAPI_x64.dll` through ZDSR's registry path,
+  NVDA over its own RPC endpoint, JAWS over COM.
+- **One thread.** Every call to Prism (its start, each connection, `Speak`, `Braille`, closing) runs on one
+  background thread of its own, a single-threaded apartment like the UI thread
+  (`SingleThreadScreenReaderBackends`, which `ScreenReaderOutput.Shared` wraps the Prism backends in). Announcements
+  come from the UI thread and from background timers (the First Officer managers) and share one connection; JAWS's
+  COM connection belongs to the thread that made it, and Tolk failed silently off the UI thread for the same reason.
+  The caller waits for its call and gets its result or its exception, at most 2 s (`CallTimeoutMs`): a reader that
+  hangs (JAWS's COM call while JAWS is busy) gets a `TimeoutException`, like a refusal, so the message falls through
+  to the next reader or SAPI instead of freezing the UI thread, and until the hung call returns every later call
+  fails at once. A connection made after its caller gave up is closed on that thread. Prism's start has no limit.
+- **What each reader is asked.** Only what its Prism backend says it supports, read from its feature flags: a reader
+  without `SupportsSpeak` is skipped, one without `SupportsBraille` is never sent braille. The interrupt is each
+  reader's own: NVDA cancels its speech then speaks, ZDSR takes its `bInterrupt` flag, JAWS `SayString`'s flush.
+- **simdutf's AVX2 kernel.** Prism v0.17.3 bundles simdutf 9.0.0, and every Windows reader backend converts the text
+  to UTF-16 with it before speaking or brailling. On a CPU with AVX-512 simdutf picks its "icelake" kernel, which
+  fails valid text: measured 2026-11-29 on a Ryzen 9 9950X3D, "a▶", "a—" and "a↑" (a three-byte character at an odd
+  UTF-16 position) came back `PRISM_ERROR_INVALID_UTF8`, so NVDA refused GSX's menu ("Additional Services ▶") and
+  Windows speech spoke it. Forcing the "haswell" kernel converts them all. `PrismScreenReaderBackends` sets simdutf's
+  own `SIMDUTF_FORCE_IMPLEMENTATION=haswell` before its first call into `prism.dll`, only where AVX2, BMI1 and BMI2
+  run and never over a value the PC already sets (`SimdutfKernelToForce`). `PrismUtf8ConversionTests` converts those
+  strings through the real `prism.dll` (SAPI to memory, nothing heard). Check this on a Prismatoid upgrade.
+- **Keeping a reader.** The first reader that starts is kept while it takes messages. `ScreenReaderOutput.Shared` is
+  the one instance; Prism itself starts on the first announcement, so the test doubles that subclass the announcer
+  never load `prism.dll`.
+- **A reader that closed, or is not speaking yet.** Its next `Speak` throws (measured for NVDA and ZDSR closing,
+  and for NVDA in its first seconds). When the connection spoke before, one fresh connection to the same reader is
+  given that same message first: if the reader runs, only the connection was at fault. When that fails too, or the
+  connection never spoke, the message goes to the other readers, each failing one left out, then to SAPI. A failing
+  reader is logged once per run of failures.
+- **A reader that restarted.** Measured 2026-11-24 (Prismatoid 0.4.0, NVDA and ZDSR): one connection keeps speaking
+  across a restart of its reader (`nvda -r`; NVDA quit and started 10 s later; ZDSR stopped and started), and a
+  connection whose `Speak` failed while NVDA was closed speaks again once NVDA is back. So with these two the fresh
+  connection above is a safety net, for a reader or a later Prism whose connection does not come back.
+- **Fresh connections.** Every backend is created with `CreateBackend`, never Prism's cached `AcquireBackend`: each
+  connection is closed by whoever asked for it (`DetectNow`'s probe, a reader given one message to try), and closing
+  a shared cached instance would close it under the reader in use.
+- **Measured live, 2026-11-24** (the real Prism on one thread, NVDA and ZDSR, one at a time unless said): speech
+  from the UI thread, pool threads and extra STA and MTA threads, 30 of 30 from six threads at once; a reader
+  started later picked up at the next look; with no reader for two minutes the looks came 30 s apart and ZDSR,
+  started then, was used from the next one; NVDA started while ZDSR was in use had one message refused (ZDSR kept
+  its connection and spoke it), took over 5 s later, and ZDSR took the first message after NVDA closed; with three
+  long messages queued in System.Speech, the first interrupting announcement ZDSR took silenced it.
+- **A reader that starts later.** Readers are looked for again at most every 5 s (`RescanIntervalMs`). While none is
+  in use, all of them, and the first that starts is used. While one is in use, only those above it (NVDA started
+  after ZDSR): a reader that has started is given the message first, and the one in use is closed only once that
+  reader has spoken, because closing a connection can drop what the reader has queued. So NVDA's own ~8 s start-up
+  costs ZDSR nothing. A reader that starts but keeps failing (one above the one in use, or any while none is) is
+  tried again after 5, 10, 20 and 40 s, then every 60 s (`MaxTrialWaitMs`), and its starts do not count as a reader
+  having run: only a reader that has spoken restarts the two minutes before the slow look. Prism's availability
+  callback is not used: measured 2026-11-24, it reported NVDA's comings and goings but never ZDSR's.
+- **Braille.** Every spoken message is also sent to `Braille`, separately: never Prism's `Output`, which fails as a
+  whole when braille does. The pilot can turn it off (`UserSettings.BrailleAnnouncements`, default on, the
+  Announcements tab's "Show announcements on the braille display"): the announcer reads it per message and passes it
+  to `TrySpeak`, so speech is unchanged and the braille display keeps what the pilot reads (the MCDU). ZDSR with no braille display fails every braille call (its API returns 3, Prism reports
+  `PRISM_ERROR_INTERNAL`); that is logged once per reader and the message still counts as spoken.
+- **Settings.** The Announcements tab's status box calls `DetectNow()` on the same instance, so it names the reader
+  the announcer uses. `DetectNow` checks the reader in use is still running (it keeps that connection, closing its
+  own probe copy), so a reader that closed since the last message is not named; with none in use it takes the first
+  that starts. A reader above the one in use is not named until it has spoken: it gets the next message at once.
+  The box's text is `ScreenReaderAnnouncer.DetectionStatusText`, which says the voice the pilot hears: "BA speaks
+  through NVDA", "SAPI is chosen, so BA speaks with Windows speech", or, when System.Speech could not start
+  (`WindowsSpeechFailedToStart`), that the reader speaks although SAPI is chosen. A reader that has not spoken yet
+  (`ActiveReaderHasSpoken`; NVDA in its first seconds) is named as found, not as the voice. With no reader it never
+  recommends SAPI: SAPI mode keeps the Windows voice after a reader starts. The box is three lines high;
+  `Every_status_fits_in_the_status_box` measures every status in the real control.
+- **Cost.** Measured live: Prism's start plus the first selection 35 to 105 ms (once); a message 0.2 to 0.5 ms; a
+  rescan with no reader running about 10 ms. Prismatoid 0.4.0 leaks about 1 KB of native memory per failed
+  `CreateBackend` (its `PrismBackend` constructor throws without freeing the native object; measured by the review:
+  16,000 failed creates, 15.6 MB, no handle or thread growth). With no reader running in Screen Reader mode that was
+  about 6 MB an hour at one look every 5 s, so once no reader has run for two minutes (`NoReaderSlowAfterMs`) the
+  look comes every 30 s (`SlowRescanIntervalMs`, about 1 MB an hour); a reader started then is picked up within 30 s,
+  and opening Settings looks at once and brings the 5 s look back. With a reader in use only the readers above it
+  are probed (NVDA alone probes none; JAWS four, about 2.9 MB an hour at one look every 5 s), and once none of them
+  has run for two minutes they too are looked for every 30 s. Worth an upstream report.
+- **Tests.** `ScreenReaderOutputTests` drive the selection through a fake `IScreenReaderBackends`,
+  `SingleThreadScreenReaderBackendsTests` the one thread, `PrismScreenReaderListTests` the list of readers; the real
+  Prism is exercised only live (NVDA, ZDSR, SAPI). JAWS was not available to test live.
 
 ### HotkeyManager
 **File:** `Hotkeys/HotkeyManager.cs`
@@ -671,9 +773,8 @@ See [Taxi Guidance — Taxi-Data Augmentation Pipeline](taxi-guidance.md#taxi-da
 
 4. **Button State Mapping**: Unified mapping system tracks button events to their corresponding state variables for automatic announcements
 
-5. **Dual Screen Reader Support**:
-   - Primary: Direct NVDA integration via controller client
-   - Secondary: Universal support through Tolk wrapper
+5. **Screen Reader Support**:
+   - Every screen reader (NVDA, JAWS, ZDSR and the rest) through Prism, spoken and brailled
    - Fallback: SAPI text-to-speech
 
 6. **Configurable Accessibility**: User-selectable announcement modes with persistent settings

@@ -28,6 +28,11 @@ namespace MSFSBlindAssist.Services;
 /// <item>the Synaptic A220 — its FG mode, flight stage, APU, master caution/warning, reverser and
 /// EXEC-prompt call-outs (each branch also checks its row itself). Its display pump speaks from a
 /// timer, outside this wrap, so every pump call-out checks a synthetic row ([A220-39]).</item>
+/// <item>the BlueBird 757 — its flaps, speedbrake, parking brake, MCP light and EXEC light call-outs,
+/// its radio, autoflight and ground power rows and the base class's trim call-out (the 757 has no
+/// glideslope call-out: it does not use the simulator's nav radio; its map's status rows speak on the generic
+/// path, where the same list gates them; its three gear legs speak the one "Gear" row's call-out,
+/// so they are <see cref="IAircraftDefinition.IsMuteWrapExempt"/> and check that row themselves).</item>
 /// </list>
 /// The Fenix announces on the generic path, where its own gate lives, so it is not wrapped. Anything
 /// a definition speaks from a TIMER or a batch hook runs outside this wrap and must still check its
@@ -50,6 +55,7 @@ public static class DefAnnounceMuteSets
         "TFDI_MD11" => settings.Md11DisabledMonitorVariablesSet,
         "FBW_A380" => settings.A380DisabledMonitorVariablesSet,
         "SYNAPTIC_A220" => settings.A220DisabledMonitorVariablesSet,
+        "BBS_757" => settings.BBS757DisabledMonitorVariablesSet,
         _ when aircraftCode.StartsWith("PMDG_", StringComparison.Ordinal) => settings.PMDGDisabledMonitorVariablesSet,
         _ => null,
     };

@@ -546,18 +546,18 @@ public partial class HorizonSim787Definition : BaseAircraftDefinition
         if (varKey == "HS787_BaroSetting")
         {
             int hpa = (int)Math.Round(value * 33.8639);
-            text = $"{hpa} hPa ({value:0.00} inHg)";
+            text = FormattableString.Invariant($"{hpa} hPa ({value:0.00} inHg)");
             return true;
         }
         // EICAS N1/N2 are 0..1 ratios -> percent; gross weight kg -> tonnes.
         if (varKey is "HS787_EicasN1_1" or "HS787_EicasN1_2" or "HS787_EicasN2_1" or "HS787_EicasN2_2")
         {
-            text = $"{value * 100:0.0} percent";
+            text = FormattableString.Invariant($"{value * 100:0.0} percent");
             return true;
         }
         if (varKey == "HS787_EicasGwKg")
         {
-            text = $"{value / 1000.0:0.0} tonnes";
+            text = FormattableString.Invariant($"{value / 1000.0:0.0} tonnes");
             return true;
         }
         text = "";
@@ -841,8 +841,8 @@ public partial class HorizonSim787Definition : BaseAircraftDefinition
                 Type = SimConnect.SimVarType.LVar,
                 UpdateFrequency = SimConnect.UpdateFrequency.Continuous,
                 IsAnnounced = true,
-                // Individual SimConnect subscription so the panel Refresh button's
-                // RequestVariable(ONCE) call gets a per-var data definition to query.
+                // Individual SimConnect subscription so the status-display refresh's
+                // (F5 / the 1 s tick) RequestVariable call gets a per-var data definition to query.
                 // Batched continuous vars share a struct slot and have no per-var
                 // data def, so RequestVariable is a silent no-op and the on-demand
                 // display path times out with "--" until a value-CHANGE event fires.
@@ -3162,12 +3162,12 @@ public partial class HorizonSim787Definition : BaseAircraftDefinition
             // =====================================================================
             // Batch 6 — Radio panel (COM1 / COM2) + transponder squawk.
             // Layout mimics PMDG 777: each radio row has Active (display button),
-            // Standby (TextBox + Set), Swap (button). Each SimVar is continuously
+            // Standby (TextBox, Enter applies), Swap (button). Each SimVar is continuously
             // monitored — when the value changes (post-swap, post-set, or via VR
             // hand), ProcessSimVarUpdate announces the new frequency.
             //
-            // MainForm rendering: keys with "_SET" + COM_ prefix render as TextBox
-            // + Set button. PreventTextInput on the Active key forces a button
+            // MainForm rendering: keys with "_SET" + COM_ prefix render as a TextBox
+            // that Enter applies. PreventTextInput on the Active key forces a button
             // render. K-event firing for SET / SWAP goes through MainForm's existing
             // generic handling (COM_STBY_RADIO_SET_HZ, COM_STBY_RADIO_SWAP, etc.).
             // =====================================================================

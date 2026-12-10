@@ -1,0 +1,1 @@
+PMDG 737 with the optional FANS2 CDU: in the CDU window, eight page buttons and their Alt keys opened the wrong page. They now open the page they name. The buttons are named after the keys your CDU actually has, and the FANS2 keys have shortcuts of their own: Alt+V for VNAV, Alt+T for ATC and Alt+O for FMC Comm.

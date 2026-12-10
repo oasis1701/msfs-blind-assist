@@ -5,7 +5,8 @@ namespace MSFSBlindAssist.Aircraft;
 
 /// <summary>
 /// Final-approach PM callouts (plan W4, pilot-guide standards): localizer alive +
-/// within-1-dot cue (the vectored-ILS APPR timing aid, A220-FOT-22-30-012),
+/// within-1-dot cue (the vectored-ILS APPR timing aid, A220-FOT-22-30-012 — its own
+/// window, <see cref="A220LocalizerCue"/>, since intercepts are flown above 2500 ft RA),
 /// Stabilized/Not-stabilized at the 1000 ft gate, Speed/Sink-rate exceedances on
 /// final, and Bank/Pitch in the flare (the A220 tail-strike-protection calls).
 ///
@@ -13,14 +14,15 @@ namespace MSFSBlindAssist.Aircraft;
 /// stopgap resolution (the flare calls especially are coarse at 1 Hz); none of
 /// these duplicate a native aural (verified against the AuralVars list: the
 /// aircraft speaks only V1, radio heights, minimums and warnings).
-/// Everything is latched per approach and resets above 2500 ft RA or on ground.
+/// Everything else is latched per approach and resets above 2500 ft RA or on ground.
 /// </summary>
 public partial class SynapticA220Definition
 {
     private double _apprVsi, _apprPitch, _apprBank, _apprCdi, _apprIas;
     private bool _apprHasLoc;
     private double _apprPrevRa = double.NaN;
-    private bool _locAliveCalled, _locOneDotCalled, _stabGateCalled;
+    private bool _stabGateCalled;
+    private readonly A220LocalizerCue _locCue = new();
     private long _sinkCallTicks, _speedCallTicks, _flareCallTicks;
 
     private void ObserveApproachCallouts(string varName, double value, ScreenReaderAnnouncer announcer)
@@ -35,6 +37,7 @@ public partial class SynapticA220Definition
             case "A22X_IAS": _apprIas = value; return;
             case "SIM_ON_GROUND" when value > 0.5:
                 ResetApproachLatches();
+                _locCue.Reset();
                 return;
             case "A22X_RA":
                 break; // the 1 Hz evaluation tick
@@ -47,6 +50,12 @@ public partial class SynapticA220Definition
         _apprPrevRa = ra;
         try
         {
+            // ---- Localizer alive / within one dot: its own window (A220LocalizerCue) ----
+            bool onGround = _sim != null && Cached(_sim, "SIM_ON_GROUND") > 0.5;
+            if (_locCue.Step(onGround, _apprHasLoc, _apprCdi, ra, _apprVsi) is { } locLine
+                && !Muted(A220MonitorRows.ApproachKey))
+                announcer.Announce(locLine);
+
             if (ra > 2500 || double.IsNaN(prevRa))
             {
                 if (ra > 2500) ResetApproachLatches();
@@ -59,24 +68,6 @@ public partial class SynapticA220Definition
             // own synthetic row. The latches still advance while muted, so un-muting mid-
             // approach never replays an old call.
             bool quiet = Muted(A220MonitorRows.ApproachKey);
-
-            // ---- Localizer alive / within one dot (any altitude below 2500) -----
-            // Stock CDI is ±127 full-scale (≈2.5 dots); "alive" = needle off the peg,
-            // "one dot" ≈ 51. Gated on a tuned localizer so a no-signal 0 can't fake it.
-            if (_apprHasLoc)
-            {
-                double cdi = Math.Abs(_apprCdi);
-                if (!_locAliveCalled && cdi < 120 && cdi > 2)
-                {
-                    _locAliveCalled = true;
-                    if (!quiet) announcer.Announce("Localizer alive");
-                }
-                if (_locAliveCalled && !_locOneDotCalled && cdi <= 51)
-                {
-                    _locOneDotCalled = true;
-                    if (!quiet) announcer.Announce("Localizer within one dot");
-                }
-            }
 
             bool descending = _apprVsi < -200;
 
@@ -154,8 +145,6 @@ public partial class SynapticA220Definition
 
     private void ResetApproachLatches()
     {
-        _locAliveCalled = false;
-        _locOneDotCalled = false;
         _stabGateCalled = false;
     }
 }

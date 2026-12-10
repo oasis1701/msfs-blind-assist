@@ -1545,12 +1545,14 @@ public class SynapticA220SystemsSpeechTests : IDisposable
 
         var (loud, heard) = Pump();
         loud.ProcessDisplaysSnapshot(Fma("[]"));                      // silent baseline
+        loud.ProcessDisplaysSnapshot(Fma(retard));                    // first look: confirmed by the next
         loud.ProcessDisplaysSnapshot(Fma(retard));
         Assert.Equal(new[] { "Retard" }, heard.All);
 
         Mute(A220MonitorRows.FmaKey);
         var (quiet, silent) = Pump();
         quiet.ProcessDisplaysSnapshot(Fma("[]"));
+        quiet.ProcessDisplaysSnapshot(Fma(retard));
         quiet.ProcessDisplaysSnapshot(Fma(retard));
         Assert.Empty(silent.All);
 
@@ -1841,7 +1843,8 @@ public class SynapticA220SystemsSpeechTests : IDisposable
         def.ProcessDisplaysSnapshot(Fma(flc));                        // the loaded flight's modes
         Assert.Empty(speech.All);                                     // a new baseline, not a change
 
-        def.ProcessDisplaysSnapshot(Fma(spd));                        // a real change after it still speaks
+        def.ProcessDisplaysSnapshot(Fma(spd));                        // a real change after it still speaks,
+        def.ProcessDisplaysSnapshot(Fma(spd));                        // once a second look confirms it
         Assert.Equal(new[] { "SPD" }, speech.All);
     }
 
@@ -1905,9 +1908,9 @@ public class SynapticA220SystemsSpeechTests : IDisposable
         Assert.Equal("Next waypoint WALET, 12.3 miles", Press(def, HotkeyAction.ReadNDWaypoint).All.Single());
     }
 
+    // Alt+P and Alt+N open the PFD and ND display windows (SynapticA220Definition.DisplayWindows),
+    // so only the standby instrument still points elsewhere.
     [Theory]
-    [InlineData(HotkeyAction.ReadDisplayND, "Ctrl+W")]
-    [InlineData(HotkeyAction.ReadDisplayPFD, "Shift+1 to Shift+6")]
     [InlineData(HotkeyAction.ReadDisplayISIS, "B reads the altimeter")]
     public void AiDisplayReads_PointAtWhereTheDataIs(HotkeyAction action, string pointer)
         => Assert.Contains(pointer, Press(new SynapticA220Definition(), action).All.Single());

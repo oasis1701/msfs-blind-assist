@@ -1,0 +1,1 @@
+GSX dialogs from an airport or aircraft profile (a question with buttons, a list to choose from, text boxes, a progress bar) now open as a window you can answer with the keyboard, and are read aloud. Until now they appeared only inside the simulator, where a screen reader could not see them, and the service you had asked for never started.

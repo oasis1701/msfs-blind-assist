@@ -120,10 +120,22 @@
       ['A22X.Status Data', 'status', 'sys', 6000],
       ['A220.FMS Position', 'fmspos', 'sys', 6000],
       ['A220.Flight Plan Update', 'fpln', 'fpln', 10000],
-      ['A22X.ISI Data', 'isi', 'isi', 6000]
+      ['A22X.ISI Data', 'isi', 'isi', 6000],
+      // The rest of the aircraft's own data feed (found 2026-12-06 by listing every
+      // "A22X.<store>" the display bundle subscribes to). These are what the DUs draw
+      // FROM, so a value read here is the value on the glass, with no screen position
+      // or half-drawn frame in between. Group 'win' = read only by the display windows
+      // (A.stores()), which also take L PFD, L ADS, engines, gear, doors, status and ATC above.
+      ['A22X.L IRS Data', 'irs', 'win', 6000],
+      ['A22X.Fuel Data', 'fuel', 'win', 6000],
+      ['A22X.Air Data', 'air', 'win', 6000],
+      ['A22X.Hydraulic Data', 'hyd', 'win', 6000],
+      ['A22X.Anti Ice Data', 'ice', 'win', 6000]
     ];
     var CB_STALE_MS = {};
     for (var cbi = 0; cbi < CB_STORES.length; cbi++) CB_STALE_MS[CB_STORES[cbi][0]] = CB_STORES[cbi][3];
+    // The display windows (A220DisplayRows) know two stores by their own names.
+    var CB_WINDOW_KEY = { 'A22X.L PFD Data': 'pfdd', 'A22X.L ADS Data': 'ads' };
     // Survives a re-install: the agent is re-evaluated whenever the page reloads or the
     // socket reconnects, and registering a fresh view listener each time would leak one
     // per reconnect (the aircraft's own wrapper has an unregister(); we simply keep ours).
@@ -270,6 +282,134 @@
       }
     }
 
+    // ---- The FMS's own flight plan stores ------------------------------------
+    // "A220.Flight Plan Update" carries the active, secondary and modified plans whole:
+    // every leg (ident, fix, constraints, discontinuity, hold), its path (course,
+    // distance, annotation) and the procedures — the data the ROUTE pages draw from,
+    // indexed by the same legIdx the row handlers take. It posts CHANGES, and arrays
+    // change by a splice record under the key "~" ([start, deleteCount, items]) plus
+    // per-index patches — the aircraft's own reducer (hb / mk / X$ in the bundle),
+    // copied here rule for rule. A patch that does not fit what we hold means our copy
+    // is not whole: drop it and ask for a full one, exactly as the aircraft does.
+    var FP_VERSION = 1;
+    var fpState = window.__a220Fp;
+    if (!fpState || fpState.v !== FP_VERSION) {
+      fpState = { v: FP_VERSION, plan: {}, status: {}, stamp: 0, sub: null, misses: 0 };
+      window.__a220Fp = fpState;
+    }
+    function fpIsObj(v) { return v !== null && typeof v === 'object' && !(v instanceof Array); }
+    function fpMergeArr(t, e) {
+      var miss = false, r = e['~'];
+      if (r instanceof Array) {
+        if (r[0] + r[1] > t.length) return true;
+        Array.prototype.splice.apply(t, [r[0], r[1]].concat(r[2]));
+      }
+      for (var n in e) {
+        if (n === '~' || !Object.prototype.hasOwnProperty.call(e, n)) continue;
+        var i = Number(n), a = e[n], o = t[i];
+        if (fpIsObj(a)) {
+          if (o instanceof Array) miss = fpMergeArr(o, a) || miss;
+          else if (fpIsObj(o)) miss = fpMergeObj(o, a) || miss;
+          else miss = true;
+        } else if (a !== o) t[i] = a;
+      }
+      return miss;
+    }
+    function fpMergeObj(t, e) {
+      var miss = false;
+      for (var k in e) {
+        if (!Object.prototype.hasOwnProperty.call(e, k)) continue;
+        var n = e[k], cur = t[k];
+        if (fpIsObj(n)) {
+          if (cur instanceof Array) miss = fpMergeArr(cur, n) || miss;
+          else if (fpIsObj(cur)) miss = fpMergeObj(cur, n) || miss;
+          else t[k] = n;
+        } else if (n !== cur) t[k] = n;
+      }
+      return miss;
+    }
+    function fpPlanWhole(pl) {
+      return !!pl && (pl.legs instanceof Array) && (pl.paths instanceof Array) && (pl.segments instanceof Array);
+    }
+    function fpWhole() {
+      var p = fpState.plan;
+      return fpPlanWhole(p.active) && fpPlanWhole(p.secondary) && (p.modified == null || fpPlanWhole(p.modified));
+    }
+    function fpSubscribe() {
+      if (!cbState.listener || fpState.sub === cbState.listener) return;
+      // Only once the listener is known to be connected: a subscription made before
+      // that is dropped without an error (see ensureCommBus).
+      if (!cbState.ready && !cbEverDelivered()) return;
+      fpState.sub = cbState.listener;
+      fpState.plan = {}; fpState.status = {};
+      try {
+        cbState.listener.on('A220.Flight Plan Update', function (json) {
+          try {
+            var r = JSON.parse(json), p = fpState.plan, miss = false;
+            var top = ['selected', 'tae', 'xtk', 'along_track'];
+            for (var i = 0; i < top.length; i++) if (r[top[i]] !== undefined) p[top[i]] = r[top[i]];
+            if (r.active) { if (!p.active) p.active = {}; miss = fpMergeObj(p.active, r.active) || miss; }
+            if (r.secondary) { if (!p.secondary) p.secondary = {}; miss = fpMergeObj(p.secondary, r.secondary) || miss; }
+            if ('modified' in r) {
+              if (r.modified) { if (!p.modified) p.modified = {}; miss = fpMergeObj(p.modified, r.modified) || miss; }
+              else p.modified = null;
+            }
+            fpState.stamp = Date.now();
+            if (miss) { fpState.misses++; fpState.plan = {}; cbState.lastResync = 0; cbResync(); }
+          } catch (e2) { }
+        });
+        cbState.listener.on('A220.Flight Plan Status', function (json) {
+          try { fpMergeObj(fpState.status, JSON.parse(json)); } catch (e2) { }
+        });
+      } catch (e3) { cbState.err = 'fp:' + (e3 && e3.message); }
+    }
+    // One plan, cut down to what the app reads. `i` is the aircraft's own leg index.
+    function fpCompact(pl) {
+      if (!fpPlanWhole(pl)) return null;
+      function ap(x) { return x && x.airport ? x.airport.ident : null; }
+      var o = pl.origin || {}, d = pl.destination || {}, legs = [];
+      for (var i = 0; i < pl.legs.length; i++) {
+        var l = pl.legs[i] || {}, pa = pl.paths[i] || {};
+        legs.push({
+          i: i, id: l.ident == null ? null : '' + l.ident, disco: !!l.discontinuity,
+          alt: l.altitude || null, spd: l.speed || null,
+          ovf: !!l.overfly, faf: !!l.is_faf, hold: !!l.hold, dto: !!l.direct_to,
+          dist: typeof pa.distance === 'number' ? pa.distance : null,
+          crs: typeof pa.course === 'number' ? pa.course : null
+        });
+      }
+      var segs = [];
+      for (i = 0; i < pl.segments.length; i++) {
+        var sg = pl.segments[i] || {};
+        segs.push({ typ: sg.typ, via: sg.via == null ? null : '' + sg.via, len: sg.len || 0 });
+      }
+      return {
+        callsign: pl.callsign || null, origin: ap(o), destination: ap(d), alternate: ap(pl.alternate),
+        rwy: o.departure_runway || null, sid: o.departure_procedure || null,
+        star: d.arrival_procedure || null, appr: d.approach_procedure || null,
+        cruise: typeof pl.cruise === 'number' ? pl.cruise : null,
+        from: pl.from && pl.from.ident ? '' + pl.from.ident : null,
+        legs: legs, segs: segs
+      };
+    }
+    // {ok, whole, ageMs, selected (0 ACT / 1 SEC / 2 MOD), active, secondary, modified}.
+    // `whole` false means a full copy has been asked for and is not here yet: the
+    // caller shows nothing rather than a partial route.
+    A.plan = function () {
+      if (!ensureCommBus()) return JSON.stringify({ ok: false, reason: 'no_listener' });
+      fpSubscribe();
+      var whole = fpWhole();
+      if (!whole) cbResync();
+      var p = fpState.plan;
+      return JSON.stringify({
+        ok: true, whole: whole, ageMs: fpState.stamp ? Date.now() - fpState.stamp : -1,
+        selected: typeof p.selected === 'number' ? p.selected : null,
+        active: whole ? fpCompact(p.active) : null,
+        secondary: whole ? fpCompact(p.secondary) : null,
+        modified: whole && p.modified ? fpCompact(p.modified) : null
+      });
+    };
+
     // RegisterViewListener is ASYNCHRONOUS: it takes a callback fired once the listener is
     // actually connected, and a subscription made before that can be dropped on the floor.
     // The aircraft's own wrapper gets away with subscribing immediately only because its
@@ -320,7 +460,20 @@
     var CB_FIELDS = {
       af: ['l_fd', 'r_fd', 'lateral', 'lateral_arm', 'vertical', 'vertical_arm_vert',
            'at_mode', 'cmd_lateral', 'cmd_vertical_fpa', 'cmd_vertical_pitch',
-           'ap_master', 'at_master', 'approach_status'],
+           'ap_master', 'at_master', 'approach_status',
+           // The whole FMA, field for field as PFD/FMA/index.tsx draws it.
+           'lateral_appr', 'lateral_arm_appr', 'dead_reckoning',
+           'vertical_vnav', 'vertical_capture',
+           'vertical_arm_hold', 'vertical_arm_hold_vnav', 'vertical_arm_vert_vnav',
+           'vertical_arm_appr', 'vertical_arm_appr_vnav',
+           'vnav_invalid', 'vpath_invalid', 'at_mode_armed',
+           'vnav_target_alt_ft', 'vnav_target_alt_m', 'vnav_target_vs_fpm',
+           'vnav_target_spd_ias', 'vnav_target_spd_mach', 'vnav_target_spd_in_mach',
+           'ap_disengage', 'at_disengage'],
+      pfdd: ['ra_alt', 'v1', 'vr', 'v2', 'vt', 'vac', 'vref', 'minimums_mode', 'minimums',
+             'minimums_alert', 'speed_bug_fms', 'speed_bug_ias', 'speed_bug_mach',
+             'gnd_prox_caut', 'windshear_ahead_caut', 'windshear_caut',
+             'windshear_ahead_warn', 'windshear_warn', 'pull_up_warn', 'stall_warn'],
       fcp: ['spd_sel_ias', 'spd_sel_mach', 'spd_in_mach', 'spd_fms', 'hdg_sel',
             'alt_sel_ft', 'alt_sel_m', 'alt_in_m', 'vs_sel', 'vs_mode'],
       fc: ['pitch_trim', 'pitch_trim_up', 'pitch_trim_dn', 'rudder_trim'],
@@ -368,6 +521,7 @@
       var maxAge = maxAgeMs || CB_STALE_MS[name] || 3000;
       if (!raw || !cbStamp[name] || (Date.now() - cbStamp[name]) > maxAge) return null;
       var want = CB_FIELDS[key], out = {};
+      if (!want) return raw;   // no field list: the display windows take the store whole
       for (var i = 0; i < want.length; i++) {
         var f = want[i];
         out[f] = (raw[f] === undefined) ? null : raw[f];
@@ -400,6 +554,22 @@
         if (CB_STORES[i][2] !== 'afdx') continue;   // the walks need only their own blocks
         out[CB_STORES[i][1]] = cbBlock(CB_STORES[i][1], CB_STORES[i][0]);
       }
+      return JSON.stringify(out);
+    };
+
+    /// Every store WHOLE, for the display windows (PFD, navigation, engine and the
+    /// system pages). A store the aircraft has stopped sending comes back null, exactly
+    /// as the aircraft's own displays blank it; one never seen whole asks for a resync.
+    A.stores = function () {
+      ensureCommBus();
+      var out = { ok: !!cbState.listener, diag: cbDiag(), s: {} }, missing = false;
+      for (var i = 0; i < CB_STORES.length; i++) {
+        var name = CB_STORES[i][0], raw = cbData[name];
+        var fresh = raw && cbStamp[name] && (Date.now() - cbStamp[name]) <= CB_STALE_MS[name];
+        out.s[CB_WINDOW_KEY[name] || CB_STORES[i][1]] = fresh ? raw : null;
+        if (!raw) missing = true;
+      }
+      if (missing) cbResync();
       return JSON.stringify(out);
     };
 
@@ -609,12 +779,19 @@
         cas.push({ t: raw[n].t, c: colorOf(raw[n].el) });
       }
 
+      // A store never seen whole reads as "field absent" (they broadcast changes only),
+      // which C# would take for "no mode" — ask for a full copy until both are whole.
+      var afRaw = cbData['A22X.Autoflight Data'], pfRaw = cbData['A22X.L PFD Data'];
+      if (!afRaw || !('vertical_vnav' in afRaw) || !('at_mode' in afRaw) || !pfRaw || !('vr' in pfRaw)) cbResync();
+
       return JSON.stringify({
         ok: true, fma: fma, spd: spd, cas: cas,
+        afWhole: !!(afRaw && ('vertical_vnav' in afRaw) && ('at_mode' in afRaw) && ('lateral' in afRaw)),
         af: cbBlock('af', 'A22X.Autoflight Data'),
         fcp: cbBlock('fcp', 'A22X.FCP Data'),
         fc: cbBlock('fc', 'A22X.Flight Control Data'),
         sys: sysBlocks(),
+        pfdd: cbBlock('pfdd', 'A22X.L PFD Data'),
         diag: cbDiag()
       });
     };
@@ -1337,6 +1514,24 @@
       if (!n.del) return 'NO_DELETE';
       try { n.del(); } catch (e) { return 'CALL_ERR'; }
       return 'CALLED|' + n.val;
+    };
+    // Click a row's IDENT Input BY legIdx — the cockpit's "paste the scratchpad onto
+    // this line" gesture, for a waypoint row or (wantDisco) a discontinuity's own
+    // ▯ slot. Pasting a waypoint from further down onto a discontinuity is how the
+    // real FMS closes a gap and drops the legs in between. The CALLER must have put
+    // text on the aircraft scratchpad first: with an empty one this click COPIES the
+    // ident instead (see clickLegIdent). Fiber-addressed, so it cannot land on a
+    // neighbouring row, and it refuses (WRONG_ROW) rather than paste onto a real
+    // waypoint when the caller meant the gap.
+    A.clickLegIdentAt = function (legIdx, wantDisco) {
+      var n = rowNodesFor(legIdx, !!wantDisco);
+      if (!n) return 'NO_WINDOW';
+      if (!n.ident) return 'NO_ROW';
+      if (wantDisco && !n.isPh) return 'WRONG_ROW|' + n.val;
+      if (!wantDisco && n.isPh) return 'WRONG_ROW|discontinuity';
+      var r = n.rowRect;
+      return fireClick(r.left + r.width / 2, r.top + r.height / 2, n.ident.parentNode || n.ident)
+        ? 'CLICKED|' + n.val : 'NO_TARGET';
     };
     // Same icon as openLegMenuAt, but via synthetic pointer/mouse events at its
     // center (fireClick) instead of a direct props.onClick call. Fallback for

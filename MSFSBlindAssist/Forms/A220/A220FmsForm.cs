@@ -218,6 +218,21 @@ public sealed class A220FmsForm : Form
             // the list. The aircraft side goes through the store reset, NOT the
             // MKP CLEAR key — CLEAR is a one-char backspace that arms --DELETE--
             // on an empty scratchpad.
+            // Ctrl+C on a waypoint: its name into the scratchpad box, ready to commit on
+            // another line (a discontinuity, or the waypoint to replace) — the cockpit's
+            // copy-then-paste, without touching the aircraft until the commit.
+            else if (e.Control && e.KeyCode == Keys.C)
+            {
+                var sel = SelectedRow();
+                if (sel is { LegMenu: true } && !string.IsNullOrWhiteSpace(sel.Label))
+                {
+                    _scratchpad.Text = sel.Label;
+                    _announcer.AnnounceImmediate($"{sel.Label} in the scratchpad.");
+                }
+                else _announcer.AnnounceImmediate("Copy works on a waypoint row.");
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+            }
             else if (e.KeyCode == Keys.Back)
             {
                 MarkAction();
@@ -286,6 +301,7 @@ public sealed class A220FmsForm : Form
         Add("SimBrief &uplink", (_, _) => _ = RunUplinkFlowAsync(), 140);
         Add("&Wind request", (_, _) => _ = RunFlowAsync("Wind request",
             new[] { "FPLN", "WIND/TEMP", "FPLN WIND REQ" }), 130);
+        Add("Whole rou&te", (_, _) => _def.ShowRouteWindow(), 120);
         Add("Fue&l page", (_, _) => _ = RunFlowAsync("FUEL page",
             new[] { "FPLN", "FUEL" }), 110);
         Add("Set &V-speeds", (_, _) => _ = RunFlowAsync("PERF DEP SET VSPEEDS",
@@ -301,6 +317,8 @@ public sealed class A220FmsForm : Form
                 + "250/ or 250/FL120, set that waypoint's speed/altitude constraint (A above, B below).  "
                 + "Alt+C or Backspace: clear the scratchpad (also clears a stuck invalid entry).  "
                 + "Delete on a discontinuity row: remove it, then EXEC.  "
+                + "Ctrl+C on a waypoint: copy its name to the scratchpad; Commit on a discontinuity or another waypoint row then joins the route to it, dropping the waypoints in between.  "
+                + "Alt+T: the whole route in one list.  "
                 + "Alt+F: flight plan.  Alt+Shift+F: secondary flight plan.  Alt+P: PERF.  Alt+R: ROUTE.  Other pages: Go to page combo.  "
                 + "Alt+Home: back to the page rows.  "
                 + "PageUp/PageDown, Alt+Up/Alt+Down or Ctrl+Up/Ctrl+Down: previous/next page of a long list (inside a dialog: the dialog's own list).  "
@@ -452,6 +470,11 @@ public sealed class A220FmsForm : Form
             // (still Enter-clickable — some open pages). Page tiles live in the
             // "Go to page" combo, not the list. No row numbering (user ruling).
             var rows = new List<Row>();
+            // A pending modification, said in terms of the route: what EXEC would remove
+            // and add, from the FMS's own active and modified plans. First row, so it is
+            // heard before the page. Left out whenever the plan copy is not whole and fresh.
+            if (await PendingModificationAsync() is { } pendingMod)
+                rows.Add(new Row { Kind = Row.Kinds.Text, Display = pendingMod + ". Alt+E executes it, Alt+N cancels it." });
             // Aircraft leg indices for this page (see Row.LegIdx). Paired by
             // CONTENT via AlignLegIndices — a positional zip shifted every index
             // by two on a live plan (2026-07-30) because the fiber walk and the
@@ -1853,7 +1876,7 @@ public sealed class A220FmsForm : Form
     {
         if (_busy) return;
         var row = SelectedRow();
-        if (row is { LegMenu: true })
+        if (row is { LegMenu: true } or { DiscoIndex: >= 0 })
         {
             await CommitScratchpadToLegAsync(row);
             return;
@@ -2057,8 +2080,22 @@ public sealed class A220FmsForm : Form
         string text = _scratchpad.Text.Trim();
         if (text.Length == 0)
         {
-            _announcer.AnnounceImmediate(
-                "Type a waypoint in the scratchpad first. Enter on the row opens its revision menu.");
+            _announcer.AnnounceImmediate(row.DiscoIndex >= 0
+                ? "Type the waypoint to rejoin in the scratchpad first, or press Delete to remove the discontinuity."
+                : "Type a waypoint in the scratchpad first. Enter on the row opens its revision menu.");
+            return;
+        }
+        bool onDisco = row.DiscoIndex >= 0;
+        if (onDisco && row.LegIdx < 0)
+        {
+            // No aircraft index for this gap: a click placed by text could land on a
+            // waypoint beside it, so say so instead of guessing.
+            _announcer.AnnounceImmediate("Could not address this discontinuity. Press F5 to refresh and try again.");
+            return;
+        }
+        if (onDisco && IsConstraintEntry(text))
+        {
+            _announcer.AnnounceImmediate("A discontinuity takes a waypoint, not a speed or altitude constraint.");
             return;
         }
         if (IsConstraintEntry(text))
@@ -2072,16 +2109,30 @@ public sealed class A220FmsForm : Form
         {
             string typed = text.ToUpperInvariant();
             int before = _rows.Count(r2 => r2.LegMenu && r2.Label == typed);
+            // Joining to a waypoint already further down the route adds no new name:
+            // it shortens the route, so the leg count is the evidence there.
+            int legsBefore = _rows.Count(r2 => r2.LegMenu);
 
             string? sent = await TypeScratchpadVerifiedAsync(text);
             if (sent == null) return;
 
-            string? result = await _def.DisplaysAgentCallAsync(
-                $"clickLegIdent({A220DisplaysClient.JsString(row.Label)},{row.Occurrence})");
-            if (result != "CLICKED")
+            // By the aircraft's own leg index wherever the row has one (a repeated
+            // ident or a list that shifted cannot retarget it); by name otherwise.
+            string where = onDisco ? "discontinuity" : $"{row.Label} line";
+            int discosBefore = _rows.Count(r2 => r2.DiscoIndex >= 0);
+            string? result = row.LegIdx >= 0
+                ? await _def.DisplaysAgentCallAsync($"clickLegIdentAt({row.LegIdx},{(onDisco ? "true" : "false")})")
+                : await _def.DisplaysAgentCallAsync(
+                    $"clickLegIdent({A220DisplaysClient.JsString(row.Label)},{row.Occurrence})");
+            MSFSBlindAssist.Utils.Logging.Log.Debug("a220_fms",
+                $"leg entry: text='{sent}' row='{row.Label}' legIdx={row.LegIdx} disco={onDisco} click={result}");
+            if (result == null || !result.StartsWith("CLICKED", StringComparison.Ordinal))
             {
-                _announcer.AnnounceImmediate(
-                    $"Could not reach the {row.Label} leg — {DescribeClickFailure(result)}");
+                _announcer.AnnounceImmediate(result != null && result.StartsWith("WRONG_ROW", StringComparison.Ordinal)
+                    ? "The route moved under the cursor. Refreshing; try again."
+                    : $"Could not reach the {where} — {DescribeClickFailure(result)}");
+                await _def.ClearScratchpadAsync();
+                await RefreshAsync();
                 return;
             }
 
@@ -2091,9 +2142,14 @@ public sealed class A220FmsForm : Form
             // A refused submit leaves the typed text on the aircraft scratchpad —
             // clear it so it can never concatenate under the next entry.
             await _def.ClearScratchpadAsync();
-            _announcer.AnnounceImmediate(after > before
-                ? $"{sent} entered at the {row.Label} line. Press EXEC to activate the modification."
-                : $"{sent} sent to the {row.Label} line — the FMS may have refused it; check the rows.");
+            bool landed = after > before || _rows.Count(r2 => r2.LegMenu) != legsBefore
+                || (onDisco && _rows.Count(r2 => r2.DiscoIndex >= 0) < discosBefore);
+            string? change = landed ? await PendingModificationAsync() : null;
+            _announcer.AnnounceImmediate(landed
+                ? (change != null
+                    ? $"{sent} entered at the {where}. {change}. Press EXEC to activate it."
+                    : $"{sent} entered at the {where}. Check the route, then press EXEC to activate the modification.")
+                : $"{sent} sent to the {where} — the FMS may have refused it; check the rows.");
             _scratchpad.Clear();
         }
         finally { _busy = false; }
@@ -2158,6 +2214,18 @@ public sealed class A220FmsForm : Form
             _scratchpad.Clear();
         }
         finally { _busy = false; }
+    }
+
+    /// <summary>What the pending modification removes and adds, or null when none is
+    /// pending or the flight plan copy cannot be trusted right now.</summary>
+    private async Task<string?> PendingModificationAsync()
+    {
+        try
+        {
+            var snap = await _def.ReadFlightPlanAsync();
+            return snap is { Usable: true } ? A220FlightPlan.ModificationSummary(snap.active, snap.modified) : null;
+        }
+        catch { return null; }
     }
 
     private async Task ExecAsync()

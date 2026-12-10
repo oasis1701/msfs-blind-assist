@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 
 namespace MSFSBlindAssist.Aircraft.A220;
 
@@ -71,14 +71,23 @@ internal static class A220DisplayParsing
             case "FLARE": result.Queued.Add("Flare"); return;
             case "ROLLOUT": result.Queued.Add("Rollout"); return;
         }
+        t = Spoken(t);
         result.Queued.Add(tok.Color switch
         {
-            "white" => $"{t} white",   // armed
+            "white" => $"{t} armed",
             "amber" => $"{t} amber",   // failed / downgrade
             "red" => $"{t} red",
             _ => t                      // green/magenta active — plain
         });
     }
+
+    private static readonly Regex VnavPrefix = new(
+        @"^V(?=(VS|FPA|FLC|TO|GA|PTCH|PATH|ALT|ALTS|ALTV|GS|GP|FLARE)\b)", RegexOptions.Compiled);
+
+    /// <summary>The spoken form of an FMA token: the VNAV prefix is said as its own
+    /// letter ("V PATH", "V FLC", "V ALTS CAP"), as crews say it — run together, a
+    /// speech synthesiser reads "VALT" and "VGP" as words.</summary>
+    internal static string Spoken(string token) => VnavPrefix.Replace(token, "V ");
 
     /// <summary>Latest ASA token in the FMA band (last match in x order), or null.</summary>
     internal static string? LatestAsa(IReadOnlyList<DisplayToken> fma)

@@ -700,6 +700,13 @@ public partial class SynapticA220Definition
         v["A22X_ENG2_N2"] = Status("A22X Engine 2 N2", "Engine 2 N2 percent", "number", "F1");
         v["A22X_ENG1_EGT"] = Status("GENERAL ENG EXHAUST GAS TEMPERATURE:1", "Engine 1 EGT", "celsius", "F0", SimVarType.SimVar);
         v["A22X_ENG2_EGT"] = Status("GENERAL ENG EXHAUST GAS TEMPERATURE:2", "Engine 2 EGT", "celsius", "F0", SimVarType.SimVar);
+        // First Officer reads (FirstOfficer/SynapticA220): OnRequest, polled by the FO window,
+        // in no panel. "If the engine's starter is engaged" (simvars.mdx, Engine/EEC) — the
+        // engine-start wait needs the starter to have cut out, not only N2 at idle; and the APU
+        // inlet/exhaust door (simvars.mdx, APU: 0 closed .. 1 open) for Power-off's wait.
+        v["A22X_ENG1_STARTER"] = Status("A22X Engine 1 Starter", "Engine 1 Starter", "bool");
+        v["A22X_ENG2_STARTER"] = Status("A22X Engine 2 Starter", "Engine 2 Starter", "bool");
+        v["A22X_APU_DOOR"] = Status("A22X APU Door", "APU Door", "percent over 100", "F2");
         // Self-handled: "Reverse green"/"No reverse" rollout callouts (plan W4).
         foreach (var (key, name) in new (string, string)[]
         {

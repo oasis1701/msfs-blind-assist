@@ -39,8 +39,9 @@ under its own name, says the accepted range when an entry is refused, and tells 
 prediction from a constraint on the legs page. Constraints can be typed straight onto a
 procedure waypoint, and Direct To reaches every leg in its list.
 
-The crew alerting system is now read from the aircraft itself. Alt+E opens a window with
-every warning, caution, advisory and status message, warnings first, refreshed live. New
+The crew alerting system is now read from the aircraft itself. Alt+E opens the Engine and
+alerts window, which starts with every warning, caution, advisory and status message,
+warnings first, then the engine gauges, refreshed live. New
 warnings and cautions are spoken as they appear, advisories after them, and on
 connecting you hear one line with the ones already showing. Ctrl+E turns the call-outs
 off and on.
@@ -92,3 +93,27 @@ The standby altimeter's STD button tells you when it is on STD. In this version 
 aircraft the APU and cargo fire pushes, the fire bottles, CVR, service interphone and
 mechanic call do not do anything yet, and an engine fire push stays pushed until you reload
 the flight.
+
+Four display windows now read the aircraft's own data, with no AI and no API key: Alt+P
+the PFD (flight mode annunciator, speed and V speeds, attitude, altitude, vertical speed,
+heading, altimeter, minimums, radio height), Alt+N navigation (next waypoint, navigation
+source, both NAV radios, bearing pointers, ground speed, wind, outside air, transponder),
+Alt+E engine and alerts, and Alt+S systems (fuel, hydraulics, air and cabin pressure, the
+APU, flight controls and trim, gear and brakes, doors). Each is a list you arrow through;
+a value the aircraft has not sent yet is left out rather than shown as zero.
+
+The flight mode annunciator is read from the aircraft's own autoflight data, so armed
+modes are said as "armed" and a mode change is spoken once it has settled. An approach
+downgrade is called above 50 ft. Every change is also written to fma.log in the logs folder.
+
+"Localizer alive" and "Localizer within one dot" are called on the approach, the cue the
+A220's procedures use for arming APPR.
+
+In the FMS window, Alt+T lists the whole route in one window, and Ctrl+C on a waypoint
+copies its name to the scratchpad; committing it on a discontinuity or another waypoint
+then joins the route to it, as on the aircraft.
+
+The A220 has a First Officer (Shift+C): flows from power-on to power-off, and the
+aircraft's own checklists, whose lines tick themselves from the cockpit. The A220 has no
+readable altimeter Standard state, so at the transition altitude and level the First
+Officer reminds you to set the altimeters instead of setting them.

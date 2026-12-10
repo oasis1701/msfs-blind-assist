@@ -10,6 +10,7 @@ using MSFSBlindAssist.Forms.PMDG777;
 using MSFSBlindAssist.Forms.HS787;
 using MSFSBlindAssist.Hotkeys;
 using MSFSBlindAssist.Services;
+using MSFSBlindAssist.Services.Gsx.Dialogs;
 using MSFSBlindAssist.Settings;
 using MSFSBlindAssist.Patching;
 using MSFSBlindAssist.SimConnect;
@@ -41,7 +42,14 @@ public partial class MainForm
         // transport to degrade to, so this explanation IS the mitigation.
         if (_accessGsxForm == null || _accessGsxForm.IsDisposed)
         {
-            _accessGsxForm = new Forms.AccessGSXForm(_gsxService, announcer);
+            _accessGsxForm = new Forms.AccessGSXForm(_gsxService, announcer)
+            {
+                // The status line says when GSX waits for an answer to a profile's dialog, and
+                // when it shows one this app cannot answer.
+                DialogPending = GsxDialogAwaitsAnswer,
+                DialogUnreadable = GsxDialogCannotBeAnswered,
+            };
+            _accessGsxForm.RefreshStatus();
         }
 
         // Show ownerless so the window is an independent top-level — MainForm
@@ -54,6 +62,139 @@ public partial class MainForm
         _accessGsxForm.TopMost = false;
         _accessGsxForm.BringToFront();
         _accessGsxForm.Activate();
+
+        // A dialog from an airport or aircraft profile is open in GSX: its window goes on top
+        // of Access GSX. This is the way back to a question the pilot put away without
+        // answering, and the only way to a progress bar's window, which never opens by itself.
+        if (_gsxDialogWatcher?.Current is { } pendingDialog)
+            EnsureGsxDialogForm().ShowFor(pendingDialog);
+    }
+
+    // ── GSX handler dialogs ──────────────────────────────────────────────────────────────
+
+    private bool GsxDialogAwaitsAnswer() =>
+        _gsxDialogWatcher?.Current is { Kind: GsxDialogKind.Blocking };
+
+    // The dialog that was announced once as one this app cannot answer is still showing: GSX
+    // waits, and the announcement may have been cut off by a key.
+    private bool GsxDialogCannotBeAnswered() => _gsxDialogWatcher?.UnreadableShowing == true;
+
+    /// <summary>The one answer window, built on the first dialog and reused for every later one.</summary>
+    private Forms.GsxDialogForm EnsureGsxDialogForm()
+    {
+        if (_gsxDialogForm == null || _gsxDialogForm.IsDisposed)
+        {
+            _gsxDialogForm = new Forms.GsxDialogForm(
+                announcer,
+                (dialog, answer, choice, values) => _gsxDialogWatcher is { } watcher
+                    ? watcher.AnswerAsync(dialog, answer, choice, values)
+                    : Task.FromResult(GsxDialogAnswerResult.Failed));
+        }
+        return _gsxDialogForm;
+    }
+
+    /// <summary>
+    /// GSX opened, changed or closed a dialog (<c>GsxDialogWatcher</c>, posted to this thread).
+    /// A question holds GSX until it is answered, so its window opens and speaks whatever "GSX
+    /// background monitoring" says; a progress bar holds nothing up, so it is speech only and
+    /// never takes the keyboard (GDLG-6). Nothing here answers anything (GDLG-4).
+    /// </summary>
+    private void OnGsxDialogChanged(
+        GsxDialogChange change,
+        GsxDialog? dialog,
+        string unreadableText)
+    {
+        var window = _gsxDialogForm is { IsDisposed: false } ? _gsxDialogForm : null;
+
+        switch (change)
+        {
+            case GsxDialogChange.Opened:
+            case GsxDialogChange.Replaced:
+            case GsxDialogChange.ProgressChanged:
+                if (dialog is null) break;
+                if (dialog.Kind == GsxDialogKind.Blocking)
+                    EnsureGsxDialogForm().ShowFor(dialog);
+                else
+                    OnGsxProgressDialog(window, dialog);
+                break;
+
+            case GsxDialogChange.ProgressTick:
+                // The percent alone: shown when the window is there, never spoken.
+                if (dialog is not null) window?.UpdateProgress(dialog);
+                break;
+
+            case GsxDialogChange.Closed:
+                // Silent: the answer window going away, and GSX's next menu or status line,
+                // say it (CORE-7).
+                window?.CloseDialog();
+                break;
+
+            case GsxDialogChange.Unreadable:
+                // A dialog GSX waits on and this app cannot answer: said once, whatever the
+                // background setting, or the pilot waits on a service that will never start.
+                window?.CloseDialog();
+                announcer.Announce(GsxDialogSpeech.Unreadable(unreadableText));
+                break;
+        }
+
+        if (_accessGsxForm is { IsDisposed: false }) _accessGsxForm.RefreshStatus();
+    }
+
+    /// <summary>
+    /// GSX's page took the pilot's answer, or may have, and still shows the same dialog seconds
+    /// later (<c>GsxDialogWatcher.AnswerNotTaken</c>, posted to this thread). The window says
+    /// that GSX has not acted on it and takes a second press (GDLG-11).
+    /// </summary>
+    private void OnGsxDialogAnswerNotTaken(GsxDialog dialog)
+    {
+        if (_gsxDialogForm is { IsDisposed: false } window) window.AnswerNotTaken(dialog);
+    }
+
+    private void OnGsxProgressDialog(Forms.GsxDialogForm? window, GsxDialog dialog)
+    {
+        bool windowSpeaks = false;
+        if (window?.ShownDialog is { } shown)
+        {
+            bool sameBar = shown.Kind == GsxDialogKind.Progress && shown.Number == dialog.Number;
+            if (sameBar)
+            {
+                window.UpdateProgress(dialog);
+            }
+            else if (shown.Kind == GsxDialogKind.Progress
+                && window.Visible && Utils.WindowForeground.IsForeground(window.Handle))
+            {
+                // The pilot is in the window of a progress bar that another one replaced: it is
+                // rebuilt in place. It already has the keyboard, so nothing is taken.
+                window.ShowFor(dialog);
+                windowSpeaks = true;
+            }
+            else
+            {
+                // The question the window held is gone, or the pilot is elsewhere: put it away.
+                window.CloseDialog();
+            }
+        }
+
+        // The same rule as GSX's other background speech: with the setting on, or while a GSX
+        // window is open.
+        bool gsxWindowOpen = _accessGsxForm is { IsDisposed: false, Visible: true }
+            || window is { Visible: true };
+        if (!windowSpeaks
+            && (MSFSBlindAssist.Settings.SettingsManager.Current.GsxBackgroundMonitoring || gsxWindowOpen))
+        {
+            announcer.Announce(GsxDialogSpeech.Progress(dialog));
+        }
+    }
+
+    /// <summary>
+    /// Stops watching for GSX dialogs and puts the answer window away (the simulator
+    /// disconnected, or the app is closing). The watcher raises nothing when stopped.
+    /// </summary>
+    private void StopGsxDialogWatcher()
+    {
+        _gsxDialogWatcher?.Stop();
+        if (_gsxDialogForm is { IsDisposed: false }) _gsxDialogForm.CloseDialog();
+        if (_accessGsxForm is { IsDisposed: false }) _accessGsxForm.RefreshStatus();
     }
 
     private void ShowRunwayTeleportDialog()
@@ -188,7 +329,7 @@ public partial class MainForm
                 // and it clears the spot cache without touching the readonly provider, so it
                 // could not fix a database switch even if something did call it.
                 var gateResolver = new Services.GateResolver(Database.DatabaseSelector.SelectProvider(), BuildGateDataSource);
-                tcasForm = new Forms.TcasForm(tcasService!, announcer, gateResolver);
+                tcasForm = new Forms.TcasForm(tcasService!, announcer, gateResolver, groundTrafficMonitor);
             }
             tcasForm.ShowForm();
         }
@@ -218,8 +359,8 @@ public partial class MainForm
 
     private void ShowDestinationRunwayDialog()
     {
-        // Ensure output hotkey mode is deactivated before showing modal dialog
-        hotkeyManager.ExitOutputHotkeyMode();
+        // Deactivate input hotkey mode before showing modal dialog
+        hotkeyManager.ExitInputHotkeyMode();
 
         if (airportDataProvider == null || !airportDataProvider.DatabaseExists)
         {
@@ -278,28 +419,21 @@ public partial class MainForm
         dialog.ShowForm();
     }
 
-    private void ShowChecklistDialog()
+    private void ShowFirstOfficerFromHotkey()
     {
-        // Ensure output hotkey mode is deactivated before showing dialog
+        // Ensure output hotkey mode is deactivated before showing the window
         hotkeyManager.ExitOutputHotkeyMode();
 
-        // Shift+C opens this aircraft's static text checklist. An aircraft with none of its own
-        // opens nothing and says so: another aircraft's list must never pass for this one's.
-        // The A380's LIVE Electronic Checklist is on its own key, Ctrl+Shift+C
-        // (ShowChecklistECLDialog).
-        if (currentAircraft.ChecklistFileName is not { } checklistFileName)
+        // Shift+C opens this aircraft's First Officer window, checklists and flows (FO-24). An
+        // aircraft without one opens nothing and says so. The A380's LIVE Electronic Checklist
+        // stays on its own key, Ctrl+Shift+C (ShowChecklistECLDialog).
+        if (Forms.FirstOfficer.FirstOfficerWindows.NameFor(currentAircraft) == null)
         {
             announcer.AnnounceImmediate("No checklist for this aircraft.");
             return;
         }
 
-        if (checklistForm == null || checklistForm.IsDisposed)
-        {
-            checklistForm = new ChecklistForm(announcer, checklistFileName);
-        }
-
-        // Show the form (reuses same instance to preserve checkbox states)
-        checklistForm.ShowForm();
+        ShowFirstOfficerDialog();
     }
 
     // Ctrl+Shift+C on the A380: the LIVE Electronic Checklist (ECL) read from the
@@ -311,10 +445,10 @@ public partial class MainForm
 
         if (currentAircraft?.AircraftCode != "FBW_A380")
         {
-            // Point to Shift+C only where it opens something: on an aircraft with no checklist
-            // file it says "No checklist for this aircraft." (ShowChecklistDialog).
-            announcer.AnnounceImmediate(currentAircraft?.ChecklistFileName != null
-                ? "The live Electronic Checklist is only on the A380. Use Shift+C for the text checklist."
+            // Point to Shift+C only where it opens something: on an aircraft with no First
+            // Officer it says "No checklist for this aircraft." (ShowFirstOfficerFromHotkey).
+            announcer.AnnounceImmediate(Forms.FirstOfficer.FirstOfficerWindows.NameFor(currentAircraft) != null
+                ? "The live Electronic Checklist is only on the A380. Shift+C opens the First Officer."
                 : "The live Electronic Checklist is only on the A380.");
             return;
         }
@@ -471,7 +605,8 @@ public partial class MainForm
         {
             if (currentAircraft?.AircraftCode == "PMDG_737")
             {
-                pmdgCDUForm = new PMDG737CDUForm(simConnectManager.PMDGDataManager, announcer);
+                pmdgCDUForm = new PMDG737CDUForm(simConnectManager.PMDGDataManager, announcer,
+                    () => simConnectManager.GetCachedVariableValue(PMDG737Definition.CduOptionsKey));
             }
             else
             {
@@ -538,6 +673,19 @@ public partial class MainForm
         fbwEfbForm.ShowForm();
     }
 
+    private void FirstOfficerMenuItem_Click(object? sender, EventArgs e) => ShowFirstOfficerDialog();
+
+    // The current aircraft's First Officer window, built once per aircraft by FirstOfficerWindows
+    // (FO-24: never a per-aircraft field, Show method or type test here). The aircraft swap
+    // disposes it, so a reopen after a swap builds the new aircraft's window.
+    private void ShowFirstOfficerDialog()
+    {
+        if (firstOfficerForm is not { IsDisposed: false })
+            firstOfficerForm = Forms.FirstOfficer.FirstOfficerWindows.Create(
+                currentAircraft, simConnectManager, announcer, MSFSBlindAssist.Settings.SettingsManager.Current);
+        firstOfficerForm?.ShowForm();
+    }
+
     // PMDG 737/777 EFB tablet over the Coherent debugger — one client + window per
     // crew side, reusing the generic FbwEfbForm. Mirrors ShowFbwEfbDialog's lazy
     // client/form creation + non-modal ShowForm pattern.
@@ -573,6 +721,99 @@ public partial class MainForm
             }
             coherentPmdgEfbCaptain.SetActive(true);
             pmdgCoherentEfbCaptainForm.ShowForm();
+        }
+    }
+
+    /// <summary>
+    /// MSFS 2024's own tablet (Extras, In-Sim Tablet, for every aircraft, beside its own tablet),
+    /// through the shared FbwEfbForm over the Coherent debugger, the same transport as the PMDG and
+    /// MD-11 tablets. MSFS 2020 has no such tablet, so there it says so instead of opening a window
+    /// that would never connect.
+    /// </summary>
+    private void ShowSimTabletDialog()
+    {
+        if (simConnectManager.DetectedSimulatorVersion == "FS2020")
+        {
+            announcer.AnnounceImmediate("The in-sim tablet is only in MSFS 2024.");
+            return;
+        }
+
+        if (coherentSimTablet == null)
+        {
+            coherentSimTablet = CoherentPmdgEfbClient.ForSimTablet();
+            coherentSimTablet.ClickInterceptor = idx =>
+            {
+                if (idx != SimTabletSimBriefImport.ActionIdx) return false;
+                _ = LoadSimBriefIntoSimTabletAsync();
+                return true;
+            };
+            coherentSimTablet.Start();
+        }
+        if (simTabletForm == null || simTabletForm.IsDisposed)
+        {
+            simTabletForm = new Forms.FBWA380.FbwEfbForm(coherentSimTablet, announcer, "In-Sim Tablet", "In-sim tablet", "In-sim tablet",
+                notConnectedHint: Forms.FBWA380.FbwEfbForm.SimTabletNotConnectedHint);
+            // Idle-gate the scrape to the window's visibility; the socket and reader stay warm.
+            var f = simTabletForm;
+            f.VisibleChanged += (_, _) => coherentSimTablet?.SetActive(!f.IsDisposed && f.Visible);
+        }
+        coherentSimTablet.SetActive(true);   // covers a re-Show of an already-visible window
+        simTabletForm.ShowForm();
+    }
+
+    /// <summary>
+    /// The sim tablet's "Load latest SimBrief plan": fetch the pilot's latest OFP with the SimBrief
+    /// username from Settings, then let SimTabletSimBriefImport type it into the tablet's Flight
+    /// Planner. Runs on the UI thread (the client's click path); the waits are awaited, never blocked.
+    /// </summary>
+    private async Task LoadSimBriefIntoSimTabletAsync()
+    {
+        var client = coherentSimTablet;
+        if (client == null) return;
+        if (simTabletImportBusy)
+        {
+            announcer.Announce("The SimBrief plan is still loading.");
+            return;
+        }
+        string username = MSFSBlindAssist.Settings.SettingsManager.Current.SimbriefUsername ?? "";
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            announcer.Announce("Add your SimBrief username in Settings, SimBrief, to load a plan.");
+            return;
+        }
+
+        simTabletImportBusy = true;
+        // Exit cancels this (MainForm.cs): the import stops at its next wait, and nothing is said
+        // on the way out, whatever the client answers once it is disposed.
+        var cts = new CancellationTokenSource();
+        simTabletImportCts = cts;
+        try
+        {
+            announcer.Announce("Loading your SimBrief plan.");
+            Models.SimBriefOFP ofp;
+            try { ofp = await new SimBriefService().FetchFullOFPAsync(username.Trim()); }
+            catch (Exception ex)
+            {
+                if (!cts.IsCancellationRequested) announcer.Announce($"Could not fetch your SimBrief plan: {ex.Message}");
+                return;
+            }
+            if (cts.IsCancellationRequested) return;
+            var result = await new SimTabletSimBriefImport(client.EvaluateAsync).RunAsync(ofp, cts.Token);
+            if (cts.IsCancellationRequested) return;
+            Log.Info("SimTablet", $"SimBrief import {(result.Success ? "done" : "failed")}: {result.Message}");
+            announcer.Announce(result.Message);
+        }
+        catch (Exception) when (cts.IsCancellationRequested) { }   // MSFSBA is closing
+        catch (Exception ex)
+        {
+            Log.Warn("SimTablet", $"SimBrief import: {ex.Message}");
+            announcer.Announce("The SimBrief plan could not be loaded.");
+        }
+        finally
+        {
+            simTabletImportBusy = false;
+            if (simTabletImportCts == cts) simTabletImportCts = null;
+            cts.Dispose();
         }
     }
 
@@ -828,8 +1069,20 @@ public partial class MainForm
         // the handler or, with the -=/+= pattern previously used here, hide the fact
         // that other entry points like the Landing Exit Planner were never wired up.)
 
+        // The Airport box the first time; then the step kind list with a route live (its list trimmed to what is
+        // still ahead), else the destination type (spec 8.2). Chosen before Show(), so the window's activation lands
+        // there and the screen reader names one control once; after Show() it is focused only if activation did not.
+        // Activated and flashed topmost like the EFB and CDU windows, so a window already open behind the sim comes to
+        // the front too; BringToFront alone only reorders it among this app's own windows. Restored first when
+        // minimized: activation alone leaves a minimized window down with no control focused.
+        taxiAssistForm.PrepareForOpening();
         taxiAssistForm.Show();
+        if (taxiAssistForm.WindowState == FormWindowState.Minimized) taxiAssistForm.WindowState = FormWindowState.Normal;
         taxiAssistForm.BringToFront();
+        taxiAssistForm.Activate();
+        taxiAssistForm.TopMost = true;
+        taxiAssistForm.TopMost = false;
+        taxiAssistForm.FocusForOpening();
     }
 
     /// <summary>

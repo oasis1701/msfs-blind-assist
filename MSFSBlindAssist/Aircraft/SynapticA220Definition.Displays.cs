@@ -1,4 +1,4 @@
-using MSFSBlindAssist.Accessibility;
+﻿using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Aircraft.A220;
 using MSFSBlindAssist.SimConnect;
 
@@ -28,6 +28,18 @@ public partial class SynapticA220Definition
     private List<A220DisplayParsing.DisplayToken>? _prevFma;
     private List<A220DisplayParsing.DisplayToken>? _prevCas;
     private string _fmaSignature = "";
+    // A changed FMA strip is spoken only once two consecutive looks agree: the PFD
+    // redraws token by token, so a single look can catch a half-drawn strip (a mode
+    // gone, its replacement not yet drawn) and speak a change that never happened.
+    private string? _pendingFmaSig;
+    private const int FmaConfirmDelayMs = 150;
+    private long _fmaLiveTicks;                               // last good FMA scrape (Environment.TickCount64)
+    private static readonly Utils.Logging.LogChannel FmaLog = Utils.Logging.Log.Channel("fma");
+
+    /// <summary>True while the PFD's own FMA is being read (a scrape within the last 5 s).
+    /// The FG-lamp mode phrases stand down then: the FMA says the same thing with the
+    /// aircraft's real words, and both speaking is one fact in two voices.</summary>
+    private bool FmaScrapeLive => Environment.TickCount64 - Interlocked.Read(ref _fmaLiveTicks) < 5000;
     private string _casSignature = "";
 
     private volatile string? _latestAsa;                       // for ReadApproachCapability
@@ -40,6 +52,10 @@ public partial class SynapticA220Definition
     private volatile A220Afdx.FcpBlock? _afdxFcp;
     private volatile A220Afdx.FlightControlBlock? _afdxFlightControl;
     private volatile A220Afdx.TapDiag? _afdxDiag;
+    private volatile A220Afdx.PfdBlock? _afdxPfd;
+    private bool _fmaFromFeed;
+    private int? _prevApproachStatus;
+    private bool _approachStatusSeen;
 
     // Trim announcer state (settle-gated; see A220Afdx.TrimSettled).
     private double? _trimPrevPitch;
@@ -104,18 +120,28 @@ public partial class SynapticA220Definition
             if (client == null) return;
             string? raw = await client.SnapshotAsync();
             if (string.IsNullOrEmpty(raw)) return;
-            ProcessDisplaysSnapshot(raw);
+            if (ProcessDisplaysSnapshot(raw))
+            {
+                // The FMA strip changed: look again at once and speak only if both looks agree.
+                await Task.Delay(FmaConfirmDelayMs);
+                raw = await client.SnapshotAsync();
+                if (!string.IsNullOrEmpty(raw)) ProcessDisplaysSnapshot(raw);
+            }
         }
         catch { /* scrape hiccups are expected; next poll retries */ }
         finally { Interlocked.Exchange(ref _displayPollBusy, 0); }
     }
 
-    internal void ProcessDisplaysSnapshot(string raw)
+    /// <returns>True when the FMA strip differs from the accepted one and has been seen
+    /// only once: the caller looks again straight away to confirm it.</returns>
+    internal bool ProcessDisplaysSnapshot(string raw)
     {
         DisplaysSnap? snap;
         try { snap = System.Text.Json.JsonSerializer.Deserialize<DisplaysSnap>(raw); }
-        catch { return; }
-        if (snap == null || !snap.ok) return;
+        catch { return false; }
+        if (snap == null || !snap.ok) return false;
+        bool fmaUnconfirmed = false;
+        Interlocked.Exchange(ref _fmaLiveTicks, Environment.TickCount64);
 
         // The CommBus systems blocks, parsed on their own (see DisplaysSnap.sys).
         var sys = SystemsFrom(snap.sys);
@@ -143,24 +169,69 @@ public partial class SynapticA220Definition
         AnnounceTrimIfSettled(snap.fc);
 
         // ---- FMA / ASA -----------------------------------------------------
+        // The FMA comes from the aircraft's own autoflight store whenever that store has
+        // been seen whole (A220Fma): whole annunciations with their armed/active state.
+        // The screen read is the fallback for a session where the store never arrived.
         var fma = new List<A220DisplayParsing.DisplayToken>();
-        foreach (var t in snap.fma ?? new())
+        bool fromFeed = snap.af != null && snap.afWhole;
+        if (fromFeed)
         {
-            string text = (t.t ?? "").Trim();
-            if (text.Length == 0 || A220DisplayParsing.IsFmaNoise(text)) continue;
-            fma.Add(new A220DisplayParsing.DisplayToken(text, t.c ?? "white"));
+            fma = A220Fma.Tokens(snap.af!);
+        }
+        else
+        {
+            foreach (var t in snap.fma ?? new())
+            {
+                string text = (t.t ?? "").Trim();
+                if (text.Length == 0 || A220DisplayParsing.IsFmaNoise(text)) continue;
+                fma.Add(new A220DisplayParsing.DisplayToken(text, t.c ?? "white"));
+            }
         }
         _latestAsa = A220DisplayParsing.LatestAsa(fma);
+        _afdxPfd = snap.pfdd;
+
+        // The two sources word the same strip differently ("V" + "PATH" against "VPATH"),
+        // so a change of source is a new baseline, never a spoken change.
+        if (fromFeed != _fmaFromFeed) { _fmaFromFeed = fromFeed; _prevFma = null; _pendingFmaSig = null; }
+
+        // Approach status downgrade, by the PFD's own rule (A220Fma.Degradation). On the
+        // screen read the flashed "NO ..." legend is a token and DiffFma speaks it.
+        if (fromFeed)
+        {
+            int? status = snap.af!.approach_status;
+            if (_approachStatusSeen && status != _prevApproachStatus
+                && A220Fma.Degradation(_prevApproachStatus, status, snap.pfdd?.ra_alt ?? _sim?.GetCachedVariableValue("A22X_RA")) is { } lost)
+            {
+                FmaLog.Info($"A220 approach status downgrade: {lost}");
+                var announcer = _announcer;
+                if (announcer != null) Marshal(() => announcer.AnnounceImmediate($"Downgrade: {lost}"));
+            }
+            _prevApproachStatus = status;
+            _approachStatusSeen = true;
+        }
+        else _approachStatusSeen = false;
 
         string fmaSig = A220DisplayParsing.Signature(fma);
         if (_prevFma == null)
         {
             _prevFma = fma; _fmaSignature = fmaSig;    // silent baseline
+            LogFma(fma, null);
         }
-        else if (fmaSig != _fmaSignature)
+        else if (fmaSig == _fmaSignature)
         {
+            _pendingFmaSig = null;
+        }
+        else if (_pendingFmaSig != fmaSig)
+        {
+            _pendingFmaSig = fmaSig;                   // first look: confirm before speaking
+            fmaUnconfirmed = true;
+        }
+        else
+        {
+            _pendingFmaSig = null;
             var ann = A220DisplayParsing.DiffFma(_prevFma, fma);
             _prevFma = fma; _fmaSignature = fmaSig;
+            LogFma(fma, ann);
             // One fact, one voice: the PFD's "FD OFF" legend and the CommBus l_fd/r_fd
             // say the same thing, and the CommBus one is per-side and authoritative. The
             // scraped legend stays as the FALLBACK for a session where the CommBus tap
@@ -175,6 +246,15 @@ public partial class SynapticA220Definition
         foreach (var s in snap.spd ?? new())
             if (!string.IsNullOrWhiteSpace(s.t)) spdRaw.Add((s.t!.Trim(), s.y));
         var vSpeeds = A220DisplayParsing.ParseVSpeeds(spdRaw);
+        // The PFD store carries the same bugs as numbers: where it has one, it is the
+        // value (no label-to-number pairing on a moving tape to get wrong).
+        if (snap.pfdd is { } pb)
+        {
+            if (pb.v1 is { } v1) vSpeeds["V1"] = (int)Math.Round(v1);
+            if (pb.vr is { } vr) vSpeeds["VR"] = (int)Math.Round(vr);
+            if (pb.v2 is { } v2) vSpeeds["V2"] = (int)Math.Round(v2);
+            if (pb.vref is { } vref) vSpeeds["VREF"] = (int)Math.Round(vref);
+        }
         if (vSpeeds.Count > 0 || _vSpeeds.Count > 0) _vSpeeds = vSpeeds;
 
         // ---- CAS -----------------------------------------------------------
@@ -196,6 +276,7 @@ public partial class SynapticA220Definition
                 if (text.Length == 0) continue;
                 cas.Add(new A220DisplayParsing.DisplayToken(text, t.c ?? "white"));
             }
+            _casLines = cas.Select(c => $"{A220DisplayParsing.SeverityFromColor(c.Color)}: {c.Text}").ToList();
             string casSig = A220DisplayParsing.Signature(cas);
             if (_prevCas == null)
             {
@@ -212,6 +293,37 @@ public partial class SynapticA220Definition
 
         // ---- Systems over the CommBus (Systems partial) --------------------
         ProcessSystems(sys);
+        return fmaUnconfirmed;
+    }
+
+    /// <summary>
+    /// Every accepted FMA change writes the WHOLE strip to fma.log (armed modes marked,
+    /// the approach status, radio height, AP and A/T state, and what was spoken), so a
+    /// mode that DROPPED is on record even though a removal is silent to the pilot.
+    /// "What did the FMA say on that landing?" was unanswerable after the 2026-09-24
+    /// flight where the autopilot left at 50 ft.
+    /// </summary>
+    private void LogFma(List<A220DisplayParsing.DisplayToken> fma, A220DisplayParsing.Announcements? spoken)
+    {
+        try
+        {
+            string strip = fma.Count == 0 ? "-" : string.Join(" | ", fma.Select(t => t.Color switch
+            {
+                "green" or "magenta" => t.Text,
+                "white" => t.Text + " (armed)",
+                _ => $"{t.Text} ({t.Color})"
+            }));
+            var sim = _sim;
+            string Num(string key, string fmt) =>
+                sim?.GetCachedVariableValue(key) is double v && !double.IsNaN(v) ? v.ToString(fmt, System.Globalization.CultureInfo.InvariantCulture) : "?";
+            string OnOff(string key) =>
+                sim?.GetCachedVariableValue(key) is double v && !double.IsNaN(v) ? (v > 0.5 ? "on" : "off") : "?";
+            string said = spoken == null ? "baseline"
+                : spoken.Immediate.Count + spoken.Queued.Count == 0 ? "nothing"
+                : string.Join("; ", spoken.Immediate.Concat(spoken.Queued));
+            FmaLog.Info($"A220 FMA{(_fmaFromFeed ? "" : " (screen)")}: {strip} [asa={_latestAsa ?? "-"} ra={Num("A22X_RA", "0")} ias={Num("A22X_IAS", "0")} ap={OnOff("A22X_AP_MASTER")} at={OnOff("A22X_AT_MASTER")}] spoke: {said}");
+        }
+        catch { /* logging must never break the pump */ }
     }
 
     /// <summary>The scrape fallback keeps the store's rules: status (memo) lines are never
@@ -347,6 +459,8 @@ public partial class SynapticA220Definition
         // must not make the whole snapshot's Deserialize throw and drop FMA, CAS, FD and trim.
         public System.Text.Json.JsonElement? sys { get; set; }
         public A220Afdx.TapDiag? diag { get; set; }
+        public A220Afdx.PfdBlock? pfdd { get; set; }
+        public bool afWhole { get; set; }
     }
     private sealed class FmaTok { public string? t { get; set; } public double x { get; set; } public string? c { get; set; } }
     private sealed class SpdTok { public string? t { get; set; } public double y { get; set; } }

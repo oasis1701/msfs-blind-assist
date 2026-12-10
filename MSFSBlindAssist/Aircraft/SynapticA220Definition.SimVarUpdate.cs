@@ -1,4 +1,4 @@
-using MSFSBlindAssist.Accessibility;
+﻿using MSFSBlindAssist.Accessibility;
 
 namespace MSFSBlindAssist.Aircraft;
 
@@ -147,6 +147,11 @@ public partial class SynapticA220Definition
         {
             if (Edge(varName, value, out bool on) && !Muted(varName))
             {
+                // A mode lamp with no off-phrase (HDG, NAV, FLC, ALT, V/S, FPA) is the
+                // stopgap for a session where the PFD cannot be read. While the FMA is
+                // being read it already speaks the same change in the aircraft's own
+                // words, so the lamp phrase stands down: one fact, one voice.
+                if (phrase.off == null && FmaScrapeLive) return true;
                 if (on) announcer.Announce(phrase.on);
                 else if (phrase.off != null) announcer.Announce(phrase.off);
             }

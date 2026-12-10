@@ -1,0 +1,3 @@
+Taxi guidance: a holding point marked only by a sign beside the taxiway can now be used in a "Hold short of" step on any route, for an instruction such as "taxi via A, hold short of A1". Before, these could only end a Progressive Taxi leg. They appear in the Hold short of list along with the taxiways, marked "(holding point, from sign, approximate)": the stop is placed at the sign, which may not be exactly on the painted line.
+
+Where Am I (Output Alt+Y) now also names a holding point you are near, for example "Taxiway A, near holding point A1". If the point is on another taxiway, it says which one. At a new airport, the first press may give only the taxiway while BA works out the holding points. Both need the online names setting switched on.

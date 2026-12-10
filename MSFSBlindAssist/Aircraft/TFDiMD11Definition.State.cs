@@ -43,6 +43,12 @@ public partial class TFDiMD11Definition
                 _sim.GetCachedVariableValue(Md11CompositeState.InnerKeyFor(c.NodeId)));
         else if (c.State != null)
             text = Md11ControlState.Compose(c.State, ReadStateVar, IsDcPowered());
+        else if (HasReadout(c))
+            text = Md11TooltipReadout.Evaluate(c.Readout, ReadStateVar);   // TFDi's own words: "Neutral", "0.4 degrees Left Wing Down"
+        else if (ShowsStabTrim(c))
+            text = _sim.GetCachedVariableValue(ElevatorTrimKey) is double trim
+                ? DescribeElevatorTrim(trim).Phrase                       // the trim announcement's own words: "Trim up 3.0"
+                : null;
         else
             return false;
         if (text == null) return false;
@@ -435,6 +441,8 @@ public partial class TFDiMD11Definition
         _flapRng = double.NaN;
         _dialRaw = double.NaN;
         _lastFlapSpoken = string.Empty;
+        _flapTextBeforeFoWalk = null;           // a First Officer walk's held-back read-out belongs to the flight before
+        _flapFoWalkAnnouncer = null;
         _announceGeneration++;                  // nothing scheduled before the drop may speak after it
         _seedGate.Arm(KnownSeedValues());       // SeedFromCache runs when the deliveries say the cache is current and settled
     }

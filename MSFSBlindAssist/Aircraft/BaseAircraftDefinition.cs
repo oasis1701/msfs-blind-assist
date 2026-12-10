@@ -26,6 +26,22 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     protected bool _trimAnnouncementsEnabled = true;
     private double _lastAnnouncedTrimKey = double.NaN;
 
+    // A typed trim the pilot was just told about (NoteElevatorTrimAnnounced), by its key, and until when the call-out
+    // waits for the trim to arrive at it. NaN while there is none.
+    private double _typedTrimTargetKey = double.NaN;
+    private long _typedTrimUntilMs;
+
+    /// <summary>
+    /// How long after a typed trim the call-out waits, at most, for the value to arrive at it, in milliseconds. Until then
+    /// every value on the way, and the old trim if it is delivered first, is the pilot's own action and is not spoken
+    /// (CORE-7). Long enough for the A320's whole THS travel (DN 4.0 to UP 13.5) at the trim motor's rate; the travel was
+    /// not measured on the Fenix, so the wait ends early as soon as the target is reached.
+    /// </summary>
+    internal const long TypedTrimTravelMs = 20_000;
+
+    /// <summary>For tests: the clock the typed-trim wait reads, in milliseconds.</summary>
+    internal Func<long> TrimClockMs { get; set; } = () => Environment.TickCount64;
+
     /// <summary>
     /// How far past a step boundary a trim value must travel before the new step is spoken, in
     /// the scale the value ARRIVES in (degrees for <c>MON_ElevatorTrim</c>, units for the PMDG
@@ -36,6 +52,14 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
 
     // Glideslope alive/lost tracking
     private bool _previousGlideSlopeAlive = false;
+
+    /// <summary>
+    /// True when the aircraft's VOR and ILS receivers are the sim's own NAV radios, so the stock
+    /// NAV variables say what the cockpit shows. False for an aircraft whose own receivers leave
+    /// the sim's NAV radios untouched: it registers no glideslope row (and so no Ctrl+M row) and the
+    /// shared "Glideslope alive / lost" call-out never speaks, since NAV 1 would be wrong there.
+    /// </summary>
+    public virtual bool UsesStockNavReceivers => true;
 
     // Abstract members from IAircraftDefinition that must be implemented
     public abstract string AircraftName { get; }
@@ -51,6 +75,9 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     protected abstract Dictionary<string, SimConnect.SimVarDefinition> BuildVariables();
     public abstract Dictionary<string, List<string>> GetPanelStructure();
 
+    /// <summary>The key of the shared stabiliser/elevator trim read-out (<c>ELEVATOR TRIM POSITION</c>), spoken through <see cref="DescribeElevatorTrim"/>.</summary>
+    protected const string ElevatorTrimKey = "MON_ElevatorTrim";
+
     /// <summary>
     /// Returns common variables shared by all aircraft.
     /// Override to add additional base variables if needed.
@@ -58,7 +85,7 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     /// </summary>
     protected virtual Dictionary<string, SimConnect.SimVarDefinition> GetBaseVariables()
     {
-        return new Dictionary<string, SimConnect.SimVarDefinition>
+        var vars = new Dictionary<string, SimConnect.SimVarDefinition>
         {
             // Ground state - universal SimConnect variable that works with all aircraft
             ["SIM_ON_GROUND"] = new SimConnect.SimVarDefinition
@@ -181,7 +208,7 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
             },
 
             // Elevator trim - universal SimConnect variable for trim position announcements
-            ["MON_ElevatorTrim"] = new SimConnect.SimVarDefinition
+            [ElevatorTrimKey] = new SimConnect.SimVarDefinition
             {
                 Name = "ELEVATOR TRIM POSITION",
                 DisplayName = "Elevator Trim",
@@ -267,6 +294,11 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
                 Units = "degrees"
             }
         };
+
+        // NAV 1's glideslope is wrong on an aircraft whose own receivers leave the sim's NAV radios
+        // untouched (the BlueBird 757, [B757-5]): no row, so no Ctrl+M row either.
+        if (!UsesStockNavReceivers) vars.Remove("MON_GlideSlopeAlive");
+        return vars;
     }
 
     /// <summary>
@@ -517,7 +549,7 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
             {
                 uint valueToSend = valueConverter != null ? valueConverter(value) : (uint)value;
                 simConnect.SendEvent(eventName, valueToSend);
-                announcer.AnnounceImmediate($"{parameterType} set to {value}");
+                announcer.AnnounceImmediate(FormattableString.Invariant($"{parameterType} set to {value}"));
                 return true;
             }
             // The validator accepted what TryParseTyped refuses: say so rather than send nothing silently.
@@ -704,7 +736,47 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     /// describe a new situation, not a change anyone made.</summary>
     protected bool IsFcuValueSettling => _fcuValues.IsSettling;
 
+    /// <summary>The reads of readouts held for MSFSBA's last FCU event; run by the batch that settles it.</summary>
+    private Action? _heldFcuReadouts;
+
+    /// <summary>
+    /// Issue an FCU readout's on-request reads: now, or, when MSFSBA has just sent an FCU event (a
+    /// push, pull, toggle or set), once the FCU has acted and every continuous batch has delivered
+    /// after it (<see cref="FcuValueAnnouncer.IsWriteUnsettled"/>). Read at once, a readout spoke
+    /// the state from before the press ([A320-42]). The caller sets its pending latch BEFORE calling,
+    /// so the window's dial callout stays muted while the reads are held. UI thread only.
+    /// </summary>
+    protected void RequestFcuReadoutValues(Action reads)
+    {
+        if (_fcuValues.IsWriteUnsettled(Environment.TickCount64)) _heldFcuReadouts += reads;
+        else reads();
+    }
+
     // Variable Update Processing
+
+    /// <summary>
+    /// Converts the value <c>MON_ElevatorTrim</c> delivers into degrees, positive = UP, before the
+    /// shared call-out describes and debounces it. The default is the stock <c>ELEVATOR TRIM
+    /// POSITION</c>, already degrees. An airframe that points <c>MON_ElevatorTrim</c> at its own
+    /// variable in another scale converts here (the Fenix: thousandths of a degree), so
+    /// <see cref="TrimHysteresis"/> and <see cref="DescribeElevatorTrim"/> keep working in degrees.
+    /// </summary>
+    protected virtual double ElevatorTrimDegrees(double value) => value;
+
+    /// <summary>
+    /// Records a trim the pilot just set and was told about as already announced, so its arrival
+    /// on <c>MON_ElevatorTrim</c> is not spoken a second time (CORE-7). Neither is the way there:
+    /// until a value arrives at the target's key, or <see cref="TypedTrimTravelMs"/> has passed,
+    /// the values on the way are taken silently (the old trim delivered first, the stabilizer
+    /// traveling). A trim that stops elsewhere is spoken once the wait is over, as any change.
+    /// </summary>
+    protected void NoteElevatorTrimAnnounced(double degrees)
+    {
+        double key = DescribeElevatorTrim(degrees).Key;
+        _lastAnnouncedTrimKey = key;
+        _typedTrimTargetKey = key;
+        _typedTrimUntilMs = TrimClockMs() + TypedTrimTravelMs;
+    }
 
     /// <summary>
     /// Renders <c>ELEVATOR TRIM POSITION</c> (degrees) for announcement, returning BOTH the
@@ -750,12 +822,26 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
         }
 
         // Elevator trim — rendered by DescribeElevatorTrim, debounced on the value it reports
-        if (varName == "MON_ElevatorTrim")
+        if (varName == ElevatorTrimKey)
         {
             if (!_trimAnnouncementsEnabled)
                 return true; // Suppress when toggled off
 
-            var (key, phrase) = DescribeElevatorTrim(value);
+            double degrees = ElevatorTrimDegrees(value);
+            var (key, phrase) = DescribeElevatorTrim(degrees);
+
+            // A typed trim on its way: silent until it arrives or the wait is over (NoteElevatorTrimAnnounced).
+            // Past the wait, a value that never reached the target falls through and is compared with it.
+            if (!double.IsNaN(_typedTrimTargetKey))
+            {
+                if (key == _typedTrimTargetKey || TrimClockMs() < _typedTrimUntilMs)
+                {
+                    if (key == _typedTrimTargetKey) _typedTrimTargetKey = double.NaN;
+                    return true;
+                }
+
+                _typedTrimTargetKey = double.NaN;
+            }
 
             // First update: store silently, don't announce initial value on app load
             if (double.IsNaN(_lastAnnouncedTrimKey))
@@ -776,7 +862,7 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
             // flips 1.4 / 1.5 every sample. Done here, on the raw degrees every override receives,
             // so each override's own step gets the same band.
             double pullBack = key > _lastAnnouncedTrimKey ? -TrimHysteresis : TrimHysteresis;
-            if (DescribeElevatorTrim(value + pullBack).Key == _lastAnnouncedTrimKey)
+            if (DescribeElevatorTrim(degrees + pullBack).Key == _lastAnnouncedTrimKey)
                 return true;
 
             _lastAnnouncedTrimKey = key;
@@ -786,6 +872,8 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
 
         if (varName == "MON_GlideSlopeAlive")
         {
+            // NAV 1 is not this aircraft's receiver: never registered, and silent should it arrive.
+            if (!UsesStockNavReceivers) return true;
             bool alive = value > 0;
             if (alive && !_previousGlideSlopeAlive)
                 announcer.Announce("Glideslope alive");
@@ -829,6 +917,47 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
         return false;
     }
 
+    /// <summary>Default: the raw text is not handled, and MainForm parses it for <see cref="HandleUIVariableSet"/> as always.</summary>
+    public virtual bool HandleUITypedText(string varKey, string text, SimConnect.SimVarDefinition varDef,
+        SimConnect.SimConnectManager simConnect, ScreenReaderAnnouncer announcer) => false;
+
+    /// <summary>
+    /// Default autopilot engage: the stock <c>AUTOPILOT_ON</c> event (idempotent in the stock
+    /// autopilot). Aircraft whose own autopilot ignores it override this: the PMDG jets press
+    /// their MCP engage switch, the FlyByWire family presses AP 1 (FO-21).
+    /// </summary>
+    public virtual void EngageAutopilot(SimConnect.SimConnectManager simConnect)
+        => simConnect.SendEvent("AUTOPILOT_ON");
+
+    /// <summary>
+    /// Default: no engage floor. Aircraft whose autopilot REFUSES to engage below a height
+    /// override this (the PMDG 737 inhibits CMD below 400 ft RA after takeoff).
+    /// </summary>
+    public virtual int MinimumAutopilotEngageAltitudeAgl => 0;
+
+    /// <summary>
+    /// Default: no readable engaged state, so the auto-engage can't be verified. Aircraft
+    /// with an engage annunciator override this (the PMDG jets read theirs from the CDA).
+    /// </summary>
+    public virtual bool? IsAutopilotEngaged(SimConnect.SimConnectManager simConnect) => null;
+
+    /// <summary>Default: retry every tick (FO-18's bounded retry), for the stock <c>AUTOPILOT_ON</c>,
+    /// which is idempotent. Every aircraft whose engage is a TOGGLE read back no faster than about
+    /// once a second overrides it with <see cref="ToggleAutopilotEngageRetryIntervalMs"/> (the PMDG
+    /// jets, the iFly, the MD-11, the Fenix) or the FlyByWire family's own (FO-21).</summary>
+    public virtual int AutopilotEngageRetryIntervalMs => 0;
+
+    /// <summary>The press spacing for a toggle engage whose state is read about once a second (a PMDG
+    /// CDA snapshot, the iFly SDK snapshot, a 1 Hz L:var batch): with no spacing, a retry on the next
+    /// position answer (two a second once the First Officer window exists) read the snapshot from
+    /// before the press and pressed CMD A again, which switched it off. The FlyByWire family's 3 s.</summary>
+    protected const int ToggleAutopilotEngageRetryIntervalMs = 3000;
+
+    /// <summary>Default false: a null reading takes the open-loop press-and-announce, which only the
+    /// stock <c>AUTOPILOT_ON</c> aircraft keep. Every aircraft with a toggle engage overrides it, so its
+    /// engage waits for a definite reading (FO-21).</summary>
+    public virtual bool AutopilotEngageWaitsForState => false;
+
     // Display Monitoring Methods - Default implementations (do nothing)
     // Aircraft with ECAM/EICAS/etc. should override these methods
 
@@ -868,7 +997,14 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     /// <inheritdoc />
     /// <remarks>The base starts the FCU value announcer's settle: an override on an aircraft that uses
     /// <see cref="AnnounceFcuValue"/> must call base.</remarks>
-    public virtual void OnSimContextReset() => _fcuValues.BeginSettle();
+    public virtual void OnSimContextReset()
+    {
+        _fcuValues.BeginSettle();
+        // A readout held for an FCU event of the old context is dropped with it (its pending latch is
+        // the definition's own, cleared in its override).
+        _fcuValues.ForgetWrite();
+        _heldFcuReadouts = null;
+    }
 
     /// <inheritdoc />
     /// <remarks>The base upgrades the FCU settle so the reconnect's re-fire counts as the aircraft
@@ -880,6 +1016,12 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     /// completed: an override on an aircraft that uses <see cref="AnnounceFcuValue"/> must call base.</remarks>
     public virtual void OnContinuousBatchDelivered(int batchNum)
     {
+        if (_fcuValues.OnBatchAfterWrite(batchNum, Environment.TickCount64))
+        {
+            Action? held = _heldFcuReadouts;
+            _heldFcuReadouts = null;
+            held?.Invoke();
+        }
         IReadOnlyList<string> due = _fcuValues.OnBatchDelivered(batchNum);
         if (due.Count == 0 || _fcuAnnouncer is not { } announcer) return;
         foreach (string phrase in due)
@@ -923,12 +1065,15 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     public virtual VisualGuidanceProfile GetVisualGuidanceProfile() => new();
 
     public virtual double TaxiTurnLeadSeconds => 1.2;   // neutral default; airframes tune via override
+    public virtual double TaxiSharpTurnLeadSeconds => TaxiTurnLeadSeconds;   // constant lead unless measured otherwise
+    public virtual double TaxiTurnLeadMaxDegrees => 30.0;
 
     public virtual bool HasOwnIcingAnnouncer => false;
 
-    public virtual string? StockComTuningRefusal => null;
+    /// <inheritdoc />
+    public virtual bool PlaysOwnTakeoffSpeedCallouts => false;
 
-    public virtual string? ChecklistFileName => null;
+    public virtual string? StockComTuningRefusal => null;
 
     // One capture at a time, app-wide — the scene description takes the same gate, because the
     // camera both of them capture is the SIMULATOR's, not this definition's. See
@@ -1233,7 +1378,7 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     // breaks or says "CG 0". Takes the cached %MAC value as a parameter since each
     // aircraft caches its own _gwCgMac field.
     protected static string CgMacPhrase(double gwCgMac) =>
-        (gwCgMac > 5 && gwCgMac < 60) ? $", center of gravity {gwCgMac:0.0} percent MAC" : "";
+        (gwCgMac > 5 && gwCgMac < 60) ? FormattableString.Invariant($", center of gravity {gwCgMac:0.0} percent MAC") : "";
 
     // Set the FCU altitude increment (100 or 1000 ft) — FBW A320/A380 parity. Kept as an
     // instance method (not static) because it's invoked externally via an aircraft-typed

@@ -92,25 +92,40 @@ Location:
 Traffic and Weather:
   R          Announce Tracked TCAS Traffic
   Ctrl+R     Open TCAS Traffic Window
+  Shift+O    Open Volanta window (Volanta users and network pilots around you,
+             your Volanta friends and online ATC; also Extras > Volanta)
   Shift+R    Open Weather Radar Window
   Alt+G      Announce nearest ground traffic
 
 Crew Alerting (CAS):
-  Alt+E      CAS window - every active warning, caution, advisory and status
-             message, warnings first, one per line. Arrow keys to read, F5
-             refreshes, Escape closes; it refreshes live. No API key needed.
+  Alt+E      Engine and alerts window: every active warning, caution,
+             advisory and status message first, warnings first, then the
+             engine gauges (see Cockpit Display Windows below).
   Ctrl+E     Turn the CAS call-outs (warnings, cautions and advisories) off or on.
              New warnings and cautions are spoken as they appear ("Caution: EMER
              LTS OFF"), advisories are queued, status messages are never spoken.
              On connecting, one line lists the warnings and cautions already showing.
 
-Cockpit Display Read-outs:
-  Alt+N, Alt+P, Alt+I  Not read on the A220: each says which hotkeys carry
-             the same data.
+Cockpit Display Windows (read from the aircraft's own data, no AI, no API key):
+  Alt+P      PFD window: the flight mode annunciator, speed and V speeds,
+             attitude, altitude, vertical speed, heading, altimeter,
+             minimums, radio height and any warning showing.
+  Alt+N      Navigation window: the next waypoint, the navigation source,
+             NAV 1 and 2, bearing pointers, ground speed, wind, outside air
+             and the transponder.
+  Alt+E      Engine and alerts window: the crew alerting messages, then the
+             engine gauges.
+  Alt+S      Systems window: status, fuel, hydraulics, air and cabin
+             pressure, the APU, flight controls and trim, gear and brakes,
+             and doors.
+             Each is a list read line by line; it refreshes live, Escape
+             closes. A value the aircraft has not sent yet is left out, never
+             shown as zero.
+  Alt+I      Not read on the A220: says which hotkeys carry the same data.
   Alt+D      Describe outside scene (AI vision)
 
 Checklists:
-  Shift+C    Text checklist
+  Shift+C    First Officer window (see First Officer below)
   Ctrl+Shift+C  Electronic checklist: the aircraft's own ECL, read item by item,
              with the items MSFS Blind Assist can do for you
 
@@ -222,11 +237,15 @@ Radios:
 
 FMS, EFB:
   Shift+M    FMS window
+             In the FMS window, Alt+T lists the whole route in one window, and
+             Ctrl+C on a waypoint copies its name to the scratchpad: Commit on a
+             discontinuity or another waypoint then joins the route to it.
   Shift+T    EFB tablet
 
 Taxi Guidance:
   Shift+Y    Open Taxi Assist Form (enter ATC taxi clearance, start guidance)
   Y          Continue past current hold-short point
+  Alt+Y      Hold short of the next cleared runway
   Ctrl+Y     Stop Taxi Guidance
   Shift+X    Open Landing Exit Planner
 
@@ -277,3 +296,16 @@ announced as they change (each muted in Ctrl+M).
 Take-off: "Rotate" is called at VR and "V2" at V2 from the PFD's own speed
 bugs. The aircraft calls V1 itself. If you start a take-off roll with V1 or
 VR not set you hear "V-speeds not set" once, and Rotate is not called.
+
+First Officer (output mode, Shift+C):
+  Opens the Synaptic A220 First Officer window: flows the First Officer
+  carries out for you, and the aircraft's own checklists, whose lines tick
+  themselves from the cockpit.
+  Flows: Power-on, Preflight, Before Start, Engine Start, Before Taxi,
+  Before Takeoff, After Takeoff, High Altitude Climb, Descent and
+  Approach, Before Landing, After Landing, Shutdown and Power-off.
+  Checklists: the same phases, read back from the aircraft's electronic
+  checklist; the High Altitude Climb check is for climbs above FL350.
+  The A220 has no readable altimeter STD state, so at the transition
+  altitude and level the First Officer reminds you to set the altimeters
+  instead of setting them.
