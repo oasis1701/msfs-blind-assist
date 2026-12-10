@@ -3,8 +3,8 @@ tab|COM2
 tab|COM3
 tab|Intercom
 tab|Group
-button|Switch Left [dim]
-button|Switch Right
+button|Tabs, previous [dim]
+button|Tabs, next
 heading|SAMPLE GROUND - 121.900 MHz
 button|1 - [ Tune Sample ATIS on 127.000 ]
 button|2 - [ Tune Sample ATIS on 128.000 ]

@@ -4,7 +4,7 @@ heading|Time
 /checkbox|Real time=true [dim]
 static|3:04 AM UTC+2
 static|1:04 AM UTC
-/range|Time=184
+/range|Time, minute of the day=184
 button|Time 3:04 AM, less
 button|Time 3:04 AM, more
 button|Month December, previous
@@ -15,23 +15,23 @@ button|Year 2026, previous
 button|Year 2026, next
 heading|Weather
 /checkbox|Live Weather=false
-static|Clouds
+heading|Clouds
 static|Mean ground level
-button|Weather Tool Cloud 1
-button|Weather Tool Cloud 2
-button|Weather Tool Cloud 3
-button|Cloud 1
-button|Cloud 2
-button|Cloud 3
-static|Wind
+button|Clouds layer 1 bar
+button|Clouds layer 2 bar
+button|Clouds layer 3 bar
+button|Clouds layer 1
+button|Clouds layer 2
+button|Clouds layer 3
+heading|Wind
 static|Mean ground level
 static|10000 ft
 static|20000 ft
 static|30000 ft
 static|40000 ft
 static|50000 ft
-button|Weather Tool Wind
-button|Cloud 4
+button|Wind layer 1 bar
+button|Wind layer 1
 button|Add
 /select|Dropdown=Clear skies
 button|Quick Save [dim]
@@ -45,9 +45,9 @@ heading|Settings
 /text|Snow Depth=0.0
 /range|Lightning=0
 /text|Lightning=0
-/range|Temperature MSL=59.400000000000006
+/range|Temperature MSL=59
 /text|Temperature MSL=59
-/range|Pressure MSL=29.919773960113528
+/range|Pressure MSL=29.92
 /text|Pressure MSL=29.92
 /select|Dropdown=AGL
 /checkbox|Show 3D thermal=false

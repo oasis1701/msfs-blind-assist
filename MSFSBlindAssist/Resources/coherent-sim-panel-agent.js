@@ -159,21 +159,31 @@
   };
 
   // M10, section titles. No panel marks a title with a heading element or a class: a title is a
-  // [name=Title] element holding its text itself. THE RULE: such a Title is a section title when it
-  // is the first one of its own part (the nearest ui-resource-element it sits in), in DOM order.
-  // That gives Weather's "Time" (flight_conditions_time), "Weather" (panel_weather_custom) and
-  // "Settings" (weather_settings), and Communication's tuned station (communications_focused), and
-  // leaves out the labels beside a control (the time block's Month, Day and Year come after its
-  // "Time"), and a Title that holds its text in a child element (weather_tool's "Clouds"). A
-  // dropdown's Title (its current choice) and an accordion header's are read by their own parts and
-  // never reach this test.
+  // [name=Title] element holding text only: text of its own, or text in child elements that hold no
+  // part and nothing clickable (weather_tool's Title holds its "Clouds" and "Wind" that way). THE
+  // RULE: such a Title is a section title when it is the first one of its own part (the nearest
+  // ui-resource-element it sits in), in DOM order. That gives Weather's "Time"
+  // (flight_conditions_time), "Weather" (panel_weather_custom), "Clouds" and "Wind" (each
+  // weather_tool) and "Settings" (weather_settings), and Communication's tuned station
+  // (communications_focused), and leaves out the labels beside a control (the time block's Month,
+  // Day and Year come after its "Time"). A Title inside a clickable part (Camera's view row) is read
+  // with its button; a dropdown's Title (its current choice) and an accordion header's are read by
+  // their own parts: none of them reaches this test.
+  A.isTitleText = function (el) {
+    if (el.getAttribute('name') !== 'Title') return false;
+    if (A.ownText(el)) return true;
+    if (el.querySelector('[resource-path]')) return false;
+    var all = el.getElementsByTagName('*');
+    for (var i = 0; i < all.length; i++) if (A.isClickable(all[i])) return false;
+    return !!A.textOf(el, true);
+  };
   A.isSectionTitle = function (el) {
-    if (el.getAttribute('name') !== 'Title' || !A.ownText(el)) return false;
+    if (!A.isTitleText(el)) return false;
     var part = A.ownerPart(el);
     if (!part) return false;
     var ts = part.querySelectorAll('[name=Title]');
     for (var i = 0; i < ts.length; i++) {
-      if (A.ownerPart(ts[i]) !== part || !A.ownText(ts[i])) continue;
+      if (A.ownerPart(ts[i]) !== part || !A.isTitleText(ts[i])) continue;
       return ts[i] === el;
     }
     return false;
@@ -228,11 +238,57 @@
                       value: A.manip(el).isToggled ? 'true' : 'false', disabled: A.isOff(el) }));
   };
 
-  // A slider's own numbers (M2), never converted: the slider's position, its range and its step.
-  A.range = function (slider, label) {
+  // The decimals a value is written with, at most 4. A shown text counts every digit it shows
+  // ("0.00" -> 2, "29.92" -> 2, "59" -> 0); a number counts its own (0.04016077 -> 4, 2.7 -> 1, 1 -> 0).
+  A.MAX_DECIMALS = 4;
+  A.decimalsOf = function (v) {
+    var shown = typeof v !== 'number';
+    var s = shown ? A.norm(v) : (isFinite(v) ? v.toFixed(10) : '');
+    var dot = s.indexOf('.');
+    if (dot < 0) return 0;
+    var frac = s.slice(dot + 1).replace(/\D.*$/, '');
+    if (!shown) frac = frac.replace(/0+$/, '');
+    return Math.min(frac.length, A.MAX_DECIMALS);
+  };
+  // A number rounded to d decimals, without float noise or an exponent. mode: 'up', 'down' or round.
+  A.roundTo = function (v, d, mode) {
+    var p = Math.pow(10, d), x = v * p;
+    x = mode === 'up' ? Math.ceil(x - 1e-6) : mode === 'down' ? Math.floor(x + 1e-6) : Math.round(x);
+    return Number((x / p).toFixed(d));
+  };
+
+  // A slider's own numbers (M2), never converted (the percent trap), only written as plain decimals
+  // a screen reader can say, on a grid the window's range snaps to: min + k x step holds the value.
+  //   With a number box: d = the decimals the box shows (input.value); the value rounded to d, the
+  //   minimum rounded up and the maximum down to d, the step 10^-d, the value kept within them.
+  //   Without one: d = the decimals of the slider's own step; value, minimum and maximum rounded to
+  //   d, the step rounded to d and never below 10^-d.
+  A.range = function (slider, label, input) {
     var m = A.manip(slider), c = m.calculator || {};
-    return A.el(slider, { controlType: 'range', text: label, value: m.m_nValue == null ? '' : String(m.m_nValue),
-                          min: c.MinValue, max: c.MaxValue, step: c.Step, disabled: A.isOff(slider) });
+    var f = { controlType: 'range', text: label, value: '', disabled: A.isOff(slider) };
+    var v = typeof m.m_nValue === 'number' ? m.m_nValue : NaN;
+    var lo = typeof c.MinValue === 'number' ? c.MinValue : NaN, hi = typeof c.MaxValue === 'number' ? c.MaxValue : NaN;
+    var d, step;
+    if (input) {
+      d = A.decimalsOf(String(input.value == null ? '' : input.value));
+      step = Number(Math.pow(10, -d).toFixed(d));
+      if (!isNaN(lo)) f.min = A.roundTo(lo, d, 'up');
+      if (!isNaN(hi)) f.max = A.roundTo(hi, d, 'down');
+    } else {
+      d = typeof c.Step === 'number' ? A.decimalsOf(c.Step) : 0;
+      var least = Number(Math.pow(10, -d).toFixed(d));
+      step = typeof c.Step === 'number' ? Math.max(A.roundTo(c.Step, d), least) : least;
+      if (!isNaN(lo)) f.min = A.roundTo(lo, d);
+      if (!isNaN(hi)) f.max = A.roundTo(hi, d);
+    }
+    f.step = step;
+    if (!isNaN(v)) {
+      var r = A.roundTo(v, d);
+      if (f.min !== undefined && r < f.min) r = f.min;
+      if (f.max !== undefined && r > f.max) r = f.max;
+      f.value = String(r);
+    }
+    return A.el(slider, f);
   };
 
   // A slider with its number box (M2, M3): the range, then the box with the same label, stamped on
@@ -240,19 +296,19 @@
   A.PARTS.sliderblock = function (el) {
     var label = A.labelFor(el);
     var slider = el.querySelector('[resource-path$="/sliderelement.uxml"]');
-    if (slider && !A.isHidden(slider)) A.push(A.range(slider, label));
     var box = el.querySelector('[resource-path$="/textbox.uxml"]');
-    var input = box ? box.querySelector('input') : null;
-    if (input && !A.isHidden(box)) {
+    var input = box && !A.isHidden(box) ? box.querySelector('input') : null;
+    if (slider && !A.isHidden(slider)) A.push(A.range(slider, label, input));
+    if (input) {
       A.push(A.el(input, { controlType: 'text', text: label, value: String(input.value == null ? '' : input.value),
-                           disabled: A.isOff(box) || !!A.manip(box).disabled }));
+                           disabled: A.isOff(box) || A.isOff(el) }));
     }
   };
 
-  // A slider on its own. In the time block it is the local time's minute (0 to 1439), named by the
-  // block's title, as its Less and More are.
+  // A slider on its own. In the time block it is the local time's minute of the day (0 to 1439),
+  // named by the block's title: "Time, minute of the day".
   A.PARTS.sliderelement = function (el) {
-    A.push(A.range(el, A.timeBlock(el) ? A._heading : A.labelFor(el)));
+    A.push(A.range(el, A.timeBlock(el) ? A._heading + ', minute of the day' : A.labelFor(el)));
   };
 
   // A dropdown (M4) is ONE select: its shown choice and every choice in list order. A choice reads
@@ -296,14 +352,53 @@
     if (right && !A.isHidden(right)) A.push(A.button(right, base + ', next', { key: 'step-next:' + p, announceChange: true }));
   };
 
-  // A text button, or a tab when it sits in a tab row (a texttab, or a part in an element named Tabs).
+  // A tab: a texttab part, or a part in an element named Tabs.
+  A.isTab = function (el) {
+    return A.partName(el) === 'texttab' || !!(A.partName(el) && el.parentElement && el.parentElement.getAttribute('name') === 'Tabs');
+  };
+
+  // A text button, or a tab when it sits in a tab row. With no text: a layer button of a Weather
+  // tool ("Clouds layer 1"), else named by M11.
   A.textButton = function (el) {
     var text = A.textOf(el), named = false;
-    if (!text) { text = A.iconName(el); named = true; }
-    var tab = A.partName(el) === 'texttab' || (el.parentElement && el.parentElement.getAttribute('name') === 'Tabs');
-    var item = A.button(el, text + (A.isSelected(el) ? ' (selected)' : ''), tab ? { kind: 'tab' } : null);
+    if (!text) {
+      text = A.layerName(el, 'button');
+      if (!text) { text = A.iconName(el); named = true; }
+    }
+    var item = A.button(el, text + (A.isSelected(el) ? ' (selected)' : ''), A.isTab(el) ? { kind: 'tab' } : null);
     if (named) A._byName.push(item);
     A.push(item);
+  };
+
+  // A Weather layer tool (weather_tool: Clouds, Wind) shows one bar per layer on its altitude scale
+  // and one bare icon button (IconButton_Squared) per layer below it, neither with any text. Each is
+  // named by the tool's title and its count among its own kind in that tool, from 1:
+  // "Clouds layer 2" (the button), "Clouds layer 2 bar" (the bar). kind: 'button' | 'bar'. '' when
+  // the element is not one of these.
+  A.layerName = function (el, kind) {
+    var tool = A.closestPart(el, 'weather_tool');
+    if (!tool) return '';
+    if (kind === 'button' && A.words((el.getAttribute('name') || '').replace(A.NAME_PREFIX, ''))) return '';
+    var title = '', ts = tool.querySelectorAll('[name=Title]');
+    for (var i = 0; i < ts.length; i++) if (A.ownerPart(ts[i]) === tool) { title = A.textOf(ts[i]); break; }
+    if (!title) return '';
+    if (tool.__simPanelLayers !== A._scrapeId) { tool.__simPanelLayers = A._scrapeId; tool.__simPanelCount = { button: 0, bar: 0 }; }
+    var n = ++tool.__simPanelCount[kind];
+    return title + ' layer ' + n + (kind === 'bar' ? ' bar' : '');
+  };
+
+  // A previous/next arrow on its own (not in a switchblocklight, which reads its pair itself): the
+  // paging arrows of a row that holds tabs (Communication's COM tabs) read "Tabs, previous" and
+  // "Tabs, next"; any other pair "Previous" and "Next". "Holds tabs": the part the arrow sits in
+  // holds a tab.
+  A.PARTS.switchelement = function (el) {
+    var left = el.getAttribute('name') === 'Switch_Left';
+    var holder = A.ownerPart(el), tabs = false;
+    if (holder) {
+      var all = holder.getElementsByTagName('*');
+      for (var i = 0; i < all.length && !tabs; i++) tabs = A.isTab(all[i]);
+    }
+    A.push(A.button(el, tabs ? (left ? 'Tabs, previous' : 'Tabs, next') : (left ? 'Previous' : 'Next')));
   };
   A.PARTS.textbutton_small = A.textButton;
   A.PARTS.texttab = A.textButton;
@@ -439,9 +534,13 @@
       // Anything else: a clickable element is a button named from its own text (a clickable inside
       // it is read on its own), else from its name attribute.
       if (A.isClickable(el)) {
-        var text = A.textOf(el, false, A.isClickable);
-        var item = A.button(el, (text || A.iconName(el)) + (A.isSelected(el) ? ' (selected)' : ''));
-        if (!text) A._byName.push(item);
+        var text = A.textOf(el, false, A.isClickable), named = false;
+        if (!text) {
+          text = A.layerName(el, 'bar');
+          if (!text) { text = A.iconName(el); named = true; }
+        }
+        var item = A.button(el, text + (A.isSelected(el) ? ' (selected)' : ''));
+        if (named) A._byName.push(item);
         A.push(item);
         A.walkChildren(el, true);
         return;

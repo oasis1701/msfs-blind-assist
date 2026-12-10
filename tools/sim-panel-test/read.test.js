@@ -193,12 +193,64 @@ test('a slider reads its own numbers, its number box beside it', () => {
   const { els, node } = read('camera');
   const speed = find(els, 'Freelook Speed');
   assert.deepEqual(speed.map(e => e.controlType), ['range', 'text']);
-  assert.deepEqual([speed[0].value, speed[0].min, speed[0].max, speed[0].step], ['46', 10, 100, 1]);
+  // The slider's own position (46), on the grid of the box's two decimals (45.56).
+  assert.deepEqual([speed[0].value, speed[0].min, speed[0].max, speed[0].step], ['46', 10, 100, 0.01]);
   assert.equal(speed[1].value, '45.56');
   assert.equal(node(speed[1]).tagName, 'INPUT');
-  const time = read('weather').els.filter(e => e.controlType === 'range' && e.text === 'Time');
+  const time = read('weather').els.filter(e => e.controlType === 'range' && e.text === 'Time, minute of the day');
   assert.equal(time.length, 1);
-  assert.deepEqual([time[0].value, time[0].min, time[0].max], ['184', 0, 1439]);
+  assert.deepEqual([time[0].value, time[0].min, time[0].max, time[0].step], ['184', 0, 1439, 1]);
+});
+
+// The decimals a number is written with; an exponent counts as too many.
+function decimals(x) {
+  const s = String(x);
+  if (/e/i.test(s)) return 99;
+  const dot = s.indexOf('.');
+  return dot < 0 ? 0 : s.length - dot - 1;
+}
+
+test('a slider\'s numbers are plain decimals on a grid that holds its value', () => {
+  let checked = 0;
+  for (const f of PANELS) {
+    const { els, node } = read(f);
+    els.forEach((e, i) => {
+      if (e.controlType !== 'range') return;
+      const box = els[i + 1] && els[i + 1].controlType === 'text' && els[i + 1].text === e.text ? els[i + 1] : null;
+      // d: the decimals the number box shows, else those of the slider's own step; at most 4.
+      const d = box ? Math.min(decimals(box.value), 4)
+        : Math.min(decimals(Number(node(e).manipulator.calculator.Step.toFixed(10))), 4);
+      const what = f + ': ' + e.text;
+      for (const x of [e.value, e.min, e.max, e.step]) assert.ok(decimals(x) <= d, what + ' ' + x + ' has more than ' + d + ' decimals');
+      if (box) assert.equal(e.step, Number(Math.pow(10, -d).toFixed(d)), what);
+      const v = Number(e.value);
+      assert.ok(e.min <= v && v <= e.max, what);
+      const k = (v - e.min) / e.step;
+      assert.ok(Math.abs(k - Math.round(k)) < 1e-6, what + ': ' + k);
+      checked++;
+    });
+  }
+  assert.ok(checked >= 20);
+  // Weather's two noisy sliders read with their boxes' precision.
+  const w = read('weather').els;
+  for (const name of ['Temperature MSL', 'Pressure MSL']) {
+    const pair = find(w, name);
+    assert.deepEqual(pair.map(e => e.controlType), ['range', 'text'], name);
+    assert.equal(decimals(pair[0].value), decimals(pair[1].value), name);
+  }
+  assert.deepEqual(find(w, 'Temperature MSL').map(e => e.value), ['59', '59']);
+  assert.deepEqual(find(w, 'Pressure MSL').map(e => e.value), ['29.92', '29.92']);
+  // A box showing "0.00" keeps its two decimals: the grid steps by 0.01.
+  const p = find(w, 'Precipitation')[0];
+  assert.deepEqual([p.value, p.min, p.max, p.step], ['0', 0, 1.18, 0.01]);
+});
+
+test('a number box is unavailable from its parts\' visual flags', () => {
+  const { els } = read('camera', doc => {
+    const zoom = [].find.call(doc.querySelectorAll('[resource-path$="/settingline.uxml"]'), l => l.manipulator.m_id === 'TT:GAME.PANEL_CAMERA_ZOOM_LEVEL');
+    zoom.querySelector('[resource-path$="/textbox.uxml"]').visualFlags.locked = true;
+  });
+  assert.deepEqual(find(els, 'Zoom level').map(e => e.disabled), [false, true]);
 });
 
 test('an accordion header says whether it is open', () => {
@@ -210,14 +262,50 @@ test('an accordion header says whether it is open', () => {
 
 test('an icon button is named from its part name, else its icon, numbered under one heading', () => {
   const L = lines(scrape('weather'));
-  for (const l of ['button|Quick Save [dim]', 'button|Save [dim]', 'button|Settings [dim]', 'button|Trash [dim]', 'button|Add',
-    'button|Cloud 1', 'button|Cloud 2', 'button|Cloud 3', 'button|Cloud 4']) assert.ok(L.indexOf(l) >= 0, l);
-  assert.equal(L.filter(l => l === 'button|Cloud').length, 0);
+  for (const l of ['button|Quick Save [dim]', 'button|Save [dim]', 'button|Settings [dim]', 'button|Trash [dim]', 'button|Add'])
+    assert.ok(L.indexOf(l) >= 0, l);
+  // Outside a Weather layer tool, a bare IconButton_Squared is named by its icon, numbered under
+  // its heading: the tools renamed to an unknown part.
+  const { els } = read('weather', doc => {
+    for (const t of doc.querySelectorAll('[resource-path$="/weather_tool.uxml"]')) t.setAttribute('resource-path', 'x/unknown.uxml');
+  });
+  const U = lines(els);
+  const at = h => U.indexOf('heading|' + h);
+  assert.deepEqual(U.slice(at('Clouds'), at('Wind')).filter(l => /^button\|Cloud( \d)?$/.test(l)),
+    ['button|Cloud 1', 'button|Cloud 2', 'button|Cloud 3']);
+  assert.ok(U.slice(at('Wind')).indexOf('button|Cloud') >= 0);
+});
+
+test('a Weather layer tool names its layer bars and buttons by its title', () => {
+  const { els, node } = read('weather');
+  const L = lines(els);
+  const at = h => L.indexOf('heading|' + h);
+  assert.deepEqual(L.slice(at('Clouds'), at('Wind')).filter(l => / layer /.test(l)),
+    ['button|Clouds layer 1 bar', 'button|Clouds layer 2 bar', 'button|Clouds layer 3 bar',
+     'button|Clouds layer 1', 'button|Clouds layer 2', 'button|Clouds layer 3']);
+  assert.deepEqual(L.slice(at('Wind')).filter(l => / layer /.test(l)), ['button|Wind layer 1 bar', 'button|Wind layer 1']);
+  const parts = els.filter(e => / layer /.test(e.text)).map(e => part(node(e)));
+  assert.deepEqual(parts, ['weather_tool_cloud', 'weather_tool_cloud', 'weather_tool_cloud', 'iconbutton_squared', 'iconbutton_squared',
+    'iconbutton_squared', 'weather_tool_wind', 'iconbutton_squared']);
+});
+
+test('a tab row\'s paging arrows say so; other arrows say previous and next', () => {
+  const L = lines(scrape('communication'));
+  assert.ok(L.indexOf('button|Tabs, previous [dim]') >= 0);
+  assert.ok(L.indexOf('button|Tabs, next') >= 0);
+  const { els } = read('communication', doc => {
+    for (const t of doc.querySelectorAll('[resource-path$="/texttab.uxml"]')) t.parentNode.removeChild(t);
+  });
+  const U = lines(els);
+  assert.ok(U.indexOf('button|Previous [dim]') >= 0 && U.indexOf('button|Next') >= 0);
 });
 
 test('section titles are headings', () => {
   const heads = f => scrape(f).filter(e => e.kind === 'heading').map(e => e.text + '/' + e.level);
-  assert.deepEqual(heads('weather'), ['Time/2', 'Weather/2', 'Settings/2']);
+  assert.deepEqual(heads('weather'), ['Time/2', 'Weather/2', 'Clouds/2', 'Wind/2', 'Settings/2']);
+  assert.deepEqual(heads('weather-dropdown-open'), heads('weather'));
+  assert.deepEqual(heads('camera-accordion-open'), []);
+  assert.deepEqual(heads('camera-accordion-scrolled'), []);
   assert.deepEqual(heads('communication'), ['SAMPLE GROUND - 121.900 MHz/2']);
   assert.deepEqual(heads('camera'), []);
   assert.deepEqual(heads('custom-toolbar'), []);
