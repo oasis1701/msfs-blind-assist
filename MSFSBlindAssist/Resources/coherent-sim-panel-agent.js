@@ -11,9 +11,11 @@
 //     page: the page's own panel ID (ui-panel's m_panelInfos.panelID), or ''.
 //     Element: {idx,text,value,controlType,kind,clickable,level,live,disabled,options,
 //               key?,announceChange?,min?,max?,step?}
-//       kind: 'tab' | 'button' | 'heading' (+level) | 'static'
+//       kind: 'tab' | 'button' | 'heading' (+level) | 'static' | 'alert'
 //       controlType: 'checkbox' | 'select' | 'range' | 'text'
 //   Every full pass stamps idx from 1, in DOM order, as the attribute data-sim-panel-idx.
+//   An 'alert' is the reader's own sentence (a typed number it refused), not a page element: idx 0,
+//   first in the list, in one pass only.
 //
 // The page is built from the sim's UI framework: ui-resource-element "parts", each named by the last
 // segment of its resource-path (".../toggleelement.uxml" is a toggleelement), with the framework's
@@ -298,7 +300,8 @@
   };
 
   // A slider with its number box (M2, M3): the range, then the box with the same label, stamped on
-  // its input (a set is input.value plus a change event).
+  // its input (a set is input.value plus a change event). The input keeps the label it was read
+  // with, for the sentence that says a typed number was refused (A.refuseTyped).
   A.PARTS.sliderblock = function (el) {
     var label = A.labelFor(el);
     var slider = el.querySelector('[resource-path$="/sliderelement.uxml"]');
@@ -306,6 +309,7 @@
     var input = box && !A.isHidden(box) ? box.querySelector('input') : null;
     if (slider && !A.isHidden(slider)) A.push(A.range(slider, label, input));
     if (input) {
+      input.__simPanelLabel = label;
       A.push(A.el(input, { controlType: 'text', text: label, value: String(input.value == null ? '' : input.value),
                            disabled: A.isOff(box) || A.isOff(el) }));
     }
@@ -317,23 +321,29 @@
     A.push(A.range(el, A.timeBlock(el) ? A._heading + ', minute of the day' : A.labelFor(el)));
   };
 
-  // A dropdown (M4) is ONE select: its shown choice and every choice in list order. A choice reads
-  // as its row shows it when the row is in the DOM, else as the data holds it; nothing inside the
-  // dropdown is read again, open or closed.
+  // A dropdown (M4) is ONE select: every choice in list order, and its current choice as the value.
+  // Nothing inside the dropdown is read again, open or closed.
+  // The value is ALWAYS one of the options, the very same string, whenever the current choice can
+  // be told (A.dropdownCurrent): the window marks the option that equals the value, and with none
+  // equal its list would stand on the first choice, one arrow key away from a pick nobody meant.
+  // Only when it cannot be told is the value the text the dropdown shows.
   // The options and every choice's payload.title as scraped are kept by idx for the pick.
   A.PARTS.dropdown = function (el) {
-    var item = A.el(el, { controlType: 'select', text: A.labelFor(el), value: A.dropdownShown(el),
-                          options: A.dropdownOptions(el), disabled: A.isOff(el) });
-    A._choicesOf[item.idx] = { options: item.options.slice(0), titles: A.dropdownTitles(el) };
+    var texts = A.dropdownTexts(el), options = A.dropdownOptions(el, texts);
+    var cur = A.dropdownCurrent(el, texts);
+    var item = A.el(el, { controlType: 'select', text: A.labelFor(el), value: cur >= 0 ? options[cur] : A.dropdownShown(el),
+                          options: options, disabled: A.isOff(el) });
+    A._choicesOf[item.idx] = { options: options.slice(0), titles: A.dropdownTitles(el) };
     A.push(item);
   };
+  A.dropdownData = function (el) { return (A.manip(el).m_virtualFetcher || {}).m_arrayData || []; };
   // Each choice's payload.title in the dropdown's data, in order.
   A.dropdownTitles = function (el) {
-    var data = (A.manip(el).m_virtualFetcher || {}).m_arrayData || [], out = [];
+    var data = A.dropdownData(el), out = [];
     for (var i = 0; i < data.length; i++) out.push(String((data[i] && data[i].payload && data[i].payload.title) || ''));
     return out;
   };
-  // The shown choice: the dropdown's [name=Title] outside its list. Also read by setValue.
+  // The text the dropdown shows as its choice: its [name=Title] outside its list.
   A.dropdownShown = function (el) {
     var titles = el.querySelectorAll('[name=Title]');
     for (var i = 0; i < titles.length; i++) {
@@ -342,22 +352,56 @@
     }
     return '';
   };
-  // Every choice in list order, " (unavailable)" after a disabled one. Also read by setValue.
-  A.dropdownOptions = function (el) {
+  // Each choice's text, in list order: as its row shows it while the row is in the page, and as its
+  // row last showed it once the row has left (the list is windowed, M7, and a row that scrolled out
+  // would otherwise fall back to the data's title, a translation key for the sim's own choices).
+  // The data's title only for a choice never seen. What a row showed is kept on the dropdown's
+  // element, by the choice's index AND its payload.title together, so a list whose data changed
+  // never reads a choice with another choice's text.
+  A.dropdownTexts = function (el) {
     var rows = {}, wrappers = el.querySelectorAll('[data-virtual-list-index]');
     for (var w = 0; w < wrappers.length; w++) {
       var t = wrappers[w].querySelector('[name=Title]');
-      rows[wrappers[w].getAttribute('data-virtual-list-index')] = A.textOf(t || wrappers[w], true);
+      var shown = A.textOf(t || wrappers[w], true);
+      if (shown) rows[wrappers[w].getAttribute('data-virtual-list-index')] = shown;
     }
-    var fetcher = A.manip(el).m_virtualFetcher || {};
-    var data = fetcher.m_arrayData || [];
-    var opts = [];
+    var seen = el.__simPanelChoiceTexts || (el.__simPanelChoiceTexts = {});
+    var titles = A.dropdownTitles(el), out = [];
+    for (var j = 0; j < titles.length; j++) {
+      var key = j + '\n' + titles[j];
+      if (rows.hasOwnProperty(String(j))) seen[key] = rows[String(j)];
+      out.push(seen.hasOwnProperty(key) ? seen[key] : A.norm(titles[j]));
+    }
+    return out;
+  };
+  // Every choice in list order, " (unavailable)" after a disabled one.
+  A.dropdownOptions = function (el, texts) {
+    var data = A.dropdownData(el), opts = [];
     for (var j = 0; j < data.length; j++) {
       var p = (data[j] && data[j].payload) || {};
-      var text = rows.hasOwnProperty(String(j)) && rows[String(j)] ? rows[String(j)] : A.norm(p.title);
-      opts.push(text + (p.disabled ? ' (unavailable)' : ''));
+      opts.push(texts[j] + (p.disabled ? ' (unavailable)' : ''));
     }
     return opts;
+  };
+  // The current choice's index in the dropdown's data, or -1 when it cannot be told. The data says
+  // it twice (M4, and both captured Weather pages): the dropdown's own manipulator.m_currentItemIdx
+  // and payload.selected on one choice. Both the same, or only one of them there: that choice,
+  // whatever text the dropdown shows. The two naming different choices: the one whose text the
+  // dropdown shows, else the dropdown's own. Neither there: the one choice whose text the dropdown
+  // shows. Also asked by the pick ("already the choice", A.pickCheck), so the two always agree.
+  A.dropdownCurrent = function (el, texts) {
+    var data = A.dropdownData(el), n = data.length, cur = -1, sel = -1, marked = 0, i;
+    var own = A.manip(el).m_currentItemIdx;
+    if (typeof own === 'number' && own >= 0 && own < n && Math.floor(own) === own) cur = own;
+    for (i = 0; i < n; i++) if (data[i] && data[i].payload && data[i].payload.selected) { sel = i; marked++; }
+    if (marked !== 1) sel = -1;
+    if (cur >= 0 && (sel < 0 || sel === cur)) return cur;
+    if (cur < 0 && sel >= 0) return sel;
+    var shown = A.dropdownShown(el);
+    if (cur >= 0) return shown && texts[sel] === shown && texts[cur] !== shown ? sel : cur;
+    var hit = -1, hits = 0;
+    if (shown) for (i = 0; i < n; i++) if (texts[i] === shown) { hit = i; hits++; }
+    return hits === 1 ? hit : -1;
   };
   A.insideNamed = function (el, name, stop) {
     for (var n = el.parentElement; n && n !== stop; n = n.parentElement) if (n.getAttribute('name') === name) return true;
@@ -584,7 +628,14 @@
       // "3:04 AM"), unless a clickable sits inside it.
       if (A.ownText(el) && !A.holdsClickable(el)) {
         var line = A.textOf(el);
-        if (line) A.push(A.el(el, { kind: 'static', text: line }));
+        if (line) {
+          // The time block's two clocks ([name=Time], [name=TimeUTC]) get a key: their text changes
+          // every minute, and the window keeps a keyed line's node and changes its text in place,
+          // where a line known by its text alone is taken away and built again.
+          var clock = A.timeBlock(el) ? el.getAttribute('name') : '';
+          if (clock === 'Time' || clock === 'TimeUTC') A.push(A.el(el, { kind: 'static', text: line, key: 'clock:' + clock }));
+          else A.push(A.el(el, { kind: 'static', text: line }));
+        }
         return;
       }
       A.walkChildren(el, false);
@@ -672,12 +723,32 @@
   A.FORCE_FULL_EVERY = 10;
   A._markDirty = function () { A._dirty = true; };
 
+  // Sentences waiting for the next full pass, and their items. An alert item is what the shared
+  // window speaks by itself, at once and once (PEFB-6): kind 'alert', live 'assertive'. It is not a
+  // page element, so it takes idx 0 and leaves every page element's idx as it is; it stands first,
+  // where the window's other readers put theirs. Its key is new for every sentence, so the same
+  // words refused again later are a new alert to the window.
+  A._alerts = [];
+  A._alertCount = 0;
+  A.takeAlerts = function () {
+    var out = [];
+    for (var i = 0; i < A._alerts.length; i++) {
+      out.push({ idx: 0, text: A._alerts[i], value: '', controlType: '', kind: 'alert', clickable: false, level: 0,
+                 live: 'assertive', disabled: false, options: null, key: 'refused:' + (++A._alertCount) });
+    }
+    A._alerts = [];
+    return out;
+  };
+
   // The observer is disconnected around collect(): collect() stamps idx attributes itself, and an
   // observer left running would re-arm the dirty flag from the reader's own bookkeeping, so
   // "unchanged" could never fire. Every 10th poll is a full pass whatever the flag says.
   // While a paging press's rows load (A._holdUntil, set by clickElement), every scrape answers
   // unchanged; the reader is marked dirty then, so the first scrape after the hold is a full pass.
   // The first full pass after install hands the keyboard back (A.handBackKeyboard).
+  // A sentence waiting to be said (A._alerts, a refused typed number) goes out with the next full
+  // pass, as alert items before the page's own, and the reader is marked dirty again, so the pass
+  // after it is a full one without them: an alert is in exactly one pass.
   A.scrape = function () {
     try {
       if (A._holdUntil && new Date().getTime() < A._holdUntil) return JSON.stringify({ ok: true, unchanged: true });
@@ -695,6 +766,10 @@
       // and still hands the keyboard back.
       A._everScraped = true;
       if (first) A.handBackKeyboard();
+      if (A._alerts.length) {
+        els = A.takeAlerts().concat(els);
+        A._dirty = true;
+      }
       return JSON.stringify({ ok: true, page: page, elements: els });
     } catch (e) {
       return JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) });
@@ -706,9 +781,10 @@
   // =================================================================================
   //
   // A press goes into a running flight simulator. Every call below is one the measurements show
-  // (docs/sim-toolbar.md, "Measured", M1 to M7) or a sequence fixed by the plan (the dropdown pick,
-  // marked UNMEASURED). The reader never focuses an element and never sends a pointer sequence: a
-  // press is one el.click(). Every refusal returns false having sent nothing.
+  // (docs/sim-toolbar.md, "Measured", M1 to M7) or a sequence worked out from the page's own code
+  // and never run in the sim (the dropdown pick, marked UNMEASURED). The reader never focuses an
+  // element and never sends a pointer sequence: a press is one el.click(). Every refusal returns
+  // false having sent nothing; a refused typed number is also said (A.refuseTyped).
 
   A._holdUntil = 0;
   A.HOLD_AFTER_PAGING_MS = 500;   // M7: a scroll's new rows are all in the DOM within 465 ms
@@ -857,15 +933,17 @@
   };
 
   // M3: input.value = text, then a bubbling change event; never focus(). A number box
-  // (ui-input m_options.type 'number') takes the text by A.typedNumber, refusing what it refuses;
-  // any other box gets the text as typed.
+  // (ui-input m_options.type 'number') takes the text by A.typedNumber, refusing what it refuses
+  // and saying so (A.refuseTyped); any other box gets the text as typed.
   A.setBox = function (input, text) {
     var box = A.closestPart(input, 'textbox');
     if (A.isOff(input) || (box && A.isOff(box)) || A.isOff(A.closestPart(input, 'sliderblock'))) return false;
     var ui = A.closestTag(input, 'UI-INPUT');
     if (ui && ui.m_options && ui.m_options.type === 'number') {
-      text = A.typedNumber(text);
-      if (text === null) return false;
+      var typed = text;
+      text = A.typedNumber(typed);
+      if (text === null) { A.refuseTyped(input, typed); return false; }
+      input.__simPanelRefused = null;
     }
     input.value = text;
     input.dispatchEvent(new window.Event('change', { bubbles: true }));
@@ -873,13 +951,34 @@
     return true;
   };
 
-  // M4, a dropdown pick. UNMEASURED live: the pick was never made (docs/sim-toolbar.md, M4), so
-  // this sequence is kept exactly as the plan fixes it:
+  // A refused typed number is SAID (CORE-7: a validation error always speaks): nothing was sent,
+  // and the window's box keeps the typed text for as long as the pilot stays in it, so nothing
+  // else tells them. The sentence, "<label>: <typed text> not entered. Type a plain number, with
+  // no thousands separator." (no "<label>: " for a box without a label; the typed text trimmed),
+  // goes out as an alert item with the next full pass (A.takeAlerts).
+  // Once per mistake: the window posts a box on Enter and again when the pilot leaves it, so the
+  // box keeps the sentence it was last refused with, and the same one is not said again until
+  // another text is refused or a number is accepted for that box.
+  A.NOT_ENTERED = 'not entered. Type a plain number, with no thousands separator.';
+  A.refuseTyped = function (input, text) {
+    var typed = String(text == null ? '' : text).replace(/^\s+|\s+$/g, '');
+    var label = input.__simPanelLabel || '';
+    var said = (label ? label + ': ' : '') + (typed ? typed + ' ' : '') + A.NOT_ENTERED;
+    if (input.__simPanelRefused === said) return;
+    input.__simPanelRefused = said;
+    A._alerts.push(said);
+    A._dirty = true;
+  };
+
+  // M4, a dropdown pick. UNMEASURED live: the pick was never made (docs/sim-toolbar.md, M4: a pick
+  // in Weather cannot be put back by its reverse), so this sequence rests on reading the page's own
+  // code and on jsdom alone. Change no step of it without a measurement:
   //   1. the choice i: the position of the text in the options as scraped (A._choicesOf); missing
   //      or " (unavailable)": false, nothing sent. Guarded by the list's DATA, never by a row's
   //      shown text: when the data no longer holds as many choices, or choice i's payload.title is
-  //      not the one scraped, false, nothing sent, and the reader is marked dirty. The choice
-  //      already shown: true, nothing sent;
+  //      not the one scraped, false, nothing sent, and the reader is marked dirty. The choice that
+  //      is the current one already (A.dropdownCurrent, what the item's value is read from): true,
+  //      nothing sent;
   //   2. closed (its [name=List] hidden): one dropdown.click(), measured to open the list;
   //   3. 100 ms later, the row [data-virtual-list-index=i] in the dropdown's list (a wrapper
   //      belongs to an index, M7); not there: one scrollToIndex(i), then a look every 100 ms for
@@ -911,8 +1010,10 @@
     return false;
   };
 
-  // Step 1, against the page now: the choice's index to pick, 'shown' when it is already shown,
-  // or -1 when refused.
+  // Step 1, against the page now: the choice's index to pick, 'shown' when it is the current
+  // choice already, or -1 when refused. "Current" is asked of A.dropdownCurrent, as the item's
+  // value is, so a pick of the value the window shows never sends anything; only where that cannot
+  // tell is the dropdown's shown text compared.
   A.pickCheck = function (idx, dd, text) {
     if (A.target(idx) !== dd || A.partName(dd) !== 'dropdown' || A.isOff(dd)) return -1;
     var kept = A._choicesOf[idx];
@@ -924,7 +1025,8 @@
     if (titles.length !== kept.titles.length || titles[i] !== kept.titles[i]) { A._dirty = true; return -1; }
     var data = A.manip(dd).m_virtualFetcher.m_arrayData;
     if (data[i] && data[i].payload && data[i].payload.disabled) { A._dirty = true; return -1; }
-    if (A.dropdownShown(dd) === text) return 'shown';
+    var cur = A.dropdownCurrent(dd, A.dropdownTexts(dd));
+    if (cur === i || (cur < 0 && A.dropdownShown(dd) === text)) return 'shown';
     return i;
   };
 

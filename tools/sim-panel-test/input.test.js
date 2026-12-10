@@ -230,6 +230,113 @@ test('the typed-number rule mirrors NumberParsing.TryParseTyped', () => {
   for (const k of Object.keys(cases)) assert.equal(A.typedNumber(k), cases[k], JSON.stringify(k));
 });
 
+// --- a refused typed number is said (CORE-7) ---
+
+const NOT_ENTERED = 'not entered. Type a plain number, with no thousands separator.';
+function pass(A) {
+  const r = JSON.parse(A.scrape());
+  assert.equal(r.ok, true, r.error);
+  return r;
+}
+function alertTexts(r) { return (r.elements || []).filter(e => e.kind === 'alert').map(e => e.text); }
+
+test('a refused typed number is said by one alert item, in one pass only', async () => {
+  const { els, A, window, document } = read('weather');
+  const box = find(els, 'Pressure MSL', 'text');
+  const stamps = document.querySelectorAll('[data-sim-panel-idx]').length;
+  assert.equal(A.setValue(box.idx, ' 5,000 '), false);
+  const r1 = pass(A);
+  assert.deepEqual(alertTexts(r1), ['Pressure MSL: 5,000 ' + NOT_ENTERED]);
+  // The alert comes first, as the window's other readers put theirs, and takes no idx of the page.
+  const a = r1.elements[0];
+  assert.deepEqual([a.kind, a.live, a.idx, a.clickable, a.controlType, a.value], ['alert', 'assertive', 0, false, '', '']);
+  assert.equal(typeof a.key, 'string');
+  assert.ok(a.key.length > 0);
+  // Every other item is the one it was: the same idx, in the same order.
+  assert.deepEqual(r1.elements.slice(1), els);
+  assert.equal(document.querySelectorAll('[data-sim-panel-idx]').length, stamps);
+  // The next pass is a full one without it; the one after says unchanged.
+  const r2 = pass(A);
+  assert.equal(r2.unchanged, undefined);
+  assert.deepEqual(r2.elements, els);
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(pass(A), { ok: true, unchanged: true });
+  assert.equal(document.querySelector('[data-sim-panel-idx="' + box.idx + '"]').value, '29.92');
+  assert.deepEqual(window.__presses, []);
+  assert.deepEqual(window.__focused, []);
+});
+
+test('the same refused text for a box is said once, until another text or an accepted number', () => {
+  const { els, A } = read('weather');
+  const box = find(els, 'Pressure MSL', 'text');
+  const said = typed => 'Pressure MSL: ' + typed + ' ' + NOT_ENTERED;
+  assert.equal(A.setValue(box.idx, '5,000'), false);
+  assert.deepEqual(alertTexts(pass(A)), [said('5,000')]);
+  // The window posts a box on Enter and again when it is left: the second one says nothing.
+  assert.equal(A.setValue(box.idx, '5,000'), false);
+  assert.deepEqual(alertTexts(pass(A)), []);
+  assert.equal(A.setValue(box.idx, ' 5,000'), false);
+  assert.deepEqual(alertTexts(pass(A)), []);
+  // Another refused text is said, and after it the first one again.
+  assert.equal(A.setValue(box.idx, '1.500'), false);
+  assert.deepEqual(alertTexts(pass(A)), [said('1.500')]);
+  assert.equal(A.setValue(box.idx, '5,000'), false);
+  assert.deepEqual(alertTexts(pass(A)), [said('5,000')]);
+  // An accepted number clears what the box remembers.
+  assert.equal(A.setValue(box.idx, '29,95'), true);
+  assert.deepEqual(alertTexts(pass(A)), []);
+  assert.equal(A.setValue(box.idx, '5,000'), false);
+  assert.deepEqual(alertTexts(pass(A)), [said('5,000')]);
+});
+
+test('each refused box is said, with a key of its own', () => {
+  const { els, A } = read('weather');
+  assert.equal(A.setValue(find(els, 'Pressure MSL', 'text').idx, '5,000'), false);
+  assert.equal(A.setValue(find(els, 'Temperature MSL', 'text').idx, '5,000'), false);
+  const first = pass(A).elements.filter(e => e.kind === 'alert');
+  assert.deepEqual(first.map(e => e.text), ['Pressure MSL: 5,000 ' + NOT_ENTERED, 'Temperature MSL: 5,000 ' + NOT_ENTERED]);
+  assert.notEqual(first[0].key, first[1].key);
+  // A later refusal never reuses a key: the window takes an alert with a new key as a new one.
+  assert.equal(A.setValue(find(els, 'Pressure MSL', 'text').idx, '1.500'), false);
+  const later = pass(A).elements.filter(e => e.kind === 'alert');
+  assert.equal(later.length, 1);
+  assert.ok(first.every(e => e.key !== later[0].key));
+});
+
+test('a refused text that is no number is said the same way', () => {
+  const { els, A } = read('weather');
+  const box = find(els, 'Pressure MSL', 'text');
+  for (const [typed, said] of [['abc', 'Pressure MSL: abc '], ['1e3', 'Pressure MSL: 1e3 '], ['', 'Pressure MSL: '], ['   ', null]]) {
+    assert.equal(A.setValue(box.idx, typed), false, JSON.stringify(typed));
+    // Only blanks is the empty box again: said once.
+    assert.deepEqual(alertTexts(pass(A)), said === null ? [] : [said + NOT_ENTERED], JSON.stringify(typed));
+  }
+});
+
+test('a refused number in a box with no label is said without one', () => {
+  const { agent: A, document } = load('camera', AGENT);
+  const line = [].find.call(document.querySelectorAll('[resource-path$="/settingline.uxml"]'),
+    l => l.manipulator.m_id === 'TT:GAME.PANEL_CAMERA_ZOOM_LEVEL');
+  line.querySelector('text-marquee[name=Text] span').textContent = '';
+  line.querySelector('[resource-path$="/sliderblock.uxml"]').removeAttribute('name');
+  const input = line.querySelector('input');
+  const box = pass(A).elements.filter(e => e.controlType === 'text' && e.idx === Number(input.getAttribute('data-sim-panel-idx')))[0];
+  assert.equal(box.text, '');
+  assert.equal(A.setValue(box.idx, '5,000'), false);
+  assert.deepEqual(alertTexts(pass(A)), ['5,000 ' + NOT_ENTERED]);
+});
+
+test('an accepted number and a box that is not a number box say nothing', () => {
+  const { els, A, document } = read('camera');
+  const box = find(els, 'Zoom level', 'text');
+  assert.equal(A.setValue(box.idx, '51'), true);
+  assert.deepEqual(alertTexts(pass(A)), []);
+  // Any other box takes the text as typed, a thousands group included.
+  document.querySelector('[data-sim-panel-idx="' + box.idx + '"]').closest('ui-input').m_options.type = 'text';
+  assert.equal(A.setValue(box.idx, '5,000'), true);
+  assert.deepEqual(alertTexts(pass(A)), []);
+});
+
 // --- dropdowns (M4) ---
 
 // Waits, up to a generous limit, until no pick is running, waiting or settling.
@@ -311,6 +418,35 @@ test('picking the choice already shown sends nothing', async () => {
   assert.deepEqual(window.__presses, []);
 });
 
+test('picking the current choice sends nothing, whatever text the dropdown shows', async () => {
+  // The dropdown shows nothing (its text not there yet): the data still marks AGL as the choice.
+  const { els, A, window, document } = read('weather');
+  const dd = amslDropdown(document);
+  simulateOpenClose(document, dd);
+  [...dd.querySelectorAll('[name=Title]')].filter(t => !t.closest('[name=List]'))[0].textContent = '';
+  assert.equal(A.setValue(selectOf(els).idx, 'AGL'), true);
+  await pickIdle(A);
+  assert.deepEqual(window.__presses, []);
+  // Another choice is still picked.
+  assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), true);
+  await pickIdle(A);
+  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
+});
+
+test('picking the current choice by the option it reads as sends nothing', async () => {
+  // The current preset's row was never in the page, so its option is the data's title, while the
+  // dropdown itself shows "Clear skies": the value is that option, and a pick of it is no pick.
+  const { agent: A, window, document } = load('weather', AGENT);
+  const dd = presetsDropdown(document);
+  simulateOpenClose(document, dd);
+  for (const i of [0, 1, 2]) dd.querySelector('[data-virtual-list-index="' + i + '"]').remove();
+  const e = JSON.parse(A.scrape()).elements.filter(x => x.controlType === 'select')[0];
+  assert.equal(e.value, 'TT:MENU.WEATHERTYPE_9CLEAR_SKY');
+  assert.equal(A.setValue(e.idx, e.value), true);
+  await pickIdle(A);
+  assert.deepEqual(window.__presses, []);
+});
+
 test('a choice the dropdown lacks, or one unavailable, is refused', async () => {
   const { A, window, document } = read('weather');
   const dd = amslDropdown(document);
@@ -347,7 +483,7 @@ test('a dropdown row that never comes is scrolled to once, and the dropdown left
   A._dirty = true;
   const r = JSON.parse(A.scrape());
   const e = r.elements.filter(x => x.controlType === 'select' && x.value === 'AGL')[0];
-  const choice = e.options[0];   // read from the data, the row being gone
+  const choice = e.options[0];   // the text its row showed at the first read, the row being gone
   assert.equal(A.setValue(e.idx, choice), true);
   await waitFor(() => window.__presses.length >= 2, 'the scroll');
   assert.deepEqual(window.__presses, ['click:Dropdown', 'scrollToIndex:0']);
@@ -420,7 +556,8 @@ test('a dropdown row still loading is waited for, not scrolled to', async () => 
 // --- one pick at a time, after it settles ---
 
 // The presets dropdown (the other select in Weather), and a stand-in for a pick taking effect: a
-// row's click shows the row's text as the dropdown's choice.
+// row's click makes the row the dropdown's choice, in its data (m_currentItemIdx, payload.selected:
+// what the reader takes the current choice from) and in the text it shows.
 function presetsDropdown(document) {
   return [...document.querySelectorAll('[resource-path$="/dropdown.uxml"]')].filter(d => d !== amslDropdown(document))[0];
 }
@@ -428,6 +565,9 @@ function simulatePickShown(dd) {
   const shown = [...dd.querySelectorAll('[name=Title]')].filter(t => !t.closest('[name=List]'))[0];
   dd.addEventListener('click', e => {
     if (e.target.getAttribute('name') !== 'Dropdownlistitem') return;
+    const i = Number(e.target.closest('[data-virtual-list-index]').getAttribute('data-virtual-list-index'));
+    dd.manipulator.m_currentItemIdx = i;
+    dd.manipulator.m_virtualFetcher.m_arrayData.forEach((x, k) => { x.payload.selected = k === i; });
     shown.textContent = e.target.querySelector('[name=Title] .marquee__content').textContent;
   });
 }
@@ -501,7 +641,7 @@ test('one pick at a time across dropdowns, and a waiting pick whose dropdown is 
   const rows = rowClickRecorder(document);
   const p = presetsOf(els);
   assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), true);
-  await waitFor(() => window.__presses.length === 1, 'the AMSL opening click');
+  await waitFor(() => window.__presses.length >= 1, 'the AMSL opening click');
   assert.equal(A.setValue(p.idx, 'Few clouds'), true);   // waits for the AMSL pick
   await pickIdle(A);
   assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown',
@@ -512,7 +652,7 @@ test('one pick at a time across dropdowns, and a waiting pick whose dropdown is 
   window.__presses.length = 0;
   rows.length = 0;
   assert.equal(A.setValue(p.idx, 'Scattered clouds'), true);
-  await waitFor(() => window.__presses.length === 1, 'the preset opening click');
+  await waitFor(() => window.__presses.length >= 1, 'the preset opening click');
   assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), true);
   amsl.remove();
   await pickIdle(A);

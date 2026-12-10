@@ -166,6 +166,103 @@ test('a choice the data marks disabled reads as unavailable', () => {
   assert.deepEqual(els.filter(e => e.controlType === 'select')[1].options, ['AMSL (unavailable)', 'AGL']);
 });
 
+// Weather's two dropdowns: the presets list (14 choices, 11 rows in the page) and AMSL/AGL.
+function dropdowns(document) {
+  const all = [...document.querySelectorAll('[resource-path$="/dropdown.uxml"]')];
+  const amgl = all.find(x => x.getAttribute('title') === 'TT:WEATHER.AMGL');
+  return { amgl, presets: all.find(x => x !== amgl) };
+}
+function selects(els) { return els.filter(e => e.controlType === 'select'); }
+function fullPass(agent) {
+  agent._dirty = true;
+  const r = JSON.parse(agent.scrape());
+  assert.equal(r.ok, true, r.error);
+  return r.elements;
+}
+// The text a dropdown shows as its choice: its [name=Title] outside its list.
+function shownTitle(dd) { return [...dd.querySelectorAll('[name=Title]')].filter(t => !t.closest('[name=List]'))[0]; }
+function row(dd, i) { return dd.querySelector('[data-virtual-list-index="' + i + '"]'); }
+
+test('a choice whose row left the page keeps the text its row showed', () => {
+  const { els, agent, document } = read('weather');
+  const first = selects(els)[0];
+  const { presets } = dropdowns(document);
+  for (const i of [0, 1, 2]) row(presets, i).remove();
+  // A row still in the page that shows nothing (still loading) erases nothing either.
+  row(presets, 3).querySelector('[name=Title] span').firstChild.nodeValue = '';
+  const again = selects(fullPass(agent))[0];
+  assert.deepEqual(again.options.slice(0, 4), ['Live Weather', 'Clear skies', 'Few clouds', 'Scattered clouds']);
+  assert.deepEqual(again.options, first.options);
+  assert.equal(again.value, 'Clear skies');
+  assert.ok(again.options.indexOf(again.value) >= 0);
+});
+
+test('a choice never seen in the page reads as the data holds it, and the value is still one of the options', () => {
+  const { els } = read('weather', doc => {
+    for (const i of [0, 1, 2]) row(dropdowns(doc).presets, i).remove();
+  });
+  const p = selects(els)[0];
+  assert.deepEqual(p.options.slice(0, 4),
+    ['TT:MENU.DATA_LIVE_WEATHER', 'TT:MENU.WEATHERTYPE_9CLEAR_SKY', 'TT:MENU.WEATHERTYPE_1SUNNY', 'Scattered clouds']);
+  // The data marks choice 1 as the current one: the value is that option, char for char.
+  assert.equal(p.value, p.options[1]);
+});
+
+test('a remembered choice text is kept by index and data title together', () => {
+  const { agent, document } = read('weather');
+  const { presets } = dropdowns(document);
+  const data = presets.manipulator.m_virtualFetcher.m_arrayData;
+  row(presets, 0).remove();
+  data[0].payload.title = 'TT:MENU.SOMETHING_ELSE';
+  assert.equal(selects(fullPass(agent))[0].options[0], 'TT:MENU.SOMETHING_ELSE');
+  data[0].payload.title = 'TT:MENU.DATA_LIVE_WEATHER';
+  assert.equal(selects(fullPass(agent))[0].options[0], 'Live Weather');
+});
+
+test('a dropdown\'s value is its current choice\'s option, an unavailable one included', () => {
+  const { els } = read('weather', doc => {
+    dropdowns(doc).amgl.manipulator.m_virtualFetcher.m_arrayData[1].payload.disabled = true;
+  });
+  const amgl = selects(els)[1];
+  assert.deepEqual(amgl.options, ['AMSL', 'AGL (unavailable)']);
+  assert.equal(amgl.value, 'AGL (unavailable)');
+});
+
+test('the current choice is the one the dropdown\'s data marks', () => {
+  const value = before => selects(read('weather', doc => before(dropdowns(doc).amgl)).els)[1].value;
+  const payloads = dd => dd.manipulator.m_virtualFetcher.m_arrayData.map(x => x.payload);
+  // The fixture: m_currentItemIdx 1 and payload.selected on choice 1. The shown text is not asked.
+  assert.equal(value(dd => { shownTitle(dd).textContent = ''; }), 'AGL');
+  assert.equal(value(dd => { shownTitle(dd).textContent = 'AMSL'; }), 'AGL');
+  // One marker alone says it.
+  assert.equal(value(dd => { delete dd.manipulator.m_currentItemIdx; shownTitle(dd).textContent = ''; }), 'AGL');
+  assert.equal(value(dd => { dd.manipulator.m_currentItemIdx = -1; shownTitle(dd).textContent = ''; }), 'AGL');
+  assert.equal(value(dd => { payloads(dd)[1].selected = false; shownTitle(dd).textContent = ''; }), 'AGL');
+  // The two markers name different choices: the one the dropdown shows, else the dropdown's own.
+  assert.equal(value(dd => { dd.manipulator.m_currentItemIdx = 0; }), 'AGL');
+  assert.equal(value(dd => { dd.manipulator.m_currentItemIdx = 0; shownTitle(dd).textContent = 'AMSL'; }), 'AMSL');
+  assert.equal(value(dd => { dd.manipulator.m_currentItemIdx = 0; shownTitle(dd).textContent = ''; }), 'AMSL');
+});
+
+test('with no marker in the data, the current choice is the one whose text the dropdown shows', () => {
+  const unmarked = dd => {
+    delete dd.manipulator.m_currentItemIdx;
+    for (const x of dd.manipulator.m_virtualFetcher.m_arrayData) x.payload.selected = false;
+  };
+  const amgl = before => selects(read('weather', doc => { const dd = dropdowns(doc).amgl; unmarked(dd); before(dd); }).els)[1];
+  assert.equal(amgl(() => {}).value, 'AGL');
+  const off = amgl(dd => { dd.manipulator.m_virtualFetcher.m_arrayData[1].payload.disabled = true; });
+  assert.deepEqual([off.options, off.value], [['AMSL', 'AGL (unavailable)'], 'AGL (unavailable)']);
+  // A shown text no choice reads as: the value is that text as it is.
+  assert.equal(amgl(dd => { shownTitle(dd).textContent = 'Feet'; }).value, 'Feet');
+});
+
+test('the two clock lines carry a key each', () => {
+  const { els } = read('weather');
+  assert.deepEqual(els.filter(e => e.kind === 'static' && e.key).map(e => [e.text, e.key]),
+    [['3:04 AM UTC+2', 'clock:Time'], ['1:04 AM UTC', 'clock:TimeUTC']]);
+});
+
 test('a previous/next block is two buttons that say their value', () => {
   const { els, node } = read('camera');
   const prev = find(els, 'Camera type Freelook, previous')[0], next = find(els, 'Camera type Freelook, next')[0];
