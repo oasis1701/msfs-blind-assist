@@ -687,11 +687,13 @@
       var forceFull = first || (A._pollCount % A.FORCE_FULL_EVERY === 0);
       if (!A._dirty && !forceFull) return JSON.stringify({ ok: true, unchanged: true });
       A._dirty = false;
-      A._everScraped = true;
       var page = A.page(), els;
       if (A._obs) { try { A._obs.disconnect(); } catch (e1) {} }
       try { els = A.collect(); }
       finally { if (A._obs) { try { A._obs.observe(A.root(), A.OBSERVER_OPTS); } catch (e2) {} } }
+      // Only a pass that succeeded counts as the first: after a throw the next pass is full again
+      // and still hands the keyboard back.
+      A._everScraped = true;
       if (first) A.handBackKeyboard();
       return JSON.stringify({ ok: true, page: page, elements: els });
     } catch (e) {
@@ -832,16 +834,38 @@
     return true;
   };
 
+  // A number the pilot typed, by the app's rule for typed numbers (NumberParsing.TryParseTyped,
+  // CORE-17): "29.92" and "29,92" both read 29.92. Text that could be a thousands group is
+  // REFUSED, never guessed, with either separator (de-DE and sv-SE group with "." where en-US
+  // groups with ","): a comma and a point together, a separator more than once, or a lone
+  // separator before exactly three digits after a whole part of one or two digits (sign and
+  // leading zeros taken off): "5,000", "1.500", "10,000", "-1,500", "1.013,5". A whole part of 0
+  // ("0,820") or of three digits ("118,275") is no group. Returns the text with a point, or null.
+  A.typedNumber = function (text) {
+    var t = A.norm(text);
+    var comma = t.indexOf(','), dot = t.indexOf('.');
+    if (comma >= 0 && dot >= 0) return null;
+    var sep = comma >= 0 ? comma : dot;
+    if (sep >= 0) {
+      if (t.indexOf(t.charAt(sep), sep + 1) >= 0) return null;
+      var whole = t.slice(0, sep).replace(/^[+-]+/, '').replace(/^0+/, '');
+      var frac = t.slice(sep + 1);
+      if (/^[0-9]{3}$/.test(frac) && (whole.length === 1 || whole.length === 2)) return null;
+      if (comma >= 0) t = t.replace(',', '.');
+    }
+    return isNaN(A.number(t)) ? null : t;
+  };
+
   // M3: input.value = text, then a bubbling change event; never focus(). A number box
-  // (ui-input m_options.type 'number') takes a decimal comma ("29,92" from a German or Swedish
-  // keyboard: one comma and no point) as a point, and refuses text that is no number.
+  // (ui-input m_options.type 'number') takes the text by A.typedNumber, refusing what it refuses;
+  // any other box gets the text as typed.
   A.setBox = function (input, text) {
     var box = A.closestPart(input, 'textbox');
     if (A.isOff(input) || (box && A.isOff(box)) || A.isOff(A.closestPart(input, 'sliderblock'))) return false;
     var ui = A.closestTag(input, 'UI-INPUT');
     if (ui && ui.m_options && ui.m_options.type === 'number') {
-      if (text.indexOf(',') >= 0 && text.indexOf(',') === text.lastIndexOf(',') && text.indexOf('.') < 0) text = text.replace(',', '.');
-      if (isNaN(A.number(text))) return false;
+      text = A.typedNumber(text);
+      if (text === null) return false;
     }
     input.value = text;
     input.dispatchEvent(new window.Event('change', { bubbles: true }));
@@ -863,17 +887,23 @@
   //   4. the row there, holding its dropdownlistitem part and not carrying the class "loading":
   //      one click() on that part; 400 ms later, still open: one dropdown.click() to close it;
   //   5. the row never ready: no row click, and the dropdown closed again if this call opened it.
-  // ONE pick runs at a time, across all dropdowns: the window's select fires one setValue per
-  // arrow key. A pick asked for meanwhile waits; a newer one replaces it (the last choice wins).
-  // When the running pick has ended (its closing check, or giving up), the waiting one is checked
-  // again from the page as it is then (step 1, open or closed) and run; a dropdown gone, or no
-  // longer at its idx, gets nothing. Returns true for a pick running or waiting.
+  // A pick SETTLES first, and ONE pick runs at a time, across all dropdowns: the window's closed
+  // select fires one setValue per arrow key (measured for the BlueBird 757's tablet window, whose
+  // queue waits 300 ms for a newer set: Bbs757EfbCommandQueue.SetSettleMs), and in Weather a pick
+  // loads a weather preset. Every pick request that is not refused at once becomes the waiting
+  // pick, replacing an older one (the last choice wins), and restarts a 300 ms settle. The waiting
+  // pick starts once its 300 ms have passed AND no sequence is running; it is checked again then,
+  // from the page as it is (step 1, open or closed): a dropdown gone, or no longer at its idx,
+  // gets nothing. Returns true for a pick waiting.
+  A.PICK_SETTLE_MS = 300;
   A.PICK_FIRST_LOOK_MS = 100;
   A.PICK_LOOK_EVERY_MS = 100;
   A.PICK_LOOKS = 10;              // 10 x 100 ms after the first look: at most 1 s
   A.PICK_CLOSE_AFTER_MS = 400;
   A._picking = false;
   A._pickWaiting = null;
+  A._pickSettled = false;
+  A._pickSettleTimer = null;
 
   A.dropdownOpen = function (dd) {
     var lists = dd.querySelectorAll('[name=List]');
@@ -893,20 +923,46 @@
     var titles = A.dropdownTitles(dd);
     if (titles.length !== kept.titles.length || titles[i] !== kept.titles[i]) { A._dirty = true; return -1; }
     var data = A.manip(dd).m_virtualFetcher.m_arrayData;
-    if (data[i] && data[i].payload && data[i].payload.disabled) return -1;
+    if (data[i] && data[i].payload && data[i].payload.disabled) { A._dirty = true; return -1; }
     if (A.dropdownShown(dd) === text) return 'shown';
     return i;
   };
 
   A.pick = function (idx, dd, text) {
-    var r = A.pickCheck(idx, dd, text);
-    if (r === -1) return false;
-    if (A._picking) { A._pickWaiting = { idx: idx, dd: dd, text: text }; return true; }
-    if (r !== 'shown') A.runPick(dd, r);
+    if (A.pickCheck(idx, dd, text) === -1) return false;
+    A._pickWaiting = { idx: idx, dd: dd, text: text };
+    A._pickSettled = false;
+    if (A._pickSettleTimer !== null) clearTimeout(A._pickSettleTimer);
+    A._pickSettleTimer = setTimeout(function () {
+      A._pickSettleTimer = null;
+      A._pickSettled = true;
+      A.startWaitingPick();
+    }, A.PICK_SETTLE_MS);
     return true;
   };
 
-  // Steps 2 to 5, on timers. Every way out ends in done(), which starts the waiting pick.
+  // Starts the waiting pick once it has settled and no sequence runs; called when the settle ends
+  // and when a sequence ends.
+  A.startWaitingPick = function () {
+    if (A._picking || !A._pickSettled || !A._pickWaiting) return;
+    var w = A._pickWaiting;
+    A._pickWaiting = null;
+    A._pickSettled = false;
+    try {
+      var r = A.pickCheck(w.idx, w.dd, w.text);
+      if (typeof r === 'number' && r >= 0) A.runPick(w.dd, r);
+    } catch (e) { A._picking = false; }
+  };
+
+  // The row for choice i in a dropdown's list: its wrapper not carrying "hide" (as A.domRows).
+  A.pickWrapper = function (list, i) {
+    var ws = list.querySelectorAll('[data-virtual-list-index="' + i + '"]');
+    for (var k = 0; k < ws.length; k++) if ((' ' + (ws[k].className || '') + ' ').indexOf(' hide ') < 0) return ws[k];
+    return null;
+  };
+
+  // Steps 2 to 5, on timers. Every way out ends in done(), which starts the waiting pick; no
+  // exception leaves a timer.
   A.runPick = function (dd, i) {
     A._picking = true;
     var list = dd.querySelector('[name=List] virtual-list-v2');
@@ -916,21 +972,16 @@
       if (ended) return;
       ended = true;
       A._picking = false;
-      var w = A._pickWaiting;
-      A._pickWaiting = null;
-      if (!w) return;
-      try {
-        var r = A.pickCheck(w.idx, w.dd, w.text);
-        if (typeof r === 'number' && r >= 0) A.runPick(w.dd, r);
-      } catch (e) { A._picking = false; }
+      A.startWaitingPick();
     }
     function giveUp() {
-      try { if (opened && here() && A.dropdownOpen(dd)) A.press(dd); } finally { done(); }
+      try { if (opened && here() && A.dropdownOpen(dd)) A.press(dd); } catch (e) {}
+      done();
     }
     function look() {
       try {
         if (!here()) { done(); return; }
-        var w = list ? list.querySelector('[data-virtual-list-index="' + i + '"]') : null;
+        var w = list ? A.pickWrapper(list, i) : null;
         var item = w ? w.querySelector('[resource-path$="/dropdownlistitem.uxml"]') : null;
         var loading = w ? (' ' + (w.className || '') + ' ').indexOf(' loading ') >= 0 : false;
         if (!item || loading) {
@@ -942,7 +993,8 @@
         }
         A.press(item);
         setTimeout(function () {
-          try { if (here() && A.dropdownOpen(dd)) A.press(dd); } finally { done(); }
+          try { if (here() && A.dropdownOpen(dd)) A.press(dd); } catch (e) {}
+          done();
         }, A.PICK_CLOSE_AFTER_MS);
       } catch (e) {
         done();

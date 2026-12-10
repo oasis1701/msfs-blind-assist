@@ -196,65 +196,90 @@ test('a number box is set by the call M3 measured, with no focus', () => {
   assert.equal(document.activeElement, document.body);
 });
 
-test('a number box takes a decimal comma', () => {
-  const { els, A, document } = read('weather');
+test('a number box takes typed numbers by the app\'s rule', () => {
+  const { els, A, window, document } = read('weather');
   const e = find(els, 'Pressure MSL', 'text');
   const input = document.querySelector('[data-sim-panel-idx="' + e.idx + '"]');
   const values = [];
   document.addEventListener('change', ev => values.push(ev.target.value), true);
-  assert.equal(A.setValue(e.idx, '29,92'), true);
-  assert.equal(input.value, '29.92');
-  assert.equal(A.setValue(e.idx, '30.01'), true);
-  assert.deepEqual(values, ['29.92', '30.01']);
-  // Two commas, or a comma beside a point, are not a decimal comma: refused, nothing sent.
-  assert.equal(A.setValue(e.idx, '1,000.5'), false);
-  assert.equal(A.setValue(e.idx, '1,0,0'), false);
-  assert.equal(A.setValue(e.idx, 'abc'), false);
-  assert.deepEqual(values, ['29.92', '30.01']);
+  // A decimal comma (a German or Swedish keyboard) is a point; no group with a whole part of 0 or
+  // of three digits.
+  for (const [typed, sent] of [['29,92', '29.92'], ['30.01', '30.01'], ['0,820', '0.820'], ['118,275', '118.275']]) {
+    assert.equal(A.setValue(e.idx, typed), true, typed);
+    assert.equal(input.value, sent, typed);
+  }
+  assert.deepEqual(values, ['29.92', '30.01', '0.820', '118.275']);
+  // What could be a thousands group, or is no number, is refused: no change event, no press.
+  for (const typed of ['5,000', '1.500', '10,000', '-1,500', '1.013,5', '1,2,3', '1,000.5', 'abc', '']) {
+    assert.equal(A.setValue(e.idx, typed), false, JSON.stringify(typed));
+  }
+  assert.equal(input.value, '118.275');
+  assert.deepEqual(values, ['29.92', '30.01', '0.820', '118.275']);
+  assert.deepEqual(window.__presses, []);
+  assert.deepEqual(window.__focused, []);
+});
+
+test('the typed-number rule mirrors NumberParsing.TryParseTyped', () => {
+  const { A } = read('weather');
+  const cases = {
+    '29.92': '29.92', '29,92': '29.92', ' 29,92 ': '29.92', '-130': '-130', '+5': '+5', '0,820': '0.820',
+    '00,820': '00.820', '118,275': '118.275', '1013,5': '1013.5', '5': '5', '-0,500': '-0.500',
+    '5,000': null, '1.500': null, '10,000': null, '-1,500': null, '1.013,5': null, '1,2,3': null,
+    '1..5': null, 'NaN': null, 'Infinity': null, '': null, '1 000': null,
+  };
+  for (const k of Object.keys(cases)) assert.equal(A.typedNumber(k), cases[k], JSON.stringify(k));
 });
 
 // --- dropdowns (M4) ---
 
+// Waits, up to a generous limit, until no pick is running, waiting or settling.
+async function pickIdle(A, limit = 5000) {
+  const end = Date.now() + limit;
+  while (A._picking || A._pickWaiting || A._pickSettleTimer !== null) {
+    assert.ok(Date.now() < end, 'the pick did not end');
+    await sleep(25);
+  }
+}
+async function waitFor(pred, what, limit = 3000) {
+  const end = Date.now() + limit;
+  while (!pred()) {
+    assert.ok(Date.now() < end, 'waited for ' + what);
+    await sleep(10);
+  }
+}
+
 test('a dropdown choice is picked by the call M4 measured', async () => {
   const { els, A, window, document } = read('weather');
   const dd = amslDropdown(document);
-  simulateOpenClose(document, dd);
+  const list = simulateOpenClose(document, dd);
   const e = selectOf(els);
   assert.equal(e.value, 'AGL');
   assert.equal(A.setValue(e.idx, 'AMSL'), true);
-  // The open click at once; the row's click after 100 ms; nothing else.
-  assert.deepEqual(window.__presses, ['click:Dropdown']);
-  await sleep(250);
-  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem']);
-  const row = document.querySelector('[data-virtual-list-index="0"] [resource-path$="/dropdownlistitem.uxml"]');
-  assert.ok(row);
+  await pickIdle(A);
+  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
+  assert.equal(list.getAttribute('data-vis'), null);
+  assert.equal(A.dropdownOpen(dd), false);
   assert.deepEqual(window.__focused, []);
-  await sleep(450);
 });
 
-test('a dropdown pick opens, presses the row and leaves the dropdown closed', async () => {
+test('a single pick settles for 300 ms, then opens, presses the row and leaves the dropdown closed', async () => {
   const { els, A, window, document } = read('weather');
   const dd = amslDropdown(document);
   const list = simulateOpenClose(document, dd);
-  const rowClicks = [];
-  document.addEventListener('click', ev => {
-    if (ev.target.getAttribute('name') === 'Dropdownlistitem') {
-      rowClicks.push(ev.target.closest('[data-virtual-list-index]').getAttribute('data-virtual-list-index'));
-    }
-  }, true);
+  const rows = rowClickRecorder(document);
   // The fixture "weather" shows AGL, so the pick that sends is AMSL.
+  const asked = Date.now();
   assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), true);
+  assert.deepEqual(window.__presses, []);
+  await sleep(150);
+  assert.deepEqual(window.__presses, []);
+  await waitFor(() => window.__presses.length > 0, 'the opening click');
+  assert.ok(Date.now() - asked >= 295, 'opened after ' + (Date.now() - asked) + ' ms');
   assert.deepEqual(window.__presses, ['click:Dropdown']);
   assert.equal(list.getAttribute('data-vis'), '1');
-  await sleep(50);
-  assert.deepEqual(window.__presses, ['click:Dropdown']);
-  await sleep(150);   // ~200 ms: the row was pressed at ~100 ms
-  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem']);
-  assert.deepEqual(rowClicks, ['0']);
-  await sleep(200);   // ~400 ms: the close waits 400 ms after the row's click
-  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem']);
-  await sleep(250);   // ~650 ms: still open, so one click closed it
+  await pickIdle(A);
   assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
+  assert.deepEqual(rows, ['0']);
   assert.equal(list.getAttribute('data-vis'), null);
   assert.deepEqual(window.__focused, []);
 });
@@ -267,17 +292,14 @@ test('a dropdown the page closes itself after the pick gets no second click', as
     if (ev.target.getAttribute('name') === 'Dropdownlistitem') list.removeAttribute('data-vis');
   }, true);
   assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), true);
-  await sleep(650);
+  await pickIdle(A);
   assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem']);
 });
 
 test('an open dropdown is not clicked open again', async () => {
   const { els, A, window } = read('weather-dropdown-open');
   assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), true);
-  assert.deepEqual(window.__presses, []);
-  await sleep(200);
-  assert.deepEqual(window.__presses, ['click:Dropdownlistitem']);
-  await sleep(450);
+  await pickIdle(A);
   // The fixture's list stays shown (nothing here closes it), so the reader closes it.
   assert.deepEqual(window.__presses, ['click:Dropdownlistitem', 'click:Dropdown']);
 });
@@ -285,7 +307,7 @@ test('an open dropdown is not clicked open again', async () => {
 test('picking the choice already shown sends nothing', async () => {
   const { els, A, window } = read('weather');
   assert.equal(A.setValue(selectOf(els).idx, 'AGL'), true);
-  await sleep(650);
+  await pickIdle(A);
   assert.deepEqual(window.__presses, []);
 });
 
@@ -300,7 +322,20 @@ test('a choice the dropdown lacks, or one unavailable, is refused', async () => 
   assert.equal(A.setValue(e.idx, 'AMSL'), false);
   assert.equal(A.setValue(e.idx, 'AMSL (unavailable)'), false);
   assert.equal(A.setValue(e.idx, 'Feet'), false);
-  await sleep(250);
+  assert.equal(A._pickWaiting, null);
+  await sleep(400);
+  assert.deepEqual(window.__presses, []);
+});
+
+test('a choice found newly unavailable at the pick is refused and marks the reader dirty', async () => {
+  const { els, A, window, document } = read('weather');
+  const dd = amslDropdown(document);
+  A._obs.disconnect();
+  dd.manipulator.m_virtualFetcher.m_arrayData[0].payload.disabled = true;
+  A._dirty = false;
+  assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), false);
+  assert.equal(A._dirty, true);
+  await sleep(400);
   assert.deepEqual(window.__presses, []);
 });
 
@@ -314,13 +349,21 @@ test('a dropdown row that never comes is scrolled to once, and the dropdown left
   const e = r.elements.filter(x => x.controlType === 'select' && x.value === 'AGL')[0];
   const choice = e.options[0];   // read from the data, the row being gone
   assert.equal(A.setValue(e.idx, choice), true);
-  await sleep(250);
+  await waitFor(() => window.__presses.length >= 2, 'the scroll');
   assert.deepEqual(window.__presses, ['click:Dropdown', 'scrollToIndex:0']);
-  await sleep(700);   // ~950 ms: still looking
-  assert.deepEqual(window.__presses, ['click:Dropdown', 'scrollToIndex:0']);
-  await sleep(350);   // ~1300 ms: gave up after 1 s and closed what it opened
+  await pickIdle(A);   // gave up after 1 s and closed what it opened
   assert.deepEqual(window.__presses, ['click:Dropdown', 'scrollToIndex:0', 'click:Dropdown']);
   assert.equal(list.getAttribute('data-vis'), null);
+});
+
+test('a dropdown row carrying "hide" is not the row pressed', async () => {
+  const { els, A, window, document } = read('weather');
+  const dd = amslDropdown(document);
+  simulateOpenClose(document, dd);
+  dd.querySelector('[data-virtual-list-index="0"]').className += ' hide';
+  assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), true);
+  await pickIdle(A);
+  assert.deepEqual(window.__presses, ['click:Dropdown', 'scrollToIndex:0', 'click:Dropdown']);
 });
 
 test('a choice whose option text is the data\'s title is picked while its row shows another text', async () => {
@@ -336,7 +379,7 @@ test('a choice whose option text is the data\'s title is picked while its row sh
   // By the pick the row shows its translated text: the guard is the data, not the row's text.
   span.firstChild.nodeValue = 'AMSL';
   assert.equal(A.setValue(e.idx, 'TT:MENU.WEATHER_PRESETS_AMSL'), true);
-  await sleep(650);
+  await pickIdle(A);
   assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
 });
 
@@ -352,7 +395,7 @@ test('a pick after the dropdown\'s data changed is refused, and the next scrape 
   A._dirty = false;
   assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), false);
   assert.equal(A._dirty, true);
-  await sleep(250);
+  await sleep(400);
   assert.deepEqual(window.__presses, []);
   const next = JSON.parse(A.scrape());
   assert.equal(next.unchanged, undefined);
@@ -366,16 +409,15 @@ test('a dropdown row still loading is waited for, not scrolled to', async () => 
   const w = dd.querySelector('[data-virtual-list-index="0"]');
   w.className += ' loading';
   assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), true);
-  await sleep(250);
+  await waitFor(() => window.__presses.length > 0, 'the opening click');
+  await sleep(300);   // the row has been looked at and is still loading: no scroll, no press
   assert.deepEqual(window.__presses, ['click:Dropdown']);
   w.className = w.className.replace(' loading', '');
-  await sleep(150);
-  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem']);
-  await sleep(450);
+  await pickIdle(A);
   assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
 });
 
-// --- one pick at a time ---
+// --- one pick at a time, after it settles ---
 
 // The presets dropdown (the other select in Weather), and a stand-in for a pick taking effect: a
 // row's click shows the row's text as the dropdown's choice.
@@ -398,27 +440,43 @@ function rowClickRecorder(document) {
   }, true);
   return rows;
 }
+function presetsOf(els) {
+  return els.filter(x => x.controlType === 'select' && x.value === 'Clear skies')[0];
+}
 
-test('picks arrowed through one after another: the first runs, the last waits, the one between is dropped', async () => {
+test('picks arrowed through one after another: only the last is ever pressed', async () => {
   const { els, A, window, document } = read('weather');
   const dd = presetsDropdown(document);
   const list = simulateOpenClose(document, dd);
   simulatePickShown(dd);
   const rows = rowClickRecorder(document);
-  const e = els.filter(x => x.controlType === 'select' && x.value === 'Clear skies')[0];
+  const e = presetsOf(els);
   assert.equal(A.setValue(e.idx, 'Few clouds'), true);
   await sleep(50);
   assert.equal(A.setValue(e.idx, 'Scattered clouds'), true);
   await sleep(50);
   assert.equal(A.setValue(e.idx, 'Broken clouds'), true);
-  await sleep(450);   // ~550 ms: the first has closed its dropdown and the third has opened it
-  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown', 'click:Dropdown']);
-  await sleep(600);   // ~1150 ms: the third has ended
+  await pickIdle(A);
+  assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
+  assert.deepEqual(rows, ['4']);
+  assert.equal(list.getAttribute('data-vis'), null);
+  assert.deepEqual(window.__focused, []);
+});
+
+test('a pick asked for during a running one waits for it, then settles', async () => {
+  const { els, A, window, document } = read('weather');
+  const dd = presetsDropdown(document);
+  simulateOpenClose(document, dd);
+  simulatePickShown(dd);
+  const rows = rowClickRecorder(document);
+  const e = presetsOf(els);
+  assert.equal(A.setValue(e.idx, 'Few clouds'), true);
+  await waitFor(() => rows.length === 1, 'the first row');
+  assert.equal(A.setValue(e.idx, 'Broken clouds'), true);
+  await pickIdle(A);
   assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown',
     'click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
   assert.deepEqual(rows, ['2', '4']);
-  assert.equal(list.getAttribute('data-vis'), null);
-  assert.deepEqual(window.__focused, []);
 });
 
 test('a waiting pick for the choice the running one just made sends nothing', async () => {
@@ -426,11 +484,12 @@ test('a waiting pick for the choice the running one just made sends nothing', as
   const dd = amslDropdown(document);
   simulateOpenClose(document, dd);
   simulatePickShown(dd);
+  const rows = rowClickRecorder(document);
   const e = selectOf(els);
   assert.equal(A.setValue(e.idx, 'AMSL'), true);
-  await sleep(50);
+  await waitFor(() => rows.length === 1, 'the row');
   assert.equal(A.setValue(e.idx, 'AMSL'), true);
-  await sleep(1100);
+  await pickIdle(A);
   assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
 });
 
@@ -440,12 +499,11 @@ test('one pick at a time across dropdowns, and a waiting pick whose dropdown is 
   simulateOpenClose(document, amsl);
   simulateOpenClose(document, presets);
   const rows = rowClickRecorder(document);
-  const p = els.filter(x => x.controlType === 'select' && x.value === 'Clear skies')[0];
+  const p = presetsOf(els);
   assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), true);
-  await sleep(50);
+  await waitFor(() => window.__presses.length === 1, 'the AMSL opening click');
   assert.equal(A.setValue(p.idx, 'Few clouds'), true);   // waits for the AMSL pick
-  await sleep(500);   // ~550 ms: AMSL done, the preset pick started
-  await sleep(600);   // ~1150 ms: the preset pick done
+  await pickIdle(A);
   assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown',
     'click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
   assert.deepEqual(rows, ['0', '2']);
@@ -454,10 +512,10 @@ test('one pick at a time across dropdowns, and a waiting pick whose dropdown is 
   window.__presses.length = 0;
   rows.length = 0;
   assert.equal(A.setValue(p.idx, 'Scattered clouds'), true);
-  await sleep(50);
+  await waitFor(() => window.__presses.length === 1, 'the preset opening click');
   assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), true);
   amsl.remove();
-  await sleep(1100);
+  await pickIdle(A);
   assert.deepEqual(window.__presses, ['click:Dropdown', 'click:Dropdownlistitem', 'click:Dropdown']);
   assert.deepEqual(rows, ['3']);
 });
@@ -590,6 +648,20 @@ test('only the first scrape hands the keyboard back', async () => {
   await sleep(450);
   assert.equal(document.activeElement, input);
   assert.deepEqual(window.__focused, []);
+});
+
+test('a first scrape that fails leaves the hand-back to the next full pass', () => {
+  const { window, document, agent: A } = load('camera', AGENT);
+  const input = document.querySelector('input');
+  const collect = A.collect;
+  A.collect = function () { A.collect = collect; throw new Error('boom'); };
+  window.__focusDirectly(input);
+  assert.equal(JSON.parse(A.scrape()).ok, false);
+  assert.equal(document.activeElement, input);
+  const r = JSON.parse(A.scrape());
+  assert.equal(r.ok, true);
+  assert.ok(r.elements.length > 0);
+  assert.equal(document.activeElement, document.body);
 });
 
 test('a field outside the panel is left alone', () => {
