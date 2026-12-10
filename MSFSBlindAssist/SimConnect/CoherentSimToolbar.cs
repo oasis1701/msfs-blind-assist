@@ -19,9 +19,6 @@ namespace MSFSBlindAssist.SimConnect
     {
         internal const string ToolbarPanelId = "PANEL_TOOLBAR_REWORKED";
 
-        /// <summary>The four panels the toolbar reader offers, in the toolbar's row order.</summary>
-        private static readonly string[] PanelIds = { "PANEL_WEATHER_REWORKED", "PANEL_CAMERA", "PANEL_ATC", "PANEL_SETTINGS" };
-
         private const string ScriptFile = "coherent-sim-toolbar-agent.js";
 
         private readonly Func<CancellationToken, Task<string?>> _getPageList;
@@ -52,7 +49,7 @@ namespace MSFSBlindAssist.SimConnect
         public async Task<IReadOnlyList<SimPanelInfo>?> ListAsync(int? heldPageId, CancellationToken ct)
         {
             // The IDs go over as ONE array argument: a string[] handed to params object?[] spreads.
-            string? answer = await CallAsync("list", new object?[] { PanelIds }, heldPageId, ct);
+            string? answer = await CallAsync("list", new object?[] { CoherentSimToolbarClient.PanelIds }, heldPageId, ct);
             return answer == null ? null : ParseList(answer);
         }
 
@@ -72,9 +69,10 @@ namespace MSFSBlindAssist.SimConnect
         /// <summary>
         /// Reads the page list only, never evaluates a page. Of two pages with the title, the
         /// highest id (the newest). Null while the toolbar page is not yet known: without it the
-        /// toolbar's own page cannot be told from a panel's.
+        /// toolbar's own page cannot be told from a panel's. <paramref name="ignorePageId"/> is
+        /// never the answer: a closed panel's page stays listed for a while under the same title.
         /// </summary>
-        public async Task<int?> FindPanelPageAsync(string shownName, CancellationToken ct)
+        public async Task<int?> FindPanelPageAsync(string shownName, int? ignorePageId, CancellationToken ct)
         {
             await _callLock.WaitAsync(ct);
             try
@@ -86,7 +84,8 @@ namespace MSFSBlindAssist.SimConnect
                 int? newest = null;
                 foreach (var page in pages)
                 {
-                    if (page.Id == toolbar || !string.Equals(page.Title, shownName, StringComparison.Ordinal)) continue;
+                    if (page.Id == toolbar || page.Id == ignorePageId) continue;
+                    if (!string.Equals(page.Title, shownName, StringComparison.Ordinal)) continue;
                     if (newest == null || page.Id > newest) newest = page.Id;
                 }
                 return newest;

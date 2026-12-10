@@ -1546,8 +1546,16 @@ public partial class MainForm : Form
         simTabletImportCts?.Cancel();
         if (simTabletForm != null && !simTabletForm.IsDisposed) simTabletForm.Dispose();
         coherentSimTablet?.Dispose();
-        if (simToolbarForm != null && !simToolbarForm.IsDisposed) simToolbarForm.Dispose();
-        coherentSimToolbar?.Dispose();
+        // The in-sim toolbar's client closes the panel it opened in the sim (TBAR-5), so its Dispose
+        // runs whatever its window's does: a panel must never stay open because a window threw.
+        try
+        {
+            if (simToolbarForm != null && !simToolbarForm.IsDisposed) simToolbarForm.Dispose();
+        }
+        finally
+        {
+            coherentSimToolbar?.Dispose();
+        }
 
         // The 757's windows and the EFB client and bridge they share (same leak class: the CDU
         // window's timer and the client's poll loop and socket), as on the swap path. The CDU's

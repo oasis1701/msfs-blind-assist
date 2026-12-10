@@ -29,8 +29,12 @@ namespace MSFSBlindAssist.SimConnect
         /// <summary>One press of the panel's toolbar button; false when not sent or refused.</summary>
         Task<bool> ToggleAsync(string panelId, int? heldPageId, CancellationToken ct);
 
-        /// <summary>A <c>Panel.html</c> page, not the toolbar's, whose title equals the name; null when none is listed.</summary>
-        Task<int?> FindPanelPageAsync(string shownName, CancellationToken ct);
+        /// <summary>
+        /// A <c>Panel.html</c> page, not the toolbar's, whose title equals the name; null when none is
+        /// listed. <paramref name="ignorePageId"/>: a page known not to be the panel's any more (the one
+        /// it had before it was toggled open again, or one whose link died), which the sim may still list.
+        /// </summary>
+        Task<int?> FindPanelPageAsync(string shownName, int? ignorePageId, CancellationToken ct);
     }
 
     /// <summary>The persistent reader on one open panel's page.</summary>

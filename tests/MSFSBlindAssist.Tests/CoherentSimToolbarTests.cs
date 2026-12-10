@@ -238,9 +238,9 @@ public class CoherentSimToolbarTests
         Assert.NotNull(await toolbar.ListAsync(null, CancellationToken.None));
         int evalsBefore = sim.Evals.Count;
 
-        Assert.Equal(9, await toolbar.FindPanelPageAsync("Camera", CancellationToken.None));
-        Assert.Null(await toolbar.FindPanelPageAsync("Toolbar", CancellationToken.None));
-        Assert.Null(await toolbar.FindPanelPageAsync("camera", CancellationToken.None));
+        Assert.Equal(9, await toolbar.FindPanelPageAsync("Camera", null, CancellationToken.None));
+        Assert.Null(await toolbar.FindPanelPageAsync("Toolbar", null, CancellationToken.None));
+        Assert.Null(await toolbar.FindPanelPageAsync("camera", null, CancellationToken.None));
         // Finding a page reads the page list only: no page is evaluated.
         Assert.Equal(evalsBefore, sim.Evals.Count);
     }
@@ -253,7 +253,7 @@ public class CoherentSimToolbarTests
         sim.Pages.Add((9, "Camera", "PANEL_CAMERA"));
 
         var toolbar = sim.Toolbar();
-        Assert.Null(await toolbar.FindPanelPageAsync("Toolbar", CancellationToken.None));
+        Assert.Null(await toolbar.FindPanelPageAsync("Toolbar", null, CancellationToken.None));
         Assert.Empty(sim.Evals);
     }
 
@@ -267,7 +267,26 @@ public class CoherentSimToolbarTests
         var toolbar = sim.Toolbar();
         Assert.NotNull(await toolbar.ListAsync(null, CancellationToken.None));
 
-        Assert.Equal(21, await toolbar.FindPanelPageAsync("Camera", CancellationToken.None));
+        Assert.Equal(21, await toolbar.FindPanelPageAsync("Camera", null, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task FindPanelPage_never_answers_the_page_it_is_told_to_ignore()
+    {
+        var sim = new FakeSim();
+        sim.Pages.Add((4, "Toolbar", CoherentSimToolbar.ToolbarPanelId));
+        sim.Pages.Add((9, "Camera", "PANEL_CAMERA"));
+        var toolbar = sim.Toolbar();
+        Assert.NotNull(await toolbar.ListAsync(null, CancellationToken.None));
+
+        // The closed panel's page is still listed, and it is the only one with the name.
+        Assert.Null(await toolbar.FindPanelPageAsync("Camera", ignorePageId: 9, CancellationToken.None));
+
+        // The new page is listed too: it is taken, whichever of the two ids is the higher.
+        sim.Pages.Add((7, "Camera", "PANEL_CAMERA"));
+        Assert.Equal(7, await toolbar.FindPanelPageAsync("Camera", ignorePageId: 9, CancellationToken.None));
+        Assert.Equal(9, await toolbar.FindPanelPageAsync("Camera", ignorePageId: 7, CancellationToken.None));
+        Assert.Equal(9, await toolbar.FindPanelPageAsync("Camera", null, CancellationToken.None));
     }
 
     [Fact]
