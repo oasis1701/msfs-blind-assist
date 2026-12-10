@@ -12,14 +12,19 @@ namespace MSFSBlindAssist.SimConnect
     /// Choosing a panel opens it in the sim (one toolbar press, only when it reads closed), finds its
     /// <c>Global/Panel.html</c> page by the sim's own name for it and hands that page to a link (a
     /// reader client). Leaving it (another choice, the window hidden, exit) disposes the link and
-    /// presses the toolbar button once more only when the panel still reads open; whether it closed is
-    /// read off a later list and logged. Never a second press for one close: a press on a closed panel
-    /// opens it again, and the pilot cannot see the sim.
+    /// presses the toolbar button once more only when the panel reads open.
     ///
-    /// Every state change happens in <see cref="StepAsync"/>, on the loop. Commands, the window's
-    /// visibility and the link's pushes set a field and wake the loop (A380C-3); the fields they touch
-    /// say who writes them. <see cref="Notice"/> and <see cref="StateUpdated"/> are raised off the UI
-    /// thread, and this class never touches a control.
+    /// A panel this client must still close is held in ONE owner list (<see cref="_owned"/>) from the
+    /// moment it is left until a list that ANSWERED settles it: never dropped on a deadline alone, an
+    /// exception, a cancellation or the start of <see cref="Dispose"/>. <c>CloseWhenOpen</c> sends the
+    /// one closing toggle on the next open reading; <c>Closing</c> (that toggle answered true) waits
+    /// for a closed reading, and is never toggled again. A press on a closed panel opens it again,
+    /// and the pilot cannot see the sim.
+    ///
+    /// Every state change happens in <see cref="StepAsync"/>, on the loop, or in the exit routine
+    /// once the loop has ended. Commands, the window's visibility and the link's pushes set a field
+    /// and wake the loop (A380C-3); the fields they touch say who writes them. <see cref="Notice"/>
+    /// and <see cref="StateUpdated"/> are raised off the UI thread, and this class never touches a control.
     /// </summary>
     public sealed class CoherentSimToolbarClient : IMcduBridge, IDisposable
     {
@@ -39,8 +44,8 @@ namespace MSFSBlindAssist.SimConnect
         private readonly SimToolbarTimings _timings;
         private readonly Func<int, CancellationToken, Task> _delay;
         private readonly Func<long> _nowMs;
+        // The loop's token. Canceled by Dispose only after the running step had its share of the exit time.
         private readonly CancellationTokenSource _shutdown = new();
-        private readonly SemaphoreSlim _wake = new(0, 1);
 
         // ---- Fields other threads touch -------------------------------------------------------
 
@@ -51,11 +56,15 @@ namespace MSFSBlindAssist.SimConnect
         // The window is visible. Written by SetActive (UI thread) and Dispose; read by the step.
         private volatile bool _active;
 
-        // get_display_elements asked for a push. Set by EnqueueCommand, cleared by the step.
-        private volatile bool _pushRequested;
+        // The window was hidden since the pilot's last row press: a failed opening is then not
+        // announced (hiding is the pilot's own act). Written by SetActive and EnqueueCommand (UI thread).
+        private volatile bool _hiddenSinceChoice;
+
+        // get_display_elements asked for a push (1). Set by EnqueueCommand, taken by the step's send.
+        private int _pushRequested;
 
         // The shown panel's link, read by EnqueueCommand to forward a panel command at once.
-        // Written by the step only (and by Dispose once the loop has ended).
+        // Written by the step (and by the exit routine once the loop has ended).
         private volatile ISimPanelLink? _link;
 
         // The shown link's latest elements push. Written by the link's push handler (the link's
@@ -65,16 +74,27 @@ namespace MSFSBlindAssist.SimConnect
         // The last ListAsync answered. Written by the step; read by the window.
         private volatile bool _listAnswered;
 
-        // ---- Step-only state ------------------------------------------------------------------
+        // Dispose began. Written by Dispose (UI thread); from then on the step stops at its next
+        // check, sends no opening toggle, raises nothing, and leaves every panel to the exit routine.
+        private volatile bool _disposed;
 
+        // Completed to wake the loop's wait. Completed by Wake (any thread); replaced by the loop.
+        private volatile TaskCompletionSource _wake = NewWake();
+
+        // ---- Step-only state (the exit routine's once the loop has ended) -----------------------
+
+        // _wantedId read once at the start of the step; updated by the step when it forgets the
+        // choice or sees a new one mid-opening.
+        private string? _stepWanted;
         private string? _shownId;
         // A panel this client toggled open (the toggle answered true) and has neither shown nor handed
         // to the leave routine yet. Left over at the start of a step, the step that set it failed.
         private string? _openingId;
-        // Panels whose opening toggle this client sent and that no list has read open since: a leave
-        // that reads one closed must not take it for closed (the state may not have turned yet).
-        // The value is when its opening toggle answered (the clock's milliseconds).
+        // Panels whose opening toggle this client sent and that no list has read open since, with the
+        // clock's milliseconds of that toggle.
         private readonly Dictionary<string, long> _awaitingFirstOpen = new();
+        // The owner list: every panel this client must still close, by ID.
+        private readonly Dictionary<string, OwnedPanel> _owned = new();
         private int? _heldPageId;
         private int _stepsWithoutPush;
         private int _listFailures;
@@ -84,21 +104,32 @@ namespace MSFSBlindAssist.SimConnect
         private string _lastPushSignature = "";
         private IReadOnlyList<SimPanelInfo> _lastList = Array.Empty<SimPanelInfo>();
         private readonly Dictionary<string, string> _names = new();
-        private readonly List<CloseCheck> _closeChecks = new();
         private readonly HashSet<string> _loggedFailures = new();
 
         private Task? _loopTask;
-        // Written by Dispose (UI thread); read by the step, which then leaves the panels to Dispose.
-        private volatile bool _disposed;
 
         private sealed record LinkPush(ISimPanelLink Link, Dictionary<string, string> Data);
 
+        private enum CloseState
+        {
+            /// <summary>Send the closing toggle on the next open reading.</summary>
+            CloseWhenOpen,
+            /// <summary>The closing toggle answered true: verify on a later list; never toggled again.</summary>
+            Closing,
+        }
+
         /// <summary>
-        /// A pending check on a panel this client is closing. <c>AwaitOpen</c>: its opening toggle was
-        /// sent but it has read closed since, so the one closing toggle waits until it reads open.
-        /// Otherwise the closing toggle was sent and a later list confirms it closed.
+        /// A panel this client must still close. <c>AwaitingOpen</c>: left while its opening toggle had
+        /// not read open yet, so a closed reading before <c>DeadlineMs</c> does not settle it (the
+        /// opening may still land). <c>DeadlineMs</c> also ends an inactive client's polling for it.
         /// </summary>
-        private sealed record CloseCheck(string Id, long DeadlineMs, bool AwaitOpen = false);
+        private sealed class OwnedPanel
+        {
+            public required string Id;
+            public CloseState State;
+            public bool AwaitingOpen;
+            public long DeadlineMs;
+        }
 
         public event EventHandler<EFBStateUpdateEventArgs>? StateUpdated;
 
@@ -138,18 +169,22 @@ namespace MSFSBlindAssist.SimConnect
         /// <summary>The window is visible (true) or hidden (false); wakes the loop.</summary>
         public void SetActive(bool active)
         {
+            if (_disposed) return;
+            if (!active) _hiddenSinceChoice = true;
             _active = active;
             Wake();
         }
 
         public void EnqueueCommand(string command, Dictionary<string, string>? payload = null)
         {
+            if (_disposed) return;
             switch (command)
             {
                 case "click_display_element":
                     if (RowPanelOf(payload) is string id)
                     {
                         // A press on the panel being opened or shown changes nothing; on another replaces it.
+                        _hiddenSinceChoice = false;
                         Volatile.Write(ref _wantedId, id);
                         Wake();
                         return;
@@ -160,7 +195,7 @@ namespace MSFSBlindAssist.SimConnect
                     _link?.EnqueueCommand(command, payload);
                     return;
                 case "get_display_elements":
-                    _pushRequested = true;
+                    Interlocked.Exchange(ref _pushRequested, 1);
                     _link?.EnqueueCommand(command, payload);
                     Wake();
                     return;
@@ -176,57 +211,76 @@ namespace MSFSBlindAssist.SimConnect
             return i >= 0 && i < PanelIds.Length ? PanelIds[i] : null;
         }
 
+        // ---- Exit -------------------------------------------------------------------------------
+
         /// <summary>
-        /// Closes the shown panel and a panel being opened, waiting at most ExitCloseMs in all; a
-        /// panel whose opening toggle was sent but that still reads closed is closed once it reads open.
+        /// Closes every panel this client owns, returning within ExitCloseMs in every case. The running
+        /// step gets half of that time to end by itself (a leave in flight finishes), is canceled only
+        /// then, and the exit routine spends what is left closing the shown panel, a panel being opened
+        /// and every owner-list entry on an open reading.
         /// </summary>
         public void Dispose()
         {
             if (_disposed) return;
             _disposed = true;
             _active = false;
-            _shutdown.Cancel();
             Wake();
 
             var clock = Stopwatch.StartNew();
             int Remaining() => Math.Max(0, _timings.ExitCloseMs - (int)clock.ElapsedMilliseconds);
 
-            if (_loopTask != null && !WaitQuietly(_loopTask, Remaining()))
+            if (_loopTask is Task loop && !WaitQuietly(loop, _timings.ExitCloseMs / 2))
             {
-                // The step is still busy: the panel cannot be closed without racing it. Free the page.
-                Log.Warn("SimToolbar", "Exit: the toolbar loop did not stop in time; the shown panel is left as it is.");
-                try { _link?.Dispose(); } catch (Exception ex) { Log.Warn("SimToolbar", $"Exit: link dispose: {ex.Message}"); }
-                return;
+                _shutdown.Cancel();
+                if (!WaitQuietly(loop, Remaining()))
+                {
+                    // The step is still busy: the panels cannot be closed without racing it. Free the page.
+                    Log.Warn("SimToolbar", "Exit: the toolbar loop did not stop in time; its panels are left as they are.");
+                    try { _link?.Dispose(); } catch (Exception ex) { Log.Warn("SimToolbar", $"Exit: link dispose: {ex.Message}"); }
+                    return;
+                }
             }
-            if (_shownId == null && _openingId == null && !HasAwaitOpenCheck()) return;
+            _shutdown.Cancel();
+            if (_shownId == null && _openingId == null && !HasEntry(CloseState.CloseWhenOpen)) return;
 
-            using var exitCts = new CancellationTokenSource(Math.Max(1, Remaining()));
+            // The exit routine's own token: it stays alive until the routine has ended.
+            var exitCts = new CancellationTokenSource(Math.Max(1, Remaining()));
             var exit = Task.Run(() => ExitAsync(exitCts.Token));
+            _ = exit.ContinueWith(_ => exitCts.Dispose(), TaskScheduler.Default);
             if (!WaitQuietly(exit, Remaining()))
                 Log.Warn("SimToolbar", $"Exit: closing the panels did not finish within {_timings.ExitCloseMs} ms.");
         }
 
-        /// <summary>Dispose's part, bounded by its token: leave the shown and the opening panel, then
-        /// list every PollMs until each panel awaiting its first open reads open (one toggle) or time is up.</summary>
+        /// <summary>
+        /// Every panel this client owns gets its closing toggle on an open reading: the list is read
+        /// every PollMs while one is unsettled; one toggle per panel that reads open, none for one that
+        /// reads closed. When the token's time is up nothing more is sent.
+        /// </summary>
         private async Task ExitAsync(CancellationToken ct)
         {
-            if (_shownId is string shown) await LeaveAsync(shown, ct);
+            if (_shownId is string shown)
+            {
+                DropLink();
+                Own(shown);
+            }
             if (_openingId is string opening)
             {
                 _openingId = null;
-                await LeaveAsync(opening, ct);
+                Own(opening);
             }
-            while (HasAwaitOpenCheck())
+            while (!ct.IsCancellationRequested && HasEntry(CloseState.CloseWhenOpen))
             {
-                var list = await _toolbar.ListAsync(_heldPageId, ct);
-                if (list != null) Observe(list);
-                await SettleCloseChecksAsync(list, ct);
-                if (!HasAwaitOpenCheck()) return;
+                var list = await _toolbar.ListAsync(null, ct);
+                if (ct.IsCancellationRequested) return;
+                if (list != null)
+                {
+                    Observe(list);
+                    await SettleOwnedAsync(list, null, ct);
+                    if (!HasEntry(CloseState.CloseWhenOpen)) return;
+                }
                 await _delay(_timings.PollMs, ct);
             }
         }
-
-        private bool HasAwaitOpenCheck() => _closeChecks.Exists(c => c.AwaitOpen);
 
         private static bool WaitQuietly(Task task, int timeoutMs)
         {
@@ -234,24 +288,29 @@ namespace MSFSBlindAssist.SimConnect
             catch (AggregateException) { return true; }   // it ended, by failing: logged where it failed
         }
 
-        private void Wake()
-        {
-            try { if (_wake.CurrentCount == 0) _wake.Release(); }
-            catch (SemaphoreFullException) { }
-        }
+        // ---- The loop ---------------------------------------------------------------------------
+
+        private static TaskCompletionSource NewWake() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        private void Wake() => _wake.TrySetResult();
 
         private async Task RunLoopAsync()
         {
             var ct = _shutdown.Token;
-            while (!ct.IsCancellationRequested)
+            while (!_disposed)
             {
+                // A wake before this step is served by it: a new one completes the next wait.
+                if (_wake.Task.IsCompleted) _wake = NewWake();
                 try { await StepAsync(ct); }
                 // Only this class's own shutdown ends the loop (COH-1).
                 catch (Exception ex) when (CoherentConnectionHealth.IsShutdown(ex, ct.IsCancellationRequested)) { break; }
                 catch (Exception ex) { LogStepFailure(ex); }
+                if (_disposed) break;
 
-                try { await _wake.WaitAsync(_timings.ListIntervalMs, ct); }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+                Task wait;
+                try { wait = _delay(_timings.ListIntervalMs, ct); }
+                catch (OperationCanceledException) { break; }
+                await Task.WhenAny(wait, _wake.Task);
             }
         }
 
@@ -265,8 +324,9 @@ namespace MSFSBlindAssist.SimConnect
 
         internal async Task StepAsync(CancellationToken ct = default)
         {
-            // Once disposed, Dispose owns every panel still to close.
+            // Once Dispose began, the exit routine owns every panel still to close.
             if (_disposed) return;
+            _stepWanted = Volatile.Read(ref _wantedId);
 
             // Before anything else: a panel the last step toggled open and then failed on.
             await LeaveFailedOpeningAsync(ct);
@@ -278,12 +338,12 @@ namespace MSFSBlindAssist.SimConnect
                 return;
             }
 
-            // The panel chosen again while its close waits for it to read open: the opening takes over.
-            TakeOverAwaitOpenCheck();
+            // The panel chosen again while its close waits for an open reading: the opening takes over.
+            TakeOverCloseWhenOpen();
 
             // 2. The toolbar's list.
             var list = await ReadListAsync(ct);
-            if (list == null) return;
+            if (list == null || _disposed) return;
 
             // 3. The shown panel closed in the sim.
             DropShownIfClosed(list);
@@ -293,15 +353,15 @@ namespace MSFSBlindAssist.SimConnect
             if (_disposed) return;
 
             // 5. A shown panel whose reader never filled, keeps being refused, or reads another page.
-            var push = CurrentPush();
-            await DropBrokenLinkAsync(push, ct);
+            await DropBrokenLinkAsync(CurrentPush(), ct);
+            if (_disposed) return;
 
             // 6. The merged payload.
             PushPayload(CurrentPush());
         }
 
         /// <summary>
-        /// A step failed or was cancelled while opening a panel it had toggled: leave it now. Still the
+        /// A step failed or was canceled while opening a panel it had toggled: leave it now. Still the
         /// pilot's choice, it counts as not opened (as running out does), so it is not opened again.
         /// </summary>
         private async Task LeaveFailedOpeningAsync(CancellationToken ct)
@@ -309,44 +369,52 @@ namespace MSFSBlindAssist.SimConnect
             if (_openingId is not string failed) return;
             _openingId = null;
             Log.Info("SimToolbar", $"Leaving {failed}: the step opening it failed");
-            if (Volatile.Read(ref _wantedId) == failed) await CouldNotOpenAsync(failed, ct);
+            if (_stepWanted == failed) await CouldNotOpenAsync(failed, ct);
             else await LeaveAsync(failed, ct);
         }
 
-        /// <summary>Point 5 of the ruling: a pending "close when it reads open" on the wanted panel is
-        /// dropped. It stays awaiting its first open (one this client toggled), so the opening sends no
-        /// second toggle while it still reads closed.</summary>
-        private void TakeOverAwaitOpenCheck()
+        /// <summary>A <c>CloseWhenOpen</c> entry on the wanted panel is dropped: the opening takes over.</summary>
+        private void TakeOverCloseWhenOpen()
         {
-            string? wanted = Volatile.Read(ref _wantedId);
-            if (wanted == null) return;
-            if (_closeChecks.RemoveAll(c => c.AwaitOpen && c.Id == wanted) > 0)
+            if (_stepWanted is not string wanted) return;
+            if (_owned.TryGetValue(wanted, out var entry) && entry.State == CloseState.CloseWhenOpen)
+            {
+                _owned.Remove(wanted);
                 Log.Info("SimToolbar", $"{wanted} chosen again: its pending close is dropped");
+            }
         }
 
-        /// <summary>Step 1. Lists only to leave a panel or to settle a pending close check.</summary>
+        /// <summary>
+        /// Step 1. Lists only to leave a panel, or for an owner-list entry still inside its deadline;
+        /// past every deadline an entry stays without polling, for the next list that answers.
+        /// </summary>
         private async Task LeaveWhileHiddenAsync(CancellationToken ct)
         {
             Volatile.Write(ref _wantedId, null);
+            _stepWanted = null;
             if (_shownId is string shown)
             {
                 await LeaveAsync(shown, ct);
                 return;
             }
-            if (_closeChecks.Count == 0) return;
+            long now = _nowMs();
+            bool polling = false;
+            foreach (var entry in _owned.Values) if (now < entry.DeadlineMs) { polling = true; break; }
+            if (!polling) return;
             var list = await _toolbar.ListAsync(_heldPageId, ct);
-            if (list != null) Observe(list);
-            await SettleCloseChecksAsync(list, ct);
+            if (list == null) return;
+            Observe(list);
+            await SettleOwnedAsync(list, _heldPageId, ct);
         }
 
-        /// <summary>Step 2. Null when the toolbar was not reached; the third such in a row drops the link.</summary>
+        /// <summary>Step 2. Null when the toolbar was not reached; the third such in a row: <see cref="ToolbarGone"/>.</summary>
         private async Task<IReadOnlyList<SimPanelInfo>?> ReadListAsync(CancellationToken ct)
         {
             var list = await _toolbar.ListAsync(_heldPageId, ct);
-            if (list != null) Observe(list);
-            await SettleCloseChecksAsync(list, ct);
             if (list == null)
             {
+                // A list that failed because exit began says nothing about the toolbar.
+                if (_disposed) return null;
                 _listAnswered = false;
                 _listFailures++;
                 if (_listFailures >= _timings.ListFailuresBeforeGone && !_gone) ToolbarGone();
@@ -357,6 +425,8 @@ namespace MSFSBlindAssist.SimConnect
             _gone = false;
             _listAnswered = true;
             _lastList = list;
+            Observe(list);
+            await SettleOwnedAsync(list, _heldPageId, ct);
             if (!_connectedSent)
             {
                 _connectedSent = true;
@@ -365,15 +435,25 @@ namespace MSFSBlindAssist.SimConnect
             return list;
         }
 
+        /// <summary>
+        /// The toolbar went away: a shown panel's link is dropped, the pilot told it closed, and it is
+        /// owned until a list reads it; a panel chosen but not shown yet is forgotten. Nothing opens by
+        /// itself when the toolbar answers again.
+        /// </summary>
         private void ToolbarGone()
         {
             _gone = true;
-            string? shown = _shownId;
-            DropLink();
-            if (shown != null)
+            if (_shownId is string shown)
             {
+                DropLink();
+                Own(shown);
                 ForgetWanted(shown);
                 RaiseNotice($"{NameOf(shown)} panel closed.");
+            }
+            if (_stepWanted is string wanted)
+            {
+                ForgetWanted(wanted);
+                if (!_hiddenSinceChoice) RaiseNotice($"Could not open the {NameOf(wanted)} panel.");
             }
             if (_contentPushed)
                 PushLines(withRow: false, "Waiting for the simulator's toolbar.");
@@ -387,8 +467,7 @@ namespace MSFSBlindAssist.SimConnect
             if (info != null && info.IsOpen) return;
             // Its page was found, but the toolbar's state may not have turned yet: not closed until
             // CloseCheckMs after the opening toggle.
-            if (info != null && _awaitingFirstOpen.TryGetValue(shown, out long toggledMs)
-                && _nowMs() < toggledMs + _timings.CloseCheckMs) return;
+            if (info != null && ToggledOpenRecently(shown)) return;
             DropLink();
             ForgetWanted(shown);
             RaiseNotice($"{NameOf(shown)} panel closed.");
@@ -397,22 +476,26 @@ namespace MSFSBlindAssist.SimConnect
         /// <summary>Step 4: leave the shown panel, then open the wanted one.</summary>
         private async Task OpenWantedAsync(IReadOnlyList<SimPanelInfo> list, CancellationToken ct)
         {
-            string? wanted = Volatile.Read(ref _wantedId);
+            string? wanted = _stepWanted;
             if (wanted == null || wanted == _shownId) return;
             if (_shownId is string shown) await LeaveAsync(shown, ct);
+            if (_disposed) return;
+
+            // Still closing from an earlier leave: neither toggled nor shown until that settles.
+            if (_owned.TryGetValue(wanted, out var entry) && entry.State == CloseState.Closing) return;
 
             var info = Find(list, wanted);
             if (info == null)
             {
                 // Its button left the toolbar since the row was shown.
-                RaiseNotice($"Could not open the {NameOf(wanted)} panel.");
+                if (!_hiddenSinceChoice) RaiseNotice($"Could not open the {NameOf(wanted)} panel.");
                 ForgetWanted(wanted);
                 return;
             }
             if (!info.IsOpen)
             {
-                if (_awaitingFirstOpen.ContainsKey(wanted))
-                    _openingId = wanted;            // toggled already (point 5): its state has not turned yet
+                if (ToggledOpenRecently(wanted))
+                    _openingId = wanted;            // toggled already: its state has not turned yet
                 else if (await _toolbar.ToggleAsync(wanted, _heldPageId, ct))
                 {
                     // Ours to close from this moment, link or no link.
@@ -423,11 +506,14 @@ namespace MSFSBlindAssist.SimConnect
 
             for (int attempt = 1; ; attempt++)
             {
-                if (_disposed) return;              // Dispose leaves _openingId itself
-                if (Volatile.Read(ref _wantedId) != wanted || !_active)
+                if (_disposed) return;              // the exit routine leaves _openingId itself
+                string? current = Volatile.Read(ref _wantedId);
+                if (current != wanted || !_active)
                 {
+                    // Given up: the choice changed or the window hid.
+                    _stepWanted = _active ? current : null;
                     _openingId = null;
-                    await LeaveAsync(wanted, ct);   // given up: the choice changed or the window hid
+                    await LeaveAsync(wanted, ct);
                     return;
                 }
                 if (await _toolbar.FindPanelPageAsync(info.Name, ct) is int pageId)
@@ -446,9 +532,12 @@ namespace MSFSBlindAssist.SimConnect
             }
         }
 
+        /// <summary>Toggled open by this client within CloseCheckMs, and not read open since.</summary>
+        private bool ToggledOpenRecently(string id) =>
+            _awaitingFirstOpen.TryGetValue(id, out long toggledMs) && _nowMs() < toggledMs + _timings.CloseCheckMs;
+
         private void ShowPanel(string id, int pageId)
         {
-            _openingId = null;
             // Held from this moment, before the link's first connection, so no toolbar call probes the page.
             _heldPageId = pageId;
             var link = _openLink(pageId);
@@ -456,6 +545,7 @@ namespace MSFSBlindAssist.SimConnect
             _shownId = id;
             _stepsWithoutPush = 0;
             _link = link;
+            _openingId = null;                      // the link exists: it is the shown panel now
             link.Start();
             link.SetActive(true);
             Log.Info("SimToolbar", $"Showing {id} on page {pageId}");
@@ -492,49 +582,110 @@ namespace MSFSBlindAssist.SimConnect
         private async Task CouldNotOpenAsync(string id, CancellationToken ct)
         {
             await LeaveAsync(id, ct);
-            RaiseNotice($"Could not open the {NameOf(id)} panel.");
+            if (!_hiddenSinceChoice) RaiseNotice($"Could not open the {NameOf(id)} panel.");
             ForgetWanted(id);
         }
 
+        // ---- Leaving and the owner list -----------------------------------------------------------
+
         /// <summary>
-        /// Leave and "close again" in one: dispose the link first, read the list, and send ONE toggle
-        /// only if the panel reads open. Whether it closed is settled by a later list. A panel whose
-        /// opening toggle this client sent and that has not read open since is not taken for closed
-        /// when it reads closed: its one closing toggle waits until it reads open (an AwaitOpen check).
+        /// Leave and "close again" in one: the panel goes into the owner list BEFORE the first await,
+        /// the link is disposed, the list is read, and the settle sends ONE toggle only if it reads
+        /// open. A list that does not answer, or a leave that ends early, leaves the entry to a later list.
         /// </summary>
         private async Task LeaveAsync(string id, CancellationToken ct)
         {
             // The page the link held stays named for this list and toggle: its socket is just going.
             int? held = _heldPageId;
-            DropLink();
-            // This leave decides for the panel itself, so an earlier AwaitOpen check on it cannot add a toggle.
-            var prior = _closeChecks.Find(c => c.AwaitOpen && c.Id == id);
-            if (prior != null) _closeChecks.Remove(prior);
+            if (_shownId == id) DropLink();
+            if (!Own(id)) return;                   // still closing from an earlier leave: no second toggle
             var list = await _toolbar.ListAsync(held, ct);
-            if (list != null) Observe(list);
-            await SettleCloseChecksAsync(list, ct);
-            var info = list == null ? null : Find(list, id);
-            if (info != null && info.IsOpen)
+            if (list == null)
             {
-                await SendCloseAsync(id, held, ct);
+                Log.Warn("SimToolbar", $"Leaving {id}: the toolbar was not read; closing it on the next open reading.");
                 return;
             }
-            if (_awaitingFirstOpen.ContainsKey(id))
-            {
-                _closeChecks.Add(new CloseCheck(id, prior?.DeadlineMs ?? _nowMs() + _timings.CloseCheckMs, AwaitOpen: true));
-                Log.Info("SimToolbar", $"Leaving {id}: it reads {(list == null ? "unknown" : "closed")} since its opening press; closing once it reads open");
-                return;
-            }
-            if (list == null) Log.Warn("SimToolbar", $"Leaving {id}: the toolbar was not read; no press sent.");
+            Observe(list);
+            await SettleOwnedAsync(list, held, ct);
         }
 
-        /// <summary>The ONE closing toggle, then a check that a later list reads it closed.</summary>
-        private async Task SendCloseAsync(string id, int? held, CancellationToken ct)
+        /// <summary>
+        /// Puts the panel in the owner list as <c>CloseWhenOpen</c> (keeping an entry it already has);
+        /// false when it is already <c>Closing</c>, whose toggle must not be sent again.
+        /// </summary>
+        private bool Own(string id)
         {
-            bool sent = await _toolbar.ToggleAsync(id, held, ct);
-            if (!sent) Log.Warn("SimToolbar", $"Closing {id}: the toolbar press was not sent.");
-            _closeChecks.Add(new CloseCheck(id, _nowMs() + _timings.CloseCheckMs));
+            if (_owned.TryGetValue(id, out var entry))
+                return entry.State == CloseState.CloseWhenOpen;
+            _owned[id] = new OwnedPanel
+            {
+                Id = id,
+                State = CloseState.CloseWhenOpen,
+                AwaitingOpen = _awaitingFirstOpen.ContainsKey(id),
+                DeadlineMs = _nowMs() + _timings.CloseCheckMs,
+            };
+            return true;
         }
+
+        /// <summary>
+        /// Settles the owner list against a list that answered. <c>CloseWhenOpen</c>: reads open, ONE
+        /// toggle (true: it becomes <c>Closing</c>; false: it stays); reads closed, cleared, except one
+        /// awaiting its opening, which stays until its deadline. <c>Closing</c>: reads closed, cleared;
+        /// still open after its deadline, cleared with "<name> panel did not close.".
+        /// </summary>
+        private async Task SettleOwnedAsync(IReadOnlyList<SimPanelInfo> list, int? held, CancellationToken ct)
+        {
+            if (_owned.Count == 0) return;
+            foreach (var entry in _owned.Values.ToList())
+            {
+                var info = Find(list, entry.Id);
+                if (info == null) continue;          // not listed: says nothing about its state
+                long now = _nowMs();
+                if (entry.State == CloseState.CloseWhenOpen)
+                {
+                    if (info.IsOpen)
+                    {
+                        if (ct.IsCancellationRequested) continue;   // time is up: nothing more is sent
+                        if (await _toolbar.ToggleAsync(entry.Id, held, ct))
+                        {
+                            entry.State = CloseState.Closing;
+                            entry.DeadlineMs = _nowMs() + _timings.CloseCheckMs;
+                        }
+                        else Log.Warn("SimToolbar", $"Closing {entry.Id}: the toolbar press was not sent; again on the next open reading.");
+                    }
+                    else if (entry.AwaitingOpen && now < entry.DeadlineMs) { }
+                    else
+                    {
+                        _owned.Remove(entry.Id);
+                        if (entry.AwaitingOpen)
+                        {
+                            _awaitingFirstOpen.Remove(entry.Id);
+                            Log.Info("SimToolbar", $"{entry.Id} never opened");
+                        }
+                        else Log.Info("SimToolbar", $"Closed {entry.Id}: state {info.State}");
+                    }
+                }
+                else if (!info.IsOpen)
+                {
+                    _owned.Remove(entry.Id);
+                    Log.Info("SimToolbar", $"Closed {entry.Id}: state {info.State}");
+                }
+                else if (now >= entry.DeadlineMs)
+                {
+                    _owned.Remove(entry.Id);
+                    Log.Warn("SimToolbar", $"{entry.Id} still open after its close: state {info.State}");
+                    RaiseNotice($"{NameOf(entry.Id)} panel did not close.");
+                }
+            }
+        }
+
+        private bool HasEntry(CloseState state)
+        {
+            foreach (var entry in _owned.Values) if (entry.State == state) return true;
+            return false;
+        }
+
+        private bool IsClosing(string id) => _owned.TryGetValue(id, out var entry) && entry.State == CloseState.Closing;
 
         private void DropLink()
         {
@@ -549,45 +700,11 @@ namespace MSFSBlindAssist.SimConnect
             catch (Exception ex) { Log.Warn("SimToolbar", $"Link dispose: {ex.Message}"); }
         }
 
-        /// <summary>
-        /// Settles the pending checks against a list (null: not read). A close check: logged once it
-        /// reads closed, or at its deadline. An AwaitOpen check: once it reads open, the ONE closing
-        /// toggle and a close check in its place; at its deadline, never opened, cleared untoggled.
-        /// </summary>
-        private async Task SettleCloseChecksAsync(IReadOnlyList<SimPanelInfo>? list, CancellationToken ct)
+        private void ForgetWanted(string id)
         {
-            if (_closeChecks.Count == 0) return;
-            long now = _nowMs();
-            foreach (var check in _closeChecks.ToList())
-            {
-                var info = list == null ? null : Find(list, check.Id);
-                if (check.AwaitOpen)
-                {
-                    if (info != null && info.IsOpen)
-                    {
-                        _closeChecks.Remove(check);
-                        await SendCloseAsync(check.Id, _heldPageId, ct);
-                    }
-                    else if (now >= check.DeadlineMs)
-                    {
-                        _closeChecks.Remove(check);
-                        _awaitingFirstOpen.Remove(check.Id);
-                        Log.Info("SimToolbar", $"{check.Id} never opened");
-                    }
-                    continue;
-                }
-                if (info != null && !info.IsOpen)
-                    Log.Info("SimToolbar", $"Closed {check.Id}: state {info.State}");
-                else if (now >= check.DeadlineMs)
-                    Log.Warn("SimToolbar", info != null
-                        ? $"{check.Id} still open after its close: state {info.State}"
-                        : $"Close of {check.Id} not confirmed: the toolbar did not list it");
-                else continue;
-                _closeChecks.Remove(check);
-            }
+            Interlocked.CompareExchange(ref _wantedId, null, id);
+            if (_stepWanted == id) _stepWanted = null;
         }
-
-        private void ForgetWanted(string id) => Interlocked.CompareExchange(ref _wantedId, null, id);
 
         /// <summary>Every list read: the names it gives, and which toggled panels now read open.</summary>
         private void Observe(IReadOnlyList<SimPanelInfo> list)
@@ -612,7 +729,6 @@ namespace MSFSBlindAssist.SimConnect
         /// <summary>Step 6: the row, then one line or the link's items; pushed when changed or asked for.</summary>
         private void PushPayload(LinkPush? push)
         {
-            string? wanted = Volatile.Read(ref _wantedId);
             if (_shownId != null && push != null)
             {
                 var data = RowPayload(out int rows);
@@ -624,7 +740,7 @@ namespace MSFSBlindAssist.SimConnect
                 data["count"] = (rows + linkCount).ToString(CultureInfo.InvariantCulture);
                 Send(data);
             }
-            else if ((_shownId ?? wanted) is string opening)
+            else if ((_shownId ?? _stepWanted) is string opening)
                 PushLines(withRow: true, $"Opening {NameOf(opening)}…");
             else
                 PushLines(withRow: true, "Choose a panel.");
@@ -654,7 +770,10 @@ namespace MSFSBlindAssist.SimConnect
             Send(data);
         }
 
-        /// <summary>One tab per listed panel, in <see cref="PanelIds"/> order, with its reserved aidx.</summary>
+        /// <summary>
+        /// One tab per listed panel, in <see cref="PanelIds"/> order, with its reserved aidx. A panel
+        /// still closing from a leave does not read " (open)".
+        /// </summary>
         private Dictionary<string, string> RowPayload(out int rows)
         {
             var data = new Dictionary<string, string> { ["page"] = PageName };
@@ -663,7 +782,8 @@ namespace MSFSBlindAssist.SimConnect
             {
                 var info = Find(_lastList, PanelIds[i]);
                 if (info == null) continue;
-                string suffix = info.Id == _shownId ? " (current page)" : info.IsOpen ? " (open)" : "";
+                string suffix = info.Id == _shownId ? " (current page)"
+                    : info.IsOpen && !IsClosing(info.Id) ? " (open)" : "";
                 string p = "items." + rows.ToString(CultureInfo.InvariantCulture) + ".";
                 data[p + "aidx"] = (PanelButtonIdxBase + 1 + i).ToString(CultureInfo.InvariantCulture);
                 data[p + "text"] = info.Name + suffix;
@@ -677,9 +797,9 @@ namespace MSFSBlindAssist.SimConnect
 
         private void Send(Dictionary<string, string> data)
         {
+            if (_disposed) return;
             string signature = Signature(data);
-            bool asked = _pushRequested;
-            _pushRequested = false;
+            bool asked = Interlocked.Exchange(ref _pushRequested, 0) == 1;
             if (!asked && signature == _lastPushSignature) return;
             _lastPushSignature = signature;
             _contentPushed = true;
@@ -694,16 +814,18 @@ namespace MSFSBlindAssist.SimConnect
             return sb.ToString();
         }
 
-        // ---- Raising ------------------------------------------------------------------------------
+        // ---- Raising: nothing once Dispose began ----------------------------------------------------
 
         private void Raise(string type, Dictionary<string, string> data)
         {
+            if (_disposed) return;
             try { StateUpdated?.Invoke(this, new EFBStateUpdateEventArgs { Type = type, Data = data }); }
             catch (Exception ex) { Log.Warn("SimToolbar", $"StateUpdated handler: {ex.Message}"); }
         }
 
         private void RaiseNotice(string text)
         {
+            if (_disposed) return;
             try { Notice?.Invoke(text); }
             catch (Exception ex) { Log.Warn("SimToolbar", $"Notice handler: {ex.Message}"); }
         }
