@@ -10,6 +10,7 @@ using MSFSBlindAssist.Forms.PMDG777;
 using MSFSBlindAssist.Forms.HS787;
 using MSFSBlindAssist.Hotkeys;
 using MSFSBlindAssist.Services;
+using MSFSBlindAssist.Services.Gsx.Dialogs;
 using MSFSBlindAssist.Settings;
 using MSFSBlindAssist.Patching;
 using MSFSBlindAssist.SimConnect;
@@ -41,7 +42,14 @@ public partial class MainForm
         // transport to degrade to, so this explanation IS the mitigation.
         if (_accessGsxForm == null || _accessGsxForm.IsDisposed)
         {
-            _accessGsxForm = new Forms.AccessGSXForm(_gsxService, announcer);
+            _accessGsxForm = new Forms.AccessGSXForm(_gsxService, announcer)
+            {
+                // The status line says when GSX waits for an answer to a profile's dialog, and
+                // when it shows one this app cannot answer.
+                DialogPending = GsxDialogAwaitsAnswer,
+                DialogUnreadable = GsxDialogCannotBeAnswered,
+            };
+            _accessGsxForm.RefreshStatus();
         }
 
         // Show ownerless so the window is an independent top-level — MainForm
@@ -54,6 +62,139 @@ public partial class MainForm
         _accessGsxForm.TopMost = false;
         _accessGsxForm.BringToFront();
         _accessGsxForm.Activate();
+
+        // A dialog from an airport or aircraft profile is open in GSX: its window goes on top
+        // of Access GSX. This is the way back to a question the pilot put away without
+        // answering, and the only way to a progress bar's window, which never opens by itself.
+        if (_gsxDialogWatcher?.Current is { } pendingDialog)
+            EnsureGsxDialogForm().ShowFor(pendingDialog);
+    }
+
+    // ── GSX handler dialogs ──────────────────────────────────────────────────────────────
+
+    private bool GsxDialogAwaitsAnswer() =>
+        _gsxDialogWatcher?.Current is { Kind: GsxDialogKind.Blocking };
+
+    // The dialog that was announced once as one this app cannot answer is still showing: GSX
+    // waits, and the announcement may have been cut off by a key.
+    private bool GsxDialogCannotBeAnswered() => _gsxDialogWatcher?.UnreadableShowing == true;
+
+    /// <summary>The one answer window, built on the first dialog and reused for every later one.</summary>
+    private Forms.GsxDialogForm EnsureGsxDialogForm()
+    {
+        if (_gsxDialogForm == null || _gsxDialogForm.IsDisposed)
+        {
+            _gsxDialogForm = new Forms.GsxDialogForm(
+                announcer,
+                (dialog, answer, choice, values) => _gsxDialogWatcher is { } watcher
+                    ? watcher.AnswerAsync(dialog, answer, choice, values)
+                    : Task.FromResult(GsxDialogAnswerResult.Failed));
+        }
+        return _gsxDialogForm;
+    }
+
+    /// <summary>
+    /// GSX opened, changed or closed a dialog (<c>GsxDialogWatcher</c>, posted to this thread).
+    /// A question holds GSX until it is answered, so its window opens and speaks whatever "GSX
+    /// background monitoring" says; a progress bar holds nothing up, so it is speech only and
+    /// never takes the keyboard (GDLG-6). Nothing here answers anything (GDLG-4).
+    /// </summary>
+    private void OnGsxDialogChanged(
+        GsxDialogChange change,
+        GsxDialog? dialog,
+        string unreadableText)
+    {
+        var window = _gsxDialogForm is { IsDisposed: false } ? _gsxDialogForm : null;
+
+        switch (change)
+        {
+            case GsxDialogChange.Opened:
+            case GsxDialogChange.Replaced:
+            case GsxDialogChange.ProgressChanged:
+                if (dialog is null) break;
+                if (dialog.Kind == GsxDialogKind.Blocking)
+                    EnsureGsxDialogForm().ShowFor(dialog);
+                else
+                    OnGsxProgressDialog(window, dialog);
+                break;
+
+            case GsxDialogChange.ProgressTick:
+                // The percent alone: shown when the window is there, never spoken.
+                if (dialog is not null) window?.UpdateProgress(dialog);
+                break;
+
+            case GsxDialogChange.Closed:
+                // Silent: the answer window going away, and GSX's next menu or status line,
+                // say it (CORE-7).
+                window?.CloseDialog();
+                break;
+
+            case GsxDialogChange.Unreadable:
+                // A dialog GSX waits on and this app cannot answer: said once, whatever the
+                // background setting, or the pilot waits on a service that will never start.
+                window?.CloseDialog();
+                announcer.Announce(GsxDialogSpeech.Unreadable(unreadableText));
+                break;
+        }
+
+        if (_accessGsxForm is { IsDisposed: false }) _accessGsxForm.RefreshStatus();
+    }
+
+    /// <summary>
+    /// GSX's page took the pilot's answer, or may have, and still shows the same dialog seconds
+    /// later (<c>GsxDialogWatcher.AnswerNotTaken</c>, posted to this thread). The window says
+    /// that GSX has not acted on it and takes a second press (GDLG-11).
+    /// </summary>
+    private void OnGsxDialogAnswerNotTaken(GsxDialog dialog)
+    {
+        if (_gsxDialogForm is { IsDisposed: false } window) window.AnswerNotTaken(dialog);
+    }
+
+    private void OnGsxProgressDialog(Forms.GsxDialogForm? window, GsxDialog dialog)
+    {
+        bool windowSpeaks = false;
+        if (window?.ShownDialog is { } shown)
+        {
+            bool sameBar = shown.Kind == GsxDialogKind.Progress && shown.Number == dialog.Number;
+            if (sameBar)
+            {
+                window.UpdateProgress(dialog);
+            }
+            else if (shown.Kind == GsxDialogKind.Progress
+                && window.Visible && Utils.WindowForeground.IsForeground(window.Handle))
+            {
+                // The pilot is in the window of a progress bar that another one replaced: it is
+                // rebuilt in place. It already has the keyboard, so nothing is taken.
+                window.ShowFor(dialog);
+                windowSpeaks = true;
+            }
+            else
+            {
+                // The question the window held is gone, or the pilot is elsewhere: put it away.
+                window.CloseDialog();
+            }
+        }
+
+        // The same rule as GSX's other background speech: with the setting on, or while a GSX
+        // window is open.
+        bool gsxWindowOpen = _accessGsxForm is { IsDisposed: false, Visible: true }
+            || window is { Visible: true };
+        if (!windowSpeaks
+            && (MSFSBlindAssist.Settings.SettingsManager.Current.GsxBackgroundMonitoring || gsxWindowOpen))
+        {
+            announcer.Announce(GsxDialogSpeech.Progress(dialog));
+        }
+    }
+
+    /// <summary>
+    /// Stops watching for GSX dialogs and puts the answer window away (the simulator
+    /// disconnected, or the app is closing). The watcher raises nothing when stopped.
+    /// </summary>
+    private void StopGsxDialogWatcher()
+    {
+        _gsxDialogWatcher?.Stop();
+        if (_gsxDialogForm is { IsDisposed: false }) _gsxDialogForm.CloseDialog();
+        if (_accessGsxForm is { IsDisposed: false }) _accessGsxForm.RefreshStatus();
     }
 
     private void ShowRunwayTeleportDialog()
