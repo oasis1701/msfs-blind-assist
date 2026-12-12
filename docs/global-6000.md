@@ -27,7 +27,12 @@ Live, on 2026-12-11, with the owner's sim running, through the simconnect MCP an
 
 - **The pair is the write.** For many controls the L:var alone moves the switch in the cockpit but drives nothing: the packs, trim air, the fuel crossfeed, hydraulic pump 3A, continuous ignition, the wing landing lights and the autobrake. With the H: event added, each one drove its system. Other controls (taxi and nose landing lights, cowl anti-ice, windshield heat, the right primary fuel pump, the aft transfer, the bleeds, the temperature knobs, the pressurization settings) already follow the L:var alone. The app sends the pair for every control, as the sheet says.
 - **One calculator call must stay short.** The MCP's calculator path refused strings longer than about four pairs ("negative count"). The app sends one control per call, so this does not bite it, but a batch writer would have to split.
-- **InputEvents: not checked yet.** The `input_events.txt` on disk is the A380's. The pair works for everything tested, so this is no longer blocking; it may still reveal a cleaner path for a control the pair can't drive.
+- **InputEvents (B: events): 804 found** (dump of 2026-12-11 23:47, the last block in `%APPDATA%\MSFSBlindAssist\logs\input_events.txt`; its header says "iFly 737 MAX8" because that was the aircraft selected in the app, but the events are the Global's). None was fired yet; the pair stays the write path for everything measured.
+  - **Autopilot:** `AUTOPILOT_AP_1`, `_FD_1_MODE`/`_FD_2_MODE`, `_HEADING_MODE`, `_HEADING_SYNC`, `_NAV_MODE`, `_APPROACH_BUTTON`, `_BACKCOURSE_BUTTON`, `_FLC_BUTTON`, `_VS_MODE`, `_VNAV_MODE`, `_YD_BUTTON`, `_SPEED_MODE`, `_SPEEDMACH_MODE`, `_ALTITUDE_BUTTON`, `_BANK_BUTTON`, the `_HEADING`/`_ALTITUDE`/`_SPEED` knobs, `_GLOBAL_CTP_n_BARO(_STD)`.
+  - **Thrust levers:** `INSTRUMENT_AT_TOGGLE_ENG_n_TT`, `INSTRUMENT_AT_DISCO_ENG_n_TT`, `INSTRUMENT_TOGA_ENG_n_TT`, `INSTRUMENT_TOGA_ENG_TT`, `INSTRUMENT_TOGA_FD_TT`. Worth trying where the H: event failed (TOGA) or a state is unreadable.
+  - **Overhead and pedestal:** one `INSTRUMENT_SWITCH_*`/`TOGGLE_*`/`KNOB_*`/`GUARD_*`/`LEVER_*` `_IE_ID` per control (generators, packs, fuel pumps, bleeds, anti-ice, lights, signs, pressurization, RAT, emergency DC, gear down-lock, park brake, spoiler latch and others), plus `AIRLINER_*` for the hydraulics and oil system.
+  - **Keypads and displays:** 251 `INSTRUMENT_BUTTON_*` (120 MKP, 44 EMS, 34 CTP, 21 ACP, 10 CCP, and ISI, PFD reversion, oxygen and CVR tests), 57 `INSTRUMENT_CB_*` circuit breakers, 118 `AIRLINER_KNOB_*`.
+  - **Cabin and exterior:** 65 `COMMON_CAB_*`, 44 `COMMON_EXT_*`, seats, visors, sunshades, tablets.
 
 ### Electrical and APU (the open question from 2026-12-07, settled)
 
@@ -341,8 +346,7 @@ The FCP's controls live in the autopilot window (see the design). The tree's Gla
 - Until project 2, the autopilot window shows the active modes from sim variables, and leaves the autothrottle and yaw damper without a state.
 
 **Still open, needing the owner:**
-1. **InputEvent dump:** start MSFS Blind Assist with the Global loaded, then close it. The dump replaces the A380's `input_events.txt`.
-2. **"Owner check" controls:** each one goes in the PR's in-sim test plan, to be heard or seen in the cockpit.
+- **"Owner check" controls:** each one goes in the PR's in-sim test plan, to be heard or seen in the cockpit.
 
 ## Open questions for the panel tree
 
