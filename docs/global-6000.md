@@ -157,7 +157,7 @@ How to read the table:
 | | `SWITCH_EMER_DC` | Emergency DC | physical | 0 off (normal), 1 on | `INI_ADCPD_BOX_n_RELAY`, `INI_SSPC_7/8` | untested | works |
 | | `GUARD_RAT` | RAT Generator Guard | physical | 0 closed, 1 open | none | untested | owner check |
 | | `SWITCH_RAT` | RAT Generator | physical | 0 on (normal), 1 off/reset | none with the RAT stowed | untested | owner check |
-| External Lights | — | Navigation Lights | CSC | — | no sheet L:var; the preset turned `A:LIGHT NAV`, `LOGO`, `STROBE` off | — | gap |
+| External Lights | `K:NAV_LIGHTS_SET` (also `STROBES_SET`, `LOGO_LIGHTS_SET`) | Navigation Lights (also Strobe, Logo) | CSC | 0 off, 1 on | `A:LIGHT NAV` / `STROBE` / `LOGO` | preset | works (measured 2026-12-12, no sheet L:var) |
 | | `TOGGLE_LX_BEACON` | Beacon | BS | 0 white, 1 off, 2 red | `A:LIGHT BEACON` 1 for white or red | preset | works |
 | | `TOGGLE_LX_TAXI` | Taxi and Wingtip Lights | AS | 0 wingtip, 1 off, 2 taxi + wingtip | `A:LIGHT RECOGNITION`, `A:LIGHT TAXI` | untested | works |
 | | `TOGGLE_LX_NLG` | Nose Gear Landing Light | CP (external lights) | 0 pulse, 1 off, 2 steady | `A:LIGHT LANDING:1/2` | preset | works |
@@ -332,7 +332,6 @@ The FCP's controls live in the autopilot window (see the design). The tree's Gla
 - The yoke TCS and FPV cage buttons (TCS is inoperative per the manual).
 
 **No L:var for a control the flows name:**
-- **Navigation lights** (CSC "NAV lights ON"). The preset turned off `A:LIGHT NAV`, `A:LIGHT LOGO` and `A:LIGHT STROBE`, so the stock light events may drive them. Try `K:NAV_LIGHTS_SET`, `K:LOGO_LIGHTS_SET` and `K:STROBES_SET` before calling it a gap.
 - **The ELT** (CP "ELT ARM").
 - **Cockpit flood and display lights** (pedestal item 14), the **master warning/caution** switch, and **DU brightness** (RSP): none of them is on the sheet.
 
