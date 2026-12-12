@@ -235,6 +235,11 @@ public partial class IniBuildsGlobal6000Definition : BaseAircraftDefinition
     {
         switch (action)
         {
+            case HotkeyAction.MonitorManager:
+                hotkeyManager.ExitOutputHotkeyMode();
+                (parentForm as MainForm)?.ShowGlobal6000MonitorManagerDialog();
+                return true;
+
             case HotkeyAction.FCUSetHeading:
                 ShowFCUInputDialog("Set Heading", "Heading", "0-359 degrees", "HEADING_BUG_SET",
                     simConnect, announcer, parentForm,

@@ -1028,6 +1028,13 @@ public partial class MainForm
             md11MonitorManagerForm = null;
         }
 
+        // The Global 6000 monitor manager, for the same stale-snapshot reason.
+        if (global6000MonitorManagerForm != null && !global6000MonitorManagerForm.IsDisposed)
+        {
+            global6000MonitorManagerForm.Dispose();
+            global6000MonitorManagerForm = null;
+        }
+
         // The MD-11 EFB client holds the ONE inspector socket Coherent allows for that view —
         // leaving it open would block the page for the rest of the process, so the next aircraft
         // (or a re-loaded MD-11) could never connect to its EFB again.

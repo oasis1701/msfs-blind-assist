@@ -194,6 +194,8 @@ public partial class MainForm : Form
     // MD-11 monitor manager (Ctrl+M) — the aircraft announces 532 annunciator lamps, so muting
     // them individually is not a nicety here.
     private Forms.MD11.Md11MonitorManagerForm? md11MonitorManagerForm;
+    // Global 6000 monitor manager (Ctrl+M).
+    private Forms.Global6000.Global6000MonitorManagerForm? global6000MonitorManagerForm;
 
     private Forms.IFly737.IFly737MonitorManagerForm? iflyMonitorManagerForm;
 
@@ -1461,6 +1463,8 @@ public partial class MainForm : Form
         // ends the same way on exit as on a swap (MainForm.AircraftSwitch.cs).
         if (md11MonitorManagerForm != null && !md11MonitorManagerForm.IsDisposed) md11MonitorManagerForm.Dispose();
         md11MonitorManagerForm = null;
+        if (global6000MonitorManagerForm != null && !global6000MonitorManagerForm.IsDisposed) global6000MonitorManagerForm.Dispose();
+        global6000MonitorManagerForm = null;
         coherentMd11Efb?.Dispose();
 
         // Clean up 787 forms + the IRS / CAS Coherent clients
