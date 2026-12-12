@@ -141,6 +141,7 @@ public partial class IniBuildsGlobal6000Definition : BaseAircraftDefinition
         _switchAway.Cancel();
         _switchAway.Dispose();
         _switchAway = new CancellationTokenSource();
+        ResetAnnouncements();
         base.OnSwitchedAway();
     }
 
@@ -192,11 +193,12 @@ public partial class IniBuildsGlobal6000Definition : BaseAircraftDefinition
         }
 
         if (def.IsMomentary) value = 1;
+        NoteOwnWrite(varKey);
         simConnect.ExecuteCalculatorCodeUnique(SwitchRpn(def.Name, value));
 
         if (MomentaryHold(def.Name, value, def) is { } hold)
         {
-            ReleaseAfter(def, hold.HoldMs, hold.RestValue, simConnect, _switchAway.Token);
+            ReleaseAfter(varKey, def, hold.HoldMs, hold.RestValue, simConnect, _switchAway.Token);
             // CORE-7: a push-button has no state to read back, so say it was pressed.
             if (def.IsMomentary) announcer.Announce($"{def.DisplayName} pressed");
         }
@@ -205,13 +207,15 @@ public partial class IniBuildsGlobal6000Definition : BaseAircraftDefinition
 
     /// <summary>Returns a momentary write to its rest position after the hold. Awaited on the UI
     /// thread (no ConfigureAwait(false)), so the release write and the re-read stay there.</summary>
-    private static async void ReleaseAfter(SimVarDefinition def, int holdMs, double rest, SimConnectManager simConnect,
+    private async void ReleaseAfter(string varKey, SimVarDefinition def, int holdMs, double rest, SimConnectManager simConnect,
         CancellationToken switchedAway)
     {
         try
         {
             await Task.Delay(holdMs, switchedAway);
             if (switchedAway.IsCancellationRequested) return;
+            // MainForm's echo was used up by the press's own delivery: the release's is ours to hold back.
+            NoteOwnWrite(varKey);
             simConnect.ExecuteCalculatorCodeUnique(SwitchRpn(def.Name, rest));
             if (!def.IsMomentary)
                 simConnect.RequestVariable(def.Name, forceUpdate: true);

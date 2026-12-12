@@ -25,6 +25,7 @@ public class DefAnnounceMuteSetsTests
             PMDGDisabledMonitorVariables = new() { "pmdg" },
             Md11DisabledMonitorVariables = new() { "md11" },
             FenixDisabledMonitorVariables = new() { "fenix" },
+            Global6000DisabledMonitorVariables = new() { "global6000" },
         };
         s.RebuildDisabledMonitorVariableCaches();
         return s;
@@ -39,6 +40,7 @@ public class DefAnnounceMuteSetsTests
     [InlineData("PMDG_737", "pmdg")]
     [InlineData("PMDG_777", "pmdg")]
     [InlineData("TFDI_MD11", "md11")]
+    [InlineData("INI_GLOBAL6000", "global6000")]
     public void Each_self_announcing_airframe_is_muted_by_its_own_list(string aircraftCode, string marker)
     {
         var set = DefAnnounceMuteSets.For(aircraftCode, Marked());

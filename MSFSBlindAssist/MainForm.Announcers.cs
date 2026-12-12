@@ -363,6 +363,15 @@ public partial class MainForm
                     return; // Skip announcement for disabled variable
                 }
 
+                // Check if disabled in the Global 6000 Monitor Manager. Its switches and autopilot
+                // state announce from ProcessSimVarUpdate (muted by the wrap above); this gate covers
+                // any announced var the definition leaves to the generic path.
+                if (currentAircraft.AircraftCode == "INI_GLOBAL6000" &&
+                    Settings.SettingsManager.Current.Global6000DisabledMonitorVariablesSet.Contains(e.VarName))
+                {
+                    return; // Skip announcement for disabled variable
+                }
+
                 // Check if disabled in the A32NX Monitor Manager. The Headwind A330
                 // is an A32NX fork that reuses the same monitor-manager form and the
                 // same A32NXDisabledMonitorVariables setting.

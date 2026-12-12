@@ -322,7 +322,18 @@ public partial class IniBuildsGlobal6000Definition
         };
 
         foreach (var kvp in g)
+        {
+            // The definition speaks a switch change itself (ProcessSimVarUpdate returns true), so an
+            // open combo follows an outside change only through this refresh. A switch rests only at
+            // a listed position, and the combo writes on a user commit alone.
+            if (kvp.Value.IsAnnounced && kvp.Value.ValueDescriptions.Count > 0)
+            {
+                var positions = kvp.Value.ValueDescriptions;
+                kvp.Value.RefreshControlWhenDefHandled = v => positions.ContainsKey(v);
+            }
             variables[kvp.Key] = kvp.Value;
+        }
+        AddAutopilotStateVariables(variables);
         return variables;
     }
 
