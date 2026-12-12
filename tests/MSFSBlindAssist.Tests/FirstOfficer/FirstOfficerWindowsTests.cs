@@ -21,6 +21,7 @@ public class FirstOfficerWindowsTests
         ["IFLY_737MAX8"] = "iFly 737 MAX8 First Officer",
         ["TFDI_MD11"] = "TFDi MD-11 First Officer",
         ["HS_787"] = null,
+        ["INI_GLOBAL6000"] = null,
     };
 
     [Theory]

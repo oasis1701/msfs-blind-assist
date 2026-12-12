@@ -1,0 +1,97 @@
+INIBUILDS GLOBAL 6000 HOTKEY REFERENCE
+
+Application Navigation:
+  Ctrl+1     Focus Sections List
+  Ctrl+2     Focus Panels List
+
+Tip: Press the same bracket key again to cancel a mode you activated by accident.
+
+
+READ THIS FIRST - WHAT THIS AIRCRAFT CAN AND CANNOT DO
+
+Every cockpit switch is in the panel tree, in the order the Normal Procedures flows visit them:
+Overhead, Glareshield, Main Panel and Pedestal. Pick a section with Ctrl+1 and a panel with
+Ctrl+2. Switch changes made in the cockpit are announced as they happen.
+
+Not available yet: the FMS (Shift+M says "Global FMS not available yet."), the EFB ("Global EFB
+not available yet."), the display units, the CAS messages, the radios and the audio panels.
+They need a separate add-on package that is still being built.
+
+Writing to the aircraft needs the MobiFlight WASM module. Without it, every control says
+"Cannot reach the aircraft: the MobiFlight WASM module is needed for the Global."
+
+Not working yet: the ELT switch.
+
+
+THE AUTOPILOT - Press Ctrl+P in input mode
+
+The window opens on the lateral modes. From the top:
+  Lateral modes      The engaged lateral modes: Heading, Navigation, Approach, Back course.
+  Vertical modes     The engaged vertical modes: Altitude hold, Flight level change, Vertical
+                     speed, Glideslope, VNAV.
+  Autothrottle       The aircraft does not publish the autothrottle state, so this says so.
+  Targets            Heading, speed, altitude and vertical speed, each with a Set button.
+
+Then one button per flight control panel button, in the panel's left-to-right order: Speed
+Mode, Speed Units, Flight Director, Heading, Heading Sync, Navigation, Approach, Back Course,
+Half Bank, Autopilot, Yaw Damper, Coupled Side, Emergency Descent Guard, Emergency Descent,
+Altitude Step, Altitude Units, Flight Level Change, Altitude Hold, VNAV, Vertical Speed, then
+the thrust levers: Autothrottle, Autothrottle Disconnect and Go-Around.
+
+A button whose state can be read shows it ("Heading: On"). The Yaw Damper, the Autothrottle and
+the push-buttons cannot be read, so they say "pressed". Turning the yaw damper off also
+disconnects the autopilot, as on the real aircraft. Escape closes the window.
+
+Input mode (press left bracket first):
+  Ctrl+H     Set heading
+  Ctrl+S     Set speed (knots)
+  Ctrl+A     Set altitude (rounded to the nearest 100 feet)
+  Ctrl+V     Set vertical speed
+  Shift+A    Autopilot on or off
+  Shift+P    Approach mode
+  Ctrl+J     Autothrottle (the thrust lever button)
+
+
+OUTPUT MODE - Press right bracket to activate
+
+  Shift+H    Read selected heading
+  Shift+S    Read selected speed
+  Shift+A    Read selected altitude
+  Ctrl+M     Background announcements (the monitor manager)
+
+Altitude:
+  Q          Read Altitude AGL
+  A          Read Altitude MSL
+
+Airspeed:
+  S          Read IAS (Indicated Airspeed)
+  T          Read TAS (True Airspeed)
+  G          Read Ground Speed
+  M          Read Mach Number
+
+Heading:
+  H          Read Magnetic Heading
+  U          Read True Heading
+
+Position:
+  Alt+L      Look Around (where you are, the apron or concourse you are in, and the nearest buildings with direction and distance)
+  Ctrl+Shift+L  Surroundings window (everything nearby as a list, with the airport's fuel and frequencies)
+                In its Frequencies list, Enter tunes the selected frequency into COM 1 standby
+                and Shift+Enter tunes it straight into COM 1 active; COM 1 is read back to confirm.
+
+Traffic:
+  Shift+O    Open Volanta window (Volanta users and network pilots around you,
+             your Volanta friends and online ATC; also Extras > Volanta)
+
+
+BACKGROUND ANNOUNCEMENTS - Ctrl+M in output mode
+
+Announced as they change: every cockpit switch ("Beacon: Red"), and the autopilot state:
+autopilot, flight director, each mode, half bank, the coupled side and VNAV.
+
+When many switches change at once, such as when the EFB sets a panel state, you hear the first
+five, then one line with the total: "34 cockpit switches changed".
+
+Ctrl+M opens the monitor manager: type in the search box to narrow the list, use the Show filter
+to see only the muted rows, and uncheck an item to stop it announcing. A muted switch is not
+counted in the total either. Your choices are remembered between sessions.

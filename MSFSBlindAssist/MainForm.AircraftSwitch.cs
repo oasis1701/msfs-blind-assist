@@ -157,6 +157,7 @@ public partial class MainForm
             "HW_A330" => new HeadwindA330Definition(),
             "IFLY_737MAX8" => new IFly737MAXDefinition(),
             "TFDI_MD11" => new TFDiMD11Definition(),
+            IniBuildsGlobal6000Definition.Code => new IniBuildsGlobal6000Definition(),
             // Future aircraft will be added here
             _ => new FlyByWireA320Definition() // Default to A320
         };
@@ -1306,6 +1307,7 @@ public partial class MainForm
         headwindA330MenuItem.Checked = false;
         ifly737MaxMenuItem.Checked = false;
         tfdiMd11MenuItem.Checked = false;
+        iniBuildsGlobal6000MenuItem.Checked = false;
 
         // Set the check on the current aircraft's menu item.
         // NOTE: HeadwindA330Definition derives from FlyByWireA320Definition, so it MUST
@@ -1313,6 +1315,10 @@ public partial class MainForm
         if (currentAircraft is TFDiMD11Definition)
         {
             tfdiMd11MenuItem.Checked = true;
+        }
+        else if (currentAircraft is IniBuildsGlobal6000Definition)
+        {
+            iniBuildsGlobal6000MenuItem.Checked = true;
         }
         else if (currentAircraft is HeadwindA330Definition)
         {

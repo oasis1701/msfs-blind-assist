@@ -245,6 +245,11 @@ public partial class MainForm
                     // MD-11 — all three MCDUs as text from the MD11MCDU client data area.
                     ShowMd11McduDialog();
                 }
+                else if (currentAircraft?.AircraftCode == IniBuildsGlobal6000Definition.Code)
+                {
+                    // The Global's FMS is project 2 (an EventBus agent); never fall through to the Fenix.
+                    announcer.AnnounceImmediate("Global FMS not available yet.");
+                }
                 else if (currentAircraft?.AircraftCode == "A320" || currentAircraft?.AircraftCode == "HW_A330")
                 {
                     // The Headwind A330 MCDU is the same FBW instrument (the Coherent view
@@ -275,6 +280,10 @@ public partial class MainForm
                     // MD-11 EFB — a Coherent view from the separate tfdidesign-aircraft-efb
                     // package, read through the same debugger transport as the PMDG tablet.
                     ShowMd11EfbDialog();
+                }
+                else if (currentAircraft?.AircraftCode == IniBuildsGlobal6000Definition.Code)
+                {
+                    announcer.AnnounceImmediate("Global EFB not available yet.");
                 }
                 else if (currentAircraft?.AircraftCode == "IFLY_737MAX8")
                 {
