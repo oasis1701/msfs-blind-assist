@@ -28,8 +28,14 @@ public class NavdataReaderBuilder
     /// <param name="simulatorVersion">FS2020 or FS2024</param>
     /// <param name="outputPath">Full path where the database should be created</param>
     /// <param name="cancellationToken">Optional cancellation token</param>
+    /// <param name="configPathOverride">A navdatareader config to use instead of the shipped
+    /// Resources\navdatareader.cfg. The airport update passes a copy of it with
+    /// IncludeAirportIcaoFilter filled in (<see cref="NavdataReaderConfig.WithAirportFilter"/>).
+    /// It goes through the same usability check as the shipped file, so a copy that vanished
+    /// or lost its filters stops the build instead of reading the whole world.</param>
     /// <returns>True if build succeeded, false otherwise</returns>
-    public async Task<bool> BuildDatabaseAsync(string simulatorVersion, string outputPath, CancellationToken cancellationToken = default)
+    public async Task<bool> BuildDatabaseAsync(string simulatorVersion, string outputPath, CancellationToken cancellationToken = default,
+        string? configPathOverride = null)
     {
         _isCancelled = false;
         // Hoisted above the try so the outer catch can clean it up too (see below) — it is
@@ -82,7 +88,7 @@ public class NavdataReaderBuilder
             // "fall back to defaults" — it means a build with every filter disabled, which
             // is worse than not building at all. Refuse here, BEFORE the existing database
             // is touched, so a broken deploy costs the pilot nothing.
-            string configPath = GetNavdataReaderConfigPath();
+            string configPath = configPathOverride ?? GetNavdataReaderConfigPath();
             if (!NavdataReaderConfig.IsUsableFile(configPath))
             {
                 OnBuildCompleted(false,
@@ -424,7 +430,7 @@ public class NavdataReaderBuilder
     /// <summary>
     /// Gets the path to the navdatareader config shipped in Resources.
     /// </summary>
-    private static string GetNavdataReaderConfigPath()
+    internal static string GetNavdataReaderConfigPath()
     {
         return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Resources", "navdatareader.cfg");
     }
@@ -548,6 +554,15 @@ public class NavdataReaderBuilder
         => MsfsPackagesLocator.TryGetInstalledPackagesPath(simulatorVersion);
 
     /// <summary>
+    /// The tail of the success message when the exclusion did not apply. One text, because the
+    /// airport update (<see cref="PartialAirportUpdater"/>) looks for it in the filtered read's
+    /// success message to pass the warning on.
+    /// </summary>
+    internal const string ExclusionWarning =
+        "the GSX World of Jetways exclusion did not take effect, so some add-on " +
+        "airport stands may still show default names.";
+
+    /// <summary>
     /// Confirms the World of Jetways exclusion actually applied, and returns the success
     /// message to report.
     ///
@@ -580,9 +595,7 @@ public class NavdataReaderBuilder
             {
                 Log.Warn("Database",
                     $"{leaked} World of Jetways BGL file(s) were still compiled into the database - the exclusion did not apply.");
-                return success +
-                    ", but the GSX World of Jetways exclusion did not take effect, so some add-on " +
-                    "airport stands may still show default names.";
+                return success + ", but " + ExclusionWarning;
             }
 
             Log.Debug("Database", "Verified: no World of Jetways BGL files were compiled into the database.");

@@ -149,7 +149,7 @@ The database is built by a tool included with BA, called navdatareader (written 
 ### When to build it {#when-to-build-it}
 
 - Once, before you use any of the features above.
-- Again after you install, remove or update add-on airport scenery, or update your navigation data, so the database matches what you fly. BA reads your scenery at build time; it does not notice later changes on its own.
+- Again after you install, remove or update add-on airport scenery, or update your navigation data, so the database matches what you fly. BA reads your scenery at build time; it does not notice later changes on its own. For one or two new airport sceneries you can update only those airports instead: see [Updating only some airports](#updating-only-some-airports).
 - Again if an announcement in this guide or a release note tells you a rebuild picks up a fix.
 
 ### How to build it {#how-to-build-it}
@@ -162,6 +162,8 @@ The window contains:
 - **Active database status**, for example *"Active Database: FS2020 - 41,804 airports - Navigraph data available"*, or *"Active Database: FS2024 (Not Built)"*.
 - **Build FS2020 Database** and **Build FS2024 Database** buttons. Focus starts on the FS2020 button.
 - **Verify Active Database**, which re-checks the active database and speaks its status.
+- An **Airports to update** box and an **Update These Airports** button, described in [Updating only some airports](#updating-only-some-airports). Both name the simulator of the active database, for example *"Airports to update in the FS2024 database"*.
+- **Restore Previous Database**, also named for the active simulator. It is only there after an airport update has kept a previous database.
 - **Close**, or Escape.
 
 The two simulators are built differently, and this matters:
@@ -178,6 +180,34 @@ To build:
 5. Press **Close** to return to the main window. BA then says something like *"Database settings saved. Using FS2020 - 41,804 airports"*.
 
 If the build fails or is cancelled, a message box titled **Build Not Completed** explains why.
+
+### Updating only some airports {#updating-only-some-airports}
+
+After you install or update one or two airport sceneries, you do not have to rebuild the whole database. You can re-read only those airports. In the one test so far, updating one airport in an MSFS 2024 database took under a minute.
+
+The update always works on the **active** database, the one named in the status line. The box, the button and every message name its simulator, so you can hear which database you are about to change.
+
+**Not yet tested with MSFS 2020.** The update has been run against a live MSFS 2024, and against copies of both kinds of database, but not yet against a live MSFS 2020 installation. If it fails there, your database is left as it was.
+
+The simulator rule is the same as for a full build: close MSFS 2020 first, or have MSFS 2024 running at its main menu.
+
+1. Open **File**, then **Nav Database**.
+2. Tab to the **Airports to update** box and type the ICAO codes, separated by spaces or commas, for example `EGLL LMML`. You can update up to 25 airports at a time.
+3. Press Enter, or press **Update These Airports**.
+4. A message box titled **Update Airports** reminds you of the simulator requirement and names the airports and the database. Choose **Yes**.
+5. A progress window opens, titled for example **Updating Airports in the FS2024 Database**, with the same progress bar, status line and **Cancel** button as a full build. Leave it to finish, then press **Close**.
+6. A message box titled **Airports Updated** lists what happened: the airports updated, any added that were new to your database, and any not found in the simulator's scenery, which are left as they were.
+
+What is and is not updated:
+
+- For each airport: runways, taxiways, parking, start positions, frequencies, instrument procedures and ILS.
+- Everything else in the database stays as it was. Waypoints, VORs, NDBs and airways are not updated this way, so after a navigation data update, rebuild the whole database.
+
+Your database is only replaced after the updated copy passes its checks. If anything goes wrong, or you cancel, a message box titled **Airports Not Updated** says why and your database is unchanged.
+
+The database from before the update is kept. To go back to it, press **Restore Previous Database** in the same window and choose **Yes**. Only the most recent previous database is kept, and restoring uses it up. Building the whole database again also removes it, because it is then older than the new build.
+
+If you type something that is not an airport code, a message box says which entry was refused, and nothing is updated.
 
 ### Navigraph data {#navigraph-data}
 

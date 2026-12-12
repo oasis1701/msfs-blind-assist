@@ -778,3 +778,29 @@ See [Taxi Guidance — Taxi-Data Augmentation Pipeline](taxi-guidance.md#taxi-da
    - Fallback: SAPI text-to-speech
 
 6. **Configurable Accessibility**: User-selectable announcement modes with persistent settings
+
+## Updating some airports without a full rebuild (Nav Database, Update These Airports)
+
+`Database/PartialAirportUpdater` re-reads only the typed airports and swaps them into the existing
+navdatareader database of the ACTIVE simulator version (the window names it on every control). Order,
+and why nothing can be half-done (rules NAV-6 to NAV-8, docs/invariants/navdata-build.md):
+
+1. navdatareader runs with a COPY of `Resources/navdatareader.cfg` whose `IncludeAirportIcaoFilter`
+   lists the airports (`NavdataReaderConfig.WithAirportFilter`). Output goes to a temp database.
+2. The live database is copied to `<db>.updating` next to it; the live file stays in use throughout.
+3. `AirportDatabaseMerger.Merge` swaps the airports in the copy in one transaction.
+4. `AirportDatabaseMerger.Verify` and `PartialAirportUpdater.CheckTaxiNetworks` must pass.
+5. `File.Replace` swaps the copy in, keeping `<db>.before-airport-update` for the Restore Previous
+   Database button. Any earlier failure deletes the copy; the database is unchanged. A later
+   successful full build deletes that backup (`PartialAirportUpdater.DeleteBackup`): it is then older
+   than the database just built, and restoring it would throw the build away.
+
+After a swap the Nav Database window calls `ReopenDatabaseConnections`, the same reset as a full build.
+It disposes the taxi window, so the next time it opens it builds its graph from the new data.
+
+Characterised by `AirportDatabaseMergerTests` / `AirportUpdateRequestTests`. `tools/AirportUpdateProbe`
+(builds on its own, not part of the solution) runs the merge against COPIES of a real database.
+Measured 2026-11-29 on FS2024 (480 MB) and FS2020 (857 MB) database copies, six airports each: all
+checks pass, merge + verify 4.3 s / 6.0 s. First live run 2026-12-06, FS2024, one airport (LOWW):
+52 s end to end, about 47 s of it the filtered navdatareader read, against about 12 minutes for a full
+FS2024 build. NOT yet run against a live FS2020 installation.
