@@ -184,6 +184,13 @@ These guides do not teach you to fly the aircraft itself. For engine starts, flo
    - [HorizonSim 787-9](boeing-aircraft-and-the-md-11.md#boeing-hs787)
    - [iFly 737 MAX8](boeing-aircraft-and-the-md-11.md#boeing-ifly737)
    - [TFDi MD-11](boeing-aircraft-and-the-md-11.md#boeing-md11)
+3. [iniBuilds Global 6000](inibuilds-global-6000.md)
+   - [Before You Fly](inibuilds-global-6000.md#g6k-before)
+   - [How the Panels Are Organised](inibuilds-global-6000.md#g6k-panels)
+   - [What You Will Hear](inibuilds-global-6000.md#g6k-announcements)
+   - [The Autopilot Window](inibuilds-global-6000.md#g6k-autopilot)
+   - [Hotkeys](inibuilds-global-6000.md#g6k-hotkeys)
+   - [What Does Not Work Yet](inibuilds-global-6000.md#g6k-gaps)
 
 ## Part 9: General Flying Concepts {#part-8-general-flying-concepts}
 
@@ -227,3 +234,4 @@ These guides do not teach you to fly the aircraft itself. For engine starts, flo
    - [HorizonSim 787-9](hotkey-reference.md#hk-hs787)
    - [iFly 737 MAX8](hotkey-reference.md#hk-ifly)
    - [TFDi MD-11](hotkey-reference.md#hk-md11)
+   - [iniBuilds Global 6000](hotkey-reference.md#hk-global6000)

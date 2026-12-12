@@ -13,8 +13,8 @@ Every cockpit switch is in the panel tree, in the order the Normal Procedures fl
 Overhead, Glareshield, Main Panel and Pedestal. Pick a section with Ctrl+1 and a panel with
 Ctrl+2. Switch changes made in the cockpit are announced as they happen.
 
-Not available yet: the FMS (Shift+M says "Global FMS not available yet."), the EFB ("Global EFB
-not available yet."), the display units, the CAS messages, the radios and the audio panels.
+Not available yet: the FMS (Shift+M says "Global FMS not available yet."), the EFB (Shift+T says
+"Global EFB not available yet."), the display units, the CAS messages, the radios and the audio panels.
 They need a separate add-on package that is still being built.
 
 Writing to the aircraft needs the MobiFlight WASM module. Without it, every control says

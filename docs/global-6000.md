@@ -2,7 +2,7 @@
 
 > **Read this when:** working on the iniBuilds Global 6000 (the "iniBuilds Global Jet"): its cockpit panels, switch writes, autopilot, or the measurements behind them.
 
-Status (2026-12-11): Phase 0 measured on the ground and in flight, nothing built yet. The panels project (project 1 of 3) builds from the control inventory below. Project 2 (the MFD/FMS mirror over a Community package) and project 3 (guided tasks) come after it.
+Status (2026-12-12): the panels project (project 1 of 3) is built: every switch in a flow-ordered panel tree, background announcements with a burst gate and a Ctrl+M list, and a Ctrl+P autopilot window. Project 2 (the MFD/FMS mirror over a Community package) and project 3 (guided tasks) come after it. Rules: `.claude/rules/global-6000.md` (G6K), full text in [invariants/global-6000.md](invariants/global-6000.md).
 
 ## Sources
 
@@ -20,6 +20,39 @@ Live, on 2026-12-11, with the owner's sim running, through the simconnect MCP an
 - **Reads** came from the `INI_G6000_FUEL_PANEL` view (`SimVar.GetSimVarValue`). Each test took a snapshot of about 500 variables (every sheet L:var, every `INI_*` name the DU script uses, and the stock simvars for lights, fuel, hydraulics, engines, electrics and autopilot). It wrote the control, waited 4-5 seconds, and diffed. Analog noise (temperatures, pressures, flows) was set aside.
 - **Every control was put back** after its test, and the full sheet was diffed against the session's starting state to prove it.
 - **Two power states:** engines running on the ground, then cold and dark (the EFB preset), battery on, APU running.
+
+## What the app does
+
+### The write path (G6K-1)
+
+`IniBuildsGlobal6000Definition.HandleUIVariableSet` picks one kind of write per control, in this order, and sends it through the MobiFlight calculator with `ExecuteCalculatorCodeUnique` (MobiFlight drops a string identical to the one before it):
+
+1. An InputEvent, where the definition names one the aircraft lists.
+2. A stock K: event (`KEventWrites`): the FCP buttons and the navigation, strobe and logo lights, which have no sheet L:var.
+3. A bare H: event (`HEventWrites`): the yoke and thrust-lever buttons, the EDM button, the autothrottle and CPL.
+4. Otherwise the pair, `<v> (>L:X) (>H:X)`, invariant-formatted (`SwitchRpn`): the sheet's rule, and measured, since several systems follow only the pair (see Phase 0).
+
+Without MobiFlight every write refuses aloud: "Cannot reach the aircraft: the MobiFlight WASM module is needed for the Global." Push-buttons and spring positions are released by the app after a hold (`MomentaryHold`: 250 ms, the CVR and oxygen tests 2000 ms, the spring toggles 1000 ms back to their middle), cancelled if the pilot switches aircraft. `KNOB_APU` is never released (G6K-3). The selected altitude writes the simvar (G6K-4). VNAV is `L:XMLVAR_VNAVButtonValue` alone; the 1/2 BANK button is `AP_MAX_BANK_INC` or `_DEC` by the current `AUTOPILOT MAX BANK ID`; heading sync is the InputEvent `AUTOPILOT_HEADING_SYNC` (unmeasured, an owner check).
+
+### The panel order (G6K-5)
+
+Sections Overhead, Glareshield, Main Panel, Pedestal. Panels in a section by their first visit in the manual's Normal Procedures (Cockpit Safety Check, Cockpit Preparation, then Before Start through Securing); controls in a panel in flow order, then the unnamed ones in physical order. A guard comes directly before its switch, panels the flows never visit go last, and each control appears once. `Global6000PanelTests` pins the section, panel and guard order. A new control goes where the flows first name it, not at the end.
+
+### Announcements and the burst gate (G6K-6)
+
+Panel switches and the autopilot state announce from `ProcessSimVarUpdate` (the HS787/MD-11 shape), as "<name>: <position>". The first value of each is seeded silently and an unchanged one is skipped, as on the generic path. A change with `announcer.Suppressed` set (MainForm's echo window for a pick the pilot made, or a Ctrl+M mute) is kept silent and never counted. The definition also holds back the read-back of its own writes for 1.5 s (`NoteOwnWrite`): MainForm uses up its echo on the press's own delivery, so a spring or push-button release would otherwise speak as an outside change.
+
+`Global6000SwitchBurst` gates the panel switches only: each change speaks until more than 5 come within 1.5 s of the one before (an EFB panel-state preset flips 30 or more); then they are held, and after 1.5 s of quiet one line gives the total, "34 cockpit switches changed", counting the spoken ones too. A 250 ms UI timer takes the summary, started at a burst and disposed on switch-away. Both numbers are tunable in the sim. The autopilot state never passes the gate.
+
+An announced switch's open combo follows an outside change through `RefreshControlWhenDefHandled`, accepting only its listed positions.
+
+### The Monitor Manager
+
+Ctrl+M (`Global6000MonitorManagerForm`) lists every panel switch and autopilot state. `UserSettings.Global6000DisabledMonitorVariables` reaches the definition's announcements through `DefAnnounceMuteSets` (the `Suppressed` wrap), and the generic gate in `MainForm.Announcers.cs` covers anything left to the generic path.
+
+### The autopilot window
+
+Ctrl+P (`Global6000AutopilotWindow`): read-only boxes for the lateral and vertical modes (from the stock `AUTOPILOT *` locks and `WTAP_VNav_State`) and the autothrottle (not published), the four targets with Set buttons opening the Ctrl+H/S/A/V dialogs, then one button per control in `FcpOrder`, the manual's left-to-right order, then the thrust levers. A button whose state can be read shows it, refreshed from the cache on a 500 ms UI timer; a press marks MainForm's echo window first, and a control with no state says "<name> pressed". The autopilot hotkeys (Shift+A, Shift+P, Ctrl+J) press the same controls through `PressFcp`. `Global6000Modes` holds the FMA and autothrottle names for project 2's bus reader.
 
 ## Phase 0 results
 
@@ -322,14 +355,20 @@ The FCP's controls live in the autopilot window (see the design). The tree's Gla
 | | `SWITCH_STAB_CH2` | Stabilizer Trim Channel 2 | CP | as 1 | none | untested | owner check |
 | Crew Area (end of section) | `KNOB_DATA_UPLOAD` | Data Upload (added) | physical | positions 1-3 | none | untested | owner check |
 
-## Known gaps
+## Waiting for the MFD project
 
-**Not in this project (waiting for project 2 or later):**
+Project 2's Community package, over the aircraft's EventBus, brings these; until then Shift+M says "Global FMS not available yet." and the EFB key "Global EFB not available yet.":
 - The MKP, CCP, EMS and ACP keys and knobs, and the CTP's tune knobs, keys and menus: radios, transponder and audio panels. The shared radio hotkeys (Ctrl+N, N, X) are not yet checked on the Global.
 - CAS messages, EMS pages (circuit-breaker status, tests), synoptics, the FMS, and the FMA's exact mode wording.
 - Cosmetic controls: yoke visibility, visors and window shades, map lights, EFB mounts and brightness.
 - The aft circuit breakers (`CB_*`, 21 of them) and the oil replenishment panel (`SWITCH_OIL_*`): maintenance controls the flows never name. Listed here so the owner can pull them into the tree if wanted.
 - The yoke TCS and FPV cage buttons (TCS is inoperative per the manual).
+
+## Known gaps
+
+`IniBuildsGlobal6000Definition.KnownGaps` lists the controls left out of the tree for having no working write; `Global6000PanelTests` checks each is named in this section.
+
+- **ELT** (`KnownGaps`): no write found.
 
 **No L:var for a control the flows name:**
 - **The ELT** (CP "ELT ARM").
@@ -353,7 +392,9 @@ The FCP's controls live in the autopilot window (see the design). The tree's Gla
 2. **Uncertain locations:** passenger and therapeutic oxygen and the recorders (CVR, FDR event) aren't in *Cockpit Layout*'s overhead list. The inventory puts them at the end of the Overhead. The autobrake selector's place isn't given either; the inventory puts it with the landing gear.
 3. **`SWITCH_MISC_CABIN_OUT`:** the sheet calls it "Ka-Band SATCOM Ground Transmit, 0 off, 1 on". But the Cold and Dark preset set it to 1, and the flow's "CABIN OUTLETS ON" sits next to Cabin Power. Is it the cabin outlets switch, with 1 meaning off? Check by ear, or against the EFB's maintenance page.
 
-## Rules this doc backs (candidates for `.claude/rules/global-6000.md`, prefix G6K)
+## Rules this doc backs
+
+G6K-1 to G6K-6 are in `.claude/rules/global-6000.md`; the measurements behind the others:
 
 - **The write is the pair** `<v> (>L:X) (>H:X)`, invariant-formatted, one control per calculator call.
 - **The stock electrical simvars don't report the Global:** read `INI_AC_POWER_AVAILABLE` and the `INI_*` bus vars.

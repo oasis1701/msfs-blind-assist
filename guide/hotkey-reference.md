@@ -22,6 +22,7 @@ Chapter 4 of 4 in [Appendices](index.md#appendices) of the MSFS Blind Assist use
 - [HorizonSim 787-9](#hk-hs787)
 - [iFly 737 MAX8](#hk-ifly)
 - [TFDi MD-11](#hk-md11)
+- [iniBuilds Global 6000](#hk-global6000)
 
 </nav>
 
@@ -541,6 +542,25 @@ The MD-11 has no EXEC, DEL or PREV PAGE key, like the real aircraft.
 - **Output D, Shift+D, Shift+3 to Shift+6, Ctrl+W, Ctrl+0, Ctrl+E** do nothing. V1, VR and V2 are in the Read-outs section.
 - **Input Shift+4** and **Ctrl+4** do nothing (the vertical speed wheel is in the Ctrl+P and Ctrl+V windows).
 - **Input Shift+A, Ctrl+O, Shift+P, Ctrl+J, Ctrl+L** do nothing; use the Ctrl+P window.
+
+## iniBuilds Global 6000 {#hk-global6000}
+
+Full explanations: [iniBuilds Global 6000](inibuilds-global-6000.md).
+
+### Input keys {#hk-global6000-input}
+
+- **Input Ctrl+P** — The autopilot window: engaged modes, targets and every flight control panel button.
+- **Input Shift+A** — Autopilot on or off.
+- **Input Shift+P** — Approach mode.
+- **Input Ctrl+J** — The autothrottle, through the thrust lever button.
+
+Ctrl+A rounds the altitude to the nearest 100 feet.
+
+### General keys that differ or don't work here {#hk-global6000-differ}
+
+- **Input Shift+M** says *"Global FMS not available yet."*
+- **Input Shift+T**, the EFB, says *"Global EFB not available yet."*
+- **Output Shift+C** has no First Officer for this aircraft.
 
 <nav class="guide-nav" aria-label="Guide chapters" markdown="1">
 
