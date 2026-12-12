@@ -64,14 +64,6 @@ public partial class IniBuildsGlobal6000Definition : BaseAircraftDefinition
     public override FCUControlType GetSpeedControlType() => FCUControlType.SetValue;
     public override FCUControlType GetVerticalSpeedControlType() => FCUControlType.SetValue;
 
-    /// <summary>Stock autopilot events; the Global's FCP keys are not in iniBuilds' sheet.</summary>
-    protected override Dictionary<HotkeyAction, string> GetHotkeyVariableMap() => new()
-    {
-        [HotkeyAction.ToggleAutopilot1] = "AP_MASTER",
-        [HotkeyAction.ToggleApproachMode] = "AP_APR_HOLD",
-        [HotkeyAction.ToggleAutothrust] = "AUTO_THROTTLE_ARM",
-    };
-
     /// <summary>The RPN for one switch write: the L:var, then the H: event of the same name
     /// (iniBuilds' rule). The value is invariant-formatted (VAR-5). Run it through
     /// <c>ExecuteCalculatorCodeUnique</c>: the string is byte-identical for a repeated position.</summary>
@@ -126,6 +118,10 @@ public partial class IniBuildsGlobal6000Definition : BaseAircraftDefinition
         ["AT_DISCO_ENG_1"] = "INI_PUSH_AT_DISC_1",
         ["AT_DISCO_ENG_2"] = "INI_PUSH_AT_DISC_2",
         ["BUTTON_FCP_EDM"] = "BUTTON_FCP_EDM",
+        // The autothrottle engages through the thrust lever's own button (measured in flight
+        // 2026-12-11); CPL swaps the coupled side (measured, L:BUTTON_FCP_cpl_SEQ1 follows).
+        ["FCP_AT"] = "INI_PUSH_AT_TOGGLE_1",
+        ["FCP_CPL"] = "INI_PUSH_CPL",
     };
 
     /// <summary>The RPN that presses a <see cref="HEventWrites"/> button, or null.</summary>
@@ -230,86 +226,4 @@ public partial class IniBuildsGlobal6000Definition : BaseAircraftDefinition
         }
     }
 
-    public override bool HandleHotkeyAction(HotkeyAction action, SimConnectManager simConnect,
-        ScreenReaderAnnouncer announcer, Form parentForm, HotkeyManager hotkeyManager)
-    {
-        switch (action)
-        {
-            case HotkeyAction.MonitorManager:
-                hotkeyManager.ExitOutputHotkeyMode();
-                (parentForm as MainForm)?.ShowGlobal6000MonitorManagerDialog();
-                return true;
-
-            case HotkeyAction.FCUSetHeading:
-                ShowFCUInputDialog("Set Heading", "Heading", "0-359 degrees", "HEADING_BUG_SET",
-                    simConnect, announcer, parentForm,
-                    input => Utils.NumberParsing.TryParseTyped(input, out double h) && h >= 0 && h <= 360
-                        ? (true, "") : (false, "Heading must be 0-359"),
-                    h => (uint)(Math.Round(h) % 360));
-                return true;
-            case HotkeyAction.FCUSetSpeed:
-                ShowFCUInputDialog("Set Speed", "Speed", "100-350 knots", "AP_SPD_VAR_SET",
-                    simConnect, announcer, parentForm,
-                    input => Utils.NumberParsing.TryParseTyped(input, out double s) && s >= 100 && s <= 350
-                        ? (true, "") : (false, "Speed must be 100-350"),
-                    s => (uint)Math.Round(s));
-                return true;
-            case HotkeyAction.FCUSetVS:
-                ShowVerticalSpeedDialog(simConnect, announcer, parentForm);
-                return true;
-            case HotkeyAction.FCUSetAltitude:
-                ShowAltitudeDialog(simConnect, announcer, parentForm);
-                return true;
-        }
-        return base.HandleHotkeyAction(action, simConnect, announcer, parentForm, hotkeyManager);
-    }
-
-    private static void ShowAltitudeDialog(SimConnectManager simConnect, ScreenReaderAnnouncer announcer, Form parentForm)
-    {
-        if (!simConnect.IsConnected) { announcer.AnnounceImmediate("Not connected to simulator."); return; }
-        if (!simConnect.CanExecuteCalculatorCode)
-        {
-            announcer.AnnounceImmediate("Cannot reach the aircraft: the MobiFlight WASM module is needed for the Global.");
-            return;
-        }
-        var dialog = new Forms.ValueInputForm("Set Altitude", "Altitude", "0-51000 feet", announcer,
-            input => Utils.NumberParsing.TryParseTyped(input, out double a) && a >= 0 && a <= 51000
-                ? (true, "") : (false, "Altitude must be 0-51000"));
-        if (dialog.ShowDialog(parentForm) != DialogResult.OK || !dialog.IsValidInput) return;
-        if (!Utils.NumberParsing.TryParseTyped(dialog.InputValue, out double feet))
-        {
-            announcer.AnnounceImmediate("Invalid number format");
-            return;
-        }
-        double rounded = Math.Round(feet / 100) * 100;
-        simConnect.ExecuteCalculatorCodeUnique(AltitudeSetRpn(rounded));
-        announcer.AnnounceImmediate(string.Create(CultureInfo.InvariantCulture, $"Altitude set to {rounded:0}"));
-    }
-
-    private static void ShowVerticalSpeedDialog(SimConnectManager simConnect, ScreenReaderAnnouncer announcer, Form parentForm)
-    {
-        if (!simConnect.IsConnected) { announcer.AnnounceImmediate("Not connected to simulator."); return; }
-        var dialog = new Forms.ValueInputForm("Set Vertical Speed", "Vertical speed", "-6000 to 6000 feet per minute", announcer,
-            input => Utils.NumberParsing.TryParseTyped(input, out double v) && v >= -6000 && v <= 6000
-                ? (true, "") : (false, "Vertical speed must be -6000 to 6000"));
-        if (dialog.ShowDialog(parentForm) != DialogResult.OK || !dialog.IsValidInput) return;
-        if (!Utils.NumberParsing.TryParseTyped(dialog.InputValue, out double fpm))
-        {
-            announcer.AnnounceImmediate("Invalid number format");
-            return;
-        }
-        int rounded = (int)Math.Round(fpm / 100) * 100;
-        // The event's parameter is a DWORD: a negative V/S goes as its two's-complement bit pattern.
-        simConnect.SendEvent("AP_VS_VAR_SET_ENGLISH", unchecked((uint)rounded));
-        announcer.AnnounceImmediate(string.Create(CultureInfo.InvariantCulture, $"Vertical speed set to {rounded}"));
-    }
-
-    public override void RequestFCUHeading(SimConnectManager simConnect, ScreenReaderAnnouncer announcer) =>
-        simConnect.RequestSingleValue(300, "AUTOPILOT HEADING LOCK DIR", "degrees", "FCU_HEADING");
-
-    public override void RequestFCUSpeed(SimConnectManager simConnect, ScreenReaderAnnouncer announcer) =>
-        simConnect.RequestSingleValue(301, "AUTOPILOT AIRSPEED HOLD VAR", "knots", "FCU_SPEED");
-
-    public override void RequestFCUAltitude(SimConnectManager simConnect, ScreenReaderAnnouncer announcer) =>
-        simConnect.RequestSingleValue(302, "AUTOPILOT ALTITUDE LOCK VAR", "feet", "FCU_ALTITUDE");
 }

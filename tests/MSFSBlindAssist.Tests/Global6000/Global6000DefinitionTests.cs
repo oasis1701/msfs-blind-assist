@@ -99,4 +99,63 @@ public sealed class Global6000DefinitionTests : IDisposable
         // The stock autothrottle arm does nothing on the Global: never map it.
         Assert.DoesNotContain("AUTO_THROTTLE_ARM", map.Values);
     }
+
+    [Fact]
+    public void FcpOrder_MatchesManual()
+    {
+        // The manual's left-to-right order: speed, heading and lateral, engage, vertical, thrust levers.
+        Assert.Equal(new[]
+        {
+            "Speed Mode", "Speed Units", "Flight Director", "Heading", "Heading Sync",
+            "Navigation", "Approach", "Back Course", "Half Bank",
+            "Autopilot", "Yaw Damper", "Coupled Side", "Emergency Descent Guard", "Emergency Descent",
+            "Altitude Step", "Altitude Units", "Flight Level Change", "Altitude Hold", "VNAV", "Vertical Speed",
+            "Autothrottle", "Autothrottle Disconnect", "Go-Around",
+        }, IniBuildsGlobal6000Definition.FcpOrder.Select(c => c.Name));
+    }
+
+    [Fact]
+    public void EveryFcpControl_HasAWriteAndIsNotAGap()
+    {
+        var def = new IniBuildsGlobal6000Definition();
+        foreach (var c in IniBuildsGlobal6000Definition.FcpOrder)
+        {
+            Assert.True(def.HasFcpWrite(c.Key), $"{c.Name} ({c.Key}) has no write");
+            Assert.DoesNotContain(c.Key, IniBuildsGlobal6000Definition.KnownGaps);
+            if (c.StateVar != null) Assert.True(def.GetVariables().ContainsKey(c.StateVar), $"{c.Name}: no state var {c.StateVar}");
+        }
+    }
+
+    [Fact]
+    public void Hotkeys_PressTheFcpControls()
+    {
+        // Through the FCP's own write path, so the autothrottle is its H: event (the stock arm does
+        // nothing) and a missing MobiFlight is refused aloud as on the window.
+        var map = IniBuildsGlobal6000Definition.HotkeyFcpKeys;
+        Assert.Equal("FCP_AP", map[MSFSBlindAssist.Hotkeys.HotkeyAction.ToggleAutopilot1]);
+        Assert.Equal("FCP_APPR", map[MSFSBlindAssist.Hotkeys.HotkeyAction.ToggleApproachMode]);
+        Assert.Equal("FCP_AT", map[MSFSBlindAssist.Hotkeys.HotkeyAction.ToggleAutothrust]);
+        Assert.Equal("1 (>H:INI_PUSH_AT_TOGGLE_1)", IniBuildsGlobal6000Definition.HEventPressRpn("FCP_AT"));
+        Assert.All(map.Values, k => Assert.Contains(k, IniBuildsGlobal6000Definition.FcpOrder.Select(c => c.Key)));
+    }
+
+    [Fact]
+    public void ActiveModes_NamesEngagedModes()
+    {
+        Assert.Equal("Heading", IniBuildsGlobal6000Definition.ActiveModes(new[] { ("Heading", (double?)1), ("Navigation", 0) }));
+        Assert.Equal("Approach, Glideslope", IniBuildsGlobal6000Definition.ActiveModes(new[] { ("Approach", (double?)1), ("Glideslope", 1) }));
+        Assert.Equal("None", IniBuildsGlobal6000Definition.ActiveModes(new[] { ("Heading", (double?)0) }));
+        Assert.Equal("Not available", IniBuildsGlobal6000Definition.ActiveModes(new[] { ("Heading", (double?)null) }));
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("sv-SE")]
+    public void TargetText_IsInvariant(string culture)
+    {
+        CultureInfo.CurrentCulture = new CultureInfo(culture);
+        Assert.Equal("12,500 feet", IniBuildsGlobal6000Definition.TargetText(12500.4, "feet"));
+        Assert.Equal("-1,200 feet per minute", IniBuildsGlobal6000Definition.TargetText(-1200, "feet per minute"));
+        Assert.Equal("Not available", IniBuildsGlobal6000Definition.TargetText(null, "knots"));
+    }
 }

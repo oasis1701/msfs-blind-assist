@@ -2,6 +2,8 @@
 paths:
   - "MSFSBlindAssist/Aircraft/IniBuildsGlobal6000*.cs"
   - "MSFSBlindAssist/Aircraft/Global6000*.cs"
+  - "MSFSBlindAssist/Forms/Global6000/**"
+  - "MSFSBlindAssist/MainForm.Global6000.cs"
   - "tests/MSFSBlindAssist.Tests/Global6000/**"
 ---
 # iniBuilds Global 6000 rules
