@@ -2,7 +2,7 @@
 
 > **Read this when:** working on the iniBuilds Global 6000 (the "iniBuilds Global Jet"): its cockpit panels, switch writes, autopilot, or the measurements behind them.
 
-Status (2026-12-11): Phase 0 measured, nothing built yet. The panels project (project 1 of 3) builds from the control inventory below. Project 2 (the MFD/FMS mirror over a Community package) and project 3 (guided tasks) come after it.
+Status (2026-12-11): Phase 0 measured on the ground and in flight, nothing built yet. The panels project (project 1 of 3) builds from the control inventory below. Project 2 (the MFD/FMS mirror over a Community package) and project 3 (guided tasks) come after it.
 
 ## Sources
 
@@ -59,7 +59,32 @@ Live, on 2026-12-11, with the owner's sim running, through the simconnect MCP an
   - `AP_ALT_HOLD` → `AUTOPILOT ALTITUDE LOCK`.
   - `AP_PANEL_VS_HOLD` → `AUTOPILOT VERTICAL HOLD`.
   - `AP_MAX_BANK_INC` and `_DEC` → `AUTOPILOT MAX BANK ID` 0↔1 (30° and 17°, the 1/2 BANK button).
-- **No change on the ground:** `AP_NAV1_HOLD`, `AP_APR_HOLD`, `AP_BC_HOLD`, `YAW_DAMPER_TOGGLE`, `AUTO_THROTTLE_ARM`, and `H:INI_PUSH_FD_1` by itself. These need a check in flight.
+- **In flight** (2026-12-11, the builder flying through the sim connection: the EFB's "Ready for Takeoff" preset, then the aircraft placed at 10,000 ft on the active route CYWG-CYYZ, then on a 12 nm final to CYWG ILS 36 on 109.90):
+  - `AP_NAV1_HOLD` → FMS NAV: FMA lateral 3, `AUTOPILOT NAV1 LOCK` 1, tracking the route.
+  - **VNAV:** `1 (>L:XMLVAR_VNAVButtonValue)` → `L:WTAP_VNav_State` 2 and FMA VNAV state 2; the FMS showed "ACTIVE SEL CLB". No stock event or H: event for it was found. Write 0 to turn it off.
+  - `FLIGHT_LEVEL_CHANGE` → FMA vertical 3, altitude capture armed.
+  - `AP_PANEL_VS_HOLD` → FMA vertical 2. It syncs the target to the current rate; `AP_VS_VAR_SET_ENGLISH` sent afterwards, on its own, sets the target.
+  - `AP_APR_HOLD`, with NAV1 tuned and the PFD source on NAV → localizer active (lateral 6), glideslope armed (approach-armed 7), `L:INI_FCP_APPR_LAMP` 1. The glideslope then captured (vertical 7).
+  - `AP_BC_HOLD` → back course armed (lateral armed 7), `AUTOPILOT BACKCOURSE HOLD` 1. Pressing it again disarms it.
+  - **`AP_PANEL_HEADING_HOLD` toggles.** Pressed while HDG is active, it drops to ROLL (lateral 1). The app must not send it to "make sure" HDG is on.
+  - **TOGA is the stock `AUTO_THROTTLE_TO_GA`:** go-around on both axes (lateral 11, vertical 10) and autothrottle mode GA. `H:INI_PUSH_TOGA_1` registered (the bus counter `afcs_toga_press_seq` rose) but gave no go-around, clean or with flaps 6, and neither did `L:INI_TOGA_SWITCH`.
+  - **Autothrottle engages with `H:INI_PUSH_AT_TOGGLE_1`** → mode SPD, target the speed bug. The stock `AUTO_THROTTLE_ARM` does nothing. `AP_SPD_VAR_SET` sets the speed target the autothrottle flies.
+  - **Yaw damper:** `YAW_DAMPER_TOGGLE` turned the yaw damper off, and the autopilot disconnected with it, as on the real aircraft. `AUTOPILOT YAW DAMPER` reads 0 whatever the state, so the app can't show the yaw damper.
+  - **CPL:** `H:INI_PUSH_CPL` swaps the coupled side; `L:BUTTON_FCP_cpl_SEQ1` follows it (0 captain, 1 first officer).
+  - **EDM:** `H:BUTTON_FCP_EDM` with the guard open registered (`afcs_edm_press_seq`) but stayed inactive at 11,000 ft. The real EDM works only at high altitude; untested there.
+  - **Altitude:** writing `AUTOPILOT ALTITUDE LOCK VAR` moves the aircraft's own selected altitude (`afcs_ap_altitude_selected_ft` on the bus followed it).
+  - **NAV source:** `H:Global_CTP_1_SRC_NAV` switched the captain's source from FMS to NAV (`GPS DRIVES NAV1` 1 → 0). `NAV1_RADIO_SET_HZ` tunes NAV1.
+- **What the sim variables can and can't show:**
+  - **Active modes:** the stock `AUTOPILOT *` locks show HDG, NAV, APPR, B/C, FLC, ALT and V/S; `WTAP_VNav_State` 2 shows VNAV.
+  - **Armed modes:** `AUTOPILOT GLIDESLOPE HOLD` reads 1 both armed and captured, so only the FMA data tells them apart.
+  - **The autothrottle and its mode:** not shown by any sim variable tried (`AUTOPILOT THROTTLE ARM`, `MANAGED THROTTLE ACTIVE`, `AUTOTHROTTLE ACTIVE` all stayed 0).
+  - **The bus has all of it:**
+    - `fma_data` gives the Working Title mode codes, active and armed, for both axes. Lateral: 1 roll, 3 FMS, 4 HDG, 6 LOC, 7 B/C, 11 GA. Vertical: 2 V/S, 3 FLC, 4 ALT, 7 GS, 10 GA.
+    - `afcs_at_oem_mode` gives the autothrottle mode ("OFF", "SPD", "GA").
+    - `ipc_afcs_state` has the coupled side, EDM and the button-press counters.
+    - `ap_diag_event` logs the last K: and H: events the aircraft saw, with yaw damper and autopilot state.
+  - **So:** the panels can show the active modes from sim variables. Armed modes, the autothrottle and the yaw damper need the bus, which means project 2's package.
+- **The MCP's calculator path drops a string identical to the one before it** (a second `(>H:INI_PUSH_AT_TOGGLE_1)` never arrived). The app's `ExecuteCalculatorCodeUnique` exists for this; every Global write must use it.
 - **H: events in the DU script's button map:**
   - FCP: `INI_PUSH_AP`, `INI_PUSH_FD_1`/`_2`, `INI_PUSH_CPL`, `BUTTON_FCP_EDM` (+ `Long`).
   - Thrust levers: `INI_PUSH_TOGA_1`/`_2`, `INI_PUSH_AT_TOGGLE_1`/`_2`, `INI_PUSH_AT_DISC_1`/`_2` (+ `Long`).
@@ -67,17 +92,28 @@ Live, on 2026-12-11, with the owner's sim running, through the simconnect MCP an
   - Others: `INI_PUSH_MACH_1`/`_2`, `BUTTON_RSP_12` (+ `Long`), and the CTP keys `Global_CTP_n_{PFD_FULL, PFD_MAP, RNG_PLUS, RNG_MINUS, SRC_FMS, SRC_NAV, BARO_SMALL_INC, BARO_SMALL_DEC, BARO_PUSH, BARO_INHG, BARO_HPA}`.
 - **Proven H: events:** `INI_PUSH_MSTR_DISC_1` silenced the autopilot disconnect warning (the owner heard it stop). A momentary yoke button needs only its H: event.
 - **State vars seen:** `L:INI_FCP_APPR_LAMP`, `L:INI_TOGA_SWITCH`, `L:XMLVAR_VNAVButtonValue`, `L:WTAP_VNav_State`, `L:WTAP_VNav_Path_Mode`, `L:XMLVAR_Autopilot_1_Status` / `_2_Status`, `L:BUTTON_FCP_cpl_SEQ1`, `L:INI_ALT_KNOB_MODE`.
-- **Not yet known:** which vars carry the active and armed modes in flight, and whether the altitude write moves the FCP display.
+- **The FCP's own script** (`coui://html_ui/pages/vcockpit/instruments/ini-g6000-fcp/ini-g6000-fcp.js`, 83 KB) is a display. Its buttons are handled in the encrypted behaviour code. It reads `L:INI_AFCS_SWITCH`, `L:INI_FCP_ALT_PRESELECT_SET`, `L:INI_FCP_FPA_PRESELECT`, `L:INI_MSTR_DISC_SWITCH`, `L:INI_SVS_SWITCH` and `L:INI_MACH_PUSH_1`.
 
 ### Configuration
 
 - **Parking brake:** `L:INI_PARKING_BRAKE`; `A:BRAKE PARKING POSITION` follows both ways.
 - **Autobrake:** `L:KNOB_AUTOBRAKE_SEL`; `A:AUTO BRAKE SWITCH CB` reads the selection + 1.
-- **Not yet measured:** gear, slats and flaps, flight spoilers and ground lift dumping. Nose steering moved with the preset but has no read-back.
+- **Gear:** stock `GEAR_UP` works, and `A:GEAR HANDLE POSITION` follows.
+- **Slats and flaps:** stock `FLAPS_INCR` / `FLAPS_DECR` work. The bus topic `ac_slats_flaps_detent` names the detent ("IN", "OUT_0", "OUT_6" …).
+- **Not yet measured:** flight spoilers and ground lift dumping. Nose steering moved with the preset but has no read-back.
+
+### Pressurization in flight
+
+- **Emergency depressurization** (`SWITCH_EMER_DEPRESS` 1) opened both outflow valves (`INI_OFV_1_POS`/`_2_POS` 5 → 95) and the cabin climbed at 5,500 ft/min (`INI_CAB_RATE_FPM`). Setting it back to 0 closed them.
+- **Ditching** (`SWITCH_DITCHING` 1) shut both packs (`INI_PACK_n_FCV` 1 → 0, flow 0) and the trim air. Setting it back to 0 restored them.
+
+### Generators in flight
+
+- **`SWITCH_GEN_1` 1** opened its line contactor (`INI_GLC_1_RELAY` 0 → 2, `INI_GTC_5_GTC_4_RELAY` 0 → 2). Setting it back to 0 closed it. Generators 2-4 are assumed to match (`INI_GLC_n_RELAY`).
 
 ### Irreversible or latched
 
-- **RAT deploy is latched.** `RAT_MAN_DEPLOY` 1 deploys the RAT. The aircraft opens `GEAR_MANUAL_RELEASE_COVER` by itself and sets `INI_RAT_GEN_OFFLINE` to 1. Setting the handle back to 0 does not stow the RAT. The EFB's Ground Operations → Ground Services page has a RAT stow control. The panel must say this before the pilot deploys it.
+- **RAT deploy is latched.** `RAT_MAN_DEPLOY` 1 deploys the RAT. The aircraft opens `GEAR_MANUAL_RELEASE_COVER` by itself and sets `INI_RAT_GEN_OFFLINE` to 1. Setting the handle back to 0 does not stow the RAT, and neither does a panel-state preset. The EFB's Ground Operations → Ground Services → "Retract RAT" button stows it (`INI_RAT_GEN_OFFLINE` back to 0; the aircraft logs an `H:RAT_STOW` event). The panel must say this before the pilot deploys it.
 - **Fire bottle discharge** (`INI_LEVER_FIRE_*_TURN`) was not tested, by choice. Handle pulls were tested and reverse cleanly.
 
 ## Control inventory
@@ -111,7 +147,7 @@ How to read the table:
 | | `SWITCH_EXT_AC` | External AC Power | CSC | 0 off, 1 on | `INI_AC_POWER_AVAILABLE` (GPU connected in EFB) | untested | works |
 | | `SWITCH_EXT_DC` | External DC Power | CSC | 0 off, 1 on | not tested | untested | owner check |
 | | `SWITCH_APU_GEN` | APU Generator | physical (AS checks it) | 0 on, 1 off/reset | `INI_AC_POWER_AVAILABLE` | untested | works |
-| | `SWITCH_GEN_1` … `_4` | Generator 1 … 4 | physical (AS checks them) | 0 on, 1 off/reset | not tested (engines off) | untested | owner check |
+| | `SWITCH_GEN_1` … `_4` | Generator 1 … 4 | physical (AS checks them) | 0 on, 1 off/reset | `INI_GLC_n_RELAY` (generator 1 measured in flight) | untested | works |
 | | `GUARD_EMER_DC` | Emergency DC Guard | physical | 0 closed, 1 open | none | untested | owner check |
 | | `SWITCH_EMER_DC` | Emergency DC | physical | 0 off (normal), 1 on | `INI_ADCPD_BOX_n_RELAY`, `INI_SSPC_7/8` | untested | works |
 | | `GUARD_RAT` | RAT Generator Guard | physical | 0 closed, 1 open | none | untested | owner check |
@@ -167,11 +203,11 @@ How to read the table:
 | | `KNOB_WING_XBLEED` | Wing Anti-Ice Crossbleed | CP | 0 from left, 1 off, 2 from right | not tested | untested | owner check |
 | Pressurization | `SWITCH_PRESS_MAN` | Pressurization Mode | CP | 0 auto, 1 manual | `INI_CPC_CABIN_ALT_TARGET_FT` | untested | works |
 | | `TOGGLE_PRESS_MAN_ALT` | Manual Cabin Altitude | physical | 0 up (spring), 1 neutral, 2 down (spring) | not tested | untested | owner check |
-| | `SWITCH_EMER_DEPRESS` | Emergency Depressurization | CP | 0 off, 1 on | none on the ground, unpowered | untested | owner check (flight) |
+| | `SWITCH_EMER_DEPRESS` | Emergency Depressurization | CP | 0 off, 1 on | `INI_OFV_1_POS`/`_2_POS`, `INI_CAB_RATE_FPM` (in flight) | untested | works |
 | | `SWITCH_OUTFLOW_VLV_1` | Outflow Valve 1 | CP | 0 normal, 1 closed | `INI_CPC_CABIN_ALT_TARGET_FT` | untested | works |
 | | `SWITCH_OUTFLOW_VLV_2` | Outflow Valve 2 | CP | as 1 | not tested | untested | owner check |
 | | `SWITCH_EMER_DEPRESS_GUARD` | Ditching Guard | CP | 0 closed, 1 open | none | untested | owner check |
-| | `SWITCH_DITCHING` | Ditching | CP | 0 off, 1 on | none on the ground, unpowered | untested | owner check (flight) |
+| | `SWITCH_DITCHING` | Ditching | CP | 0 off, 1 on | `INI_PACK_n_FCV` close (in flight) | untested | works |
 | | `TOGGLE_LDG_ELEV_MAN` | Landing Elevation Mode | CP | 0 FMS, 1 manual | `INI_CPC_CABIN_ALT_TARGET_FT` | untested | works |
 | | `TOGGLE_LDG_ELEV_UP` | Manual Landing Elevation | physical | 0 up (spring), 1 neutral, 2 down (spring) | not tested | untested | owner check |
 | | `TOGGLE_PRESS_RATE` | Cabin Rate Limit | CP | 0 normal, 1 high | `INI_CPC_CABIN_ALT_TARGET_FT` | untested | works |
@@ -203,25 +239,25 @@ The FCP's controls live in the autopilot window (see the design). The tree's Gla
 | | `XMLVAR_SpeedIsManuallySet` | Speed FMS or Manual | CP | 0 FMS, 1 manual | `AUTOPILOT AIRSPEED HOLD VAR` | untested | works |
 | | `XMLVAR_AirSpeedIsInMach` | Speed IAS or Mach | physical | 0 IAS, 1 Mach | none | untested | owner check |
 | | `K:AP_PANEL_HEADING_HOLD` | HDG | physical | toggle | `AUTOPILOT HEADING LOCK` | untested | works |
-| | `K:AP_NAV1_HOLD` | NAV | physical | toggle | none on the ground | untested | flight check |
-| | `K:AP_APR_HOLD` | APPR | physical | toggle | none on the ground (`INI_FCP_APPR_LAMP`?) | untested | flight check |
-| | `K:AP_BC_HOLD` | B/C | physical | toggle | none on the ground | untested | flight check |
+| | `K:AP_NAV1_HOLD` | NAV | physical | toggle | `AUTOPILOT NAV1 LOCK`; FMA lateral 3 | untested | works |
+| | `K:AP_APR_HOLD` | APPR | physical | toggle | `AUTOPILOT APPROACH HOLD`, `INI_FCP_APPR_LAMP`; FMA LOC 6, GS armed 7 then active 7 | untested | works |
+| | `K:AP_BC_HOLD` | B/C | physical | toggle | `AUTOPILOT BACKCOURSE HOLD`; FMA lateral armed 7 | untested | works |
 | | `K:AP_MAX_BANK_INC` / `_DEC` | 1/2 Bank | physical | 30° / 17° | `AUTOPILOT MAX BANK ID` | untested | works |
 | | `K:AP_MASTER` (or `H:INI_PUSH_AP`) | AP | physical | toggle | `AUTOPILOT MASTER` | untested | works |
-| | `K:YAW_DAMPER_TOGGLE` | YD | physical | toggle | none on the ground | untested | flight check |
-| | `BUTTON_FCP_cpl` / `H:INI_PUSH_CPL` | CPL | CP | press | `BUTTON_FCP_cpl_SEQ1`? | untested | owner check |
+| | `K:YAW_DAMPER_TOGGLE` | YD | physical | toggle (off also disconnects the AP) | none: `AUTOPILOT YAW DAMPER` always 0; bus `ap_diag_event.ydOn` | untested | works, no read-back |
+| | `H:INI_PUSH_CPL` | CPL | CP | press, swaps side | `L:BUTTON_FCP_cpl_SEQ1` 0 captain, 1 first officer | untested | works |
 | | `BUTTON_FCP_EDM_GUARD` | EDM Guard | physical | 0 closed, 1 open | none | untested | owner check |
-| | `BUTTON_FCP_EDM` / `H:BUTTON_FCP_EDM` | EDM | physical | press | not tested | untested | flight check |
+| | `H:BUTTON_FCP_EDM` | EDM | physical | press (guard open) | bus `afcs_edm_active`; inactive at 11,000 ft | untested | high-altitude check |
 | | `XMLVAR_Autopilot_Altitude_Increment` | Altitude Step | physical | 100 or 1000 ft | none | untested | owner check |
 | | `INI_ALT_KNOB_MODE` | Altitude Units | physical | 0 feet, 1 metres | none | untested | owner check |
 | | `K:FLIGHT_LEVEL_CHANGE` | FLC | physical | toggle | `AUTOPILOT FLIGHT LEVEL CHANGE` | untested | works |
 | | `K:AP_ALT_HOLD` | ALT | physical | toggle | `AUTOPILOT ALTITUDE LOCK` | untested | works |
-| | VNAV (event not found yet) | VNAV | physical | toggle | `XMLVAR_VNAVButtonValue`, `WTAP_VNav_State` | untested | flight check |
+| | `L:XMLVAR_VNAVButtonValue` 1 / 0 | VNAV | physical | on / off | `WTAP_VNav_State` 2 | untested | works |
 | | `K:AP_PANEL_VS_HOLD` | V/S | physical | toggle | `AUTOPILOT VERTICAL HOLD` | untested | works |
 | | `WT_AP_FPA_Target:1` | FPA Target (added) | physical | -9.9 to 9.9° | not tested | untested | owner check |
 | | `INI_FCP_MAN_SPD_KNOB_STEPS` | (speed knob counter, added) | physical | step counter | not tested; the stock speed set may be enough | untested | owner check |
-| Thrust levers (in the autopilot window) | `H:INI_PUSH_AT_TOGGLE_1`/`_2` | Autothrottle | TO | press | not tested | untested | flight check |
-| | `H:INI_PUSH_TOGA_1`/`_2` | TOGA | TX | press | `INI_TOGA_SWITCH`? | untested | flight check |
+| Thrust levers (in the autopilot window) | `H:INI_PUSH_AT_TOGGLE_1`/`_2` | Autothrottle | TO | press | none in sim vars; bus `afcs_at_oem_mode` | untested | works, no read-back |
+| | `K:AUTO_THROTTLE_TO_GA` | TOGA | TX | press | FMA lateral 11, vertical 10; bus autothrottle mode GA | untested | works (go-around); takeoff untested |
 
 ### Main Panel
 
@@ -294,17 +330,19 @@ The FCP's controls live in the autopilot window (see the design). The tree's Gla
 - **Navigation lights** (CSC "NAV lights ON"). The preset turned off `A:LIGHT NAV`, `A:LIGHT LOGO` and `A:LIGHT STROBE`, so the stock light events may drive them. Try `K:NAV_LIGHTS_SET`, `K:LOGO_LIGHTS_SET` and `K:STROBES_SET` before calling it a gap.
 - **The ELT** (CP "ELT ARM").
 - **Cockpit flood and display lights** (pedestal item 14), the **master warning/caution** switch, and **DU brightness** (RSP): none of them is on the sheet.
-- **The VNAV button event:** not found in the DU script's map; find it in flight.
 
-**Need power, engines or flight to check:**
-- Engine generators 1-4, the RAT generator, emergency depressurization, ditching and the gear down-lock release.
-- NAV, APPR, B/C, YD, autothrottle, TOGA and EDM. Also the active and armed mode vars, and whether the altitude write moves the FCP display.
-- Gear, slats and flaps, and flight spoiler and ground lift dump readouts.
+**Still to check in flight or on the ground:**
+- The RAT generator switch with the RAT out, and the gear down-lock release (no read-back found).
+- EDM at high altitude, and TOGA for takeoff (on the ground, autothrottle armed).
+- Flight spoiler and ground lift dump readouts.
+
+**Read only over the bus (project 2's package), not from sim variables:**
+- Armed modes (glideslope armed and captured look the same in `AUTOPILOT GLIDESLOPE HOLD`), the autothrottle and its mode, and the yaw damper.
+- Until project 2, the autopilot window shows the active modes from sim variables, and leaves the autothrottle and yaw damper without a state.
 
 **Still open, needing the owner:**
 1. **InputEvent dump:** start MSFS Blind Assist with the Global loaded, then close it. The dump replaces the A380's `input_events.txt`.
-2. **A short flight** for the mode vars and the flight checks above.
-3. **"Owner check" controls:** each one goes in the PR's in-sim test plan, to be heard or seen in the cockpit.
+2. **"Owner check" controls:** each one goes in the PR's in-sim test plan, to be heard or seen in the cockpit.
 
 ## Open questions for the panel tree
 
@@ -319,5 +357,7 @@ The FCP's controls live in the autopilot window (see the design). The tree's Gla
 - **Never send RUN after APU START.** The aircraft springs the knob back, and an app spring-back cuts the start short.
 - **RAT deploy is latched:** say so before deploying; the EFB stows it.
 - **Guards aren't enforced;** writing a guarded switch needs no guard write.
-- **The stock autopilot K: events drive the FCP** for AP, FD, HDG, FLC, ALT, V/S and 1/2 BANK.
-- **The stock altitude set event steps the preselector** (2026-12-07). Write `AUTOPILOT ALTITUDE LOCK VAR` instead.
+- **The stock autopilot K: events drive the FCP** for AP, FD, HDG, NAV, APPR, B/C, FLC, ALT, V/S, 1/2 BANK and the yaw damper; TOGA is `AUTO_THROTTLE_TO_GA`. The autothrottle is `H:INI_PUSH_AT_TOGGLE_n` (the stock arm event does nothing). VNAV is `L:XMLVAR_VNAVButtonValue`.
+- **`AP_PANEL_HEADING_HOLD` toggles:** never send it to make sure HDG is on.
+- **Yaw damper off disconnects the autopilot,** and no sim variable shows the yaw damper.
+- **The stock altitude set event steps the preselector** (2026-12-07). Write `AUTOPILOT ALTITUDE LOCK VAR` instead; the aircraft's selected altitude follows it (measured in flight).
