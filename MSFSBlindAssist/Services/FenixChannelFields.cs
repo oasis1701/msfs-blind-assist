@@ -68,13 +68,16 @@ internal static partial class FenixChannelFields
     /// a gate read all six displays. What that run did not cover (the FMA's slots in flight among it) is listed under
     /// [FNX-23]. 3.0.0.8283 joined on 2026-12-06, on the owner's confirmation: its contract compared with
     /// 3.0.0.7852's showed no number the app reads moved, and a run at a gate logged all six displays trusted;
-    /// [FNX-23] holds the record and what that run did not cover.
+    /// [FNX-23] holds the record and what that run did not cover. 3.0.0.8339 joined on 2026-12-14, confirmed by
+    /// Daniel at the owner's request: its contract is the same as 3.0.0.8283's, and a power-up from cold and dark at
+    /// a gate logged all six displays trusted; [FNX-23] holds that record too.
     /// </summary>
     public static readonly IReadOnlySet<string> VerifiedBuilds = new HashSet<string>(StringComparer.Ordinal)
     {
         "3.0.0.7613",
         "3.0.0.7852",
-        "3.0.0.8283"
+        "3.0.0.8283",
+        "3.0.0.8339"
     };
 
     /// <summary>AircraftDataPush, the message of the display data call.</summary>
