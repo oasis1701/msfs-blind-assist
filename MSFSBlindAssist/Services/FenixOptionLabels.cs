@@ -1,5 +1,5 @@
 // The Fenix EFB's own words for its settings: label, description, control hint and, for the options that
-// list their values, a label per value (EFB bundle 3.0.0.8283, the chunk that defines the humanizeKey
+// list their values, a label per value (EFB bundle 3.0.0.8339, the chunk that defines the humanizeKey
 // pipe). The rows below are that table, one per line as `key|value|label|description|control`; an empty
 // `value` is the option's own row, any other is a value label of the option above it.
 //
@@ -27,7 +27,7 @@ public sealed record FenixOptionText(string Label, string Description, string? C
 public static class FenixOptionLabels
 {
     /// <summary>The Fenix software version whose EFB bundle the table was taken from.</summary>
-    public const string SourceVersion = "3.0.0.8283";
+    public const string SourceVersion = "3.0.0.8339";
 
     /// <summary>
     /// True when the running Fenix, spelled as <c>FenixDataService.GetSoftwareVersionAsync</c> gives it, is known and
