@@ -73,7 +73,7 @@ If BA says it could not find the options file at all, that is normal before you 
 
 BA's airport, runway, taxiway and procedure features all read a navigation database built from your simulator's own scenery. If it is missing or built for the wrong simulator, they fail.
 
-- **Build it, for the right simulator.** Open **File**, then **Nav Database**, and press **Build FS2020 Database** or **Build FS2024 Database** (close MSFS 2020 first; have MSFS 2024 at its main menu).
+- **Build it, for the right simulator.** Open **File**, then **Nav Database**, and press **Build FS2020 Database** or **Build FS2024 Database** (close MSFS 2020 first; have MSFS 2024 at its main menu). If only one or two airports changed, you can update just those instead: see [Updating only some airports](getting-started.md#updating-only-some-airports).
 - **"Database Mismatch Warning".** Choose **Yes - Open Settings** to switch, rather than **No - Continue Anyway**: the wrong database can give you wrong runway positions.
 - **Rebuild after scenery or navigation data changes**, so BA sees the same airport layout as the simulator.
 - **Messages such as \*"Airport KJFK not found in database"**\* in the taxi planner, teleport or destination runway windows usually mean the database is missing or out of date.
