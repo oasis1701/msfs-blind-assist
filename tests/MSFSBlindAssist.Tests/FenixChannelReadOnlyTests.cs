@@ -56,14 +56,15 @@ public class FenixChannelReadOnlyTests
     }
 
     [Fact]
-    public void The_checked_builds_are_the_ones_Robin_confirmed()
+    public void The_checked_builds_are_the_ones_a_maintainer_confirmed()
     {
         // The trust gate trusts a display only on a build in this set ([FNX-23]). A build is run in the sim with
         // it added on its branch only, and merged only on the owner's confirmation: Robin (the
         // repository owner) confirmed 3.0.0.7613 on 2026-11-02, after that day's in-sim run. A build joins
         // this list only the same way, with this test changed to name it. He confirmed 3.0.0.7852 on 2026-11-14
-        // and 3.0.0.8283 on 2026-12-06.
-        Assert.Equal(new[] { "3.0.0.7613", "3.0.0.7852", "3.0.0.8283" }, FenixChannelFields.VerifiedBuilds.Order(StringComparer.Ordinal));
+        // and 3.0.0.8283 on 2026-12-06. Daniel, a maintainer, confirmed 3.0.0.8339 on 2026-12-14: Robin was
+        // travelling and had asked him to take the check.
+        Assert.Equal(new[] { "3.0.0.7613", "3.0.0.7852", "3.0.0.8283", "3.0.0.8339" }, FenixChannelFields.VerifiedBuilds.Order(StringComparer.Ordinal));
     }
 
     [Fact]
