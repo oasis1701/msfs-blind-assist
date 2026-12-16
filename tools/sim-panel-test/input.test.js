@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const { load } = require('./run');
 
 const AGENT = 'coherent-sim-panel-agent.js';
+const TIME = 'Local time, hours and minutes';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function read(fixture) {
@@ -157,8 +158,8 @@ test('a slider is set by the call M2 measured, with no focus', () => {
   const { els, A, window } = read('weather');
   // In a slider block: the block's setValue, once.
   assert.equal(A.setValue(find(els, 'Pressure MSL', 'range').idx, '29.5'), true);
-  // A bare slider (the time): the slider's own commit call setValue(value, true).
-  assert.equal(A.setValue(find(els, 'Time, minute of the day', 'range').idx, '200'), true);
+  // A bare slider (the time, reached through the typed time): the slider's own commit call setValue(value, true).
+  assert.equal(A.setValue(find(els, TIME, 'text').idx, '3:20'), true);
   assert.deepEqual(window.__presses, ['setValue:Sliderblock:29.5', 'setValue:Sliderelement_Time:200,true']);
   assert.deepEqual(window.__focused, []);
 });
@@ -335,6 +336,130 @@ test('an accepted number and a box that is not a number box say nothing', () => 
   document.querySelector('[data-sim-panel-idx="' + box.idx + '"]').closest('ui-input').m_options.type = 'text';
   assert.equal(A.setValue(box.idx, '5,000'), true);
   assert.deepEqual(alertTexts(pass(A)), []);
+});
+
+// --- the typed time (the time block's bare slider) ---
+
+const TIME_NOT_ENTERED = 'not entered. Type hours and minutes, for example 15:30 or 3:30 PM.';
+
+test('a typed time reads by the table, and nothing else is guessed', () => {
+  const { A } = read('weather');
+  const cases = {
+    '3:04': 184, '03:04': 184, '15:30': 930, '0:00': 0, '23:59': 1439,
+    '15.30': 930,
+    '930': 570, '1530': 930, '0304': 184,
+    '3:30 PM': 930, '3:30pm': 930, '12:15 am': 15, '12 PM': 720, '3 pm': 900, '1130 PM': 1410,
+    '  15:30  ': 930, '3:30 Pm': 930, '3.30 PM': 930, '12:00 AM': 0, '12:59 PM': 779, '11:59 pm': 1439,
+  };
+  for (const k of Object.keys(cases)) assert.equal(A.typedTime(k), cases[k], JSON.stringify(k));
+  for (const k of ['', '15', '24:00', '12:60', '3:5', '13:00 PM', '0:30 AM', '15:30:00', '3:30 P', 'noon', '-3:30', '1e3', '15,30',
+    '   ', '12345', '3:30 PMX', 'pm', null, undefined]) {
+    assert.equal(A.typedTime(k), null, JSON.stringify(k));
+  }
+});
+
+test('a typed time sets the slider by its own commit call, with no focus', () => {
+  const { els, A, window } = read('weather');
+  assert.equal(A.setValue(find(els, TIME, 'text').idx, '15:30'), true);
+  assert.deepEqual(window.__presses, ['setValue:Sliderelement_Time:930,true']);
+  assert.deepEqual(window.__focused, []);
+});
+
+test('a refused time sends nothing and is said every time', () => {
+  const { els, A, window } = read('weather');
+  const box = find(els, TIME, 'text');
+  const said = TIME + ': 25:00 ' + TIME_NOT_ENTERED;
+  assert.equal(A.setValue(box.idx, ' 25:00 '), false);
+  assert.deepEqual(alertTexts(pass(A)), [said]);
+  assert.equal(A.setValue(box.idx, '25:00'), false);
+  assert.deepEqual(alertTexts(pass(A)), [said]);
+  assert.equal(A.setValue(box.idx, ''), false);
+  assert.deepEqual(alertTexts(pass(A)), [TIME + ': ' + TIME_NOT_ENTERED]);
+  assert.deepEqual(window.__presses, []);
+});
+
+test('a time outside the slider\'s own range is refused', () => {
+  const { els, A, window, document } = read('weather');
+  document.querySelector('[name=Sliderelement_Time]').manipulator.calculator.MaxValue = 600;
+  assert.equal(A.setValue(find(els, TIME, 'text').idx, '15:30'), false);
+  assert.deepEqual(alertTexts(pass(A)), [TIME + ': 15:30 ' + TIME_NOT_ENTERED]);
+  assert.deepEqual(window.__presses, []);
+});
+
+test('a disabled time field refuses, sending and saying nothing', () => {
+  const { els, A, window, document } = read('weather');
+  const slider = document.querySelector('[name=Sliderelement_Time]');
+  slider.visualFlags = Object.assign({}, slider.visualFlags, { disabled: true });
+  assert.equal(A.setValue(find(els, TIME, 'text').idx, '15:30'), false);
+  assert.equal(A.setValue(find(els, TIME, 'text').idx, 'noon'), false);
+  assert.deepEqual(alertTexts(pass(A)), []);
+  assert.deepEqual(window.__presses, []);
+});
+
+test('the time it shows already sends nothing and reads back at once', () => {
+  const { els, A, window } = read('weather');
+  assert.equal(A.setValue(find(els, TIME, 'text').idx, '3:04 AM'), true);
+  assert.deepEqual(window.__presses, []);
+  assert.deepEqual(alertTexts(pass(A)), ['Time 3:04 AM']);
+});
+
+// The block's local time as it shows it ("3:04 AM", beside its zone).
+function localTimeText(document) {
+  return document.querySelector('[resource-path$="/flight_conditions_time.uxml"] [name=Time] b');
+}
+
+test('a set time reads back what the block then shows', async () => {
+  const { els, A, document } = read('weather');
+  assert.equal(A.setValue(find(els, TIME, 'text').idx, '15:30'), true);
+  await sleep(150);
+  assert.deepEqual(alertTexts(pass(A)), [], 'not said before the block changes');
+  localTimeText(document).textContent = '3:30 PM';
+  let said = [];
+  await waitFor(() => (said = alertTexts(pass(A))).length > 0, 'the read-back', 1000);
+  assert.deepEqual(said, ['Time 3:30 PM']);
+  await sleep(300);
+  assert.deepEqual(alertTexts(pass(A)), []);
+});
+
+test('a set the block never shows reads back the old time after the twentieth look', async () => {
+  const { els, A } = read('weather');
+  const asked = Date.now();
+  assert.equal(A.setValue(find(els, TIME, 'text').idx, '15:30'), true);
+  let said = [];
+  await waitFor(() => (said = alertTexts(pass(A))).length > 0, 'the read-back', 4000);
+  assert.ok(Date.now() - asked >= 1950, 'said after ' + (Date.now() - asked) + ' ms');
+  assert.deepEqual(said, ['Time 3:04 AM']);
+});
+
+test('a newer time set drops the older read-back', async () => {
+  const { els, A, window, document } = read('weather');
+  const box = find(els, TIME, 'text');
+  assert.equal(A.setValue(box.idx, '15:30'), true);
+  await sleep(50);
+  assert.equal(A.setValue(box.idx, '16:00'), true);
+  await sleep(150);
+  localTimeText(document).textContent = '4:00 PM';
+  await sleep(300);
+  assert.deepEqual(alertTexts(pass(A)), ['Time 4:00 PM']);
+  await sleep(2300);
+  assert.deepEqual(alertTexts(pass(A)), []);
+  assert.deepEqual(window.__presses, ['setValue:Sliderelement_Time:930,true', 'setValue:Sliderelement_Time:960,true']);
+});
+
+test('a time slider gone from the page reads nothing back', async () => {
+  const { els, A, document } = read('weather');
+  assert.equal(A.setValue(find(els, TIME, 'text').idx, '15:30'), true);
+  document.querySelector('[name=Sliderelement_Time]').remove();
+  await sleep(300);
+  assert.equal(A._timeReadBack, null);
+  assert.deepEqual(alertTexts(pass(A)), []);
+});
+
+test('with no local time text, the read-back says the slider\'s own time', async () => {
+  const { els, A, document } = read('weather');
+  document.querySelector('[resource-path$="/flight_conditions_time.uxml"] [name=Time]').remove();
+  assert.equal(A.setValue(find(els, TIME, 'text').idx, '3:04'), true);
+  assert.deepEqual(alertTexts(pass(A)), ['Time 03:04']);
 });
 
 // --- dropdowns (M4) ---

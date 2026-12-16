@@ -10,12 +10,13 @@
 //   scrape() -> JSON string {ok, unchanged?, page, elements:[...]}
 //     page: the page's own panel ID (ui-panel's m_panelInfos.panelID), or ''.
 //     Element: {idx,text,value,controlType,kind,clickable,level,live,disabled,options,
-//               key?,announceChange?,min?,max?,step?}
+//               key?,announceChange?,commit?,commitHint?,min?,max?,step?}
 //       kind: 'tab' | 'button' | 'heading' (+level) | 'static' | 'alert'
 //       controlType: 'checkbox' | 'select' | 'range' | 'text'
+//       commit 'enter' (with its commitHint): a text box the window sets on Enter only (the time).
 //   Every full pass stamps idx from 1, in DOM order, as the attribute data-sim-panel-idx.
-//   An 'alert' is the reader's own sentence (a typed number it refused), not a page element: idx 0,
-//   first in the list, in one pass only.
+//   An 'alert' is the reader's own sentence (a typed number or time it refused, a time's read-back),
+//   not a page element: idx 0, first in the list, in one pass only.
 //
 // The page is built from the sim's UI framework: ui-resource-element "parts", each named by the last
 // segment of its resource-path (".../toggleelement.uxml" is a toggleelement), with the framework's
@@ -315,10 +316,38 @@
     }
   };
 
-  // A slider on its own. In the time block it is the local time's minute of the day (0 to 1439),
-  // named by the block's title: "Time, minute of the day".
+  // A slider on its own, read as a range. In the time block it is the local time's minute of the day
+  // (0 to 1439, M9), and it is read as ONE text box instead, stamped on the slider: the time as
+  // 24-hour hours and minutes ("03:04"), set by typing a time (A.setTime). The window sets it on
+  // Enter only (commit 'enter'): the clock runs on, and a second set when the pilot leaves the box
+  // would set it back to the typed time. The block's title as read now is kept on the slider for
+  // the read-back after a set.
+  A.TIME_LABEL = 'Local time, hours and minutes';
+  A.TIME_HINT = 'Press Enter to set it.';
   A.PARTS.sliderelement = function (el) {
-    A.push(A.range(el, A.timeBlock(el) ? A._heading + ', minute of the day' : A.labelFor(el)));
+    if (!A.timeBlock(el)) { A.push(A.range(el, A.labelFor(el))); return; }
+    el.__simPanelTitle = A._heading;
+    var m = A.sliderMinute(el);
+    A.push(A.el(el, { controlType: 'text', text: A.TIME_LABEL, value: isNaN(m) ? '' : A.hhmm(m), disabled: A.isOff(el),
+                      commit: 'enter', commitHint: A.TIME_HINT }));
+  };
+
+  // The time slider's own minimum and maximum: its calculator's, else 0 and 1439.
+  A.sliderBounds = function (slider) {
+    var c = A.manip(slider).calculator || {};
+    return [typeof c.MinValue === 'number' ? c.MinValue : 0, typeof c.MaxValue === 'number' ? c.MaxValue : 1439];
+  };
+  // The time slider's whole minute: m_nValue rounded, kept within its bounds; NaN when it is no number.
+  A.sliderMinute = function (slider) {
+    var v = A.manip(slider).m_nValue;
+    if (typeof v !== 'number' || !isFinite(v)) return NaN;
+    var b = A.sliderBounds(slider);
+    return Math.min(Math.max(Math.round(v), b[0]), b[1]);
+  };
+  // A minute of the day as 24-hour "HH:MM".
+  A.hhmm = function (minute) {
+    var h = Math.floor(minute / 60), m = minute % 60;
+    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
   };
 
   // A dropdown (M4) is ONE select: every choice in list order, and its current choice as the value.
@@ -727,7 +756,8 @@
   // window speaks by itself, at once and once (PEFB-6): kind 'alert', live 'assertive'. It is not a
   // page element, so it takes idx 0 and leaves every page element's idx as it is; it stands first,
   // where the window's other readers put theirs. Its key is new for every sentence, so the same
-  // words refused again later are a new alert to the window.
+  // words said again later are a new alert to the window (every sentence carries a "refused:" key,
+  // the time's read-back too: the key only makes each sentence new).
   A._alerts = [];
   A._alertCount = 0;
   A.takeAlerts = function () {
@@ -739,6 +769,12 @@
     A._alerts = [];
     return out;
   };
+  // A sentence to say: an alert item in the next full pass (a refused typed number or time, a
+  // time's read-back).
+  A.say = function (sentence) {
+    A._alerts.push(sentence);
+    A._dirty = true;
+  };
 
   // The observer is disconnected around collect(): collect() stamps idx attributes itself, and an
   // observer left running would re-arm the dirty flag from the reader's own bookkeeping, so
@@ -746,7 +782,7 @@
   // While a paging press's rows load (A._holdUntil, set by clickElement), every scrape answers
   // unchanged; the reader is marked dirty then, so the first scrape after the hold is a full pass.
   // The first full pass after install hands the keyboard back (A.handBackKeyboard).
-  // A sentence waiting to be said (A._alerts, a refused typed number) goes out with the next full
+  // A sentence waiting to be said (A._alerts, A.say) goes out with the next full
   // pass, as alert items before the page's own, and the reader is marked dirty again, so the pass
   // after it is a full one without them: an alert is in exactly one pass.
   A.scrape = function () {
@@ -784,7 +820,8 @@
   // (docs/sim-toolbar.md, "Measured", M1 to M7) or a sequence worked out from the page's own code
   // and never run in the sim (the dropdown pick, marked UNMEASURED). The reader never focuses an
   // element and never sends a pointer sequence: a press is one el.click(). Every refusal returns
-  // false having sent nothing; a refused typed number is also said (A.refuseTyped).
+  // false having sent nothing; a refused typed number (A.refuseTyped) or typed time (A.setTime) is
+  // also said, and so is the time read back after a time set.
 
   A._holdUntil = 0;
   A.HOLD_AFTER_PAGING_MS = 500;   // M7: a scroll's new rows are all in the DOM within 465 ms
@@ -857,7 +894,8 @@
 
   // setValue(idx, text) -> boolean, by the kind of element the idx was stamped on:
   //   switch (toggleelement, M1): one click() when its state differs from text ('true'/'false');
-  //   slider (sliderelement, M2): its block's manipulator.setValue, or a bare slider's own;
+  //   slider (sliderelement, M2): its block's manipulator.setValue, or a bare slider's own; the time
+  //   block's slider takes a typed time (A.setTime);
   //   number box (input, M3): input.value plus a bubbling change event;
   //   dropdown (M4): the pick sequence, A.pick.
   A.setValue = function (idx, text) {
@@ -867,7 +905,7 @@
       text = String(text == null ? '' : text);
       var part = A.partName(el);
       if (part === 'toggleelement') return A.setSwitch(el, text);
-      if (part === 'sliderelement') return A.setSlider(el, text);
+      if (part === 'sliderelement') return A.timeBlock(el) ? A.setTime(el, text) : A.setSlider(el, text);
       if (part === 'dropdown') return A.pick(idx, el, text);
       if (el.tagName === 'INPUT') return A.setBox(el, text);
       return false;
@@ -890,11 +928,12 @@
   };
 
   // M2: in a sliderblock, sliderblock.manipulator.setValue(value), measured: it sets the text and
-  // the slider and commits by itself 300 ms later. A bare sliderelement (Weather's time slider):
-  // sliderelement.manipulator.setValue(value, true), the commit call M2 names; NOT measured on a
-  // bare slider. The value is sent as given, never converted: Camera's sliders store a percent of
-  // their range (M2), which is the sim's own panel code; the window sends the slider's own value,
-  // as a mouse would, and Weather's sliders send their value.
+  // the slider and commits by itself 300 ms later. A bare sliderelement:
+  // sliderelement.manipulator.setValue(value, true), the commit call M2 names (A.setBareSlider);
+  // NOT measured on a bare slider. The value is sent as given, never converted: Camera's sliders
+  // store a percent of their range (M2), which is the sim's own panel code; the window sends the
+  // slider's own value, as a mouse would, and Weather's sliders send their value. The time block's
+  // bare slider is never set here: it takes a typed time (A.setTime).
   A.setSlider = function (el, text) {
     var v = A.number(text);
     if (A.isOff(el) || isNaN(v)) return false;
@@ -904,10 +943,99 @@
       block.manipulator.setValue(v);
     } else {
       if (typeof A.manip(el).setValue !== 'function') return false;
-      el.manipulator.setValue(v, true);
+      A.setBareSlider(el, v);
     }
     A.handBackKeyboard();
     return true;
+  };
+  // The one place a bare slider is set: its own commit call (M2), the time's included (M9: the
+  // block's listener sends the value x 60 as the departure time's seconds).
+  A.setBareSlider = function (el, v) { el.manipulator.setValue(v, true); };
+
+  // A time the pilot typed, as the minute of the day (0 to 1439), or null. White space around it is
+  // ignored, letters in any case. Read: H:MM, HH:MM, H.MM, HH.MM (hours 0 to 23, minutes two
+  // digits 00 to 59), HMM and HHMM with no separator; any of those, or one or two digits alone,
+  // then AM or PM with one space before it or none (hours 1 to 12; 12 AM is hour 0, 12 PM hour
+  // 12). Nothing is guessed: "15" (no AM or PM), "24:00", "3:5", "13:00 PM", "0:30 AM",
+  // "15:30:00", "noon" and anything else not listed is null.
+  A.typedTime = function (text) {
+    var t = String(text == null ? '' : text).replace(/^\s+|\s+$/g, '').toLowerCase();
+    var half = /^(.*?) ?([ap]m)$/.exec(t), h, m, r;
+    if (half) t = half[1];
+    if ((r = /^(\d{1,2})[:.](\d{2})$/.exec(t))) { h = Number(r[1]); m = Number(r[2]); }
+    else if ((r = /^(\d{1,2})(\d{2})$/.exec(t))) { h = Number(r[1]); m = Number(r[2]); }
+    else if (half && (r = /^(\d{1,2})$/.exec(t))) { h = Number(r[1]); m = 0; }
+    else return null;
+    if (m > 59) return null;
+    if (half) {
+      if (h < 1 || h > 12) return null;
+      h = h % 12 + (half[2] === 'pm' ? 12 : 0);
+    } else if (h > 23) return null;
+    return h * 60 + m;
+  };
+
+  // A typed time for the time block's bare slider (M9):
+  //   1. the slider off, or no setValue: false, nothing sent, nothing said (as A.setSlider);
+  //   2. a text A.typedTime refuses, or a minute outside the slider's own bounds: nothing sent,
+  //      SAID every time (CORE-7: a validation error always speaks; the window posts this box once
+  //      per Enter, each one the pilot's own act), false;
+  //   3. the minute the slider holds already: nothing sent, the read-back said at once, true;
+  //   4. else the slider's own commit call (A.setBareSlider), the keyboard handed back, and the
+  //      read-back started (A.startTimeReadBack), true.
+  A.TIME_NOT_ENTERED = 'not entered. Type hours and minutes, for example 15:30 or 3:30 PM.';
+  A.setTime = function (slider, text) {
+    if (A.isOff(slider) || typeof A.manip(slider).setValue !== 'function') return false;
+    var minute = A.typedTime(text), b = A.sliderBounds(slider);
+    if (minute === null || minute < b[0] || minute > b[1]) {
+      var typed = String(text == null ? '' : text).replace(/^\s+|\s+$/g, '');
+      A.say(A.TIME_LABEL + ': ' + (typed ? typed + ' ' : '') + A.TIME_NOT_ENTERED);
+      return false;
+    }
+    if (minute === A.sliderMinute(slider)) { A.say(A.timeReadBack(slider)); return true; }
+    var before = A.localTime(slider);
+    A.setBareSlider(slider, minute);
+    A.handBackKeyboard();
+    A.startTimeReadBack(slider, before);
+    return true;
+  };
+
+  // The read-back after a time set (CORE-7: a numeric input confirmation always speaks, with what
+  // the screen reader cannot say): the block's title as last read and the local time the block
+  // shows (A.localTime, the words its Less and More use): "Time 3:30 PM". With no local time text
+  // in the block, the slider's own value as "HH:MM".
+  A.timeReadBack = function (slider) {
+    var title = slider.__simPanelTitle || '', shown = A.localTime(slider), m = A.sliderMinute(slider);
+    var time = shown || (isNaN(m) ? '' : A.hhmm(m));
+    return title + (title && time ? ' ' : '') + time;
+  };
+  // From TIME_LOOK_MS after the set, a look every TIME_LOOK_MS, at most TIME_LOOK_MAX looks: the
+  // read-back is said as soon as the block's local time differs from the text read before the set,
+  // else at the last look with the text shown then (a set the page did not take reads back the old
+  // time). One read-back waits at a time for the whole reader: a newer set drops the older one
+  // unsaid. A slider gone from the page at a look ends it, saying nothing.
+  A.TIME_LOOK_MS = 100;
+  A.TIME_LOOK_MAX = 20;
+  A._timeReadBack = null;
+  A.startTimeReadBack = function (slider, before) {
+    if (A._timeReadBack) clearTimeout(A._timeReadBack.timer);
+    var rb = { timer: null }, looks = 0;
+    function look() {
+      if (A._timeReadBack !== rb) return;
+      try {
+        if (!document.documentElement.contains(slider)) { A._timeReadBack = null; return; }
+        looks++;
+        if (A.localTime(slider) !== before || looks >= A.TIME_LOOK_MAX) {
+          A._timeReadBack = null;
+          A.say(A.timeReadBack(slider));
+          return;
+        }
+        rb.timer = setTimeout(look, A.TIME_LOOK_MS);
+      } catch (e) {
+        A._timeReadBack = null;
+      }
+    }
+    A._timeReadBack = rb;
+    rb.timer = setTimeout(look, A.TIME_LOOK_MS);
   };
 
   // A number the pilot typed, by the app's rule for typed numbers (NumberParsing.TryParseTyped,
@@ -966,8 +1094,7 @@
     var said = (label ? label + ': ' : '') + (typed ? typed + ' ' : '') + A.NOT_ENTERED;
     if (input.__simPanelRefused === said) return;
     input.__simPanelRefused = said;
-    A._alerts.push(said);
-    A._dirty = true;
+    A.say(said);
   };
 
   // M4, a dropdown pick. UNMEASURED live: the pick was never made (docs/sim-toolbar.md, M4: a pick

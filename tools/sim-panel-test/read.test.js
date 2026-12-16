@@ -294,9 +294,28 @@ test('a slider reads its own numbers, its number box beside it', () => {
   assert.deepEqual([speed[0].value, speed[0].min, speed[0].max, speed[0].step], ['46', 10, 100, 0.01]);
   assert.equal(speed[1].value, '45.56');
   assert.equal(node(speed[1]).tagName, 'INPUT');
-  const time = read('weather').els.filter(e => e.controlType === 'range' && e.text === 'Time, minute of the day');
+});
+
+test('the time block\'s slider is one typed time field, set on Enter only', () => {
+  const w = read('weather');
+  const time = find(w.els, 'Local time, hours and minutes');
   assert.equal(time.length, 1);
-  assert.deepEqual([time[0].value, time[0].min, time[0].max, time[0].step], ['184', 0, 1439, 1]);
+  assert.deepEqual([time[0].controlType, time[0].value, time[0].commit, time[0].commitHint],
+    ['text', '03:04', 'enter', 'Press Enter to set it.']);
+  assert.equal(w.node(time[0]).getAttribute('name'), 'Sliderelement_Time');
+  for (const e of w.els) {
+    const el = w.node(e);
+    if (el) assert.ok(!(e.controlType === 'range' && insidePart(el, 'flight_conditions_time')), e.text);
+    assert.ok(!/minute of the day/.test(e.text), e.text);
+  }
+  // The value is the slider's own minute, as 24-hour hours and minutes, never the clock text.
+  const at = m => find(read('weather', doc => { doc.querySelector('[name=Sliderelement_Time]').manipulator.m_nValue = m; }).els,
+    'Local time, hours and minutes')[0].value;
+  assert.equal(at(0), '00:00');
+  assert.equal(at(1439), '23:59');
+  assert.equal(at(929.6), '15:30');
+  assert.equal(at('184'), '');
+  assert.equal(at(undefined), '');
 });
 
 // The decimals a number is written with; an exponent counts as too many.
@@ -327,7 +346,8 @@ test('a slider\'s numbers are plain decimals on a grid that holds its value', ()
       checked++;
     });
   }
-  assert.ok(checked >= 20);
+  // Every range item of the fixtures: three in each Camera fixture, five in each Weather one (the time is a text field).
+  assert.equal(checked, 19);
   // Weather's two noisy sliders read with their boxes' precision.
   const w = read('weather').els;
   for (const name of ['Temperature MSL', 'Pressure MSL']) {

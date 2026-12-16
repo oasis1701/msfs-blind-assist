@@ -4,7 +4,7 @@ heading|Time
 /checkbox|Real time=true [dim]
 static|3:04 AM UTC+2
 static|1:04 AM UTC
-/range|Time, minute of the day=184
+/text|Local time, hours and minutes=03:04
 button|Time 3:04 AM, less
 button|Time 3:04 AM, more
 button|Month December, previous
