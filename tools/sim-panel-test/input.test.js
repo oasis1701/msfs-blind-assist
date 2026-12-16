@@ -152,6 +152,49 @@ test('previous and next act as M5 measured', () => {
   assert.deepEqual(window.__focused, []);
 });
 
+// --- Basic controls: a device and a preset step (TBAR-15) ---
+
+// The shown preset lines of Basic controls, in order: General, Airplanes, the aircraft's own.
+function presetLine(document, n) {
+  return [...document.querySelectorAll('[resource-path$="/controls_preset.uxml"]')].filter(p => p.getAttribute('data-vis') === '1')[n];
+}
+const AIRPLANES_NEXT = 'Airplanes controls (4): Keyboard Airplanes Default, next';
+
+test('a preset step is one click on its own arrow, nothing focused', () => {
+  const { els, A, window, document } = read('basic-controls');
+  const targets = [];
+  document.addEventListener('click', e => targets.push(e.target), true);
+  assert.equal(A.clickElement(find(els, AIRPLANES_NEXT).idx), true);
+  assert.deepEqual(window.__presses, ['click:Switch_Right']);
+  assert.deepEqual(targets, [presetLine(document, 1).querySelector('[name=Switch_Right]')]);
+  assert.deepEqual(window.__focused, []);
+});
+
+test('a device press is one click on its button', () => {
+  const { els, A, window, document } = read('basic-controls');
+  const targets = [];
+  document.addEventListener('click', e => targets.push(e.target), true);
+  assert.equal(A.clickElement(find(els, 'Mouse').idx), true);
+  assert.deepEqual(window.__presses, ['click:TextButton_Medium_Device_1']);
+  assert.equal(targets[0].parentElement.getAttribute('name'), 'Controls_Device');
+  assert.deepEqual(window.__focused, []);
+});
+
+test('a preset arrow is judged by its own flags only', () => {
+  const off = read('basic-controls');
+  const arrow = presetLine(off.document, 1).querySelector('[name=Switch_Right]');
+  arrow.visualFlags = Object.assign({}, arrow.visualFlags, { disabled: true });
+  assert.equal(off.A.clickElement(find(off.els, AIRPLANES_NEXT).idx), false);
+  assert.deepEqual(off.window.__presses, []);
+  // The sim locks the block while a locked or default preset is loaded; the arrow is still pressed.
+  const locked = read('basic-controls');
+  const block = presetLine(locked.document, 1).querySelector('[resource-path$="/switchblocklight.uxml"]');
+  block.visualFlags = Object.assign({}, block.visualFlags, { locked: true });
+  assert.equal(locked.A.clickElement(find(locked.els, AIRPLANES_NEXT).idx), true);
+  assert.deepEqual(locked.window.__presses, ['click:Switch_Right']);
+  assert.deepEqual(locked.window.__focused, []);
+});
+
 // --- sliders (M2) and number boxes (M3) ---
 
 test('a slider is set by the call M2 measured, with no focus', () => {

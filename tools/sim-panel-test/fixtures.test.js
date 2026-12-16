@@ -1,6 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
 const { load } = require('./run');
 
 const IDS = ['PANEL_WEATHER_REWORKED', 'PANEL_CAMERA', 'PANEL_ATC', 'PANEL_SETTINGS'];
@@ -53,6 +55,34 @@ test('the custom-toolbar fixture names no add-on panel', () => {
   });
 });
 
+// An allow list: the fixture holds these names and no other, so the test names no real hardware.
+test('the basic-controls fixture names only neutral devices, presets and aircraft', () => {
+  const { document } = load('basic-controls', AGENT);
+  const parts = name => [].filter.call(document.querySelectorAll('[resource-path$="/' + name + '.uxml"]'), p => p.getAttribute('data-vis') === '1');
+  const DEVICES = ['Mouse', 'Keyboard', 'Sample Pedals', 'Sample Throttle', 'Sample Stick'];
+  const devices = parts('controls_device');
+  assert.deepEqual(devices.map(d => d.manipulator.device.displayName), DEVICES);
+  assert.deepEqual(devices.map(d => d.manipulator.device.rawName), DEVICES);
+  assert.deepEqual(devices.map(d => d.querySelector('[name=TextButton_Medium_Device_1] .marquee__content').textContent.trim()), DEVICES);
+  assert.deepEqual(devices.map(d => d.querySelector('[name=IconButton_Squared_Settings] [name=AltText]').textContent.trim()),
+    DEVICES.map(n => 'Action Settings, ' + n));
+  const FILE = /^(|inputprofile_100[1-3]|keyboard_20(20|24)_(transversal|planes)\.xml)$/;
+  const PRESETS = ['TT:GENERIC.NONE', 'Keyboard Default', 'Keyboard 2024 Transversal', 'Keyboard 2020 Transversal',
+    'Keyboard Airplanes Default', 'Custom Preset 1', 'Keyboard 2024 Planes', 'Keyboard 2020 Planes'];
+  const lines = parts('controls_preset');
+  assert.equal(lines.length, 3);
+  for (const line of lines) {
+    for (const d of line.manipulator.data) {
+      assert.ok(FILE.test(d.fileName), d.fileName);
+      assert.ok(PRESETS.indexOf(d.displayName) >= 0, d.displayName);
+    }
+    for (const n of line.querySelector('[resource-path$="/switchblocklight.uxml"]').manipulator.datas) assert.ok(PRESETS.indexOf(n) >= 0, n);
+  }
+  assert.equal(lines[2].querySelector('[name=Title]').textContent.trim(), 'Specific Sample Aircraft controls (0)');
+  const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'basic-controls.html'), 'utf8');
+  assert.ok(!/inputprofile_\d{5,}/.test(raw));
+});
+
 for (const f of ['weather', 'camera', 'communication', 'custom-toolbar']) test(f + ' carries framework state', () => {
   const { document } = load(f, AGENT);
   assert.ok(document.querySelectorAll('ui-resource-element[data-vis="1"]').length > 0);
@@ -61,7 +91,7 @@ for (const f of ['weather', 'camera', 'communication', 'custom-toolbar']) test(f
 test('each panel fixture is its own panel page', () => {
   const pages = { weather: 'PANEL_WEATHER_REWORKED', 'weather-dropdown-open': 'PANEL_WEATHER_REWORKED', camera: 'PANEL_CAMERA',
     'camera-accordion-open': 'PANEL_CAMERA', 'camera-accordion-scrolled': 'PANEL_CAMERA', communication: 'PANEL_ATC',
-    'custom-toolbar': 'PANEL_SETTINGS' };
+    'custom-toolbar': 'PANEL_SETTINGS', 'basic-controls': 'PANEL_CONTROLS' };
   for (const f of Object.keys(pages)) {
     assert.equal(load(f, AGENT).document.querySelector('ui-panel').m_panelInfos.panelID, pages[f], f);
   }
