@@ -22,6 +22,28 @@
 
   function trim(s) { return String(s === null || s === undefined ? '' : s).replace(/^\s+|\s+$/g, ''); }
 
+  // An element's text from its text nodes, never textContent: a text-marquee's textContent reads
+  // undefined in the sim (docs/sim-toolbar.md, "Traps").
+  function textOf(el) {
+    var out = '';
+    for (var n = el.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 3) out += n.nodeValue;
+      else if (n.nodeType === 1) out += textOf(n);
+    }
+    return out;
+  }
+
+  // A button's shown title: the first [name=Title] in it that holds text. Whether it is rendered
+  // is not asked: in the captured toolbar no button's title is.
+  function titleOf(button) {
+    var titles = button.querySelectorAll('[name=Title]');
+    for (var i = 0; i < titles.length; i++) {
+      var t = trim(textOf(titles[i]));
+      if (t) return t;
+    }
+    return '';
+  }
+
   function panelDataOf(button) {
     var m = button.manipulator;
     if (!m || typeof m.getData !== 'function') return null;
@@ -50,8 +72,7 @@
     for (var i = 0; i < ids.length; i++) {
       var b = buttonFor(ids[i]);
       if (!b) continue;
-      var title = b.el.querySelector('[name=Title]');
-      panels.push({ id: ids[i], name: trim(title ? title.textContent : ''), state: trim(b.panel.state) });
+      panels.push({ id: ids[i], name: titleOf(b.el), state: trim(b.panel.state) });
     }
     return JSON.stringify({ ok: true, panels: panels });
   }

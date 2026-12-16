@@ -15,7 +15,7 @@ namespace MSFSBlindAssist.SimConnect
 
     /// <summary>The panel lifecycle's waits and counts.</summary>
     internal sealed record SimToolbarTimings(int ListIntervalMs = 1000, int PollMs = 250, int OpenAttempts = 20,
-        int FirstPushSteps = 10, int CloseCheckMs = 3000, int ExitCloseMs = 1500, int ListFailuresBeforeGone = 3);
+        int FirstPushMs = 10_000, int CloseCheckMs = 3000, int ExitCloseMs = 1500, int ListFailuresBeforeGone = 3);
 
     /// <summary>
     /// The sim's toolbar page, called one-shot, one call at a time. <c>heldPageId</c> is the panel

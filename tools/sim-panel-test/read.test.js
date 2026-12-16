@@ -167,6 +167,45 @@ test('a choice the data marks disabled reads as unavailable', () => {
   assert.deepEqual(els.filter(e => e.controlType === 'select')[1].options, ['AMSL (unavailable)', 'AGL']);
 });
 
+test('choices that show the same text are numbered, so each option names one choice', () => {
+  const options = titles => selects(read('weather', doc => {
+    const data = dropdowns(doc).presets.manipulator.m_virtualFetcher.m_arrayData;
+    titles.forEach((t, k) => { data[11 + k].payload.title = t; });
+    data[13].payload.disabled = true;
+  }).els)[0];
+  // Choices 11 to 13 have no row in the page: they read as the data holds them.
+  const twice = options(['Storm', 'Weather Preset 3', 'Storm']);
+  assert.deepEqual(twice.options.slice(-4), ['Weather Preset 1', 'Storm 1', 'Weather Preset 3', 'Storm 2 (unavailable)']);
+  assert.equal(new Set(twice.options).size, twice.options.length);
+  // A number that would give another choice's own text is skipped.
+  assert.deepEqual(options(['Storm', 'Storm 1', 'Storm']).options.slice(-3), ['Storm 2', 'Storm 1', 'Storm 3 (unavailable)']);
+  // The value is the current choice's own option, the second of two alike included.
+  const current = selects(read('weather', doc => {
+    const dd = dropdowns(doc).presets, data = dd.manipulator.m_virtualFetcher.m_arrayData;
+    data[11].payload.title = 'Storm'; data[13].payload.title = 'Storm';
+    for (const x of data) x.payload.selected = false;
+    data[13].payload.selected = true;
+    dd.manipulator.m_currentItemIdx = 13;
+  }).els)[0];
+  assert.equal(current.value, 'Storm 2');
+  assert.equal(current.options.indexOf('Storm 2'), 13);
+});
+
+test('a label held by a child of the claimed element is not read again as a line', () => {
+  // "Real time" follows its switch in the page. Put before it, inside a wrapper: the walk reads the
+  // line on the label itself, and the switch then claims the wrapper.
+  const { els } = read('weather', doc => {
+    const label = doc.querySelector('[name=Live]'), toggle = label.previousElementSibling;
+    assert.equal(part(toggle), 'toggleelement');
+    const wrap = doc.createElement('div');
+    wrap.setAttribute('data-vis', '1');
+    toggle.parentNode.insertBefore(wrap, toggle);
+    wrap.appendChild(label);
+  });
+  assert.deepEqual(els.filter(e => e.text === 'Real time').map(e => e.kind || e.controlType), ['checkbox']);
+  assert.deepEqual(els.map(e => e.idx), els.map((_, i) => i + 1));
+});
+
 // Weather's two dropdowns: the presets list (14 choices, 11 rows in the page) and AMSL/AGL.
 function dropdowns(document) {
   const all = [...document.querySelectorAll('[resource-path$="/dropdown.uxml"]')];
@@ -291,10 +330,35 @@ test('a slider reads its own numbers, its number box beside it', () => {
   const { els, node } = read('camera');
   const speed = find(els, 'Freelook Speed');
   assert.deepEqual(speed.map(e => e.controlType), ['range', 'text']);
-  // The slider's own position (46), on the grid of the box's two decimals (45.56).
-  assert.deepEqual([speed[0].value, speed[0].min, speed[0].max, speed[0].step], ['46', 10, 100, 0.01]);
+  // The slider's own position (46) on the slider's own step (1): coarser than the two decimals its
+  // box shows (45.56), and one arrow key in the window moves what the sim's slider moves.
+  assert.deepEqual([speed[0].value, speed[0].min, speed[0].max, speed[0].step], ['46', 10, 100, 1]);
   assert.equal(speed[1].value, '45.56');
   assert.equal(node(speed[1]).tagName, 'INPUT');
+});
+
+test('a slider keeps its box\'s decimals where its own step is no plain grid for its value', () => {
+  const speed = before => find(read('camera', doc => {
+    const line = [].find.call(doc.querySelectorAll('[resource-path$="/settingline.uxml"]'), l => /Freelook Speed/.test(l.textContent));
+    before(line.querySelector('[resource-path$="/sliderelement.uxml"]').manipulator);
+  }).els, 'Freelook Speed')[0];
+  const shape = e => [e.value, e.min, e.max, e.step];
+  // The value off the slider's own grid (a typed 45.56), a noisy step, no step: the box's two decimals.
+  assert.deepEqual(shape(speed(m => { m.m_nValue = 45.56; })), ['45.56', 10, 100, 0.01]);
+  assert.deepEqual(shape(speed(m => { m.calculator.Step = 0.9000000357627869; })), ['46', 10, 100, 0.01]);
+  assert.deepEqual(shape(speed(m => { delete m.calculator.Step; })), ['46', 10, 100, 0.01]);
+  // A plain step of one decimal that holds the value is the grid.
+  assert.deepEqual(shape(speed(m => { m.calculator.Step = 0.5; })), ['46', 10, 100, 0.5]);
+});
+
+test('a number box that writes its decimals with a comma gives its slider those decimals', () => {
+  const { agent: A } = load('weather', AGENT);
+  assert.deepEqual(['29,92', '29.92', '0,00', '59', '1.234,5', ''].map(A.decimalsOf), [2, 2, 2, 0, 1, 0]);
+  assert.deepEqual([0.04016077, 2.7, 1].map(A.decimalsOf), [4, 1, 0]);
+  const pressure = find(read('weather', doc => {
+    for (const i of doc.querySelectorAll('input')) if (i.value === '29.92') i.value = '29,92';
+  }).els, 'Pressure MSL')[0];
+  assert.deepEqual([pressure.value, pressure.step], ['29.92', 0.01]);
 });
 
 test('the time block\'s slider is one typed time field, set on Enter only', () => {
@@ -339,7 +403,11 @@ test('a slider\'s numbers are plain decimals on a grid that holds its value', ()
         : Math.min(decimals(Number(node(e).manipulator.calculator.Step.toFixed(10))), 4);
       const what = f + ': ' + e.text;
       for (const x of [e.value, e.min, e.max, e.step]) assert.ok(decimals(x) <= d, what + ' ' + x + ' has more than ' + d + ' decimals');
-      if (box) assert.equal(e.step, Number(Math.pow(10, -d).toFixed(d)), what);
+      if (box) {
+        // The box's decimals, or the slider's own step where that is coarser (Camera's Freelook Speed).
+        const fine = Number(Math.pow(10, -d).toFixed(d)), own = node(e).manipulator.calculator.Step;
+        assert.ok(e.step === fine || (e.step === own && own > fine), what + ': step ' + e.step);
+      }
       const v = Number(e.value);
       assert.ok(e.min <= v && v <= e.max, what);
       const k = (v - e.min) / e.step;

@@ -81,6 +81,11 @@ public class FbwEfbForm : Form
     // The alerts/confirmation cards spoken and still on screen (key, or text when keyless), so a
     // popped-up alert announces once (not every poll) and again only after it has gone and returned.
     private readonly HashSet<string> _announcedAlerts = new();
+    // The list ApplyElements last read, and the alerts of every pushed list a newer push replaced
+    // before ApplyElements read it: a reader may put an alert in one push only (the sim panel
+    // reader does), and two pushes can arrive within one turn of the UI thread. Locked on itself.
+    private volatile List<EFBElement>? _readElements;
+    private readonly List<(string Kind, string? Key, string Text)> _unreadAlerts = new();
 
     // Browser mode = WebView2 semantic document; otherwise the native list.
     private bool _useBrowser = true;
@@ -401,6 +406,12 @@ public class FbwEfbForm : Form
                 case "step":      el.Step = ParseInv(kv.Value); break;
             }
         }
+        // The list this push replaces, if ApplyElements never read it: its alerts are still to be spoken.
+        var replaced = _elements;
+        if (!ReferenceEquals(replaced, _readElements))
+            lock (_unreadAlerts)
+                foreach (var old in replaced)
+                    if (old.Kind == "alert") _unreadAlerts.Add((old.Kind, old.Key, old.Text));
         _elements = byIndex.Values.ToList();
         SafeBeginInvoke(ApplyElements);
     }
@@ -466,7 +477,12 @@ public class FbwEfbForm : Form
         // same error text under a new key speaks again. An alert is its key AND its text: the
         // BlueBird 757 tablet keeps one alert under the fixed key "alert" whose words change, and
         // each new text is a new alert.
-        var fresh = TakeNewAlerts(_elements.Select(e => (e.Kind, (string?)e.Key, e.Text)), _announcedAlerts);
+        // First the alerts of pushes this call never saw (replaced before it ran), then this list's.
+        var elements = _elements;
+        _readElements = elements;
+        List<(string Kind, string? Key, string Text)> unread;
+        lock (_unreadAlerts) { unread = _unreadAlerts.ToList(); _unreadAlerts.Clear(); }
+        var fresh = TakeNewAlerts(unread.Concat(elements.Select(e => (e.Kind, (string?)e.Key, e.Text))), _announcedAlerts);
         if (fresh.Count > 0) _announcer.AnnounceImmediate(JoinAlerts(fresh));
 
         if (_useBrowser && !_webViewFailed)

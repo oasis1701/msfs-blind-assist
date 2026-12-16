@@ -601,7 +601,7 @@ Inside a panel:
 - **Buttons and tabs:** press Enter or Space. You hear *"Activating"* and the button's name, and the press goes to the panel in the simulator. A tab or button that is chosen has *"(selected)"* after its name. A button the panel has switched off has *", dimmed"* at the end of its name, and pressing it says *"Unavailable"*.
 - **Check boxes** are the panel's switches.
 - **Sliders and number boxes:** a setting with a number has a slider and, after it, an edit field with the same name. For an exact value, go into the edit field, type the number and press Enter. A comma or a point both work as the decimal separator. Do not type a thousands separator: type *5000*, not *5,000*. BA refuses such an entry, changes nothing and says so, for example *"Pressure MSL: 5,000 not entered. Type a plain number, with no thousands separator."*
-- **Choice lists:** move through them with the arrow keys. BA sets your choice in the simulator a moment after you stop, so you can arrow past choices without each one being sent.
+- **Choice lists:** move through them with the arrow keys. BA sets your choice in the simulator a moment after you stop, so you can arrow past choices without each one being sent. Choices that have the same name in the simulator are numbered so you can tell them apart, for example *"Storm 1"* and *"Storm 2"*.
 - **Previous and next buttons:** a setting that steps through values, such as the month, is two buttons that say the value, for example *"Month December, previous"* and *"Month December, next"*. When you press one, BA says its new name with the new value.
 - **Long lists:** when a list holds more rows than the window shows, it has an **Earlier rows** button before its rows and a **Later rows** button after them, which say which rows are shown, for example *"Later rows (showing 16 to 24 of 24)"*. Press them to move through the list.
 
@@ -633,6 +633,7 @@ A **Reset position** button, then one check box for each of the toolbar's other 
 - *"Activating"* and the button's name when you press a button or a tab, as in the other tablet windows; *"Unavailable"* when the button is dimmed.
 - The new name of a previous, next, less, more, Earlier rows or Later rows button after you press it.
 - *"Pressure MSL: 5,000 not entered. Type a plain number, with no thousands separator."* (with the setting's name and what you typed) when BA refuses a number you typed. Nothing is changed in the simulator.
+- *"Not pressed: the panel changed. Press it again."* when the panel changed just as you pressed a button, and *"Not set: the panel changed. Set it again."* for a value you set. BA sent nothing to the simulator.
 - Nothing else for a check box, a slider or a choice list: your screen reader says the control, and the change shows in the window.
 
 ### What it does not cover {#in-sim-toolbar-not-covered}
@@ -646,7 +647,7 @@ The Basic controls panel, the panels that add-ons put on the simulator's toolbar
 - ***"Could not open the Weather panel."*** (with the panel's name) The simulator did not open the panel, or BA could not read it. Choose its button again.
 - ***"Weather panel did not close."*** (with the panel's name) BA pressed the panel's toolbar button to close it, and the simulator still shows it as open. You can hear this a few seconds after you have hidden the window. The panel's button in the window says *"(open)"*: choose it, then choose another panel or hide the window, and BA presses it once more.
 - **The panel's content gives way to *"Opening Weather…"* by itself.** BA lost the panel's page in the simulator and is looking for it again. The content comes back by itself; if it does not, you hear *"Could not open the Weather panel."*
-- **A press does nothing.** When the panel changes just as you press, as the ATC choices in Communication do by themselves, BA does not send the press, because it could reach another control than the one you heard. The window then shows the panel as it is now: press again.
+- ***"Not pressed: the panel changed. Press it again."*** or ***"Not set: the panel changed. Set it again."*** When the panel changes just as you press or set something, as the ATC choices in Communication do by themselves, BA does not send it, because it could reach another control than the one you heard. The window then shows the panel as it is now: press or set it again.
 - ***"Waiting for the simulator's toolbar."*** BA has lost the simulator's toolbar. For the panel that was shown, BA says, for example, *"Weather panel closed."*, and closes it in the simulator when the toolbar comes back. Nothing opens by itself, so choose the panel again then.
 
 ## Flows and Checklists {#checklists}

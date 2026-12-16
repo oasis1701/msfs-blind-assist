@@ -47,6 +47,21 @@ test('the name is read from the page, whatever the language', () => {
   assert.deepEqual(r.panels, [{ id: 'PANEL_WEATHER_REWORKED', name: 'Wetter', state: 'Invisible' }]);
 });
 
+// A text-marquee's textContent reads undefined in the sim, and a button can hold an empty Title
+// before the one with its name: the name is the first Title that holds text, read from text nodes.
+test('the name is read from text nodes, past a Title that holds none', () => {
+  const { document, agent: T } = load('toolbar', AGENT);
+  const b = button(document, 'PANEL_WEATHER_REWORKED');
+  const title = b.querySelector('[name=Title]');
+  const marquee = document.createElement('text-marquee');
+  marquee.setAttribute('name', 'Title');
+  marquee.innerHTML = '<span class="marquee__content"></span>';
+  b.insertBefore(marquee, b.firstChild);
+  Object.defineProperty(title, 'textContent', { get() { return undefined; } });
+  const r = JSON.parse(T.list(['PANEL_WEATHER_REWORKED']));
+  assert.deepEqual(r.panels, [{ id: 'PANEL_WEATHER_REWORKED', name: 'Weather', state: 'Invisible' }]);
+});
+
 test('toggle presses that ID once through _toggleVisible', () => {
   const { window, agent: T } = load('toolbar', AGENT);
   assert.deepEqual(JSON.parse(T.toggle('PANEL_CAMERA')), { ok: true, before: 'Invisible' });
