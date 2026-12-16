@@ -965,7 +965,9 @@
   //   2. a text A.typedTime refuses, or a minute outside the slider's own bounds: nothing sent,
   //      SAID every time (CORE-7: a validation error always speaks; the window posts this box once
   //      per Enter, each one the pilot's own act), false;
-  //   3. the minute the slider holds already: nothing sent, the read-back said at once, true;
+  //   3. the minute the slider holds already: nothing sent, true; the read-back said at once, unless
+  //      one waits from an earlier set: then nothing is said now and the waiting one is left as it
+  //      is (the window posts again on a second Enter with the same text: one set, one sentence);
   //   4. else the slider's own commit call (A.setBareSlider), the keyboard handed back, and the
   //      read-back started (A.startTimeReadBack), true.
   A.TIME_NOT_ENTERED = 'not entered. Type hours and minutes, for example 15:30 or 3:30 PM.';
@@ -977,7 +979,10 @@
       A.say(A.TIME_LABEL + ': ' + (typed ? typed + ' ' : '') + A.TIME_NOT_ENTERED);
       return false;
     }
-    if (minute === A.sliderMinute(slider)) { A.say(A.timeReadBack(slider)); return true; }
+    if (minute === A.sliderMinute(slider)) {
+      if (!A._timeReadBack) A.say(A.timeReadBack(slider));
+      return true;
+    }
     var before = A.localTime(slider);
     A.setBareSlider(slider, minute);
     A.handBackKeyboard();

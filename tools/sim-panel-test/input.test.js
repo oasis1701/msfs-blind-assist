@@ -446,6 +446,24 @@ test('a newer time set drops the older read-back', async () => {
   assert.deepEqual(window.__presses, ['setValue:Sliderelement_Time:930,true', 'setValue:Sliderelement_Time:960,true']);
 });
 
+// The window posts again on a second Enter with the same text: one set, one sentence.
+test('the same time entered again while its read-back waits says one sentence', async () => {
+  const { els, A, window, document } = read('weather');
+  const box = find(els, TIME, 'text');
+  assert.equal(A.setValue(box.idx, '15:30'), true);
+  assert.deepEqual(window.__presses, ['setValue:Sliderelement_Time:930,true']);
+  // The stub records the call only; the sim's slider would now hold the minute.
+  document.querySelector('[name=Sliderelement_Time]').manipulator.m_nValue = 930;
+  assert.equal(A.setValue(box.idx, '15:30'), true);
+  assert.deepEqual(window.__presses, ['setValue:Sliderelement_Time:930,true']);
+  localTimeText(document).textContent = '3:30 PM';
+  let said = [];
+  await waitFor(() => (said = said.concat(alertTexts(pass(A)))).length > 0, 'the read-back', 1000);
+  await sleep(300);
+  said = said.concat(alertTexts(pass(A)));
+  assert.deepEqual(said, ['Time 3:30 PM']);
+});
+
 test('a time slider gone from the page reads nothing back', async () => {
   const { els, A, document } = read('weather');
   assert.equal(A.setValue(find(els, TIME, 'text').idx, '15:30'), true);
