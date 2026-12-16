@@ -394,6 +394,7 @@ public class FbwEfbForm : Form
                 case "announceChange": el.AnnounceChange = kv.Value == "true"; break;
                 case "key":       el.Key = kv.Value; break;
                 case "commit":    el.Commit = kv.Value; break;
+                case "commitHint": el.CommitHint = kv.Value; break;
                 case "options":   el.Options = string.IsNullOrEmpty(kv.Value) ? null : kv.Value.Split(OptionSeparator); break;
                 case "min":       el.Min = ParseInv(kv.Value); break;
                 case "max":       el.Max = ParseInv(kv.Value); break;
@@ -551,6 +552,7 @@ public class FbwEfbForm : Form
             announceChange = e.AnnounceChange,
             key = e.Key,
             commit = e.Commit,
+            commitHint = e.CommitHint,
             options = e.Options,
             min = e.Min,
             max = e.Max,
@@ -1080,6 +1082,7 @@ public class FbwEfbForm : Form
         public bool AnnounceChange;   // agent opt-in: speak this control's post-press label change (MD-11 stepper arrows + tiles)
         public string Key = "";       // agent-stamped reconcile key for a control whose LABEL carries changing state; "" = key by label
         public string Commit = "";    // agent opt-in: "enter" makes a text box post its set only on Enter ("" = on change, as before)
+        public string CommitHint = ""; // agent opt-in: an Enter-only box's spoken hint ("" = the tablet's "Press Enter to type it on the tablet.")
         public string[]? Options;
         public double? Min;      // range (slider) bounds for controlType "range"
         public double? Max;
@@ -1272,8 +1275,9 @@ public class FbwEfbForm : Form
         // rejects it and keeps its old text). Leaving the box shows the tablet's text again, saying
         // '<label> not changed' only for typed text that Enter never sent (the runner said what
         // the tablet reads). Its accessible description says Enter types it (NVDA says it after
-        // the name, role and value as the box gets the focus; the final review's M6).
-        inp.setAttribute('aria-description', 'Press Enter to type it on the tablet.');
+        // the name, role and value as the box gets the focus; the final review's M6). A reader may give
+        // its own sentence (commitHint, the in-sim toolbar's Weather time); the tablet's stays the default.
+        inp.setAttribute('aria-description', it.commitHint || 'Press Enter to type it on the tablet.');
         inp._val = it.value || ''; inp._sent = false; inp._dirty = false;
         inp.addEventListener('input', function () { inp._dirty = true; inp._sent = false; });
         inp.addEventListener('keydown', function (ev) {

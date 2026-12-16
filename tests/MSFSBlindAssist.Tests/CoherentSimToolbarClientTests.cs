@@ -349,6 +349,34 @@ public class CoherentSimToolbarClientTests
         AssertRow();
     }
 
+    // Weather's time field is an Enter-only box with its own hint: both reach the window behind the row buttons.
+    [Fact]
+    public async Task An_enter_only_item_keeps_its_commit_and_hint_behind_the_row_buttons()
+    {
+        using var rig = new Rig();
+        await rig.Step();
+        rig.Click(Weather);
+        await rig.Step();
+        rig.Link.PushRaw(new Dictionary<string, string>
+        {
+            ["count"] = "1",
+            ["page"] = Weather,
+            ["items.0.aidx"] = "3",
+            ["items.0.text"] = "Local time, hours and minutes",
+            ["items.0.type"] = "text",
+            ["items.0.value"] = "03:04",
+            ["items.0.commit"] = "enter",
+            ["items.0.commitHint"] = "Press Enter to set it.",
+        });
+        await rig.Step();
+
+        Assert.Equal("5", rig.Last["count"]);
+        Assert.Equal("Local time, hours and minutes", rig.Item(4, "text"));
+        Assert.Equal("enter", rig.Item(4, "commit"));
+        Assert.Equal("Press Enter to set it.", rig.Item(4, "commitHint"));
+        Assert.Equal("panel:" + Weather, rig.Item(0, "key"));
+    }
+
     [Fact]
     public async Task Choosing_another_panel_closes_the_first()
     {

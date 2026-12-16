@@ -594,6 +594,10 @@ namespace MSFSBlindAssist.SimConnect
                     // whose label carries changing state. Present only when stamped, so a key-less
                     // agent's push is unchanged.
                     if (!string.IsNullOrEmpty(elements[i].key)) data[$"items.{i}.key"] = elements[i].key!;
+                    // An Enter-only text box and its own hint (the in-sim toolbar's Weather time). Present
+                    // only when stamped, so no other reader's push changes by a byte.
+                    if (!string.IsNullOrEmpty(elements[i].commit)) data[$"items.{i}.commit"] = elements[i].commit!;
+                    if (!string.IsNullOrEmpty(elements[i].commitHint)) data[$"items.{i}.commitHint"] = elements[i].commitHint!;
                     // Options for a real <select>; unit-separator joined.
                     if (elements[i].options is { Count: > 0 })
                         data[$"items.{i}.options"] = string.Join(OptionSeparator, elements[i].options!);
@@ -805,6 +809,13 @@ namespace MSFSBlindAssist.SimConnect
             // Agent-stamped reconcile key for an element whose label carries changing state (the MD-11
             // reader only). The shell keys the node by it instead of the label; absent everywhere else.
             public string? key { get; set; }
+            // Agent opt-in: "enter" makes the shell's text box post its set only on Enter (the in-sim
+            // toolbar's Weather time); absent everywhere else. Not in
+            // ElementsSignature: an item's commit mode never changes while its text and type stay.
+            public string? commit { get; set; }
+            // Agent opt-in: that Enter-only box's own spoken hint (the in-sim toolbar's Weather time); absent
+            // everywhere else, where the shell keeps the tablet's. Not in ElementsSignature, as commit.
+            public string? commitHint { get; set; }
             public List<string>? options { get; set; }
             public double? min { get; set; }
             public double? max { get; set; }
