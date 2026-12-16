@@ -140,6 +140,12 @@
   // A label element is used by its control and is not read again as a line.
   A.claim = function (el) { el.__simPanelClaim = A._scrapeId; };
   A.isClaimed = function (el) { return el.__simPanelClaim === A._scrapeId; };
+  // The element or one it sits in is claimed: a label's text can be held by a child of the claimed
+  // element, and the walk stamps the line on that child.
+  A.isClaimedWithin = function (el) {
+    for (var n = el; n && n !== A._rootEl; n = n.parentElement) if (A.isClaimed(n)) return true;
+    return false;
+  };
 
   // A control's label:
   //   1. the text of its enclosing settingline* part without the control's own text;
@@ -289,12 +295,14 @@
   };
 
   // The decimals a value is written with, at most 4. A shown text counts every digit it shows
-  // ("0.00" -> 2, "29.92" -> 2, "59" -> 0); a number counts its own (0.04016077 -> 4, 2.7 -> 1, 1 -> 0).
+  // ("0.00" -> 2, "29.92" -> 2, "59" -> 0), after its last point or comma, since a box may write its
+  // decimals with either ("29,92" -> 2; not measured in the sim); a number counts its own
+  // (0.04016077 -> 4, 2.7 -> 1, 1 -> 0).
   A.MAX_DECIMALS = 4;
   A.decimalsOf = function (v) {
     var shown = typeof v !== 'number';
     var s = shown ? A.norm(v) : (isFinite(v) ? v.toFixed(10) : '');
-    var dot = s.indexOf('.');
+    var dot = shown ? Math.max(s.lastIndexOf('.'), s.lastIndexOf(',')) : s.indexOf('.');
     if (dot < 0) return 0;
     var frac = s.slice(dot + 1).replace(/\D.*$/, '');
     if (!shown) frac = frac.replace(/0+$/, '');
@@ -307,10 +315,28 @@
     return Number((x / p).toFixed(d));
   };
 
+  // The slider's own step as the grid of a slider with a number box showing d decimals: its
+  // decimals and the step, or null. Only a step coarser than 10^-d that is a plain number of at
+  // most d decimals, with the slider's minimum and value plain too and the value on the grid
+  // (Weather's steps and values are noisy floats, and keep the box's decimals).
+  A.ownGrid = function (own, lo, v, d) {
+    if (typeof own !== 'number' || !isFinite(own) || isNaN(lo) || isNaN(v)) return null;
+    if (own <= Math.pow(10, -d) + 1e-9) return null;
+    var ds = A.decimalsOf(own);
+    if (ds > d) return null;
+    var nums = [own, lo, v];
+    for (var i = 0; i < nums.length; i++) if (Math.abs(nums[i] - A.roundTo(nums[i], ds)) > 1e-9) return null;
+    var k = (v - lo) / own;
+    return Math.abs(k - Math.round(k)) < 1e-6 ? { d: ds, step: A.roundTo(own, ds) } : null;
+  };
+
   // A slider's own numbers (M2), never converted (the percent trap), only written as plain decimals
   // a screen reader can say, on a grid the window's range snaps to: min + k x step holds the value.
   //   With a number box: d = the decimals the box shows (input.value); the value rounded to d, the
   //   minimum rounded up and the maximum down to d, the step 10^-d, the value kept within them.
+  //   But where the slider's own step is coarser than that and holds the slider's value
+  //   (A.ownGrid), the grid is the slider's own: Camera's Freelook Speed steps by 1 while its box
+  //   shows "45.56" (M2), and an arrow key in the window must move what the sim's slider moves.
   //   Without one: d = the decimals of the slider's own step; value, minimum and maximum rounded to
   //   d, the step rounded to d and never below 10^-d.
   A.range = function (slider, label, input) {
@@ -322,6 +348,8 @@
     if (input) {
       d = A.decimalsOf(String(input.value == null ? '' : input.value));
       step = Number(Math.pow(10, -d).toFixed(d));
+      var own = A.ownGrid(c.Step, lo, v, d);
+      if (own) { d = own.d; step = own.step; }
       if (!isNaN(lo)) f.min = A.roundTo(lo, d, 'up');
       if (!isNaN(hi)) f.max = A.roundTo(hi, d, 'down');
     } else {
@@ -444,12 +472,21 @@
     }
     return out;
   };
-  // Every choice in list order, " (unavailable)" after a disabled one.
+  // Every choice in list order, " (unavailable)" after a disabled one. The window posts a choice by
+  // its option string and the pick finds it by that string (A.pickCheck), so every string names
+  // ONE choice: choices that show the same text are numbered in list order ("Storm 1", "Storm 2"),
+  // as A.numberNamed numbers buttons, skipping a number that would give another choice's own text.
   A.dropdownOptions = function (el, texts) {
-    var data = A.dropdownData(el), opts = [];
-    for (var j = 0; j < data.length; j++) {
-      var p = (data[j] && data[j].payload) || {};
-      opts.push(texts[j] + (p.disabled ? ' (unavailable)' : ''));
+    var data = A.dropdownData(el), opts = [], count = {}, seen = {}, j;
+    for (j = 0; j < data.length; j++) count['$' + texts[j]] = (count['$' + texts[j]] || 0) + 1;
+    for (j = 0; j < data.length; j++) {
+      var p = (data[j] && data[j].payload) || {}, t = texts[j];
+      if (count['$' + t] > 1) {
+        var numbered;
+        do { seen['$' + t] = (seen['$' + t] || 0) + 1; numbered = t + ' ' + seen['$' + t]; } while (count['$' + numbered]);
+        t = numbered;
+      }
+      opts.push(t + (p.disabled ? ' (unavailable)' : ''));
     }
     return opts;
   };
@@ -774,7 +811,7 @@
     var out = [], nodes = {}, listOf = {}, rowOf = {}, choicesOf = {};
     for (var i = 0; i < A._els.length; i++) {
       var e = A._els[i], node = A._nodes[e.idx];
-      if (e.kind === 'static' && node && A.isClaimed(node)) { node.removeAttribute(A.ATTR); continue; }
+      if (e.kind === 'static' && node && A.isClaimedWithin(node)) { node.removeAttribute(A.ATTR); continue; }
       delete e.__heading;
       var idx = out.length + 1;
       if (node) { node.setAttribute(A.ATTR, String(idx)); nodes[idx] = node; }
@@ -866,6 +903,9 @@
       }
       return JSON.stringify({ ok: true, page: page, elements: els });
     } catch (e) {
+      // The flag was cleared before the pass that failed: the next scrape is a full pass again,
+      // not "unchanged" until the 10th poll (a sentence waiting in A._alerts would wait as long).
+      A._dirty = true;
       return JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) });
     }
   };

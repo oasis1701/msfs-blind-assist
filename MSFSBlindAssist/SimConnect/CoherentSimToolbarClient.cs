@@ -45,6 +45,11 @@ namespace MSFSBlindAssist.SimConnect
         /// </summary>
         internal static readonly string[] PanelIds = { "PANEL_WEATHER_REWORKED", "PANEL_CAMERA", "PANEL_ATC", "PANEL_SETTINGS", "PANEL_CONTROLS" };
 
+        /// <summary>Said when a press was dropped because the panel's items changed under it.</summary>
+        internal const string PressDroppedNotice = "Not pressed: the panel changed. Press it again.";
+        /// <summary>Said when a set (a number, a choice, a slider) was dropped the same way.</summary>
+        internal const string SetDroppedNotice = "Not set: the panel changed. Set it again.";
+
         private const string StateTypeConnected = "fbw_efb_connected";
         private const string StateTypeElements = "fbw_efb_elements";
 
@@ -75,7 +80,8 @@ namespace MSFSBlindAssist.SimConnect
 
         // The shown link's latest elements push. Written by the link's push handler (the link's
         // thread), only while that link is still the shown one; read by the step and by
-        // EnqueueCommand (UI thread). Its data is never changed once pushed.
+        // EnqueueCommand (UI thread). Its data is never changed once pushed. A push the step has
+        // not sent yet hands its alert items on to the push that replaces it (CarryUnsentAlerts).
         private volatile LinkPush? _linkPush;
 
         // The payload last raised to the window. Written by the step's send (the loop); read by
@@ -118,7 +124,8 @@ namespace MSFSBlindAssist.SimConnect
         private LinkPush? _mergedPush;
         // The clock when the last list that answered was asked for.
         private long _lastListMs;
-        private int _stepsWithoutPush;
+        // The clock when the shown link was made: its first push is waited for FirstPushMs from then.
+        private long _shownSinceMs;
         private int _listFailures;
         private bool _gone;
         private bool _connectedSent;
@@ -130,7 +137,11 @@ namespace MSFSBlindAssist.SimConnect
 
         private Task? _loopTask;
 
-        private sealed record LinkPush(ISimPanelLink Link, Dictionary<string, string> Data);
+        private sealed record LinkPush(ISimPanelLink Link, Dictionary<string, string> Data)
+        {
+            /// <summary>The step put this push in a payload. Set by the step; read by the link's push handler.</summary>
+            public volatile bool Sent;
+        }
 
         private enum CloseState
         {
@@ -254,8 +265,10 @@ namespace MSFSBlindAssist.SimConnect
         /// the same text with neither keyed) in what the window was last sent and in the reader's newest push.
         /// The reader numbers its items afresh on every full read, and the window names an item by
         /// that number alone, so between a reader's push and the window's next payload the number can
-        /// name another control. Such a command is dropped unsaid, and the window is sent the newest
-        /// items at once. Runs on the UI thread: it reads the two snapshots only.
+        /// name another control. Such a command is dropped and said (the window has already said
+        /// "Activating" for a press: <see cref="PressDroppedNotice"/>, <see cref="SetDroppedNotice"/>),
+        /// and the window is sent the newest items at once. Runs on the UI thread: it reads the two
+        /// snapshots only.
         /// </summary>
         private void ForwardItemCommand(string command, Dictionary<string, string>? payload)
         {
@@ -269,6 +282,7 @@ namespace MSFSBlindAssist.SimConnect
             if (inWindow == null || inReader == null || !SameItem(inWindow.Value, inReader.Value))
             {
                 Log.Debug("SimToolbar", $"{command} dropped: item {index} is not the same in the window and in the reader's newest push");
+                RaiseNotice(command == "set_element_value" ? SetDroppedNotice : PressDroppedNotice);
                 Interlocked.Exchange(ref _pushRequested, 1);
                 Wake();
                 return;
@@ -738,7 +752,7 @@ namespace MSFSBlindAssist.SimConnect
             var link = _openLink(pageId);
             link.StateUpdated += (_, e) => OnLinkPush(link, e);
             _shownId = id;
-            _stepsWithoutPush = 0;
+            _shownSinceMs = _nowMs();
             _linkDownSinceMs = null;
             _link = link;
             _openingId = null;                      // the link exists: it is the shown panel now
@@ -751,8 +765,57 @@ namespace MSFSBlindAssist.SimConnect
         private void OnLinkPush(ISimPanelLink link, EFBStateUpdateEventArgs e)
         {
             if (e.Type != StateTypeElements || !ReferenceEquals(link, _link)) return;
-            _linkPush = new LinkPush(link, e.Data);
+            var data = e.Data;
+            if (_linkPush is LinkPush older && ReferenceEquals(older.Link, link) && !older.Sent)
+                data = CarryUnsentAlerts(older.Data, data);
+            _linkPush = new LinkPush(link, data);
             Wake();
+        }
+
+        /// <summary>
+        /// The reader puts an alert (a refused number or time, a time's read-back) in ONE pass, and a
+        /// step can take longer than the link's poll, so a push the step never sent would take its
+        /// alerts with it. They are carried into the push that replaces it: its alert items (kind
+        /// "alert") first, each with its own key, then the newer push's items. Carrying one twice does
+        /// no harm, since the window knows an alert by its key and text. Returns <paramref name="newer"/>
+        /// itself when there is nothing to carry.
+        /// </summary>
+        internal static Dictionary<string, string> CarryUnsentAlerts(Dictionary<string, string> older, Dictionary<string, string> newer)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            static int CountOf(Dictionary<string, string> d) =>
+                d.TryGetValue("count", out var c) && int.TryParse(c, NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0;
+            static bool IsAlert(Dictionary<string, string> d, string prefix) =>
+                d.TryGetValue(prefix + "kind", out var kind) && kind == "alert";
+
+            int newerCount = CountOf(newer);
+            var held = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < newerCount; i++)
+            {
+                string p = "items." + i.ToString(inv) + ".";
+                if (IsAlert(newer, p) && newer.TryGetValue(p + "key", out var key)) held.Add(key);
+            }
+
+            var carried = new List<string>();
+            int olderCount = CountOf(older);
+            for (int i = 0; i < olderCount; i++)
+            {
+                string p = "items." + i.ToString(inv) + ".";
+                if (IsAlert(older, p) && !(older.TryGetValue(p + "key", out var key) && held.Contains(key))) carried.Add(p);
+            }
+            if (carried.Count == 0) return newer;
+
+            var data = new Dictionary<string, string>(newer.Count + carried.Count * 12);
+            foreach (var kv in newer)
+                data[ShiftItemKey(kv.Key, carried.Count) ?? kv.Key] = kv.Value;
+            for (int at = 0; at < carried.Count; at++)
+            {
+                string to = "items." + at.ToString(inv) + ".";
+                foreach (var kv in older)
+                    if (kv.Key.StartsWith(carried[at], StringComparison.Ordinal)) data[to + kv.Key.Substring(carried[at].Length)] = kv.Value;
+            }
+            data["count"] = (newerCount + carried.Count).ToString(inv);
+            return data;
         }
 
         private LinkPush? CurrentPush()
@@ -766,7 +829,8 @@ namespace MSFSBlindAssist.SimConnect
         {
             if (_shownId is not string shown || _link is not ISimPanelLink link) return;
             string? why = null;
-            if (push == null && ++_stepsWithoutPush >= _timings.FirstPushSteps) why = "no push";
+            // By the clock, never by steps: every wake runs a step (F5, the window's own refresh after a press).
+            if (push == null && _nowMs() - _shownSinceMs >= _timings.FirstPushMs) why = "no push";
             else if (link.SimKeepsRefusing) why = "the sim keeps refusing the page";
             else if (push != null && push.Data.TryGetValue("page", out var page) && page.Length > 0 && page != shown)
                 why = $"the reader is on {page}";
@@ -917,7 +981,6 @@ namespace MSFSBlindAssist.SimConnect
             _linkPush = null;
             _shownId = null;
             _heldPageId = null;
-            _stepsWithoutPush = 0;
             _linkDownSinceMs = null;
             _mergedPush = null;
             if (link == null) return;
@@ -967,6 +1030,7 @@ namespace MSFSBlindAssist.SimConnect
                     if (ShiftItemKey(kv.Key, rows) is string key) data[key] = kv.Value;
                 data["count"] = (rows + linkCount).ToString(CultureInfo.InvariantCulture);
                 Send(data);
+                push.Sent = true;
             }
             else if ((_shownId ?? _stepWanted) is string opening)
                 PushLines(withRow: true, $"Opening {NameOf(opening)}…");

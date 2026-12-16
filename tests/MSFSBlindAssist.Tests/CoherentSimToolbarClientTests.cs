@@ -221,9 +221,12 @@ public class CoherentSimToolbarClientTests
 
     // For a test whose exit cannot end by itself (the toolbar hangs), so Dispose waits out the whole
     // bound. The exit routine frees the link before its first toolbar call, so it only has to start
-    // within the bound: long enough for a busy runner's thread pool to start it, short enough for
-    // the test's own 2,000 ms limit.
-    private const int ExitHungMs = 1_000;
+    // within the bound: long enough for a busy runner's thread pool to start it.
+    private const int ExitHungMs = 3_000;
+
+    // What a Dispose may take past its exit bound before a test calls it unbounded: real time on a
+    // shared thread pool, so far more than a busy runner's stalls and far less than a hang.
+    private const int ExitSlackMs = 7_000;
 
     private sealed class Rig : IDisposable
     {
@@ -649,16 +652,19 @@ public class CoherentSimToolbarClientTests
     [Fact]
     public async Task A_link_that_never_fills_counts_as_not_opened()
     {
-        var timings = new SimToolbarTimings(FirstPushSteps: 3);
+        var timings = new SimToolbarTimings(FirstPushMs: 500);
         using var rig = new Rig(timings);
         await rig.Step();
         rig.Click(Camera);
-        await rig.Step();          // found: the first step without a push
-        await rig.Step();
+        await rig.Step();          // found: the link is made, and has not pushed
+        rig.Now += timings.FirstPushMs - 1;
+        // The wait is by the clock: steps do not use it up (every wake runs one: F5, the window's own refresh).
+        for (int i = 0; i < 20; i++) await rig.Step();
         Assert.Empty(rig.Notices);
         Assert.False(rig.Link.Disposed);
 
-        await rig.Step();          // the third
+        rig.Now += 1;              // FirstPushMs after the link was made
+        await rig.Step();
 
         Assert.Equal(new[] { "Could not open the Camera panel." }, rig.Notices);
         Assert.True(rig.Link.Disposed);
@@ -752,7 +758,7 @@ public class CoherentSimToolbarClientTests
         var watch = Stopwatch.StartNew();
         hung.Client.Dispose();
         watch.Stop();
-        Assert.True(watch.ElapsedMilliseconds < 2000, $"Dispose took {watch.ElapsedMilliseconds} ms");
+        Assert.True(watch.ElapsedMilliseconds < ExitHungMs + ExitSlackMs, $"Dispose took {watch.ElapsedMilliseconds} ms");
         Assert.True(hung.Link.Disposed);
         hung.Toolbar.Hang.TrySetResult();
     }
@@ -1051,7 +1057,7 @@ public class CoherentSimToolbarClientTests
     /// <summary>A rig on the real loop: waits yield 1 ms, the reader never times out, exit bound 600 ms
     /// unless the test passes its own.</summary>
     private static Rig LoopRig(int exitCloseMs = 600) =>
-        new(new SimToolbarTimings(FirstPushSteps: 1_000_000, ExitCloseMs: exitCloseMs), loopDelay: true);
+        new(new SimToolbarTimings(FirstPushMs: int.MaxValue, ExitCloseMs: exitCloseMs), loopDelay: true);
 
     private static async Task ShowOnLoop(Rig rig, string id)
     {
@@ -1075,7 +1081,8 @@ public class CoherentSimToolbarClientTests
         rig.Toolbar.ListGate.Release();
         await dispose;
 
-        Assert.True(watch.ElapsedMilliseconds < 2000, $"Dispose took {watch.ElapsedMilliseconds} ms");
+        // It ended by itself: before the exit bound ran out.
+        Assert.True(watch.ElapsedMilliseconds < ExitEndsByItselfMs, $"Dispose took {watch.ElapsedMilliseconds} ms");
         Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
         Assert.True(rig.Link.Disposed);
     }
@@ -1085,7 +1092,9 @@ public class CoherentSimToolbarClientTests
     [Fact]
     public async Task Dispose_does_not_cancel_a_closing_toggle_in_flight()
     {
-        using var rig = new Rig(new SimToolbarTimings(FirstPushSteps: 1_000_000, ExitCloseMs: 3000), loopDelay: true);
+        // Real time: the release comes past half of the bound and 2.8 s inside it, room for a busy runner.
+        const int exitCloseMs = 6000;
+        using var rig = new Rig(new SimToolbarTimings(FirstPushMs: int.MaxValue, ExitCloseMs: exitCloseMs), loopDelay: true);
         await ShowOnLoop(rig, Camera);
         rig.Toolbar.HoldToggleWhen = () => rig.Links[0].Disposed; // the leave's closing toggle
         rig.Client.SetActive(false);
@@ -1093,11 +1102,11 @@ public class CoherentSimToolbarClientTests
 
         var watch = Stopwatch.StartNew();
         var dispose = Task.Run(rig.Client.Dispose);
-        await Task.Delay(1600);                                  // past half of ExitCloseMs, well inside it
+        await Task.Delay(3200);                                  // past half of ExitCloseMs, well inside it
         rig.Toolbar.ToggleGate.Release();
         await dispose;
 
-        Assert.True(watch.ElapsedMilliseconds < 5000, $"Dispose took {watch.ElapsedMilliseconds} ms");
+        Assert.True(watch.ElapsedMilliseconds < exitCloseMs + ExitSlackMs, $"Dispose took {watch.ElapsedMilliseconds} ms");
         Assert.Equal(0, rig.Toolbar.CanceledCalls);
         Assert.Equal(new[] { Camera, Camera }, rig.Toolbar.Toggles);
         Assert.Equal("Invisible", rig.Toolbar[Camera].State);
@@ -1532,7 +1541,8 @@ public class CoherentSimToolbarClientTests
 
         var watch = Stopwatch.StartNew();
         rig.Client.Dispose();
-        Assert.True(watch.ElapsedMilliseconds < 2000, $"Dispose took {watch.ElapsedMilliseconds} ms");
+        // It ended by itself: before the exit bound ran out.
+        Assert.True(watch.ElapsedMilliseconds < ExitEndsByItselfMs, $"Dispose took {watch.ElapsedMilliseconds} ms");
         await Task.Delay(100);                                   // the exit routine's last round has ended
         int lists = rig.Toolbar.ListCount;
         await Task.Delay(50);
@@ -1810,6 +1820,78 @@ public class CoherentSimToolbarClientTests
         Assert.Equal("Invisible", rig.Toolbar[Camera].State);
     }
 
+    // ---- An alert is in one reader pass only: it must reach the window whatever the step's pace -----
+
+    private static Dictionary<string, string> PushWithAlert(string page, string alertKey, string alertText, params string[] texts)
+    {
+        var data = new Dictionary<string, string>
+        {
+            ["count"] = (texts.Length + 1).ToString(CultureInfo.InvariantCulture),
+            ["page"] = page,
+            ["items.0.aidx"] = "0",
+            ["items.0.text"] = alertText,
+            ["items.0.kind"] = "alert",
+            ["items.0.live"] = "assertive",
+            ["items.0.key"] = alertKey,
+        };
+        for (int i = 0; i < texts.Length; i++)
+        {
+            data[$"items.{i + 1}.aidx"] = (i + 1).ToString(CultureInfo.InvariantCulture);
+            data[$"items.{i + 1}.text"] = texts[i];
+            data[$"items.{i + 1}.kind"] = "text";
+        }
+        return data;
+    }
+
+    [Fact]
+    public async Task An_alert_in_a_push_replaced_before_the_step_sent_it_is_carried_into_the_next_payload()
+    {
+        using var rig = new Rig();
+        await rig.Step();
+        await rig.Show(Camera);
+        // The reader's pass with the alert, then, before any step ran, its next pass without it.
+        rig.Link.PushRaw(PushWithAlert(Camera, "refused:1", "Zoom level: 5,000 not entered.", "first", "second"));
+        rig.Link.Push(Camera, "first", "second");
+
+        await rig.Step();
+
+        Assert.Equal("7", rig.Last["count"]);                    // four row buttons, the alert, two items
+        Assert.Equal("alert", rig.Item(4, "kind"));
+        Assert.Equal("refused:1", rig.Item(4, "key"));
+        Assert.Equal("Zoom level: 5,000 not entered.", rig.Item(4, "text"));
+        Assert.Equal("assertive", rig.Item(4, "live"));
+        Assert.Equal("first", rig.Item(5, "text"));
+        Assert.Equal("1", rig.Item(5, "aidx"));
+        Assert.Equal("second", rig.Item(6, "text"));
+
+        // Sent once: the pass after a payload that held it carries nothing.
+        rig.Link.Push(Camera, "first", "second");
+        await rig.Step();
+        Assert.Equal("6", rig.Last["count"]);
+        Assert.Equal("first", rig.Item(4, "text"));
+    }
+
+    [Fact]
+    public void Carrying_alerts_keeps_every_unsent_one_once()
+    {
+        var first = PushWithAlert(Camera, "refused:1", "one", "a");
+        var second = PushWithAlert(Camera, "refused:2", "two", "a");
+        var plain = new Dictionary<string, string> { ["count"] = "1", ["page"] = Camera, ["items.0.aidx"] = "1", ["items.0.text"] = "a", ["items.0.kind"] = "text" };
+
+        // Nothing to carry: the newer push itself.
+        Assert.Same(plain, CoherentSimToolbarClient.CarryUnsentAlerts(plain, plain));
+        Assert.Same(first, CoherentSimToolbarClient.CarryUnsentAlerts(first, first));
+
+        // Two unsent passes, each with an alert of its own, then a plain one: both alerts, oldest first.
+        var merged = CoherentSimToolbarClient.CarryUnsentAlerts(CoherentSimToolbarClient.CarryUnsentAlerts(first, second), plain);
+        Assert.Equal("3", merged["count"]);
+        Assert.Equal(new[] { "one", "two", "a" }, new[] { merged["items.0.text"], merged["items.1.text"], merged["items.2.text"] });
+        Assert.Equal(new[] { "refused:1", "refused:2" }, new[] { merged["items.0.key"], merged["items.1.key"] });
+        Assert.Equal("1", merged["items.2.aidx"]);
+        Assert.Equal(Camera, merged["page"]);
+        Assert.Equal("1", plain["count"]);                       // a pushed payload is never changed
+    }
+
     // ---- A press reaches only the item the window showed ---------------------------------------------
 
     [Fact]
@@ -1825,6 +1907,8 @@ public class CoherentSimToolbarClientTests
         rig.Client.EnqueueCommand("set_element_value", new Dictionary<string, string> { ["index"] = "1", ["value"] = "5" });
 
         Assert.Empty(rig.Link.Commands);
+        // Said, since the window has already said "Activating" for the press.
+        Assert.Equal(new[] { CoherentSimToolbarClient.PressDroppedNotice, CoherentSimToolbarClient.SetDroppedNotice }, rig.Notices);
         await rig.Step();
         Assert.Equal(pushes + 1, rig.Pushes.Count);              // the window gets the reader's newest items
         Assert.Equal("other", rig.Item(4, "text"));

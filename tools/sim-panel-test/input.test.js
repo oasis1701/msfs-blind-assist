@@ -638,6 +638,21 @@ test('picking the current choice by the option it reads as sends nothing', async
   assert.deepEqual(window.__presses, []);
 });
 
+test('the second of two choices that show the same text is the one picked', async () => {
+  const { agent: A, window, document } = load('weather', AGENT);
+  const dd = presetsDropdown(document);
+  simulateOpenClose(document, dd);
+  const rows = rowClickRecorder(document);
+  for (const i of [3, 7]) dd.querySelector('[data-virtual-list-index="' + i + '"] [name=Title] span').firstChild.nodeValue = 'Storm';
+  const e = JSON.parse(A.scrape()).elements.filter(x => x.controlType === 'select')[0];
+  assert.deepEqual([e.options[3], e.options[7]], ['Storm 1', 'Storm 2']);
+  // The text both show names neither.
+  assert.equal(A.setValue(e.idx, 'Storm'), false);
+  assert.equal(A.setValue(e.idx, 'Storm 2'), true);
+  await pickIdle(A);
+  assert.deepEqual(rows, ['7']);
+});
+
 test('a choice the dropdown lacks, or one unavailable, is refused', async () => {
   const { A, window, document } = read('weather');
   const dd = amslDropdown(document);
@@ -993,6 +1008,22 @@ test('a first scrape that fails leaves the hand-back to the next full pass', () 
   assert.equal(r.ok, true);
   assert.ok(r.elements.length > 0);
   assert.equal(document.activeElement, document.body);
+});
+
+test('a later pass that fails is tried again at the next scrape, not at the 10th', async () => {
+  const { A, document } = read('camera');
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(JSON.parse(A.scrape()), { ok: true, unchanged: true });
+  // The page changes, and the pass that reads it throws.
+  [].find.call(document.querySelectorAll('span'), s => !s.children.length && s.textContent === 'Reset position').textContent = 'Reset';
+  await new Promise(r => setImmediate(r));
+  const collect = A.collect;
+  A.collect = function () { A.collect = collect; throw new Error('boom'); };
+  assert.equal(JSON.parse(A.scrape()).ok, false);
+  await new Promise(r => setImmediate(r));
+  const next = JSON.parse(A.scrape());
+  assert.equal(next.unchanged, undefined);
+  assert.ok(next.elements.some(e => e.text === 'Reset'));
 });
 
 test('a field outside the panel is left alone', () => {
