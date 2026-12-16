@@ -391,9 +391,14 @@ internal sealed class FakeMd11Aircraft : IMd11FoTransport, IMd11FoFlightState
     {
         Vars["MD11_OVHD_ELEC_EXT_PWR_ON_LT"] = _extConnected ? 1 : 0;
         Vars["MD11_OVHD_ELEC_EXT_PWR_AVAIL_LT"] = GpuAvailable && !_extConnected ? 1 : 0;
-        Vars["MD11_OVHD_ELEC_APU_PWR_ON_LT"] = Get("MD11_APU_STATE") is 2 && _apuPowerRequested ? 1 : 0;
-        // AVAIL: running, its power not requested. Modelled, not measured, like the sources above.
-        Vars["MD11_OVHD_ELEC_APU_PWR_AVAIL_LT"] = Get("MD11_APU_STATE") is 2 && !_apuPowerRequested ? 1 : 0;
+        // Measured 2026-12-16 with the engines at idle: an APU started from APU PWR runs with AVAIL
+        // lit and ON dark while an engine generator carries the busses, and ON lights within 10 s of
+        // the fuel cut. With no engine generator: ON once its power is requested (Before Start's
+        // logs), AVAIL when it is not (modelled, not measured).
+        bool apuRuns = Get("MD11_APU_STATE") is 2;
+        bool apuPowers = apuRuns && _apuPowerRequested && !EngineGeneratorsOn;
+        Vars["MD11_OVHD_ELEC_APU_PWR_ON_LT"] = apuPowers ? 1 : 0;
+        Vars["MD11_OVHD_ELEC_APU_PWR_AVAIL_LT"] = apuRuns && !apuPowers ? 1 : 0;
         Vars["MD11_OVHD_HYD_AUX_PUMP_1_ON_LT"] = _auxPump1 ? 1 : 0;
         Vars["MD11_OVHD_ENG_A_LT"] = (_ignitionBits & 1) != 0 ? 1 : 0;
         Vars["MD11_OVHD_ENG_B_LT"] = (_ignitionBits & 2) != 0 ? 2 : 0;
@@ -408,6 +413,12 @@ internal sealed class FakeMd11Aircraft : IMd11FoTransport, IMd11FoFlightState
     public void StartApuRunningWithoutPower() { Set("MD11_APU_STATE", 2); _apuPowerRequested = false; RecomputeLamps(); }
     /// <summary>The aft-overhead APU START button just pressed: starting, its power not requested; it runs 40 s later, AVAIL lit, ON dark.</summary>
     public void StartApuFromAftOverhead() { Set("MD11_APU_STATE", 1); _apuStartedAt = Clock; _apuPowerRequested = false; RecomputeLamps(); }
+    /// <summary>An engine generator carries the busses: an engine at or above the running line.</summary>
+    private bool EngineGeneratorsOn => N2.Any(n => n >= 50);
+    /// <summary>All three engines at idle (63 % N2, measured): their generators carry the busses.</summary>
+    public void RunEngines() { N2[1] = N2[2] = N2[3] = 63; Powered = true; RecomputeLamps(); }
+    /// <summary>The fuel cut: the generators drop, and an APU whose power is requested takes the busses.</summary>
+    public void StopEngines() { N2[1] = N2[2] = N2[3] = 0; RecomputeLamps(); }
     public void SelectIgnition(int bits) { _ignitionBits = bits; RecomputeLamps(); }
     /// <summary>The pilot's own click: the lever starts travelling toward <paramref name="down"/> on the next tick.</summary>
     public void PilotCommandsGear(bool down) => _gearCommanded = down ? 25 : 0;

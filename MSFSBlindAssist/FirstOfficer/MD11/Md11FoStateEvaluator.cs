@@ -122,6 +122,39 @@ public sealed class Md11FoStateEvaluator : LVarStateEvaluator, IFoEngine3N2Sink,
 
     private static double Not(double v) => double.IsNaN(v) ? double.NaN : 1 - v;
 
+    private static double ApuOrExtPowerOn(Func<string, double> r)
+    {
+        double ext = SourceOn(r, ExtPowerOnLamp), apu = SourceOn(r, ApuPowerOnLamp);
+        if (ext > 0.5 || apu > 0.5) return 1;
+        return Known(ext, apu) ? 0 : double.NaN;
+    }
+
+    private const string ApuPowerAvailLamp = "MD11_OVHD_ELEC_APU_PWR_AVAIL_LT";
+    private static readonly string[] EngineN2Fields = { "FO_ENG1_N2", "FO_ENG2_N2", "FO_ENG3_N2" };
+    private static readonly string[] ApuStandbyInputs =
+        new[] { "MD11_APU_STATE", ApuPowerOnLamp, ApuPowerAvailLamp }.Concat(EngineN2Fields).Concat(PowerInputs).ToArray();
+
+    /// <summary>
+    /// The APU standing by under the engine generators: running with AVAIL lit and APU PWR ON dark
+    /// while an engine runs. Measured 2026-12-16 at idle after an APU PWR start: ON stays dark for
+    /// as long as an engine generator carries the busses, the APU takes them by itself at the fuel
+    /// cut (ON lit within 10 s), and an APU PWR press there shuts the APU down. 1 only on an engine
+    /// read running; 0 on a definite no (the APU not running, AVAIL dark, ON lit, or every engine
+    /// read below the running line); NaN unpowered or while what decides it is unread.
+    /// </summary>
+    private static double ApuStandingBy(Func<string, double> r)
+    {
+        if (!Known(r(TFDiMD11Definition.DcPowerKey), r(TFDiMD11Definition.Dc1BusOffKey)) || !Powered(r)) return double.NaN;
+        double state = r("MD11_APU_STATE"), on = r(ApuPowerOnLamp), avail = r(ApuPowerAvailLamp);
+        if (!Known(state)) return double.NaN;
+        if (!Pos(state, 2)) return 0;
+        if (!Known(on, avail)) return double.NaN;
+        if (!Lit(avail) || Lit(on)) return 0;
+        var n2 = EngineN2Fields.Select(r).ToArray();
+        if (n2.Any(x => x >= Md11FoSwitching.EngineRunningN2)) return 1;
+        return Known(n2) ? 0 : double.NaN;
+    }
+
     private static readonly Dictionary<string, Synth> Synthetics = new(StringComparer.Ordinal)
     {
         ["FO_POWERED"] = new(PowerInputs, r => B(Powered(r))),
@@ -141,12 +174,15 @@ public sealed class Md11FoStateEvaluator : LVarStateEvaluator, IFoEngine3N2Sink,
         // The Shutdown line must tick on the battery alone, where every lamp field reads NaN.
         ["FO_EXT_POWER_OFF"] = new(ExtPowerInputs, r => Not(SourceOn(r, ExtPowerOnLamp))),
         ["FO_APU_POWER_ON"] = Lamps(v => Lit(v[0]), ApuPowerOnLamp),
-        // Parking's guard before the fuel cut: APU power or external power carries the busses.
-        ["FO_APU_OR_EXT_POWER_ON"] = new(new[] { ExtPowerOnLamp, ApuPowerOnLamp }.Concat(PowerInputs).ToArray(), r =>
+        // APU power or external power carries the busses.
+        ["FO_APU_OR_EXT_POWER_ON"] = new(new[] { ExtPowerOnLamp, ApuPowerOnLamp }.Concat(PowerInputs).ToArray(), ApuOrExtPowerOn),
+        ["FO_APU_STANDING_BY"] = new(ApuStandbyInputs, ApuStandingBy),
+        // Parking's guard before the fuel cut: a source carries the busses, or the APU will.
+        ["FO_POWER_SOURCE_READY"] = new(new[] { ExtPowerOnLamp }.Concat(ApuStandbyInputs).ToArray(), r =>
         {
-            double ext = SourceOn(r, ExtPowerOnLamp), apu = SourceOn(r, ApuPowerOnLamp);
-            if (ext > 0.5 || apu > 0.5) return 1;
-            return Known(ext, apu) ? 0 : double.NaN;
+            double on = ApuOrExtPowerOn(r), standby = ApuStandingBy(r);
+            if (on > 0.5 || standby > 0.5) return 1;
+            return Known(on, standby) ? 0 : double.NaN;
         }),
         ["FO_AUX_PUMP_1_ON"] = Lamps(v => Lit(v[0]), "MD11_OVHD_HYD_AUX_PUMP_1_ON_LT"),
         ["FO_IGNITION_SELECTED"] = Lamps(v => Lit(v[0]) || Lit(v[1]), "MD11_OVHD_ENG_A_LT", "MD11_OVHD_ENG_B_LT"),
