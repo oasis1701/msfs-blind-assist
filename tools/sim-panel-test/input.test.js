@@ -170,13 +170,18 @@ test('a preset step is one click on its own arrow, nothing focused', () => {
   assert.deepEqual(window.__focused, []);
 });
 
+// The shown device parts of Basic controls, in order: Mouse, Keyboard, then the controllers.
+function devicePart(document, n) {
+  return [...document.querySelectorAll('[resource-path$="/controls_device.uxml"]')].filter(p => p.getAttribute('data-vis') === '1')[n];
+}
+
 test('a device press is one click on its button', () => {
   const { els, A, window, document } = read('basic-controls');
   const targets = [];
   document.addEventListener('click', e => targets.push(e.target), true);
   assert.equal(A.clickElement(find(els, 'Mouse').idx), true);
   assert.deepEqual(window.__presses, ['click:TextButton_Medium_Device_1']);
-  assert.equal(targets[0].parentElement.getAttribute('name'), 'Controls_Device');
+  assert.deepEqual(targets, [devicePart(document, 0).querySelector('[name=TextButton_Medium_Device_1]')]);
   assert.deepEqual(window.__focused, []);
 });
 

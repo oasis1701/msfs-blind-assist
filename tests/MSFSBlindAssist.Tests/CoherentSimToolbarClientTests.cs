@@ -5,9 +5,10 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// The panel lifecycle of <see cref="CoherentSimToolbarClient"/>, through a fake toolbar (four panels unless a test adds Basic controls,
-/// a toggle flips Invisible and Detached) and fake links (one per page a panel is found on). Every
-/// step is driven by hand and every wait returns at once: nothing here reaches the debugger.
+/// The panel lifecycle of <see cref="CoherentSimToolbarClient"/>, through a fake toolbar (a toggle
+/// flips Invisible and Detached) and fake links (one per page a panel is found on). The fake toolbar
+/// lists four panels; one test adds Basic controls as a fifth. Every step is driven by hand and
+/// every wait returns at once: nothing here reaches the debugger.
 /// </summary>
 public class CoherentSimToolbarClientTests
 {
