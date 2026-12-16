@@ -15,24 +15,6 @@ button|Year 2026, previous
 button|Year 2026, next
 heading|Weather
 /checkbox|Live Weather=false
-heading|Clouds
-static|Mean ground level
-button|Clouds layer 1 bar
-button|Clouds layer 2 bar
-button|Clouds layer 3 bar
-button|Clouds layer 1
-button|Clouds layer 2
-button|Clouds layer 3
-heading|Wind
-static|Mean ground level
-static|10000 ft
-static|20000 ft
-static|30000 ft
-static|40000 ft
-static|50000 ft
-button|Wind layer 1 bar
-button|Wind layer 1
-button|Add
 /select|Dropdown=Clear skies
 button|Quick Save [dim]
 button|Save [dim]

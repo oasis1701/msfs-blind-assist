@@ -97,10 +97,10 @@ test('a disabled or locked control refuses the press', () => {
   assert.equal(A.setValue(thermal.idx, 'true'), false);
   assert.equal(A.clickElement(thermal.idx), false);
 
-  const add = find(els, 'Add');
-  const anode = document.querySelector('[data-sim-panel-idx="' + add.idx + '"]');
-  anode.visualFlags = Object.assign({}, anode.visualFlags, { locked: true });
-  assert.equal(A.clickElement(add.idx), false);
+  const more = find(els, 'Time 3:04 AM, more');
+  const mnode = document.querySelector('[data-sim-panel-idx="' + more.idx + '"]');
+  mnode.visualFlags = Object.assign({}, mnode.visualFlags, { locked: true });
+  assert.equal(A.clickElement(more.idx), false);
 
   // A disabled box refuses a set as well, with no change event.
   const box = find(els, 'Pressure MSL', 'text');

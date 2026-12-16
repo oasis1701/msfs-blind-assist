@@ -21,7 +21,8 @@
 // The page is built from the sim's UI framework: ui-resource-element "parts", each named by the last
 // segment of its resource-path (".../toggleelement.uxml" is a toggleelement), with the framework's
 // state on the element (manipulator, visualFlags, traits). The reader maps each part it knows to an
-// item, and reads any other part as its texts and its clickable elements. It reads; it presses,
+// item, and reads any other part as its texts and its clickable elements; only the panel header and
+// Weather's layer editor are left out by name (TBAR-8). It reads; it presses,
 // focuses and changes nothing.
 //
 // Traps (docs/sim-toolbar.md, "Traps"): a text-marquee's textContent reads undefined, so text is
@@ -122,7 +123,7 @@
 
   // M11: an icon button has no usable text. Its name is its name attribute without its part prefix,
   // split into words ("IconButton_Squared_QuickSave" -> "Quick Save"); when nothing is left (a bare
-  // "IconButton_Squared"), the icon file's name ("Weather/Cloud.svg" -> "Cloud"). Any other element
+  // "IconButton_Squared"), the icon file's name (".../Save.svg" -> "Save"). Any other element
   // with no text is named the same way from its name attribute ("Switch_Left" -> "Switch Left").
   A.NAME_PREFIX = /^(IconButton_Squared|Roundediconbutton|IconButton)(_|$)/i;
   A.words = function (s) {
@@ -167,11 +168,11 @@
 
   // M10, section titles. No panel marks a title with a heading element or a class: a title is a
   // [name=Title] element holding text only: text of its own, or text in child elements that hold no
-  // part and nothing clickable (weather_tool's Title holds its "Clouds" and "Wind" that way). THE
+  // part and nothing clickable (a text span inside the Title). THE
   // RULE: such a Title is a section title when it is the first one of its own part (the nearest
   // ui-resource-element it sits in), in DOM order. That gives Weather's "Time"
-  // (flight_conditions_time), "Weather" (panel_weather_custom), "Clouds" and "Wind" (each
-  // weather_tool) and "Settings" (weather_settings), and Communication's tuned station
+  // (flight_conditions_time), "Weather" (panel_weather_custom) and "Settings"
+  // (weather_settings), and Communication's tuned station
   // (communications_focused), and leaves out the labels beside a control (the time block's Month,
   // Day and Year come after its "Time"). A Title inside a clickable part (Camera's view row) is read
   // with its button; a dropdown's Title (its current choice) and an accordion header's are read by
@@ -240,6 +241,15 @@
 
   // Left out, with everything inside it: the panel's own Reduce, Extend and Close.
   A.PARTS.panel_header = function () {};
+
+  // Left out, with everything inside them: Weather's cloud and wind layer editor, the two layer
+  // tools (weather_tool: an altitude scale with a bar per layer, worked by dragging, and a button
+  // per layer) and the layer detail sections shown for a selected layer (weather_clouds,
+  // weather_winds). It is a drawing worked by dragging, which one click() cannot do (TBAR-2); the
+  // owner's decision of 2026-12-16 (TBAR-8).
+  A.PARTS.weather_tool = function () {};
+  A.PARTS.weather_clouds = function () {};
+  A.PARTS.weather_winds = function () {};
 
   // A switch (M1): checked from manipulator.isToggled.
   A.PARTS.toggleelement = function (el) {
@@ -453,34 +463,13 @@
     return A.partName(el) === 'texttab' || !!(A.partName(el) && el.parentElement && el.parentElement.getAttribute('name') === 'Tabs');
   };
 
-  // A text button, or a tab when it sits in a tab row. With no text: a layer button of a Weather
-  // tool ("Clouds layer 1"), else named by M11.
+  // A text button, or a tab when it sits in a tab row. With no text: named by M11.
   A.textButton = function (el) {
     var text = A.textOf(el), named = false;
-    if (!text) {
-      text = A.layerName(el, 'button');
-      if (!text) { text = A.iconName(el); named = true; }
-    }
+    if (!text) { text = A.iconName(el); named = true; }
     var item = A.button(el, text + (A.isSelected(el) ? ' (selected)' : ''), A.isTab(el) ? { kind: 'tab' } : null);
     if (named) A._byName.push(item);
     A.push(item);
-  };
-
-  // A Weather layer tool (weather_tool: Clouds, Wind) shows one bar per layer on its altitude scale
-  // and one bare icon button (IconButton_Squared) per layer below it, neither with any text. Each is
-  // named by the tool's title and its count among its own kind in that tool, from 1:
-  // "Clouds layer 2" (the button), "Clouds layer 2 bar" (the bar). kind: 'button' | 'bar'. '' when
-  // the element is not one of these.
-  A.layerName = function (el, kind) {
-    var tool = A.closestPart(el, 'weather_tool');
-    if (!tool) return '';
-    if (kind === 'button' && A.words((el.getAttribute('name') || '').replace(A.NAME_PREFIX, ''))) return '';
-    var title = '', ts = tool.querySelectorAll('[name=Title]');
-    for (var i = 0; i < ts.length; i++) if (A.ownerPart(ts[i]) === tool) { title = A.textOf(ts[i]); break; }
-    if (!title) return '';
-    if (tool.__simPanelLayers !== A._scrapeId) { tool.__simPanelLayers = A._scrapeId; tool.__simPanelCount = { button: 0, bar: 0 }; }
-    var n = ++tool.__simPanelCount[kind];
-    return title + ' layer ' + n + (kind === 'bar' ? ' bar' : '');
   };
 
   // A previous/next arrow on its own (not in a switchblocklight, which reads its pair itself): the
@@ -636,10 +625,7 @@
       // it is read on its own), else from its name attribute.
       if (A.isClickable(el)) {
         var text = A.textOf(el, false, A.isClickable), named = false;
-        if (!text) {
-          text = A.layerName(el, 'bar');
-          if (!text) { text = A.iconName(el); named = true; }
-        }
+        if (!text) { text = A.iconName(el); named = true; }
         var item = A.button(el, text + (A.isSelected(el) ? ' (selected)' : ''));
         if (named) A._byName.push(item);
         A.push(item);
@@ -674,7 +660,7 @@
   };
 
   // Buttons named from their part or icon (M11) that share a name under one heading are numbered
-  // in DOM order ("Cloud 1", "Cloud 2").
+  // in DOM order (two "Add" buttons under one heading read "Add 1" and "Add 2").
   A.numberNamed = function (byName) {
     var count = {}, seen = {}, i, k;
     for (i = 0; i < byName.length; i++) { k = byName[i].__heading + '\n' + byName[i].text; count[k] = (count[k] || 0) + 1; }

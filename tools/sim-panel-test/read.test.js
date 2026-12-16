@@ -27,15 +27,16 @@ function insidePart(el, name) {
   for (let n = el; n; n = n.parentElement) if (n.getAttribute && part(n) === name) return true;
   return false;
 }
-// Every text the page renders, outside the panel header: a text node whose element is rendered.
-function renderedTexts(document, keepHeader) {
+// Every text the page renders, outside the parts left out by name (TBAR-8: the panel header and
+// Weather's layer editor): a text node whose element is rendered.
+function renderedTexts(document, keepLeftOut) {
   const out = [];
   const walker = document.createTreeWalker(document.querySelector('ui-panel'), 4);
   for (let t = walker.nextNode(); t; t = walker.nextNode()) {
     const el = t.parentElement;
     const s = t.nodeValue.replace(/\s+/g, ' ').trim();
     if (s.length < 2 || !el || el.getAttribute('data-vis') !== '1') continue;
-    if (!keepHeader && insidePart(el, 'panel_header')) continue;
+    if (!keepLeftOut && ['panel_header', 'weather_tool', 'weather_clouds', 'weather_winds'].some(p => insidePart(el, p))) continue;
     out.push(s);
   }
   return out;
@@ -379,10 +380,11 @@ test('an accordion header says whether it is open', () => {
 
 test('an icon button is named from its part name, else its icon, numbered under one heading', () => {
   const L = lines(scrape('weather'));
-  for (const l of ['button|Quick Save [dim]', 'button|Save [dim]', 'button|Settings [dim]', 'button|Trash [dim]', 'button|Add'])
+  for (const l of ['button|Quick Save [dim]', 'button|Save [dim]', 'button|Settings [dim]', 'button|Trash [dim]'])
     assert.ok(L.indexOf(l) >= 0, l);
-  // Outside a Weather layer tool, a bare IconButton_Squared is named by its icon, numbered under
-  // its heading: the tools renamed to an unknown part.
+  // A bare IconButton_Squared is named by its icon, numbered under its heading. The fixtures' only
+  // ones sit in Weather's layer editor, which is left out (TBAR-8): renamed to an unknown part here,
+  // so that it is read like any part the reader does not know.
   const { els } = read('weather', doc => {
     for (const t of doc.querySelectorAll('[resource-path$="/weather_tool.uxml"]')) t.setAttribute('resource-path', 'x/unknown.uxml');
   });
@@ -391,19 +393,26 @@ test('an icon button is named from its part name, else its icon, numbered under 
   assert.deepEqual(U.slice(at('Clouds'), at('Wind')).filter(l => /^button\|Cloud( \d)?$/.test(l)),
     ['button|Cloud 1', 'button|Cloud 2', 'button|Cloud 3']);
   assert.ok(U.slice(at('Wind')).indexOf('button|Cloud') >= 0);
+  assert.ok(U.indexOf('button|Add') >= 0);
 });
 
-test('a Weather layer tool names its layer bars and buttons by its title', () => {
-  const { els, node } = read('weather');
-  const L = lines(els);
-  const at = h => L.indexOf('heading|' + h);
-  assert.deepEqual(L.slice(at('Clouds'), at('Wind')).filter(l => / layer /.test(l)),
-    ['button|Clouds layer 1 bar', 'button|Clouds layer 2 bar', 'button|Clouds layer 3 bar',
-     'button|Clouds layer 1', 'button|Clouds layer 2', 'button|Clouds layer 3']);
-  assert.deepEqual(L.slice(at('Wind')).filter(l => / layer /.test(l)), ['button|Wind layer 1 bar', 'button|Wind layer 1']);
-  const parts = els.filter(e => / layer /.test(e.text)).map(e => part(node(e)));
-  assert.deepEqual(parts, ['weather_tool_cloud', 'weather_tool_cloud', 'weather_tool_cloud', 'iconbutton_squared', 'iconbutton_squared',
-    'iconbutton_squared', 'weather_tool_wind', 'iconbutton_squared']);
+// The owner's decision of 2026-12-16 (TBAR-8): the cloud and wind layer editor, a drawing worked by dragging, is left out.
+const LAYER_PARTS = ['weather_tool', 'weather_clouds', 'weather_winds'];
+
+test('Weather\'s layer editor is left out', () => {
+  for (const f of ['weather', 'weather-dropdown-open']) {
+    const { els, node } = read(f);
+    for (const e of els) {
+      const el = node(e);
+      if (el) for (const p of LAYER_PARTS) assert.ok(!insidePart(el, p), f + ': ' + e.text + ' sits in ' + p);
+      assert.ok(!/ layer /.test(e.text) && !/^\d+ ft$/.test(e.text) && e.text !== 'Mean ground level', f + ': ' + e.text);
+    }
+    assert.equal(els.filter(e => e.kind === 'heading' && (e.text === 'Clouds' || e.text === 'Wind')).length, 0, f);
+    const L = lines(els);
+    const at = L.indexOf('/checkbox|Live Weather=false');
+    assert.deepEqual(L.slice(at + 1, at + 7), ['/select|Dropdown=Clear skies', 'button|Quick Save [dim]', 'button|Save [dim]',
+      'button|Settings [dim]', 'button|Trash [dim]', 'heading|Settings'], f);
+  }
 });
 
 test('a tab row\'s paging arrows say so; other arrows say previous and next', () => {
@@ -419,7 +428,7 @@ test('a tab row\'s paging arrows say so; other arrows say previous and next', ()
 
 test('section titles are headings', () => {
   const heads = f => scrape(f).filter(e => e.kind === 'heading').map(e => e.text + '/' + e.level);
-  assert.deepEqual(heads('weather'), ['Time/2', 'Weather/2', 'Clouds/2', 'Wind/2', 'Settings/2']);
+  assert.deepEqual(heads('weather'), ['Time/2', 'Weather/2', 'Settings/2']);
   assert.deepEqual(heads('weather-dropdown-open'), heads('weather'));
   assert.deepEqual(heads('camera-accordion-open'), []);
   assert.deepEqual(heads('camera-accordion-scrolled'), []);

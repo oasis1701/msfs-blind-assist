@@ -611,8 +611,7 @@ Pressing and typing in the window does not take your keyboard away from the simu
 
 - **Live** and **Custom** are the panel's two tabs.
 - Under the heading **Time**: the **Real time** check box, the local time and the UTC time, then an edit field, *"Local time, hours and minutes"*, which shows the local time in 24-hour form, for example *03:04*. Type a time and press Enter: *15:30*, *1530* or *3:30 PM* all work. BA sets it in the simulator and says the time the panel then shows, for example *"Time 3:30 PM"*. Only Enter sets it; if you leave the field without pressing Enter, nothing changes and BA says so. A time BA cannot read is refused, and BA says so. Two buttons step the time, for example *"Time 3:04 AM, less"* and *"Time 3:04 AM, more"*, and previous and next buttons set the **Month**, **Day** and **Year**. Each of these buttons says the new value when you press it. While the simulator follows real time, the Real time check box is unavailable.
-- Under **Weather**: the **Live Weather** check box.
-- Under **Clouds** and **Wind**: each layer has a numbered button and a bar button, which BA reads by number, for example *"Clouds layer 1"* and *"Clouds layer 1 bar"*. Wind also has an **Add** button.
+- Under **Weather**: the **Live Weather** check box. The panel's cloud and wind layer editor is a drawing worked with the mouse, and BA leaves it out.
 - Two choice lists with no name beside them, which both read *"Dropdown"*: the first shows a weather, such as *"Clear skies"*; the second *AMSL* or *AGL*.
 - Under **Settings**: Precipitation, Snow Depth, Lightning, Temperature MSL and Pressure MSL, each a slider with its number box, and the **Show 3D thermal** check box.
 
