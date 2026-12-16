@@ -6,8 +6,8 @@ using MSFSBlindAssist.Utils.Logging;
 namespace MSFSBlindAssist.SimConnect
 {
     /// <summary>
-    /// MSFS 2024's toolbar panels (Weather, Camera, Communication, Custom Toolbar) for the tablet
-    /// window: a row of four panel buttons, the open panel's items under it.
+    /// MSFS 2024's toolbar panels (Weather, Camera, Communication, Custom Toolbar, Basic controls) for
+    /// the tablet window: a row of five panel buttons, the open panel's items under it.
     ///
     /// Choosing a panel opens it in the sim (one toolbar press, only when it reads closed), finds its
     /// <c>Global/Panel.html</c> page by the sim's own name for it and hands that page to a link (a
@@ -40,10 +40,10 @@ namespace MSFSBlindAssist.SimConnect
         public const int PanelButtonIdxBase = 980000;
 
         /// <summary>
-        /// The four panels, in the toolbar's row order: the one list, which <see cref="CoherentSimToolbar"/>
-        /// hands to the toolbar's reader too.
+        /// The five panels, in the row's order: the one list, which <see cref="CoherentSimToolbar"/>
+        /// hands to the toolbar's reader too. A new panel is appended, so each keeps its reserved aidx.
         /// </summary>
-        internal static readonly string[] PanelIds = { "PANEL_WEATHER_REWORKED", "PANEL_CAMERA", "PANEL_ATC", "PANEL_SETTINGS" };
+        internal static readonly string[] PanelIds = { "PANEL_WEATHER_REWORKED", "PANEL_CAMERA", "PANEL_ATC", "PANEL_SETTINGS", "PANEL_CONTROLS" };
 
         private const string StateTypeConnected = "fbw_efb_connected";
         private const string StateTypeElements = "fbw_efb_elements";

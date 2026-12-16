@@ -5,16 +5,16 @@ const fs = require('fs');
 const path = require('path');
 const { load } = require('./run');
 
-const IDS = ['PANEL_WEATHER_REWORKED', 'PANEL_CAMERA', 'PANEL_ATC', 'PANEL_SETTINGS'];
+const IDS = ['PANEL_WEATHER_REWORKED', 'PANEL_CAMERA', 'PANEL_ATC', 'PANEL_SETTINGS', 'PANEL_CONTROLS'];
 // The sim's own toolbar buttons. Every other button is an add-on's, and a fixture names none.
-const SIM_IDS = IDS.concat(['PANEL_CONTROLS', 'PANEL_EFB', 'PANEL_ACTIVE_PAUSE']);
+const SIM_IDS = IDS.concat(['PANEL_EFB', 'PANEL_ACTIVE_PAUSE']);
 const AGENT = 'coherent-sim-toolbar-agent.js';
 
 function line(document, id) {
   return [].find.call(document.querySelectorAll('[resource-path$="/settingline.uxml"]'), l => l.manipulator && l.manipulator.m_id === id);
 }
 
-test('the toolbar fixture holds the four panel buttons by ID', () => {
+test('the toolbar fixture holds the five panel buttons by ID', () => {
   const { document } = load('toolbar', AGENT);
   const ids = [].map.call(document.querySelectorAll('[name=IconButton_ToolBar]'), b => b.manipulator.getData().panelData.id);
   for (const id of IDS) assert.ok(ids.indexOf(id) >= 0, id);

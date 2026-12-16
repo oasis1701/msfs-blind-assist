@@ -2,9 +2,9 @@
 
 > **Read this when:** working on the in-sim toolbar (Extras, In-Sim Toolbar): the toolbar page and its script `Resources/coherent-sim-toolbar-agent.js`, the panel reader `Resources/coherent-sim-panel-agent.js`, or the panel lifecycle. Rules: [invariants/sim-toolbar.md](invariants/sim-toolbar.md).
 
-MSFS 2024's toolbar opens the sim's own panels (Weather, Camera, Communication, Custom Toolbar and the panels add-ons install). Each is a Coherent page of its own, listed by the sim's debugger (`127.0.0.1:19999`) only while the panel is open; [tooling.md](tooling.md) covers the debugger. MSFSBA offers the four panels the sim itself ships, for every aircraft, in the shared tablet window (`Forms/FBWA380/FbwEfbForm.cs`, the window the flyPad, PMDG, MD-11 and sim tablets use): a row of four panel buttons, and under it the chosen panel, opened in the sim and read and operated from the window. MSFS 2020 has no such toolbar.
+MSFS 2024's toolbar opens the sim's own panels (Weather, Camera, Communication, Custom Toolbar, Basic controls and the panels add-ons install). Each is a Coherent page of its own, listed by the sim's debugger (`127.0.0.1:19999`) only while the panel is open; [tooling.md](tooling.md) covers the debugger. MSFSBA offers five panels the sim itself ships, for every aircraft, in the shared tablet window (`Forms/FBWA380/FbwEfbForm.cs`, the window the flyPad, PMDG, MD-11 and sim tablets use): a row of five panel buttons, Weather, Camera, Communication, Custom Toolbar and Basic controls (`PANEL_CONTROLS`, its devices and presets only, TBAR-14), and under it the chosen panel, opened in the sim and read and operated from the window. MSFS 2020 has no such toolbar.
 
-Not offered: Basic controls (`PANEL_CONTROLS`), the EFB (the In-Sim Tablet has its own window, [sim-tablet.md](sim-tablet.md)), active pause, the panels add-ons put on the toolbar, and the toolbar itself.
+Not offered: the EFB (the In-Sim Tablet has its own window, [sim-tablet.md](sim-tablet.md)), active pause, the panels add-ons put on the toolbar, and the toolbar itself.
 
 ## Transport
 
@@ -23,7 +23,7 @@ The toolbar is one Coherent page, titled `Toolbar` (`coui://html_UI/Global/Panel
 
 `coherent-sim-toolbar-agent.js` is evaluated afresh on every call and defines `window.__MSFSBA_SIM_TOOLBAR`: `identify()`, `list(ids)` and `toggle(id)`, each returning a JSON string. It installs no listener and no timer.
 
-The title is translated, so the toolbar page is found by ID (TBAR-3): `CoherentSimToolbar` asks each `Panel.html` page in the list `identify()` until one answers `PANEL_TOOLBAR_REWORKED`, skipping the held page, and keeps that page id until a call to it comes back empty or the list no longer holds it (`SimToolbarPageList` reads the page list). `list` returns the four panels in row order with the name the button shows and the state; `toggle` presses once and answers `{"ok":true,"before":…}`, or `{"ok":false,"why":"missing"}` when the button is gone. A panel is open when its state is anything but `Invisible`, `Unset` or empty (`SimPanelInfo.IsOpen`; only `Invisible` and `Detached` were seen, M12).
+The title is translated, so the toolbar page is found by ID (TBAR-3): `CoherentSimToolbar` asks each `Panel.html` page in the list `identify()` until one answers `PANEL_TOOLBAR_REWORKED`, skipping the held page, and keeps that page id until a call to it comes back empty or the list no longer holds it (`SimToolbarPageList` reads the page list). `list` returns the five panels in row order with the name the button shows and the state; `toggle` presses once and answers `{"ok":true,"before":…}`, or `{"ok":false,"why":"missing"}` when the button is gone. A panel is open when its state is anything but `Invisible`, `Unset` or empty (`SimPanelInfo.IsOpen`; only `Invisible` and `Detached` were seen, M12).
 
 ### A panel page
 
@@ -31,7 +31,7 @@ The title is translated, so the toolbar page is found by ID (TBAR-3): `CoherentS
 
 ## Reading
 
-`coherent-sim-panel-agent.js` walks the panel's `ui-panel` in DOM order and maps each part (a `ui-resource-element`, named by the last segment of its `resource-path`) to items for the window, ES5 only. A part it has no handler for is read as its text lines and its clickable elements as buttons; only the panel header (Reduce, Extend, Close), Weather's layer editor and Basic controls' assignment browser and settings menus are left out (TBAR-8, TBAR-14, "Left out" below). The recorded readings of the four panels, line by line, are `tools/sim-panel-test/expected/*.txt`; that is what the pilot hears.
+`coherent-sim-panel-agent.js` walks the panel's `ui-panel` in DOM order and maps each part (a `ui-resource-element`, named by the last segment of its `resource-path`) to items for the window, ES5 only. A part it has no handler for is read as its text lines and its clickable elements as buttons; only the panel header (Reduce, Extend, Close), Weather's layer editor and Basic controls' assignment browser and settings menus are left out (TBAR-8, TBAR-14, "Left out" below). The recorded readings of the five panels, line by line, are `tools/sim-panel-test/expected/*.txt`; that is what the pilot hears.
 
 - **Labels.** A control's label is the text of the `settingline*` part it sits in without its own text, else the nearest rendered text beside it, else its `name` attribute in words (M11). The sim's own narration text is empty ("The parts" under Measured: "NO ALT TEXT"), so nothing else names a control.
 - **Headings.** A section title is the first `[name=Title]` holding only text in its own part (M10): Weather's "Time", "Weather" and "Settings"; Communication's tuned station. Custom Toolbar and Camera have none.
