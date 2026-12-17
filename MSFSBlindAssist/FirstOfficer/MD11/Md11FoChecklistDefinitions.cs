@@ -294,11 +294,11 @@ public static class Md11FoChecklistDefinitions
         Items = new()
         {
             Auto("PK_PARK", "PARKING", "Parking brake: SET", Park, On, Set(Park, 1)),
-            // A tick cuts the fuel only on the ground with APU or external power on the busses, the
-            // Parking flow's own guards (PK_STOPPED, PK_POWER_SOURCE).
+            // A tick cuts the fuel only on the ground with APU or external power on the busses, or
+            // the APU standing by to take them, the Parking flow's own guards (PK_STOPPED, PK_POWER_SOURCE).
             LeaveAlone(Auto("PK_FUEL", "PARKING", "Fuel switches: OFF", "FO_FUEL_SWITCHES_OFF", On,
                 SetAll(("MD11_THR_L_FUEL_SW", 0), ("MD11_THR_C_FUEL_SW", 0), ("MD11_THR_R_FUEL_SW", 0))),
-                s => !s.IsPosition("SIM_ON_GROUND", 1) || !s.IsOn("FO_APU_OR_EXT_POWER_ON"), EnginesStayText),
+                s => !s.IsPosition("SIM_ON_GROUND", 1) || !s.IsOn("FO_POWER_SOURCE_READY"), EnginesStayText),
             Auto("PK_SEAT_BELTS", "PARKING", "Seat belt signs: OFF", SeatBelts, v => Is(v, 0), Set(SeatBelts, 0)),
             Auto("PK_ANTI_ICE", "PARKING", "Anti-ice: OFF", "FO_ANTI_ICE_OFF", On, Set(X.AntiIceOff, 0)),
             Auto("PK_IGNITION", "PARKING", "Engine ignition: OFF", "FO_IGNITION_OFF", On, Set(X.Ignition, 0)),
@@ -642,7 +642,7 @@ public static class Md11FoChecklistDefinitions
     internal const string EnginesTurningText = "Fuel switches left on: not read on the ground, or an engine is not read stopped.";
 
     internal const string EnginesStayText =
-        "Fuel switches left on: not on the ground, or no APU or external power on the busses.";
+        "Fuel switches left on: not on the ground, or no APU or external power ready.";
 
     internal const string IrsStayText = "IRS left on: not read on the ground, or an engine is not read stopped.";
 

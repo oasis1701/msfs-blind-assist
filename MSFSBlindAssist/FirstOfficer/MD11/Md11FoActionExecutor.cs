@@ -42,7 +42,8 @@ public sealed class Md11FoActionExecutor : IFoActionExecutor
     /// lamp with AVAIL lit, read twice <see cref="ApuPowerSettleMs"/> apart. Before Start's step for an
     /// APU started from the aft-overhead APU START button, still starting when its "APU: start" step
     /// read it, and Parking's (a flow step waits out a start first, <see cref="ApuStartToFinishAsync"/>).
-    /// Not running: nothing pressed, not done.
+    /// Not running: nothing pressed, not done. Never pressed unless every engine reads stopped: with
+    /// an engine running the APU stands by with ON dark, and a press shuts it down (<see cref="ApuPowerOnAsync"/>).
     /// </summary>
     public const string ApuPower = "FO_APU_POWER";
     public const string ApuShutdown = "FO_APU_SHUTDOWN";
@@ -109,8 +110,8 @@ public sealed class Md11FoActionExecutor : IFoActionExecutor
         // (_state: N2, on-ground) are instance methods, called through the executor.
         [ExtPower] = (_, io, t) => ExtPowerAsync(io, t),
         [ExtPowerShutdown] = (e, io, _) => e.ExtPowerShutdownAsync(io),
-        [ApuStart] = (_, io, _) => ApuStartAsync(io),
-        [ApuPower] = (_, io, _) => ApuPowerWhenRunningAsync(io),
+        [ApuStart] = (e, io, _) => e.ApuStartAsync(io),
+        [ApuPower] = (e, io, _) => e.ApuPowerWhenRunningAsync(io),
         [ApuShutdown] = (_, io, _) => ApuShutdownAsync(io),
         [Ignition] = (_, io, t) => IgnitionAsync(io, t),
         [PacksOff] = (_, io, _) => PacksOffAsync(io),
@@ -664,11 +665,18 @@ public sealed class Md11FoActionExecutor : IFoActionExecutor
     }
 
     /// <summary>Definitely on the ground, and every engine's N2 read and below <see cref="Md11FoSwitching.EngineStoppedN2"/>.</summary>
-    private bool OnGroundWithEnginesStopped()
-        => _state is { OnGround: true } s
+    private bool OnGroundWithEnginesStopped() => _state is { OnGround: true } && EveryEngineStopped();
+
+    /// <summary>Every engine's N2 read and below <see cref="Md11FoSwitching.EngineStoppedN2"/>: no engine generator can be on the busses.</summary>
+    private bool EveryEngineStopped()
+        => _state is { } s
            && Enumerable.Range(1, 3).All(e => s.EngineN2(e) is var n && !double.IsNaN(n) && n < Md11FoSwitching.EngineStoppedN2);
 
-    private static async Task<bool> ApuStartAsync(IMd11FoTransport io)
+    /// <summary>An engine read at or above <see cref="Md11FoSwitching.EngineRunningN2"/>: its generator carries the busses.</summary>
+    private bool AnEngineRuns()
+        => _state is { } s && Enumerable.Range(1, 3).Any(e => s.EngineN2(e) >= Md11FoSwitching.EngineRunningN2);
+
+    private async Task<bool> ApuStartAsync(IMd11FoTransport io)
     {
         var state = await ReadAsync(io, "MD11_APU_STATE", LampReadTimeoutMs).ConfigureAwait(false);
         if (state is null) return false;
@@ -683,7 +691,7 @@ public sealed class Md11FoActionExecutor : IFoActionExecutor
 
     // ApuPower: only an APU that runs has power to request; starting, stopping, off or unread: not
     // done. In a flow a start is waited out first (ApuStartToFinishAsync).
-    private static async Task<bool> ApuPowerWhenRunningAsync(IMd11FoTransport io)
+    private async Task<bool> ApuPowerWhenRunningAsync(IMd11FoTransport io)
     {
         var state = await ReadAsync(io, "MD11_APU_STATE", LampReadTimeoutMs).ConfigureAwait(false);
         if (state is not (>= 1.5 and < 2.5))
@@ -703,10 +711,22 @@ public sealed class Md11FoActionExecutor : IFoActionExecutor
     /// APU power up, ApuShutdownAsync's rule), so it is pressed only on a dark ON lamp with AVAIL
     /// lit, read fresh with power on (unpowered, the lamps say nothing), and twice
     /// <see cref="ApuPowerSettleMs"/> apart: a request already made lights ON by then. One press,
-    /// read back on ON. A lit ON lamp is done whatever the gate says. LIVE-VERIFY: what a press
-    /// does here is decoded and modelled (the test fake), never measured.
+    /// read back on ON. A lit ON lamp is done whatever the gate says.
+    ///
+    /// Never while an engine may be running. Measured 2026-12-16 (at a gate, all three engines at
+    /// idle, the APU started from APU PWR): the APU then runs with AVAIL lit and ON DARK for as long
+    /// as an engine generator carries the busses, so the settle cannot tell a request already made;
+    /// one APU PWR press there shut the APU down (stopping at once, off within 25 s); and at the
+    /// fuel cut it took the busses by itself, ON lit within 10 s. So with an engine read running the
+    /// APU stands by and is done with nothing pressed, and with any engine not read stopped nothing
+    /// is pressed either. An APU started from the aft-overhead APU START button shows the same
+    /// lamps with its power not requested (at the fuel cut the aircraft went dark and the APU
+    /// stopped), so standing by is "done" only when the START button's latch reads 0 and the
+    /// aft-overhead ON lamp is lit; otherwise the step is not done, still with nothing pressed.
+    /// The press with every engine stopped is measured too: over an APU running from the START
+    /// button on the battery, ON lit at once and the APU kept running.
     /// </summary>
-    private static async Task<bool> ApuPowerOnAsync(IMd11FoTransport io)
+    private async Task<bool> ApuPowerOnAsync(IMd11FoTransport io)
     {
         var c = Control("MD11_OVHD_ELEC_APU_PWR_BT");
         for (int read = 0; ; read++)
@@ -719,6 +739,25 @@ public sealed class Md11FoActionExecutor : IFoActionExecutor
             {
                 Log.Info("MD11 FO", "APU power not requested: the APU runs, but its AVAIL lamp does not read lit");
                 return false;
+            }
+            if (!EveryEngineStopped())
+            {
+                if (!AnEngineRuns())
+                {
+                    Log.Info("MD11 FO", "APU PWR not pressed: an engine is not read stopped, so a dark ON lamp does not say its power was never requested");
+                    return false;
+                }
+                // Started from APU PWR (the START latch 0, the aft-overhead ON lamp lit) its power
+                // is requested and it stands by. Anything else: the request is unknown, and a
+                // press would shut down an APU started from APU PWR, so nothing is pressed.
+                var latch = await ReadAsync(io, Md11FoStateEvaluator.ApuStartLatch, LampReadTimeoutMs).ConfigureAwait(false);
+                bool? commanded = Md11FoSwitching.LampState(
+                    await io.ReadFreshAsync(Md11FoStateEvaluator.ApuCommandedLamp, LampReadTimeoutMs).ConfigureAwait(false), 1);
+                bool standingBy = latch < 0.5 && commanded == true;
+                Log.Info("MD11 FO", standingBy
+                    ? "APU PWR not pressed: the APU stands by under the engine generators (AVAIL lit, started from APU PWR), and a press would shut it down"
+                    : $"APU PWR not pressed with an engine running: its power is not known requested (START latch {latch?.ToString(CultureInfo.InvariantCulture) ?? "unread"}, aft-overhead ON {(commanded is null ? "unread" : commanded == true ? "lit" : "dark")})");
+                return standingBy;
             }
             if (read > 0) break;
             await io.DelayAsync(ApuPowerSettleMs).ConfigureAwait(false);
