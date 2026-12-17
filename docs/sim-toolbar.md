@@ -110,11 +110,10 @@ Fixtures are public. Before one is committed, each add-on panel's name, ID and i
 
 ## Not yet tried in the sim
 
-The owner's run of 2026-12-17 tried the window against the sim for the first time; what it showed is "The in-sim run of 2026-12-17" under Measured. These still rest on reading the page's code and on jsdom only:
+The owner's run of 2026-12-17 tried the window against the sim for the first time; what it showed is "The in-sim run of 2026-12-17" under Measured. The changes that run led to were then tried over the debugger with the reader's own calls (M16), not yet in the window: that the window speaks the live weather sentence, and the log lines of a forwarded press, a spoken sentence and a closing press, are tried in unit tests alone. These still rest on reading the page's code and on jsdom only:
 
-- Camera's slider correction (`A.cameraValue`, TBAR-12): what a set from the window stores and what the panel then shows, on Freelook Speed and on a line from 0 to 100; and what the page does with a number between two slider positions (a chosen 15 on Freelook Speed);
-- the live weather sentence after a press of Weather's Live or Custom tab (TBAR-16): how long the sim takes to answer the press, and whether the state has settled when it is said;
-- a typed time at an airport with a negative UTC offset while UTC is a day ahead, the one state the run saw a typed time fail in (M13);
+- a typed time with "Real time" on while UTC is a day ahead of the local date (M16 tried that state with a set time, never with the real one);
+- how the time slider's handle came to disagree with the clock in the owner's run (M16 shows what follows once it does);
 - the Live tab's status rows in any state but the one captured (traffic off, weather on, players off);
 - a slider block that shows no slider, read as its number box: no panel has one, so the number box, its typed numbers and their refusal (TBAR-10) are tried in jsdom alone;
 - the timings of the dropdown pick (the 300 ms settle, 100 ms to the first look, a look every 100 ms for 1 s, the closing click 400 ms after the row's): the pick itself worked in the run;
@@ -288,7 +287,7 @@ Measured on 2026-12-17 over the debugger with the reader's own calls, MSFSBA's w
 - The sim takes `SetDepartureTime` and `SetDepartureDate` on the LOCAL date (read through SimConnect: zulu the 16th, local the 17th).
 - The "Real time" switch puts date and time back.
 - The slider's handle follows the clock only when the clock's minute changes: a handle moved without a set stayed where it was put for 19.9 s, until the minute rolled. So the handle is no witness of the time the sim holds (TBAR-15).
-- NOT reproduced: in the run below a typed time was not taken at KSFO. Not tried here: a negative UTC offset with UTC a day ahead, which was that airport's state.
+- Not reproduced in this measurement: in the run below a typed time was not taken at KSFO. M16 tried it at that airport and reproduced what the owner heard.
 
 ### M14: Weather's tabs
 
@@ -315,12 +314,22 @@ Before 2026-12-17 the reader had no handler for any of this, and its fallback (T
 The owner's run with a screen reader, on a build of commit 2f318ed0a (this reader as of 82f6425f6), at KSFO at night and the next afternoon at the airport in Germany. It was the first time the window worked against the sim.
 
 - Opening the window opened no panel; the row read. Choosing a panel opened and read it; another choice closed the one before (log: "Showing PANEL_CAMERA on page 36", "Closed PANEL_WEATHER_REWORKED: state Invisible", then "Showing PANEL_ATC on page 37").
-- Weather: Month and the time's Less and More read back their new value, three fast presses losing none. A typed time was taken in Germany (15:30, and 10:00, earlier than the clock), the read-back at once, and NOT taken at KSFO (15:30 typed at about 16:30 local, UTC a day ahead, after Less, More and Month presses): the clock lines stayed and the unchanged time was read back. Cause unknown (M13, TBAR-15). "25:00" was refused in words. The "Real time" switch worked. The preset list read its choices by name; a pick of the last one, and one back, were taken.
+- Weather: Month and the time's Less and More read back their new value, three fast presses losing none. A typed time was taken in Germany (15:30, and 10:00, earlier than the clock), the read-back at once, and NOT taken at KSFO (15:30 typed at about 16:30 local, UTC a day ahead, after Less, More and Month presses): the clock lines stayed and the unchanged time was read back. That is what the reader of that build did whenever the slider's handle stood on the typed minute while the clock did not (M16, TBAR-15); how the handle got there is not known. "25:00" was refused in words. The "Real time" switch worked. The preset list read its choices by name; a pick of the last one, and one back, were taken.
 - Camera: a view group opened, the rows buttons paged, a view press was taken. A number typed into Zoom level's box was taken.
 - Communication: the numbered ATC choices read, and one was pressed and taken. Custom Toolbar: a check box was unchecked and checked again.
 - A sim key worked right after a press with the window open, and after the window was closed: the sim never lost the keyboard.
 - Exit with Camera shown: after a restart no row button read " (open)". The log had no line for that close, which is why `ClosingLine` exists.
 - What the run changed, each the owner's decision: Weather's Settings section, the 3D thermal line, the preset buttons and the Live tab's history left out (TBAR-8); a slider read alone (TBAR-14); Camera's percent corrected (TBAR-12); the preset list named "Weather preset"; the Live tab's rows read with their state; the live weather sentence (TBAR-16).
+
+### M16: the changes of that run, tried at KSFO
+
+Measured on 2026-12-17 at KSFO (UTC-8, real time 8:41 AM) over the debugger, MSFSBA closed: the reader of commit 1d99c185c put into each panel's page and driven with the calls the window sends (`setValue` for a field, check box, slider or choice, `clickElement` for a button or tab). The weather preset, real time and every slider were put back, and no page logged a console error. MSFSBA's own window, its speech and its log lines were not part of it.
+
+- Weather's Custom tab read 18 items: the two tabs, "Time", "Real time" (checked and dimmed), the two clock lines, the time field ("08:41"), the time's Less and More, Month, Day and Year, "Weather", "Live Weather" and "Weather preset" with the chosen preset.
+- A typed 16:30, which puts UTC a day ahead of the local date, was taken: "Time 4:30 PM UTC-8" 0.13 s after the set. More and Less moved it a minute and back, Month next gave January and Month previous December, and a typed 15:30 after them was taken ("Time 3:30 PM UTC-8", 0.13 s). "Real time", then 15:30 at once: taken.
+- What the owner heard at KSFO, reproduced with the reader of 82f6425f6 on a fresh page: the handle moved to 17:00 without a set (clock 8:45 AM), then 17:00 typed. Nothing was sent, "Time 8:45 AM UTC-8" was said at once, and its time field showed "17:00". The reader of 1d99c185c in the same state (handle on 17:00, clock 3:32 PM) set the time: "Time 5:00 PM UTC-8" after 0.13 s. So `setValue(minute, true)` is sent even with the handle on that minute already.
+- A press of Live: "Live weather on." 0.9 s after the press, at the ninth look, so the panel showed its state from about 0.4 s on and six looks were enough (TBAR-16). The Live tab read 9 items with that sentence: the tabs, the date, the two clock lines, "Traffic of the past 24 hrs: off", "Weather of the past 24 hrs: on", "Live players: off". A press of Custom after it: "Live weather on." after 0.9 s, "Live Weather" checked, and a text line "Live Weather" where the preset list was. Unchecking it gave "Clear skies"; a pick in "Weather preset" put the preset back.
+- Camera read its three slider lines as sliders alone, each on 50. Freelook Speed (10 to 100) set to 51 read 51, with its handle on 51; before the correction a chosen 51 came back as 46 (M2). A chosen 55 read 56 and a chosen 15 read 16, the half step TBAR-12 names. Zoom level (0 to 100) set to 51 read 51. All were set back to 50.
 
 ### Traps
 

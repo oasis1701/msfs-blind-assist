@@ -1014,7 +1014,7 @@
   // The sim answers a tab press a little later, and what it will answer cannot be known: the state
   // is looked at every 100 ms and said once it has stood for 6 looks in a row; at the 30th look
   // (3 s) it is said as it then stands. A state the panel does not show is never said. A newer
-  // tab press drops the older read-back. NOT measured in the sim: how long the answer takes.
+  // tab press drops the older read-back. Measured (M16): the state stood from about 0.4 s on.
   A.LIVE_WEATHER_LOOK_MS = 100;
   A.LIVE_WEATHER_SETTLED = 6;
   A.LIVE_WEATHER_LOOKS = 30;
