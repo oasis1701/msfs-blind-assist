@@ -1222,7 +1222,8 @@ test('a live weather state that keeps changing is said as it stands at the thirt
   let on = true, said = [];
   const flip = setInterval(() => { on = !on; setRow(document, on); }, 300);
   try {
-    await waitFor(() => (said = alertTexts(pass(A))).length > 0, 'the live weather sentence', 5000);
+    // Thirty timer hops again, each of which runs late on a busy machine: a wide limit.
+    await waitFor(() => (said = alertTexts(pass(A))).length > 0, 'the live weather sentence', 10000);
   } finally { clearInterval(flip); }
   assert.ok(Date.now() - pressed >= 2900, 'said after ' + (Date.now() - pressed) + ' ms');
   assert.equal(said.length, 1);
@@ -1235,12 +1236,16 @@ test('a live weather state the panel does not show is never said', async () => {
     'no weather row': doc => { const r = doc.querySelector(WEATHER_ROW); r.parentNode.removeChild(r); },
     'neither tab\'s content shown': doc => { doc.querySelector('[resource-path$="/panel_weather_live.uxml"]').removeAttribute('data-vis'); }
   };
+  // The read-back gives up at its thirtieth look, thirty timer hops of 100 ms after the press, and
+  // every hop runs late: measured 3.3 to 3.4 s on an idle PC, and more on a busy CI runner, where
+  // a fixed wait of 3.4 s found the read-back still looking. So wait for the give-up itself, then
+  // check that nothing was said.
   const runs = Object.keys(cases).map(async name => {
     const { els, A } = read('weather-live', cases[name]);
     assert.equal(A.clickElement(find(els, 'Live (selected)').idx), true, name);
-    await sleep(3400);
+    assert.notEqual(A._liveWeatherReadBack, null, name + ': the press starts a read-back');
+    await waitFor(() => A._liveWeatherReadBack === null, name + ': the read-back to give up', 15000);
     assert.deepEqual(alertTexts(pass(A)), [], name);
-    assert.equal(A._liveWeatherReadBack, null, name);
   });
   await Promise.all(runs);
 });
