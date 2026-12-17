@@ -507,9 +507,12 @@ December 2026), shutting down the APU After Landing had started. So with an engi
 (N2 50 % or more) such an APU is standing by (`FO_APU_STANDING_BY`): After Landing's "APU: start"
 is "Already set" over it, `ApuStart` and `ApuPower` are done with nothing pressed, and Parking's
 guard and its "Fuel switches: OFF" tick accept it (`FO_POWER_SOURCE_READY`). With an engine
-neither read running nor read stopped, nothing is pressed and the step is not done. Not measured:
-an APU started from the aft-overhead APU START button with the engines running (whether it takes
-the busses at the fuel cut), and the press with every engine stopped. Engine, wing and tail anti-ice are left alone in AUTO —
+neither read running nor read stopped, nothing is pressed and the step is not done. An APU
+started from the aft-overhead APU START button shows the same lamps with its power not requested
+(measured the same evening: at the fuel cut the aircraft went dark and the APU stopped), so
+standing by also needs that button's latch read 0 (`FoApuStartLatchKey`) and the aft-overhead APU
+ON lamp lit. Otherwise nothing is pressed, the step is not done, and Parking stops before the
+fuel cut. The press with every engine stopped is measured too: ON lit at once. Engine, wing and tail anti-ice are left alone in AUTO —
 TFDi toggles them only in MANUAL, and this install reads AUTO. The autobrake goes to T.O. or OFF
 only; a landing setting is refused as the Captain's. The gear lever is clicked only at rest at one
 end (two matching readings: a click while it travels reverses the pilot's own command), and up

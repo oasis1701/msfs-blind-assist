@@ -17,8 +17,11 @@ namespace MSFSBlindAssist.Tests.FirstOfficer.MD11;
 /// - it runs with AVAIL lit and APU PWR ON dark for as long as an engine generator carries the busses;
 /// - one APU PWR press there shuts it down (stopping at once, off within 25 s);
 /// - at the fuel cut it takes the busses by itself, and ON lights within 10 s.
+/// Started from the aft-overhead APU START button it shows the same lamps with its power NOT requested: at the
+/// fuel cut the aircraft went dark and the APU stopped. Only that button's latch (MD11_AOVHD_APU_START_BT, 1
+/// after its start, 0 after an APU PWR start) tells the two apart.
 /// So the First Officer never presses APU PWR over a running APU while an engine runs, and Parking's
-/// fuel-cut guard accepts the APU standing by. Until then Parking's "APU power: ON once the APU runs"
+/// fuel-cut guard accepts the APU standing by only after an APU PWR start. Until then Parking's "APU power: ON once the APU runs"
 /// pressed, and shut down the APU After Landing had started.
 /// </summary>
 public class Md11FoApuEnginesRunningTests : IDisposable
@@ -129,9 +132,11 @@ public class Md11FoApuEnginesRunningTests : IDisposable
         => k => d.TryGetValue(k, out var v) ? v : double.NaN;
 
     private static Dictionary<string, double> Cockpit(double apuState, double onLamp, double availLamp,
-        double n1, double n2, double n3, double extOnLamp = 0)
+        double n1, double n2, double n3, double extOnLamp = 0, double startLatch = 0, double aftOnLamp = 1)
         => new()
         {
+            [TFDiMD11Definition.FoApuStartLatchKey] = startLatch,
+            ["MD11_AOVHD_APU_ON_LT"] = aftOnLamp,
             [TFDiMD11Definition.DcPowerKey] = 28,
             [TFDiMD11Definition.Dc1BusOffKey] = 0,
             ["MD11_APU_STATE"] = apuState,
@@ -158,6 +163,61 @@ public class Md11FoApuEnginesRunningTests : IDisposable
         => Assert.Equal(want, Md11FoStateEvaluator.Compute("FO_APU_STANDING_BY",
             Read(Cockpit(apuState, onLamp, availLamp, n1, n2, n3))));
 
+    /// <summary>Measured 2026-12-16: an APU started from the aft-overhead START button shows the same APU PWR
+    /// lamps with its power not requested, and the aircraft went dark at the fuel cut. One only its bleed keeps
+    /// running shows the aft-overhead ON lamp dark.</summary>
+    [Theory]
+    [InlineData(1.0, 1.0, 0.0)]                  // the START button's latch: its power request is unknown
+    [InlineData(0.0, 0.0, 0.0)]                  // kept running by its bleed only
+    [InlineData(double.NaN, 1.0, double.NaN)]    // the latch unread
+    [InlineData(0.0, double.NaN, double.NaN)]    // the aft-overhead lamp unread
+    [InlineData(1.0, double.NaN, 0.0)]           // latched is a definite no whatever the lamp
+    public void ApuStandingBy_NeedsAnApuPwrStart(double startLatch, double aftOnLamp, double want)
+    {
+        var d = Cockpit(2, 0, 1, 63, 63, 63, startLatch: startLatch, aftOnLamp: aftOnLamp);
+        Assert.Equal(want, Md11FoStateEvaluator.Compute("FO_APU_STANDING_BY", Read(d)));
+        Assert.Equal(want, Md11FoStateEvaluator.Compute("FO_POWER_SOURCE_READY", Read(d)));
+    }
+
+    [Fact]
+    public async Task WithTheEnginesRunning_AnApuFromTheStartButton_IsNeverPressed_AndIsNotDone()
+    {
+        _ac.RunEngines();
+        _ac.StartApuRunningWithoutPower();
+        Assert.Equal(1, _ac.Get(TFDiMD11Definition.FoApuStartLatchKey));
+        Assert.False(await _exec.Set(Md11FoActionExecutor.ApuPower, 1));
+        Assert.Empty(_ac.Events);
+    }
+
+    [Fact]
+    public async Task WithTheEnginesRunning_AnApuOnItsBleedOnly_IsNeverPressed_AndIsNotDone()
+    {
+        _ac.RunEngines();
+        _ac.KeepApuRunningOnItsBleedOnly();
+        Assert.False(await _exec.Set(Md11FoActionExecutor.ApuPower, 1));
+        Assert.Empty(_ac.Events);
+    }
+
+    [Fact]
+    public void TheFake_AnApuTheStartButtonHolds_SurvivesGivingItsPowerUp()
+    {
+        _ac.StartApuRunningWithoutPower();
+        _ac.Press(90144, 90145);                                               // requests its power
+        Assert.Equal(1, _ac.Get("MD11_OVHD_ELEC_APU_PWR_ON_LT"));
+        _ac.Press(90144, 90145);                                               // gives it up
+        Assert.Equal(2, _ac.Get("MD11_APU_STATE"));
+    }
+
+    [Fact]
+    public void Parking_OverAnApuFromTheStartButton_DoesNotPassItsGuard()
+    {
+        var s = Evaluator(n2: 63, apuState: 2, onLamp: 0, availLamp: 1, startLatch: 1);
+        Assert.False(FlowStep("PARKING", "PK_POWER_SOURCE").SkipCondition!(s));
+        Assert.False(FlowStep("AFTER_LANDING", "AL_APU").SkipCondition!(s));
+        var item = Md11FoChecklistDefinitions.Build().SelectMany(g => g.Items).Single(i => i.Id == "PK_FUEL");
+        Assert.True(item.LeaveAloneWhen!(s));
+    }
+
     [Fact]
     public void ApuStandingBy_IsUnknownUnpowered()
     {
@@ -183,14 +243,16 @@ public class Md11FoApuEnginesRunningTests : IDisposable
         => Md11FoFlowDefinitions.Build().Single(f => f.Id == flowId).Steps.Single(s => s.Id == stepId);
 
     /// <summary>The evaluator over a seeded cache: on the ground, the busses powered, every engine at <paramref name="n2"/>.</summary>
-    private static Md11FoStateEvaluator Evaluator(double n2, double apuState, double onLamp, double availLamp)
+    private static Md11FoStateEvaluator Evaluator(double n2, double apuState, double onLamp, double availLamp,
+        double startLatch = 0)
     {
         var s = new Md11FoStateEvaluator();
         s.SetSimConnect(SeededSimConnectCache.With(
             (TFDiMD11Definition.DcPowerKey, 28.0), (TFDiMD11Definition.Dc1BusOffKey, 0.0),
             ("MD11_APU_STATE", apuState), ("MD11_OVHD_ELEC_APU_PWR_ON_LT", onLamp),
             ("MD11_OVHD_ELEC_APU_PWR_AVAIL_LT", availLamp), ("MD11_OVHD_ELEC_EXT_PWR_ON_LT", 0.0),
-            ("SIM_ON_GROUND", 1.0)));
+            ("SIM_ON_GROUND", 1.0),
+            (TFDiMD11Definition.FoApuStartLatchKey, startLatch), ("MD11_AOVHD_APU_ON_LT", apuState is 1 or 2 ? 1.0 : 0.0)));
         s.SetEngineN2(n2, n2);
         s.SetEngine3N2(n2);
         return s;

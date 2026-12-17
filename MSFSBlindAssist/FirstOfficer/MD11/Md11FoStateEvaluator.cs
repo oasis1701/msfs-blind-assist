@@ -45,7 +45,7 @@ public sealed class Md11FoStateEvaluator : LVarStateEvaluator, IFoEngine3N2Sink,
         "MD11_OVHD_ELEC_BATT_BT", "MD11_OVHD_ELEC_EMER_PWR_KB", "MD11_OVHD_ELEC_SYSTEM_SEL_BT",
         "MD11_OVHD_ELEC_SMOKE_ELEC_AIR_KB",
         "MD11_OVHD_FUEL_SYSTEM_SEL_BT", "MD11_OVHD_HYD_SYSTEM_SEL_BT", "MD11_OVHD_PNEU_SYSTEM_SEL_BT",
-        "MD11_OVHD_PNEU_CABIN_SYSTEM_SEL_BT", "MD11_OVHD_PNEU_APU_BLEED_BT",
+        "MD11_OVHD_PNEU_CABIN_SYSTEM_SEL_BT", "MD11_OVHD_PNEU_APU_BLEED_BT", ApuStartLatch,
         "MD11_OVHD_IRS_1_KB", "MD11_OVHD_IRS_2_KB", "MD11_OVHD_IRS_3_KB",
         "MD11_OVHD_FUEL_DUMP_BT", "MD11_OVHD_FUEL_DUMP_GRD", "MD11_OVHD_FUEL_MANF_DRAIN_GRD",
         "MD11_OVHD_LTS_LDG_L_SW", "MD11_OVHD_LTS_LDG_R_SW", "MD11_OVHD_LTS_NOSE_SW",
@@ -131,16 +131,26 @@ public sealed class Md11FoStateEvaluator : LVarStateEvaluator, IFoEngine3N2Sink,
 
     private const string ApuPowerAvailLamp = "MD11_OVHD_ELEC_APU_PWR_AVAIL_LT";
     private static readonly string[] EngineN2Fields = { "FO_ENG1_N2", "FO_ENG2_N2", "FO_ENG3_N2" };
+    /// <summary>The aft-overhead APU START button's own variable: a latch, 1 from its press to its next (measured 2026-12-16).</summary>
+    internal const string ApuStartLatch = TFDiMD11Definition.FoApuStartLatchKey;
+    /// <summary>The aft-overhead APU ON lamp: lit over an APU a button commands, dark over one only its bleed keeps running.</summary>
+    internal const string ApuCommandedLamp = "MD11_AOVHD_APU_ON_LT";
     private static readonly string[] ApuStandbyInputs =
-        new[] { "MD11_APU_STATE", ApuPowerOnLamp, ApuPowerAvailLamp }.Concat(EngineN2Fields).Concat(PowerInputs).ToArray();
+        new[] { "MD11_APU_STATE", ApuPowerOnLamp, ApuPowerAvailLamp, ApuStartLatch, ApuCommandedLamp }
+            .Concat(EngineN2Fields).Concat(PowerInputs).ToArray();
 
     /// <summary>
-    /// The APU standing by under the engine generators: running with AVAIL lit and APU PWR ON dark
-    /// while an engine runs. Measured 2026-12-16 at idle after an APU PWR start: ON stays dark for
-    /// as long as an engine generator carries the busses, the APU takes them by itself at the fuel
-    /// cut (ON lit within 10 s), and an APU PWR press there shuts the APU down. 1 only on an engine
-    /// read running; 0 on a definite no (the APU not running, AVAIL dark, ON lit, or every engine
-    /// read below the running line); NaN unpowered or while what decides it is unread.
+    /// The APU standing by under the engine generators WITH its power requested: running with AVAIL
+    /// lit and APU PWR ON dark while an engine runs, started from APU PWR. Measured 2026-12-16 at
+    /// idle: ON stays dark for as long as an engine generator carries the busses, the APU takes
+    /// them by itself at the fuel cut (ON lit within 10 s), and an APU PWR press there shuts the
+    /// APU down. An APU started from the aft-overhead APU START button shows the same lamps with
+    /// its power NOT requested: at the fuel cut the aircraft went dark and the APU stopped. Only
+    /// the START button's latch tells them apart (1 after its start, 0 after an APU PWR start),
+    /// and a latched START says nothing of a request made since, so it is never standing by. Nor
+    /// is an APU only its bleed keeps running (aft-overhead ON dark). 1 only on an engine read
+    /// running, the latch read 0 and that lamp lit; 0 on a definite no; NaN unpowered or while
+    /// what decides it is unread.
     /// </summary>
     private static double ApuStandingBy(Func<string, double> r)
     {
@@ -151,8 +161,10 @@ public sealed class Md11FoStateEvaluator : LVarStateEvaluator, IFoEngine3N2Sink,
         if (!Known(on, avail)) return double.NaN;
         if (!Lit(avail) || Lit(on)) return 0;
         var n2 = EngineN2Fields.Select(r).ToArray();
-        if (n2.Any(x => x >= Md11FoSwitching.EngineRunningN2)) return 1;
-        return Known(n2) ? 0 : double.NaN;
+        if (!n2.Any(x => x >= Md11FoSwitching.EngineRunningN2)) return Known(n2) ? 0 : double.NaN;
+        double latch = r(ApuStartLatch), commanded = r(ApuCommandedLamp);
+        if (Known(latch) && latch > 0.5 || Known(commanded) && !Lit(commanded)) return 0;
+        return Known(latch, commanded) ? 1 : double.NaN;
     }
 
     private static readonly Dictionary<string, Synth> Synthetics = new(StringComparer.Ordinal)
