@@ -83,17 +83,48 @@ test('the basic-controls fixture names only neutral devices, presets and aircraf
   assert.ok(!/inputprofile_\d{5,}/.test(raw));
 });
 
-for (const f of ['weather', 'camera', 'communication', 'custom-toolbar']) test(f + ' carries framework state', () => {
+for (const f of ['weather', 'weather-live', 'camera', 'communication', 'custom-toolbar']) test(f + ' carries framework state', () => {
   const { document } = load(f, AGENT);
   assert.ok(document.querySelectorAll('ui-resource-element[data-vis="1"]').length > 0);
 });
 
 test('each panel fixture is its own panel page', () => {
-  const pages = { weather: 'PANEL_WEATHER_REWORKED', 'weather-dropdown-open': 'PANEL_WEATHER_REWORKED', camera: 'PANEL_CAMERA',
+  const pages = { weather: 'PANEL_WEATHER_REWORKED', 'weather-dropdown-open': 'PANEL_WEATHER_REWORKED',
+    'weather-live': 'PANEL_WEATHER_REWORKED', camera: 'PANEL_CAMERA',
     'camera-accordion-open': 'PANEL_CAMERA', 'camera-accordion-scrolled': 'PANEL_CAMERA', communication: 'PANEL_ATC',
     'custom-toolbar': 'PANEL_SETTINGS', 'basic-controls': 'PANEL_CONTROLS' };
   for (const f of Object.keys(pages)) {
     assert.equal(load(f, AGENT).document.querySelector('ui-panel').m_panelInfos.panelID, pages[f], f);
+  }
+});
+
+test('the weather-live fixture shows the Live tab: its three status rows, each with one of its two icons', () => {
+  const { document } = load('weather-live', AGENT);
+  const shown = el => el.getAttribute('data-vis') === '1';
+  assert.ok(shown(document.querySelector('[resource-path$="/panel_weather_live.uxml"]')));
+  assert.ok(!shown(document.querySelector('[resource-path$="/panel_weather_custom.uxml"]')));
+  assert.ok(document.querySelector('[name=TextButton_Small_Live]').visualFlags.selected);
+  const rows = [].map.call(document.querySelectorAll('[resource-path$="/flight_conditions_live_listitem.uxml"]'), r =>
+    [r.getAttribute('name'), r.querySelector('[name=Title]').textContent.trim(),
+      shown(r.querySelector('[name=Completion] [name=On]')), shown(r.querySelector('[name=Completion] [name=Off]'))]);
+  assert.deepEqual(rows, [
+    ['Flight_Conditions_Live_Listitem_Traffic', 'Traffic of the past 24 hrs', false, true],
+    ['Flight_Conditions_Live_Listitem_Weather', 'Weather of the past 24 hrs', true, false],
+    ['Flight_Conditions_Live_Listitem_Players', 'Live players', false, true]]);
+  // The 24h history, with its switch, its bar and its pointer, is shown too.
+  const history = document.querySelector('[resource-path$="/flight_conditions_history.uxml"]');
+  assert.ok(shown(history));
+  for (const sel of ['[resource-path$="/toggleelement.uxml"]', '[resource-path$="/flight_conditions_history_timeline.uxml"]',
+    '[resource-path$="/gauge_pointer.uxml"]']) assert.ok(shown(history.querySelector(sel)), sel);
+});
+
+test('no weather fixture names a saved preset by its own name', () => {
+  for (const f of ['weather', 'weather-dropdown-open', 'weather-live']) {
+    const dd = load(f, AGENT).document.querySelector('[resource-path$="/flight_conditions_weather.uxml"] [resource-path$="/dropdown.uxml"]');
+    const titles = dd.manipulator.m_virtualFetcher.m_arrayData.map(c => c.payload.title);
+    const saved = titles.filter(t => t.indexOf('TT:') !== 0);
+    assert.ok(saved.length > 0, f);
+    saved.forEach((t, i) => assert.equal(t, 'Weather Preset ' + (i + 1), f));
   }
 });
 

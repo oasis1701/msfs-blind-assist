@@ -1,0 +1,8 @@
+tab|Live (selected)
+tab|Custom
+static|Thursday, December 17, 2026
+static|2:57 PM UTC+1
+static|1:57 PM UTC
+static|Traffic of the past 24 hrs: off
+static|Weather of the past 24 hrs: on
+static|Live players: off

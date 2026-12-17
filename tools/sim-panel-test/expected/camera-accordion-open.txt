@@ -11,11 +11,8 @@ button|Camera type Freelook, next
 button|Zoom type Manual, previous
 button|Zoom type Manual, next
 /range|Zoom level=50
-/text|Zoom level=50
 /range|Freelook Speed=46
-/text|Freelook Speed=45.56
 /range|Freelook Momentum=50
-/text|Freelook Momentum=50
 /checkbox|Instruments autoselect=false
 button|Earlier rows (showing 1 to 12 of 24) [dim]
 button|Pilot (collapsed)

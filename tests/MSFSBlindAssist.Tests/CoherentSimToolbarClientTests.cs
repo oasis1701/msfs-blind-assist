@@ -1892,6 +1892,55 @@ public class CoherentSimToolbarClientTests
         Assert.Equal("1", plain["count"]);                       // a pushed payload is never changed
     }
 
+    // ---- What debug.log says of a press, a set, the reader's answer and a closing press -----------------
+    //
+    // The in-sim run of 2026-12-17 could not tell from the log whether a typed time had reached the
+    // panel, what the reader answered, or whether the panel was closed at exit.
+
+    [Fact]
+    public void A_forwarded_press_or_set_is_logged_with_its_item_and_its_value()
+    {
+        var value = new Dictionary<string, string> { ["index"] = "7", ["value"] = "15:30" };
+        Assert.Equal("set_element_value forwarded: item 7 \"Local time, hours and minutes\" (text), value \"15:30\"",
+            CoherentSimToolbarClient.ForwardedLine("set_element_value", "7", ("Local time, hours and minutes", "text", ""), value));
+        // A press has no value, and a payload that carries one for it says nothing of it.
+        Assert.Equal("click_display_element forwarded: item 2 \"Live (selected)\" (tab)",
+            CoherentSimToolbarClient.ForwardedLine("click_display_element", "2", ("Live (selected)", "tab", ""), new Dictionary<string, string> { ["index"] = "2" }));
+        Assert.Equal("click_display_element forwarded: item 2 \"Live\" (tab)",
+            CoherentSimToolbarClient.ForwardedLine("click_display_element", "2", ("Live", "tab", ""), value));
+        // A set with no value in its payload, or no payload: an empty value, never a throw.
+        Assert.Equal("set_element_value forwarded: item 3 \"Zoom level\" (range), value \"\"",
+            CoherentSimToolbarClient.ForwardedLine("set_element_value", "3", ("Zoom level", "range", ""), null));
+        // A keyed item names its key: its text holds a value that changes.
+        Assert.Equal("click_display_element forwarded: item 9 \"Month December, next\" (button, key step-next:Time/Month)",
+            CoherentSimToolbarClient.ForwardedLine("click_display_element", "9", ("Month December, next", "button", "step-next:Time/Month"), null));
+    }
+
+    [Fact]
+    public void The_sentences_a_reader_push_says_are_its_alert_items_texts()
+    {
+        Assert.Equal(new[] { "Time 3:30 PM" },
+            CoherentSimToolbarClient.AlertTexts(PushWithAlert(Weather, "refused:4", "Time 3:30 PM", "first", "second")));
+        var two = CoherentSimToolbarClient.CarryUnsentAlerts(PushWithAlert(Weather, "refused:1", "one", "a"), PushWithAlert(Weather, "refused:2", "two", "a"));
+        Assert.Equal(new[] { "one", "two" }, CoherentSimToolbarClient.AlertTexts(two));
+        // No alert, no count, a count that is no number: none.
+        Assert.Empty(CoherentSimToolbarClient.AlertTexts(new Dictionary<string, string>
+            { ["count"] = "1", ["items.0.aidx"] = "1", ["items.0.text"] = "a", ["items.0.kind"] = "text" }));
+        Assert.Empty(CoherentSimToolbarClient.AlertTexts(new Dictionary<string, string>()));
+        Assert.Empty(CoherentSimToolbarClient.AlertTexts(new Dictionary<string, string> { ["count"] = "x", ["items.0.kind"] = "alert", ["items.0.text"] = "a" }));
+        // An alert item with no text says nothing.
+        Assert.Empty(CoherentSimToolbarClient.AlertTexts(new Dictionary<string, string> { ["count"] = "1", ["items.0.kind"] = "alert" }));
+    }
+
+    [Fact]
+    public void A_closing_press_is_logged_whatever_it_answered()
+    {
+        // At exit nothing reads the toolbar again, so no "Closed" line follows: this line is the record.
+        Assert.Equal("Closing PANEL_CAMERA: the toolbar press answered true", CoherentSimToolbarClient.ClosingLine(Camera, answered: true));
+        Assert.Equal("Closing PANEL_CAMERA: the toolbar press answered false (perhaps not delivered, perhaps its answer was lost)",
+            CoherentSimToolbarClient.ClosingLine(Camera, answered: false));
+    }
+
     // ---- A press reaches only the item the window showed ---------------------------------------------
 
     [Fact]
