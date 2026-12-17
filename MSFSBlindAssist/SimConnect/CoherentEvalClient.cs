@@ -58,6 +58,42 @@ namespace MSFSBlindAssist.SimConnect
             catch { return null; }
         }
 
+        /// <summary>The debugger's page list as it came; null when it could not be fetched.</summary>
+        public static async Task<string?> GetPageListAsync(CancellationToken ct = default)
+        {
+            try { return await Http.GetStringAsync($"{DebuggerBase}/pagelist.json", ct); }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// The same one-shot eval for a page known by its id (the sim's toolbar page, whose title
+        /// it translates and whose URL every panel page shares). "" on any failure, when the
+        /// script threw, and when the page list no longer holds the id. The ownership key is
+        /// "page:" + id, so it never meets a client's title needle.
+        /// </summary>
+        public static Task<string> EvalByPageIdAsync(int pageId, string js, CancellationToken ct = default) =>
+            EvalCoreAsync("page:" + pageId, list => ContainsPageId(list, pageId) ? pageId : -1, js, emptyOnThrown: true, ct);
+
+        /// <summary>Whether the page list holds a page with this id (a number or a string); false for an unreadable list.</summary>
+        internal static bool ContainsPageId(string pagelistJson, int pageId)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(pagelistJson);
+                if (doc.RootElement.ValueKind != JsonValueKind.Array) return false;
+                foreach (var view in doc.RootElement.EnumerateArray())
+                {
+                    if (view.ValueKind != JsonValueKind.Object || !view.TryGetProperty("id", out var idEl)) continue;
+                    if (idEl.ValueKind == JsonValueKind.Number && idEl.TryGetInt32(out var id) && id == pageId) return true;
+                    if (idEl.ValueKind == JsonValueKind.String
+                        && int.TryParse(idEl.GetString(), System.Globalization.NumberStyles.Integer,
+                            System.Globalization.CultureInfo.InvariantCulture, out var n) && n == pageId) return true;
+                }
+                return false;
+            }
+            catch (Exception ex) when (ex is JsonException or ArgumentException) { return false; }
+        }
+
         private static async Task<string> EvalCoreAsync(
             string ownershipKey, Func<string, int> resolvePageId, string js, bool emptyOnThrown, CancellationToken ct,
             Action? onSent = null)

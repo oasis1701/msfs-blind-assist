@@ -81,6 +81,11 @@ public class FbwEfbForm : Form
     // The alerts/confirmation cards spoken and still on screen (key, or text when keyless), so a
     // popped-up alert announces once (not every poll) and again only after it has gone and returned.
     private readonly HashSet<string> _announcedAlerts = new();
+    // The list ApplyElements last read, and the alerts of every pushed list a newer push replaced
+    // before ApplyElements read it: a reader may put an alert in one push only (the sim panel
+    // reader does), and two pushes can arrive within one turn of the UI thread. Locked on itself.
+    private volatile List<EFBElement>? _readElements;
+    private readonly List<(string Kind, string? Key, string Text)> _unreadAlerts = new();
 
     // Browser mode = WebView2 semantic document; otherwise the native list.
     private bool _useBrowser = true;
@@ -394,12 +399,19 @@ public class FbwEfbForm : Form
                 case "announceChange": el.AnnounceChange = kv.Value == "true"; break;
                 case "key":       el.Key = kv.Value; break;
                 case "commit":    el.Commit = kv.Value; break;
+                case "commitHint": el.CommitHint = kv.Value; break;
                 case "options":   el.Options = string.IsNullOrEmpty(kv.Value) ? null : kv.Value.Split(OptionSeparator); break;
                 case "min":       el.Min = ParseInv(kv.Value); break;
                 case "max":       el.Max = ParseInv(kv.Value); break;
                 case "step":      el.Step = ParseInv(kv.Value); break;
             }
         }
+        // The list this push replaces, if ApplyElements never read it: its alerts are still to be spoken.
+        var replaced = _elements;
+        if (!ReferenceEquals(replaced, _readElements))
+            lock (_unreadAlerts)
+                foreach (var old in replaced)
+                    if (old.Kind == "alert") _unreadAlerts.Add((old.Kind, old.Key, old.Text));
         _elements = byIndex.Values.ToList();
         SafeBeginInvoke(ApplyElements);
     }
@@ -465,7 +477,12 @@ public class FbwEfbForm : Form
         // same error text under a new key speaks again. An alert is its key AND its text: the
         // BlueBird 757 tablet keeps one alert under the fixed key "alert" whose words change, and
         // each new text is a new alert.
-        var fresh = TakeNewAlerts(_elements.Select(e => (e.Kind, (string?)e.Key, e.Text)), _announcedAlerts);
+        // First the alerts of pushes this call never saw (replaced before it ran), then this list's.
+        var elements = _elements;
+        _readElements = elements;
+        List<(string Kind, string? Key, string Text)> unread;
+        lock (_unreadAlerts) { unread = _unreadAlerts.ToList(); _unreadAlerts.Clear(); }
+        var fresh = TakeNewAlerts(unread.Concat(elements.Select(e => (e.Kind, (string?)e.Key, e.Text))), _announcedAlerts);
         if (fresh.Count > 0) _announcer.AnnounceImmediate(JoinAlerts(fresh));
 
         if (_useBrowser && !_webViewFailed)
@@ -551,6 +568,7 @@ public class FbwEfbForm : Form
             announceChange = e.AnnounceChange,
             key = e.Key,
             commit = e.Commit,
+            commitHint = e.CommitHint,
             options = e.Options,
             min = e.Min,
             max = e.Max,
@@ -1080,6 +1098,7 @@ public class FbwEfbForm : Form
         public bool AnnounceChange;   // agent opt-in: speak this control's post-press label change (MD-11 stepper arrows + tiles)
         public string Key = "";       // agent-stamped reconcile key for a control whose LABEL carries changing state; "" = key by label
         public string Commit = "";    // agent opt-in: "enter" makes a text box post its set only on Enter ("" = on change, as before)
+        public string CommitHint = ""; // agent opt-in: an Enter-only box's spoken hint ("" = the tablet's "Press Enter to type it on the tablet.")
         public string[]? Options;
         public double? Min;      // range (slider) bounds for controlType "range"
         public double? Max;
@@ -1272,8 +1291,9 @@ public class FbwEfbForm : Form
         // rejects it and keeps its old text). Leaving the box shows the tablet's text again, saying
         // '<label> not changed' only for typed text that Enter never sent (the runner said what
         // the tablet reads). Its accessible description says Enter types it (NVDA says it after
-        // the name, role and value as the box gets the focus; the final review's M6).
-        inp.setAttribute('aria-description', 'Press Enter to type it on the tablet.');
+        // the name, role and value as the box gets the focus; the final review's M6). A reader may give
+        // its own sentence (commitHint, the in-sim toolbar's Weather time); the tablet's stays the default.
+        inp.setAttribute('aria-description', it.commitHint || 'Press Enter to type it on the tablet.');
         inp._val = it.value || ''; inp._sent = false; inp._dirty = false;
         inp.addEventListener('input', function () { inp._dirty = true; inp._sent = false; });
         inp.addEventListener('keydown', function (ev) {

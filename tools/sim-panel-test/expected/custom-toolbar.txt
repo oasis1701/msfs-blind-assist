@@ -1,0 +1,12 @@
+button|Reset position
+/checkbox|Basic controls=true
+/checkbox|Weather=true
+/checkbox|EFB=true
+/checkbox|Camera=true
+/checkbox|Communication=true
+/checkbox|TOGGLE ACTIVE PAUSE=true
+/checkbox|Add-on Panel 1=true
+/checkbox|Add-on Panel 2=true
+/checkbox|Add-on Panel 3=true
+/checkbox|Add-on Panel 4=true
+/checkbox|Add-on Panel 5=true

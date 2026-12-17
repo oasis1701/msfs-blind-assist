@@ -507,6 +507,16 @@ test('An_enter_only_box_says_that_Enter_types_it_and_another_box_says_nothing_mo
   assert.strictEqual(other.getAttribute('aria-describedby'), null);
 });
 
+// A reader whose Enter-only box sets something other than the tablet's typing (the in-sim toolbar's Weather time) gives its own
+// sentence as commitHint; the box says that one instead of the tablet's, and its name stays the label alone.
+test('An_enter_only_box_says_the_readers_own_hint_when_it_gives_one', (t) => {
+  const s = loadShell(t);
+  s.render('Panels', [fld(3, 'Local time, hours and minutes', '03:04', { commit: 'enter', commitHint: 'Press Enter to set it.' })]);
+  const box = s.window.document.querySelector('input.in');
+  assert.strictEqual(box.getAttribute('aria-description'), 'Press Enter to set it.');
+  assert.strictEqual(box.getAttribute('aria-label'), 'Local time, hours and minutes', 'the name stays the label alone');
+});
+
 test('Enter_with_the_text_unchanged_posts_and_says_nothing', async (t) => {
   const s = loadShell(t);
   s.render('Fuel', [fld(3, 'Zero fuel weight', '100', { commit: 'enter' })]);

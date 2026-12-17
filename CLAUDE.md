@@ -4,7 +4,7 @@ Guidance for Claude Code in this repository, kept small on purpose. See "Where t
 
 ## Project Overview
 
-MSFS Blind Assist - C# Windows Forms accessibility application for Microsoft Flight Simulator. Multi-aircraft support (FlyByWire A320, Fenix A320, extensible). SimConnect integration, screen reader optimized (NVDA/JAWS). .NET 10, Windows Forms, SQLite.
+MSFS Blind Assist - C# Windows Forms accessibility application for Microsoft Flight Simulator. Multi-aircraft support (FlyByWire A320, Fenix A320, extensible). Screen reader optimized (NVDA/JAWS).
 
 ## Build
 
@@ -161,6 +161,7 @@ Each area's rules load automatically when Claude reads its code; their full text
 | [location-data.md](docs/location-data.md) | Output C and Location Info (Shift+L): the offline GeoNames + Natural Earth download, its database and lookups | location-data |
 | [user-guide.md](docs/user-guide.md) | The pilot's user guide in `guide/`: writing it, how the website and the Help menu publish it, the one-page build, the PR line (CORE-19) | user-guide |
 | [sim-tablet.md](docs/sim-tablet.md) | MSFS 2024's own tablet (Extras, In-Sim Tablet, for every aircraft): its reader, input, and the SimBrief import into its Flight Planner | sim-tablet |
+| [sim-toolbar.md](docs/sim-toolbar.md) | MSFS 2024's own toolbar panels (Extras, In-Sim Toolbar): the reader | sim-toolbar |
 
 ## Adding or changing a rule
 

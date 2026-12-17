@@ -199,6 +199,11 @@ public partial class MainForm : Form
     private bool simTabletImportBusy;
     private CancellationTokenSource? simTabletImportCts;
 
+    // MSFS 2024's own toolbar panels (Extras, In-Sim Toolbar): the same shared form, over its own
+    // client. Both stay across an aircraft switch; exit disposes the window, then the client.
+    private CoherentSimToolbarClient? coherentSimToolbar;
+    private Forms.FBWA380.FbwEfbForm? simToolbarForm;
+
     // MD-11 monitor manager (Ctrl+M) — the aircraft announces 532 annunciator lamps, so muting
     // them individually is not a nicety here.
     private Forms.MD11.Md11MonitorManagerForm? md11MonitorManagerForm;
@@ -1541,6 +1546,16 @@ public partial class MainForm : Form
         simTabletImportCts?.Cancel();
         if (simTabletForm != null && !simTabletForm.IsDisposed) simTabletForm.Dispose();
         coherentSimTablet?.Dispose();
+        // The in-sim toolbar's client closes the panel it opened in the sim (TBAR-5), so its Dispose
+        // runs whatever its window's does: a panel must never stay open because a window threw.
+        try
+        {
+            if (simToolbarForm != null && !simToolbarForm.IsDisposed) simToolbarForm.Dispose();
+        }
+        finally
+        {
+            coherentSimToolbar?.Dispose();
+        }
 
         // The 757's windows and the EFB client and bridge they share (same leak class: the CDU
         // window's timer and the client's poll loop and socket), as on the swap path. The CDU's

@@ -762,6 +762,42 @@ public partial class MainForm
     }
 
     /// <summary>
+    /// MSFS 2024's own toolbar panels (Extras, In-Sim Toolbar): weather and time, camera,
+    /// communication, through the shared FbwEfbForm over its own Coherent client. MSFS 2020 has no
+    /// such toolbar, so there it says so. Leaving the window closes the panel shown in the sim.
+    /// </summary>
+    private void ShowSimToolbarDialog()
+    {
+        if (simConnectManager.DetectedSimulatorVersion == "FS2020")
+        {
+            announcer.AnnounceImmediate("The in-sim toolbar is only supported in MSFS 2024.");
+            return;
+        }
+
+        if (coherentSimToolbar == null)
+        {
+            coherentSimToolbar = new CoherentSimToolbarClient();
+            // Raised off the UI thread; the announcer speaks only on it ([A380C-6]).
+            coherentSimToolbar.Notice += text =>
+            {
+                if (!IsHandleCreated) return;
+                try { BeginInvoke(() => announcer.Announce(text)); }
+                catch (InvalidOperationException) { }
+            };
+            coherentSimToolbar.Start();
+        }
+        if (simToolbarForm == null || simToolbarForm.IsDisposed)
+        {
+            simToolbarForm = new Forms.FBWA380.FbwEfbForm(coherentSimToolbar, announcer, "In-Sim Toolbar", "In-sim toolbar", "In-sim toolbar",
+                notConnectedHint: Forms.FBWA380.FbwEfbForm.SimTabletNotConnectedHint);
+            var f = simToolbarForm;
+            f.VisibleChanged += (_, _) => coherentSimToolbar?.SetActive(!f.IsDisposed && f.Visible);
+        }
+        coherentSimToolbar.SetActive(true);   // covers a re-Show of an already-visible window
+        simToolbarForm.ShowForm();
+    }
+
+    /// <summary>
     /// The sim tablet's "Load latest SimBrief plan": fetch the pilot's latest OFP with the SimBrief
     /// username from Settings, then let SimTabletSimBriefImport type it into the tablet's Flight
     /// Planner. Runs on the UI thread (the client's click path); the waits are awaited, never blocked.
