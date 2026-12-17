@@ -7,7 +7,8 @@ const { load, scrape, lines } = require('./run');
 
 const AGENT = 'coherent-sim-panel-agent.js';
 const ATTR = 'data-sim-panel-idx';
-const PANELS = ['custom-toolbar', 'communication', 'camera', 'camera-accordion-open', 'camera-accordion-scrolled', 'weather', 'weather-dropdown-open'];
+const PANELS = ['custom-toolbar', 'communication', 'camera', 'camera-accordion-open', 'camera-accordion-scrolled', 'weather', 'weather-dropdown-open',
+  'weather-live'];
 
 // One scrape that keeps its page, so a test can find the element an item was stamped on.
 function read(fixture, before) {
@@ -27,8 +28,32 @@ function insidePart(el, name) {
   for (let n = el; n; n = n.parentElement) if (n.getAttribute && part(n) === name) return true;
   return false;
 }
-// Every text the page renders, outside the parts left out by name (TBAR-8: the panel header and
-// Weather's layer editor): a text node whose element is rendered.
+// What the reader leaves out by name (TBAR-8). Whole parts: the panel header, Weather's layer
+// editor, Weather's Settings section and the Live tab's 24h history. Elements by their name
+// attribute inside one part: the four buttons beside Weather's preset list, and the 3D thermal
+// line under the Settings section.
+const LEFT_OUT_PARTS = ['panel_header', 'weather_tool', 'weather_clouds', 'weather_winds', 'weather_settings', 'flight_conditions_history'];
+const PRESET_BUTTONS = ['IconButton_Squared_QuickSave', 'IconButton_Squared_Save', 'IconButton_Squared_Settings', 'IconButton_Squared_Trash'];
+const LEFT_OUT_NAMED = { flight_conditions_weather: PRESET_BUTTONS, panel_weather_custom: ['Settingline_3DThermal'] };
+function ownerPart(el) {
+  for (let n = el.parentElement; n; n = n.parentElement) if (part(n)) return n;
+  return null;
+}
+function leftOut(el) {
+  for (let n = el; n && n.getAttribute; n = n.parentElement) {
+    if (LEFT_OUT_PARTS.indexOf(part(n)) >= 0) return true;
+    const owner = ownerPart(n);
+    if (owner && (LEFT_OUT_NAMED[part(owner)] || []).indexOf(n.getAttribute('name')) >= 0) return true;
+  }
+  return false;
+}
+// Weather's Settings section is left out, and its controls still serve the tests of how any
+// slider, dropdown or switch is read: renamed to a part the reader does not know, the section
+// reads like one (TBAR-8). Pass it to read() as its "before".
+function withSettings(document) {
+  for (const s of document.querySelectorAll('[resource-path$="/weather_settings.uxml"]')) s.setAttribute('resource-path', 'x/unknown.uxml');
+}
+// Every text the page renders, outside what is left out by name: a text node whose element is rendered.
 function renderedTexts(document, keepLeftOut) {
   const out = [];
   const walker = document.createTreeWalker(document.querySelector('ui-panel'), 4);
@@ -36,7 +61,7 @@ function renderedTexts(document, keepLeftOut) {
     const el = t.parentElement;
     const s = t.nodeValue.replace(/\s+/g, ' ').trim();
     if (s.length < 2 || !el || el.getAttribute('data-vis') !== '1') continue;
-    if (!keepLeftOut && ['panel_header', 'weather_tool', 'weather_clouds', 'weather_winds'].some(p => insidePart(el, p))) continue;
+    if (!keepLeftOut && leftOut(el)) continue;
     out.push(s);
   }
   return out;
@@ -49,15 +74,17 @@ function find(els, text) { return els.filter(e => e.text === text); }
 
 test('weather: the common parts read as controls', () => {
   const L = lines(scrape('weather'));
-  for (const name of ['Real time', 'Live Weather', 'Show 3D thermal']) assert.ok(L.some(l => l.indexOf('/checkbox|' + name) === 0), name);
+  for (const name of ['Real time', 'Live Weather']) assert.ok(L.some(l => l.indexOf('/checkbox|' + name) === 0), name);
   assert.ok(L.indexOf('tab|Custom (selected)') >= 0 || L.indexOf('tab|Live (selected)') >= 0);
-  assert.ok(L.some(l => l.indexOf('/range|Pressure MSL') === 0));
-  assert.ok(L.some(l => l.indexOf('/text|Pressure MSL=') === 0));
+  assert.ok(L.some(l => l.indexOf('/select|') === 0));
+  assert.ok(L.some(l => l.indexOf('/text|Local time, hours and minutes=') === 0));
+  const S = lines(read('weather', withSettings).els);
+  assert.ok(S.some(l => l.indexOf('/range|Pressure MSL') === 0));
 });
 
 test('a switch reads checked and unavailable from the framework state', () => {
   const { els, node } = read('weather');
-  for (const name of ['Real time', 'Show 3D thermal']) {
+  for (const name of ['Real time', 'Live Weather']) {
     const e = find(els, name).filter(x => x.controlType === 'checkbox');
     assert.equal(e.length, 1, name);
     const el = node(e[0]);
@@ -65,9 +92,117 @@ test('a switch reads checked and unavailable from the framework state', () => {
     assert.equal(e[0].value, String(el.manipulator.isToggled), name);
     assert.equal(e[0].disabled, !!el.visualFlags.disabled, name);
   }
-  // The fixture's own state: real time is on and disabled, the thermals off and free.
-  const real = find(els, 'Real time')[0], thermal = find(els, 'Show 3D thermal')[0];
-  assert.deepEqual([real.value, real.disabled, thermal.value, thermal.disabled], ['true', true, 'false', false]);
+  // The fixture's own state: real time is on and disabled, live weather off and free.
+  const real = find(els, 'Real time')[0], live = find(els, 'Live Weather').filter(x => x.controlType === 'checkbox')[0];
+  assert.deepEqual([real.value, real.disabled, live.value, live.disabled], ['true', true, 'false', false]);
+});
+
+// The owner's decision of 2026-12-17 (TBAR-8): the panel is for the time and a weather preset.
+test('Weather\'s Settings section, its 3D thermal line and the preset buttons are left out', () => {
+  for (const f of ['weather', 'weather-dropdown-open']) {
+    const { els, node, document } = read(f);
+    // The fixture shows all of them: this is the reader's choice, not the page's.
+    assert.equal(document.querySelector('[resource-path$="/weather_settings.uxml"]').getAttribute('data-vis'), '1', f);
+    assert.equal(document.querySelector('[name=Settingline_3DThermal]').getAttribute('data-vis'), '1', f);
+    for (const b of PRESET_BUTTONS) assert.equal(document.querySelector('[name=' + b + ']').getAttribute('data-vis'), '1', f + ': ' + b);
+    for (const e of els) {
+      const el = node(e);
+      if (el) assert.ok(!leftOut(el), f + ': ' + e.text);
+    }
+    const L = lines(els);
+    for (const gone of ['heading|Settings', '/checkbox|Show 3D thermal=false', 'button|Quick Save [dim]', 'button|Save [dim]',
+      'button|Settings [dim]', 'button|Trash [dim]']) assert.equal(L.indexOf(gone), -1, f + ': ' + gone);
+    assert.equal(L.filter(l => /^\/(range|text)\|(Precipitation|Snow Depth|Lightning|Temperature MSL|Pressure MSL)/.test(l)).length, 0, f);
+    // The Weather section ends the panel: the Live Weather check box and the preset list.
+    assert.deepEqual(L.slice(L.indexOf('heading|Weather')), ['heading|Weather', '/checkbox|Live Weather=false', '/select|Weather preset=Clear skies'], f);
+  }
+});
+
+// The page shows no label beside the preset list, so it read by its element's name, "Dropdown".
+// The owner's decision of 2026-12-17: it is named "Weather preset", the reader's own words (as
+// the time field's are).
+test('Weather\'s preset list is named "Weather preset", found by the part it sits in', () => {
+  const presets = e => e.controlType === 'select' && e.options.indexOf('Clear skies') >= 0;
+  const { els, node } = read('weather', withSettings);
+  const list = els.filter(presets);
+  assert.deepEqual(list.map(e => e.text), ['Weather preset']);
+  assert.equal(part(ownerPart(node(list[0]))), 'flight_conditions_weather');
+  // Any other dropdown keeps its own label: the Settings section's has none, and reads by its name.
+  assert.deepEqual(els.filter(e => e.controlType === 'select' && !presets(e)).map(e => e.text), ['Dropdown']);
+  // By the part, never by the element's name (TBAR-3): another name changes nothing.
+  const renamed = read('weather', doc => {
+    doc.querySelector('[resource-path$="/flight_conditions_weather.uxml"] [resource-path$="/dropdown.uxml"]').setAttribute('name', 'Presets');
+  }).els.filter(presets);
+  assert.deepEqual(renamed.map(e => e.text), ['Weather preset']);
+  // The same dropdown in a part the reader does not know reads as any dropdown.
+  const moved = read('weather', doc => {
+    doc.querySelector('[resource-path$="/flight_conditions_weather.uxml"]').setAttribute('resource-path', 'x/unknown.uxml');
+  }).els.filter(presets);
+  assert.deepEqual(moved.map(e => e.text), ['Dropdown']);
+});
+
+// Weather's Live tab (measured 2026-12-17). Its three rows each show a title and a tick or a
+// cross: a state, with nothing to press. The owner's decisions of that day: each row is one line
+// that says its state, on or off; the 24h history above them is left out (a bar worked by
+// dragging, its pointer, and a switch that follows the bar).
+const LIVE_ROW = '[resource-path$="/flight_conditions_live_listitem.uxml"]';
+function liveRows(r) {
+  return r.els.filter(e => { const n = r.node(e); return n && part(n) === 'flight_conditions_live_listitem'; });
+}
+
+test('the Live tab\'s status rows are lines that say on or off', () => {
+  const r = read('weather-live');
+  assert.deepEqual(liveRows(r).map(e => [e.kind, e.text, e.clickable, e.controlType]), [
+    ['static', 'Traffic of the past 24 hrs: off', false, ''],
+    ['static', 'Weather of the past 24 hrs: on', false, ''],
+    ['static', 'Live players: off', false, '']]);
+  // Not headings: nothing sits under them.
+  assert.deepEqual(r.els.filter(e => e.kind === 'heading'), []);
+  // Each keeps a key of its own, by its place among the rows (no name, no text a state changes),
+  // so the window changes the line's text in place when its state changes.
+  assert.deepEqual(liveRows(r).map(e => e.key), ['status:1', 'status:2', 'status:3']);
+  const unnamed = read('weather-live', doc => { for (const row of doc.querySelectorAll(LIVE_ROW)) row.setAttribute('name', 'Row'); });
+  assert.deepEqual(liveRows(unnamed).map(e => e.key), ['status:1', 'status:2', 'status:3']);
+});
+
+test('a status row\'s state is the icon it shows; with neither or both shown it reads its title alone', () => {
+  const texts = change => liveRows(read('weather-live', doc => {
+    const row = doc.querySelectorAll(LIVE_ROW)[1];
+    change(row.querySelector('[name=Completion] [name=On]'), row.querySelector('[name=Completion] [name=Off]'), row);
+  })).map(e => e.text);
+  const show = el => el.setAttribute('data-vis', '1'), hide = el => el.removeAttribute('data-vis');
+  assert.equal(texts(() => {})[1], 'Weather of the past 24 hrs: on');
+  assert.equal(texts((on, off) => { hide(on); show(off); })[1], 'Weather of the past 24 hrs: off');
+  assert.equal(texts((on, off) => { show(on); show(off); })[1], 'Weather of the past 24 hrs');
+  assert.equal(texts(on => { hide(on); })[1], 'Weather of the past 24 hrs');
+  assert.equal(texts((on, off, row) => { row.removeChild(row.querySelector('[name=Content]')); }).length, 2);
+  // The other rows are untouched by one row's change.
+  assert.deepEqual(texts((on, off) => { hide(on); show(off); }), ['Traffic of the past 24 hrs: off',
+    'Weather of the past 24 hrs: off', 'Live players: off']);
+});
+
+test('the Live tab\'s 24h history is left out', () => {
+  const r = read('weather-live');
+  for (const e of r.els) {
+    const el = r.node(e);
+    if (el) assert.ok(!insidePart(el, 'flight_conditions_history'), e.text);
+  }
+  const L = lines(r.els);
+  for (const gone of ['heading|24h history', '/checkbox|Live=true [dim]', 'button|12am 6am 12pm 6pm 12am 6am 12pm 6pm', 'button|Gauge Pointer']) {
+    assert.equal(L.indexOf(gone), -1, gone);
+  }
+  assert.equal(r.els.filter(e => e.controlType || e.kind === 'button').length, 0);
+  // The date and the two clocks above it stay.
+  assert.deepEqual(L.slice(2, 5), ['static|Thursday, December 17, 2026', 'static|2:57 PM UTC+1', 'static|1:57 PM UTC']);
+});
+
+test('a preset button\'s name is left out only beside the preset list', () => {
+  // The same names in a part the reader does not know are read: nothing is dropped by name alone.
+  const { els } = read('weather', doc => {
+    doc.querySelector('[resource-path$="/flight_conditions_weather.uxml"]').setAttribute('resource-path', 'x/unknown.uxml');
+  });
+  const L = lines(els);
+  for (const l of ['button|Quick Save [dim]', 'button|Save [dim]', 'button|Settings [dim]', 'button|Trash [dim]']) assert.ok(L.indexOf(l) >= 0, l);
 });
 
 test('the panel header is left out', () => {
@@ -139,7 +274,8 @@ test('every full pass stamps idx from 1 in order', () => {
 });
 
 test('a dropdown is one select, read the same open and closed', () => {
-  const pick = f => read(f).els.filter(e => e.controlType === 'select');
+  // The fixtures' open dropdown is the Settings section's AMSL/AGL one.
+  const pick = f => read(f, withSettings).els.filter(e => e.controlType === 'select');
   const closed = pick('weather'), open = pick('weather-dropdown-open');
   assert.equal(closed.length, 2);
   const shape = e => [e.text, e.value, e.options];
@@ -154,13 +290,14 @@ test('a dropdown is one select, read the same open and closed', () => {
   assert.deepEqual(presets.options.slice(0, 2), ['Live Weather', 'Clear skies']);
   assert.deepEqual(presets.options.slice(-4), ['Weather Preset 1', 'Weather Preset 2', 'Weather Preset 3', 'Weather Preset 4']);
   // The open list adds no button and no line carrying a choice.
-  const others = read('weather-dropdown-open').els.filter(e => e.controlType !== 'select');
+  const others = read('weather-dropdown-open', withSettings).els.filter(e => e.controlType !== 'select');
   for (const o of amgl.options) assert.equal(others.filter(e => (e.text || '').indexOf(o) >= 0).length, 0, o);
-  assert.equal(read('weather-dropdown-open').els.length, read('weather').els.length);
+  assert.equal(read('weather-dropdown-open', withSettings).els.length, read('weather', withSettings).els.length);
 });
 
 test('a choice the data marks disabled reads as unavailable', () => {
   const { els } = read('weather', doc => {
+    withSettings(doc);
     const d = [].find.call(doc.querySelectorAll('[resource-path$="/dropdown.uxml"]'), x => x.getAttribute('title') === 'TT:WEATHER.AMGL');
     d.manipulator.m_virtualFetcher.m_arrayData[0].payload.disabled = true;
   });
@@ -261,6 +398,7 @@ test('a remembered choice text is kept by index and data title together', () => 
 
 test('a dropdown\'s value is its current choice\'s option, an unavailable one included', () => {
   const { els } = read('weather', doc => {
+    withSettings(doc);
     dropdowns(doc).amgl.manipulator.m_virtualFetcher.m_arrayData[1].payload.disabled = true;
   });
   const amgl = selects(els)[1];
@@ -269,7 +407,7 @@ test('a dropdown\'s value is its current choice\'s option, an unavailable one in
 });
 
 test('the current choice is the one the dropdown\'s data marks', () => {
-  const value = before => selects(read('weather', doc => before(dropdowns(doc).amgl)).els)[1].value;
+  const value = before => selects(read('weather', doc => { withSettings(doc); before(dropdowns(doc).amgl); }).els)[1].value;
   const payloads = dd => dd.manipulator.m_virtualFetcher.m_arrayData.map(x => x.payload);
   // The fixture: m_currentItemIdx 1 and payload.selected on choice 1. The shown text is not asked.
   assert.equal(value(dd => { shownTitle(dd).textContent = ''; }), 'AGL');
@@ -289,7 +427,7 @@ test('with no marker in the data, the current choice is the one whose text the d
     delete dd.manipulator.m_currentItemIdx;
     for (const x of dd.manipulator.m_virtualFetcher.m_arrayData) x.payload.selected = false;
   };
-  const amgl = before => selects(read('weather', doc => { const dd = dropdowns(doc).amgl; unmarked(dd); before(dd); }).els)[1];
+  const amgl = before => selects(read('weather', doc => { withSettings(doc); const dd = dropdowns(doc).amgl; unmarked(dd); before(dd); }).els)[1];
   assert.equal(amgl(() => {}).value, 'AGL');
   const off = amgl(dd => { dd.manipulator.m_virtualFetcher.m_arrayData[1].payload.disabled = true; });
   assert.deepEqual([off.options, off.value], [['AMSL', 'AGL (unavailable)'], 'AGL (unavailable)']);
@@ -298,9 +436,12 @@ test('with no marker in the data, the current choice is the one whose text the d
 });
 
 test('the two clock lines carry a key each', () => {
-  const { els } = read('weather');
-  assert.deepEqual(els.filter(e => e.kind === 'static' && e.key).map(e => [e.text, e.key]),
-    [['3:04 AM UTC+2', 'clock:Time'], ['1:04 AM UTC', 'clock:TimeUTC']]);
+  const clocks = f => read(f).els.filter(e => e.kind === 'static' && /^clock:/.test(e.key || '')).map(e => [e.text, e.key]);
+  assert.deepEqual(clocks('weather'), [['3:04 AM UTC+2', 'clock:Time'], ['1:04 AM UTC', 'clock:TimeUTC']]);
+  // The Live tab's two clocks, in its calendar block, as the Custom tab's in its time block.
+  assert.deepEqual(clocks('weather-live'), [['2:57 PM UTC+1', 'clock:Time'], ['1:57 PM UTC', 'clock:TimeUTC']]);
+  // The date beside them changes once a day, and is a plain line.
+  assert.deepEqual(read('weather-live').els.filter(e => e.text === 'Thursday, December 17, 2026').map(e => e.key), [undefined]);
 });
 
 test('a previous/next block is two buttons that say their value', () => {
@@ -326,15 +467,52 @@ test('the time steps by its Less and More', () => {
   assert.deepEqual([less.key, more.key, less.announceChange, more.announceChange], ['step-less:Time/Time', 'step-more:Time/Time', true, true]);
 });
 
-test('a slider reads its own numbers, its number box beside it', () => {
-  const { els, node } = read('camera');
+// The owner's decision of 2026-12-17: a slider line is the slider alone. The sim's number box
+// beside it is a second way to set the same number, and is not read.
+test('a slider is one range item, and the number box beside it is not read', () => {
+  const { els, node, document } = read('camera');
   const speed = find(els, 'Freelook Speed');
-  assert.deepEqual(speed.map(e => e.controlType), ['range', 'text']);
+  assert.deepEqual(speed.map(e => e.controlType), ['range']);
+  assert.equal(part(node(speed[0])), 'sliderelement');
   // The slider's own position (46) on the slider's own step (1): coarser than the two decimals its
   // box shows (45.56), and one arrow key in the window moves what the sim's slider moves.
   assert.deepEqual([speed[0].value, speed[0].min, speed[0].max, speed[0].step], ['46', 10, 100, 1]);
-  assert.equal(speed[1].value, '45.56');
-  assert.equal(node(speed[1]).tagName, 'INPUT');
+  // The page shows the three boxes; none of them is an item, in any fixture.
+  assert.equal([...document.querySelectorAll('input')].filter(i => i.getAttribute('data-vis') === '1').length, 3);
+  for (const f of PANELS) {
+    const r = read(f, withSettings);
+    for (const e of r.els) {
+      const el = r.node(e);
+      if (el) assert.notEqual(el.tagName, 'INPUT', f + ': ' + e.text);
+    }
+    // The one text box left is the time field of Weather's Custom tab, stamped on the time slider.
+    assert.deepEqual(r.els.filter(e => e.controlType === 'text').map(e => e.text),
+      f === 'weather' || f === 'weather-dropdown-open' ? ['Local time, hours and minutes'] : [], f);
+  }
+});
+
+test('a slider block that shows no slider reads its number box', () => {
+  // The sim's own option (m_sliderData.visibleSlider): nothing a sighted pilot sees is dropped.
+  const boxes = lock => read('camera', doc => {
+    for (const s of doc.querySelectorAll('[resource-path$="/sliderblock.uxml"] [resource-path$="/sliderelement.uxml"]')) s.removeAttribute('data-vis');
+    const zoom = [].find.call(doc.querySelectorAll('[resource-path$="/settingline.uxml"]'), l => l.manipulator.m_id === 'TT:GAME.PANEL_CAMERA_ZOOM_LEVEL');
+    if (lock) zoom.querySelector('[resource-path$="/textbox.uxml"]').visualFlags.locked = true;
+  });
+  const { els, node } = boxes(false);
+  const zoom = find(els, 'Zoom level');
+  assert.deepEqual(zoom.map(e => [e.controlType, e.value, e.disabled]), [['text', '50', false]]);
+  assert.equal(node(zoom[0]).tagName, 'INPUT');
+  assert.deepEqual(find(els, 'Freelook Speed').map(e => [e.controlType, e.value]), [['text', '45.56']]);
+  // A number box is unavailable from its parts' visual flags.
+  assert.deepEqual(find(boxes(true).els, 'Zoom level').map(e => e.disabled), [true]);
+});
+
+test('a slider is unavailable from its own and its block\'s visual flags', () => {
+  const zoomLine = doc => [].find.call(doc.querySelectorAll('[resource-path$="/settingline.uxml"]'), l => l.manipulator.m_id === 'TT:GAME.PANEL_CAMERA_ZOOM_LEVEL');
+  const off = before => find(read('camera', doc => before(zoomLine(doc))).els, 'Zoom level').map(e => e.disabled);
+  assert.deepEqual(off(() => {}), [false]);
+  assert.deepEqual(off(l => { l.querySelector('[resource-path$="/sliderelement.uxml"]').visualFlags.disabled = true; }), [true]);
+  assert.deepEqual(off(l => { l.querySelector('[resource-path$="/sliderblock.uxml"]').visualFlags = { locked: true }; }), [true]);
 });
 
 test('a slider keeps its box\'s decimals where its own step is no plain grid for its value', () => {
@@ -356,6 +534,7 @@ test('a number box that writes its decimals with a comma gives its slider those 
   assert.deepEqual(['29,92', '29.92', '0,00', '59', '1.234,5', ''].map(A.decimalsOf), [2, 2, 2, 0, 1, 0]);
   assert.deepEqual([0.04016077, 2.7, 1].map(A.decimalsOf), [4, 1, 0]);
   const pressure = find(read('weather', doc => {
+    withSettings(doc);
     for (const i of doc.querySelectorAll('input')) if (i.value === '29.92') i.value = '29,92';
   }).els, 'Pressure MSL')[0];
   assert.deepEqual([pressure.value, pressure.step], ['29.92', 0.01]);
@@ -373,14 +552,26 @@ test('the time block\'s slider is one typed time field, set on Enter only', () =
     if (el) assert.ok(!(e.controlType === 'range' && insidePart(el, 'flight_conditions_time')), e.text);
     assert.ok(!/minute of the day/.test(e.text), e.text);
   }
-  // The value is the slider's own minute, as 24-hour hours and minutes, never the clock text.
-  const at = m => find(read('weather', doc => { doc.querySelector('[name=Sliderelement_Time]').manipulator.m_nValue = m; }).els,
-    'Local time, hours and minutes')[0].value;
-  assert.equal(at(0), '00:00');
-  assert.equal(at(1439), '23:59');
-  assert.equal(at(929.6), '15:30');
-  assert.equal(at('184'), '');
-  assert.equal(at(undefined), '');
+  // The value is the minute of the block's own clock (currentTimeData.localTime, seconds of the
+  // local day) as 24-hour hours and minutes: never the clock text the page shows, and never the
+  // slider's handle, which the page moves only when the clock's minute changes (after a set the
+  // sim did not take it holds the typed minute, and the window sends no Enter on a text equal to
+  // the box's value).
+  const timeOf = before => find(read('weather', before).els, 'Local time, hours and minutes')[0].value;
+  const clock = doc => doc.querySelector('[resource-path$="/flight_conditions_time.uxml"]').manipulator.currentTimeData;
+  const slider = doc => doc.querySelector('[name=Sliderelement_Time]').manipulator;
+  const clockAt = s => timeOf(doc => { clock(doc).localTime.value = s; slider(doc).m_nValue = 930; });
+  assert.equal(clockAt(0), '00:00');
+  assert.equal(clockAt(1439 * 60 + 59), '23:59');
+  assert.equal(clockAt(929 * 60 + 36), '15:29');
+  assert.equal(clockAt(11040), '03:04');
+  // With no clock in the block: the slider's own minute, rounded; empty when that is no number.
+  const sliderAt = m => timeOf(doc => { delete clock(doc).localTime; slider(doc).m_nValue = m; });
+  assert.equal(sliderAt(0), '00:00');
+  assert.equal(sliderAt(1439), '23:59');
+  assert.equal(sliderAt(929.6), '15:30');
+  assert.equal(sliderAt('184'), '');
+  assert.equal(sliderAt(undefined), '');
 });
 
 // The decimals a number is written with; an exponent counts as too many.
@@ -394,10 +585,14 @@ function decimals(x) {
 test('a slider\'s numbers are plain decimals on a grid that holds its value', () => {
   let checked = 0;
   for (const f of PANELS) {
-    const { els, node } = read(f);
-    els.forEach((e, i) => {
+    // With Weather's Settings section read: its sliders hold the noisy steps and values.
+    const { els, node } = read(f, withSettings);
+    els.forEach(e => {
       if (e.controlType !== 'range') return;
-      const box = els[i + 1] && els[i + 1].controlType === 'text' && els[i + 1].text === e.text ? els[i + 1] : null;
+      // The number box beside the slider (not read as an item): the page's own input.
+      const block = node(e).closest('[resource-path$="/sliderblock.uxml"]');
+      const input = block && block.querySelector('input[data-vis="1"]');
+      const box = input ? { value: input.value } : null;
       // d: the decimals the number box shows, else those of the slider's own step; at most 4.
       const d = box ? Math.min(decimals(box.value), 4)
         : Math.min(decimals(Number(node(e).manipulator.calculator.Step.toFixed(10))), 4);
@@ -417,26 +612,13 @@ test('a slider\'s numbers are plain decimals on a grid that holds its value', ()
   }
   // Every range item of the fixtures: three in each Camera fixture, five in each Weather one (the time is a text field).
   assert.equal(checked, 19);
-  // Weather's two noisy sliders read with their boxes' precision.
-  const w = read('weather').els;
-  for (const name of ['Temperature MSL', 'Pressure MSL']) {
-    const pair = find(w, name);
-    assert.deepEqual(pair.map(e => e.controlType), ['range', 'text'], name);
-    assert.equal(decimals(pair[0].value), decimals(pair[1].value), name);
-  }
-  assert.deepEqual(find(w, 'Temperature MSL').map(e => e.value), ['59', '59']);
-  assert.deepEqual(find(w, 'Pressure MSL').map(e => e.value), ['29.92', '29.92']);
+  // Weather's two noisy sliders read with their boxes' precision ("59" and "29.92" in the page).
+  const w = read('weather', withSettings).els;
+  assert.deepEqual(find(w, 'Temperature MSL').map(e => [e.controlType, e.value]), [['range', '59']]);
+  assert.deepEqual(find(w, 'Pressure MSL').map(e => [e.controlType, e.value]), [['range', '29.92']]);
   // A box showing "0.00" keeps its two decimals: the grid steps by 0.01.
   const p = find(w, 'Precipitation')[0];
   assert.deepEqual([p.value, p.min, p.max, p.step], ['0', 0, 1.18, 0.01]);
-});
-
-test('a number box is unavailable from its parts\' visual flags', () => {
-  const { els } = read('camera', doc => {
-    const zoom = [].find.call(doc.querySelectorAll('[resource-path$="/settingline.uxml"]'), l => l.manipulator.m_id === 'TT:GAME.PANEL_CAMERA_ZOOM_LEVEL');
-    zoom.querySelector('[resource-path$="/textbox.uxml"]').visualFlags.locked = true;
-  });
-  assert.deepEqual(find(els, 'Zoom level').map(e => e.disabled), [false, true]);
 });
 
 test('an accordion header says whether it is open', () => {
@@ -447,15 +629,18 @@ test('an accordion header says whether it is open', () => {
 });
 
 test('an icon button is named from its part name, else its icon, numbered under one heading', () => {
-  const L = lines(scrape('weather'));
+  // The fixtures' icon buttons with a name of their own sit beside Weather's preset list, and its
+  // bare IconButton_Squared ones (named by their icon, numbered under their heading) in Weather's
+  // layer editor. Both are left out (TBAR-8): their parts are renamed to an unknown one here, so
+  // that they are read like any part the reader does not know.
+  const { els } = read('weather', doc => {
+    for (const t of doc.querySelectorAll('[resource-path$="/weather_tool.uxml"], [resource-path$="/flight_conditions_weather.uxml"]')) {
+      t.setAttribute('resource-path', 'x/unknown.uxml');
+    }
+  });
+  const L = lines(els);
   for (const l of ['button|Quick Save [dim]', 'button|Save [dim]', 'button|Settings [dim]', 'button|Trash [dim]'])
     assert.ok(L.indexOf(l) >= 0, l);
-  // A bare IconButton_Squared is named by its icon, numbered under its heading. The fixtures' only
-  // ones sit in Weather's layer editor, which is left out (TBAR-8): renamed to an unknown part here,
-  // so that it is read like any part the reader does not know.
-  const { els } = read('weather', doc => {
-    for (const t of doc.querySelectorAll('[resource-path$="/weather_tool.uxml"]')) t.setAttribute('resource-path', 'x/unknown.uxml');
-  });
   const U = lines(els);
   const at = h => U.indexOf('heading|' + h);
   assert.deepEqual(U.slice(at('Clouds'), at('Wind')).filter(l => /^button\|Cloud( \d)?$/.test(l)),
@@ -478,8 +663,7 @@ test('Weather\'s layer editor is left out', () => {
     assert.equal(els.filter(e => e.kind === 'heading' && (e.text === 'Clouds' || e.text === 'Wind')).length, 0, f);
     const L = lines(els);
     const at = L.indexOf('/checkbox|Live Weather=false');
-    assert.deepEqual(L.slice(at + 1, at + 7), ['/select|Dropdown=Clear skies', 'button|Quick Save [dim]', 'button|Save [dim]',
-      'button|Settings [dim]', 'button|Trash [dim]', 'heading|Settings'], f);
+    assert.deepEqual(L.slice(at + 1), ['/select|Weather preset=Clear skies'], f);
   }
 });
 
@@ -496,8 +680,9 @@ test('a tab row\'s paging arrows say so; other arrows say previous and next', ()
 
 test('section titles are headings', () => {
   const heads = f => scrape(f).filter(e => e.kind === 'heading').map(e => e.text + '/' + e.level);
-  assert.deepEqual(heads('weather'), ['Time/2', 'Weather/2', 'Settings/2']);
+  assert.deepEqual(heads('weather'), ['Time/2', 'Weather/2']);
   assert.deepEqual(heads('weather-dropdown-open'), heads('weather'));
+  assert.deepEqual(heads('weather-live'), []);
   assert.deepEqual(heads('camera-accordion-open'), []);
   assert.deepEqual(heads('camera-accordion-scrolled'), []);
   assert.deepEqual(heads('communication'), ['SAMPLE GROUND - 121.900 MHz/2']);

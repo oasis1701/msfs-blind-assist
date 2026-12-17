@@ -1,7 +1,7 @@
 // MSFS Blind Assist: the panel reader for MSFS 2024's own toolbar panels (Weather, Camera,
 // Communication, Custom Toolbar). Installed into the open panel's Coherent page
 // (coui://html_UI/Global/Panel.html, the URL every panel page shares) as window.__MSFSBA_SIM_PANEL,
-// once per page. Background and measurements: docs/sim-toolbar.md ("Measured", M1 to M12).
+// once per page. Background and measurements: docs/sim-toolbar.md ("Measured", M1 to M15).
 //
 // ES5 ONLY: the reader must not depend on what the page's engine accepts. var (no const/let), no
 // arrow functions, no template literals, no String.includes / Array.from / Object.assign.
@@ -15,15 +15,17 @@
 //       controlType: 'checkbox' | 'select' | 'range' | 'text'
 //       commit 'enter' (with its commitHint): a text box the window sets on Enter only (the time).
 //   Every full pass stamps idx from 1, in DOM order, as the attribute data-sim-panel-idx.
-//   An 'alert' is the reader's own sentence (a typed number or time it refused, a time's read-back),
-//   not a page element: idx 0, first in the list, in one pass only.
+//   An 'alert' is the reader's own sentence (a typed number or time it refused, a time's read-back,
+//   "Live weather on." or "Live weather off." after a press of a Weather tab), not a page element:
+//   idx 0, first in the list, in one pass only.
 //
 // The page is built from the sim's UI framework: ui-resource-element "parts", each named by the last
 // segment of its resource-path (".../toggleelement.uxml" is a toggleelement), with the framework's
 // state on the element (manipulator, visualFlags, traits). The reader maps each part it knows to an
-// item, and reads any other part as its texts and its clickable elements; only the panel header and
-// Weather's layer editor are left out by name (TBAR-8). It reads; it presses,
-// focuses and changes nothing.
+// item, and reads any other part as its texts and its clickable elements; left out are only the
+// parts and controls TBAR-8 names (the panel header, and in Weather the layer editor, the Settings
+// section, the "Show 3D thermal" line, the four buttons beside the preset list and the Live tab's
+// 24h history). Reading presses, focuses and changes nothing.
 //
 // Traps (docs/sim-toolbar.md, "Traps"): a text-marquee's textContent reads undefined, so text is
 // always read from text nodes; an ancestor's textContent holds hidden text ("NO ALT TEXT"), so text
@@ -257,6 +259,48 @@
   A.PARTS.weather_clouds = function () {};
   A.PARTS.weather_winds = function () {};
 
+  // Left out, with everything inside it: Weather's Settings section (precipitation, snow depth,
+  // lightning, temperature, pressure and their altitude reference). The owner's decision of
+  // 2026-12-17 (TBAR-8): the panel is offered for the time and a weather preset.
+  A.PARTS.weather_settings = function () {};
+
+  // Left out by NAME, each inside one part only (TBAR-8, the same decision): the four buttons
+  // beside Weather's preset list (Quick Save, Save, Settings, Trash: they save, rename and delete
+  // the pilot's own presets through pop-ups the reader does not read), and the "Show 3D thermal"
+  // line under the Settings section. The part is the element's own (A.ownerPart): the same name
+  // anywhere else is read.
+  A.LEFT_OUT_IN = {
+    flight_conditions_weather: { IconButton_Squared_QuickSave: 1, IconButton_Squared_Save: 1,
+                                 IconButton_Squared_Settings: 1, IconButton_Squared_Trash: 1 },
+    panel_weather_custom: { Settingline_3DThermal: 1 }
+  };
+  A.isLeftOut = function (el) {
+    var name = el.getAttribute('name');
+    if (!name) return false;
+    var names = A.LEFT_OUT_IN[A.partName(A.ownerPart(el))];
+    return !!(names && names.hasOwnProperty(name));
+  };
+
+  // Left out, with everything inside it: the "24h history" of Weather's Live tab (TBAR-8; the
+  // owner's decision of 2026-12-17, measured that day). Its bar of hours is worked by dragging a
+  // pointer along it, and its "Live" switch only says the pointer stands at the present: the
+  // reader has no way to move the pointer, and reads neither.
+  A.PARTS.flight_conditions_history = function () {};
+
+  // A status row of Weather's Live tab ("Traffic of the past 24 hrs", "Weather of the past 24 hrs",
+  // "Live players"): a title and one of two icons, a tick ([name=On]) or a cross ([name=Off]),
+  // with nothing to press. ONE plain line that says the state the icon shows: "<title>: on" or
+  // "<title>: off"; the title alone when neither icon or both are shown (never a guess). Its key
+  // is its place among the rows, so the window changes the line's text in place when the state
+  // changes. A row with no title reads like any part the reader does not know.
+  A.PARTS.flight_conditions_live_listitem = function (el) {
+    var t = el.querySelector('[name=Title]');
+    var title = t && !A.isHidden(t) ? A.textOf(t) : '';
+    if (!title) { A.walkChildren(el, false); return; }
+    var state = A.rowState(el);
+    A.push(A.el(el, { kind: 'static', text: title + (state ? ': ' + state : ''), key: 'status:' + (++A._statusRows) }));
+  };
+
   // A switch (M1): checked from manipulator.isToggled.
   A.PARTS.toggleelement = function (el) {
     A.push(A.el(el, { controlType: 'checkbox', text: A.labelFor(el),
@@ -299,8 +343,9 @@
     return Math.abs(k - Math.round(k)) < 1e-6 ? { d: ds, step: A.roundTo(own, ds) } : null;
   };
 
-  // A slider's own numbers (M2), never converted (the percent trap), only written as plain decimals
-  // a screen reader can say, on a grid the window's range snaps to: min + k x step holds the value.
+  // A slider's own numbers (M2), read as the page holds them (only a SET on the Camera panel is
+  // converted, A.cameraValue), and written as plain decimals a screen reader can say, on a grid the
+  // window's range snaps to: min + k x step holds the value.
   //   With a number box: d = the decimals the box shows (input.value); the value rounded to d, the
   //   minimum rounded up and the maximum down to d, the step 10^-d, the value kept within them.
   //   But where the slider's own step is coarser than that and holds the slider's value
@@ -338,16 +383,22 @@
     return A.el(slider, f);
   };
 
-  // A slider with its number box (M2, M3): the range, then the box with the same label, stamped on
-  // its input (a set is input.value plus a change event). The input keeps the label it was read
-  // with, for the sentence that says a typed number was refused (A.refuseTyped).
+  // A slider with its number box (M2, M3) is ONE item, the slider as a range: the box beside it is
+  // a second way to set the same number and is not read (the owner's decision of 2026-12-17: a
+  // slider where the sim shows a slider, never the same setting twice). The box still gives the
+  // range its decimals (A.range). Only a block that shows no slider reads its box, stamped on its
+  // input (a set is input.value plus a change event); the input keeps the label it was read with,
+  // for the sentence that says a typed number was refused (A.refuseTyped).
   A.PARTS.sliderblock = function (el) {
     var label = A.labelFor(el);
     var slider = el.querySelector('[resource-path$="/sliderelement.uxml"]');
     var box = el.querySelector('[resource-path$="/textbox.uxml"]');
     var input = box && !A.isHidden(box) ? box.querySelector('input') : null;
-    if (slider && !A.isHidden(slider)) A.push(A.range(slider, label, input));
-    if (input) {
+    if (slider && !A.isHidden(slider)) {
+      var range = A.range(slider, label, input);
+      if (A.isOff(el)) range.disabled = true;
+      A.push(range);
+    } else if (input) {
       input.__simPanelLabel = label;
       A.push(A.el(input, { controlType: 'text', text: label, value: String(input.value == null ? '' : input.value),
                            disabled: A.isOff(box) || A.isOff(el) }));
@@ -356,16 +407,20 @@
 
   // A slider on its own, read as a range. In the time block it is the local time's minute of the day
   // (0 to 1439, M9), and it is read as ONE text box instead, stamped on the slider: the time as
-  // 24-hour hours and minutes ("03:04"), set by typing a time (A.setTime). The window sets it on
-  // Enter only (commit 'enter'): the clock runs on, and a second set when the pilot leaves the box
-  // would set it back to the typed time. The block's title as read now is kept on the slider for
-  // the read-back after a set.
+  // 24-hour hours and minutes ("03:04"), set by typing a time (A.setTime). Its value is the minute
+  // of the block's own CLOCK (A.clockMinute), and the slider's own minute only where the block
+  // holds no clock: the page moves the slider's handle only when the clock's minute changes, so
+  // after a set the sim did not take the handle holds the typed minute, and the window sends no
+  // Enter on a text equal to the box's value. The window sets it on Enter only (commit 'enter'):
+  // the clock runs on, and a second set when the pilot leaves the box would set it back to the
+  // typed time. The block's title as read now is kept on the slider for the read-back after a set.
   A.TIME_LABEL = 'Local time, hours and minutes';
   A.TIME_HINT = 'Press Enter to set it.';
   A.PARTS.sliderelement = function (el) {
     if (!A.timeBlock(el)) { A.push(A.range(el, A.labelFor(el))); return; }
     el.__simPanelTitle = A._heading;
-    var m = A.sliderMinute(el);
+    var m = A.clockMinute(el);
+    if (m === null) m = A.sliderMinute(el);
     A.push(A.el(el, { controlType: 'text', text: A.TIME_LABEL, value: isNaN(m) ? '' : A.hhmm(m), disabled: A.isOff(el),
                       commit: 'enter', commitHint: A.TIME_HINT }));
   };
@@ -382,6 +437,13 @@
     var b = A.sliderBounds(slider);
     return Math.min(Math.max(Math.round(v), b[0]), b[1]);
   };
+  // The minute of the local day the time block's clock shows, or null when it cannot be told: the
+  // block's own data, currentTimeData.localTime.value (M9), the seconds of the local day.
+  A.clockMinute = function (slider) {
+    var data = A.manip(A.timeBlock(slider)).currentTimeData;
+    var s = data && data.localTime ? data.localTime.value : null;
+    return typeof s === 'number' && isFinite(s) && s >= 0 ? Math.floor(s / 60) : null;
+  };
   // A minute of the day as 24-hour "HH:MM".
   A.hhmm = function (minute) {
     var h = Math.floor(minute / 60), m = minute % 60;
@@ -395,10 +457,15 @@
   // equal its list would stand on the first choice, one arrow key away from a pick nobody meant.
   // Only when it cannot be told is the value the text the dropdown shows.
   // The options and every choice's payload.title as scraped are kept by idx for the pick.
+  // Weather's preset list shows no label of its own, and would read by its element's name,
+  // "Dropdown": it is named in the reader's own words (the owner's decision of 2026-12-17), and
+  // found by the part it sits in, never by a name (TBAR-3).
+  A.PRESET_LABEL = 'Weather preset';
   A.PARTS.dropdown = function (el) {
     var texts = A.dropdownTexts(el), options = A.dropdownOptions(el, texts);
     var cur = A.dropdownCurrent(el, texts);
-    var item = A.el(el, { controlType: 'select', text: A.labelFor(el), value: cur >= 0 ? options[cur] : A.dropdownShown(el),
+    var label = A.partName(A.ownerPart(el)) === 'flight_conditions_weather' ? A.PRESET_LABEL : A.labelFor(el);
+    var item = A.el(el, { controlType: 'select', text: label, value: cur >= 0 ? options[cur] : A.dropdownShown(el),
                           options: options, disabled: A.isOff(el) });
     A._choicesOf[item.idx] = { options: options.slice(0), titles: A.dropdownTitles(el) };
     A.push(item);
@@ -545,8 +612,9 @@
   A.PARTS.iconbutton_rounded = A.iconButton;
 
   A.timeBlock = function (el) { return A.closestPart(el, 'flight_conditions_time'); };
-  // The local time as the time block shows it: its [name=Time] element's time, without the zone
-  // written beside it ("UTC+2" "3:04 AM").
+  // The local time as the time block shows it: the rendered texts inside its [name=Time] element.
+  // In the sim that ends in the zone (measured 2026-12-17: "3:30 PM UTC+1", which the owner heard
+  // and kept); the captured Custom tab renders the time alone there ("3:04 AM").
   A.localTime = function (el) {
     var t = A.timeBlock(el).querySelector('[name=Time]');
     if (!t) return '';
@@ -640,6 +708,19 @@
     A._els.push(item);
   };
 
+  // The clock a text line is: 'Time' or 'TimeUTC', else ''. The two clocks of the Custom tab's time
+  // block hold their text themselves ([name=Time], [name=TimeUTC]); the Live tab's, in its
+  // calendar block, hold it in a child element. So: the nearest named element at or above the
+  // line's own, inside one of those two blocks.
+  A.clockName = function (el) {
+    var block = A.timeBlock(el) || A.closestPart(el, 'flight_conditions_calendar');
+    for (var n = el; block && n && n !== block; n = n.parentElement) {
+      var name = n.getAttribute('name');
+      if (name) return name === 'Time' || name === 'TimeUTC' ? name : '';
+    }
+    return '';
+  };
+
   // consume: inside a settingline's label or a button's text, the texts are already read.
   A.walkChildren = function (el, consume) {
     for (var i = 0; i < el.children.length; i++) A.walk(el.children[i], consume);
@@ -647,7 +728,7 @@
 
   A.walk = function (el, consume) {
     if (!el || el.nodeType !== 1 || A.SKIP_TAGS[el.tagName.toLowerCase()]) return;
-    if (A.isHidden(el) || A.isClaimed(el)) return;
+    if (A.isHidden(el) || A.isClaimed(el) || A.isLeftOut(el)) return;
 
     var savedRow = A._row;
     var vli = el.getAttribute('data-virtual-list-index');
@@ -681,11 +762,11 @@
       if (A.ownText(el) && !A.holdsClickable(el)) {
         var line = A.textOf(el);
         if (line) {
-          // The time block's two clocks ([name=Time], [name=TimeUTC]) get a key: their text changes
-          // every minute, and the window keeps a keyed line's node and changes its text in place,
-          // where a line known by its text alone is taken away and built again.
-          var clock = A.timeBlock(el) ? el.getAttribute('name') : '';
-          if (clock === 'Time' || clock === 'TimeUTC') A.push(A.el(el, { kind: 'static', text: line, key: 'clock:' + clock }));
+          // The two clocks get a key: their text changes every minute, and the window keeps a
+          // keyed line's node and changes its text in place, where a line known by its text alone
+          // is taken away and built again.
+          var clock = A.clockName(el);
+          if (clock) A.push(A.el(el, { kind: 'static', text: line, key: 'clock:' + clock }));
           else A.push(A.el(el, { kind: 'static', text: line }));
         }
         return;
@@ -724,6 +805,7 @@
     A._heading = '';
     A._paths = {};
     A._row = null;
+    A._statusRows = 0;
 
     var stale = document.querySelectorAll('[' + A.ATTR + ']');
     for (var s = 0; s < stale.length; s++) stale[s].removeAttribute(A.ATTR);
@@ -887,10 +969,75 @@
       var el = A.target(idx);
       if (!el || A.isOff(el) || A.isField(el)) return false;
       A.press(el);
+      if (A.isWeatherTab(el)) A.startLiveWeatherReadBack();
       return true;
     } catch (e) {
       return false;
     }
+  };
+
+  // Weather's Live and Custom tabs are mode switches, not views (measured 2026-12-17: the page's
+  // onSelectTab sends the sim EnableLiveBuffer and EnableLiveWeather). A press of Live turns live
+  // weather on; a press of Custom leaves it on with the preset list hidden, and unticking Live
+  // Weather then gives "Clear skies", never the preset flown with before. So after the reader's
+  // own press of one of the two tabs it SAYS the live weather state the panel then shows, once
+  // (the owner's decision of that day): "Live weather on." or "Live weather off.". The reader
+  // changes nothing more: it never puts a preset back.
+  // A Weather tab: a tab whose own part is panel_weather (by structure, TBAR-3).
+  A.isWeatherTab = function (el) { return A.isTab(el) && A.partName(A.ownerPart(el)) === 'panel_weather'; };
+
+  // A status row's state by the icon it shows: 'on', 'off', or '' when neither or both are shown.
+  A.rowState = function (row) {
+    var on = row.querySelector('[name=Completion] [name=On]'), off = row.querySelector('[name=Completion] [name=Off]');
+    var isOn = !!on && !A.isHidden(on), isOff = !!off && !A.isHidden(off);
+    return isOn === isOff ? '' : isOn ? 'on' : 'off';
+  };
+
+  // The live weather state the panel shows, 'on' or 'off'; '' when it shows none. While the Live
+  // tab's content is shown: its weather row's icon (the row the page names
+  // Flight_Conditions_Live_Listitem_Weather, from the sim's isLiveWeather). While the Custom tab's
+  // is: the Live Weather check box, the one switch that sits in that tab's own part.
+  A.liveWeather = function () {
+    var root = A.root();
+    var live = root.querySelector('[resource-path$="/panel_weather_live.uxml"]');
+    if (live && !A.isHidden(live)) {
+      var row = live.querySelector('[name=Flight_Conditions_Live_Listitem_Weather]');
+      return row && !A.isHidden(row) ? A.rowState(row) : '';
+    }
+    var custom = root.querySelector('[resource-path$="/panel_weather_custom.uxml"]');
+    if (!custom || A.isHidden(custom)) return '';
+    var all = custom.querySelectorAll('[resource-path$="/toggleelement.uxml"]'), box = null, count = 0;
+    for (var i = 0; i < all.length; i++) if (A.ownerPart(all[i]) === custom && !A.isHidden(all[i])) { box = all[i]; count++; }
+    return count === 1 ? (A.manip(box).isToggled ? 'on' : 'off') : '';
+  };
+
+  // The sim answers a tab press a little later, and what it will answer cannot be known: the state
+  // is looked at every 100 ms and said once it has stood for 6 looks in a row; at the 30th look
+  // (3 s) it is said as it then stands. A state the panel does not show is never said. A newer
+  // tab press drops the older read-back. NOT measured in the sim: how long the answer takes.
+  A.LIVE_WEATHER_LOOK_MS = 100;
+  A.LIVE_WEATHER_SETTLED = 6;
+  A.LIVE_WEATHER_LOOKS = 30;
+  A._liveWeatherReadBack = null;
+  A.startLiveWeatherReadBack = function () {
+    if (A._liveWeatherReadBack) clearTimeout(A._liveWeatherReadBack.timer);
+    var rb = { timer: null }, looks = 0, last = '', stood = 0;
+    A._liveWeatherReadBack = rb;
+    function look() {
+      if (A._liveWeatherReadBack !== rb) return;
+      looks++;
+      var now = '';
+      try { now = A.liveWeather(); } catch (e) { now = ''; }
+      stood = now && now === last ? stood + 1 : now ? 1 : 0;
+      last = now;
+      if (stood >= A.LIVE_WEATHER_SETTLED || looks >= A.LIVE_WEATHER_LOOKS) {
+        A._liveWeatherReadBack = null;
+        if (now) A.say('Live weather ' + now + '.');
+        return;
+      }
+      rb.timer = setTimeout(look, A.LIVE_WEATHER_LOOK_MS);
+    }
+    rb.timer = setTimeout(look, A.LIVE_WEATHER_LOOK_MS);
   };
 
   // Paging a list (M7): one scrollToIndex(n), n worked out from the rows in the DOM at the press,
@@ -956,17 +1103,16 @@
   // M2: in a sliderblock, sliderblock.manipulator.setValue(value), measured: it sets the text and
   // the slider and commits by itself 300 ms later. A bare sliderelement:
   // sliderelement.manipulator.setValue(value, true), the commit call M2 names (A.setBareSlider);
-  // NOT measured on a bare slider. The value is sent as given, never converted: Camera's sliders
-  // store a percent of their range (M2), which is the sim's own panel code; the window sends the
-  // slider's own value, as a mouse would, and Weather's sliders send their value. The time block's
-  // bare slider is never set here: it takes a typed time (A.setTime).
+  // NOT measured on a bare slider. The chosen number is sent as given, except in a slider block of
+  // the Camera panel (A.cameraValue, TBAR-12). The time block's bare slider is never set here: it
+  // takes a typed time (A.setTime).
   A.setSlider = function (el, text) {
     var v = A.number(text);
     if (A.isOff(el) || isNaN(v)) return false;
     var block = A.closestPart(el.parentElement, 'sliderblock');
     if (block) {
       if (A.isOff(block) || typeof A.manip(block).setValue !== 'function') return false;
-      block.manipulator.setValue(v);
+      block.manipulator.setValue(A.page() === A.CAMERA ? A.cameraValue(el, v) : v);
     } else {
       if (typeof A.manip(el).setValue !== 'function') return false;
       A.setBareSlider(el, v);
@@ -977,6 +1123,27 @@
   // The one place a bare slider is set: its own commit call (M2), the time's included (M9: the
   // block's listener sends the value x 60 as the departure time's seconds).
   A.setBareSlider = function (el, v) { el.manipulator.setValue(v, true); };
+
+  // The Camera panel's percent, corrected (TBAR-12; the owner's decision of 2026-12-17). Every
+  // slider line of that panel is built by one function of the page, whose listener sends the sim
+  // the PERCENT of the range the handle stands at, and the sim stores that percent as the setting:
+  // Freelook Speed runs from 10 to 100, so a handle put on 51 stores 45.56 and comes back on 46
+  // (M2). So the number the pilot chooses, n, is sent as the slider value whose percent is n, the
+  // inverse of the page's own getNormalizeValue: min + e x (max - min), e = n / 100, bent by the
+  // slider's curve where it has one (Curve above 1; Camera's are all 1 today). The page rounds
+  // what it is sent to the slider's own step, so a number may store up to half a step's percent
+  // off: on Freelook Speed a chosen 15, 25 ... 95 stores .56 more and reads one higher. A range
+  // from 0 to 100 sends the number itself. With no range to work from, n is sent as it is. The
+  // panel is found by its ID (TBAR-3); only its slider BLOCKS are converted, the lines measured.
+  A.CAMERA = 'PANEL_CAMERA';
+  A.cameraValue = function (slider, n) {
+    var c = A.manip(slider).calculator || {};
+    var lo = c.MinValue, hi = c.MaxValue;
+    if (typeof lo !== 'number' || typeof hi !== 'number' || !(hi > lo)) return n;
+    var e = n / 100;
+    if (typeof c.Curve === 'number' && c.Curve > 1) e = (Math.exp(e * Math.log(c.Curve)) - 1) / (c.Curve - 1);
+    return A.roundTo(lo + e * (hi - lo), A.MAX_DECIMALS);
+  };
 
   // A time the pilot typed, as the minute of the day (0 to 1439), or null. White space around it is
   // ignored, letters in any case. Read: H:MM, HH:MM, H.MM, HH.MM (hours 0 to 23, minutes two
@@ -1005,11 +1172,16 @@
   //   2. a text A.typedTime refuses, or a minute outside the slider's own bounds: nothing sent,
   //      SAID every time (CORE-7: a validation error always speaks; the window posts this box once
   //      per Enter, each one the pilot's own act), false;
-  //   3. the minute the slider holds already: nothing sent, true; the read-back said at once, unless
-  //      one waits from an earlier set: then nothing is said now and the waiting one is left as it
-  //      is (the window posts again on a second Enter with the same text: one set, one sentence);
-  //   4. else the slider's own commit call (A.setBareSlider), the keyboard handed back, and the
+  //   3. the minute the block's CLOCK shows already (A.clockMinute): nothing sent, true; the
+  //      read-back said at once, unless one waits from an earlier set;
+  //   4. the minute of a set whose read-back still waits: nothing sent, nothing said, true (the
+  //      window posts again on a second Enter with the same text: one set, one sentence);
+  //   5. else the slider's own commit call (A.setBareSlider), the keyboard handed back, and the
   //      read-back started (A.startTimeReadBack), true.
+  // "Already" is never asked of the slider's handle (A.sliderMinute): the page moves the handle
+  // only when the clock's minute changes (measured 2026-12-17: a handle moved without a set stayed
+  // for 19.9 s), so after a set the sim did not take, the handle holds the typed minute, and
+  // every Enter on that time would send nothing and read back the unchanged clock.
   A.TIME_NOT_ENTERED = 'not entered. Type hours and minutes, for example 15:30 or 3:30 PM.';
   A.setTime = function (slider, text) {
     if (A.isOff(slider) || typeof A.manip(slider).setValue !== 'function') return false;
@@ -1019,14 +1191,15 @@
       A.say(A.TIME_LABEL + ': ' + (typed ? typed + ' ' : '') + A.TIME_NOT_ENTERED);
       return false;
     }
-    if (minute === A.sliderMinute(slider)) {
+    if (minute === A.clockMinute(slider)) {
       if (!A._timeReadBack) A.say(A.timeReadBack(slider));
       return true;
     }
+    if (A._timeReadBack && A._timeReadBack.minute === minute) return true;
     var before = A.localTime(slider);
     A.setBareSlider(slider, minute);
     A.handBackKeyboard();
-    A.startTimeReadBack(slider, before);
+    A.startTimeReadBack(slider, before, minute);
     return true;
   };
 
@@ -1043,13 +1216,14 @@
   // read-back is said as soon as the block's local time differs from the text read before the set,
   // else at the last look with the text shown then (a set the page did not take reads back the old
   // time). One read-back waits at a time for the whole reader: a newer set drops the older one
-  // unsaid. A slider gone from the page at a look ends it, saying nothing.
+  // unsaid. A slider gone from the page at a look ends it, saying nothing. It keeps the minute it
+  // was set for, so the same minute entered again while it waits is no second set (A.setTime).
   A.TIME_LOOK_MS = 100;
   A.TIME_LOOK_MAX = 20;
   A._timeReadBack = null;
-  A.startTimeReadBack = function (slider, before) {
+  A.startTimeReadBack = function (slider, before, minute) {
     if (A._timeReadBack) clearTimeout(A._timeReadBack.timer);
-    var rb = { timer: null }, looks = 0;
+    var rb = { timer: null, minute: minute }, looks = 0;
     function look() {
       if (A._timeReadBack !== rb) return;
       try {

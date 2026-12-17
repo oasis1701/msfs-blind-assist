@@ -288,7 +288,50 @@ namespace MSFSBlindAssist.SimConnect
                 return;
             }
             link.EnqueueCommand(command, payload);
+            Log.Debug("SimToolbar", ForwardedLine(command, index, inWindow.Value, payload));
         }
+
+        /// <summary>
+        /// The debug.log line for a press or a set handed to the panel's reader: the command, the
+        /// item's index, text and type (and its key, where it has one: a keyed item's text holds a
+        /// value that changes), and for a set the value the window sent. What the reader then says is
+        /// logged when its push arrives (<see cref="AlertTexts"/>).
+        /// </summary>
+        internal static string ForwardedLine(string command, string index, (string Text, string Type, string Key) item,
+            Dictionary<string, string>? payload)
+        {
+            string kind = item.Key.Length > 0 ? $"{item.Type}, key {item.Key}" : item.Type;
+            string line = $"{command} forwarded: item {index} \"{item.Text}\" ({kind})";
+            if (command != "set_element_value") return line;
+            string value = payload != null && payload.TryGetValue("value", out var v) ? v : "";
+            return $"{line}, value \"{value}\"";
+        }
+
+        /// <summary>
+        /// The sentences a reader's push says: the texts of its alert items (kind "alert": a refused
+        /// number or time, a time's read-back, the live weather state after a tab press), in order.
+        /// </summary>
+        internal static List<string> AlertTexts(Dictionary<string, string> data)
+        {
+            var texts = new List<string>();
+            if (!data.TryGetValue("count", out var c)
+                || !int.TryParse(c, NumberStyles.None, CultureInfo.InvariantCulture, out int count)) return texts;
+            for (int i = 0; i < count; i++)
+            {
+                string p = "items." + i.ToString(CultureInfo.InvariantCulture) + ".";
+                if (data.TryGetValue(p + "kind", out var kind) && kind == "alert"
+                    && data.TryGetValue(p + "text", out var text) && text.Length > 0) texts.Add(text);
+            }
+            return texts;
+        }
+
+        /// <summary>
+        /// The debug.log line for a closing press, whatever it answered. At exit nothing reads the
+        /// toolbar again, so no "Closed" line follows there: this line is the record.
+        /// </summary>
+        internal static string ClosingLine(string id, bool answered) => answered
+            ? $"Closing {id}: the toolbar press answered true"
+            : $"Closing {id}: the toolbar press answered false (perhaps not delivered, perhaps its answer was lost)";
 
         /// <summary>
         /// Two views of an item are the same one when their types are equal and either both carry a
@@ -766,6 +809,8 @@ namespace MSFSBlindAssist.SimConnect
         {
             if (e.Type != StateTypeElements || !ReferenceEquals(link, _link)) return;
             var data = e.Data;
+            // An alert is in one reader pass only, so each is logged once, from the push it came in.
+            foreach (string said in AlertTexts(data)) Log.Debug("SimToolbar", $"The reader says: {said}");
             if (_linkPush is LinkPush older && ReferenceEquals(older.Link, link) && !older.Sent)
                 data = CarryUnsentAlerts(older.Data, data);
             _linkPush = new LinkPush(link, data);
@@ -960,8 +1005,8 @@ namespace MSFSBlindAssist.SimConnect
             entry.TogglesSent++;
             entry.LastAnsweredTrue = answered;
             entry.DeadlineMs = started + _timings.CloseCheckMs;
-            if (!answered)
-                Log.Warn("SimToolbar", $"Closing {entry.Id}: the toolbar press answered false (perhaps not delivered, perhaps its answer was lost)");
+            if (answered) Log.Info("SimToolbar", ClosingLine(entry.Id, answered));
+            else Log.Warn("SimToolbar", ClosingLine(entry.Id, answered));
         }
 
         /// <summary>An entry a later open reading may still give a closing toggle.</summary>

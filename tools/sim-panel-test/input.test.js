@@ -10,11 +10,25 @@ const AGENT = 'coherent-sim-panel-agent.js';
 const TIME = 'Local time, hours and minutes';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-function read(fixture) {
+function read(fixture, before) {
   const loaded = load(fixture, AGENT);
+  if (before) before(loaded.document);
   const r = JSON.parse(loaded.agent.scrape());
   assert.equal(r.ok, true, r.error);
   return Object.assign({ els: r.elements, A: loaded.agent }, loaded);
+}
+// Weather's Settings section is left out (TBAR-8), and its controls still serve the tests of how
+// any slider or dropdown is set: renamed to a part the reader does not know, the section reads
+// like one. Pass it to read() as its "before".
+function withSettings(document) {
+  for (const s of document.querySelectorAll('[resource-path$="/weather_settings.uxml"]')) s.setAttribute('resource-path', 'x/unknown.uxml');
+}
+// A slider block reads as its slider alone; only a block that shows no slider reads its number box
+// (the sim's own option, m_sliderData.visibleSlider). The number box tests hide every block's
+// slider, Weather's Settings section included. Pass it to read() as its "before".
+function boxesOnly(document) {
+  withSettings(document);
+  for (const s of document.querySelectorAll('[resource-path$="/sliderblock.uxml"] [resource-path$="/sliderelement.uxml"]')) s.removeAttribute('data-vis');
 }
 function find(els, text, controlType) {
   const hit = els.filter(e => e.text === text && (!controlType || e.controlType === controlType));
@@ -60,17 +74,17 @@ function selectOf(els) {
 
 test('ticking a switch is one click and no focus', () => {
   const { els, A, window } = read('weather');
-  const e = find(els, 'Show 3D thermal', 'checkbox');
+  const e = find(els, 'Live Weather', 'checkbox');
   assert.equal(A.setValue(e.idx, e.value === 'true' ? 'false' : 'true'), true);
   assert.equal(window.__presses.length, 1);
   assert.equal(window.__presses[0].indexOf('click:'), 0);
-  assert.deepEqual(window.__presses, ['click:Toggleelement']);
+  assert.deepEqual(window.__presses, ['click:Toggleelement_Live']);
   assert.deepEqual(window.__focused, []);
 });
 
 test('setting a switch to the state it has presses nothing', () => {
   const { els, A, window } = read('weather');
-  const e = find(els, 'Show 3D thermal', 'checkbox');
+  const e = find(els, 'Live Weather', 'checkbox');
   assert.equal(e.value, 'false');
   assert.equal(A.setValue(e.idx, 'false'), true);
   assert.deepEqual(window.__presses, []);
@@ -79,23 +93,23 @@ test('setting a switch to the state it has presses nothing', () => {
 
 test('a switch takes only true or false', () => {
   const { els, A, window } = read('weather');
-  const e = find(els, 'Show 3D thermal', 'checkbox');
+  const e = find(els, 'Live Weather', 'checkbox');
   assert.equal(A.setValue(e.idx, 'on'), false);
   assert.deepEqual(window.__presses, []);
 });
 
 test('a disabled or locked control refuses the press', () => {
-  const { els, A, window, document } = read('weather');
+  const { els, A, window, document } = read('weather', boxesOnly);
   // Real time is disabled in the fixture itself (M9).
   const live = find(els, 'Real time', 'checkbox');
   assert.equal(live.disabled, true);
   assert.equal(A.setValue(live.idx, 'false'), false);
 
-  const thermal = find(els, 'Show 3D thermal', 'checkbox');
-  const tnode = document.querySelector('[data-sim-panel-idx="' + thermal.idx + '"]');
+  const weather = find(els, 'Live Weather', 'checkbox');
+  const tnode = document.querySelector('[data-sim-panel-idx="' + weather.idx + '"]');
   tnode.visualFlags = Object.assign({}, tnode.visualFlags, { disabled: true });
-  assert.equal(A.setValue(thermal.idx, 'true'), false);
-  assert.equal(A.clickElement(thermal.idx), false);
+  assert.equal(A.setValue(weather.idx, 'true'), false);
+  assert.equal(A.clickElement(weather.idx), false);
 
   const more = find(els, 'Time 3:04 AM, more');
   const mnode = document.querySelector('[data-sim-panel-idx="' + more.idx + '"]');
@@ -103,7 +117,7 @@ test('a disabled or locked control refuses the press', () => {
   assert.equal(A.clickElement(more.idx), false);
 
   // A disabled box refuses a set as well, with no change event.
-  const box = find(els, 'Pressure MSL', 'text');
+  const box = find(els, 'Pressure MSL', 'text');   // read with withSettings
   const input = document.querySelector('[data-sim-panel-idx="' + box.idx + '"]');
   const textbox = input.closest('[resource-path$="/textbox.uxml"]');
   textbox.visualFlags = Object.assign({}, textbox.visualFlags, { disabled: true });
@@ -134,7 +148,7 @@ test('a button press is one click', () => {
 });
 
 test('a number box is never clicked', () => {
-  const { els, A, window } = read('camera');
+  const { els, A, window } = read('camera', boxesOnly);
   const e = find(els, 'Zoom level', 'text');
   assert.equal(A.clickElement(e.idx), false);
   assert.deepEqual(window.__presses, []);
@@ -155,7 +169,7 @@ test('previous and next act as M5 measured', () => {
 // --- sliders (M2) and number boxes (M3) ---
 
 test('a slider is set by the call M2 measured, with no focus', () => {
-  const { els, A, window } = read('weather');
+  const { els, A, window } = read('weather', withSettings);
   // In a slider block: the block's setValue, once.
   assert.equal(A.setValue(find(els, 'Pressure MSL', 'range').idx, '29.5'), true);
   // A bare slider (the time, reached through the typed time): the slider's own commit call setValue(value, true).
@@ -165,23 +179,69 @@ test('a slider is set by the call M2 measured, with no focus', () => {
 });
 
 test('a slider refuses text that is not a number', () => {
-  const { els, A, window } = read('weather');
+  const { els, A, window } = read('weather', withSettings);
   const e = find(els, 'Pressure MSL', 'range');
   for (const t of ['', ' ', 'abc', '29,92', 'Infinity']) assert.equal(A.setValue(e.idx, t), false, JSON.stringify(t));
   assert.deepEqual(window.__presses, []);
 });
 
-test('a slider value is sent as typed, with no percent conversion', () => {
+// Camera's slider lines store, in the sim, the PERCENT of the slider's range its handle stands at
+// (M2, and the page's own code: one listener for every slider line of the panel). The owner's
+// decision of 2026-12-17 (TBAR-12): the number the pilot chooses is the number the sim stores, so
+// on the Camera panel a chosen N is sent as the slider value whose percent of the range is N.
+test('on the Camera panel a slider block is sent the value whose percent of its range is the chosen number', () => {
   const { els, A, window } = read('camera-accordion-open');
-  const e = find(els, 'Freelook Speed', 'range');
-  assert.equal(e.min, 10);
-  assert.equal(e.max, 100);
-  assert.equal(A.setValue(e.idx, '51'), true);
-  assert.deepEqual(window.__presses, ['setValue:Sliderblock:51']);
+  const speed = find(els, 'Freelook Speed', 'range');
+  assert.deepEqual([speed.min, speed.max], [10, 100]);
+  for (const n of ['46', '50', '100', '10']) assert.equal(A.setValue(speed.idx, n), true, n);
+  // A range from 0 to 100 is its own percent.
+  assert.equal(A.setValue(find(els, 'Zoom level', 'range').idx, '37'), true);
+  assert.deepEqual(window.__presses, ['setValue:Sliderblock:51.4', 'setValue:Sliderblock:55',
+    'setValue:Sliderblock:100', 'setValue:Sliderblock:19', 'setValue:Sliderblock:37']);
+  assert.deepEqual(window.__focused, []);
 });
 
+test('a Camera slider with a curve is sent the value the page\'s own curve puts at that percent', () => {
+  // The page's getNormalizeValue: percent = 100 x log(e x (Curve - 1) + 1) / log(Curve), e the
+  // handle's share of the range. Its inverse at 50 percent with Curve 10: (10^0.5 - 1) / 9.
+  const { els, A, window } = read('camera', doc => {
+    const line = [].find.call(doc.querySelectorAll('[resource-path$="/settingline.uxml"]'), l => /Freelook Speed/.test(l.textContent));
+    line.querySelector('[resource-path$="/sliderelement.uxml"]').manipulator.calculator.Curve = 10;
+  });
+  assert.equal(A.setValue(find(els, 'Freelook Speed', 'range').idx, '50'), true);
+  assert.deepEqual(window.__presses, ['setValue:Sliderblock:31.6228']);
+});
+
+test('a slider is sent the chosen number on every other panel, and where a Camera slider is not a slider line', () => {
+  // Weather's sliders store their own value (M2).
+  const w = read('weather', withSettings);
+  assert.equal(A_set(w, 'Temperature MSL', '59'), true);
+  assert.deepEqual(w.window.__presses, ['setValue:Sliderblock:59']);
+  // The same page under another panel ID: the percent is Camera's alone (found by ID, TBAR-3).
+  const other = read('camera', doc => { doc.querySelector('ui-panel').m_panelInfos = { panelID: 'PANEL_OTHER' }; });
+  assert.equal(A_set(other, 'Freelook Speed', '46'), true);
+  assert.deepEqual(other.window.__presses, ['setValue:Sliderblock:46']);
+  // A Camera slider outside a slider block has no measured listener: sent as chosen.
+  const bare = read('camera', doc => {
+    for (const b of doc.querySelectorAll('[resource-path$="/sliderblock.uxml"]')) b.setAttribute('resource-path', 'x/unknown.uxml');
+  });
+  const s = bare.els.filter(e => e.controlType === 'range' && e.min === 10)[0];
+  assert.equal(bare.A.setValue(s.idx, '46'), true);
+  assert.deepEqual(bare.window.__presses, ['setValue:Sliderelement:46,true']);
+  // A Camera slider block whose range cannot be told: sent as chosen.
+  for (const broken of [c => { delete c.MinValue; }, c => { c.MaxValue = c.MinValue; }, c => { c.MaxValue = '100'; }]) {
+    const r = read('camera', doc => {
+      const line = [].find.call(doc.querySelectorAll('[resource-path$="/settingline.uxml"]'), l => /Freelook Speed/.test(l.textContent));
+      broken(line.querySelector('[resource-path$="/sliderelement.uxml"]').manipulator.calculator);
+    });
+    assert.equal(A_set(r, 'Freelook Speed', '46'), true);
+    assert.deepEqual(r.window.__presses, ['setValue:Sliderblock:46']);
+  }
+});
+function A_set(r, name, text) { return r.A.setValue(find(r.els, name, 'range').idx, text); }
+
 test('a number box is set by the call M3 measured, with no focus', () => {
-  const { els, A, window, document } = read('camera');
+  const { els, A, window, document } = read('camera', boxesOnly);
   const e = find(els, 'Zoom level', 'text');
   const input = document.querySelector('[data-sim-panel-idx="' + e.idx + '"]');
   const seen = [];
@@ -198,7 +258,7 @@ test('a number box is set by the call M3 measured, with no focus', () => {
 });
 
 test('a number box takes typed numbers by the app\'s rule', () => {
-  const { els, A, window, document } = read('weather');
+  const { els, A, window, document } = read('weather', boxesOnly);
   const e = find(els, 'Pressure MSL', 'text');
   const input = document.querySelector('[data-sim-panel-idx="' + e.idx + '"]');
   const values = [];
@@ -242,8 +302,8 @@ function pass(A) {
 function alertTexts(r) { return (r.elements || []).filter(e => e.kind === 'alert').map(e => e.text); }
 
 test('a refused typed number is said by one alert item, in one pass only', async () => {
-  const { els, A, window, document } = read('weather');
-  const box = find(els, 'Pressure MSL', 'text');
+  const { els, A, window, document } = read('weather', boxesOnly);
+  const box = find(els, 'Pressure MSL', 'text');   // read with withSettings
   const stamps = document.querySelectorAll('[data-sim-panel-idx]').length;
   assert.equal(A.setValue(box.idx, ' 5,000 '), false);
   const r1 = pass(A);
@@ -268,8 +328,8 @@ test('a refused typed number is said by one alert item, in one pass only', async
 });
 
 test('the same refused text for a box is said once, until another text or an accepted number', () => {
-  const { els, A } = read('weather');
-  const box = find(els, 'Pressure MSL', 'text');
+  const { els, A } = read('weather', boxesOnly);
+  const box = find(els, 'Pressure MSL', 'text');   // read with withSettings
   const said = typed => 'Pressure MSL: ' + typed + ' ' + NOT_ENTERED;
   assert.equal(A.setValue(box.idx, '5,000'), false);
   assert.deepEqual(alertTexts(pass(A)), [said('5,000')]);
@@ -291,7 +351,7 @@ test('the same refused text for a box is said once, until another text or an acc
 });
 
 test('each refused box is said, with a key of its own', () => {
-  const { els, A } = read('weather');
+  const { els, A } = read('weather', boxesOnly);
   assert.equal(A.setValue(find(els, 'Pressure MSL', 'text').idx, '5,000'), false);
   assert.equal(A.setValue(find(els, 'Temperature MSL', 'text').idx, '5,000'), false);
   const first = pass(A).elements.filter(e => e.kind === 'alert');
@@ -305,8 +365,8 @@ test('each refused box is said, with a key of its own', () => {
 });
 
 test('a refused text that is no number is said the same way', () => {
-  const { els, A } = read('weather');
-  const box = find(els, 'Pressure MSL', 'text');
+  const { els, A } = read('weather', boxesOnly);
+  const box = find(els, 'Pressure MSL', 'text');   // read with withSettings
   for (const [typed, said] of [['abc', 'Pressure MSL: abc '], ['1e3', 'Pressure MSL: 1e3 '], ['', 'Pressure MSL: '], ['   ', null]]) {
     assert.equal(A.setValue(box.idx, typed), false, JSON.stringify(typed));
     // Only blanks is the empty box again: said once.
@@ -316,6 +376,7 @@ test('a refused text that is no number is said the same way', () => {
 
 test('a refused number in a box with no label is said without one', () => {
   const { agent: A, document } = load('camera', AGENT);
+  boxesOnly(document);
   const line = [].find.call(document.querySelectorAll('[resource-path$="/settingline.uxml"]'),
     l => l.manipulator.m_id === 'TT:GAME.PANEL_CAMERA_ZOOM_LEVEL');
   line.querySelector('text-marquee[name=Text] span').textContent = '';
@@ -328,7 +389,7 @@ test('a refused number in a box with no label is said without one', () => {
 });
 
 test('an accepted number and a box that is not a number box say nothing', () => {
-  const { els, A, document } = read('camera');
+  const { els, A, document } = read('camera', boxesOnly);
   const box = find(els, 'Zoom level', 'text');
   assert.equal(A.setValue(box.idx, '51'), true);
   assert.deepEqual(alertTexts(pass(A)), []);
@@ -401,6 +462,58 @@ test('the time it shows already sends nothing and reads back at once', () => {
   assert.equal(A.setValue(find(els, TIME, 'text').idx, '3:04 AM'), true);
   assert.deepEqual(window.__presses, []);
   assert.deepEqual(alertTexts(pass(A)), ['Time 3:04 AM']);
+});
+
+// "Already" is asked of the block's clock (currentTimeData.localTime, seconds of the local day),
+// never of the slider's handle: the page moves the handle only when the clock's minute changes
+// (measured 2026-12-17: a handle moved without a set stayed where it was for 19.9 s), so after a
+// set the sim did not take, the handle holds the typed minute while the clock shows the old one.
+test('a time the handle holds but the clock does not show is sent', () => {
+  const { els, A, window, document } = read('weather');
+  document.querySelector('[name=Sliderelement_Time]').manipulator.m_nValue = 930;
+  assert.equal(A.setValue(find(els, TIME, 'text').idx, '15:30'), true);
+  assert.deepEqual(window.__presses, ['setValue:Sliderelement_Time:930,true']);
+});
+
+test('the time the clock shows sends nothing, wherever the handle stands', () => {
+  const { els, A, window, document } = read('weather');
+  document.querySelector('[name=Sliderelement_Time]').manipulator.m_nValue = 930;
+  assert.equal(A.setValue(find(els, TIME, 'text').idx, '3:04'), true);
+  assert.deepEqual(window.__presses, []);
+  assert.deepEqual(alertTexts(pass(A)), ['Time 3:04 AM']);
+});
+
+test('the clock\'s minute is its seconds without the part of a minute', () => {
+  const { els, A, window, document } = read('weather');
+  const data = document.querySelector('[resource-path$="/flight_conditions_time.uxml"]').manipulator.currentTimeData;
+  data.localTime.value = 184 * 60 + 59;
+  assert.equal(A.setValue(find(els, TIME, 'text').idx, '3:04'), true);
+  assert.deepEqual(window.__presses, []);
+  assert.equal(A.setValue(find(els, TIME, 'text').idx, '3:05'), true);
+  assert.deepEqual(window.__presses, ['setValue:Sliderelement_Time:185,true']);
+});
+
+test('with no clock to ask, a typed time is sent', () => {
+  for (const gone of [d => { delete d.localTime; }, d => { d.localTime.value = 'soon'; }, d => { d.localTime.value = -60; }]) {
+    const { els, A, window, document } = read('weather');
+    gone(document.querySelector('[resource-path$="/flight_conditions_time.uxml"]').manipulator.currentTimeData);
+    assert.equal(A.setValue(find(els, TIME, 'text').idx, '3:04'), true);
+    assert.deepEqual(window.__presses, ['setValue:Sliderelement_Time:184,true']);
+  }
+});
+
+test('a time entered again after its read-back said the old time is sent again', async () => {
+  const { els, A, window, document } = read('weather');
+  const box = find(els, TIME, 'text');
+  assert.equal(A.setValue(box.idx, '15:30'), true);
+  // The stub records the call only; the sim's slider would now hold the minute, and here the sim
+  // does not take the set: the clock stays.
+  document.querySelector('[name=Sliderelement_Time]').manipulator.m_nValue = 930;
+  let said = [];
+  await waitFor(() => (said = alertTexts(pass(A))).length > 0, 'the read-back', 4000);
+  assert.deepEqual(said, ['Time 3:04 AM']);
+  assert.equal(A.setValue(box.idx, '15:30'), true);
+  assert.deepEqual(window.__presses, ['setValue:Sliderelement_Time:930,true', 'setValue:Sliderelement_Time:930,true']);
 });
 
 // The block's local time as it shows it ("3:04 AM", beside its zone).
@@ -499,7 +612,7 @@ async function waitFor(pred, what, limit = 3000) {
 }
 
 test('a dropdown choice is picked by the call M4 measured', async () => {
-  const { els, A, window, document } = read('weather');
+  const { els, A, window, document } = read('weather', withSettings);
   const dd = amslDropdown(document);
   const list = simulateOpenClose(document, dd);
   const e = selectOf(els);
@@ -513,7 +626,7 @@ test('a dropdown choice is picked by the call M4 measured', async () => {
 });
 
 test('a single pick settles for 300 ms, then opens, presses the row and leaves the dropdown closed', async () => {
-  const { els, A, window, document } = read('weather');
+  const { els, A, window, document } = read('weather', withSettings);
   const dd = amslDropdown(document);
   const list = simulateOpenClose(document, dd);
   const rows = rowClickRecorder(document);
@@ -535,7 +648,7 @@ test('a single pick settles for 300 ms, then opens, presses the row and leaves t
 });
 
 test('a dropdown the page closes itself after the pick gets no second click', async () => {
-  const { els, A, window, document } = read('weather');
+  const { els, A, window, document } = read('weather', withSettings);
   const dd = amslDropdown(document);
   const list = simulateOpenClose(document, dd);
   document.addEventListener('click', ev => {
@@ -547,7 +660,7 @@ test('a dropdown the page closes itself after the pick gets no second click', as
 });
 
 test('an open dropdown is not clicked open again', async () => {
-  const { els, A, window } = read('weather-dropdown-open');
+  const { els, A, window } = read('weather-dropdown-open', withSettings);
   assert.equal(A.setValue(selectOf(els).idx, 'AMSL'), true);
   await pickIdle(A);
   // The fixture's list stays shown (nothing here closes it), so the reader closes it.
@@ -555,7 +668,7 @@ test('an open dropdown is not clicked open again', async () => {
 });
 
 test('picking the choice already shown sends nothing', async () => {
-  const { els, A, window } = read('weather');
+  const { els, A, window } = read('weather', withSettings);
   assert.equal(A.setValue(selectOf(els).idx, 'AGL'), true);
   await pickIdle(A);
   assert.deepEqual(window.__presses, []);
@@ -563,7 +676,7 @@ test('picking the choice already shown sends nothing', async () => {
 
 test('picking the current choice sends nothing, whatever text the dropdown shows', async () => {
   // The dropdown shows nothing (its text not there yet): the data still marks AGL as the choice.
-  const { els, A, window, document } = read('weather');
+  const { els, A, window, document } = read('weather', withSettings);
   const dd = amslDropdown(document);
   simulateOpenClose(document, dd);
   [...dd.querySelectorAll('[name=Title]')].filter(t => !t.closest('[name=List]'))[0].textContent = '';
@@ -606,7 +719,7 @@ test('the second of two choices that show the same text is the one picked', asyn
 });
 
 test('a choice the dropdown lacks, or one unavailable, is refused', async () => {
-  const { A, window, document } = read('weather');
+  const { A, window, document } = read('weather', withSettings);
   const dd = amslDropdown(document);
   dd.manipulator.m_virtualFetcher.m_arrayData[0].payload.disabled = true;
   A._dirty = true;
@@ -622,7 +735,7 @@ test('a choice the dropdown lacks, or one unavailable, is refused', async () => 
 });
 
 test('a choice found newly unavailable at the pick is refused and marks the reader dirty', async () => {
-  const { els, A, window, document } = read('weather');
+  const { els, A, window, document } = read('weather', withSettings);
   const dd = amslDropdown(document);
   A._obs.disconnect();
   dd.manipulator.m_virtualFetcher.m_arrayData[0].payload.disabled = true;
@@ -634,7 +747,7 @@ test('a choice found newly unavailable at the pick is refused and marks the read
 });
 
 test('a dropdown row that never comes is scrolled to once, and the dropdown left closed', async () => {
-  const { A, window, document } = read('weather');
+  const { A, window, document } = read('weather', withSettings);
   const dd = amslDropdown(document);
   const list = simulateOpenClose(document, dd);
   dd.querySelector('[data-virtual-list-index="0"]').remove();
@@ -651,7 +764,7 @@ test('a dropdown row that never comes is scrolled to once, and the dropdown left
 });
 
 test('a dropdown row carrying "hide" is not the row pressed', async () => {
-  const { els, A, window, document } = read('weather');
+  const { els, A, window, document } = read('weather', withSettings);
   const dd = amslDropdown(document);
   simulateOpenClose(document, dd);
   dd.querySelector('[data-virtual-list-index="0"]').className += ' hide';
@@ -662,6 +775,7 @@ test('a dropdown row carrying "hide" is not the row pressed', async () => {
 
 test('a choice whose option text is the data\'s title is picked while its row shows another text', async () => {
   const { agent: A, window, document } = load('weather', AGENT);
+  withSettings(document);
   const dd = amslDropdown(document);
   simulateOpenClose(document, dd);
   // At the scrape row 0 shows nothing, so its option reads as the data's title.
@@ -678,7 +792,7 @@ test('a choice whose option text is the data\'s title is picked while its row sh
 });
 
 test('a pick after the dropdown\'s data changed is refused, and the next scrape is a full pass', async () => {
-  const { els, A, window, document } = read('weather');
+  const { els, A, window, document } = read('weather', withSettings);
   const dd = amslDropdown(document);
   A._obs.disconnect();
   dd.manipulator.m_virtualFetcher.m_arrayData[0].payload.title = 'TT:MENU.SOMETHING_ELSE';
@@ -697,7 +811,7 @@ test('a pick after the dropdown\'s data changed is refused, and the next scrape 
 });
 
 test('a dropdown row still loading is waited for, not scrolled to', async () => {
-  const { els, A, window, document } = read('weather');
+  const { els, A, window, document } = read('weather', withSettings);
   const dd = amslDropdown(document);
   simulateOpenClose(document, dd);
   const w = dd.querySelector('[data-virtual-list-index="0"]');
@@ -778,7 +892,7 @@ test('a pick asked for during a running one waits for it, then settles', async (
 });
 
 test('a waiting pick for the choice the running one just made sends nothing', async () => {
-  const { els, A, window, document } = read('weather');
+  const { els, A, window, document } = read('weather', withSettings);
   const dd = amslDropdown(document);
   simulateOpenClose(document, dd);
   simulatePickShown(dd);
@@ -792,7 +906,7 @@ test('a waiting pick for the choice the running one just made sends nothing', as
 });
 
 test('one pick at a time across dropdowns, and a waiting pick whose dropdown is gone sends nothing', async () => {
-  const { els, A, window, document } = read('weather');
+  const { els, A, window, document } = read('weather', withSettings);
   const amsl = amslDropdown(document), presets = presetsDropdown(document);
   simulateOpenClose(document, amsl);
   simulateOpenClose(document, presets);
@@ -908,7 +1022,7 @@ test('a paging button at its end sends nothing', () => {
 
 test('after the reader\'s own press a focused field is blurred', async () => {
   const { els, A, window, document } = read('camera');
-  const input = document.querySelector('[data-sim-panel-idx="' + find(els, 'Zoom level', 'text').idx + '"]');
+  const input = document.querySelector('[name=Panel_Camera] input');
   window.__focusDirectly(input);
   assert.equal(document.activeElement, input);
   assert.equal(A.clickElement(find(els, 'Reset position').idx), true);
@@ -919,7 +1033,7 @@ test('after the reader\'s own press a focused field is blurred', async () => {
 
 test('a field focused again soon after the press is blurred again', async () => {
   const { els, A, window, document } = read('camera');
-  const input = document.querySelector('[data-sim-panel-idx="' + find(els, 'Zoom level', 'text').idx + '"]');
+  const input = document.querySelector('[name=Panel_Camera] input');
   assert.equal(A.clickElement(find(els, 'Reset position').idx), true);
   await sleep(50);
   window.__focusDirectly(input);
@@ -985,4 +1099,136 @@ test('a field outside the panel is left alone', () => {
   window.__focusDirectly(outside);
   A.handBackKeyboard();
   assert.equal(document.activeElement, outside);
+});
+
+// --- Weather's Live and Custom tabs say the live weather state ---
+//
+// Measured 2026-12-17: the two tabs are mode switches. A press of Live turns the sim's live
+// weather on; a press of Custom leaves it on, with the preset list hidden, and the preset the
+// pilot flew with is gone either way. The owner's decision of that day: after the reader's own
+// press of one of the two tabs it says, once, the live weather state the panel then shows.
+
+const WEATHER_ROW = '[name=Flight_Conditions_Live_Listitem_Weather]';
+function setRow(document, on) {
+  const row = document.querySelector(WEATHER_ROW);
+  const set = (el, shown) => { if (shown) el.setAttribute('data-vis', '1'); else el.removeAttribute('data-vis'); };
+  set(row.querySelector('[name=Completion] [name=On]'), on);
+  set(row.querySelector('[name=Completion] [name=Off]'), !on);
+}
+// The Live Weather check box: the one switch whose own part is the Custom tab's (the time block's
+// "Real time" switch carries the same name, Toggleelement_Live, and sits in the time block).
+function liveWeatherBox(document) {
+  const custom = document.querySelector('[resource-path$="/panel_weather_custom.uxml"]');
+  const own = [].filter.call(custom.querySelectorAll('[resource-path$="/toggleelement.uxml"]'),
+    t => t.parentElement.closest('[resource-path]') === custom);
+  assert.equal(own.length, 1);
+  return own[0];
+}
+async function saidAfter(A, limit = 4000) {
+  let said = [];
+  await waitFor(() => (said = alertTexts(pass(A))).length > 0, 'the live weather sentence', limit);
+  return said;
+}
+
+test('a press of a Weather tab says the state the Live tab\'s weather row shows', async () => {
+  for (const [on, sentence] of [[true, 'Live weather on.'], [false, 'Live weather off.']]) {
+    const { els, A, window, document } = read('weather-live', doc => setRow(doc, on));
+    assert.equal(A.clickElement(find(els, 'Live (selected)').idx), true);
+    assert.deepEqual(window.__presses, ['click:TextButton_Small_Live']);
+    assert.deepEqual(await saidAfter(A), [sentence]);
+    // Once: nothing more is said.
+    await sleep(400);
+    assert.deepEqual(alertTexts(pass(A)), []);
+    assert.deepEqual(window.__focused, []);
+  }
+});
+
+test('a press of a Weather tab says the Live Weather check box\'s state while the Custom tab shows', async () => {
+  for (const [on, sentence] of [[false, 'Live weather off.'], [true, 'Live weather on.']]) {
+    const { els, A, document } = read('weather', doc => { liveWeatherBox(doc).manipulator.isToggled = on; });
+    // The check box is the one switch that sits in the Custom tab's own part.
+    assert.equal(find(els, 'Live Weather', 'checkbox').value, String(on));
+    assert.equal(A.clickElement(find(els, 'Custom (selected)').idx), true);
+    assert.deepEqual(await saidAfter(A), [sentence]);
+  }
+});
+
+test('the live weather state is said once it has stood for six looks', async () => {
+  const { els, A, document } = read('weather-live', doc => setRow(doc, false));
+  const pressed = Date.now();
+  assert.equal(A.clickElement(find(els, 'Custom').idx), true);
+  await sleep(350);
+  assert.deepEqual(alertTexts(pass(A)), [], 'not said while it may still change');
+  // The sim answers: the row's icon changes.
+  setRow(document, true);
+  const changed = Date.now();
+  assert.deepEqual(await saidAfter(A), ['Live weather on.']);
+  assert.ok(Date.now() - changed >= 450, 'said ' + (Date.now() - changed) + ' ms after the change');
+  assert.ok(Date.now() - pressed < 2000, 'said ' + (Date.now() - pressed) + ' ms after the press');
+});
+
+test('a live weather state that keeps changing is said as it stands at the thirtieth look', async () => {
+  const { els, A, document } = read('weather-live');
+  const pressed = Date.now();
+  assert.equal(A.clickElement(find(els, 'Live (selected)').idx), true);
+  let on = true, said = [];
+  const flip = setInterval(() => { on = !on; setRow(document, on); }, 300);
+  try {
+    await waitFor(() => (said = alertTexts(pass(A))).length > 0, 'the live weather sentence', 5000);
+  } finally { clearInterval(flip); }
+  assert.ok(Date.now() - pressed >= 2900, 'said after ' + (Date.now() - pressed) + ' ms');
+  assert.equal(said.length, 1);
+  assert.ok(said[0] === 'Live weather on.' || said[0] === 'Live weather off.', said[0]);
+});
+
+test('a live weather state the panel does not show is never said', async () => {
+  const cases = {
+    'neither icon shown': doc => { for (const i of doc.querySelectorAll(WEATHER_ROW + ' [name=Completion] > *')) i.removeAttribute('data-vis'); },
+    'no weather row': doc => { const r = doc.querySelector(WEATHER_ROW); r.parentNode.removeChild(r); },
+    'neither tab\'s content shown': doc => { doc.querySelector('[resource-path$="/panel_weather_live.uxml"]').removeAttribute('data-vis'); }
+  };
+  const runs = Object.keys(cases).map(async name => {
+    const { els, A } = read('weather-live', cases[name]);
+    assert.equal(A.clickElement(find(els, 'Live (selected)').idx), true, name);
+    await sleep(3400);
+    assert.deepEqual(alertTexts(pass(A)), [], name);
+    assert.equal(A._liveWeatherReadBack, null, name);
+  });
+  await Promise.all(runs);
+});
+
+test('a newer Weather tab press drops the older read-back', async () => {
+  const { els, A, window } = read('weather-live');
+  assert.equal(A.clickElement(find(els, 'Custom').idx), true);
+  await sleep(300);
+  const second = Date.now();
+  assert.equal(A.clickElement(find(els, 'Live (selected)').idx), true);
+  assert.deepEqual(window.__presses, ['click:TextButton_Small_Custom', 'click:TextButton_Small_Live']);
+  const said = await saidAfter(A);
+  assert.deepEqual(said, ['Live weather on.']);
+  assert.ok(Date.now() - second >= 550, 'said ' + (Date.now() - second) + ' ms after the second press');
+  await sleep(800);
+  assert.deepEqual(alertTexts(pass(A)), []);
+});
+
+test('a Weather tab is known by the part it sits in, and no other press says the live weather state', async () => {
+  // Another name on the tab changes nothing (TBAR-3).
+  const renamed = read('weather-live', doc => { doc.querySelector('[name=TextButton_Small_Live]').setAttribute('name', 'Tab_A'); });
+  assert.equal(renamed.A.clickElement(find(renamed.els, 'Live (selected)').idx), true);
+  assert.deepEqual(await saidAfter(renamed.A), ['Live weather on.']);
+  // Camera's tabs, a Weather button that is no tab, and a tab the sim has disabled: nothing.
+  const camera = read('camera');
+  assert.equal(camera.A.clickElement(find(camera.els, 'External').idx), true);
+  const weather = read('weather');
+  assert.equal(weather.A.clickElement(find(weather.els, 'Month December, next').idx), true);
+  const off = read('weather-live', doc => { doc.querySelector('[name=TextButton_Small_Custom]').visualFlags.disabled = true; });
+  assert.equal(off.A.clickElement(off.els.filter(e => e.text === 'Custom')[0].idx), false);
+  // The same tab row in a part that is not Weather's.
+  const moved = read('weather-live', doc => { doc.querySelector('[resource-path$="/panel_weather.uxml"]').setAttribute('resource-path', 'x/unknown.uxml'); });
+  assert.equal(moved.A.clickElement(find(moved.els, 'Live (selected)').idx), true);
+  await sleep(1000);
+  for (const r of [camera, weather, off, moved]) {
+    assert.deepEqual(alertTexts(pass(r.A)), []);
+    assert.equal(r.A._liveWeatherReadBack, null);
+  }
 });

@@ -582,7 +582,7 @@ MSFS 2020 has no such toolbar.
 ### When to use it {#in-sim-toolbar-when}
 
 - To set the time of day and the date of your flight.
-- To choose or adjust the weather.
+- To choose a weather preset, or switch live weather on or off.
 - To change camera settings, or switch to one of the simulator's camera views.
 - To read and answer the simulator's own ATC menu.
 
@@ -600,7 +600,7 @@ Inside a panel:
 
 - **Buttons and tabs:** press Enter or Space. You hear *"Activating"* and the button's name, and the press goes to the panel in the simulator. A tab or button that is chosen has *"(selected)"* after its name. A button the panel has switched off has *", dimmed"* at the end of its name, and pressing it says *"Unavailable"*.
 - **Check boxes** are the panel's switches.
-- **Sliders and number boxes:** a setting with a number has a slider and, after it, an edit field with the same name. For an exact value, go into the edit field, type the number and press Enter. A comma or a point both work as the decimal separator. Do not type a thousands separator: type *5000*, not *5,000*. BA refuses such an entry, changes nothing and says so, for example *"Pressure MSL: 5,000 not entered. Type a plain number, with no thousands separator."*
+- **Sliders:** a setting with a number is a slider. Move it with the arrow keys, and your screen reader says the new number. The simulator draws a number field beside each of its sliders; the window leaves that field out, so every setting is there once.
 - **Choice lists:** move through them with the arrow keys. BA sets your choice in the simulator a moment after you stop, so you can arrow past choices without each one being sent. Choices that have the same name in the simulator are numbered so you can tell them apart, for example *"Storm 1"* and *"Storm 2"*.
 - **Previous and next buttons:** a setting that steps through values, such as the month, is two buttons that say the value, for example *"Month December, previous"* and *"Month December, next"*. When you press one, BA says its new name with the new value.
 - **Long lists:** when a list holds more rows than the window shows, it has an **Earlier rows** button before its rows and a **Later rows** button after them, which say which rows are shown, for example *"Later rows (showing 16 to 24 of 24)"*. Press them to move through the list.
@@ -609,15 +609,22 @@ Pressing and typing in the window does not take your keyboard away from the simu
 
 ### Weather {#in-sim-toolbar-weather}
 
-- **Live** and **Custom** are the panel's two tabs.
-- Under the heading **Time**: the **Real time** check box, the local time and the UTC time, then an edit field, *"Local time, hours and minutes"*, which shows the local time in 24-hour form, for example *03:04*. Type a time and press Enter: *15:30*, *1530* or *3:30 PM* all work. BA sets it in the simulator and says the time the panel then shows, for example *"Time 3:30 PM"*. Only Enter sets it; if you leave the field without pressing Enter, nothing changes and BA says so. A time BA cannot read is refused, and BA says so. Two buttons step the time, for example *"Time 3:04 AM, less"* and *"Time 3:04 AM, more"*, and previous and next buttons set the **Month**, **Day** and **Year**. Each of these buttons says the new value when you press it. While the simulator follows real time, the Real time check box is unavailable.
-- Under **Weather**: the **Live Weather** check box. The panel's cloud and wind layer editor is a drawing worked with the mouse, and BA leaves it out.
-- Two choice lists with no name beside them, which both read *"Dropdown"*: the first shows a weather, such as *"Clear skies"*; the second *AMSL* or *AGL*.
-- Under **Settings**: Precipitation, Snow Depth, Lightning, Temperature MSL and Pressure MSL, each a slider with its number box, and the **Show 3D thermal** check box.
+The panel has two tabs, **Live** and **Custom**. They are more than two pages: **pressing one changes the simulator's weather.** Live switches live weather on. Custom shows the time and the weather presets. After you press either tab, BA says what the panel then shows: *"Live weather on."* or *"Live weather off."*
+
+The **Custom** tab:
+
+- Under the heading **Time**: the **Real time** check box, the local time and the UTC time, then an edit field, *"Local time, hours and minutes"*, which shows the local time in 24-hour form, for example *03:04*. Type a time and press Enter: *15:30*, *1530* or *3:30 PM* all work. BA sets it in the simulator and says the time the panel then shows, for example *"Time 3:30 PM UTC+1"*. Only Enter sets it; if you leave the field without pressing Enter, nothing changes and BA says so. A time BA cannot read is refused, and BA says so. Two buttons step the time by a minute, for example *"Time 3:04 AM UTC+1, less"* and *"Time 3:04 AM UTC+1, more"*, and previous and next buttons set the **Month**, **Day** and **Year**. Each of these buttons says the new value when you press it. While the simulator follows real time, the Real time check box is unavailable; checking it later puts the date and the time back to real time.
+- Under **Weather**: the **Live Weather** check box, and a choice list called **Weather preset** with the simulator's presets and your own, such as *"Clear skies"*. The list is there only while Live Weather is unchecked.
+
+The **Live** tab reads the date, the local time and the UTC time, then three lines that say what is live: *"Traffic of the past 24 hrs"*, *"Weather of the past 24 hrs"* and *"Live players"*, each followed by *on* or *off*.
+
+**Getting your weather preset back.** If you fly with a weather preset, also one that a weather add-on fills, a press of the Live tab replaces it with live weather, and going back to Custom does not bring it back by itself: Live Weather stays checked. To get it back, press **Custom**, uncheck **Live Weather** (the list then shows *"Clear skies"*), and choose your preset in **Weather preset**. Setting a time while live weather is on has the same effect: the simulator switches live weather off and shows *"Clear skies"*.
+
+BA leaves out the parts of this panel that are worked by dragging with the mouse, and those for building a preset of your own: the cloud and wind layer editor, the **Settings** section (precipitation, snow, lightning, temperature and pressure), the **Show 3D thermal** check box, the buttons that save, rename and delete a preset, and the Live tab's *24h history* bar.
 
 ### Camera {#in-sim-toolbar-camera}
 
-The tabs **Cockpit**, **External**, **Showcase** and **Addons** choose the camera, so pressing one moves the simulator's view. Then come **Reset position**, check boxes such as **Smartcam**, previous and next buttons for **Camera type** and **Zoom type**, and sliders for **Zoom level**, **Freelook Speed** and **Freelook Momentum**. At the end are the groups of camera views (Pilot, Instrument, Quickview, Smartcam targets), each a button that says *"(collapsed)"* or *"(expanded)"*: press one to open it, and its views follow it as buttons. A long group has the Earlier rows and Later rows buttons.
+The tabs **Cockpit**, **External**, **Showcase** and **Addons** choose the camera, so pressing one moves the simulator's view. Then come **Reset position**, check boxes such as **Smartcam**, previous and next buttons for **Camera type** and **Zoom type**, and sliders for **Zoom level**, **Freelook Speed** and **Freelook Momentum**. Each slider's number is the one the simulator keeps for that setting. Freelook Speed runs from 10 to 100 and cannot hold every number: 15, 25 and so on up to 95 come back one higher. At the end are the groups of camera views (Pilot, Instrument, Quickview, Smartcam targets), each a button that says *"(collapsed)"* or *"(expanded)"*: press one to open it, and its views follow it as buttons. A long group has the Earlier rows and Later rows buttons.
 
 ### Communication {#in-sim-toolbar-communication}
 
@@ -632,7 +639,8 @@ A **Reset position** button, then one check box for each of the toolbar's other 
 - *"Weather panel closed."* (with the panel's name) when the panel shown in the window is closed in the simulator, for example from the simulator's own toolbar. Choose its button again to open it again.
 - *"Activating"* and the button's name when you press a button or a tab, as in the other tablet windows; *"Unavailable"* when the button is dimmed.
 - The new name of a previous, next, less, more, Earlier rows or Later rows button after you press it.
-- *"Pressure MSL: 5,000 not entered. Type a plain number, with no thousands separator."* (with the setting's name and what you typed) when BA refuses a number you typed. Nothing is changed in the simulator.
+- *"Live weather on."* or *"Live weather off."* after you press Weather's Live or Custom tab: what the panel shows once the simulator has answered.
+- *"Time 3:30 PM UTC+1"* (the time the panel then shows) after you set a time in Weather, and *"Local time, hours and minutes: 25:00 not entered. Type hours and minutes, for example 15:30 or 3:30 PM."* when BA cannot read the time you typed. Nothing is changed in the simulator then.
 - *"Not pressed: the panel changed. Press it again."* when the panel changed just as you pressed a button, and *"Not set: the panel changed. Set it again."* for a value you set. BA sent nothing to the simulator.
 - Nothing else for a check box, a slider or a choice list: your screen reader says the control, and the change shows in the window.
 

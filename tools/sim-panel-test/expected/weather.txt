@@ -15,21 +15,4 @@ button|Year 2026, previous
 button|Year 2026, next
 heading|Weather
 /checkbox|Live Weather=false
-/select|Dropdown=Clear skies
-button|Quick Save [dim]
-button|Save [dim]
-button|Settings [dim]
-button|Trash [dim]
-heading|Settings
-/range|Precipitation=0
-/text|Precipitation=0.00
-/range|Snow Depth=0
-/text|Snow Depth=0.0
-/range|Lightning=0
-/text|Lightning=0
-/range|Temperature MSL=59
-/text|Temperature MSL=59
-/range|Pressure MSL=29.92
-/text|Pressure MSL=29.92
-/select|Dropdown=AGL
-/checkbox|Show 3D thermal=false
+/select|Weather preset=Clear skies
