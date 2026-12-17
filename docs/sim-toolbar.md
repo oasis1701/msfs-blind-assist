@@ -110,7 +110,7 @@ Fixtures are public. Before one is committed, each add-on panel's name, ID and i
 
 ## Not yet tried in the sim
 
-The owner's run of 2026-12-17 tried the window against the sim for the first time; what it showed is "The in-sim run of 2026-12-17" under Measured. The changes that run led to were then tried over the debugger with the reader's own calls (M16), not yet in the window: that the window speaks the live weather sentence, and the log lines of a forwarded press, a spoken sentence and a closing press, are tried in unit tests alone. These still rest on reading the page's code and on jsdom only:
+The owner's run of 2026-12-17 tried the window against the sim for the first time; what it showed is "The in-sim run of 2026-12-17" under Measured. The changes that run led to were then tried over the debugger with the reader's own calls, and the live weather sentence and the new log lines in the window itself the same evening (M16). After the changes, the typed time and Camera's sliders were tried through the reader's calls alone; the window sends them the calls it sent before. These still rest on reading the page's code and on jsdom only:
 
 - a typed time with "Real time" on while UTC is a day ahead of the local date (M16 tried that state with a set time, never with the real one);
 - how the time slider's handle came to disagree with the clock in the owner's run (M16 shows what follows once it does);
@@ -323,13 +323,14 @@ The owner's run with a screen reader, on a build of commit 2f318ed0a (this reade
 
 ### M16: the changes of that run, tried at KSFO
 
-Measured on 2026-12-17 at KSFO (UTC-8, real time 8:41 AM) over the debugger, MSFSBA closed: the reader of commit 1d99c185c put into each panel's page and driven with the calls the window sends (`setValue` for a field, check box, slider or choice, `clickElement` for a button or tab). The weather preset, real time and every slider were put back, and no page logged a console error. MSFSBA's own window, its speech and its log lines were not part of it.
+Measured on 2026-12-17 at KSFO (UTC-8, real time 8:41 AM) over the debugger, MSFSBA closed: the reader of commit 1d99c185c put into each panel's page and driven with the calls the window sends (`setValue` for a field, check box, slider or choice, `clickElement` for a button or tab). The weather preset, real time and every slider were put back, and no page logged a console error. MSFSBA's own window, its speech and its log lines were not part of it; the last point is the owner's check of them.
 
 - Weather's Custom tab read 18 items: the two tabs, "Time", "Real time" (checked and dimmed), the two clock lines, the time field ("08:41"), the time's Less and More, Month, Day and Year, "Weather", "Live Weather" and "Weather preset" with the chosen preset.
 - A typed 16:30, which puts UTC a day ahead of the local date, was taken: "Time 4:30 PM UTC-8" 0.13 s after the set. More and Less moved it a minute and back, Month next gave January and Month previous December, and a typed 15:30 after them was taken ("Time 3:30 PM UTC-8", 0.13 s). "Real time", then 15:30 at once: taken.
 - What the owner heard at KSFO, reproduced with the reader of 82f6425f6 on a fresh page: the handle moved to 17:00 without a set (clock 8:45 AM), then 17:00 typed. Nothing was sent, "Time 8:45 AM UTC-8" was said at once, and its time field showed "17:00". The reader of 1d99c185c in the same state (handle on 17:00, clock 3:32 PM) set the time: "Time 5:00 PM UTC-8" after 0.13 s. So `setValue(minute, true)` is sent even with the handle on that minute already.
 - A press of Live: "Live weather on." 0.9 s after the press, at the ninth look, so the panel showed its state from about 0.4 s on and six looks were enough (TBAR-16). The Live tab read 9 items with that sentence: the tabs, the date, the two clock lines, "Traffic of the past 24 hrs: off", "Weather of the past 24 hrs: on", "Live players: off". A press of Custom after it: "Live weather on." after 0.9 s, "Live Weather" checked, and a text line "Live Weather" where the preset list was. Unchecking it gave "Clear skies"; a pick in "Weather preset" put the preset back.
 - Camera read its three slider lines as sliders alone, each on 50. Freelook Speed (10 to 100) set to 51 read 51, with its handle on 51; before the correction a chosen 51 came back as 46 (M2). A chosen 55 read 56 and a chosen 15 read 16, the half step TBAR-12 names. Zoom level (0 to 100) set to 51 read 51. All were set back to 50.
+- In the window, the same evening (the owner's check, the build of 1d99c185c): a press of Live and then of Custom each spoke "Live weather on.". `debug.log` held each forwarded press, "The reader says: Live weather on." 0.9 s after it, each forwarded set with its value, and at exit "Closing PANEL_WEATHER_REWORKED: the toolbar press answered true"; the toolbar then read the panel closed.
 
 ### Traps
 
