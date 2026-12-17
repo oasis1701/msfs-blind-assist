@@ -602,7 +602,7 @@ public class Md11FoSecondReviewTests : IDisposable
         Assert.Equal("PK_FUEL", s[guard + 1].Id);
         var g = s[guard];
         Assert.Equal(FlowStepActionType.WaitForCondition, g.ActionType);
-        Assert.Equal("FO_APU_OR_EXT_POWER_ON", g.ConditionFieldName);
+        Assert.Equal("FO_POWER_SOURCE_READY", g.ConditionFieldName);          // on the busses, or the APU standing by
         Assert.Equal(FlowStepFailurePolicy.Stop, g.FailurePolicy);
         Assert.False(g.Condition!(double.NaN));
         Assert.False(g.Condition!(0));
