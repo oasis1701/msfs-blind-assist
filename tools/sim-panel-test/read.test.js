@@ -8,7 +8,7 @@ const { load, scrape, lines } = require('./run');
 const AGENT = 'coherent-sim-panel-agent.js';
 const ATTR = 'data-sim-panel-idx';
 const PANELS = ['custom-toolbar', 'communication', 'camera', 'camera-accordion-open', 'camera-accordion-scrolled', 'weather', 'weather-dropdown-open',
-  'weather-live'];
+  'weather-live', 'basic-controls'];
 
 // One scrape that keeps its page, so a test can find the element an item was stamped on.
 function read(fixture, before) {
@@ -28,18 +28,40 @@ function insidePart(el, name) {
   for (let n = el; n; n = n.parentElement) if (n.getAttribute && part(n) === name) return true;
   return false;
 }
-// What the reader leaves out by name (TBAR-8). Whole parts: the panel header, Weather's layer
-// editor, Weather's Settings section and the Live tab's 24h history. Elements by their name
-// attribute inside one part: the four buttons beside Weather's preset list, and the 3D thermal
-// line under the Settings section.
-const LEFT_OUT_PARTS = ['panel_header', 'weather_tool', 'weather_clouds', 'weather_winds', 'weather_settings', 'flight_conditions_history'];
+// Basic controls' assignment browser, left out by name (TBAR-17).
+const BROWSER_PARTS = ['controls_content', 'controls_description', 'controls_details', 'controls_curves'];
+// What the reader leaves out by name (TBAR-8, and TBAR-17 in Basic controls). Whole parts: the
+// panel header, Weather's layer editor, Weather's Settings section, the Live tab's 24h history and
+// Basic controls' assignment browser. Elements by their name attribute inside one part: the four
+// buttons beside Weather's preset list, the 3D thermal line under the Settings section, and the
+// settings button of a Basic controls device or preset line. And Basic controls' settings menus.
+const LEFT_OUT_PARTS = ['panel_header', 'weather_tool', 'weather_clouds', 'weather_winds', 'weather_settings', 'flight_conditions_history']
+  .concat(BROWSER_PARTS);
 const PRESET_BUTTONS = ['IconButton_Squared_QuickSave', 'IconButton_Squared_Save', 'IconButton_Squared_Settings', 'IconButton_Squared_Trash'];
-const LEFT_OUT_NAMED = { flight_conditions_weather: PRESET_BUTTONS, panel_weather_custom: ['Settingline_3DThermal'] };
+const LEFT_OUT_NAMED = { flight_conditions_weather: PRESET_BUTTONS, panel_weather_custom: ['Settingline_3DThermal'],
+  controls_device: ['IconButton_Squared_Settings'], controls_preset: ['IconButton_Squared_Settings'] };
+// The nearest part an element sits in (itself excluded), as the reader's A.ownerPart.
 function ownerPart(el) {
-  for (let n = el.parentElement; n; n = n.parentElement) if (part(n)) return n;
+  for (let n = el.parentElement; n; n = n.parentElement) if (n.getAttribute && part(n)) return n;
   return null;
 }
+// Inside a settings menu of Basic controls: a tooltip_buttons part that sits in a controls_settings
+// part (TBAR-17). Communication's own tooltip_buttons is not one.
+function inSettingsMenu(el) {
+  for (let n = el; n; n = n.parentElement) {
+    if (n.getAttribute && part(n) === 'tooltip_buttons') {
+      for (let m = n.parentElement; m; m = m.parentElement) if (m.getAttribute && part(m) === 'controls_settings') return true;
+    }
+  }
+  return false;
+}
+// A device's or a preset line's settings button (TBAR-17).
+function isSettingsButton(el) {
+  const o = el.getAttribute('name') === 'IconButton_Squared_Settings' && ownerPart(el);
+  return !!o && (part(o) === 'controls_device' || part(o) === 'controls_preset');
+}
 function leftOut(el) {
+  if (inSettingsMenu(el)) return true;
   for (let n = el; n && n.getAttribute; n = n.parentElement) {
     if (LEFT_OUT_PARTS.indexOf(part(n)) >= 0) return true;
     const owner = ownerPart(n);
@@ -688,6 +710,7 @@ test('section titles are headings', () => {
   assert.deepEqual(heads('communication'), ['SAMPLE GROUND - 121.900 MHz/2']);
   assert.deepEqual(heads('camera'), []);
   assert.deepEqual(heads('custom-toolbar'), []);
+  assert.deepEqual(heads('basic-controls'), ['Devices List/2', 'Keyboard presets config/2']);
 });
 
 test('a list with rows outside the DOM offers its earlier and later rows', () => {
@@ -717,6 +740,99 @@ test('the reader keeps each row item\'s index and text, and each list button\'s 
   assert.equal(agent._listOf[later.idx].list, document.querySelector('virtual-list-v2'));
   assert.equal(agent._listOf[later.idx].dir, 'later');
   assert.equal(JSON.stringify(els).indexOf('_rowOf'), -1);
+});
+
+// --- Basic controls: the device list and the preset lines only (TBAR-17, TBAR-18) ---
+
+// The shown controls_preset parts in order: General, Airplanes, the aircraft's own.
+function presetLines(document) {
+  return [...document.querySelectorAll('[resource-path$="/controls_preset.uxml"]')].filter(p => p.getAttribute('data-vis') === '1');
+}
+function presetBlock(line) { return line.querySelector('[resource-path$="/switchblocklight.uxml"]'); }
+
+test('Basic controls: each device is a button, the chosen one selected', () => {
+  const { els, node } = read('basic-controls');
+  const devices = els.filter(e => { const el = node(e); return el && part(el) === 'textbutton_medium'; });
+  assert.deepEqual(devices.map(e => [e.kind, e.text]), [['button', 'Mouse'], ['button', 'Keyboard (selected)'],
+    ['button', 'Sample Pedals'], ['button', 'Sample Throttle'], ['button', 'Sample Stick']]);
+  for (const e of devices) assert.equal(part(ownerPart(node(e))), 'controls_device', e.text);
+  assert.deepEqual(els.filter(e => / \(selected\)$/.test(e.text)).map(e => e.text), ['Keyboard (selected)']);
+});
+
+test('Basic controls: the assignment browser and the settings buttons are left out', () => {
+  const { els, node } = read('basic-controls');
+  for (const e of els) {
+    const el = node(e);
+    assert.ok(el, e.text);
+    for (const p of BROWSER_PARTS) assert.ok(!insidePart(el, p), e.text + ' sits in ' + p);
+    assert.ok(!inSettingsMenu(el), e.text + ' sits in a settings menu');
+    assert.ok(!isSettingsButton(el), e.text + ' is a settings button');
+  }
+  for (const s of ['Settings', 'Categories', 'Search by input', 'Description', 'Control listener', 'Cockpit']) {
+    assert.equal(els.filter(e => e.text === s || e.text.indexOf(s + ' ') === 0).length, 0, s);
+  }
+});
+
+test('Basic controls: a settings menu gives no item even when rendered; Communication\'s own is read', () => {
+  const showMenus = doc => {
+    for (const t of doc.querySelectorAll('[resource-path$="/tooltip_buttons.uxml"]')) {
+      let rendered = true;
+      for (let n = t.parentElement; n && n.tagName !== 'BODY'; n = n.parentElement) if (n.getAttribute('data-vis') !== '1') rendered = false;
+      if (!inSettingsMenu(t) || !rendered) continue;
+      t.setAttribute('data-vis', '1');
+      for (const c of t.querySelectorAll('*')) c.setAttribute('data-vis', '1');
+    }
+  };
+  const shown = read('basic-controls', showMenus);
+  for (const e of shown.els) assert.ok(!inSettingsMenu(shown.node(e)), e.text);
+  assert.deepEqual(lines(shown.els), lines(read('basic-controls').els));
+  // The menus are rendered: without the handler their entries would be read (each with the hidden
+  // value text of its part, which this test renders too).
+  const bare = load('basic-controls', AGENT);
+  showMenus(bare.document);
+  delete bare.agent.PARTS.tooltip_buttons;
+  const texts = JSON.parse(bare.agent.scrape()).elements.map(e => e.text);
+  for (const s of ['Rename', 'Delete', 'Hardware Settings']) assert.ok(texts.some(t => t.indexOf(s + ' ') === 0), s);
+  // Communication's tooltip_buttons is no settings menu: its items are read.
+  const c = read('communication');
+  assert.ok(c.els.some(e => insidePart(c.node(e) || c.document.body, 'tooltip_buttons')));
+});
+
+test('Basic controls: the presets\' title is a heading on its Device element', () => {
+  const { els, node } = read('basic-controls');
+  const h = find(els, 'Keyboard presets config');
+  assert.equal(h.length, 1);
+  assert.deepEqual([h[0].kind, h[0].level], ['heading', 2]);
+  assert.equal(node(h[0]).getAttribute('name'), 'Device');
+  assert.equal(node(h[0]).parentElement.getAttribute('name'), 'Presets');
+});
+
+test('Basic controls: a preset line with several presets is its previous and next button', () => {
+  const { els, node, document } = read('basic-controls');
+  const general = els.filter(e => e.text.indexOf('General controls (3)') === 0);
+  assert.deepEqual(general.map(e => [e.kind, e.text, e.key, e.announceChange]), [
+    ['button', 'General controls (3): Keyboard Default, previous', 'step-prev:Keyboard presets config/General controls (3)', true],
+    ['button', 'General controls (3): Keyboard Default, next', 'step-next:Keyboard presets config/General controls (3)', true]]);
+  const block = presetBlock(presetLines(document)[0]);
+  assert.equal(node(general[0]), block.querySelector('[name=Switch_Left]'));
+  assert.equal(node(general[1]), block.querySelector('[name=Switch_Right]'));
+  assert.equal(els.filter(e => e.kind === 'heading' && /controls \(\d+\)$/.test(e.text)).length, 0);
+  // With no value shown: the title alone.
+  const blank = read('basic-controls', doc => {
+    presetBlock(presetLines(doc)[0]).querySelector('[name=Content] .marquee__content').textContent = '';
+  }).els.filter(e => e.text.indexOf('General controls (3)') === 0);
+  assert.deepEqual(blank.map(e => e.text), ['General controls (3), previous', 'General controls (3), next']);
+});
+
+test('Basic controls: a preset line with one preset is a text line, with more or unknown choices buttons', () => {
+  const specific = before => read('basic-controls', before).els.filter(e => e.text.indexOf('Specific Sample Aircraft controls (0)') === 0)
+    .map(e => [e.kind, e.text, e.clickable]);
+  assert.deepEqual(specific(), [['static', 'Specific Sample Aircraft controls (0): None', false]]);
+  const two = specific(doc => { presetBlock(presetLines(doc)[2]).manipulator.datas = ['TT:GENERIC.NONE', 'Keyboard 2024 Planes']; });
+  assert.deepEqual(two, [['button', 'Specific Sample Aircraft controls (0): None, previous', true],
+    ['button', 'Specific Sample Aircraft controls (0): None, next', true]]);
+  const unknown = specific(doc => { delete presetBlock(presetLines(doc)[2]).manipulator.datas; });
+  assert.deepEqual(unknown, two);
 });
 
 for (const f of PANELS) test(f + ' reads as recorded', () =>

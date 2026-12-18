@@ -1,5 +1,5 @@
 // MSFS Blind Assist: the panel reader for MSFS 2024's own toolbar panels (Weather, Camera,
-// Communication, Custom Toolbar). Installed into the open panel's Coherent page
+// Communication, Custom Toolbar, Basic controls). Installed into the open panel's Coherent page
 // (coui://html_UI/Global/Panel.html, the URL every panel page shares) as window.__MSFSBA_SIM_PANEL,
 // once per page. Background and measurements: docs/sim-toolbar.md ("Measured", M1 to M15).
 //
@@ -25,7 +25,8 @@
 // item, and reads any other part as its texts and its clickable elements; left out are only the
 // parts and controls TBAR-8 names (the panel header, and in Weather the layer editor, the Settings
 // section, the "Show 3D thermal" line, the four buttons beside the preset list and the Live tab's
-// 24h history). Reading presses, focuses and changes nothing.
+// 24h history) and those TBAR-17 names (Basic controls' assignment browser and settings menus).
+// Reading presses, focuses and changes nothing.
 //
 // Traps (docs/sim-toolbar.md, "Traps"): a text-marquee's textContent reads undefined, so text is
 // always read from text nodes; an ancestor's textContent holds hidden text ("NO ALT TEXT"), so text
@@ -205,6 +206,14 @@
     return false;
   };
 
+  // Basic controls' presets title ("Keyboard presets config": the chosen device's name, then the
+  // sim's words) is a section title too, found by structure, never by its text: the element named
+  // Device that is a direct child of an element named Presets inside a controls_settings part.
+  A.isPresetsTitle = function (el) {
+    var p = el.parentElement;
+    return el.getAttribute('name') === 'Device' && !!p && p.getAttribute('name') === 'Presets' && !!A.closestPart(p, 'controls_settings');
+  };
+
   // ---------------------------------------------------------------------------------
   // element records
   // ---------------------------------------------------------------------------------
@@ -268,11 +277,14 @@
   // beside Weather's preset list (Quick Save, Save, Settings, Trash: they save, rename and delete
   // the pilot's own presets through pop-ups the reader does not read), and the "Show 3D thermal"
   // line under the Settings section. The part is the element's own (A.ownerPart): the same name
-  // anywhere else is read.
+  // anywhere else is read. And in Basic controls (TBAR-17) the settings button beside each device
+  // and each preset line, which opens a menu nobody has pressed an entry of.
   A.LEFT_OUT_IN = {
     flight_conditions_weather: { IconButton_Squared_QuickSave: 1, IconButton_Squared_Save: 1,
                                  IconButton_Squared_Settings: 1, IconButton_Squared_Trash: 1 },
-    panel_weather_custom: { Settingline_3DThermal: 1 }
+    panel_weather_custom: { Settingline_3DThermal: 1 },
+    controls_device: { IconButton_Squared_Settings: 1 },
+    controls_preset: { IconButton_Squared_Settings: 1 }
   };
   A.isLeftOut = function (el) {
     var name = el.getAttribute('name');
@@ -299,6 +311,23 @@
     if (!title) { A.walkChildren(el, false); return; }
     var state = A.rowState(el);
     A.push(A.el(el, { kind: 'static', text: title + (state ? ': ' + state : ''), key: 'status:' + (++A._statusRows) }));
+  };
+
+  // Left out, with everything inside them, in Basic controls (TBAR-17), the owner's decision of
+  // 2026-12-16: the assignment browser (controls_content: the categories, the search and the list
+  // of assignments; controls_description; controls_details and controls_curves, shown from the
+  // browser and from a device's menu), which the pilot does not need here and which the sim's own
+  // settings menu offers with the sim's narration; and the settings menus of a device and of a
+  // preset line (a tooltip_buttons part inside controls_settings), with their settings buttons
+  // (by name, A.LEFT_OUT_IN), since nobody has pressed a menu entry and what one opens is not
+  // known. Only a tooltip_buttons inside controls_settings is left out: Communication has one of
+  // its own, read as any part (a handler returning false leaves the part to the walk, A.walk).
+  A.PARTS.controls_content = function () {};
+  A.PARTS.controls_description = function () {};
+  A.PARTS.controls_details = function () {};
+  A.PARTS.controls_curves = function () {};
+  A.PARTS.tooltip_buttons = function (el) {
+    if (!A.closestPart(el.parentElement, 'controls_settings')) return false;
   };
 
   // A switch (M1): checked from manipulator.isToggled.
@@ -553,13 +582,52 @@
 
   // A previous/next block (M5): two buttons that say the block's value, never a select (its setter
   // is the panel's own, and nothing says it tells the sim).
+  // A Basic controls preset line's block is read by its line's title (A.PARTS.controls_preset).
   A.PARTS.switchblocklight = function (el) {
-    var label = A.labelFor(el);
-    var value = A.textOf(el, false, function (c) { return A.partName(c) === 'switchelement'; });
+    if (el.__simPanelPresetScrape === A._scrapeId) { A.presetBlock(el, el.__simPanelPresetTitle); return; }
+    A.stepButtons(el, A.labelFor(el), ' ');
+  };
+  A.blockValue = function (el) { return A.textOf(el, false, function (c) { return A.partName(c) === 'switchelement'; }); };
+  // The one place a block's two buttons are built: "<label><sep><value>, previous" and "…, next"
+  // ("<label>, previous" with no value shown), stamped on its arrows, a hidden arrow left out.
+  A.stepButtons = function (el, label, sep) {
+    var value = A.blockValue(el);
     var left = el.querySelector('[name=Switch_Left]'), right = el.querySelector('[name=Switch_Right]');
-    var p = A.path(label), base = label + (value ? ' ' + value : '');
+    var p = A.path(label), base = label + (value ? sep + value : '');
     if (left && !A.isHidden(left)) A.push(A.button(left, base + ', previous', { key: 'step-prev:' + p, announceChange: true }));
     if (right && !A.isHidden(right)) A.push(A.button(right, base + ', next', { key: 'step-next:' + p, announceChange: true }));
+  };
+
+  // A Basic controls preset line (TBAR-18): its title ("Airplanes controls (4)", claimed, so it is
+  // read neither again nor as a heading) and its previous/next block, whose choices are the block's
+  // manipulator.datas. One arrow press LOADS the neighboring preset in the sim at once (the sim's
+  // SwitchPreset, then LoadPreset), and the list wraps (bLoop): never a choice list, whose pick
+  // would step through and load every preset on the way. More than one choice, or datas no array
+  // (never hide a control on doubt): "<title>: <value>, previous" and "…, next". One choice or
+  // none: one text line "<title>: <value>", as a press would load the same preset again. A line
+  // with no title text, or no block, is read as any part.
+  A.PARTS.controls_preset = function (el) {
+    var title = null, titles = el.querySelectorAll('[name=Title]'), i;
+    for (i = 0; i < titles.length && !title; i++) if (A.ownerPart(titles[i]) === el && !A.isHidden(titles[i])) title = titles[i];
+    var text = title ? A.textOf(title) : '';
+    var blocks = el.querySelectorAll('[resource-path$="/switchblocklight.uxml"]'), block = null;
+    for (i = 0; i < blocks.length && !block; i++) if (!A.isHidden(blocks[i])) block = blocks[i];
+    if (text && block) {
+      A.claim(title);
+      block.__simPanelPresetScrape = A._scrapeId;
+      block.__simPanelPresetTitle = text;
+    }
+    A.walkChildren(el, false);
+  };
+  A.isArray = function (x) { return Object.prototype.toString.call(x) === '[object Array]'; };
+  A.presetBlock = function (el, title) {
+    var datas = A.manip(el).datas;
+    if (A.isArray(datas) && datas.length <= 1) {
+      var value = A.blockValue(el);
+      A.push(A.el(el, { kind: 'static', text: title + (value ? ': ' + value : '') }));
+      return;
+    }
+    A.stepButtons(el, title, ': ');
   };
 
   // A tab: a texttab part, or a part in an element named Tabs.
@@ -735,7 +803,8 @@
     if (vli !== null && !isNaN(parseInt(vli, 10))) A._row = parseInt(vli, 10);
     try {
       var part = A.partName(el);
-      if (part && A.PARTS.hasOwnProperty(part)) { A.PARTS[part](el); return; }
+      // A handler that returns false leaves the part to be read as any part it has no handler for.
+      if (part && A.PARTS.hasOwnProperty(part) && A.PARTS[part](el) !== false) return;
       if (part.indexOf('settingline') === 0 && A.settingLine(el)) return;
       if (el.tagName === 'VIRTUAL-LIST-V2') { A.virtualList(el); return; }
 
@@ -752,7 +821,7 @@
       }
       if (consume) { A.walkChildren(el, true); return; }
 
-      if (A.isSectionTitle(el)) {
+      if (A.isSectionTitle(el) || A.isPresetsTitle(el)) {
         var h = A.textOf(el);
         if (h) { A.push(A.el(el, { kind: 'heading', level: 2, text: h })); A._heading = h; }
         return;

@@ -575,7 +575,7 @@ You need your SimBrief username in BA's settings first: see [Setting your SimBri
 
 ### What it is {#in-sim-toolbar-what}
 
-Microsoft Flight Simulator 2024 has a toolbar of its own, which opens the simulator's panels. BA reads four of them in an accessible window called "In-Sim Toolbar": Weather (the weather, the time and the date), Camera, Communication (the ATC menu and the radios) and Custom Toolbar (which buttons the toolbar shows). It works with every aircraft.
+Microsoft Flight Simulator 2024 has a toolbar of its own, which opens the simulator's panels. BA reads five of them in an accessible window called "In-Sim Toolbar": Weather (the weather, the time and the date), Camera, Communication (the ATC menu and the radios), Custom Toolbar (which buttons the toolbar shows) and Basic controls (your control devices and their presets). It works with every aircraft.
 
 MSFS 2020 has no such toolbar.
 
@@ -585,14 +585,15 @@ MSFS 2020 has no such toolbar.
 - To choose a weather preset, or switch live weather on or off.
 - To change camera settings, or switch to one of the simulator's camera views.
 - To read and answer the simulator's own ATC menu.
+- To switch the preset your keyboard, mouse or controller uses.
 
 ### How to use it {#in-sim-toolbar-how}
 
 In the main window, open the **Extras** menu and choose **In-Sim Toolbar (FS2024 Native)**. The window is the same kind as the flyPad, PMDG and MD-11 tablet windows, so you read it in browse mode and use the same keys (F5 to re-read, F6 for the connection status, Alt+F4 to hide it): see [The flyPad, PMDG and MD-11 tablets](#the-flypad-pmdg-and-md-11-tablets).
 
-At the top of the window are four panel buttons, with the simulator's own names in the simulator's language: in English, **Weather**, **Camera**, **Communication** and **Custom Toolbar**. Opening the window opens nothing in the simulator; below the buttons it says *"Choose a panel."*
+At the top of the window are five panel buttons, with the simulator's own names in the simulator's language: in English, **Weather**, **Camera**, **Communication**, **Custom Toolbar** and **Basic controls**. Opening the window opens nothing in the simulator; below the buttons it says *"Choose a panel."*
 
-- **Choosing a panel** opens it in the simulator and reads it in the window, below the four buttons. While it opens, the window says, for example, *"Opening Weather…"*. Once it is read, its button says *"(current page)"*. A panel that is open in the simulator but not shown in the window has *"(open)"* after its name.
+- **Choosing a panel** opens it in the simulator and reads it in the window, below the five buttons. While it opens, the window says, for example, *"Opening Weather…"*. Once it is read, its button says *"(current page)"*. A panel that is open in the simulator but not shown in the window has *"(open)"* after its name.
 - **One panel at a time:** choosing another panel closes the first one in the simulator.
 - **Leaving closes it:** hiding or closing the window closes the panel in the simulator, also a panel that was already open before you chose it in the window. So does closing BA.
 
@@ -634,6 +635,17 @@ The tabs are the radios (**COM1**, **COM2**, **COM3**), **Intercom** and **Group
 
 A **Reset position** button, then one check box for each of the toolbar's other buttons, named after it (Basic controls, Weather, EFB, Camera and so on, and the buttons of your add-ons).
 
+### Basic controls {#in-sim-toolbar-controls}
+
+This is the simulator's panel for your control devices (keyboard, mouse, joysticks, throttles, pedals) and their presets. A preset is the simulator's word for a set of key and button assignments.
+
+- Under the heading **Devices List**: one button for each device. The chosen one says *"(selected)"*. Choose another device to see its presets.
+- Under the heading *"Keyboard presets config"* (with the chosen device's name): three lines, **General controls**, **Airplanes controls** and the controls specific to the aircraft you are flying. Each line says its current preset, for example *"Airplanes controls (4): Keyboard Airplanes Default"*. The number is how many presets the line has.
+- Each line has a previous and a next button, for example *"Airplanes controls (4): Keyboard Airplanes Default, next"*. Pressing one switches to the neighboring preset, and BA says the button's new name with the new preset. The switch takes effect in the simulator at once. After the last preset comes the first again.
+- A line with only one preset is read as text, with no buttons.
+
+BA leaves out the lower part of the panel, where assignments are looked up and changed, and the settings buttons for creating, renaming or deleting a preset. Use **Controls** in the simulator's own settings menu for those.
+
 ### What you will hear {#in-sim-toolbar-hear}
 
 - *"Weather panel closed."* (with the panel's name) when the panel shown in the window is closed in the simulator, for example from the simulator's own toolbar. Choose its button again to open it again.
@@ -646,7 +658,7 @@ A **Reset position** button, then one check box for each of the toolbar's other 
 
 ### What it does not cover {#in-sim-toolbar-not-covered}
 
-The Basic controls panel, the panels that add-ons put on the simulator's toolbar, and the toolbar itself are not in the window. The simulator's own tablet has its own window: see [The In-Sim Tablet (MSFS 2024)](#in-sim-tablet).
+The panels that add-ons put on the simulator's toolbar, and the toolbar itself, are not in the window, nor are the parts of Basic controls named under [Basic controls](#in-sim-toolbar-controls). The simulator's own tablet has its own window: see [The In-Sim Tablet (MSFS 2024)](#in-sim-tablet).
 
 ### If something goes wrong {#in-sim-toolbar-problems}
 

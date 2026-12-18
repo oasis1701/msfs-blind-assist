@@ -9,8 +9,8 @@ namespace MSFSBlindAssist.Tests;
 /// </summary>
 public class CoherentSimToolbarTests
 {
-    private const string FourIdsCall =
-        "__MSFSBA_SIM_TOOLBAR.list([\"PANEL_WEATHER_REWORKED\",\"PANEL_CAMERA\",\"PANEL_ATC\",\"PANEL_SETTINGS\"])";
+    private const string PanelIdsCall =
+        "__MSFSBA_SIM_TOOLBAR.list([\"PANEL_WEATHER_REWORKED\",\"PANEL_CAMERA\",\"PANEL_ATC\",\"PANEL_SETTINGS\",\"PANEL_CONTROLS\"])";
 
     private const string ListAnswer =
         "{\"ok\":true,\"panels\":[{\"id\":\"PANEL_WEATHER_REWORKED\",\"name\":\"Wetter\",\"state\":\"Detached\"},"
@@ -137,14 +137,14 @@ public class CoherentSimToolbarTests
     }
 
     [Fact]
-    public async Task ListAsync_asks_for_the_four_panels_as_one_array()
+    public async Task ListAsync_asks_for_the_five_panels_as_one_array()
     {
         var sim = new FakeSim();
         sim.Pages.Add((4, "Toolbar", CoherentSimToolbar.ToolbarPanelId));
 
         await sim.Toolbar().ListAsync(null, CancellationToken.None);
 
-        Assert.EndsWith(FourIdsCall, sim.Evals.Last().Js);
+        Assert.EndsWith(PanelIdsCall, sim.Evals.Last().Js);
     }
 
     [Fact]
@@ -190,9 +190,9 @@ public class CoherentSimToolbarTests
     public void A_string_array_argument_is_written_as_one_JSON_array()
     {
         string call = CoherentSimToolbar.BuildCall("s", "list",
-            (object)new[] { "PANEL_WEATHER_REWORKED", "PANEL_CAMERA", "PANEL_ATC", "PANEL_SETTINGS" });
+            (object)new[] { "PANEL_WEATHER_REWORKED", "PANEL_CAMERA", "PANEL_ATC", "PANEL_SETTINGS", "PANEL_CONTROLS" });
 
-        Assert.EndsWith(FourIdsCall, call);
+        Assert.EndsWith(PanelIdsCall, call);
     }
 
     [Fact]

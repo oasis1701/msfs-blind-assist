@@ -166,6 +166,54 @@ test('previous and next act as M5 measured', () => {
   assert.deepEqual(window.__focused, []);
 });
 
+// --- Basic controls: a device and a preset step (TBAR-18) ---
+
+// The shown preset lines of Basic controls, in order: General, Airplanes, the aircraft's own.
+function presetLine(document, n) {
+  return [...document.querySelectorAll('[resource-path$="/controls_preset.uxml"]')].filter(p => p.getAttribute('data-vis') === '1')[n];
+}
+const AIRPLANES_NEXT = 'Airplanes controls (4): Keyboard Airplanes Default, next';
+
+test('a preset step is one click on its own arrow, nothing focused', () => {
+  const { els, A, window, document } = read('basic-controls');
+  const targets = [];
+  document.addEventListener('click', e => targets.push(e.target), true);
+  assert.equal(A.clickElement(find(els, AIRPLANES_NEXT).idx), true);
+  assert.deepEqual(window.__presses, ['click:Switch_Right']);
+  assert.deepEqual(targets, [presetLine(document, 1).querySelector('[name=Switch_Right]')]);
+  assert.deepEqual(window.__focused, []);
+});
+
+// The shown device parts of Basic controls, in order: Mouse, Keyboard, then the controllers.
+function devicePart(document, n) {
+  return [...document.querySelectorAll('[resource-path$="/controls_device.uxml"]')].filter(p => p.getAttribute('data-vis') === '1')[n];
+}
+
+test('a device press is one click on its button', () => {
+  const { els, A, window, document } = read('basic-controls');
+  const targets = [];
+  document.addEventListener('click', e => targets.push(e.target), true);
+  assert.equal(A.clickElement(find(els, 'Mouse').idx), true);
+  assert.deepEqual(window.__presses, ['click:TextButton_Medium_Device_1']);
+  assert.deepEqual(targets, [devicePart(document, 0).querySelector('[name=TextButton_Medium_Device_1]')]);
+  assert.deepEqual(window.__focused, []);
+});
+
+test('a preset arrow is judged by its own flags only', () => {
+  const off = read('basic-controls');
+  const arrow = presetLine(off.document, 1).querySelector('[name=Switch_Right]');
+  arrow.visualFlags = Object.assign({}, arrow.visualFlags, { disabled: true });
+  assert.equal(off.A.clickElement(find(off.els, AIRPLANES_NEXT).idx), false);
+  assert.deepEqual(off.window.__presses, []);
+  // The sim locks the block while a locked or default preset is loaded; the arrow is still pressed.
+  const locked = read('basic-controls');
+  const block = presetLine(locked.document, 1).querySelector('[resource-path$="/switchblocklight.uxml"]');
+  block.visualFlags = Object.assign({}, block.visualFlags, { locked: true });
+  assert.equal(locked.A.clickElement(find(locked.els, AIRPLANES_NEXT).idx), true);
+  assert.deepEqual(locked.window.__presses, ['click:Switch_Right']);
+  assert.deepEqual(locked.window.__focused, []);
+});
+
 // --- sliders (M2) and number boxes (M3) ---
 
 test('a slider is set by the call M2 measured, with no focus', () => {
@@ -1174,7 +1222,8 @@ test('a live weather state that keeps changing is said as it stands at the thirt
   let on = true, said = [];
   const flip = setInterval(() => { on = !on; setRow(document, on); }, 300);
   try {
-    await waitFor(() => (said = alertTexts(pass(A))).length > 0, 'the live weather sentence', 5000);
+    // Thirty timer hops again, each of which runs late on a busy machine: a wide limit.
+    await waitFor(() => (said = alertTexts(pass(A))).length > 0, 'the live weather sentence', 10000);
   } finally { clearInterval(flip); }
   assert.ok(Date.now() - pressed >= 2900, 'said after ' + (Date.now() - pressed) + ' ms');
   assert.equal(said.length, 1);
@@ -1187,12 +1236,16 @@ test('a live weather state the panel does not show is never said', async () => {
     'no weather row': doc => { const r = doc.querySelector(WEATHER_ROW); r.parentNode.removeChild(r); },
     'neither tab\'s content shown': doc => { doc.querySelector('[resource-path$="/panel_weather_live.uxml"]').removeAttribute('data-vis'); }
   };
+  // The read-back gives up at its thirtieth look, thirty timer hops of 100 ms after the press, and
+  // every hop runs late: measured 3.3 to 3.4 s on an idle PC, and more on a busy CI runner, where
+  // a fixed wait of 3.4 s found the read-back still looking. So wait for the give-up itself, then
+  // check that nothing was said.
   const runs = Object.keys(cases).map(async name => {
     const { els, A } = read('weather-live', cases[name]);
     assert.equal(A.clickElement(find(els, 'Live (selected)').idx), true, name);
-    await sleep(3400);
+    assert.notEqual(A._liveWeatherReadBack, null, name + ': the press starts a read-back');
+    await waitFor(() => A._liveWeatherReadBack === null, name + ': the read-back to give up', 15000);
     assert.deepEqual(alertTexts(pass(A)), [], name);
-    assert.equal(A._liveWeatherReadBack, null, name);
   });
   await Promise.all(runs);
 });
