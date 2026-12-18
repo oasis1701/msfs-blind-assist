@@ -36,7 +36,7 @@ namespace MSFSBlindAssist.SimConnect
     /// (get_display_elements / set_element_value / click_display_element),
     /// translating each into an agent call.
     /// </summary>
-    public sealed class CoherentPmdgEfbClient : IMcduBridge, IConnectionRefusalSource, IDisposable
+    public sealed class CoherentPmdgEfbClient : IMcduBridge, IConnectionRefusalSource, IDisposable, ISimPanelLink
     {
         private const string DebuggerBase = "http://127.0.0.1:19999";
         // Background scrape cadence. Kept moderate: a user click forces an immediate
@@ -81,6 +81,12 @@ namespace MSFSBlindAssist.SimConnect
         /// </summary>
         private readonly string? _side;
 
+        /// <summary>
+        /// The one page this client holds, by id (<see cref="ForSimPanel"/>); null resolves the view
+        /// by <see cref="_titleNeedle"/>.
+        /// </summary>
+        private readonly int? _pageId;
+
         private readonly SynchronizationContext? _syncContext;
         private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(4) };
         private readonly SemaphoreSlim _sendLock = new(1, 1);
@@ -115,13 +121,14 @@ namespace MSFSBlindAssist.SimConnect
         /// <inheritdoc/>
         public bool SimKeepsRefusing => _health.SimKeepsRefusing;
 
-        private CoherentPmdgEfbClient(string titleNeedle, string agentFile, string agentGlobal, string? side)
+        private CoherentPmdgEfbClient(string titleNeedle, string agentFile, string agentGlobal, string? side, int? pageId = null)
         {
             _titleNeedle = titleNeedle;
             _agentFile = agentFile;
             _agentGlobal = agentGlobal;
             _installMarker = agentGlobal.TrimStart('_') + "_INSTALLED";
             _side = side;
+            _pageId = pageId;
             _syncContext = SynchronizationContext.Current;
         }
 
@@ -151,6 +158,16 @@ namespace MSFSBlindAssist.SimConnect
         /// </summary>
         public static CoherentPmdgEfbClient ForSimTablet()
             => new("Electronic Flight Bag", "coherent-sim-tablet-agent.js", "__MSFSBA_SIM_TABLET", side: null);
+
+        /// <summary>
+        /// One open MSFS 2024 toolbar panel (Weather, Camera, Communication, Custom Toolbar): a
+        /// <c>Global/Panel.html</c> page of its own, held by its page id. Every panel page shares one
+        /// URL and the sim translates their titles, so neither tells them apart; the caller found the
+        /// id. The client connects to that id only while the page list holds it: a closed panel's page
+        /// leaves the list, and the client then never connects to another page in its place.
+        /// </summary>
+        internal static CoherentPmdgEfbClient ForSimPanel(int pageId)
+            => new($"sim panel page {pageId}", "coherent-sim-panel-agent.js", "__MSFSBA_SIM_PANEL", side: null, pageId);
 
         /// <summary>
         /// Asked first on every click from the form, with the element's agent idx: true means the
@@ -412,6 +429,8 @@ namespace MSFSBlindAssist.SimConnect
             try
             {
                 string json = await _http.GetStringAsync($"{DebuggerBase}/pagelist.json", ct);
+                // A page held by id (a sim panel): that id or nothing, never a title match.
+                if (_pageId is int held) return (CoherentEvalClient.ContainsPageId(json, held) ? held : null, true);
                 using var doc = JsonDocument.Parse(json);
                 var candidates = new List<int>();
                 foreach (var view in doc.RootElement.EnumerateArray())
@@ -575,6 +594,10 @@ namespace MSFSBlindAssist.SimConnect
                     // whose label carries changing state. Present only when stamped, so a key-less
                     // agent's push is unchanged.
                     if (!string.IsNullOrEmpty(elements[i].key)) data[$"items.{i}.key"] = elements[i].key!;
+                    // An Enter-only text box and its own hint (the in-sim toolbar's Weather time). Present
+                    // only when stamped, so no other reader's push changes by a byte.
+                    if (!string.IsNullOrEmpty(elements[i].commit)) data[$"items.{i}.commit"] = elements[i].commit!;
+                    if (!string.IsNullOrEmpty(elements[i].commitHint)) data[$"items.{i}.commitHint"] = elements[i].commitHint!;
                     // Options for a real <select>; unit-separator joined.
                     if (elements[i].options is { Count: > 0 })
                         data[$"items.{i}.options"] = string.Join(OptionSeparator, elements[i].options!);
@@ -786,6 +809,13 @@ namespace MSFSBlindAssist.SimConnect
             // Agent-stamped reconcile key for an element whose label carries changing state (the MD-11
             // reader only). The shell keys the node by it instead of the label; absent everywhere else.
             public string? key { get; set; }
+            // Agent opt-in: "enter" makes the shell's text box post its set only on Enter (the in-sim
+            // toolbar's Weather time); absent everywhere else. Not in
+            // ElementsSignature: an item's commit mode never changes while its text and type stay.
+            public string? commit { get; set; }
+            // Agent opt-in: that Enter-only box's own spoken hint (the in-sim toolbar's Weather time); absent
+            // everywhere else, where the shell keeps the tablet's. Not in ElementsSignature, as commit.
+            public string? commitHint { get; set; }
             public List<string>? options { get; set; }
             public double? min { get; set; }
             public double? max { get; set; }

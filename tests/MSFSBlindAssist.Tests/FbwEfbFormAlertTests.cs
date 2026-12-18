@@ -109,6 +109,22 @@ public class FbwEfbFormAlertTests
         Assert.Equal(new[] { "Load fuel?" }, FbwEfbForm.TakeNewAlerts(new[] { Alert("alert", "Load fuel?") }, announced));
     }
 
+    // ApplyElements hands over the alerts of every push replaced before it was read, ahead of the
+    // list it reads: the sim panel reader puts an alert in one push only.
+    [Fact]
+    public void An_alert_of_a_push_replaced_unread_speaks_once_with_the_next_list()
+    {
+        var announced = new HashSet<string>();
+        var unread = new[] { Alert("refused:1", "Pressure MSL: 5,000 not entered.") };
+        var list = new (string, string?, string)[] { ("button", "panel:PANEL_CAMERA", "Camera") };
+        Assert.Equal(new[] { "Pressure MSL: 5,000 not entered." }, FbwEfbForm.TakeNewAlerts(unread.Concat(list), announced));
+        // Kept by the push handler while the same push was being read: handed over again, said no more.
+        Assert.Empty(FbwEfbForm.TakeNewAlerts(unread.Concat(list), announced));
+        // The same alert both kept and in the list read: once.
+        Assert.Equal(new[] { "Time 3:30 PM" },
+            FbwEfbForm.TakeNewAlerts(new[] { Alert("said:2", "Time 3:30 PM"), Alert("said:2", "Time 3:30 PM") }.Concat(list), announced));
+    }
+
     [Fact]
     public void Items_that_are_not_alerts_or_have_no_text_never_speak()
     {

@@ -18,6 +18,7 @@ Chapter 1 of 2 in [Part 4: Planning and Preflight](index.md#part-3-planning-and-
 - [The AI Route Briefing](#planning-route-briefing)
 - [Aircraft EFBs](#aircraft-efb)
 - [The In-Sim Tablet (MSFS 2024)](#in-sim-tablet)
+- [The In-Sim Toolbar (MSFS 2024)](#in-sim-toolbar)
 - [Flows and Checklists](#checklists)
 - [Tracking Waypoints](#fix-tracking)
 - [NAV Radios](#planning-nav-radios)
@@ -569,6 +570,93 @@ You need your SimBrief username in BA's settings first: see [Setting your SimBri
 - ***"Could not fetch your SimBrief plan: …"*** BA could not get a plan from SimBrief, for example with no internet connection or no plan generated yet for your username. Check both and press the button again.
 - ***"The sim tablet's flight plan is locked, so a route cannot be entered now."*** The tablet is not taking a new route at the moment. Try again later.
 - ***"The sim tablet did not take the route."*** The tablet would not save the route. Check the plan in SimBrief and press the button again.
+
+## The In-Sim Toolbar (MSFS 2024) {#in-sim-toolbar}
+
+### What it is {#in-sim-toolbar-what}
+
+Microsoft Flight Simulator 2024 has a toolbar of its own, which opens the simulator's panels. BA reads four of them in an accessible window called "In-Sim Toolbar": Weather (the weather, the time and the date), Camera, Communication (the ATC menu and the radios) and Custom Toolbar (which buttons the toolbar shows). It works with every aircraft.
+
+MSFS 2020 has no such toolbar.
+
+### When to use it {#in-sim-toolbar-when}
+
+- To set the time of day and the date of your flight.
+- To choose a weather preset, or switch live weather on or off.
+- To change camera settings, or switch to one of the simulator's camera views.
+- To read and answer the simulator's own ATC menu.
+
+### How to use it {#in-sim-toolbar-how}
+
+In the main window, open the **Extras** menu and choose **In-Sim Toolbar (FS2024 Native)**. The window is the same kind as the flyPad, PMDG and MD-11 tablet windows, so you read it in browse mode and use the same keys (F5 to re-read, F6 for the connection status, Alt+F4 to hide it): see [The flyPad, PMDG and MD-11 tablets](#the-flypad-pmdg-and-md-11-tablets).
+
+At the top of the window are four panel buttons, with the simulator's own names in the simulator's language: in English, **Weather**, **Camera**, **Communication** and **Custom Toolbar**. Opening the window opens nothing in the simulator; below the buttons it says *"Choose a panel."*
+
+- **Choosing a panel** opens it in the simulator and reads it in the window, below the four buttons. While it opens, the window says, for example, *"Opening Weather…"*. Once it is read, its button says *"(current page)"*. A panel that is open in the simulator but not shown in the window has *"(open)"* after its name.
+- **One panel at a time:** choosing another panel closes the first one in the simulator.
+- **Leaving closes it:** hiding or closing the window closes the panel in the simulator, also a panel that was already open before you chose it in the window. So does closing BA.
+
+Inside a panel:
+
+- **Buttons and tabs:** press Enter or Space. You hear *"Activating"* and the button's name, and the press goes to the panel in the simulator. A tab or button that is chosen has *"(selected)"* after its name. A button the panel has switched off has *", dimmed"* at the end of its name, and pressing it says *"Unavailable"*.
+- **Check boxes** are the panel's switches.
+- **Sliders:** a setting with a number is a slider. Move it with the arrow keys, and your screen reader says the new number. The simulator draws a number field beside each of its sliders; the window leaves that field out, so every setting is there once.
+- **Choice lists:** move through them with the arrow keys. BA sets your choice in the simulator a moment after you stop, so you can arrow past choices without each one being sent. Choices that have the same name in the simulator are numbered so you can tell them apart, for example *"Storm 1"* and *"Storm 2"*.
+- **Previous and next buttons:** a setting that steps through values, such as the month, is two buttons that say the value, for example *"Month December, previous"* and *"Month December, next"*. When you press one, BA says its new name with the new value.
+- **Long lists:** when a list holds more rows than the window shows, it has an **Earlier rows** button before its rows and a **Later rows** button after them, which say which rows are shown, for example *"Later rows (showing 16 to 24 of 24)"*. Press them to move through the list.
+
+Pressing and typing in the window does not take your keyboard away from the simulator, so the sim's keys and BA's hotkeys keep working.
+
+### Weather {#in-sim-toolbar-weather}
+
+The panel has two tabs, **Live** and **Custom**. They are more than two pages: **pressing one changes the simulator's weather.** Live switches live weather on. Custom shows the time and the weather presets. After you press either tab, BA says what the panel then shows: *"Live weather on."* or *"Live weather off."*
+
+The **Custom** tab:
+
+- Under the heading **Time**: the **Real time** check box, the local time and the UTC time, then an edit field, *"Local time, hours and minutes"*, which shows the local time in 24-hour form, for example *03:04*. Type a time and press Enter: *15:30*, *1530* or *3:30 PM* all work. BA sets it in the simulator and says the time the panel then shows, for example *"Time 3:30 PM UTC+1"*. Only Enter sets it; if you leave the field without pressing Enter, nothing changes and BA says so. A time BA cannot read is refused, and BA says so. Two buttons step the time by a minute, for example *"Time 3:04 AM UTC+1, less"* and *"Time 3:04 AM UTC+1, more"*, and previous and next buttons set the **Month**, **Day** and **Year**. Each of these buttons says the new value when you press it. While the simulator follows real time, the Real time check box is unavailable; checking it later puts the date and the time back to real time.
+- Under **Weather**: the **Live Weather** check box, and a choice list called **Weather preset** with the simulator's presets and your own, such as *"Clear skies"*. The list is there only while Live Weather is unchecked.
+
+The **Live** tab reads the date, the local time and the UTC time, then three lines that say what is live: *"Traffic of the past 24 hrs"*, *"Weather of the past 24 hrs"* and *"Live players"*, each followed by *on* or *off*.
+
+**Getting your weather preset back.** If you fly with a weather preset, also one that a weather add-on fills, a press of the Live tab replaces it with live weather, and going back to Custom does not bring it back by itself: Live Weather stays checked. To get it back, press **Custom**, uncheck **Live Weather** (the list then shows *"Clear skies"*), and choose your preset in **Weather preset**. Setting a time while live weather is on has the same effect: the simulator switches live weather off and shows *"Clear skies"*.
+
+BA leaves out the parts of this panel that are worked by dragging with the mouse, and those for building a preset of your own: the cloud and wind layer editor, the **Settings** section (precipitation, snow, lightning, temperature and pressure), the **Show 3D thermal** check box, the buttons that save, rename and delete a preset, and the Live tab's *24h history* bar.
+
+### Camera {#in-sim-toolbar-camera}
+
+The tabs **Cockpit**, **External**, **Showcase** and **Addons** choose the camera, so pressing one moves the simulator's view. Then come **Reset position**, check boxes such as **Smartcam**, previous and next buttons for **Camera type** and **Zoom type**, and sliders for **Zoom level**, **Freelook Speed** and **Freelook Momentum**. Each slider's number is the one the simulator keeps for that setting. Freelook Speed runs from 10 to 100 and cannot hold every number: 15, 25 and so on up to 95 come back one higher. At the end are the groups of camera views (Pilot, Instrument, Quickview, Smartcam targets), each a button that says *"(collapsed)"* or *"(expanded)"*: press one to open it, and its views follow it as buttons. A long group has the Earlier rows and Later rows buttons.
+
+### Communication {#in-sim-toolbar-communication}
+
+The tabs are the radios (**COM1**, **COM2**, **COM3**), **Intercom** and **Group**, with *"Tabs, previous"* and *"Tabs, next"* buttons beside them. The heading is the station you are tuned to, with its frequency. The ATC choices follow as numbered buttons, as the simulator shows them, for example *"3 - Request Taxi to Gates"*: press one to choose it.
+
+### Custom Toolbar {#in-sim-toolbar-custom}
+
+A **Reset position** button, then one check box for each of the toolbar's other buttons, named after it (Basic controls, Weather, EFB, Camera and so on, and the buttons of your add-ons).
+
+### What you will hear {#in-sim-toolbar-hear}
+
+- *"Weather panel closed."* (with the panel's name) when the panel shown in the window is closed in the simulator, for example from the simulator's own toolbar. Choose its button again to open it again.
+- *"Activating"* and the button's name when you press a button or a tab, as in the other tablet windows; *"Unavailable"* when the button is dimmed.
+- The new name of a previous, next, less, more, Earlier rows or Later rows button after you press it.
+- *"Live weather on."* or *"Live weather off."* after you press Weather's Live or Custom tab: what the panel shows once the simulator has answered.
+- *"Time 3:30 PM UTC+1"* (the time the panel then shows) after you set a time in Weather, and *"Local time, hours and minutes: 25:00 not entered. Type hours and minutes, for example 15:30 or 3:30 PM."* when BA cannot read the time you typed. Nothing is changed in the simulator then.
+- *"Not pressed: the panel changed. Press it again."* when the panel changed just as you pressed a button, and *"Not set: the panel changed. Set it again."* for a value you set. BA sent nothing to the simulator.
+- Nothing else for a check box, a slider or a choice list: your screen reader says the control, and the change shows in the window.
+
+### What it does not cover {#in-sim-toolbar-not-covered}
+
+The Basic controls panel, the panels that add-ons put on the simulator's toolbar, and the toolbar itself are not in the window. The simulator's own tablet has its own window: see [The In-Sim Tablet (MSFS 2024)](#in-sim-tablet).
+
+### If something goes wrong {#in-sim-toolbar-problems}
+
+- ***"The in-sim toolbar is only supported in MSFS 2024."*** You are flying MSFS 2020, which has no such toolbar.
+- ***"In-sim toolbar not connected. Make sure MSFS 2024 is running and a flight is loaded."*** (from F6) MSFS 2024 is not running or is still loading the flight. The window connects by itself once the flight has loaded.
+- ***"Could not open the Weather panel."*** (with the panel's name) The simulator did not open the panel, or BA could not read it. Choose its button again.
+- ***"Weather panel did not close."*** (with the panel's name) BA pressed the panel's toolbar button to close it, and the simulator still shows it as open. You can hear this a few seconds after you have hidden the window. The panel's button in the window says *"(open)"*: choose it, then choose another panel or hide the window, and BA presses it once more.
+- **The panel's content gives way to *"Opening Weather…"* by itself.** BA lost the panel's page in the simulator and is looking for it again. The content comes back by itself; if it does not, you hear *"Could not open the Weather panel."*
+- ***"Not pressed: the panel changed. Press it again."*** or ***"Not set: the panel changed. Set it again."*** When the panel changes just as you press or set something, as the ATC choices in Communication do by themselves, BA does not send it, because it could reach another control than the one you heard. The window then shows the panel as it is now: press or set it again.
+- ***"Waiting for the simulator's toolbar."*** BA has lost the simulator's toolbar. For the panel that was shown, BA says, for example, *"Weather panel closed."*, and closes it in the simulator when the toolbar comes back. Nothing opens by itself, so choose the panel again then.
 
 ## Flows and Checklists {#checklists}
 
