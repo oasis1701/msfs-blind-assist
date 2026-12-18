@@ -497,7 +497,22 @@ one that is starting, so Parking requests its power before its power-source guar
 once the APU runs", `PK_APU_PWR`): silent (FO-20) unless no power source reads on and the APU is
 starting or running; in a flow `ApuPower` first waits out a start (`ApuStartToFinishAsync`, read
 only, outside the gate, up to 180 s, held by Pause, ended by Stop). Until then Parking's guard
-waited two minutes and stopped with the engines running. Engine, wing and tail anti-ice are left alone in AUTO —
+waited two minutes and stopped with the engines running. APU PWR is never pressed over a running
+APU unless every engine reads stopped ([MD11-29]). Measured 2026-12-16 at a gate with all three
+engines at idle, the APU started from APU PWR by After Landing: it ran with AVAIL lit and APU PWR
+ON dark for as long as an engine generator carried the busses (six minutes), one APU PWR press
+there shut it down (stopping at once, off within 25 s), and at the fuel cut it took the busses by
+itself, ON lit within 10 s. Parking's `PK_APU_PWR` had made that press on two arrivals (13 and 16
+December 2026), shutting down the APU After Landing had started. So with an engine read running
+(N2 50 % or more) such an APU is standing by (`FO_APU_STANDING_BY`): After Landing's "APU: start"
+is "Already set" over it, `ApuStart` and `ApuPower` are done with nothing pressed, and Parking's
+guard and its "Fuel switches: OFF" tick accept it (`FO_POWER_SOURCE_READY`). With an engine
+neither read running nor read stopped, nothing is pressed and the step is not done. An APU
+started from the aft-overhead APU START button shows the same lamps with its power not requested
+(measured the same evening: at the fuel cut the aircraft went dark and the APU stopped), so
+standing by also needs that button's latch read 0 (`FoApuStartLatchKey`) and the aft-overhead APU
+ON lamp lit. Otherwise nothing is pressed, the step is not done, and Parking stops before the
+fuel cut. The press with every engine stopped is measured too: ON lit at once. Engine, wing and tail anti-ice are left alone in AUTO —
 TFDi toggles them only in MANUAL, and this install reads AUTO. The autobrake goes to T.O. or OFF
 only; a landing setting is refused as the Captain's. The gear lever is clicked only at rest at one
 end (two matching readings: a click while it travels reverses the pilot's own command), and up
@@ -508,8 +523,9 @@ logged, never a write to guess at.
 reads stopped (N2 below 10 %; unread counts as not stopped), and Shutdown also unless on the
 ground. Found live: Power Up started with the engines running cut all three fuel switches, and
 Shutdown switched the IRS and the battery off. Parking never cuts the fuel without APU or external
-power (2026-10-18): it waits up to two minutes for `FO_APU_OR_EXT_POWER_ON` (read only) and
-otherwise stops with the engines running; its last reminder asks only for ground power if
+power (2026-10-18): it waits up to two minutes for `FO_POWER_SOURCE_READY` (read only: APU or
+external power on the busses, or the APU standing by under the engine generators) and otherwise
+stops with the engines running; its last reminder asks only for ground power if
 required.
 
 **Checklists.** Action groups mirror each flow, and TFDi's normal checklist is carried as eleven
