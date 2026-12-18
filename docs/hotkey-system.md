@@ -25,6 +25,9 @@ If you activate a mode by accident, press the same key again to cancel:
 
 The screen reader announces "cancelled" to confirm the mode was dismissed. ESC also works when the app window is focused.
 
+### Controller Buttons
+A button on a yoke, joystick or throttle can run any `HotkeyAction` directly, with no `]` or `[` first (Settings, Controller Buttons). The press goes through `HotkeyManager.TriggerFromController` into the same routing below. See [controller-buttons.md](controller-buttons.md); its rules are `.claude/rules/controller-buttons.md` (they load with its code; CLAUDE.md, at its character budget, has no row for them), so read that file too when planning a change to it from this doc.
+
 ## Multi-Aircraft Hotkey Delegation (Three-Tier Routing)
 
 ### Tier 1: Aircraft-Specific Handler (First Priority)
