@@ -205,13 +205,204 @@ test('a preset arrow is judged by its own flags only', () => {
   arrow.visualFlags = Object.assign({}, arrow.visualFlags, { disabled: true });
   assert.equal(off.A.clickElement(find(off.els, AIRPLANES_NEXT).idx), false);
   assert.deepEqual(off.window.__presses, []);
-  // The sim locks the block while a locked or default preset is loaded; the arrow is still pressed.
+  // A flag on the block refuses nothing: the arrow is still pressed. (The sim's lock on a preset
+  // is an icon in the block, M17, and its arrows stay pressable.)
   const locked = read('basic-controls');
   const block = presetLine(locked.document, 1).querySelector('[resource-path$="/switchblocklight.uxml"]');
   block.visualFlags = Object.assign({}, block.visualFlags, { locked: true });
   assert.equal(locked.A.clickElement(find(locked.els, AIRPLANES_NEXT).idx), true);
   assert.deepEqual(locked.window.__presses, ['click:Switch_Right']);
   assert.deepEqual(locked.window.__focused, []);
+});
+
+// --- Basic controls: the sim loading (TBAR-19) and a step's answer (TBAR-20), as measured (M17) ---
+
+const tick = () => new Promise(r => setImmediate(r));
+// Waits until cond() holds, for 2 seconds at most.
+async function until(cond) {
+  for (let i = 0; i < 100 && !cond(); i++) await sleep(20);
+  assert.ok(cond(), 'not reached within 2 seconds');
+}
+const isPresetItem = e => /controls \(\d+\)/.test(e.text);
+
+// A stand-in for the sim loading in the shown presets section: its loading part shows and the
+// element that holds the preset lines is hidden; then the other way round.
+function setLoading(document, on) {
+  const section = [...document.querySelectorAll('[name=Presets]')].filter(p => p.getAttribute('data-vis') === '1')[0];
+  const loading = [...section.children].filter(c => (c.getAttribute('resource-path') || '').endsWith('/loading.uxml'))[0];
+  const list = [...section.children].filter(c => c.getAttribute('name') === 'List')[0];
+  if (on) { loading.setAttribute('data-vis', '1'); list.removeAttribute('data-vis'); }
+  else { loading.removeAttribute('data-vis'); list.setAttribute('data-vis', '1'); }
+}
+
+test('while the presets load a read answers unchanged, and reads the lines again after', async () => {
+  const { els, A, document } = read('basic-controls');
+  assert.equal(els.filter(isPresetItem).length, 5);
+  setLoading(document, true);
+  await tick();   // the observer has seen the change: without the hold this read would be a full one
+  assert.deepEqual(JSON.parse(A.scrape()), { ok: true, unchanged: true });
+  assert.deepEqual(JSON.parse(A.scrape()), { ok: true, unchanged: true });
+  setLoading(document, false);
+  const r = pass(A);
+  assert.equal(r.unchanged, undefined);
+  assert.deepEqual(r.elements, els);
+  // A loading mark that is not the presets section's own holds nothing.
+  const other = [...document.querySelectorAll('[resource-path$="/loading.uxml"]')].filter(l => l.parentElement.getAttribute('name') !== 'Presets')[0];
+  other.setAttribute('data-vis', '1');
+  await tick();
+  assert.equal(pass(A).unchanged, undefined);
+});
+
+test('a first read is never held, and a loading mark that stays is held for 3 seconds at most', async () => {
+  // Installed while the panel loads: read as the panel shows it, with no preset line.
+  const first = load('basic-controls', AGENT);
+  setLoading(first.document, true);
+  const r1 = pass(first.agent);
+  assert.equal(r1.unchanged, undefined);
+  assert.equal(r1.elements.filter(isPresetItem).length, 0);
+
+  const { A, document } = read('basic-controls');
+  assert.equal(A.HOLD_WHILE_LOADING_MS, 3000);
+  A.HOLD_WHILE_LOADING_MS = 100;
+  setLoading(document, true);
+  await tick();
+  assert.deepEqual(JSON.parse(A.scrape()), { ok: true, unchanged: true });
+  await sleep(150);
+  const stuck = pass(A);
+  assert.equal(stuck.unchanged, undefined);
+  assert.equal(stuck.elements.filter(isPresetItem).length, 0);
+  // The time is counted anew for the next load.
+  setLoading(document, false);
+  await tick();
+  assert.equal(pass(A).elements.filter(isPresetItem).length, 5);
+  setLoading(document, true);
+  await tick();
+  assert.deepEqual(JSON.parse(A.scrape()), { ok: true, unchanged: true });
+});
+
+// A stand-in for the sim's own page at a preset line's arrows: a click moves the block's index at
+// once, wrapping; the sim's answer comes when the test calls answer(), and puts the active flag on
+// the preset the block then shows.
+function simulateSteps(document, n) {
+  const line = presetLine(document, n), block = line.querySelector('[resource-path$="/switchblocklight.uxml"]');
+  const count = block.manipulator.datas.length;
+  const right = block.querySelector('[name=Switch_Right]'), left = block.querySelector('[name=Switch_Left]');
+  const step = by => () => { block.manipulator.currentDataIndex = (block.manipulator.currentDataIndex + by + count) % count; };
+  right.addEventListener('click', step(1));
+  left.addEventListener('click', step(-1));
+  return { line, block, right, left,
+    answer() { line.manipulator.data.forEach((d, i) => { d.active = i === block.manipulator.currentDataIndex; }); } };
+}
+function clickTargets(document) {
+  const targets = [];
+  document.addEventListener('click', e => targets.push(e.target), true);
+  return targets;
+}
+
+test('a second preset step is held until the sim has answered the first', async () => {
+  const { els, A, window, document } = read('basic-controls');
+  const sim = simulateSteps(document, 1);
+  const next = find(els, AIRPLANES_NEXT).idx;
+  assert.equal(A.clickElement(next), true);
+  assert.deepEqual(window.__presses, ['click:Switch_Right']);
+  assert.equal(sim.block.manipulator.currentDataIndex, 2);
+  // Pressed again before the answer: taken, and not sent.
+  assert.equal(A.clickElement(next), true);
+  await sleep(250);
+  assert.deepEqual(window.__presses, ['click:Switch_Right']);
+  // The sim answers: the held press goes out, once.
+  sim.answer();
+  await until(() => window.__presses.length === 2);
+  assert.equal(sim.block.manipulator.currentDataIndex, 3);
+  await sleep(250);
+  assert.deepEqual(window.__presses, ['click:Switch_Right', 'click:Switch_Right']);
+  assert.deepEqual(window.__focused, []);
+});
+
+test('held preset steps go out in the order pressed, one for each answer, whichever line', async () => {
+  const { els, A, document } = read('basic-controls');
+  const air = simulateSteps(document, 1), gen = simulateSteps(document, 0);
+  const targets = clickTargets(document);
+  assert.equal(A.clickElement(find(els, AIRPLANES_NEXT).idx), true);
+  assert.equal(A.clickElement(find(els, 'General controls (3): Keyboard Default, previous').idx), true);
+  assert.equal(A.clickElement(find(els, AIRPLANES_NEXT).idx), true);
+  await sleep(250);
+  assert.deepEqual(targets, [air.right]);
+  air.answer();
+  await until(() => targets.length === 2);
+  await sleep(250);
+  assert.deepEqual(targets, [air.right, gen.left]);
+  gen.answer();
+  await until(() => targets.length === 3);
+  assert.deepEqual(targets, [air.right, gen.left, air.right]);
+  assert.deepEqual([air.block.manipulator.currentDataIndex, gen.block.manipulator.currentDataIndex], [3, 2]);
+});
+
+test('a first preset step is sent at once, and one with no answer holds the next for 2 seconds at most', async () => {
+  const { els, A, window, document } = read('basic-controls');
+  const sim = simulateSteps(document, 1);
+  // A line that shows no active preset before any press: the first press is not held.
+  sim.line.manipulator.data.forEach(d => { d.active = false; });
+  const next = find(els, AIRPLANES_NEXT).idx;
+  assert.equal(A.STEP_ANSWER_WAIT_MS, 2000);
+  A.STEP_ANSWER_WAIT_MS = 300;
+  assert.equal(A.clickElement(next), true);
+  assert.deepEqual(window.__presses, ['click:Switch_Right']);
+  assert.equal(A.clickElement(next), true);
+  await sleep(150);
+  assert.deepEqual(window.__presses, ['click:Switch_Right']);
+  await until(() => window.__presses.length === 2);
+  // After an answer, a later press is sent at once again.
+  sim.answer();
+  await sleep(100);
+  assert.equal(A.clickElement(next), true);
+  assert.deepEqual(window.__presses, ['click:Switch_Right', 'click:Switch_Right', 'click:Switch_Right']);
+});
+
+test('a step pressed in the same moment as the one before is held, even while the block has not moved yet', async () => {
+  const { els, A, window, document } = read('basic-controls');
+  // A page that moves the block's index a moment after the click, not with it.
+  const line = presetLine(document, 1), block = line.querySelector('[resource-path$="/switchblocklight.uxml"]');
+  block.querySelector('[name=Switch_Right]').addEventListener('click', () => setTimeout(() => { block.manipulator.currentDataIndex++; }, 5));
+  const next = find(els, AIRPLANES_NEXT).idx;
+  assert.equal(A.clickElement(next), true);
+  assert.equal(A.clickElement(next), true);
+  assert.deepEqual(window.__presses, ['click:Switch_Right']);
+  await sleep(250);
+  assert.deepEqual(window.__presses, ['click:Switch_Right']);
+  line.manipulator.data.forEach((d, i) => { d.active = i === block.manipulator.currentDataIndex; });
+  await until(() => window.__presses.length === 2);
+});
+
+test('a press of anything else drops the preset steps still held, unsent and unsaid', async () => {
+  const { els, A, window, document } = read('basic-controls');
+  const sim = simulateSteps(document, 1);
+  const next = find(els, AIRPLANES_NEXT).idx;
+  assert.equal(A.clickElement(next), true);
+  assert.equal(A.clickElement(next), true);
+  assert.equal(A.clickElement(find(els, 'Mouse').idx), true);
+  sim.answer();
+  await sleep(300);
+  assert.deepEqual(window.__presses, ['click:Switch_Right', 'click:TextButton_Medium_Device_1']);
+  assert.deepEqual(alertTexts(pass(A)), []);
+});
+
+test('a held preset step whose arrow is gone, switched off or fails by then is said, never sent', async () => {
+  const NOT_PRESSED = 'Not pressed: the panel changed. Press it again.';
+  for (const spoil of [sim => sim.line.parentElement.removeChild(sim.line),
+    sim => { sim.right.visualFlags = Object.assign({}, sim.right.visualFlags, { disabled: true }); },
+    sim => { sim.right.click = () => { throw new Error('the page failed'); }; }]) {
+    const { els, A, window, document } = read('basic-controls');
+    const sim = simulateSteps(document, 1);
+    const next = find(els, AIRPLANES_NEXT).idx;
+    assert.equal(A.clickElement(next), true);
+    assert.equal(A.clickElement(next), true);
+    sim.answer();
+    spoil(sim);
+    await sleep(300);
+    assert.deepEqual(window.__presses, ['click:Switch_Right']);
+    assert.deepEqual(alertTexts(pass(A)), [NOT_PRESSED]);
+  }
 });
 
 // --- sliders (M2) and number boxes (M3) ---

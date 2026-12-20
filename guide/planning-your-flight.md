@@ -642,6 +642,9 @@ This is the simulator's panel for your control devices (keyboard, mouse, joystic
 - Under the heading **Devices List**: one button for each device. The chosen one says *"(selected)"*. Choose another device to see its presets.
 - Under the heading *"Keyboard presets config"* (with the chosen device's name): three lines, **General controls**, **Airplanes controls** and the controls specific to the aircraft you are flying. Each line says its current preset, for example *"Airplanes controls (4): Keyboard Airplanes Default"*. The number is how many presets the line has.
 - Each line has a previous and a next button, for example *"Airplanes controls (4): Keyboard Airplanes Default, next"*. Pressing one switches to the neighboring preset, and BA says the button's new name with the new preset. The switch takes effect in the simulator at once. After the last preset comes the first again.
+- You can press a button several times in a row. The simulator needs about half a second for each switch, so BA sends each further press once the one before is done, and none is lost.
+- The Airplanes line and the aircraft's own line also offer **None**, which the number does not count: a line that says *"(1)"* has two choices, None and one preset.
+- The simulator shows a lock on None and on its own presets. BA says *"locked"* after such a preset's name, for example *"General controls (3): Keyboard 2024 Transversal, locked, next"*. You can switch to it and away from it like any other.
 - A line with only one preset is read as text, with no buttons.
 
 BA leaves out the lower part of the panel, where assignments are looked up and changed, and the settings buttons for creating, renaming or deleting a preset. Use **Controls** in the simulator's own settings menu for those.

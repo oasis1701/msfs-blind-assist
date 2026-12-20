@@ -9,4 +9,4 @@ button|General controls (3): Keyboard Default, previous
 button|General controls (3): Keyboard Default, next
 button|Airplanes controls (4): Keyboard Airplanes Default, previous
 button|Airplanes controls (4): Keyboard Airplanes Default, next
-static|Specific Sample Aircraft controls (0): None
+static|Specific Sample Aircraft controls (0): None, locked

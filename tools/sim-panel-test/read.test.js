@@ -827,12 +827,50 @@ test('Basic controls: a preset line with several presets is its previous and nex
 test('Basic controls: a preset line with one preset is a text line, with more or unknown choices buttons', () => {
   const specific = before => read('basic-controls', before).els.filter(e => e.text.indexOf('Specific Sample Aircraft controls (0)') === 0)
     .map(e => [e.kind, e.text, e.clickable]);
-  assert.deepEqual(specific(), [['static', 'Specific Sample Aircraft controls (0): None', false]]);
+  assert.deepEqual(specific(), [['static', 'Specific Sample Aircraft controls (0): None, locked', false]]);
   const two = specific(doc => { presetBlock(presetLines(doc)[2]).manipulator.datas = ['TT:GENERIC.NONE', 'Keyboard 2024 Planes']; });
-  assert.deepEqual(two, [['button', 'Specific Sample Aircraft controls (0): None, previous', true],
-    ['button', 'Specific Sample Aircraft controls (0): None, next', true]]);
+  assert.deepEqual(two, [['button', 'Specific Sample Aircraft controls (0): None, locked, previous', true],
+    ['button', 'Specific Sample Aircraft controls (0): None, locked, next', true]]);
   const unknown = specific(doc => { delete presetBlock(presetLines(doc)[2]).manipulator.datas; });
   assert.deepEqual(unknown, two);
+});
+
+// The sim's lock on a preset (M17): the icon named Locked in the line's block, shown on None and on
+// the sim's own presets. Never a flag, and the arrows stay pressable.
+function lockIcon(block) { return block.querySelector('[name=Locked]'); }
+
+test('Basic controls: a preset that shows the sim\'s lock icon reads "locked" after its name', () => {
+  const { els, document } = read('basic-controls');
+  // As captured: only the aircraft's own line (None) shows the icon.
+  assert.deepEqual(presetLines(document).map(l => lockIcon(presetBlock(l)).getAttribute('data-vis')), [null, null, '1']);
+  assert.deepEqual(els.filter(e => /locked/.test(e.text)).map(e => e.text), ['Specific Sample Aircraft controls (0): None, locked']);
+  // Shown on a line with several presets: on both buttons, their keys as they were.
+  const general = before => read('basic-controls', before).els.filter(e => e.text.indexOf('General controls (3)') === 0).map(e => [e.text, e.key]);
+  assert.deepEqual(general(doc => lockIcon(presetBlock(presetLines(doc)[0])).setAttribute('data-vis', '1')), [
+    ['General controls (3): Keyboard Default, locked, previous', 'step-prev:Keyboard presets config/General controls (3)'],
+    ['General controls (3): Keyboard Default, locked, next', 'step-next:Keyboard presets config/General controls (3)']]);
+  // With no name shown: the word alone.
+  assert.deepEqual(general(doc => {
+    const block = presetBlock(presetLines(doc)[0]);
+    lockIcon(block).setAttribute('data-vis', '1');
+    block.querySelector('[name=Content] .marquee__content').textContent = '';
+  }).map(g => g[0]), ['General controls (3): locked, previous', 'General controls (3): locked, next']);
+  // The icon hidden: no word, whatever the block's flags say.
+  const none = read('basic-controls', doc => {
+    const block = presetBlock(presetLines(doc)[2]);
+    lockIcon(block).removeAttribute('data-vis');
+    block.visualFlags = Object.assign({}, block.visualFlags, { locked: true });
+  }).els.filter(e => e.text.indexOf('Specific Sample Aircraft controls (0)') === 0);
+  assert.deepEqual(none.map(e => e.text), ['Specific Sample Aircraft controls (0): None']);
+});
+
+test('a previous/next block of another panel reads no lock', () => {
+  const shown = read('weather', doc => {
+    const icons = doc.querySelectorAll('[resource-path$="/switchblocklight.uxml"] [name=Locked]');
+    assert.ok(icons.length > 0);
+    for (const i of icons) i.setAttribute('data-vis', '1');
+  });
+  assert.deepEqual(lines(shown.els), lines(read('weather').els));
 });
 
 for (const f of PANELS) test(f + ' reads as recorded', () =>

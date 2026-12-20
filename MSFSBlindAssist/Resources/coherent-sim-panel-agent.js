@@ -588,10 +588,13 @@
     A.stepButtons(el, A.labelFor(el), ' ');
   };
   A.blockValue = function (el) { return A.textOf(el, false, function (c) { return A.partName(c) === 'switchelement'; }); };
+  // A value with a word after it: "<value>, <mark>"; the one alone when the other is empty.
+  A.marked = function (value, mark) { return value && mark ? value + ', ' + mark : value || mark || ''; };
   // The one place a block's two buttons are built: "<label><sep><value>, previous" and "…, next"
   // ("<label>, previous" with no value shown), stamped on its arrows, a hidden arrow left out.
-  A.stepButtons = function (el, label, sep) {
-    var value = A.blockValue(el);
+  // mark: a word said after the value (a preset line's "locked"), or nothing.
+  A.stepButtons = function (el, label, sep, mark) {
+    var value = A.marked(A.blockValue(el), mark);
     var left = el.querySelector('[name=Switch_Left]'), right = el.querySelector('[name=Switch_Right]');
     var p = A.path(label), base = label + (value ? sep + value : '');
     if (left && !A.isHidden(left)) A.push(A.button(left, base + ', previous', { key: 'step-prev:' + p, announceChange: true }));
@@ -606,6 +609,9 @@
   // (never hide a control on doubt): "<title>: <value>, previous" and "…, next". One choice or
   // none: one text line "<title>: <value>", as a press would load the same preset again. A line
   // with no title text, or no block, is read as any part.
+  // A preset the sim shows its lock icon on reads "<value>, locked" (the owner's decision of
+  // 2026-12-18). Measured (M17): the icon is the element named Locked in the line's block, shown
+  // on None and on the sim's own presets; it is no visualFlag, and the arrows stay pressable.
   A.PARTS.controls_preset = function (el) {
     var title = null, titles = el.querySelectorAll('[name=Title]'), i;
     for (i = 0; i < titles.length && !title; i++) if (A.ownerPart(titles[i]) === el && !A.isHidden(titles[i])) title = titles[i];
@@ -620,14 +626,19 @@
     A.walkChildren(el, false);
   };
   A.isArray = function (x) { return Object.prototype.toString.call(x) === '[object Array]'; };
+  A.presetLocked = function (block) {
+    var icons = block.querySelectorAll('[name=Locked]');
+    for (var i = 0; i < icons.length; i++) if (A.ownerPart(icons[i]) === block && !A.isHidden(icons[i])) return true;
+    return false;
+  };
   A.presetBlock = function (el, title) {
-    var datas = A.manip(el).datas;
+    var datas = A.manip(el).datas, mark = A.presetLocked(el) ? 'locked' : '';
     if (A.isArray(datas) && datas.length <= 1) {
-      var value = A.blockValue(el);
+      var value = A.marked(A.blockValue(el), mark);
       A.push(A.el(el, { kind: 'static', text: title + (value ? ': ' + value : '') }));
       return;
     }
-    A.stepButtons(el, title, ': ');
+    A.stepButtons(el, title, ': ', mark);
   };
 
   // A tab: a texttab part, or a part in an element named Tabs.
@@ -950,6 +961,36 @@
     A._dirty = true;
   };
 
+  // Basic controls hides its preset lines while the sim loads (TBAR-19, measured, M17): after a
+  // preset step and after a device press the presets section shows its loading part for about a
+  // tenth of a second, and the element that holds the preset lines is hidden for as long. A pass
+  // made then would hand over the panel with no preset line: the window would take the lines away,
+  // the button just pressed among them, and build them anew one poll later, with the focus thrown
+  // off that button and its read-back never spoken. So while that loading part is shown every
+  // scrape answers unchanged, and the reader is marked dirty, so the first scrape after it is a
+  // full pass. Never the first read (nothing is shown yet that could be lost), and for 3 seconds
+  // at most: a loading mark that stays is then read as the panel shows it.
+  // The loading part is found by structure (TBAR-3), as the presets' title is: a loading part that
+  // is a direct child of an element named Presets inside a controls_settings part.
+  A.HOLD_WHILE_LOADING_MS = 3000;
+  A._loadingSince = 0;
+  A.presetsLoading = function () {
+    var all = document.querySelectorAll('[resource-path$="/loading.uxml"]');
+    for (var i = 0; i < all.length; i++) {
+      var p = all[i].parentElement;
+      if (p && p.getAttribute('name') === 'Presets' && A.closestPart(p, 'controls_settings') && !A.isHidden(all[i])) return true;
+    }
+    return false;
+  };
+  A.holdWhileLoading = function () {
+    if (!A.presetsLoading()) { A._loadingSince = 0; return false; }
+    var now = new Date().getTime();
+    if (!A._loadingSince) A._loadingSince = now;
+    if (now - A._loadingSince >= A.HOLD_WHILE_LOADING_MS) return false;
+    A._dirty = true;
+    return true;
+  };
+
   // The observer is disconnected around collect(): collect() stamps idx attributes itself, and an
   // observer left running would re-arm the dirty flag from the reader's own bookkeeping, so
   // "unchanged" could never fire. Every 10th poll is a full pass whatever the flag says.
@@ -959,10 +1000,12 @@
   // A sentence waiting to be said (A._alerts, A.say) goes out with the next full
   // pass, as alert items before the page's own, and the reader is marked dirty again, so the pass
   // after it is a full one without them: an alert is in exactly one pass.
+  // While Basic controls loads its presets (A.holdWhileLoading), every scrape answers unchanged too.
   A.scrape = function () {
     try {
       if (A._holdUntil && new Date().getTime() < A._holdUntil) return JSON.stringify({ ok: true, unchanged: true });
       A._holdUntil = 0;
+      if (A._everScraped && A.holdWhileLoading()) return JSON.stringify({ ok: true, unchanged: true });
       A._pollCount++;
       var first = !A._everScraped;
       var forceFull = first || (A._pollCount % A.FORCE_FULL_EVERY === 0);
@@ -1031,18 +1074,93 @@
   // clickElement(idx) -> boolean. A page element: one click() (a button, a tab, a switch, an
   // accordion header, a previous/next arrow of a switchblocklight (M5), the time's Less and More).
   // "Earlier rows" and "Later rows": the list's scrollToIndex(n) (M7). false, nothing sent, for a
-  // missing, disabled or locked element.
+  // missing, disabled or locked element. A Basic controls preset step may be held first (A.step):
+  // true, and sent when the sim has answered the step before it.
   A.clickElement = function (idx) {
     try {
-      if (A._listOf.hasOwnProperty(idx)) return A.pageList(A._listOf[idx]);
+      if (A._listOf.hasOwnProperty(idx)) { A.dropHeldSteps(); return A.pageList(A._listOf[idx]); }
       var el = A.target(idx);
       if (!el || A.isOff(el) || A.isField(el)) return false;
+      var line = A.presetLineOf(el);
+      if (line) { A.step(el, line); return true; }
+      A.dropHeldSteps();
       A.press(el);
       if (A.isWeatherTab(el)) A.startLiveWeatherReadBack();
       return true;
     } catch (e) {
       return false;
     }
+  };
+
+  // A Basic controls preset step waits for the sim's answer to the step before it (TBAR-20,
+  // measured, M17). The block shows the neighboring preset with the click itself; the sim answers
+  // 0.3 to 0.5 s later, when the line's data carries `active` on that preset, and the answer draws
+  // the block again from the sim's state, so a click made in between is undone (three presses
+  // 0.27 s apart ended two presets on, not three). So after the reader's own step a further step,
+  // on any line, is HELD until the line stepped last shows its block's preset active (looked at
+  // every 50 ms), for 2 seconds at most after that step was sent: a line the sim never answers for
+  // holds no press for ever. Held steps go out in the order pressed, each ONE click (TBAR-2). A
+  // first step is never held, whatever its line shows. A press of anything else drops the steps
+  // still held, unsent and unsaid: the newer press is what the pilot wants (as a newer dropdown
+  // pick replaces an older one, TBAR-9). A held step whose arrow is gone or switched off when its
+  // turn comes, or whose click fails, is not sent, and neither are the steps held after it: said
+  // once, in the words of the window's own dropped press
+  // (CoherentSimToolbarClient.PressDroppedNotice).
+  A.STEP_ANSWER_LOOK_MS = 50;
+  A.STEP_ANSWER_WAIT_MS = 2000;
+  A.STEP_NOT_PRESSED = 'Not pressed: the panel changed. Press it again.';
+  A._step = null;        // the reader's last step: its line, its block, when it was sent
+  A._stepHeld = [];      // steps pressed since and not yet sent, in order
+  A._stepTimer = null;
+
+  // The preset line an element is a previous/next arrow of (an element inside the block of a
+  // controls_preset part in a controls_settings part); null for anything else.
+  A.presetLineOf = function (el) {
+    var block = A.closestPart(el.parentElement, 'switchblocklight');
+    var line = block ? A.closestPart(block, 'controls_preset') : null;
+    return line && A.closestPart(line, 'controls_settings') ? line : null;
+  };
+  // For the first 50 ms after a step it never counts as answered: the block moved within 5 ms of
+  // the click (M17), and until it has, its line still shows the old preset active.
+  A.stepAnswered = function () {
+    var s = A._step;
+    if (!s) return true;
+    var since = new Date().getTime() - s.at;
+    if (since >= A.STEP_ANSWER_WAIT_MS) return true;
+    if (since < A.STEP_ANSWER_LOOK_MS) return false;
+    var data = A.manip(s.line).data, shown = data && s.block ? data[A.manip(s.block).currentDataIndex] : null;
+    return !!shown && shown.active === true;
+  };
+  A.sendStep = function (el, line) {
+    A.press(el);
+    A._step = { line: line, block: A.closestPart(el.parentElement, 'switchblocklight'), at: new Date().getTime() };
+  };
+  A.step = function (el, line) {
+    if (!A._stepHeld.length && A.stepAnswered()) { A.sendStep(el, line); return; }
+    A._stepHeld.push({ el: el, line: line });
+    if (!A._stepTimer) A._stepTimer = setTimeout(A.sendHeldSteps, A.STEP_ANSWER_LOOK_MS);
+  };
+  A.sendHeldSteps = function () {
+    A._stepTimer = null;
+    try {
+      if (A._stepHeld.length && A.stepAnswered()) {
+        var held = A._stepHeld.shift();
+        if (document.documentElement.contains(held.el) && !A.isOff(held.el)) {
+          A.sendStep(held.el, held.line);
+        } else {
+          A.dropHeldSteps();
+          A.say(A.STEP_NOT_PRESSED);
+        }
+      }
+    } catch (e) {
+      A.dropHeldSteps();
+      A.say(A.STEP_NOT_PRESSED);
+    }
+    if (A._stepHeld.length) A._stepTimer = setTimeout(A.sendHeldSteps, A.STEP_ANSWER_LOOK_MS);
+  };
+  A.dropHeldSteps = function () {
+    A._stepHeld = [];
+    if (A._stepTimer) { clearTimeout(A._stepTimer); A._stepTimer = null; }
   };
 
   // Weather's Live and Custom tabs are mode switches, not views (measured 2026-12-17: the page's
