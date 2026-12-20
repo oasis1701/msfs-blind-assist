@@ -74,6 +74,7 @@ public class ComboLabelCollapseTests
         yield return new object[] { new PMDG777Definition() };
         yield return new object[] { new TFDiMD11Definition() };
         yield return new object[] { new BBS757Definition() };
+        yield return new object[] { new MSFSBlindAssist.Aircraft.Citation680.SkywardC680Definition() };
     }
 
     [Theory]

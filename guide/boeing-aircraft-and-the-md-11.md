@@ -4,7 +4,7 @@ title: "Boeing Aircraft and the MD-11"
 
 <div class="guide-part" markdown="1">
 
-Chapter 2 of 2 in [Part 8: Aircraft Guides](index.md#part-7-aircraft-guides) of the MSFS Blind Assist user guide.
+Chapter 2 of 4 in [Part 8: Aircraft Guides](index.md#part-7-aircraft-guides) of the MSFS Blind Assist user guide.
 
 </div>
 

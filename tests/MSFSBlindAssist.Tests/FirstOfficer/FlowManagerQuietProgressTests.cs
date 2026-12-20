@@ -178,6 +178,40 @@ public class FlowManagerQuietProgressTests
     }
 
     [Fact]
+    public async Task A_wait_asks_the_Captain_once_when_its_condition_has_not_come_and_waits_on()
+    {
+        var h = new Harness();
+        h.Flows.SpeakProgress = false;
+        var wait = WaitFor("T", "OFF", timeoutSeconds: 2);
+        wait.CaptainPromptText = "Do the thing.";
+        wait.CaptainPromptAfterSeconds = 1;
+
+        await h.RunAsync(Flow(wait));
+
+        Assert.Equal(new[]
+        {
+            "Test flow started",
+            "Captain action required: Do the thing.",
+            "Timed out waiting for: T",
+            "Skipping: T",
+            "Test flow complete",
+        }, h.Speech.All);
+    }
+
+    [Fact]
+    public async Task A_wait_whose_condition_holds_asks_nothing()
+    {
+        var h = new Harness();
+        var wait = WaitFor("T", "ON", timeoutSeconds: 2);
+        wait.CaptainPromptText = "Do the thing.";
+        wait.CaptainPromptAfterSeconds = 0;
+
+        await h.RunAsync(Flow(wait));
+
+        Assert.DoesNotContain(h.Speech.All, s => s.StartsWith("Captain action required", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Progress_off_still_speaks_a_failure_that_stops_the_flow()
     {
         var h = new Harness();

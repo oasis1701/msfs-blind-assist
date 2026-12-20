@@ -90,6 +90,34 @@ public partial class MainForm
         panelsListBox.SelectedIndexChanged += PanelsListBox_SelectedIndexChanged;
     }
 
+    /// <summary>
+    /// The section list follows the connected simulator: it is built at start and on an aircraft switch, possibly
+    /// before the simulator is known, and the C680 has no Circuit Breakers section on MSFS 2020. Rebuilt only when the
+    /// aircraft's sections differ from the list; the open section stays open if it is still there.
+    /// </summary>
+    private void RefreshSectionsForSimulator()
+    {
+        var sections = currentAircraft.GetPanelStructure().Keys.ToList();
+        var shown = sectionsListBox.Items.Cast<object>().Select(o => o.ToString() ?? "").ToList();
+        if (sections.SequenceEqual(shown)) return;
+
+        bool keepSection = !string.IsNullOrEmpty(currentSection) && sections.Contains(currentSection);
+        sectionsListBox.SelectedIndexChanged -= SectionsListBox_SelectedIndexChanged;
+        sectionsListBox.Items.Clear();
+        foreach (var section in sections) sectionsListBox.Items.Add(section);
+        if (keepSection) sectionsListBox.SelectedItem = currentSection;
+        sectionsListBox.SelectedIndexChanged += SectionsListBox_SelectedIndexChanged;
+        if (keepSection) return;
+
+        // The open section is gone: tear down its panels and controls.
+        currentSection = "";
+        currentPanel = "";
+        panelsListBox.Items.Clear();
+        controlsContainer.Controls.Clear();
+        currentControls.Clear();
+        displayValues.Clear();
+    }
+
     // The Fenix reads its variant a few seconds into a flight, possibly after the pilot opened a section or a
     // panel. Its panels list and the open panel's controls then follow the variant (FNX-11) without waiting
     // for the pilot to change section. VariantChanged comes in bursts as the config values arrive one by one,
@@ -330,6 +358,23 @@ public partial class MainForm
     }
 
     /// <summary>
+    /// Follows the current definition's <see cref="BaseAircraftDefinition.ControlStateChanged"/>: a composed state that
+    /// moved with no variable update (the C680's mode buttons, worded from its FMA) relabels its control.
+    /// </summary>
+    private void WireControlStateChanged(IAircraftDefinition? from, IAircraftDefinition to)
+    {
+        if (from is BaseAircraftDefinition old) old.ControlStateChanged -= OnControlStateChanged;
+        if (to is BaseAircraftDefinition next) next.ControlStateChanged += OnControlStateChanged;
+    }
+
+    private void OnControlStateChanged(string key)
+    {
+        if (!InvokeRequired) { RefreshDescribedState(key); return; }
+        try { if (!IsDisposed && IsHandleCreated) BeginInvoke(() => RefreshDescribedState(key)); }
+        catch (InvalidOperationException) { }   // the handle went between the check and the post
+    }
+
+    /// <summary>
     /// The controls a composed state can be shown on: a Button (its label) or a read-only TextBox
     /// (its text). Anything else — an entry box, a combo, a slider — shows its own value, so
     /// <see cref="RefreshDescribedState"/> composes nothing for it. Pinned by DescribedStateTargetTests.
@@ -533,7 +578,7 @@ public partial class MainForm
                 {
                     // A button that flips its own light (the Fenix EFIS FD, LS and map options): the reader says the new label,
                     // so the light is marked before the press goes out and does not repeat it (CORE-7).
-                    MarkStateLightEchoForPress(varDef);
+                    MarkStateLightEchoForPress(varDef, varKey);
                     bool handled = currentAircraft.HandleUIVariableSet(varKey, 1, varDef, simConnectManager!, announcer);
                     if (!handled)
                     {
@@ -964,6 +1009,10 @@ public partial class MainForm
                     // definition's value→key classifier (identity unless set): a var whose value
                     // is a travel but whose keys are positions (the MD-11 gear lever, 0-25 against
                     // {0 Up, 1 Down}) would otherwise never match and the combo would open blank.
+                    // A control the definition answers itself (an MSFSBA setting, not a sim
+                    // variable) takes its value from there, also after a restart.
+                    if (currentAircraft.TryGetLocalControlValue(varKey, out double localValue))
+                        currentSimVarValues[varKey] = localValue;
                     if (currentSimVarValues.ContainsKey(varKey))
                     {
                         double currentValue = varDef.DescriptionKeyFor(currentSimVarValues[varKey]);

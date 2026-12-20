@@ -541,3 +541,70 @@ test('the waiting line changes before the first render and never after it', (t) 
   assert.strictEqual(first().textContent, 'Flight plan loaded', 'a waiting line pushed after the render changed the content');
   assert.strictEqual(s.window.document.querySelectorAll('#list p.txt').length, 1);
 });
+
+// The C680 EFB shows the SimBrief ID and the ACARS keys only as stars; its reader stamps masked, and
+// the box is a password box. Every other agent's box stays a text box.
+test('a masked box is a password box and an unmasked one a text box', (t) => {
+  const s = loadShell(t);
+  s.render('Settings', [
+    fld(3, 'SimBrief User ID', '******', { commit: 'enter', masked: true }),
+    fld(4, 'Zero fuel weight', '100', { commit: 'enter' }),
+  ]);
+  const boxes = [...s.window.document.querySelectorAll('input.in')];
+  assert.deepStrictEqual(boxes.map((b) => b.type), ['password', 'text']);
+});
+
+// The C680 EFB's setting choices are a radio group (controlType 'radiogroup', opt-in). A browser
+// moves the checked radio with the arrows in focus mode and fires 'change' on every step, so the
+// shell posts only the choice the pilot stops on, after RG_SETTLE_MS (400 ms).
+const rg = (idx, text, value, options, extra) => Object.assign({ idx, kind: 'radiogroup', controlType: 'radiogroup', text, value, options, clickable: false, level: 0, live: '', disabled: false, key: 'rg:' + text }, extra || {});
+const pick = (s, value) => {
+  const r = [...s.window.document.querySelectorAll('fieldset.rg input')].find((x) => x.value === value);
+  r.checked = true;
+  r.dispatchEvent(new s.window.Event('change', { bubbles: true }));
+  return r;
+};
+const settle = () => new Promise((r) => setTimeout(r, 500));
+
+test('a radio group renders as a fieldset with its name and one radio per choice, the current one checked', (t) => {
+  const s = loadShell(t);
+  s.render('Settings', [rg(4, 'Weight Units', 'Metric', ['Metric', 'Imperial'])]);
+  const fs = s.window.document.querySelector('fieldset.rg');
+  assert.ok(fs, 'no fieldset');
+  assert.strictEqual(fs.querySelector('legend').textContent, 'Weight Units');
+  const radios = [...fs.querySelectorAll('input[type=radio]')];
+  assert.deepStrictEqual(radios.map((r) => r.value), ['Metric', 'Imperial']);
+  assert.deepStrictEqual(radios.map((r) => r.checked), [true, false]);
+});
+
+test('arrowing through a radio group posts only the choice the pilot stops on', async (t) => {
+  const s = loadShell(t);
+  s.render('Settings', [rg(4, 'Display Style', 'Colours', ['Colours', 'Logo', 'Plain'])]);
+  pick(s, 'Logo'); pick(s, 'Plain');
+  assert.strictEqual(s.posted.length, 0, 'a step posted before the settle');
+  await settle();
+  assert.deepStrictEqual(s.posted, [JSON.stringify({ type: 'set', idx: '4', value: 'Plain', controlType: 'radiogroup' })]);
+});
+
+test('arrowing away and back to the current choice posts nothing', async (t) => {
+  const s = loadShell(t);
+  s.render('Settings', [rg(4, 'Weight Units', 'Metric', ['Metric', 'Imperial'])]);
+  pick(s, 'Imperial'); pick(s, 'Metric');
+  await settle();
+  assert.strictEqual(s.posted.length, 0);
+});
+
+test('a re-render follows the device while nothing is settling, and never undoes a choice still settling', async (t) => {
+  const s = loadShell(t);
+  s.render('Settings', [rg(4, 'Weight Units', 'Metric', ['Metric', 'Imperial'])]);
+  const fs = s.window.document.querySelector('fieldset.rg');
+  pick(s, 'Imperial');
+  s.render('Settings', [rg(5, 'Weight Units', 'Metric', ['Metric', 'Imperial'])]);
+  assert.strictEqual(s.window.document.querySelector('fieldset.rg'), fs, 'the group was rebuilt instead of patched');
+  assert.ok(fs.querySelector('input[value=Imperial]').checked, 'the settling choice was undone');
+  await settle();
+  assert.deepStrictEqual(s.posted, [JSON.stringify({ type: 'set', idx: '5', value: 'Imperial', controlType: 'radiogroup' })]);
+  s.render('Settings', [rg(5, 'Weight Units', 'Imperial', ['Metric', 'Imperial'])]);
+  s.render('Settings', [rg(5, 'Weight Units', 'Metric', ['Metric', 'Imperial'])]);
+  assert.ok(fs.querySelector('input[value=Metric]').checked, 'the group did not follow a change made elsewhere');
+});

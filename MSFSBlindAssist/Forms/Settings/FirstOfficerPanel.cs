@@ -22,6 +22,7 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
     private CheckBox autoAltimetersCheck = null!;
     private CheckBox autoCenterPumpsCheck = null!;
     private CheckBox speakFlowProgressCheck = null!;
+    private CheckBox manageYawDamperCheck = null!;
     private Label autoSeatbeltLabel = null!;
     private ComboBox autoSeatbeltCombo = null!;
     private Label gpwsTestLabel = null!;
@@ -177,12 +178,21 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
             AccessibleDescription = "Speak each step as a flow runs. When off, a flow speaks only Captain actions, steps it skipped or could not complete, and when it starts and completes."
         };
 
+        manageYawDamperCheck = new CheckBox
+        {
+            Text = "Manage yaw damper (Citation Sovereign+)",
+            Location = new Point(20, 440),
+            AutoSize = true,
+            AccessibleName = "Manage yaw damper",
+            AccessibleDescription = "On the Citation Sovereign+, switch the yaw damper off for taxi, takeoff and landing, where the rudder steers only with it off. On an approach it is switched off once you have disengaged the autopilot, and at touchdown if it is still on. When off, the yaw damper is left to you."
+        };
+
         Controls.AddRange(new Control[]
         {
             titleLabel, autoGearUpCheck, autoGearDownCheck, autoFlapsCheck, autoApCheck,
             apAltitudeLabel, apAltitudeText, autoLights10kCheck, autoAltimetersCheck,
             autoSeatbeltLabel, autoSeatbeltCombo, gpwsTestLabel, gpwsTestCombo,
-            autoCenterPumpsCheck, speakFlowProgressCheck
+            autoCenterPumpsCheck, speakFlowProgressCheck, manageYawDamperCheck
         });
     }
 
@@ -203,6 +213,7 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
         gpwsTestCombo.TabIndex = 12;
         autoCenterPumpsCheck.TabIndex = 13;
         speakFlowProgressCheck.TabIndex = 14;
+        manageYawDamperCheck.TabIndex = 15;
     }
 
     public void LoadFrom(UserSettings settings)
@@ -216,6 +227,7 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
         autoAltimetersCheck.Checked = settings.FOAutoAltimetersEnabled;
         autoCenterPumpsCheck.Checked = settings.FOAutoCenterPumpsEnabled;
         speakFlowProgressCheck.Checked = settings.FOSpeakFlowProgress;
+        manageYawDamperCheck.Checked = settings.FOManageYawDamperEnabled;
         autoSeatbeltCombo.SelectedIndex = Math.Clamp(settings.FOAutoSeatbeltMode, 0, 2);
         gpwsTestCombo.SelectedIndex = settings.FOGpws737LongTest ? 1 : 0;
     }
@@ -244,6 +256,7 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
         settings.FOAutoAltimetersEnabled = autoAltimetersCheck.Checked;
         settings.FOAutoCenterPumpsEnabled = autoCenterPumpsCheck.Checked;
         settings.FOSpeakFlowProgress = speakFlowProgressCheck.Checked;
+        settings.FOManageYawDamperEnabled = manageYawDamperCheck.Checked;
         settings.FOAutoSeatbeltMode = autoSeatbeltCombo.SelectedIndex < 0 ? 0 : autoSeatbeltCombo.SelectedIndex;
         settings.FOGpws737LongTest = gpwsTestCombo.SelectedIndex == 1;
     }

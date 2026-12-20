@@ -197,7 +197,8 @@ public class FenixPressEchoTests
     public void The_panel_button_marks_the_lamp_before_it_sends_the_press()
     {
         string panel = Src("MainForm.PanelBuilder.cs");
-        int mark = panel.IndexOf("MarkStateLightEchoForPress(varDef);", StringComparison.Ordinal);
+        // The button's key rides along for a label state the definition composes (the C680's PanelPressEcho).
+        int mark = panel.IndexOf("MarkStateLightEchoForPress(varDef, varKey);", StringComparison.Ordinal);
         Assert.True(mark > 0, "the RenderAsButton click does not mark the state light");
         int send = panel.IndexOf("currentAircraft.HandleUIVariableSet(varKey, 1, varDef", mark, StringComparison.Ordinal);
         Assert.True(send > mark, "the mark must come before the press is handed to the aircraft");

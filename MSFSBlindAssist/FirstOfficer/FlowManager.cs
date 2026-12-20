@@ -493,6 +493,13 @@ public class FlowManager<TExec, TState>
                         double v = _state.GetValue(step.ConditionFieldName);
                         if (step.Condition(v)) return StepOutcome.Done;
                         if (elapsed >= step.TimeoutSeconds) break;
+                        // The Captain action the wait needs, once, when the condition has not come by then
+                        // (FlowStep.CaptainPromptText); a Captain line, so it speaks with progress off too (FO-26).
+                        if (step.CaptainPromptText is { } prompt && elapsed == step.CaptainPromptAfterSeconds)
+                        {
+                            CaptainReminderRequired?.Invoke(prompt);
+                            _announcer.Announce($"Captain action required: {prompt}");
+                        }
                         await Task.Delay(1000, ct);
                     }
                     _announcer.Announce($"Timed out waiting for: {step.AnnounceText}");

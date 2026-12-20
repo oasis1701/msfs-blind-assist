@@ -22,6 +22,7 @@ public class FirstOfficerWindowsTests
         ["TFDI_MD11"] = "TFDi MD-11 First Officer",
         ["HS_787"] = null,
         ["BBS_757"] = "BlueBird 757 First Officer",
+        ["SKYWARD_C680"] = "Citation Sovereign+ First Officer",
     };
 
     [Theory]

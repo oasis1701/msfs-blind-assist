@@ -43,6 +43,9 @@ public class MobiFlightWasmModule : IDisposable
 
         // Constants
         private const int MAX_COMMAND_SIZE = 1024;
+        /// <summary>The longest command that arrives whole: the buffer less its terminating NUL. "MF.SimVars.Set." and the
+        /// unique prefix count toward it.</summary>
+        public const int MaxCommandChars = MAX_COMMAND_SIZE - 1;
         private const int MAX_RESPONSE_SIZE = 1024;
         private const int MAX_LVARS_SIZE = 4096;
         private const int MAX_LVARS_COUNT = 64;
