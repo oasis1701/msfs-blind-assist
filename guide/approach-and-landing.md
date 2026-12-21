@@ -158,6 +158,8 @@ You do not need Hand Fly mode to use Visual Guidance. If it is on, its tone is m
 
 To switch Visual Guidance off yourself, press Output Ctrl+V again. If you press it with no destination runway set, BA says *"No destination runway selected"* and nothing starts.
 
+**If you go around,** switch Visual Guidance off yourself with Output Ctrl+V as you start to climb. BA does not detect a go-around, so the guidance tone would keep asking you back down to the glide path. Press Output Ctrl+V again when you are ready for the next approach, and BA works out again how to get you onto final.
+
 ### Where you press it from {#land-vg-joining}
 
 When you press Output Ctrl+V, BA looks once at where you are and which way you are going, and picks one of these. If you are in a turn, it waits until your bank is under 5 degrees; until then both tones sit on your own attitude and F says *"Visual guidance starting, waiting for wings level."*
@@ -170,6 +172,12 @@ When you press Output Ctrl+V, BA looks once at where you are and which way you a
   This is a way back to final, not circuit guidance: there is no circuit height, no circuit entry and no traffic. It mainly serves a "cleared visual approach" from the far side of the field. If you turn onto final yourself before BA says *"Turn base"*, BA keeps leading you along the downwind; press Output Ctrl+V twice (off, then on) so it decides again.
 
 BA never switches from joining to vectoring by itself. If your heading stops crossing final, it says *"Heading does not cross final"* once and keeps holding your heading. If you are still cutting toward final, only closer in than 6 miles, BA still says *"Turn onto final"* when it is time. If you roll into a turn while joining, for a new heading from ATC, BA does not call your bank back while you are turning: it holds whatever heading you settle on. Pressing Output Ctrl+V twice always makes BA decide again, for example after ATC gives you a new heading.
+
+<div class="callout warning" role="note" markdown="1">
+
+**Warning:** Visual Guidance does not check for terrain or obstacles. The headings and descents it gives you come only from the runway's position and the glide path, so near high ground they could take you into it. At an airport among hills or mountains, follow ATC's headings and altitudes or the published approach, even when the guidance tone asks for something else.
+
+</div>
 
 ### Quick-access keys {#land-vg-keys}
 
