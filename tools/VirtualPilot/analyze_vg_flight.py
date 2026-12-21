@@ -8,8 +8,9 @@ VirtualPilot harness wrote with `approach --trace NAME --record FILE`. Each line
 one record line (VisualGuidanceFlightRecord, VP-2); anything before "VGREC" on the line (the log's
 time stamp and tags) is ignored.
 
-The file is split into approaches at each `start` line. For each, it prints the runway, the aircraft
-and the app's version (recordings from before 2026-12-21 have neither), how long it ran, the last phase, when it was established (within 0.1 nm and 5 degrees of the course for 3 s,
+The file is split into approaches at each `start` line. For each, it prints the runway, the aircraft,
+the simulator and the app's version (recordings from before 2026-12-21 have none of the three), how long
+it ran, the last phase, when it was established (within 0.1 nm and 5 degrees of the course for 3 s,
 as the harness counts it), and, on the final segment from that moment (by default 5.0 to 0.5 nm
 along the course, --segment to change it):
 
@@ -29,7 +30,10 @@ records no frame there, so when the last frame is above the runway but the next 
 that next frame is extrapolated from the last two; NA if the wheels never got that low), bank
 callouts a minute, and the seconds the vertical cue spent in each mode (Follow, Hold, Plan, Path,
 Flare; recordings from before stage 5 of the redesign have no vmode field and read "none"), with
-the learned trim (pitch minus flight path) at the end. Last, the sim's own glideslope needle
+the learned trim (pitch minus flight path) at the end. Then, from the once-a-second `state` lines
+(recordings from before 2026-12-21 have none): the indicated airspeed at 5, 3 and 1 nm and at the end,
+where the flap handle, the flaps and the gear moved, and the wind at the end as head and crosswind
+(+ from the right) against the runway's true course. Last, the sim's own glideslope needle
 (gsNav, gsErr, gsAng; recordings from before 2026-11-09 have none): which NAV radio had a
 glideslope and for how long, and visual guidance's height error (altErr) while the needle was within
 0.05 degrees of centre, by distance. On an approach flown down the ILS that is how far visual
@@ -175,7 +179,8 @@ def analyze(app, seg_from, seg_to):
     start, frames, says = app['start'], app['frames'], app['says']
     crs_mag, elev, flare_bias = num(start, 'crsMag'), num(start, 'elev'), num(start, 'flareBias')
     print(f"== approach {start.get('apt', '?')} runway {start.get('rwy', '?')}")
-    print(f"  aircraft={start.get('ac', 'not recorded')} version={start.get('ver', 'not recorded')}")
+    print(f"  aircraft={start.get('ac', 'not recorded')} simulator={start.get('sim', 'not recorded')} "
+          f"version={start.get('ver', 'not recorded')}")
     if not frames:
         print('  no frames')
         return
@@ -231,7 +236,45 @@ def analyze(app, seg_from, seg_to):
     print('  verticalModeS: ' + (' '.join(f'{m}={fmt(seconds[m])}' for m in order) or 'none'))
     trim = num(frames[-1], 'trim', float('nan'))
     print(f'  trimDeg at the end={fmt(trim, 2)}')
+    for line in aircraft_state(app['states'], frames, num(start, 'crs')):
+        print('  ' + line)
     print('  ' + glideslope_needle(frames, along))
+
+
+def aircraft_state(states, frames, course_true):
+    """Airspeed, flaps, gear and wind from the once-a-second state lines, placed by the distance to the
+    threshold of the frame nearest in time."""
+    if not states:
+        return ['aircraft state: none (a recording from before 2026-12-21, or the sim sent none)']
+    placed, i = [], 0
+    for s in states:
+        while i + 1 < len(frames) and abs(num(frames[i + 1], 't') - num(s, 't')) <= abs(num(frames[i], 't') - num(s, 't')):
+            i += 1
+        placed.append((num(frames[i], 'dist'), s))
+
+    speeds = []
+    for mark in (5.0, 3.0, 1.0):
+        nearest = min(placed, key=lambda p: abs(p[0] - mark))
+        if abs(nearest[0] - mark) <= 0.1:
+            speeds.append(f'{mark:g} nm {fmt(num(nearest[1], "ias"), 0)}')
+    speeds.append(f'end {fmt(num(placed[-1][1], "ias"), 0)}')
+
+    def moves(key, step):
+        """Each change of more than `step` since the last value printed, with where it was seen."""
+        last, out = num(placed[0][1], key), []
+        for dist, s in placed[1:]:
+            v = num(s, key)
+            if abs(v - last) > step:
+                out.append(f'{fmt(last, 0)}>{fmt(v, 0)} at {fmt(dist)} nm')
+                last = v
+        return ', '.join(out) if out else f'{fmt(last, 0)} throughout'
+
+    wind = placed[-1][1]
+    speed, angle = num(wind, 'windKt'), math.radians(num(wind, 'windFrom') - course_true)
+    return [f'iasKt: {", ".join(speeds)}',
+            f'flap handle: {moves("flapIdx", 0.5)}; flap angle: {moves("flapDeg", 4.0)}; gear percent: {moves("gear", 49.0)}',
+            f'wind at the end: {fmt(speed)} kt from {fmt(num(wind, "windFrom"), 0)} true, '
+            f'headwind {fmt(speed * math.cos(angle))}, crosswind {fmt(speed * math.sin(angle))} (+ from the right)']
 
 
 NEEDLE_CENTRED_DEG = 0.05
@@ -285,7 +328,7 @@ def main(argv):
                 if rec is None:
                     continue
                 if rec['kind'] == 'start':
-                    current = {'start': rec, 'frames': [], 'says': [], 'stopped': None}
+                    current = {'start': rec, 'frames': [], 'says': [], 'states': [], 'stopped': None}
                     approaches.append(current)
                 elif current is None:
                     continue
@@ -293,6 +336,8 @@ def main(argv):
                     current['frames'].append(rec)
                 elif rec['kind'] == 'say':
                     current['says'].append(rec)
+                elif rec['kind'] == 'state':
+                    current['states'].append(rec)
                 elif rec['kind'] == 'stop':
                     current['stopped'] = rec
     if not approaches:

@@ -856,6 +856,21 @@ public partial class SimConnectManager
                 break;
             }
 
+            case DATA_REQUESTS.REQUEST_VISUAL_GUIDANCE_STATE:
+            {
+                // Airspeed, flaps, gear and wind, about once a second while visual guidance runs:
+                // for its flight recording only (VisualGuidanceManager.RecordAircraftState).
+                var stateData = (VisualGuidanceStateData)data.dwData[0];
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_STATE",
+                    Value = stateData.AirspeedKnots,
+                    Description = "",
+                    VisualGuidanceState = stateData
+                });
+                break;
+            }
+
             case (DATA_REQUESTS)508: // Manual-landing flare/rollout assist — consolidated frame
                 FlareAssistData faData = (FlareAssistData)data.dwData[0];
 

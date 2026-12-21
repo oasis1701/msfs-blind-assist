@@ -127,10 +127,53 @@ public class VisualGuidanceFlightRecordTests
         }
     }
 
-    // A log a pilot sends in says which aircraft and which version flew it. Both are on the last line too:
+    // Airspeed, flaps, gear and wind (2026-12-21), a line of its own about once a second, so it does not
+    // swell the frame lines. For the recording only: the commands are the same with and without it.
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("sv-SE")]
+    [InlineData("de-DE")]
+    public void The_record_carries_the_aircrafts_state_in_any_culture(string culture)
+    {
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+            var lines = new List<string>();
+            var rig = new VisualGuidanceTestRig(record: lines.Add);
+            rig.Place(6.0, 0.1, 0);
+            rig.UpdateAt(0);
+            rig.FlyFor(1, 30);
+            double bank = rig.Bank, pitch = rig.Pitch;
+
+            rig.AircraftState(airspeedKt: 138.46, flapsHandleIndex: 3, flapsAngleDeg: 20.04, gearPercent: 100, windKt: 12.25, windFromTrueDeg: 310.4);
+            Assert.Equal("VGREC state t=1.000 ias=138.5 flapIdx=3 flapDeg=20.0 gear=100 windKt=12.3 windFrom=310", lines[^1]);
+            Assert.Equal(bank, rig.Bank, 9);
+            Assert.Equal(pitch, rig.Pitch, 9);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = saved;
+        }
+    }
+
+    // A reading that arrives after visual guidance went off writes nothing after the last line.
+    [Fact]
+    public void No_state_line_follows_the_stop_line()
+    {
+        var lines = new List<string>();
+        var rig = new VisualGuidanceTestRig(record: lines.Add);
+        rig.Place(6.0, 0, 0);
+        rig.UpdateAt(0);
+        rig.Stop();
+        rig.AircraftState(138, 3, 20, 100, 12, 310);
+        Assert.StartsWith("VGREC stop ", lines[^1]);
+    }
+
+    // A log a pilot sends in says which aircraft, simulator and version flew it. They are on the last line too:
     // the file rotates, so a long approach loses its first line (the flight of 2026-11-07 did).
     [Fact]
-    public void The_first_and_the_last_line_name_the_aircraft_and_the_version()
+    public void The_first_and_the_last_line_name_the_aircraft_the_simulator_and_the_version()
     {
         var lines = new List<string>();
         var rig = new VisualGuidanceTestRig(record: lines.Add);
@@ -138,18 +181,18 @@ public class VisualGuidanceFlightRecordTests
         rig.UpdateAt(0);
         rig.Stop();
 
-        string expected = " ac=Test_Aircraft_1 ver=" + AppVersion.DisplayString.Replace(' ', '_');
+        string expected = " ac=Test_Aircraft_1 sim=FS2024 ver=" + AppVersion.DisplayString.Replace(' ', '_');
         Assert.StartsWith("VGREC start ", lines[0]);
         Assert.EndsWith(expected, lines[0]);
         Assert.StartsWith("VGREC stop t=", lines[^1]);
         Assert.EndsWith(expected, lines[^1]);
     }
 
-    // The harness gives no aircraft name; the field still reads as one word.
+    // The harness gives no aircraft and no simulator; each field still reads as one word.
     [Fact]
     public void An_unnamed_aircraft_is_a_dash()
     {
-        Assert.Equal("VGREC stop t=1.500 ac=- ver=10.1.3", VisualGuidanceFlightRecord.Stop(1.5, "", "10.1.3"));
+        Assert.Equal("VGREC stop t=1.500 ac=- sim=- ver=10.1.3", VisualGuidanceFlightRecord.Stop(1.5, "", "", "10.1.3"));
     }
 
     [Fact]

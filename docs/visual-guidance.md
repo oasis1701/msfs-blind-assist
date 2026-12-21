@@ -74,7 +74,7 @@ The two axes are **independent and continuous** — the pilot is not "first cent
 
 ### The flight recording
 
-Every approach is recorded to `%APPDATA%\MSFSBlindAssist\logs\visual_guidance_flight.log` (VP-2): a start line at Ctrl+V, one line per update with the state guidance read and the commands it produced, a line for everything it spoke (all speech goes through the manager's `Say`), and a stop line. `VisualGuidanceFlightRecord` formats the lines; `tools/VirtualPilot/analyze_vg_flight.py` reads them back and prints the harness's measures for a real flight, plus how closely the pilot or autopilot followed the commands and the sensor noise. The line format and the script are in [virtual-pilot.md](virtual-pilot.md), "Flight recordings". Nothing is spoken or shown: it is a diagnostic file.
+Every approach is recorded to `%APPDATA%\MSFSBlindAssist\logs\visual_guidance_flight.log` (VP-2): a start line at Ctrl+V, one line per update with the state guidance read and the commands it produced, a line for everything it spoke (all speech goes through the manager's `Say`), a line about once a second with airspeed, flaps, gear and wind, and a stop line. It is always on, and keeps at least 30 minutes of guidance at 65 frames a second. `VisualGuidanceFlightRecord` formats the lines; `tools/VirtualPilot/analyze_vg_flight.py` reads them back and prints the harness's measures for a real flight, plus how closely the pilot or autopilot followed the commands and the sensor noise. The line format and the script are in [virtual-pilot.md](virtual-pilot.md), "Flight recordings". Nothing is spoken or shown: it is a diagnostic file.
 
 ### F: the status readout
 

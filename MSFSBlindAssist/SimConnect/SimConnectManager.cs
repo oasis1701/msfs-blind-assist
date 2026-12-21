@@ -521,6 +521,9 @@ public partial class SimConnectManager
         REQUEST_GLIDESLOPE_NEEDLE_2 = 353,
         REQUEST_GLIDESLOPE_NEEDLE_3 = 354,
         REQUEST_GLIDESLOPE_NEEDLE_4 = 355,
+        // Airspeed, flaps, gear and wind, every second while visual guidance runs, for its flight
+        // recording only (RequestVisualGuidanceAircraftState).
+        REQUEST_VISUAL_GUIDANCE_STATE = 356,
         // FO background data requests — NOT announced by HandleSpecialAnnouncements
         REQUEST_FO_ALTITUDE_AGL  = 380,
         REQUEST_FO_AIRSPEED_IAS  = 381,
@@ -623,6 +626,8 @@ public partial class SimConnectManager
         DEF_GLIDESLOPE_NEEDLE_2 = 353,
         DEF_GLIDESLOPE_NEEDLE_3 = 354,
         DEF_GLIDESLOPE_NEEDLE_4 = 355,
+        // Airspeed, flaps, gear and wind for visual guidance's flight recording (see REQUEST_VISUAL_GUIDANCE_STATE).
+        DEF_VISUAL_GUIDANCE_STATE = 356,
         // FO background data definitions — paired with REQUEST_FO_* IDs, NOT announced
         DEF_FO_ALTITUDE_AGL = 380,
         DEF_FO_AIRSPEED_IAS = 381,
@@ -795,6 +800,24 @@ public partial class SimConnectManager
 
     /// <summary>A glideslope needle reading for one NAV radio (1 to 4), carried by <see cref="SimVarUpdateEventArgs.GlideslopeNeedle"/>.</summary>
     public readonly record struct GlideslopeNeedleSample(int Nav, bool HasGlideslope, double ErrorDeg, double AngleDeg);
+
+    /// <summary>
+    /// What the aircraft and the air were doing, for visual guidance's flight recording only: indicated
+    /// airspeed (knots), the flap handle's detent and the flaps' own angle (degrees), the left main gear
+    /// (percent down), and the wind at the aircraft (knots, degrees true it blows from). The flap handle
+    /// and the surface are both read, since an add-on may drive only one. The field order is the
+    /// definition's order (Setup.cs).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi, Pack = 1)]
+    public struct VisualGuidanceStateData
+    {
+        public double AirspeedKnots;
+        public double FlapsHandleIndex;
+        public double FlapsAngleDegrees;
+        public double GearPercent;
+        public double WindKnots;
+        public double WindFromTrueDegrees;
+    }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi, Pack = 1)]
     public struct TakeoffAssistData
@@ -1554,6 +1577,9 @@ public class SimVarUpdateEventArgs : EventArgs
 
     /// <summary>Set on "VISUAL_GUIDANCE_GLIDESLOPE": one NAV radio's glideslope needle, for the flight recording.</summary>
     public SimConnectManager.GlideslopeNeedleSample? GlideslopeNeedle { get; set; }
+
+    /// <summary>Set on "VISUAL_GUIDANCE_STATE": airspeed, flaps, gear and wind, for the flight recording.</summary>
+    public SimConnectManager.VisualGuidanceStateData? VisualGuidanceState { get; set; }
 
     /// <summary>
     /// True for events sourced from a PMDG initial baseline snapshot. UI

@@ -283,6 +283,17 @@ public partial class SimConnectManager
             sc.RegisterDataDefineStruct<GlideslopeNeedleData>(needleDef);
         }
 
+        // Airspeed, flaps, gear and wind, for visual guidance's flight recording only, apart from
+        // VISUAL_GUIDANCE_DATA for the same reason. The order is VisualGuidanceStateData's.
+        const DATA_DEFINITIONS stateDef = DATA_DEFINITIONS.DEF_VISUAL_GUIDANCE_STATE;
+        sc.AddToDataDefinition(stateDef, "AIRSPEED INDICATED", "knots", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+        sc.AddToDataDefinition(stateDef, "FLAPS HANDLE INDEX", "number", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+        sc.AddToDataDefinition(stateDef, "TRAILING EDGE FLAPS LEFT ANGLE", "degrees", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+        sc.AddToDataDefinition(stateDef, "GEAR LEFT POSITION", "percent", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+        sc.AddToDataDefinition(stateDef, "AMBIENT WIND VELOCITY", "knots", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+        sc.AddToDataDefinition(stateDef, "AMBIENT WIND DIRECTION", "degrees", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+        sc.RegisterDataDefineStruct<VisualGuidanceStateData>(stateDef);
+
         // Register takeoff assist data (consolidated position + pitch + heading + airspeed)
         sc.AddToDataDefinition(DATA_DEFINITIONS.TAKEOFF_ASSIST_DATA, "PLANE LATITUDE", "degrees",
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)0);

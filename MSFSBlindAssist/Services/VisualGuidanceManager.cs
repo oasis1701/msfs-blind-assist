@@ -318,8 +318,9 @@ public class VisualGuidanceManager : IDisposable
     // with no runway) writes no stop line without a start.
     private DateTime recordStartUtc;
     private bool recording;
-    // The aircraft this approach is flown in, as its definition names it, for the recording only.
-    private string recordAircraftName = "";
+    // The aircraft this approach is flown in, as its definition names it, and the simulator ("FS2020",
+    // "FS2024"), for the recording only.
+    private string recordAircraftName = "", recordSimulator = "";
 
     /// <summary>VirtualPilot hook (VP-1): the pitch (nose-up positive) commanded on the last <see cref="ProcessUpdate"/>, before tone saturation.</summary>
     internal double DesiredPitchForHarness { get; private set; }
@@ -486,14 +487,15 @@ public class VisualGuidanceManager : IDisposable
     /// command, pan = bank command); the current tone mirrors the same mapping against the
     /// aircraft's actual attitude. The pilot matches pans (lateral) and zero-beats frequencies
     /// (vertical) by ear.
-    /// <paramref name="aircraftName"/> goes into the flight recording and nowhere else.
+    /// <paramref name="aircraftName"/> and <paramref name="simulator"/> go into the flight recording and
+    /// nowhere else.
     /// </summary>
     public void Initialize(Runway destinationRunway, Airport destinationAirport,
                           HandFlyWaveType guidanceToneWaveform, double toneVolume,
                           HandFlyWaveType currentToneWaveform, double currentToneVol,
                           bool hardPan,
                           VisualGuidanceProfile profile,
-                          string aircraftName = "")
+                          string aircraftName = "", string simulator = "")
     {
         // Defensive: if Initialize is called twice without an intervening Stop
         // (Toggle's flow guarantees Stop runs first today, but a future caller
@@ -632,9 +634,10 @@ public class VisualGuidanceManager : IDisposable
         recordStartUtc = ClockForHarness();
         recording = true;
         recordAircraftName = aircraftName;
+        recordSimulator = simulator;
         Record(VisualGuidanceFlightRecord.Start(destinationAirport.ICAO, runway.RunwayID, threshold.Lat, threshold.Lon,
             runway.Heading, runway.HeadingMag, thresholdElevationMSL, glideslopeAngleDeg, glideslopeAltitudeBiasFt, flareAltitudeBiasFt,
-            recordAircraftName, AppVersion.DisplayString));
+            recordAircraftName, recordSimulator, AppVersion.DisplayString));
 
         Say($"Visual guidance active, runway {runway.RunwayID}", immediate: true, HOLD_ACTIVATION_S);
         Log.Debug("VisualGuidance", $"Initialized for runway {runway.RunwayID}");
@@ -669,7 +672,7 @@ public class VisualGuidanceManager : IDisposable
         VisualGuidanceActiveChanged?.Invoke(this, false);
         if (announce)
             Say("Visual guidance off", immediate: false, holdSeconds: 0);   // guidance has ended
-        Record(VisualGuidanceFlightRecord.Stop(RecordSeconds(), recordAircraftName, AppVersion.DisplayString));
+        Record(VisualGuidanceFlightRecord.Stop(RecordSeconds(), recordAircraftName, recordSimulator, AppVersion.DisplayString));
         recording = false;
         Log.Debug("VisualGuidance", $"Stopped (announce={announce})");
     }
@@ -872,6 +875,17 @@ public class VisualGuidanceManager : IDisposable
         if (navIndex < 1 || navIndex > glideslopeNeedles.Length) return;
         glideslopeNeedles[navIndex - 1] = (hasGlideslope, errorDeg, angleDeg);
     }
+
+    /// <summary>
+    /// Airspeed, flaps, gear and wind from the sim, about once a second, written straight to the flight
+    /// record (a line of its own) and kept nowhere: guidance never uses them. They say why an approach
+    /// went as it did: too fast or slow, a flap step or the gear pushing the aircraft off the path, a
+    /// crosswind.
+    /// </summary>
+    public void RecordAircraftState(double airspeedKt, double flapsHandleIndex, double flapsAngleDeg, double gearPercent,
+        double windKt, double windFromTrueDeg)
+        => Record(VisualGuidanceFlightRecord.State(RecordSeconds(), airspeedKt, flapsHandleIndex, flapsAngleDeg, gearPercent,
+            windKt, windFromTrueDeg));
 
     // The needle the record writes: the lowest-numbered radio with a glideslope, else radio 0 and no numbers.
     private (int Nav, double ErrorDeg, double AngleDeg) RecordedGlideslopeNeedle()

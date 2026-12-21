@@ -1003,6 +1003,14 @@ public partial class MainForm
                 visualGuidanceManager.UpdateGlideslopeNeedle(needle.Nav, needle.HasGlideslope, needle.ErrorDeg, needle.AngleDeg);
             return true;
         }
+        // Airspeed, flaps, gear and wind, for the same recording and consumed for the same reason.
+        if (e.VarName == "VISUAL_GUIDANCE_STATE")
+        {
+            if (visualGuidanceManager.IsActive && e.VisualGuidanceState is { } state)
+                visualGuidanceManager.RecordAircraftState(state.AirspeedKnots, state.FlapsHandleIndex, state.FlapsAngleDegrees,
+                    state.GearPercent, state.WindKnots, state.WindFromTrueDegrees);
+            return true;
+        }
         if (e.VarName == "VISUAL_GUIDANCE_AOA" && visualGuidanceManager.IsActive)
         {
             // INCIDENCE ALPHA from SimConnect arrives in radians. VG smooths and sanity-gates

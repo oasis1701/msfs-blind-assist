@@ -357,6 +357,7 @@ public partial class SimConnectManager
         }
 
         RequestGlideslopeNeedles(SIMCONNECT_PERIOD.SECOND);
+        RequestVisualGuidanceAircraftState(SIMCONNECT_PERIOD.SECOND);
     }
 
     /// <summary>
@@ -386,6 +387,29 @@ public partial class SimConnectManager
         }
     }
 
+    /// <summary>
+    /// Airspeed, flaps, gear and wind, once a second while visual guidance runs, for its flight recording
+    /// only (the "VISUAL_GUIDANCE_STATE" updates). Its own request in its own try, like the needles': a
+    /// failure here costs those lines, nothing else.
+    /// </summary>
+    private void RequestVisualGuidanceAircraftState(SIMCONNECT_PERIOD period)
+    {
+        if (!IsConnected || simConnect == null) return;
+
+        try
+        {
+            simConnect.RequestDataOnSimObject(DATA_REQUESTS.REQUEST_VISUAL_GUIDANCE_STATE,
+                DATA_DEFINITIONS.DEF_VISUAL_GUIDANCE_STATE,
+                SIMCONNECT_OBJECT_ID_USER,
+                period,
+                SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);
+        }
+        catch (Exception ex)
+        {
+            Log.Debug("SimConnect", $"Visual guidance aircraft state request ({period}) failed: {ex.Message}");
+        }
+    }
+
     public void StopVisualGuidanceMonitoring()
     {
         if (!IsConnected || simConnect == null) return;
@@ -407,6 +431,7 @@ public partial class SimConnectManager
         }
 
         RequestGlideslopeNeedles(SIMCONNECT_PERIOD.NEVER);
+        RequestVisualGuidanceAircraftState(SIMCONNECT_PERIOD.NEVER);
     }
 
     // Manual-landing flare/rollout assist monitoring. SIM_FRAME rate — the flare

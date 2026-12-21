@@ -46,20 +46,20 @@ internal static class VisualGuidanceFlightRecord
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     /// <summary>
-    /// The first line of an approach. <paramref name="aircraft"/> and <paramref name="appVersion"/> are on
-    /// the <see cref="Stop"/> line too: the file rotates, so a long approach loses its first lines, never
-    /// its last (a log a pilot sends in must still say what flew it).
+    /// The first line of an approach. <paramref name="aircraft"/>, <paramref name="simulator"/> and
+    /// <paramref name="appVersion"/> are on the <see cref="Stop"/> line too: the file rotates, so a long
+    /// approach loses its first lines, never its last (a log a pilot sends in must still say what flew it).
     /// </summary>
     public static string Start(string airportIcao, string runwayId, double thresholdLat, double thresholdLon, double courseTrueDeg,
         double courseMagDeg, double thresholdElevationFt, double glidePathDeg, double glideslopeBiasFt, double flareBiasFt,
-        string aircraft, string appVersion)
+        string aircraft, string simulator, string appVersion)
         => new StringBuilder("VGREC start")
             .Append(" apt=").Append(Word(airportIcao)).Append(" rwy=").Append(Word(runwayId))
             .Append(" lat=").Append(N(thresholdLat, "0.0000000")).Append(" lon=").Append(N(thresholdLon, "0.0000000"))
             .Append(" crs=").Append(N(courseTrueDeg, "0.00")).Append(" crsMag=").Append(N(courseMagDeg, "0.00"))
             .Append(" elev=").Append(N(thresholdElevationFt, "0.00")).Append(" gp=").Append(N(glidePathDeg, "0.00"))
             .Append(" gsBias=").Append(N(glideslopeBiasFt, "0.00")).Append(" flareBias=").Append(N(flareBiasFt, "0.00"))
-            .Append(" ac=").Append(Word(aircraft)).Append(" ver=").Append(Word(appVersion))
+            .Append(FlownBy(aircraft, simulator, appVersion))
             .ToString();
 
     public static string Frame(in VisualGuidanceFrameRecord r)
@@ -85,8 +85,25 @@ internal static class VisualGuidanceFlightRecord
         => $"VGREC say t={N(t, "0.000")} imm={(immediate ? 1 : 0)} text={text.Replace('\r', ' ').Replace('\n', ' ')}";
 
     /// <summary>The last line of an approach, with what flew it (see <see cref="Start"/>).</summary>
-    public static string Stop(double t, string aircraft, string appVersion)
-        => $"VGREC stop t={N(t, "0.000")} ac={Word(aircraft)} ver={Word(appVersion)}";
+    public static string Stop(double t, string aircraft, string simulator, string appVersion)
+        => $"VGREC stop t={N(t, "0.000")}{FlownBy(aircraft, simulator, appVersion)}";
+
+    /// <summary>
+    /// What the aircraft and the air were doing, about once a second: indicated airspeed (knots), the flap
+    /// handle's detent, the flaps' angle (degrees), the gear (percent down) and the wind (knots, and the
+    /// degrees TRUE it blows from, to compare with the start line's true course). Guidance never uses them.
+    /// </summary>
+    public static string State(double t, double airspeedKt, double flapsHandleIndex, double flapsAngleDeg, double gearPercent,
+        double windKt, double windFromTrueDeg)
+        => new StringBuilder("VGREC state")
+            .Append(" t=").Append(N(t, "0.000")).Append(" ias=").Append(N(airspeedKt, "0.0"))
+            .Append(" flapIdx=").Append(N(flapsHandleIndex, "0")).Append(" flapDeg=").Append(N(flapsAngleDeg, "0.0"))
+            .Append(" gear=").Append(N(gearPercent, "0"))
+            .Append(" windKt=").Append(N(windKt, "0.0")).Append(" windFrom=").Append(N(windFromTrueDeg, "0"))
+            .ToString();
+
+    private static string FlownBy(string aircraft, string simulator, string appVersion)
+        => $" ac={Word(aircraft)} sim={Word(simulator)} ver={Word(appVersion)}";
 
     // NaN and infinities in the invariant culture's words ("NaN", "Infinity"), which Python's float() reads.
     private static string N(double v, string format) => v.ToString(format, Inv);
