@@ -395,10 +395,10 @@ Each line starts `VGREC` and holds space-separated `key=value` fields in the inv
 
 | line | when | fields |
 |---|---|---|
-| `VGREC start` | Ctrl+V (`Initialize`) | `apt`, `rwy`, threshold `lat` and `lon`, course `crs` (true) and `crsMag`, threshold `elev`, glide path `gp`, `gsBias` and `flareBias` (the profile's glideslope and flare altitude biases) |
+| `VGREC start` | Ctrl+V (`Initialize`) | `apt`, `rwy`, threshold `lat` and `lon`, course `crs` (true) and `crsMag`, threshold `elev`, glide path `gp`, `gsBias` and `flareBias` (the profile's glideslope and flare altitude biases); since 2026-12-21, last, `ac` (the aircraft as its definition names it, spaces as `_`; `-` in the harness) and `ver` (the app's version as About shows it) |
 | `VGREC f` | every update | `t` (seconds since Ctrl+V), `ph` (the phase), `lat`, `lon`, `alt` (MSL), `agl`, `gs`, `vs`, `trk` and `hdg` (magnetic), `pitch` (nose up +), `bank` (right +), `aoa`, the commands `dPitch` and `dBank`, the vertical cue's target as a rate `tFpm` and its height error against the path `altErr` (+ high), the vertical mode `vmode` (Follow, Hold, Plan, Path, Flare), its target descent angle `tgtDesc` (degrees, + down) and the learned trim `trim` (pitch minus flight path; the last three since stage 5), cross-track `xte` (nm, + right of the centreline facing the runway) and straight-line `dist` (nm) to the threshold; since 2026-11-09, last, the sim's own glideslope needle: `gsNav` (the lowest-numbered NAV radio, 1 to 4, that has a glideslope; 0 none), `gsErr` (the sim's `NAV GLIDE SLOPE ERROR`, degrees) and `gsAng` (`NAV RAW GLIDE SLOPE`, degrees), both `NaN` with none. The needle is read about once a second, so it repeats between readings; the harness never sets it |
 | `VGREC say` | everything visual guidance speaks | `t`, `imm` (1: it interrupted), `text` (last, to the end of the line) |
-| `VGREC stop` | visual guidance off | `t` |
+| `VGREC stop` | visual guidance off | `t`, then `ac` and `ver` again: when the file rotates, a long approach loses its start line but never its last |
 
 Latitude and longitude have 7 decimals, `t` 3, the angles (`pitch`, `bank`, `aoa`, `dPitch`,
 `dBank`, `tgtDesc`, `trim`) 4, `xte` and `dist` 5, everything else 2. The record holds what visual guidance read, so in

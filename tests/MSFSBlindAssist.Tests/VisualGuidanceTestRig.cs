@@ -52,7 +52,8 @@ internal sealed class VisualGuidanceTestRig
             HeadlessForHarness = true, ClockForHarness = () => _clock, FlightRecordForHarness = record ?? (_ => { }),
         };
         _vg.Toggle();
-        _vg.Initialize(runway, airport, HandFlyWaveType.Triangle, 0.0, HandFlyWaveType.Sine, 0.0, false, new VisualGuidanceProfile());
+        _vg.Initialize(runway, airport, HandFlyWaveType.Triangle, 0.0, HandFlyWaveType.Sine, 0.0, false, new VisualGuidanceProfile(),
+            aircraftName: "Test Aircraft 1");
     }
 
     /// <summary>Everything the manager spoke, from the activation sentence on.</summary>

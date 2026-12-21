@@ -127,6 +127,31 @@ public class VisualGuidanceFlightRecordTests
         }
     }
 
+    // A log a pilot sends in says which aircraft and which version flew it. Both are on the last line too:
+    // the file rotates, so a long approach loses its first line (the flight of 2026-11-07 did).
+    [Fact]
+    public void The_first_and_the_last_line_name_the_aircraft_and_the_version()
+    {
+        var lines = new List<string>();
+        var rig = new VisualGuidanceTestRig(record: lines.Add);
+        rig.Place(6.0, 0, 0);
+        rig.UpdateAt(0);
+        rig.Stop();
+
+        string expected = " ac=Test_Aircraft_1 ver=" + AppVersion.DisplayString.Replace(' ', '_');
+        Assert.StartsWith("VGREC start ", lines[0]);
+        Assert.EndsWith(expected, lines[0]);
+        Assert.StartsWith("VGREC stop t=", lines[^1]);
+        Assert.EndsWith(expected, lines[^1]);
+    }
+
+    // The harness gives no aircraft name; the field still reads as one word.
+    [Fact]
+    public void An_unnamed_aircraft_is_a_dash()
+    {
+        Assert.Equal("VGREC stop t=1.500 ac=- ver=10.1.3", VisualGuidanceFlightRecord.Stop(1.5, "", "10.1.3"));
+    }
+
     [Fact]
     public void Activation_updates_speech_and_stop_are_all_recorded()
     {

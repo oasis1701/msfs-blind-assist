@@ -38,14 +38,21 @@ internal static class VisualGuidanceFlightRecord
 
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
+    /// <summary>
+    /// The first line of an approach. <paramref name="aircraft"/> and <paramref name="appVersion"/> are on
+    /// the <see cref="Stop"/> line too: the file rotates, so a long approach loses its first lines, never
+    /// its last (a log a pilot sends in must still say what flew it).
+    /// </summary>
     public static string Start(string airportIcao, string runwayId, double thresholdLat, double thresholdLon, double courseTrueDeg,
-        double courseMagDeg, double thresholdElevationFt, double glidePathDeg, double glideslopeBiasFt, double flareBiasFt)
+        double courseMagDeg, double thresholdElevationFt, double glidePathDeg, double glideslopeBiasFt, double flareBiasFt,
+        string aircraft, string appVersion)
         => new StringBuilder("VGREC start")
             .Append(" apt=").Append(Word(airportIcao)).Append(" rwy=").Append(Word(runwayId))
             .Append(" lat=").Append(N(thresholdLat, "0.0000000")).Append(" lon=").Append(N(thresholdLon, "0.0000000"))
             .Append(" crs=").Append(N(courseTrueDeg, "0.00")).Append(" crsMag=").Append(N(courseMagDeg, "0.00"))
             .Append(" elev=").Append(N(thresholdElevationFt, "0.00")).Append(" gp=").Append(N(glidePathDeg, "0.00"))
             .Append(" gsBias=").Append(N(glideslopeBiasFt, "0.00")).Append(" flareBias=").Append(N(flareBiasFt, "0.00"))
+            .Append(" ac=").Append(Word(aircraft)).Append(" ver=").Append(Word(appVersion))
             .ToString();
 
     public static string Frame(in VisualGuidanceFrameRecord r)
@@ -70,7 +77,9 @@ internal static class VisualGuidanceFlightRecord
     public static string Said(double t, string text, bool immediate)
         => $"VGREC say t={N(t, "0.000")} imm={(immediate ? 1 : 0)} text={text.Replace('\r', ' ').Replace('\n', ' ')}";
 
-    public static string Stop(double t) => $"VGREC stop t={N(t, "0.000")}";
+    /// <summary>The last line of an approach, with what flew it (see <see cref="Start"/>).</summary>
+    public static string Stop(double t, string aircraft, string appVersion)
+        => $"VGREC stop t={N(t, "0.000")} ac={Word(aircraft)} ver={Word(appVersion)}";
 
     // NaN and infinities in the invariant culture's words ("NaN", "Infinity"), which Python's float() reads.
     private static string N(double v, string format) => v.ToString(format, Inv);

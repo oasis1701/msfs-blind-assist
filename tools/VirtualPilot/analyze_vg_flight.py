@@ -8,8 +8,8 @@ VirtualPilot harness wrote with `approach --trace NAME --record FILE`. Each line
 one record line (VisualGuidanceFlightRecord, VP-2); anything before "VGREC" on the line (the log's
 time stamp and tags) is ignored.
 
-The file is split into approaches at each `start` line. For each, it prints the runway, how long
-it ran, the last phase, when it was established (within 0.1 nm and 5 degrees of the course for 3 s,
+The file is split into approaches at each `start` line. For each, it prints the runway, the aircraft
+and the app's version (recordings from before 2026-12-21 have neither), how long it ran, the last phase, when it was established (within 0.1 nm and 5 degrees of the course for 3 s,
 as the harness counts it), and, on the final segment from that moment (by default 5.0 to 0.5 nm
 along the course, --segment to change it):
 
@@ -175,6 +175,7 @@ def analyze(app, seg_from, seg_to):
     start, frames, says = app['start'], app['frames'], app['says']
     crs_mag, elev, flare_bias = num(start, 'crsMag'), num(start, 'elev'), num(start, 'flareBias')
     print(f"== approach {start.get('apt', '?')} runway {start.get('rwy', '?')}")
+    print(f"  aircraft={start.get('ac', 'not recorded')} version={start.get('ver', 'not recorded')}")
     if not frames:
         print('  no frames')
         return
