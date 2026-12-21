@@ -310,7 +310,8 @@ public class VisualGuidanceManager : IDisposable
     /// </summary>
     internal Action<string> FlightRecordForHarness { get; init; } = static line => FlightRecordLog.Info(line);
 
-    private static readonly LogChannel FlightRecordLog = Log.Channel(VisualGuidanceFlightRecord.LogChannelName);
+    private static readonly LogChannel FlightRecordLog = Log.Channel(VisualGuidanceFlightRecord.LogChannelName,
+        olderParts: VisualGuidanceFlightRecord.LogOlderParts);
 
     // The flight recording's clock zero: the Initialize that started this approach. Recording is
     // true from that Initialize to the Stop, so an activation that fails before Initialize (Stop

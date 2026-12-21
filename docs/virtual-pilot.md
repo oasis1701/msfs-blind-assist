@@ -520,8 +520,11 @@ Visual guidance records every approach, so a flight in the sim can be measured w
 own measures instead of judged by feel (VP-2, added in stage 3 of the redesign, 2026-11-04). In the
 app the lines go to `%APPDATA%\MSFSBlindAssist\logs\visual_guidance_flight.log`, through the log
 channel `visual_guidance_flight`, behind the usual time stamp and tags. The file rotates at 5 MB
-into `visual_guidance_flight.1.log` to `.3.log`; a frame line is about 300 bytes, so at 30 frames
-a second that is about every 10 minutes of guidance (5 at 60), and a long approach can span two files. The harness writes the same lines,
+into `visual_guidance_flight.1.log` to `.8.log` (`VisualGuidanceFlightRecord.LogOlderParts`; other
+logs keep 3 parts). Measured on the flight of 2026-11-07, 65 updates a second fill 1.4 MB a minute, so
+a file lasts just under 4 minutes and the nine together at least 30 minutes of guidance, less at a
+higher frame rate. The file grows only while visual guidance is on. An approach usually spans several
+files, so a pilot sends all of them (they zip to about a sixth). The harness writes the same lines,
 without the log's prefix, with `--record FILE`.
 
 Each line starts `VGREC` and holds space-separated `key=value` fields in the invariant culture:

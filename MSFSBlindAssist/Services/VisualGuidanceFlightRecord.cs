@@ -36,6 +36,13 @@ internal static class VisualGuidanceFlightRecord
     /// <summary>The log channel, and so the file <c>visual_guidance_flight.log</c>.</summary>
     public const string LogChannelName = "visual_guidance_flight";
 
+    /// <summary>
+    /// How many older 5 MB parts the file keeps: with the one being written, at least 30 minutes of
+    /// guidance at 65 updates a second (1.4 MB a minute, measured on the flight of 2026-11-07), less at a
+    /// higher frame rate. The usual 3 kept 15, and that 13.5-minute approach lost its first minute.
+    /// </summary>
+    public const int LogOlderParts = 8;
+
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     /// <summary>
