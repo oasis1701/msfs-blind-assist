@@ -396,7 +396,7 @@ Each line starts `VGREC` and holds space-separated `key=value` fields in the inv
 | line | when | fields |
 |---|---|---|
 | `VGREC start` | Ctrl+V (`Initialize`) | `apt`, `rwy`, threshold `lat` and `lon`, course `crs` (true) and `crsMag`, threshold `elev`, glide path `gp`, `gsBias` and `flareBias` (the profile's glideslope and flare altitude biases) |
-| `VGREC f` | every update | `t` (seconds since Ctrl+V), `ph` (the phase), `lat`, `lon`, `alt` (MSL), `agl`, `gs`, `vs`, `trk` and `hdg` (magnetic), `pitch` (nose up +), `bank` (right +), `aoa`, the commands `dPitch` and `dBank`, the vertical cue's target as a rate `tFpm` and its height error against the path `altErr` (+ high), the vertical mode `vmode` (Follow, Hold, Plan, Path, Flare), its target descent angle `tgtDesc` (degrees, + down) and the learned trim `trim` (pitch minus flight path; the last three since stage 5), cross-track `xte` (nm, + right of the centreline facing the runway) and straight-line `dist` (nm) to the threshold |
+| `VGREC f` | every update | `t` (seconds since Ctrl+V), `ph` (the phase), `lat`, `lon`, `alt` (MSL), `agl`, `gs`, `vs`, `trk` and `hdg` (magnetic), `pitch` (nose up +), `bank` (right +), `aoa`, the commands `dPitch` and `dBank`, the vertical cue's target as a rate `tFpm` and its height error against the path `altErr` (+ high), the vertical mode `vmode` (Follow, Hold, Plan, Path, Flare), its target descent angle `tgtDesc` (degrees, + down) and the learned trim `trim` (pitch minus flight path; the last three since stage 5), cross-track `xte` (nm, + right of the centreline facing the runway) and straight-line `dist` (nm) to the threshold; since 2026-11-09, last, the sim's own glideslope needle: `gsNav` (the lowest-numbered NAV radio, 1 to 4, that has a glideslope; 0 none), `gsErr` (the sim's `NAV GLIDE SLOPE ERROR`, degrees) and `gsAng` (`NAV RAW GLIDE SLOPE`, degrees), both `NaN` with none. The needle is read about once a second, so it repeats between readings; the harness never sets it |
 | `VGREC say` | everything visual guidance speaks | `t`, `imm` (1: it interrupted), `text` (last, to the end of the line) |
 | `VGREC stop` | visual guidance off | `t` |
 
@@ -423,7 +423,17 @@ records no frame there, so when the last frame is above the runway but the next 
 next frame is extrapolated from the last two; an approach that never got that low reads NA. Then
 bank callouts a minute, and last the seconds the vertical cue spent in each mode with the learned trim
 at the end (`verticalModeS`, `trimDeg`; a recording from before stage 5 has no `vmode` and reads
-`none`).
+`none`). The last line is the sim's glideslope needle: the radio and how long it had a glideslope, the
+glideslope's angle, the range of `gsErr`, and the median `altErr` while the needle was within 0.05° of
+centre, overall and by distance (8 to 5, 5 to 3, 3 to 1 and 1 to 0.3 nm). On an approach flown down
+the ILS, by the autopilot or by hand, that median is how far visual guidance's path sits from the sim's
+glideslope, which is what `GlideslopeAltitudeBiasFt` is meant to close.
+
+The needle comes from four small SimConnect requests of their own, one per NAV radio
+(`REQUEST_GLIDESLOPE_NEEDLE_1` to `_4`, ids 352 to 355, every second while visual guidance runs), not
+from the guidance's own frame: a radio number or a name the sim refuses then costs that needle only.
+Whether an add-on feeds the sim's NAV radios at all is per aircraft; one that keeps its ILS to itself
+records `gsNav=0`.
 
 Checked against the harness on 2026-11-04, a recording of `--trace` against the results line the
 same run prints:

@@ -514,6 +514,13 @@ public partial class SimConnectManager
         // IS SLEW ACTIVE and SIMULATION RATE, SIM_FRAME + CHANGED (SimConnectManager.SimState.cs).
         REQUEST_SLEW_STATE = 350,
         REQUEST_SIM_RATE = 351,
+        // The sim's own glideslope needle, one request per NAV radio (1 to 4), every second while
+        // visual guidance runs, for its flight recording only (RequestGlideslopeNeedles). All four
+        // are named so the id lists show them.
+        REQUEST_GLIDESLOPE_NEEDLE_1 = 352,
+        REQUEST_GLIDESLOPE_NEEDLE_2 = 353,
+        REQUEST_GLIDESLOPE_NEEDLE_3 = 354,
+        REQUEST_GLIDESLOPE_NEEDLE_4 = 355,
         // FO background data requests — NOT announced by HandleSpecialAnnouncements
         REQUEST_FO_ALTITUDE_AGL  = 380,
         REQUEST_FO_AIRSPEED_IAS  = 381,
@@ -611,6 +618,11 @@ public partial class SimConnectManager
         DEF_COM1_RADIO = 349,
         DEF_SLEW_STATE = 350,
         DEF_SIM_RATE = 351,
+        // The sim's own glideslope needle, one definition per NAV radio (see REQUEST_GLIDESLOPE_NEEDLE_1).
+        DEF_GLIDESLOPE_NEEDLE_1 = 352,
+        DEF_GLIDESLOPE_NEEDLE_2 = 353,
+        DEF_GLIDESLOPE_NEEDLE_3 = 354,
+        DEF_GLIDESLOPE_NEEDLE_4 = 355,
         // FO background data definitions — paired with REQUEST_FO_* IDs, NOT announced
         DEF_FO_ALTITUDE_AGL = 380,
         DEF_FO_AIRSPEED_IAS = 381,
@@ -762,6 +774,24 @@ public partial class SimConnectManager
         // (VG-25); it works from the level attitude it measures.
         public double AlphaRadians;
     }
+
+    /// <summary>How many NAV radios the glideslope needle is read from (NAV 1 to 4).</summary>
+    public const int GlideslopeNeedleRadioCount = 4;
+
+    /// <summary>
+    /// One NAV radio's glideslope needle, as the sim gives it: NAV HAS GLIDE SLOPE (0 or 1), NAV GLIDE
+    /// SLOPE ERROR and NAV RAW GLIDE SLOPE (degrees). For visual guidance's flight recording only.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi, Pack = 1)]
+    public struct GlideslopeNeedleData
+    {
+        public double HasGlideSlope;
+        public double ErrorDegrees;
+        public double AngleDegrees;
+    }
+
+    /// <summary>A glideslope needle reading for one NAV radio (1 to 4), carried by <see cref="SimVarUpdateEventArgs.GlideslopeNeedle"/>.</summary>
+    public readonly record struct GlideslopeNeedleSample(int Nav, bool HasGlideslope, double ErrorDeg, double AngleDeg);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi, Pack = 1)]
     public struct TakeoffAssistData
@@ -1512,6 +1542,9 @@ public class SimVarUpdateEventArgs : EventArgs
     public double Value { get; set; }
     public string Description { get; set; } = string.Empty;
     public SimConnectManager.AircraftPosition? PositionData { get; set; }  // For visual guidance position updates
+
+    /// <summary>Set on "VISUAL_GUIDANCE_GLIDESLOPE": one NAV radio's glideslope needle, for the flight recording.</summary>
+    public SimConnectManager.GlideslopeNeedleSample? GlideslopeNeedle { get; set; }
 
     /// <summary>
     /// True for events sourced from a PMDG initial baseline snapshot. UI

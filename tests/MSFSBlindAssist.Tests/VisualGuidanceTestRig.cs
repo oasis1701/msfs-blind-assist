@@ -107,6 +107,10 @@ internal sealed class VisualGuidanceTestRig
     /// <summary>The sim's on-ground flag (SIM ON GROUND), as MainForm passes it on; airborne until a test sets it.</summary>
     public void OnGround(bool onGround) => _vg.UpdateOnGround(onGround);
 
+    /// <summary>One NAV radio's glideslope needle (the sim's NAV HAS GLIDE SLOPE, NAV GLIDE SLOPE ERROR and NAV RAW GLIDE SLOPE), as MainForm passes it on.</summary>
+    public void Needle(int nav, bool hasGlideslope, double errorDeg, double angleDeg)
+        => _vg.UpdateGlideslopeNeedle(nav, hasGlideslope, errorDeg, angleDeg);
+
     /// <summary>Switches visual guidance off, as Ctrl+V or a landing does.</summary>
     public void Stop() => _vg.Stop();
 

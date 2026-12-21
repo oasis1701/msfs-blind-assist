@@ -29,8 +29,11 @@ records no frame there, so when the last frame is above the runway but the next 
 that next frame is extrapolated from the last two; NA if the wheels never got that low), bank
 callouts a minute, and the seconds the vertical cue spent in each mode (Follow, Hold, Plan, Path,
 Flare; recordings from before stage 5 of the redesign have no vmode field and read "none"), with
-the learned trim (pitch minus flight path) at the end. Numbers are printed in the invariant style,
-"12.3".
+the learned trim (pitch minus flight path) at the end. Last, the sim's own glideslope needle
+(gsNav, gsErr, gsAng; recordings from before 2026-11-09 have none): which NAV radio had a
+glideslope and for how long, and visual guidance's height error (altErr) while the needle was within
+0.05 degrees of centre, by distance. On an approach flown down the ILS that is how far visual
+guidance's path sits from the sim's glideslope. Numbers are printed in the invariant style, "12.3".
 """
 import math
 import os
@@ -227,6 +230,43 @@ def analyze(app, seg_from, seg_to):
     print('  verticalModeS: ' + (' '.join(f'{m}={fmt(seconds[m])}' for m in order) or 'none'))
     trim = num(frames[-1], 'trim', float('nan'))
     print(f'  trimDeg at the end={fmt(trim, 2)}')
+    print('  ' + glideslope_needle(frames, along))
+
+
+NEEDLE_CENTRED_DEG = 0.05
+
+
+def median(values):
+    s = sorted(values)
+    if not s:
+        return None
+    mid = len(s) // 2
+    return s[mid] if len(s) % 2 else (s[mid - 1] + s[mid]) / 2.0
+
+
+def glideslope_needle(frames, along):
+    """The sim's own glideslope needle: the radio, the time it had a glideslope, and visual guidance's
+    height error while the needle was centred, in bands of distance along the course."""
+    with_needle = [f for f in frames if int(num(f, 'gsNav', 0.0)) > 0 and not math.isnan(num(f, 'gsErr', float('nan')))]
+    if not with_needle:
+        return 'glideslope needle: none (no NAV radio had a glideslope, or an older recording)'
+    seconds = 0.0
+    for a, b in zip(frames, frames[1:]):
+        if int(num(a, 'gsNav', 0.0)) > 0:
+            seconds += max(0.0, min(1.0, num(b, 't') - num(a, 't')))
+    radios = sorted({int(num(f, 'gsNav')) for f in with_needle})
+    angle = median(num(f, 'gsAng') for f in with_needle)
+    centred = [f for f in with_needle if abs(num(f, 'gsErr')) <= NEEDLE_CENTRED_DEG]
+    out = (f'glideslope needle: NAV {",".join(str(r) for r in radios)} for {fmt(seconds)} s, angle {fmt(angle, 2)} deg, '
+           f'gsErr {fmt(min(num(f, "gsErr") for f in with_needle), 3)} to {fmt(max(num(f, "gsErr") for f in with_needle), 3)} deg')
+    if not centred:
+        return out + '; never within 0.05 deg of centre'
+    out += f'; centred for {len(centred)} frames, altErr median {fmt(median(num(f, "altErr") for f in centred))} ft'
+    for far, near in ((8.0, 5.0), (5.0, 3.0), (3.0, 1.0), (1.0, 0.3)):
+        band = [num(f, 'altErr') for f in centred if near <= along(f) < far]
+        if band:
+            out += f', {far:g}-{near:g} nm {fmt(median(band))}'
+    return out
 
 
 def main(argv):

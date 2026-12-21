@@ -267,6 +267,18 @@ public partial class SimConnectManager
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)11);
         sc.RegisterDataDefineStruct<VisualGuidanceData>(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA);
 
+        // The sim's own glideslope needle, for visual guidance's flight recording only: one small
+        // definition per NAV radio. Kept apart from VISUAL_GUIDANCE_DATA on purpose: a radio number or
+        // a name the sim refuses then costs that radio's needle, never the guidance's own frame.
+        for (int nav = 1; nav <= GlideslopeNeedleRadioCount; nav++)
+        {
+            var needleDef = (DATA_DEFINITIONS)((int)DATA_DEFINITIONS.DEF_GLIDESLOPE_NEEDLE_1 + nav - 1);
+            sc.AddToDataDefinition(needleDef, $"NAV HAS GLIDE SLOPE:{nav}", "Bool", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+            sc.AddToDataDefinition(needleDef, $"NAV GLIDE SLOPE ERROR:{nav}", "Degrees", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+            sc.AddToDataDefinition(needleDef, $"NAV RAW GLIDE SLOPE:{nav}", "Degrees", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+            sc.RegisterDataDefineStruct<GlideslopeNeedleData>(needleDef);
+        }
+
         // Register takeoff assist data (consolidated position + pitch + heading + airspeed)
         sc.AddToDataDefinition(DATA_DEFINITIONS.TAKEOFF_ASSIST_DATA, "PLANE LATITUDE", "degrees",
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)0);

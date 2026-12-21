@@ -211,6 +211,10 @@ public class VisualGuidanceManager : IDisposable
     // line clears the queue, so its own end replaces this.
     private DateTime queuedSpeechEndsUtc = DateTime.MinValue;
 
+    // The sim's own glideslope needles, NAV 1 to 4 (UpdateGlideslopeNeedle), for the flight record only.
+    // Cleared at every Initialize, so a needle from before Ctrl+V is never recorded.
+    private readonly (bool Has, double ErrorDeg, double AngleDeg)[] glideslopeNeedles = new (bool, double, double)[4];
+
     // The sim's on-ground flag (SIM ON GROUND), from MainForm (UpdateOnGround). It is the only thing that
     // says the aircraft is on the ground; airborne until told otherwise, and kept across Initialize.
     private bool onGround;
@@ -556,6 +560,7 @@ public class VisualGuidanceManager : IDisposable
         cachedHeading = null;
         cachedGroundTrack = null;
         cachedAoaDeg = null;
+        Array.Clear(glideslopeNeedles);
 
         // Reset the frame clock: the first update after activation has no frame time and no
         // previous command, so it is not rate-limited (VG-20).
@@ -849,6 +854,28 @@ public class VisualGuidanceManager : IDisposable
     public void UpdateAoA(double aoaDegrees) => cachedAoaDeg = aoaDegrees;
 
     /// <summary>
+    /// One NAV radio's glideslope needle from the sim (NAV HAS GLIDE SLOPE, NAV GLIDE SLOPE ERROR and NAV
+    /// RAW GLIDE SLOPE, <paramref name="navIndex"/> 1 to 4), about once a second, for the flight record
+    /// only: guidance never uses it. The record writes the lowest-numbered radio that has a glideslope,
+    /// so a recorded ILS approach shows where visual guidance's path sits against the sim's own. A radio
+    /// number outside 1 to 4 is ignored.
+    /// </summary>
+    public void UpdateGlideslopeNeedle(int navIndex, bool hasGlideslope, double errorDeg, double angleDeg)
+    {
+        if (navIndex < 1 || navIndex > glideslopeNeedles.Length) return;
+        glideslopeNeedles[navIndex - 1] = (hasGlideslope, errorDeg, angleDeg);
+    }
+
+    // The needle the record writes: the lowest-numbered radio with a glideslope, else radio 0 and no numbers.
+    private (int Nav, double ErrorDeg, double AngleDeg) RecordedGlideslopeNeedle()
+    {
+        for (int i = 0; i < glideslopeNeedles.Length; i++)
+            if (glideslopeNeedles[i].Has)
+                return (i + 1, glideslopeNeedles[i].ErrorDeg, glideslopeNeedles[i].AngleDeg);
+        return (0, double.NaN, double.NaN);
+    }
+
+    /// <summary>
     /// The sim's on-ground flag (SIM ON GROUND). MainForm passes on every value it receives, whether or
     /// not visual guidance is active, so this never disagrees with the flag that switches visual guidance
     /// off at a landing (VG-11). On the ground the phase is Touchdown and the cue level; no height ever
@@ -1047,6 +1074,7 @@ public class VisualGuidanceManager : IDisposable
 
             // The flight recording (VP-2): the state this update read and the commands it produced,
             // before anything it speaks.
+            var needle = RecordedGlideslopeNeedle();
             Record(VisualGuidanceFlightRecord.Frame(new VisualGuidanceFrameRecord(
                 T: (now - recordStartUtc).TotalSeconds, Phase: currentPhase.ToString(),
                 Lat: lat, Lon: lon, AltMslFt: altMSL, AglFt: agl,
@@ -1058,7 +1086,8 @@ public class VisualGuidanceManager : IDisposable
                 TargetFpm: lastCalculatedTargetFPM, AltitudeErrorFt: lastCalculatedAltitudeError,
                 VerticalMode: verticalMode.ToString(), TargetDescentDeg: lastTargetDescentDeg, TrimDeg: trimLearner.TrimDeg,
                 CrossTrackNm: SignedCrossTrackNm(threshold,lat, lon),
-                DistanceNm: NavigationCalculator.CalculateDistance(lat, lon, threshold.Lat, threshold.Lon))));
+                DistanceNm: NavigationCalculator.CalculateDistance(lat, lon, threshold.Lat, threshold.Lon),
+                GsNav: needle.Nav, GsErrorDeg: needle.ErrorDeg, GsAngleDeg: needle.AngleDeg)));
 
             // First-frame deferred Start — by the time the 150 ms WasapiOut buffer fills, the
             // phase-continuous oscillator's portamento has reached the target frequency (well

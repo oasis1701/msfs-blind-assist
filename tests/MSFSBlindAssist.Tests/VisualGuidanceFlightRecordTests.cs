@@ -22,12 +22,83 @@ public class VisualGuidanceFlightRecordTests
     private const string SampleLine =
         "VGREC f t=12.346 ph=GlideslopeTracking lat=47.0123457 lon=8.1234568 alt=2345.68 agl=1845.67 gs=140.13 vs=-742.46 "
         + "trk=89.88 hdg=91.23 pitch=2.1235 bank=-1.2346 aoa=5.0123 dPitch=1.9877 dBank=-0.5432 tFpm=-745.68 altErr=12.35 "
-        + "vmode=Path tgtDesc=3.0000 trim=5.0000 xte=-0.01235 dist=6.12346";
+        + "vmode=Path tgtDesc=3.0000 trim=5.0000 xte=-0.01235 dist=6.12346 gsNav=0 gsErr=NaN gsAng=NaN";
 
     [Fact]
     public void A_frame_line_has_every_field_in_order()
     {
         Assert.Equal(SampleLine, VisualGuidanceFlightRecord.Frame(Sample));
+    }
+
+    // The sim's own glideslope needle (2026-11-09), last on the line: which NAV radio has a glideslope
+    // (0: none), how far the aircraft is off it and the glideslope's angle, both in degrees as the sim gives
+    // them. For the recording only, to measure where visual guidance's path sits against the sim's ILS.
+    [Fact]
+    public void The_record_carries_the_sims_glideslope_needle()
+    {
+        var withNeedle = Sample with { GsNav = 3, GsErrorDeg = -0.123456, GsAngleDeg = 3.0 };
+        Assert.EndsWith(" dist=6.12346 gsNav=3 gsErr=-0.1235 gsAng=3.0000", VisualGuidanceFlightRecord.Frame(withNeedle));
+    }
+
+    private static string LastFrame(List<string> lines) => lines.Last(l => l.StartsWith("VGREC f ", StringComparison.Ordinal));
+
+    // The manager records the lowest-numbered NAV radio that has a glideslope; with none, 0 and no numbers.
+    // Guidance never uses the needle: the commands are the same with and without it.
+    [Fact]
+    public void The_manager_records_the_first_radio_with_a_glideslope()
+    {
+        var lines = new List<string>();
+        var rig = new VisualGuidanceTestRig(record: lines.Add);
+        rig.Place(6.0, 0, 0);
+        rig.UpdateAt(0);
+        Assert.EndsWith(" gsNav=0 gsErr=NaN gsAng=NaN", LastFrame(lines));
+
+        rig.Needle(nav: 3, hasGlideslope: true, errorDeg: 0.25, angleDeg: 3.0);
+        rig.FlyFor(1, 30);
+        Assert.EndsWith(" gsNav=3 gsErr=0.2500 gsAng=3.0000", LastFrame(lines));
+        double bank = rig.Bank, pitch = rig.Pitch;
+
+        rig.Needle(nav: 1, hasGlideslope: true, errorDeg: -0.1, angleDeg: 3.5);
+        rig.FlyFor(1, 30);
+        Assert.EndsWith(" gsNav=1 gsErr=-0.1000 gsAng=3.5000", LastFrame(lines));
+        Assert.Equal(bank, rig.Bank, 6);
+        Assert.Equal(pitch, rig.Pitch, 6);
+
+        rig.Needle(nav: 1, hasGlideslope: false, errorDeg: 0, angleDeg: 0);
+        rig.Needle(nav: 3, hasGlideslope: false, errorDeg: 0, angleDeg: 0);
+        rig.FlyFor(1, 30);
+        Assert.EndsWith(" gsNav=0 gsErr=NaN gsAng=NaN", LastFrame(lines));
+    }
+
+    // The four needle requests and their definitions are found by adding the radio's number to the first
+    // id (SimConnectManager.Monitoring.cs, Setup.cs, Dispatch.cs), so the four must stay in a row, each named.
+    [Fact]
+    public void The_four_needle_request_ids_are_named_and_in_a_row()
+    {
+        Assert.Equal(4, MSFSBlindAssist.SimConnect.SimConnectManager.GlideslopeNeedleRadioCount);
+        for (int nav = 1; nav <= 4; nav++)
+        {
+            int request = (int)MSFSBlindAssist.SimConnect.SimConnectManager.DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_1 + nav - 1;
+            int definition = (int)MSFSBlindAssist.SimConnect.SimConnectManager.DATA_DEFINITIONS.DEF_GLIDESLOPE_NEEDLE_1 + nav - 1;
+            Assert.Equal($"REQUEST_GLIDESLOPE_NEEDLE_{nav}",
+                Enum.GetName(typeof(MSFSBlindAssist.SimConnect.SimConnectManager.DATA_REQUESTS), request));
+            Assert.Equal($"DEF_GLIDESLOPE_NEEDLE_{nav}",
+                Enum.GetName(typeof(MSFSBlindAssist.SimConnect.SimConnectManager.DATA_DEFINITIONS), definition));
+        }
+    }
+
+    // A radio the sim has no such number for is ignored, never an error: the recording must not disturb guidance.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void A_radio_number_outside_one_to_four_is_ignored(int nav)
+    {
+        var lines = new List<string>();
+        var rig = new VisualGuidanceTestRig(record: lines.Add);
+        rig.Place(6.0, 0, 0);
+        rig.Needle(nav, hasGlideslope: true, errorDeg: 0.25, angleDeg: 3.0);
+        rig.UpdateAt(0);
+        Assert.EndsWith(" gsNav=0 gsErr=NaN gsAng=NaN", LastFrame(lines));
     }
 
     // Stage 5: the vertical mode, the target descent angle and the learned trim follow the height error.

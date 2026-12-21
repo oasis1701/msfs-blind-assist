@@ -8,12 +8,16 @@ namespace MSFSBlindAssist.Services;
 /// right-positive (<c>StandardBank</c>, VG-7), cross-track + right of the centreline facing the
 /// runway; <paramref name="T"/> is seconds since <c>Initialize</c> on the manager's clock. Stage 5 of the
 /// redesign added the vertical cue's mode (Follow, Hold, Plan, Path, Flare), its target descent angle
-/// (degrees, + down) and the learned trim (pitch minus flight path).
+/// (degrees, + down) and the learned trim (pitch minus flight path). Since 2026-11-09 the line ends with the
+/// sim's own glideslope needle: <paramref name="GsNav"/> the NAV radio that has a glideslope (1 to 4; 0 none),
+/// <paramref name="GsErrorDeg"/> the sim's NAV GLIDE SLOPE ERROR and <paramref name="GsAngleDeg"/> its NAV RAW
+/// GLIDE SLOPE, both degrees as the sim gives them and NaN with no glideslope. Guidance never uses them.
 /// </summary>
 internal readonly record struct VisualGuidanceFrameRecord(double T, string Phase, double Lat, double Lon, double AltMslFt,
     double AglFt, double GsKt, double VsFpm, double TrackMagDeg, double HeadingMagDeg, double PitchDeg, double BankDeg,
     double AoaDeg, double DesiredPitchDeg, double DesiredBankDeg, double TargetFpm, double AltitudeErrorFt,
-    string VerticalMode, double TargetDescentDeg, double TrimDeg, double CrossTrackNm, double DistanceNm);
+    string VerticalMode, double TargetDescentDeg, double TrimDeg, double CrossTrackNm, double DistanceNm,
+    int GsNav = 0, double GsErrorDeg = double.NaN, double GsAngleDeg = double.NaN);
 
 /// <summary>
 /// Formats the flight recording's lines: every visual guidance update, everything it spoke, and
@@ -24,8 +28,8 @@ internal readonly record struct VisualGuidanceFrameRecord(double T, string Phase
 /// Each line starts <c>VGREC</c> and holds space-separated <c>key=value</c> fields in the invariant
 /// culture; a spoken line's text comes last and runs to the end of the line. Precision is per field,
 /// so the analysis reproduces the harness's own measures: latitude and longitude 7 decimals, time 3,
-/// angles (pitch, bank, angle of attack, the two commands, the target descent angle and the trim) 4,
-/// cross-track and distance in nautical miles 5, everything else 2.
+/// angles (pitch, bank, angle of attack, the two commands, the target descent angle, the trim and the
+/// glideslope needle's two) 4, cross-track and distance in nautical miles 5, everything else 2.
 /// </summary>
 internal static class VisualGuidanceFlightRecord
 {
@@ -58,6 +62,8 @@ internal static class VisualGuidanceFlightRecord
             .Append(" vmode=").Append(Word(r.VerticalMode))
             .Append(" tgtDesc=").Append(N(r.TargetDescentDeg, "0.0000")).Append(" trim=").Append(N(r.TrimDeg, "0.0000"))
             .Append(" xte=").Append(N(r.CrossTrackNm, "0.00000")).Append(" dist=").Append(N(r.DistanceNm, "0.00000"))
+            .Append(" gsNav=").Append(r.GsNav.ToString(Inv))
+            .Append(" gsErr=").Append(N(r.GsErrorDeg, "0.0000")).Append(" gsAng=").Append(N(r.GsAngleDeg, "0.0000"))
             .ToString();
 
     /// <summary>A spoken line; <paramref name="immediate"/> when it interrupted (AnnounceImmediate).</summary>

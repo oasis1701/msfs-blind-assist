@@ -355,6 +355,35 @@ public partial class SimConnectManager
         {
             Log.Debug("SimConnect", $"Error starting visual guidance monitoring: {ex.Message}");
         }
+
+        RequestGlideslopeNeedles(SIMCONNECT_PERIOD.SECOND);
+    }
+
+    /// <summary>
+    /// The sim's own glideslope needle on each NAV radio, once a second while visual guidance runs, for
+    /// its flight recording only (the "VISUAL_GUIDANCE_GLIDESLOPE" updates). Each radio is its own
+    /// request in its own try, after the guidance's own: a failure here costs a needle, nothing else.
+    /// </summary>
+    private void RequestGlideslopeNeedles(SIMCONNECT_PERIOD period)
+    {
+        if (!IsConnected || simConnect == null) return;
+
+        for (int nav = 1; nav <= GlideslopeNeedleRadioCount; nav++)
+        {
+            try
+            {
+                simConnect.RequestDataOnSimObject(
+                    (DATA_REQUESTS)((int)DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_1 + nav - 1),
+                    (DATA_DEFINITIONS)((int)DATA_DEFINITIONS.DEF_GLIDESLOPE_NEEDLE_1 + nav - 1),
+                    SIMCONNECT_OBJECT_ID_USER,
+                    period,
+                    SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);
+            }
+            catch (Exception ex)
+            {
+                Log.Debug("SimConnect", $"Glideslope needle request for NAV {nav} ({period}) failed: {ex.Message}");
+            }
+        }
     }
 
     public void StopVisualGuidanceMonitoring()
@@ -376,6 +405,8 @@ public partial class SimConnectManager
         {
             Log.Debug("SimConnect", $"Error stopping visual guidance monitoring: {ex.Message}");
         }
+
+        RequestGlideslopeNeedles(SIMCONNECT_PERIOD.NEVER);
     }
 
     // Manual-landing flare/rollout assist monitoring. SIM_FRAME rate — the flare

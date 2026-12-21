@@ -983,6 +983,15 @@ public partial class MainForm
             visualGuidanceManager.UpdateBank(bankDegrees);
             return true;
         }
+        // The sim's own glideslope needle, one NAV radio at a time, for visual guidance's flight
+        // recording only. Consumed here whether or not guidance is active: it is never a variable
+        // to announce.
+        if (e.VarName == "VISUAL_GUIDANCE_GLIDESLOPE")
+        {
+            if (visualGuidanceManager.IsActive && e.GlideslopeNeedle is { } needle)
+                visualGuidanceManager.UpdateGlideslopeNeedle(needle.Nav, needle.HasGlideslope, needle.ErrorDeg, needle.AngleDeg);
+            return true;
+        }
         if (e.VarName == "VISUAL_GUIDANCE_AOA" && visualGuidanceManager.IsActive)
         {
             // INCIDENCE ALPHA from SimConnect arrives in radians. VG smooths and sanity-gates
