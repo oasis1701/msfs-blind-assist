@@ -27,7 +27,7 @@ public partial class MainForm
     /// detection) and <see cref="SwitchAircraft"/> (a mid-session profile change from the Aircraft
     /// menu, which never disconnects). Split across the two, they drifted: only the timer path
     /// existed, so a session that began on a profile registering no probe target — the PMDG 737/777,
-    /// HS787, iFly or Fenix — concluded UNVERIFIED and silently, and that verdict then stood for an
+    /// HS787 or iFly — concluded UNVERIFIED and silently, and that verdict then stood for an
     /// MD-11 selected afterwards. Every MD-11 write was refused "unavailable" for the rest of the
     /// connection with a perfectly healthy calc path, and no warning was ever spoken because the
     /// conclusion had been reached on the previous profile. It also closes the older, quieter half
@@ -96,7 +96,8 @@ public partial class MainForm
             if (simConnectManager.CalcPathVerified || simConnectManager.CalcPathProbeConcluded) return;
             // Only an aircraft whose definition registers the probe target can ever verify —
             // the registration is the opt-in (the FBW defs, the Headwind A330 through the A320's
-            // set, and the TFDi MD-11, whose every control write is a calculator-path CEVENT).
+            // set, the TFDi MD-11, whose every control write is a calculator-path CEVENT, the
+            // BlueBird 757, and the Fenix, whose knob steps are calculator writes).
             // Anything else concludes immediately and silently so dotted events route via the
             // legacy transport. GetVariables() is cached, so this is a dictionary lookup.
             if (currentAircraft?.GetVariables().ContainsKey("MSFSBA_BRIDGE_PROBE") != true)
@@ -157,6 +158,7 @@ public partial class MainForm
             "HW_A330" => new HeadwindA330Definition(),
             "IFLY_737MAX8" => new IFly737MAXDefinition(),
             "TFDI_MD11" => new TFDiMD11Definition(),
+            "BBS_757" => new BBS757Definition(),
             // Future aircraft will be added here
             _ => new FlyByWireA320Definition() // Default to A320
         };
@@ -202,6 +204,7 @@ public partial class MainForm
         _lastAircraftLoadedTick = Environment.TickCount64;
         currentAircraft?.OnSimContextReset();
         RestartPmdg737DisplaysIfSimulatorChanged();
+        RestartBbs757DisplaysIfSimulatorChanged();
         // The First Officer window outlives a flight load (only an aircraft switch disposes it):
         // the last flight's SimBrief plan and phase latches are dropped here, and so are the
         // universal automation's legs (a flight loaded in the air is no takeoff it watched).
@@ -295,6 +298,10 @@ public partial class MainForm
             {
                 Log.Debug("MainForm", $"GsxService.Start failed: {ex.Message}");
             }
+
+            // GSX's handler dialogs are watched for as long as the GSX service runs. Start()
+            // does nothing when the loop already runs.
+            _gsxDialogWatcher?.Start();
 
             // After SimConnect connects, if current aircraft is a PMDG type, initialize data manager.
             // Use IPMDGAircraft (not == "PMDG_777") so the 737 NG3 is initialized too.
@@ -457,6 +464,10 @@ public partial class MainForm
             {
                 Log.Debug("MainForm", $"GsxService.Stop failed: {ex.Message}");
             }
+
+            // With the simulator gone there is no dialog to answer: stop asking and put the
+            // answer window away.
+            StopGsxDialogWatcher();
         }
     }
 
@@ -747,7 +758,7 @@ public partial class MainForm
         sb.AppendLine($"Engine 2 Oil Pressure: {C("HS787_EicasOilP_2")} psi");
         sb.AppendLine($"Engine 2 Oil Temp: {C("HS787_EicasOilT_2")} C");
         sb.AppendLine($"Total Fuel: {C("HS787_EicasFuelKg")} kg");
-        sb.AppendLine($"Gross Weight: {Math.Round(GV("HS787_EicasGwKg") / 1000.0, 1)} t");
+        sb.AppendLine(FormattableString.Invariant($"Gross Weight: {Math.Round(GV("HS787_EicasGwKg") / 1000.0, 1)} t"));
         sb.AppendLine($"TAT: {C("HS787_EicasTat")} C");
         sb.AppendLine();
         sb.Append(hs787CasClient?.GetAlertsText() ?? "");
@@ -852,6 +863,9 @@ public partial class MainForm
         // every button shows a bare label (Attach used to run only from a press or a hotkey).
         if (newAircraft is TFDiMD11Definition newMd11)
             newMd11.Attach(simConnectManager);
+        // The 757 reads the loaded aircraft's title through it, for the engine type its section lists follow.
+        if (newAircraft is BBS757Definition newBbs757)
+            newBbs757.Attach(simConnectManager);
 
         taxiGuidanceManager.TurnLeadSeconds = newAircraft.TaxiTurnLeadSeconds;
         taxiGuidanceManager.SharpTurnLeadSeconds = newAircraft.TaxiSharpTurnLeadSeconds;
@@ -880,7 +894,7 @@ public partial class MainForm
 
         // Re-arm the calc-path probe for the aircraft now loaded. The verdict is per CONNECTION and
         // a switch never disconnects, so without this the PREVIOUS profile's conclusion stands: a
-        // session begun on any aircraft that registers no probe target (PMDG, HS787, iFly, Fenix)
+        // session begun on any aircraft that registers no probe target (PMDG, HS787, iFly)
         // concludes unverified and silently, and an MD-11 picked afterwards then refused every
         // write as "unavailable" with the module installed and the path healthy. Placed with the
         // re-registration below, beside the CurrentAircraft assignment the probe's own
@@ -1044,6 +1058,10 @@ public partial class MainForm
             coherentMd11Efb = null;
         }
 
+        // The in-sim tablet (Extras) is left open: its view is the sim's, not the aircraft's, the
+        // window serves every aircraft, and its client reconnects by itself if the sim rebuilds the
+        // view. It is closed only on exit (MainForm.cs).
+
         // Dispose FBW A380 MCDU + EFB forms on swap; disposing the forms clears
         // their state-update wiring so the next aircraft doesn't get cross-talk.
         if (fbwA380MCDUForm != null && !fbwA380MCDUForm.IsDisposed)
@@ -1201,8 +1219,14 @@ public partial class MainForm
         // Starting the SDK bridge is a no-op unless the new aircraft is the iFly.
         StartIFlySdkBridge();
 
+        // The 757's windows, on every switch: the monitor manager lists the definition it was
+        // built for, so the next Ctrl+M rebuilds it from the live one. Before the readers start, as
+        // StartBbs757Displays makes the hidden CDU window the closed-window message watch needs.
+        DisposeBBS757Forms();
+
         // Likewise the PMDG 737 display readers unless it is the PMDG 737 (a reader already running restarts).
         StartPmdg737Displays();
+        StartBbs757Displays();   // and the BlueBird 757's (with its CDU message watch) unless it is the 757
 
         // Rebuild sections from new aircraft structure
         foreach (var section in currentAircraft.GetPanelStructure().Keys)
@@ -1303,6 +1327,7 @@ public partial class MainForm
         headwindA330MenuItem.Checked = false;
         ifly737MaxMenuItem.Checked = false;
         tfdiMd11MenuItem.Checked = false;
+        bbs757MenuItem.Checked = false;
 
         // Set the check on the current aircraft's menu item.
         // NOTE: HeadwindA330Definition derives from FlyByWireA320Definition, so it MUST
@@ -1342,6 +1367,10 @@ public partial class MainForm
         else if (currentAircraft is IFly737MAXDefinition)
         {
             ifly737MaxMenuItem.Checked = true;
+        }
+        else if (currentAircraft is BBS757Definition)
+        {
+            bbs757MenuItem.Checked = true;
         }
     }
 

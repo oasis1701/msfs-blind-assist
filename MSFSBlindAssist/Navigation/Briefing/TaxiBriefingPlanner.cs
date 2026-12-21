@@ -166,7 +166,9 @@ public static partial class TaxiBriefingPlanner
         // position, so it keeps the pass's position-free rules.
         RouteRunwayCrossings.AircraftPosition? sensed = stand == null && r.Own is { } at
             ? new RouteRunwayCrossings.AircraftPosition(at.Lat, at.Lon) : null;
-        var events = RouteRunwayCrossings.InsertRunwayHoldShorts(route, g.Graph.RunwayCenterlines, $"Runway {rwy.RunwayID}", aircraft: sensed);
+        // Without the runways passed round their end ([HLD-28]): the briefing keeps the pavement-only reading.
+        var events = RouteRunwayCrossings.InsertRunwayHoldShorts(route, g.Graph.RunwayCenterlines, $"Runway {rwy.RunwayID}",
+            aircraft: sensed, holdLineEndCrossings: false);
         var unheldRunways = new List<string>();
         var holds = CollectHoldShorts(route, events, notes, unheldRunways);
         // The route ENDS on the departure runway, and the automatic pass never places a stop for a route's
@@ -370,7 +372,10 @@ public static partial class TaxiBriefingPlanner
         // taxiways, not "no route" (N16 exit A to stand P 1).
         if (route.Segments.Count == 0)
             return new InboundRoute(route, new List<HoldShortNote>(), new List<string>(), new List<string>(), CrossesLandingRunway: false);
-        var events = RouteRunwayCrossings.InsertRunwayHoldShorts(route, graph.RunwayCenterlines, "", aircraft: null);
+        // Without the runways passed round their end ([HLD-28]): counting one of the landing runway here would turn
+        // the briefing away from an exit whose route the live handoff guard (pavement reading too) accepts.
+        var events = RouteRunwayCrossings.InsertRunwayHoldShorts(route, graph.RunwayCenterlines, "", aircraft: null,
+            holdLineEndCrossings: false);
         var unheldNotes = new List<string>();
         var unheldRunways = new List<string>();
         var holds = CollectHoldShorts(route, events, unheldNotes, unheldRunways);

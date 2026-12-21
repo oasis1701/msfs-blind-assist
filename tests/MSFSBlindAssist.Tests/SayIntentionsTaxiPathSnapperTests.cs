@@ -902,4 +902,66 @@ public class SayIntentionsTaxiPathSnapperTests
 
     private static string FixturePath(string fileName) =>
         Path.Combine(AppContext.BaseDirectory, "Fixtures", fileName);
+
+    // ---- LocateOnTrack: where the aircraft is on the published track ----
+
+    private static GeoPoint[] MeridianTrack() =>
+        Enumerable.Range(0, 20).Select(i => new GeoPoint(50.0 + i * 0.000252, 8.5)).ToArray();
+
+    [Fact]
+    public void LocateOnTrack_at_the_first_point_is_AtStart_with_the_whole_track()
+    {
+        var track = MeridianTrack();
+        var (ahead, position) = SayIntentionsTaxiPathSnapper.LocateOnTrack(track, track[0].Latitude, track[0].Longitude);
+        Assert.Equal(TrackPosition.AtStart, position);
+        Assert.Equal(20, ahead.Count);
+    }
+
+    [Fact]
+    public void LocateOnTrack_at_point_5_is_Along_and_starts_there()
+    {
+        var track = MeridianTrack();
+        var (ahead, position) = SayIntentionsTaxiPathSnapper.LocateOnTrack(track, track[5].Latitude, track[5].Longitude);
+        Assert.Equal(TrackPosition.Along, position);
+        Assert.Equal(15, ahead.Count);
+        Assert.Equal(track[5], ahead[0]);
+    }
+
+    [Fact]
+    public void LocateOnTrack_60_m_beside_point_5_is_OffTrack_with_the_whole_track()
+    {
+        var track = MeridianTrack();
+        var (ahead, position) = SayIntentionsTaxiPathSnapper.LocateOnTrack(track, track[5].Latitude, track[5].Longitude + 0.00084);
+        Assert.Equal(TrackPosition.OffTrack, position);
+        Assert.Equal(20, ahead.Count);
+    }
+
+    [Fact]
+    public void LocateOnTrack_60_m_beside_the_first_point_is_OffTrack_not_AtStart()
+    {
+        var track = MeridianTrack();
+        var (ahead, position) = SayIntentionsTaxiPathSnapper.LocateOnTrack(track, track[0].Latitude, track[0].Longitude + 0.00084);
+        Assert.Equal(TrackPosition.OffTrack, position);
+        Assert.Equal(20, ahead.Count);
+    }
+
+    [Fact]
+    public void LocateOnTrack_of_no_track_is_NoTrack()
+    {
+        Assert.Equal(TrackPosition.NoTrack, SayIntentionsTaxiPathSnapper.LocateOnTrack(null!, 50.0, 8.5).Position);
+        var (ahead, position) = SayIntentionsTaxiPathSnapper.LocateOnTrack(Array.Empty<GeoPoint>(), 50.0, 8.5);
+        Assert.Equal(TrackPosition.NoTrack, position);
+        Assert.Empty(ahead);
+    }
+
+    [Theory]
+    [InlineData(1, 3, true)]
+    [InlineData(1, 4, false)]
+    [InlineData(2, 5, true)]
+    [InlineData(0, 1, true)]
+    [InlineData(0, 2, false)]
+    public void IsShortEnoughToDescribe_allows_two_track_legs_per_named_leg_plus_one(int named, int track, bool expected)
+    {
+        Assert.Equal(expected, SayIntentionsTaxiPathSnapper.IsShortEnoughToDescribe(named, track));
+    }
 }

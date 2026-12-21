@@ -72,6 +72,10 @@ public sealed class FenixCabinData
 
     /// <summary>True when any stored value is known (not <c>""</c> and not JSON null).</summary>
     public bool AnyKnown => _values.Values.Any(value => value.IsKnown);
+
+    /// <summary>True when any stored value but the named one's is known.</summary>
+    public bool AnyKnownBut(string name)
+        => _values.Any(pair => pair.Value.IsKnown && !string.Equals(pair.Key, name, StringComparison.Ordinal));
 }
 
 /// <summary>
@@ -87,7 +91,9 @@ public sealed class FenixCabinData
 /// 1000, then "Slide In Park" for a closed door with a disarmed slide when the setting is
 /// <c>SlideInPark</c>; the FAP also warns on a missing pressure,
 /// which we do not. The water and waste cautions and their order are the water store's <c>d.showIf</c>
-/// calls, the lavatory one with the details <c>LAV ${K}</c> and the waste-level one at <c>B&gt;30</c>;
+/// calls, the lavatory one with the details <c>LAV ${K}</c> and the waste-level one at <c>B&gt;30</c>
+/// (since the Fenix 3.0.0.8283 bundle <c>B&gt;30&amp;&amp;V</c>, <c>V</c> being its <c>onGround</c> value
+/// through <c>null!=B&amp;&amp;B</c>, so the caution shows on the ground only);
 /// each fires here only on what known values prove, where the FAP starts from
 /// <c>vacuumSystemPowered:false</c> and shows the vacuum caution before any data. "Cautions: none" needs
 /// a known caution input too.
@@ -104,7 +110,8 @@ public static class FenixCabinLines
     public const double SlidePressureLow = 3000;
     /// <summary>The FAP's "Check Door Pressure" limit: a known door pressure below this.</summary>
     public const double DoorPressureLow = 1000;
-    /// <summary>The FAP shows "WASTE TANK NOT EMPTY" when the waste tank is above this percentage.</summary>
+    /// <summary>The FAP shows "WASTE TANK NOT EMPTY" when the waste tank is above this percentage and,
+    /// since Fenix 3.0.0.8283, the aircraft is on the ground.</summary>
     public const double WasteNotEmptyAbove = 30;
 
     private const string NoData = "no data";
@@ -192,7 +199,9 @@ public static class FenixCabinLines
     /// <summary>
     /// The FAP's water and waste cautions that hold, in the FAP's order. Each fires only on what known
     /// values prove, never on an unknown one: the vacuum caution on either value known false (the FAP's
-    /// <c>!B||!K</c>), the lavatory caution for the layout's lavatories whose flush is known not operational.
+    /// <c>!B||!K</c>), the lavatory caution for the layout's lavatories whose flush is known not operational,
+    /// the waste-level caution above <see cref="WasteNotEmptyAbove"/> only while the aircraft is known to
+    /// be on the ground (the FAP's <c>B&gt;30&amp;&amp;V</c> since Fenix 3.0.0.8283).
     /// </summary>
     public static IReadOnlyList<string> Cautions(FenixCabinData data, FenixCabinLayout layout)
     {
@@ -217,7 +226,8 @@ public static class FenixCabinLines
 
         if (data.Bool(FenixCabinNames.WasteTankFull) == true)
             cautions.Add("Vacuum system disabled: waste tank full");
-        if (data.Number(FenixCabinNames.WasteTank) is double waste && waste > WasteNotEmptyAbove)
+        if (data.Number(FenixCabinNames.WasteTank) is double waste && waste > WasteNotEmptyAbove
+            && data.Bool(FenixCabinNames.OnGround) == true)
             cautions.Add("Waste tank not empty, check level: ground service required");
         return cautions.AsReadOnly();
     }
@@ -401,7 +411,8 @@ public static class FenixCabinLines
 
     // A value some caution reads, known in its own kind: the water and waste tanks, waste tank full,
     // the vacuum system and generator, either service panel, a flush of the layout's lavatories, or a
-    // listed main door's door or slide pressure.
+    // listed main door's door or slide pressure. The on-ground flag is not one: alone it proves no
+    // caution absent, it only says where the waste-level one may show.
     private static bool AnyCautionInputKnown(FenixCabinData data, FenixCabinLayout layout)
     {
         string[] numbers = { FenixCabinNames.WaterTank, FenixCabinNames.WasteTank };

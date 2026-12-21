@@ -152,6 +152,8 @@ The FlyByWire flyPad opens with Input Shift+T, in a window called "A320 flyPad E
 - **Ground**: Services (doors, jet bridge, stairs, GPU, baggage, catering, fuel truck), Fuel and Payload. Each door tile carries the door's real name and says whether it is active. Wheel chocks and safety cones read as status lines, "placed" or "not placed". They are information only: the aircraft places them itself.
 - **Payload** and **Fuel**: BA rebuilds these pages as readable lines and fields. Each payload field tells you the current and maximum values and the unit, and the refuel target is offered both as a slider and as a number field.
 - **Settings**: each setting reads its name followed by its choices, with the selected one marked. The "US Units" setting switches BA's own weight readouts (gross weight and fuel) between pounds and kilograms, so what you hear matches the aircraft.
+- **Performance**: the Top of Descent and Temperature Correction tabs read one box after another (Ground Speed, Data and Result; Airfield Data, Published Altitudes and Results), and every field says what it is. On Top of Descent, the buttons that tie a field to the aircraft carry the field's name: *"Current Altitude: SYNC"* reads *"Current Altitude: DESYNC"* while the field follows the aircraft, and *"Angle: Clear"* empties the angle. The result is one sentence, such as *"Start your descent about 100 NM before target"*; a temperature correction gives one line per altitude, such as *"Published 3000, Corrected 3130"*. The A32NX's Takeoff and Landing calculators have not had this treatment yet.
+- **Errors and warnings**: the flyPad shows many messages as pop-ups that vanish after a second or a few seconds, such as *"Beyond Takeoff Weight Limit - Max 19943 lb"* when a takeoff calculation fails. BA speaks each one as it appears, starting with "Error:" or "Warning:". An error also stays at the top of the page with a **Dismiss** button after it that names the error, until you press that button or press the control that caused it again (for example, Calculate after you correct a value). An error that arrives a while after your press, such as a failed SimBrief download, goes only when you press Dismiss. Warnings and other notices are spoken once and are not kept. Errors written into a page, such as two throttle detents overlapping on the throttle calibration page, are spoken and listed the same way, and they go away by themselves when you fix the problem.
 
 <div class="callout note" role="note" markdown="1">
 
@@ -296,7 +298,7 @@ In each window, type the value and press Enter; in the altimeter window, only En
 
 The altimeter window sets both sides. A typed value always ends in QNH, and choosing QNH or STD in its Mode list pushes or pulls both baro knobs. When the setting is done, BA reads both sides back: *"Both altimeters set: 1015, 29.97."* when both are set to the same QNH, or each side by name otherwise (a side still in STD included), for example *"Captain altimeter 1015, 29.97. First officer altimeter still in STD."*
 
-The FCU and baro knobs and their push and pull all go through the MobiFlight WASM module, so they need it installed. The push and pull keys and the Output FCU readouts work as on the FlyByWire aircraft.
+The FCU and baro knobs and their push and pull all go through the MobiFlight WASM module, so they need it installed. If it is missing, BA says *"MobiFlight calculator path unavailable. Some cockpit controls may not respond."* about a minute after connecting, and after that a typed FCU or altimeter value answers, for example, *"Altitude not set: MobiFlight module not responding."* An FCU value typed in that first minute is tried, and if the knob does not move you hear the same sentence. The push and pull keys and the Output FCU readouts work as on the FlyByWire aircraft.
 
 ### MCDU {#mcdu-2}
 
@@ -311,13 +313,13 @@ The selected option in a group is marked with a star. For example, on the failur
 The Fenix tablet opens with Input Shift+T (in Output mode, Shift+T toggles trim announcements instead), in a window called "Fenix EFB". On its own, the Fenix v3 tablet cannot be used with a screen reader, so BA adds what it lacks: every app is a button you can Tab to, every switch, box and list says its name, and selections and open chapters say their state. Read it in browse mode, like a web page; the window itself is described in [The Fenix and iFly EFBs](planning-your-flight.md#the-fenix-and-ifly-efbs).
 
 - **Getting around:** Alt+Home goes back to the EFB's home screen from anywhere, even from a text box. In an app, the "App switcher" button opens the list of apps.
-- **Takeoff and Landing:** each result reads its label right before its value, for example "V1" and then "142"; a result not worked out yet says "not computed". Landing's runway condition is one Tab stop where the arrow keys choose the code, and each system's page of faults has a "Back" button, with the faults as check boxes.
+- **Takeoff and Landing:** each result reads its label right before its value, for example "V1" and then "142"; a result not worked out yet says "not computed". Landing's two wind figures each follow what their arrow shows: "Crosswind from the left" or "Crosswind from the right", and "Headwind" or "Tailwind". Landing's runway condition is one Tab stop where the arrow keys choose the code, and each system's page of faults has a "Back" button, with the faults as check boxes.
 - **Failures:** a failure says ", failed" or ", armed", and a chapter with an active failure says ", has failures".
 - **Settings:** every on/off option is a switch named by its setting. Each "More options" button opens its menu with the focus inside it, read right after the button; Escape or the "Close menu" button closes it. Your Navigraph account, one way for Fenix v3 to get current navigation data, is connected on the Connections page; the other is importing a navigation data file on the MCDU's DATA, A/C STATUS page.
-- **Quick settings** has a "Close quick settings" button.
+- **Quick settings** has a "Close quick settings" button. Its "Cycle sim rate" button says the rate it is on after its name, for example "NORMAL", and "AP REQUIRED" while the autopilot is off; the Fenix only lets you change the rate with the autopilot on, and until then Tab skips the button, so find it in browse mode.
 - **Escape** first closes an open menu, drop-down list or the Panel States pop-up; the next Escape closes the window.
 - **The MCDU and FAP pages** cannot be read with a screen reader. If you open one, BA takes you back to the home screen and tells you where to go instead: *"The EFB's MCDU can't be read with a screen reader. Use the MCDU window instead: input mode, then Shift+M."* or *"The EFB's FAP can't be read with a screen reader. Use the Fenix windows list instead: input mode, then Control+Shift+F."*
-- **Charts:** the map is pictures only; it is announced as "Moving map".
+- **Charts:** the map is pictures only; it is announced as "Moving map". The buttons after it work: "Center map on aircraft position", "Track aircraft", "Zoom in" and "Zoom out". When you press "Track aircraft", the Fenix puts "Stop tracking aircraft" in its place, and the other way round.
 
 For documents, failures and options, the Fenix windows below are quicker: they search when you press Enter, open the pinned ECAM procedure with one key, and tell you what the Fenix did.
 
@@ -482,7 +484,7 @@ With the Fenix loaded, BA also announces these from the cabin, whether or not th
 - *"Cabin ready"*, once, when the cabin crew reports the cabin ready. In Fenix v3 the virtual purser reports it; your cabin call from the cockpit no longer makes the cabin ready.
 - A passenger or cargo door opening or closing, for example *"Door 1 left open"* or *"Forward cargo door closed"*. A door you open or close in the Cabin window is said only once, by the window.
 - *"Slides armed"* or *"Slides disarmed"*, when the passenger doors' slides are all armed or all disarmed.
-- *"Cabin caution:"* and the caution, when one appears on the flight attendant panel.
+- *"Cabin caution:"* and the caution, when one appears on the flight attendant panel. The panel shows "Waste tank not empty" only on the ground; after a landing BA says it about a minute after touchdown, so it does not talk over the landing roll.
 
 Each has its own row at the end of the Fenix Monitor Manager: "Cabin ready", "Cabin doors opening and closing", "Cabin slides armed and disarmed" and "Cabin cautions".
 

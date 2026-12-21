@@ -54,7 +54,8 @@ public sealed class FenixCabinReadyEdge
 /// that can still speak (<see cref="FenixCabinOwnPresses"/>), so the change is said once. Its
 /// baseline still moves, so it is not said later either.</para>
 /// <para>After the Fenix has not answered for more than <see cref="OutageRebaseline"/> (every polled value
-/// unknown: the data service down, the Fenix reloading), the first values that answer again are a new silent
+/// unknown, the aircraft's on-ground flag not counted: the data service down, the Fenix reloading), the first
+/// values that answer again are a new silent
 /// baseline for all four kinds, so a second flight loaded in the same session is not read out as
 /// a burst of changes. A shorter outage, or a value unknown on its own, keeps the baseline.</para>
 /// <para>Values arrive on a thread-pool thread ([FNX-2]). What to say is posted to the UI
@@ -264,7 +265,10 @@ public sealed class FenixCabinReadyMonitor : IDisposable
             if (string.Equals(name, LastPolledName, StringComparison.Ordinal))
             {
                 DateTime now = _clock();
-                bool answering = _poll.AnyKnown;
+                // The on-ground flag is the aircraft's, not the cabin's, and what it reads while the Fenix
+                // reloads was never measured: alone it is no answer, so an outage is judged as before it joined
+                // the poll.
+                bool answering = _poll.AnyKnownBut(FenixCabinNames.OnGround);
                 if (answering)
                 {
                     RebaselineAfterLongOutage(now);

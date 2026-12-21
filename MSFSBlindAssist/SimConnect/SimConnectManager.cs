@@ -245,8 +245,8 @@ public partial class SimConnectManager
     public bool IsMobiFlightConnected => mobiFlightWasm?.IsConnected == true;
 
     // End-to-end calc-path verification: MainForm's bridge probe calc-writes a nonce
-    // L:var (MSFSBA_BRIDGE_PROBE, registered by the aircraft that opt in — the FBW defs
-    // and the TFDi MD-11; MainForm's timer gates on that registration) and reads it back over
+    // L:var (MSFSBA_BRIDGE_PROBE, registered by the aircraft that opt in — the FBW defs,
+    // the TFDi MD-11, the BlueBird 757 and the Fenix; MainForm's timer gates on that registration) and reads it back over
     // the independent data-def channel. A match PROVES the WASM module executed our
     // RPN — the only presence signal that works when the module's response side is
     // silent (IsMobiFlightConnected is true even when no WASM module is installed,
@@ -729,6 +729,9 @@ public partial class SimConnectManager
         public string AtcAirline;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
         public string TrafficState;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string Title;
+        public double WingSpanFt;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi, Pack = 1)]
@@ -1525,6 +1528,12 @@ public class AiTrafficDataEventArgs : EventArgs
     public string FromAirport      { get; set; } = "";
     public string ToAirport        { get; set; } = "";
     public string Airline          { get; set; } = "";
+    /// <summary>The raw ATC MODEL: for AIG traffic only a family ("$$:Triple 7"), which is why sizing reads <see cref="Title"/> first.</summary>
+    public string AtcModel         { get; set; } = "";
+    /// <summary>The model's <c>[FLTSIM.N] title</c>: names the installed model, so the ground-traffic monitor can measure it.</summary>
+    public string Title            { get; set; } = "";
+    /// <summary>The wing span the model's flight model declares, feet; not to be trusted on its own (15.5 m for most IVAO models).</summary>
+    public double WingSpanFt       { get; set; }
 }
 
 /// <summary>A ground-traffic sweep completed; <see cref="RequestId"/> is the id it was requested under.</summary>

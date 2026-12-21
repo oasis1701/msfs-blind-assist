@@ -66,15 +66,18 @@ public static class Md11FoFlowDefinitions
     /// connected over it) is the executor's to finish: it requests APU power, or the flow would
     /// wait for APU power and stop. A start from that button still running when the step reads
     /// it gets its power from a later step once it runs: Before Start's BS_APU_PWR, Parking's
-    /// PK_APU_PWR.
+    /// PK_APU_PWR. Running under an engine generator (After Landing: AVAIL lit, ON dark, an engine
+    /// running) it stands by and is "Already set" too: a press there shuts it down (measured
+    /// 2026-12-16, FO_APU_STANDING_BY).
     /// </summary>
     private static bool ApuStartingOrPowering(Md11FoStateEvaluator s)
-        => s.GetValue("MD11_APU_STATE") is var v && (v > 0.5 && v < 1.5 || v >= 1.5 && v < 2.5 && s.IsOn("FO_APU_POWER_ON"));
+        => s.GetValue("MD11_APU_STATE") is var v
+           && (v > 0.5 && v < 1.5 || v >= 1.5 && v < 2.5 && (s.IsOn("FO_APU_POWER_ON") || s.IsOn("FO_APU_STANDING_BY")));
 
     /// <summary>Parking's APU power step runs (else it is silent, FO-20): no power source reads on
-    /// yet, and the APU is starting or running.</summary>
+    /// or standing by yet, and the APU is starting or running.</summary>
     internal static bool ApuOwedItsPower(Md11FoStateEvaluator s)
-        => !s.IsOn("FO_APU_OR_EXT_POWER_ON") && s.GetValue("MD11_APU_STATE") is var v && v > 0.5 && v < 2.5;
+        => !s.IsOn("FO_POWER_SOURCE_READY") && s.GetValue("MD11_APU_STATE") is var v && v > 0.5 && v < 2.5;
 
     // ------------------------------------------------------------------ Power Up (TFDi Cockpit Entry + quick-start power-up)
     private static Flow BuildPowerUp() => new()
@@ -452,17 +455,20 @@ public static class Md11FoFlowDefinitions
             // After Landing's "APU: start" is "Already set" over an APU still starting: started from
             // the aft-overhead APU START button, it then ran with its power off, and the guard below
             // waited for a power source and stopped the flow with the engines running. With no power
-            // source on and the APU starting or running, its power is requested once it runs
-            // (X.ApuPower waits out the start; a request already made lights ON within the settle and
-            // nothing is pressed). Otherwise silent (FO-20).
-            // Spoken before the wait, so it says the wait.
+            // source on or standing by and the APU starting or running, X.ApuPower waits out the
+            // start. APU PWR is then pressed only with every engine read stopped: with an engine
+            // running the APU stands by (AVAIL lit, ON dark) and a press shuts it down (measured
+            // 2026-12-16; this step did that to the APU After Landing had started). Otherwise
+            // silent (FO-20). Spoken before the wait, so it says the wait.
             Provider("PK_APU_PWR", "APU power: ON once the APU runs", X.ApuPower, s => ApuOwedItsPower(s) ? 1 : null),
             // The fuel cut takes the engine generators off the busses: APU power or external power
-            // must be on first, or the aircraft drops to its battery (After Landing's APU start is a
-            // press with no wait). Before Start guards the reverse. Read only; up to two minutes for
-            // an APU still starting, then the flow stops with the engines running.
-            Skip(WaitForField("PK_POWER_SOURCE", "APU or external power on", "FO_APU_OR_EXT_POWER_ON", On, 120,
-                onTimeout: FlowStepFailurePolicy.Stop), s => s.IsOn("FO_APU_OR_EXT_POWER_ON")),
+            // must be on first, or the APU standing by to take them (it does by itself, ON lit
+            // within 10 s, measured 2026-12-16), or the aircraft drops to its battery (After
+            // Landing's APU start is a press with no wait). Before Start guards the reverse. Read
+            // only; up to two minutes for an APU still starting, then the flow stops with the
+            // engines running.
+            Skip(WaitForField("PK_POWER_SOURCE", "APU or external power ready", "FO_POWER_SOURCE_READY", On, 120,
+                onTimeout: FlowStepFailurePolicy.Stop), s => s.IsOn("FO_POWER_SOURCE_READY")),
             Also(Done(Skip(Multi("PK_FUEL", "Fuel switches: OFF", (FuelL, 0), (FuelC, 0), (FuelR, 0)),
                 s => s.IsOn("FO_FUEL_SWITCHES_OFF")), "PK_FUEL"), "PKC_FUEL"),
             Also(Done(Skip(SW("PK_SEAT_BELTS", "Seat belt signs: OFF", SeatBelts, 0), s => s.IsPosition(SeatBelts, 0)), "PK_SEAT_BELTS"),

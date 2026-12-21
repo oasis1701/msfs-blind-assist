@@ -537,6 +537,28 @@ public class FenixCabinReadyMonitorTests
     }
 
     [Fact]
+    public void The_on_ground_flag_alone_is_no_answer_from_the_cabin()
+    {
+        // The flag belongs to the aircraft, not to the cabin, and what it reads while the Fenix reloads was never
+        // measured: if it kept answering through a reload, the second flight's cabin must still be a new baseline.
+        var (monitor, source, spoken, clock) = Outage();
+        using (monitor)
+        {
+            SendPoll(source, Cabin(ready: false, doorOpen: false, armed: true, panelOpen: false));
+            for (int second = 1; second <= 10; second++)
+            {
+                clock.Now = T0 + TimeSpan.FromSeconds(second);
+                SendPoll(source, (FenixCabinNames.OnGround, True));
+            }
+            clock.Now = T0 + TimeSpan.FromSeconds(10.5);
+            SendPoll(source, With(Cabin(ready: true, doorOpen: true, armed: false, panelOpen: true),
+                new[] { (FenixCabinNames.OnGround, True) }));
+
+            Assert.Empty(spoken.Texts);
+        }
+    }
+
+    [Fact]
     public void Dispose_stops_the_background_announcements_too()
     {
         var ui = new QueueContext();

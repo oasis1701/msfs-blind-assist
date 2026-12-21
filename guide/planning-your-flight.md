@@ -17,6 +17,8 @@ Chapter 1 of 2 in [Part 4: Planning and Preflight](index.md#part-3-planning-and-
 - [The Flight Planning Window](#flight-planning-efb)
 - [The AI Route Briefing](#planning-route-briefing)
 - [Aircraft EFBs](#aircraft-efb)
+- [The In-Sim Tablet (MSFS 2024)](#in-sim-tablet)
+- [The In-Sim Toolbar (MSFS 2024)](#in-sim-toolbar)
 - [Flows and Checklists](#checklists)
 - [Tracking Waypoints](#fix-tracking)
 - [NAV Radios](#planning-nav-radios)
@@ -438,6 +440,7 @@ The tablet you get depends on the aircraft:
 | TFDi MD-11 | Input Shift+T | MD-11 EFB |
 | Fenix A320 | Input Shift+T | Fenix EFB |
 | iFly 737 MAX8 | Input Shift+T | iFly 737 EFB |
+| BlueBird 757-200 | Input Shift+T | 757 EFB |
 | HorizonSim 787-9 | none | BA says *"787 E F B not available."* |
 
 </div>
@@ -449,6 +452,8 @@ The tablet you get depends on the aircraft:
 </div>
 
 The aircraft must be loaded and its tablet working; nothing needs installing in your Community folder. Each tablet's pages are described in [Airbus Aircraft](airbus-aircraft.md) and [Boeing Aircraft and the MD-11](boeing-aircraft-and-the-md-11.md).
+
+MSFS 2024 also has a tablet of its own, meant for its default aircraft, which have no tablet of their own. BA opens it from the Extras menu, but it is not a replacement for the tablets above: see [The In-Sim Tablet (MSFS 2024)](#in-sim-tablet).
 
 ### The flyPad, PMDG and MD-11 tablets {#the-flypad-pmdg-and-md-11-tablets}
 
@@ -487,6 +492,8 @@ BA keeps the window up to date by itself, several times a second, and changes va
 
 If BA cannot reach the tablet, F6 says, for example, *"flyPad not connected. Make sure the aircraft is loaded and the tablet is powered on."* Wait until the aircraft has fully loaded and try again.
 
+If another program is connected to the MD-11 tablet, the simulator does not let BA read it. After about 10 seconds of trying, BA says *"EFB not connected. The simulator keeps closing the connection; another program may be using it."* if the window is open; if you open the window before the tablet has loaded, its page says *"Waiting for the EFB. The simulator keeps closing the connection; another program may be using it."* instead. F6 says it too. Close the other program and BA connects within about 10 seconds while the window is open; while the window is closed BA stops trying, and tries again as soon as you open it. The PMDG tablet window reconnects by itself too, but cannot tell this case apart, so F6 gives the usual sentence.
+
 <div class="callout note" role="note" markdown="1">
 
 **Note:** The web view these windows use is Microsoft's free Edge WebView2 Runtime, which comes with Windows 11 and most Windows 10 installations. On a computer where it cannot start, these windows fall back to a plain list of controls: press Tab and Shift+Tab to move between them, and type in a field and press Enter to send it (BA says, for example, *"Set Passengers to 150"*). Installing or repairing the WebView2 Runtime from Microsoft's website restores the normal window.
@@ -501,6 +508,155 @@ The Fenix A320 and the iFly 737 MAX8 serve their tablets as real web sites on yo
 - **iFly 737 EFB:** opens the iFly SP1 tablet, with its Performance, Navigraph and SimBrief, Payload and Balance, Ground Services, Doors and other apps. BA says *"iFly EFB loaded."* when the page is ready. If the iFly EFB is not running yet, a message explains why and a **Retry** button is focused. Press Escape to close, F5 to reload, and Alt+Home to go back to the EFB's main page.
 
 Both windows hide rather than close, so when you reopen them you are back on the page you left.
+
+## The In-Sim Tablet (MSFS 2024) {#in-sim-tablet}
+
+### What it is {#in-sim-tablet-what}
+
+Microsoft Flight Simulator 2024 has a tablet of its own, with a Flight Planner, an Aircraft app (mass and balance, take-off and landing performance, checklists) and other apps. BA opens it in an accessible window called "In-Sim Tablet". It is meant for MSFS 2024's default aircraft, which have no tablet of their own.
+
+MSFS 2020 has no such tablet.
+
+<div class="callout warning" role="note" markdown="1">
+
+**Warning:** These aircraft have their own tablet and flight computer: the FlyByWire A320neo and A380X, the Headwind A330-900neo, the Fenix A320, the PMDG 737 and 777, the iFly 737 MAX8, the TFDi MD-11, the BlueBird 757-200 and the HorizonSim 787-9. On them, use the aircraft's own tablet (Input Shift+T, see [Aircraft EFBs](#aircraft-efb)) and flight computer, and never send a flight plan from the in-sim tablet: it causes problems with the aircraft.
+
+</div>
+
+### When to use it {#in-sim-tablet-when}
+
+With one of MSFS 2024's default aircraft:
+
+- To load your latest SimBrief plan into the simulator's Flight Planner with one press, then send it to the aircraft.
+- To use the tablet's mass and balance, performance and checklist pages.
+
+### How to use it {#in-sim-tablet-how}
+
+In the main window, open the **Extras** menu and choose **In-Sim Tablet (FS2024 Native)**. The window is the same kind as the flyPad, PMDG and MD-11 tablet windows, so you read it in browse mode and use the same keys (F5 to re-read, F6 for the connection status, Alt+F4 to hide it): see [The flyPad, PMDG and MD-11 tablets](#the-flypad-pmdg-and-md-11-tablets).
+
+What the window shows:
+
+- **The dock comes first:** one tab per app, the open one marked *"(current page)"*. Press a tab to open that app.
+- **A pop-up comes before the page,** such as the box for typing a route, and its title is spoken as it opens.
+- **Seats, cargo and fuel tanks** are edit fields named with their unit and limit, for example *"Co-Pilot (LBS, max 300)"*. Type a weight and press Enter.
+- **Checklist items and switches** are check boxes.
+- **The Import, Save and Send menus** show as one button for each choice in them.
+- **Flight Planner waypoints** are one line each, for example *"SOONE: Hdg 138°, Dist 24.6 NM"*.
+- The map and the charts are pictures, so they cannot be read.
+
+The tablet does not need to be on screen: the window works with the toolbar tablet closed and the camera anywhere. Typing in the window never takes your keyboard away from the simulator, so the sim's keys and BA's hotkeys keep working. The window stays open when you change aircraft.
+
+### Loading your SimBrief plan {#in-sim-tablet-simbrief}
+
+You need your SimBrief username in BA's settings first: see [Setting your SimBrief username](#setting-your-simbrief-username).
+
+1. Open the Flight Planner from the dock. A **Load latest SimBrief plan** button appears right after the dock.
+2. Press it. BA fetches your latest SimBrief plan, types its route into the tablet with the cruise altitude, adds SimBrief's SID and STAR by name, and sets SimBrief's departure and arrival runways.
+3. Listen to the summary, then check the plan on the Route page. When a runway is set, the tablet can choose an approach by itself (for example *"ILS 1 via Direct"*); the summary names every procedure the tablet chose, so you know what you will be sending. The tablet does not take the SID's or STAR's transitions from the route.
+4. Send it yourself, and only to a default aircraft: BA never sends the plan for you. On the Route page, press the Send button for the avionics (there are also buttons to send it to ATC, or to both). Never send it to an aircraft that has its own flight computer (see the warning above).
+
+### What you will hear {#in-sim-tablet-hear}
+
+- *"Loading your SimBrief plan."* when you press the button, then a summary: both airports with their runways, the number of waypoints, the cruise altitude, and any procedure the tablet chose.
+- The same summary again if you press the button a second time, as the tablet loads the plan again.
+- *"The SimBrief plan is still loading."* if you press the button again before the first press has finished.
+
+### If something goes wrong {#in-sim-tablet-problems}
+
+- ***"The in-sim tablet is only in MSFS 2024."*** You are flying MSFS 2020, which has no such tablet.
+- ***"In-sim tablet not connected. Make sure MSFS 2024 is running and a flight is loaded."*** (from F6) MSFS 2024 is not running or is still loading the flight. The window connects by itself once the flight has loaded.
+- ***"In-sim tablet not connected. The simulator keeps closing the connection; another program may be using it."*** Another program is connected to the tablet, and the simulator lets only one program at a time read it: whichever connected first keeps it. Cockpit2Ground is one: it connects to the tablet when it starts, for its GSX message suppression. After about 10 seconds of trying, BA says this if the window is open; if you open the window before the tablet has loaded, the page says it instead, and F6 says it too. Close the other program and BA connects within about 10 seconds while the window is open; while the window is closed BA stops trying, and tries again as soon as you open it. If you open BA's In-Sim Tablet before you start the other program, BA keeps the tablet and the other program cannot use it: Cockpit2Ground's GSX message suppression then stops working.
+- ***"Add your SimBrief username in Settings, SimBrief, to load a plan."*** See [Setting your SimBrief username](#setting-your-simbrief-username).
+- ***"Could not fetch your SimBrief plan: …"*** BA could not get a plan from SimBrief, for example with no internet connection or no plan generated yet for your username. Check both and press the button again.
+- ***"The sim tablet's flight plan is locked, so a route cannot be entered now."*** The tablet is not taking a new route at the moment. Try again later.
+- ***"The sim tablet did not take the route."*** The tablet would not save the route. Check the plan in SimBrief and press the button again.
+
+## The In-Sim Toolbar (MSFS 2024) {#in-sim-toolbar}
+
+### What it is {#in-sim-toolbar-what}
+
+Microsoft Flight Simulator 2024 has a toolbar of its own, which opens the simulator's panels. BA reads four of them in an accessible window called "In-Sim Toolbar": Weather (the weather, the time and the date), Camera, Communication (the ATC menu and the radios) and Custom Toolbar (which buttons the toolbar shows). It works with every aircraft.
+
+MSFS 2020 has no such toolbar.
+
+### When to use it {#in-sim-toolbar-when}
+
+- To set the time of day and the date of your flight.
+- To choose a weather preset, or switch live weather on or off.
+- To change camera settings, or switch to one of the simulator's camera views.
+- To read and answer the simulator's own ATC menu.
+
+### How to use it {#in-sim-toolbar-how}
+
+In the main window, open the **Extras** menu and choose **In-Sim Toolbar (FS2024 Native)**. The window is the same kind as the flyPad, PMDG and MD-11 tablet windows, so you read it in browse mode and use the same keys (F5 to re-read, F6 for the connection status, Alt+F4 to hide it): see [The flyPad, PMDG and MD-11 tablets](#the-flypad-pmdg-and-md-11-tablets).
+
+At the top of the window are four panel buttons, with the simulator's own names in the simulator's language: in English, **Weather**, **Camera**, **Communication** and **Custom Toolbar**. Opening the window opens nothing in the simulator; below the buttons it says *"Choose a panel."*
+
+- **Choosing a panel** opens it in the simulator and reads it in the window, below the four buttons. While it opens, the window says, for example, *"Opening Weather…"*. Once it is read, its button says *"(current page)"*. A panel that is open in the simulator but not shown in the window has *"(open)"* after its name.
+- **One panel at a time:** choosing another panel closes the first one in the simulator.
+- **Leaving closes it:** hiding or closing the window closes the panel in the simulator, also a panel that was already open before you chose it in the window. So does closing BA.
+
+Inside a panel:
+
+- **Buttons and tabs:** press Enter or Space. You hear *"Activating"* and the button's name, and the press goes to the panel in the simulator. A tab or button that is chosen has *"(selected)"* after its name. A button the panel has switched off has *", dimmed"* at the end of its name, and pressing it says *"Unavailable"*.
+- **Check boxes** are the panel's switches.
+- **Sliders:** a setting with a number is a slider. Move it with the arrow keys, and your screen reader says the new number. The simulator draws a number field beside each of its sliders; the window leaves that field out, so every setting is there once.
+- **Choice lists:** move through them with the arrow keys. BA sets your choice in the simulator a moment after you stop, so you can arrow past choices without each one being sent. Choices that have the same name in the simulator are numbered so you can tell them apart, for example *"Storm 1"* and *"Storm 2"*.
+- **Previous and next buttons:** a setting that steps through values, such as the month, is two buttons that say the value, for example *"Month December, previous"* and *"Month December, next"*. When you press one, BA says its new name with the new value.
+- **Long lists:** when a list holds more rows than the window shows, it has an **Earlier rows** button before its rows and a **Later rows** button after them, which say which rows are shown, for example *"Later rows (showing 16 to 24 of 24)"*. Press them to move through the list.
+
+Pressing and typing in the window does not take your keyboard away from the simulator, so the sim's keys and BA's hotkeys keep working.
+
+### Weather {#in-sim-toolbar-weather}
+
+The panel has two tabs, **Live** and **Custom**. They are more than two pages: **pressing one changes the simulator's weather.** Live switches live weather on. Custom shows the time and the weather presets. After you press either tab, BA says what the panel then shows: *"Live weather on."* or *"Live weather off."*
+
+The **Custom** tab:
+
+- Under the heading **Time**: the **Real time** check box, the local time and the UTC time, then an edit field, *"Local time, hours and minutes"*, which shows the local time in 24-hour form, for example *03:04*. Type a time and press Enter: *15:30*, *1530* or *3:30 PM* all work. BA sets it in the simulator and says the time the panel then shows, for example *"Time 3:30 PM UTC+1"*. Only Enter sets it; if you leave the field without pressing Enter, nothing changes and BA says so. A time BA cannot read is refused, and BA says so. Two buttons step the time by a minute, for example *"Time 3:04 AM UTC+1, less"* and *"Time 3:04 AM UTC+1, more"*, and previous and next buttons set the **Month**, **Day** and **Year**. Each of these buttons says the new value when you press it. While the simulator follows real time, the Real time check box is unavailable; checking it later puts the date and the time back to real time.
+- Under **Weather**: the **Live Weather** check box, and a choice list called **Weather preset** with the simulator's presets and your own, such as *"Clear skies"*. The list is there only while Live Weather is unchecked.
+
+The **Live** tab reads the date, the local time and the UTC time, then three lines that say what is live: *"Traffic of the past 24 hrs"*, *"Weather of the past 24 hrs"* and *"Live players"*, each followed by *on* or *off*.
+
+**Getting your weather preset back.** If you fly with a weather preset, also one that a weather add-on fills, a press of the Live tab replaces it with live weather, and going back to Custom does not bring it back by itself: Live Weather stays checked. To get it back, press **Custom**, uncheck **Live Weather** (the list then shows *"Clear skies"*), and choose your preset in **Weather preset**. Setting a time while live weather is on has the same effect: the simulator switches live weather off and shows *"Clear skies"*.
+
+BA leaves out the parts of this panel that are worked by dragging with the mouse, and those for building a preset of your own: the cloud and wind layer editor, the **Settings** section (precipitation, snow, lightning, temperature and pressure), the **Show 3D thermal** check box, the buttons that save, rename and delete a preset, and the Live tab's *24h history* bar.
+
+### Camera {#in-sim-toolbar-camera}
+
+The tabs **Cockpit**, **External**, **Showcase** and **Addons** choose the camera, so pressing one moves the simulator's view. Then come **Reset position**, check boxes such as **Smartcam**, previous and next buttons for **Camera type** and **Zoom type**, and sliders for **Zoom level**, **Freelook Speed** and **Freelook Momentum**. Each slider's number is the one the simulator keeps for that setting. Freelook Speed runs from 10 to 100 and cannot hold every number: 15, 25 and so on up to 95 come back one higher. At the end are the groups of camera views (Pilot, Instrument, Quickview, Smartcam targets), each a button that says *"(collapsed)"* or *"(expanded)"*: press one to open it, and its views follow it as buttons. A long group has the Earlier rows and Later rows buttons.
+
+### Communication {#in-sim-toolbar-communication}
+
+The tabs are the radios (**COM1**, **COM2**, **COM3**), **Intercom** and **Group**, with *"Tabs, previous"* and *"Tabs, next"* buttons beside them. The heading is the station you are tuned to, with its frequency. The ATC choices follow as numbered buttons, as the simulator shows them, for example *"3 - Request Taxi to Gates"*: press one to choose it.
+
+### Custom Toolbar {#in-sim-toolbar-custom}
+
+A **Reset position** button, then one check box for each of the toolbar's other buttons, named after it (Basic controls, Weather, EFB, Camera and so on, and the buttons of your add-ons).
+
+### What you will hear {#in-sim-toolbar-hear}
+
+- *"Weather panel closed."* (with the panel's name) when the panel shown in the window is closed in the simulator, for example from the simulator's own toolbar. Choose its button again to open it again.
+- *"Activating"* and the button's name when you press a button or a tab, as in the other tablet windows; *"Unavailable"* when the button is dimmed.
+- The new name of a previous, next, less, more, Earlier rows or Later rows button after you press it.
+- *"Live weather on."* or *"Live weather off."* after you press Weather's Live or Custom tab: what the panel shows once the simulator has answered.
+- *"Time 3:30 PM UTC+1"* (the time the panel then shows) after you set a time in Weather, and *"Local time, hours and minutes: 25:00 not entered. Type hours and minutes, for example 15:30 or 3:30 PM."* when BA cannot read the time you typed. Nothing is changed in the simulator then.
+- *"Not pressed: the panel changed. Press it again."* when the panel changed just as you pressed a button, and *"Not set: the panel changed. Set it again."* for a value you set. BA sent nothing to the simulator.
+- Nothing else for a check box, a slider or a choice list: your screen reader says the control, and the change shows in the window.
+
+### What it does not cover {#in-sim-toolbar-not-covered}
+
+The Basic controls panel, the panels that add-ons put on the simulator's toolbar, and the toolbar itself are not in the window. The simulator's own tablet has its own window: see [The In-Sim Tablet (MSFS 2024)](#in-sim-tablet).
+
+### If something goes wrong {#in-sim-toolbar-problems}
+
+- ***"The in-sim toolbar is only supported in MSFS 2024."*** You are flying MSFS 2020, which has no such toolbar.
+- ***"In-sim toolbar not connected. Make sure MSFS 2024 is running and a flight is loaded."*** (from F6) MSFS 2024 is not running or is still loading the flight. The window connects by itself once the flight has loaded.
+- ***"Could not open the Weather panel."*** (with the panel's name) The simulator did not open the panel, or BA could not read it. Choose its button again.
+- ***"Weather panel did not close."*** (with the panel's name) BA pressed the panel's toolbar button to close it, and the simulator still shows it as open. You can hear this a few seconds after you have hidden the window. The panel's button in the window says *"(open)"*: choose it, then choose another panel or hide the window, and BA presses it once more.
+- **The panel's content gives way to *"Opening Weather…"* by itself.** BA lost the panel's page in the simulator and is looking for it again. The content comes back by itself; if it does not, you hear *"Could not open the Weather panel."*
+- ***"Not pressed: the panel changed. Press it again."*** or ***"Not set: the panel changed. Set it again."*** When the panel changes just as you press or set something, as the ATC choices in Communication do by themselves, BA does not send it, because it could reach another control than the one you heard. The window then shows the panel as it is now: press or set it again.
+- ***"Waiting for the simulator's toolbar."*** BA has lost the simulator's toolbar. For the panel that was shown, BA says, for example, *"Weather panel closed."*, and closes it in the simulator when the toolbar comes back. Nothing opens by itself, so choose the panel again then.
 
 ## Flows and Checklists {#checklists}
 

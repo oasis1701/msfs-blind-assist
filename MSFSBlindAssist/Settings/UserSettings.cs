@@ -48,6 +48,13 @@ public class UserSettings
         /// </summary>
         public bool AnnounceTimeWithSeconds { get; set; } = false;
 
+        /// <summary>
+        /// When true (the default), every announcement a screen reader speaks is also shown on its braille
+        /// display. Off for a pilot who reads a display (the MCDU) in braille, where an announcement arriving
+        /// would replace the line being read. Speech is unchanged. Configurable in Announcement Settings.
+        /// </summary>
+        public bool BrailleAnnouncements { get; set; } = true;
+
         // ── VATSIM (vPilot) announcements ────────────────────────────────────
         // Master switch is OFF by default: turning it on is what installs the plugin
         // into vPilot's Plugins folder, so it must be a deliberate act.
@@ -404,6 +411,17 @@ public class UserSettings
         [JsonIgnore]
         public HashSet<string> Md11DisabledMonitorVariablesSet { get; private set; } = new HashSet<string>();
 
+        // Auto-announced BlueBird 757-200 variables the user has muted via the 757 Monitor Manager
+        // (Ctrl+M, BBS757MonitorManagerForm). Consulted in MainForm.OnSimVarUpdated when
+        // AircraftCode == "BBS_757" — at the generic gate (the status rows) AND via the Suppressed
+        // wrap (the base trim and glideslope call-outs speak from INSIDE ProcessSimVarUpdate).
+        // Persisted across sessions.
+        public List<string> BBS757DisabledMonitorVariables { get; set; } = new List<string>();
+
+        /// <summary>Runtime-only HashSet sidecar of <see cref="BBS757DisabledMonitorVariables"/>. See <see cref="FenixDisabledMonitorVariablesSet"/>.</summary>
+        [JsonIgnore]
+        public HashSet<string> BBS757DisabledMonitorVariablesSet { get; private set; } = new HashSet<string>();
+
         // The MD-11 walker's learned step polarity (docs/md11.md §3): node ids whose step events run
         // INVERTED relative to the walker's conventional guess (left click / wheel up = increase).
         // Absent = conventional. Written the moment a wrong-way step teaches the walker, read on the
@@ -636,8 +654,8 @@ public class UserSettings
         }
 
     /// <summary>
-    /// Rebuilds the seven *DisabledMonitorVariables HashSet sidecars from their backing Lists.
-    /// Every known mutation of those lists (the Fenix/PMDG/A380/HS787/A32NX/iFly/MD-11 monitor-manager
+    /// Rebuilds the eight *DisabledMonitorVariables HashSet sidecars from their backing Lists.
+    /// Every known mutation of those lists (the Fenix/PMDG/A380/HS787/A32NX/iFly/MD-11/757 monitor-manager
     /// forms' ItemCheck handlers, FlyByWireA380Definition's ToggleECAMMonitoring hotkey, and
     /// SettingsManager.SeedFenixMonitorDefaults) is immediately followed by SettingsManager.Save,
     /// which calls this — so a mutation is never visible to the List without also being visible
@@ -653,6 +671,7 @@ public class UserSettings
         A32NXDisabledMonitorVariablesSet = new HashSet<string>(A32NXDisabledMonitorVariables);
         IFlyDisabledMonitorVariablesSet = new HashSet<string>(IFlyDisabledMonitorVariables);
         Md11DisabledMonitorVariablesSet = new HashSet<string>(Md11DisabledMonitorVariables);
+        BBS757DisabledMonitorVariablesSet = new HashSet<string>(BBS757DisabledMonitorVariables);
     }
 
     /// <summary>

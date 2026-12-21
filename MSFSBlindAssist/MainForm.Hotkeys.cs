@@ -133,7 +133,7 @@ public partial class MainForm
                 double? g = landingRateAnnouncer.LastPeakG;
                 if (g.HasValue)
                 {
-                    announcer.AnnounceImmediate($"Landing g-force {g.Value:F2} g.");
+                    announcer.AnnounceImmediate(FormattableString.Invariant($"Landing g-force {g.Value:F2} g."));
                 }
                 else
                 {
@@ -245,6 +245,11 @@ public partial class MainForm
                     // MD-11 — all three MCDUs as text from the MD11MCDU client data area.
                     ShowMd11McduDialog();
                 }
+                else if (currentAircraft?.AircraftCode == "BBS_757")
+                {
+                    // BlueBird 757 — both CDUs as text from the aircraft's Comm Bus, over Coherent.
+                    ShowBBS757CduDialog();
+                }
                 else if (currentAircraft?.AircraftCode == "A320" || currentAircraft?.AircraftCode == "HW_A330")
                 {
                     // The Headwind A330 MCDU is the same FBW instrument (the Coherent view
@@ -258,7 +263,13 @@ public partial class MainForm
                 }
                 break;
             case HotkeyAction.ShowPMDGEFB:
-                if (currentAircraft is IPMDGAircraft pmdgEFB && pmdgEFB.HasEFBSupport)
+                if (currentAircraft?.AircraftCode == "BBS_757")
+                {
+                    // BlueBird 757 — the tablet window while a simulator runs, BlueBird's settings window while none does.
+                    // First, so no broader test (an interface check) can ever take the 757's Shift+T.
+                    ShowBBS757EfbDialog();
+                }
+                else if (currentAircraft is IPMDGAircraft pmdgEFB && pmdgEFB.HasEFBSupport)
                 {
                     ShowPmdgCoherentEfbDialog(firstOfficer: false);
                 }
@@ -412,6 +423,11 @@ public partial class MainForm
                 break;
             case HotkeyAction.TaxiContinue:
                 taxiGuidanceManager.ContinuePastHoldShort();
+                break;
+            case HotkeyAction.TaxiHoldShort:
+                // Input Alt+Y — ATC took a crossing back: the stop at the next cleared runway is put back, or the manager
+                // says the aircraft is past the line or names the next stop. Speaks for itself; never clears a runway.
+                taxiGuidanceManager.HoldShortOfNextClearedRunway();
                 break;
             case HotkeyAction.TaxiStop:
                 taxiGuidanceManager.StopGuidance();
@@ -747,6 +763,18 @@ public partial class MainForm
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        // A held Enter presses a PressOncePerKey panel button once: its auto-repeats are swallowed
+        // here, before the button takes them (the MD-11's trim buttons, one trim step per press).
+        if (keyData == Keys.Enter
+            && (msg.LParam.ToInt64() & 0x40000000) != 0   // WM_KEYDOWN bit 30: the key was already down
+            && Control.FromHandle(msg.HWnd) is Button heldButton
+            && currentAircraft != null
+            && currentAircraft.GetVariables().TryGetValue(heldButton.Name, out var heldDef)
+            && heldDef.PressOncePerKey)
+        {
+            return true;
+        }
+
         // Handle local navigation hotkeys first (only work when app is in focus)
         if (keyData == (Keys.Control | Keys.D1))
         {
