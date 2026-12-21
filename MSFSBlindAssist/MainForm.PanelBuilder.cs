@@ -76,16 +76,161 @@ public partial class MainForm
         panelsListBox.Items.Clear();
         currentPanel = "";
         
-        if (currentAircraft.GetPanelStructure().ContainsKey(currentSection))
+        // Once per section change: the Fenix rebuilds its structure on every call and checks every control's
+        // variant to hide its empty panels.
+        if (currentAircraft.GetPanelStructure().TryGetValue(currentSection, out var sectionPanels))
         {
-            foreach (var panel in currentAircraft.GetPanelStructure()[currentSection])
+            foreach (var panel in sectionPanels)
             {
                 panelsListBox.Items.Add(panel);
             }
         }
-        
+
         // Re-enable event
         panelsListBox.SelectedIndexChanged += PanelsListBox_SelectedIndexChanged;
+    }
+
+    /// <summary>
+    /// The section list follows the connected simulator: it is built at start and on an aircraft switch, possibly
+    /// before the simulator is known, and the C680 has no Circuit Breakers section on MSFS 2020. Rebuilt only when the
+    /// aircraft's sections differ from the list; the open section stays open if it is still there.
+    /// </summary>
+    private void RefreshSectionsForSimulator()
+    {
+        var sections = currentAircraft.GetPanelStructure().Keys.ToList();
+        var shown = sectionsListBox.Items.Cast<object>().Select(o => o.ToString() ?? "").ToList();
+        if (sections.SequenceEqual(shown)) return;
+
+        bool keepSection = !string.IsNullOrEmpty(currentSection) && sections.Contains(currentSection);
+        sectionsListBox.SelectedIndexChanged -= SectionsListBox_SelectedIndexChanged;
+        sectionsListBox.Items.Clear();
+        foreach (var section in sections) sectionsListBox.Items.Add(section);
+        if (keepSection) sectionsListBox.SelectedItem = currentSection;
+        sectionsListBox.SelectedIndexChanged += SectionsListBox_SelectedIndexChanged;
+        if (keepSection) return;
+
+        // The open section is gone: tear down its panels and controls.
+        currentSection = "";
+        currentPanel = "";
+        panelsListBox.Items.Clear();
+        controlsContainer.Controls.Clear();
+        currentControls.Clear();
+        displayValues.Clear();
+    }
+
+    // The Fenix reads its variant a few seconds into a flight, possibly after the pilot opened a section or a
+    // panel. Its panels list and the open panel's controls then follow the variant (FNX-11) without waiting
+    // for the pilot to change section. VariantChanged comes in bursts as the config values arrive one by one,
+    // so the refresh waits for a quiet second.
+    private const int PanelVariantRefreshQuietMs = 1000;
+    private FenixA320Definition? _panelVariantSource;
+    private System.Windows.Forms.Timer? _panelVariantTimer;
+
+    // The open panel's controls its last build left out as not fitted (IsPanelControlVisible).
+    private readonly HashSet<string> _panelHiddenKeys = new(StringComparer.Ordinal);
+
+    /// <summary>Follows the current aircraft's variant changes, if it has any: called whenever
+    /// <c>currentAircraft</c> is set.</summary>
+    private void WatchPanelVariant()
+    {
+        _panelVariantTimer?.Stop();
+        if (_panelVariantSource != null) _panelVariantSource.VariantChanged -= OnPanelVariantChanged;
+        _panelVariantSource = currentAircraft as FenixA320Definition;
+        if (_panelVariantSource != null) _panelVariantSource.VariantChanged += OnPanelVariantChanged;
+    }
+
+    // Raised on the UI thread (ProcessSimVarUpdate's).
+    private void OnPanelVariantChanged(object? sender, FenixVariant variant)
+    {
+        if (!ReferenceEquals(sender, currentAircraft)) return;
+        if (_panelVariantTimer == null)
+        {
+            _panelVariantTimer = new System.Windows.Forms.Timer { Interval = PanelVariantRefreshQuietMs };
+            _panelVariantTimer.Tick += (_, _) =>
+            {
+                _panelVariantTimer?.Stop();
+                RefreshPanelsForVariant();
+            };
+        }
+        _panelVariantTimer.Stop();
+        _panelVariantTimer.Start();
+    }
+
+    private void RefreshPanelsForVariant()
+    {
+        if (string.IsNullOrEmpty(currentSection)) return;
+
+        var panels = currentAircraft.GetPanelStructure().TryGetValue(currentSection, out var list)
+            ? list : new List<string>();
+        var shown = panelsListBox.Items.Cast<object>().Select(o => o.ToString() ?? "").ToList();
+        bool listChanged = !panels.SequenceEqual(shown);
+        bool panelOpen = !string.IsNullOrEmpty(currentPanel);
+        bool panelGone = listChanged && panelOpen && !panels.Contains(currentPanel);
+        bool controlsChanged = panelOpen && !panelGone && OpenPanelFittedControlsChanged();
+        if (!listChanged && !controlsChanged) return;
+
+        // Never under the pilot's focus: rebuilding the list they are in loses their place, and clearing the
+        // controls they are in drops the focus to nothing. Tried again each second until the focus has moved
+        // on; meanwhile a control the variant lacks answers "Not fitted on this aircraft.".
+        if ((listChanged && panelsListBox.ContainsFocus)
+            || ((panelGone || controlsChanged) && controlsContainer.ContainsFocus))
+        {
+            _panelVariantTimer?.Start();
+            return;
+        }
+
+        // The panels list, keeping the selected panel. Events are off, so no panel load or debounce starts
+        // from here.
+        if (listChanged)
+        {
+            Log.Debug("MainForm", $"Fenix variant changed the '{currentSection}' panels list");
+            panelsListBox.SelectedIndexChanged -= PanelsListBox_SelectedIndexChanged;
+            try
+            {
+                panelsListBox.BeginUpdate();
+                panelsListBox.Items.Clear();
+                foreach (var panel in panels) panelsListBox.Items.Add(panel);
+                panelsListBox.EndUpdate();
+                if (!string.IsNullOrEmpty(currentPanel))
+                {
+                    int index = panels.IndexOf(currentPanel);
+                    if (index >= 0)
+                    {
+                        panelsListBox.SelectedIndex = index;
+                    }
+                    else
+                    {
+                        // The open panel is one the variant lacks: nothing of it stays on screen.
+                        currentPanel = "";
+                        _panelHiddenKeys.Clear();
+                        controlsContainer.Controls.Clear();
+                        currentControls.Clear();
+                        stateDependents.Clear();
+                        return;
+                    }
+                }
+            }
+            finally
+            {
+                panelsListBox.SelectedIndexChanged += PanelsListBox_SelectedIndexChanged;
+            }
+        }
+
+        // The open panel, rebuilt when the variant changed which of its controls are fitted.
+        if (!controlsChanged) return;
+        Log.Debug("MainForm", $"Fenix variant changed the '{currentPanel}' panel's controls; rebuilding it");
+        _pendingPanelLoad = currentPanel;
+        PanelLoadTimer_Tick(null, EventArgs.Empty);
+    }
+
+    // True when the open panel's last build left out a different set of controls than the variant now hides.
+    private bool OpenPanelFittedControlsChanged()
+    {
+        if (currentAircraft is not BaseAircraftDefinition baseDef) return false;
+        if (!currentAircraft.GetPanelControls().TryGetValue(currentPanel, out var keys)) return false;
+        var variables = currentAircraft.GetVariables();
+        var hidden = keys.Where(k => variables.ContainsKey(k) && !baseDef.IsPanelControlVisible(k, simConnectManager));
+        return !_panelHiddenKeys.SetEquals(hidden);
     }
 
     private void PanelsListBox_SelectedIndexChanged(object? sender, EventArgs e)
@@ -213,6 +358,23 @@ public partial class MainForm
     }
 
     /// <summary>
+    /// Follows the current definition's <see cref="BaseAircraftDefinition.ControlStateChanged"/>: a composed state that
+    /// moved with no variable update (the C680's mode buttons, worded from its FMA) relabels its control.
+    /// </summary>
+    private void WireControlStateChanged(IAircraftDefinition? from, IAircraftDefinition to)
+    {
+        if (from is BaseAircraftDefinition old) old.ControlStateChanged -= OnControlStateChanged;
+        if (to is BaseAircraftDefinition next) next.ControlStateChanged += OnControlStateChanged;
+    }
+
+    private void OnControlStateChanged(string key)
+    {
+        if (!InvokeRequired) { RefreshDescribedState(key); return; }
+        try { if (!IsDisposed && IsHandleCreated) BeginInvoke(() => RefreshDescribedState(key)); }
+        catch (InvalidOperationException) { }   // the handle went between the check and the post
+    }
+
+    /// <summary>
     /// The controls a composed state can be shown on: a Button (its label) or a read-only TextBox
     /// (its text). Anything else — an entry box, a combo, a slider — shows its own value, so
     /// <see cref="RefreshDescribedState"/> composes nothing for it. Pinned by DescribedStateTargetTests.
@@ -277,6 +439,7 @@ public partial class MainForm
             controlsContainer.Controls.Clear();
             currentControls.Clear();
             stateDependents.Clear();
+            _panelHiddenKeys.Clear();
 
             if (!currentAircraft.GetPanelControls().ContainsKey(currentPanel))
                 return;
@@ -315,7 +478,10 @@ public partial class MainForm
             // itself the next time the panel is opened.
             if (currentAircraft is BaseAircraftDefinition baseDef &&
                 !baseDef.IsPanelControlVisible(varKey, simConnectManager))
+            {
+                _panelHiddenKeys.Add(varKey);
                 continue;
+            }
 
             var varDef = currentAircraft.GetVariables()[varKey];
             
@@ -383,7 +549,7 @@ public partial class MainForm
                 else if (!string.IsNullOrEmpty(varDef.StateVariable) && currentSimVarValues.ContainsKey(varDef.StateVariable))
                 {
                     double stateVal = currentSimVarValues[varDef.StateVariable];
-                    buttonText = $"{varDef.DisplayName}: {(stateVal != 0 ? "On" : "Off")}";
+                    buttonText = $"{varDef.DisplayName}: {varDef.DescribeStateLight(stateVal)}";
                 }
                 else if (varDef.ValueDescriptions != null && varDef.ValueDescriptions.Count >= 2 && currentSimVarValues.ContainsKey(varKey))
                 {
@@ -410,6 +576,9 @@ public partial class MainForm
 
                 controlButton.Click += (s2, e2) =>
                 {
+                    // A button that flips its own light (the Fenix EFIS FD, LS and map options): the reader says the new label,
+                    // so the light is marked before the press goes out and does not repeat it (CORE-7).
+                    MarkStateLightEchoForPress(varDef, varKey);
                     bool handled = currentAircraft.HandleUIVariableSet(varKey, 1, varDef, simConnectManager!, announcer);
                     if (!handled)
                     {
@@ -711,6 +880,13 @@ public partial class MainForm
                                 return;
                             }
 
+                            // NOTE (2026-07-12): for the FBW A32NX, every exterior-light key in this
+                            // branch is now handled ABOVE by FlyByWireA320Definition.HandleUIVariableSet
+                            // (the single source of truth, shared with the First Officer executor), so
+                            // the fallthrough mechanisms below no longer run for the A32NX. They remain
+                            // only as a generic fallback for any aircraft whose def does NOT claim these
+                            // keys. If you change a light's actuator, edit HandleUIVariableSet, not here.
+
                             // Send the main LVar
                             simConnectManager?.SetLVar(capturedVarKey, selectedValue);
                             currentSimVarValues[capturedVarKey] = selectedValue;
@@ -833,6 +1009,10 @@ public partial class MainForm
                     // definition's value→key classifier (identity unless set): a var whose value
                     // is a travel but whose keys are positions (the MD-11 gear lever, 0-25 against
                     // {0 Up, 1 Down}) would otherwise never match and the combo would open blank.
+                    // A control the definition answers itself (an MSFSBA setting, not a sim
+                    // variable) takes its value from there, also after a restart.
+                    if (currentAircraft.TryGetLocalControlValue(varKey, out double localValue))
+                        currentSimVarValues[varKey] = localValue;
                     if (currentSimVarValues.ContainsKey(varKey))
                     {
                         double currentValue = varDef.DescriptionKeyFor(currentSimVarValues[varKey]);
@@ -930,7 +1110,9 @@ public partial class MainForm
                 textBox.Size = new Size(240, 25);
                 textBox.AccessibleName = $"{varDef.DisplayName} value";
                 // With no Set button after the field, this is the reader's only cue that Enter applies it.
-                textBox.AccessibleDescription = "Type a value and press Enter to set";
+                // A field whose entry is not obvious (the Fenix pitch trim, in degrees) opts in with its own
+                // EntryHelpText, never HelpText: the MD-11's still says "press Set" and the PMDG 737's say nothing of Enter.
+                textBox.AccessibleDescription = varDef.EntryHelpText ?? "Type a value and press Enter to set";
 
                 // If this _SET field declares a current-value source, pre-fill it
                 // from the cached value on creation AND on focus-in, then select
@@ -967,6 +1149,11 @@ public partial class MainForm
 
                 void ApplyTyped()
                 {
+                    // The raw text first, for a field whose words depend on what was typed (the 757's
+                    // squawk: an empty box and letters both parse to NaN below). Default: not handled.
+                    if (currentAircraft.HandleUITypedText(varKey, textBox.Text, varDef, simConnectManager!, announcer))
+                        return;
+
                     // Aircraft delegation: let the loaded aircraft claim _SET keys
                     // (e.g., PMDG 737's EFIS_MinsValueFt_*_SET vars need RST-then-rotate
                     // dispatch). We pass the double value when parseable, else 0 -- or NaN
@@ -1036,13 +1223,13 @@ public partial class MainForm
                                     simConnectManager?.SendEvent(setEvent, frequencyHz);
                                     System.Threading.Thread.Sleep(100); // Small delay for sim to process
                                     simConnectManager?.SendEvent(swapEvent);
-                                    announcer.Announce($"Active frequency set to {value:F3}");
+                                    announcer.Announce(FormattableString.Invariant($"Active frequency set to {value:F3}"));
                                 }
                                 // For standby frequency: just set it
                                 else
                                 {
                                     simConnectManager?.SendEvent(setEvent, frequencyHz);
-                                    announcer.Announce($"Standby frequency set to {value:F3}");
+                                    announcer.Announce(FormattableString.Invariant($"Standby frequency set to {value:F3}"));
                                 }
                             }
                             else
@@ -1094,7 +1281,7 @@ public partial class MainForm
                         else
                         {
                             simConnectManager?.SendEvent(varKey, (uint)value);
-                            announcer.Announce($"{varDef.DisplayName} set to {value}");
+                            announcer.Announce(FormattableString.Invariant($"{varDef.DisplayName} set to {value}"));
                         }
                     }
                     else

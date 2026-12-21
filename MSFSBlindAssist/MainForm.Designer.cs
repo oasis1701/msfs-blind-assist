@@ -17,15 +17,19 @@
         private System.Windows.Forms.ToolStripMenuItem flyByWireA320MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem fenixA320MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem pmdg777MenuItem = null!;
+        private System.Windows.Forms.ToolStripMenuItem firstOfficerMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem flyByWireA380MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem pmdg737MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem horizonSim787MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem headwindA330MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem ifly737MaxMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem tfdiMd11MenuItem = null!;
+        private System.Windows.Forms.ToolStripMenuItem bbs757MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem c680MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem extrasMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem volantaMenuItem = null!;
+        private System.Windows.Forms.ToolStripMenuItem simTabletMenuItem = null!;
+        private System.Windows.Forms.ToolStripMenuItem simToolbarMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem helpMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem userGuideMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem projectWebsiteMenuItem = null!;
@@ -59,15 +63,19 @@
             this.flyByWireA320MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.fenixA320MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.pmdg777MenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.firstOfficerMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.flyByWireA380MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.pmdg737MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.horizonSim787MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.headwindA330MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.ifly737MaxMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.tfdiMd11MenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.bbs757MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.c680MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.extrasMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.volantaMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.simTabletMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.simToolbarMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.helpMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.userGuideMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.projectWebsiteMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -99,6 +107,7 @@
             this.fileMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.databaseSettingsMenuItem,
             this.settingsMenuItem,
+            this.firstOfficerMenuItem,
             this.fmcSettingsMenuItem,
             this.hotkeyListMenuItem,
             this.simPerformanceMenuItem,
@@ -164,7 +173,9 @@
             this.suspendHotkeysMenuItem.AccessibleDescription = "Temporarily disable bracket key hotkeys to free them for other use";
             this.suspendHotkeysMenuItem.Name = "suspendHotkeysMenuItem";
             this.suspendHotkeysMenuItem.Size = new System.Drawing.Size(280, 26);
-            this.suspendHotkeysMenuItem.Text = "&Suspend Hotkeys";
+            // K, not S: Settings… already has S in this menu, and two items on one letter only
+            // highlight in turn instead of opening.
+            this.suspendHotkeysMenuItem.Text = "Suspend Hot&keys";
             this.suspendHotkeysMenuItem.CheckOnClick = true;
             this.suspendHotkeysMenuItem.Click += new System.EventHandler(this.SuspendHotkeysMenuItem_Click);
             //
@@ -186,6 +197,18 @@
             this.aboutMenuItem.Text = "&About";
             this.aboutMenuItem.Click += new System.EventHandler(this.AboutMenuItem_Click);
             //
+            // firstOfficerMenuItem
+            //
+            // Shown only for an aircraft with a First Officer; MainForm.UpdateAircraftSpecificMenuItems()
+            // sets Visible and the AccessibleName ("Fenix A320 First Officer" ...) from
+            // FirstOfficerWindows.NameFor on every aircraft change (FO-24).
+            this.firstOfficerMenuItem.AccessibleName = "First Officer";
+            this.firstOfficerMenuItem.AccessibleDescription = "Open the First Officer checklists and flows window";
+            this.firstOfficerMenuItem.Name = "firstOfficerMenuItem";
+            this.firstOfficerMenuItem.Size = new System.Drawing.Size(280, 26);
+            this.firstOfficerMenuItem.Text = "&First Officer";
+            this.firstOfficerMenuItem.Click += new System.EventHandler(this.FirstOfficerMenuItem_Click);
+            //
             // aircraftMenuItem
             //
             this.aircraftMenuItem.AccessibleName = "Aircraft menu";
@@ -200,6 +223,7 @@
             this.horizonSim787MenuItem,
             this.ifly737MaxMenuItem,
             this.tfdiMd11MenuItem,
+            this.bbs757MenuItem,
             this.c680MenuItem});
             this.aircraftMenuItem.Name = "aircraftMenuItem";
             this.aircraftMenuItem.Size = new System.Drawing.Size(75, 24);
@@ -295,6 +319,16 @@
             this.tfdiMd11MenuItem.Checked = false;
             this.tfdiMd11MenuItem.Click += new System.EventHandler(this.TFDiMD11MenuItem_Click);
             //
+            // bbs757MenuItem
+            //
+            this.bbs757MenuItem.AccessibleName = "BlueBird 757-200";
+            this.bbs757MenuItem.AccessibleDescription = "Switch to the BlueBird 757-200";
+            this.bbs757MenuItem.Name = "bbs757MenuItem";
+            this.bbs757MenuItem.Size = new System.Drawing.Size(240, 26);
+            this.bbs757MenuItem.Text = "&BlueBird 757-200";
+            this.bbs757MenuItem.Checked = false;
+            this.bbs757MenuItem.Click += new System.EventHandler(this.BBS757MenuItem_Click);
+            //
             // c680MenuItem
             //
             this.c680MenuItem.AccessibleName = "Skyward Citation Sovereign+";
@@ -304,12 +338,15 @@
             this.c680MenuItem.Text = "Skyward Citation &Sovereign+";
             this.c680MenuItem.Checked = false;
             this.c680MenuItem.Click += new System.EventHandler(this.C680MenuItem_Click);
+            //
             // extrasMenuItem
             //
             this.extrasMenuItem.AccessibleName = "Extras menu";
             this.extrasMenuItem.AccessibleDescription = "Tools that work alongside the simulator";
             this.extrasMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
-            this.volantaMenuItem});
+            this.volantaMenuItem,
+            this.simTabletMenuItem,
+            this.simToolbarMenuItem});
             this.extrasMenuItem.Name = "extrasMenuItem";
             this.extrasMenuItem.Size = new System.Drawing.Size(65, 24);
             this.extrasMenuItem.Text = "E&xtras";
@@ -322,6 +359,24 @@
             this.volantaMenuItem.Size = new System.Drawing.Size(220, 26);
             this.volantaMenuItem.Text = "&Volanta…";
             this.volantaMenuItem.Click += new System.EventHandler(this.VolantaMenuItem_Click);
+            //
+            // simTabletMenuItem
+            //
+            this.simTabletMenuItem.AccessibleName = "In-Sim Tablet (FS2024 Native)";
+            this.simTabletMenuItem.AccessibleDescription = "MSFS 2024's own tablet";
+            this.simTabletMenuItem.Name = "simTabletMenuItem";
+            this.simTabletMenuItem.Size = new System.Drawing.Size(220, 26);
+            this.simTabletMenuItem.Text = "&In-Sim Tablet (FS2024 Native)…";
+            this.simTabletMenuItem.Click += new System.EventHandler(this.SimTabletMenuItem_Click);
+            //
+            // simToolbarMenuItem
+            //
+            this.simToolbarMenuItem.AccessibleName = "In-Sim Toolbar (FS2024 Native)";
+            this.simToolbarMenuItem.AccessibleDescription = "MSFS 2024's own toolbar panels: weather and time, camera, communication";
+            this.simToolbarMenuItem.Name = "simToolbarMenuItem";
+            this.simToolbarMenuItem.Size = new System.Drawing.Size(220, 26);
+            this.simToolbarMenuItem.Text = "In-Sim &Toolbar (FS2024 Native)…";
+            this.simToolbarMenuItem.Click += new System.EventHandler(this.SimToolbarMenuItem_Click);
             //
             // helpMenuItem
             //

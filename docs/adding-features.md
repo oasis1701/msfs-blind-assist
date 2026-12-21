@@ -148,7 +148,8 @@ case DATA_REQUESTS.REQUEST_OUTSIDE_TEMP:
     {
         VarName = "OUTSIDE_TEMP",
         Value = oatData.value,
-        Description = $"{oatData.value:0} degrees Celsius"
+        Description = Utils.ReadoutFormat.OutsideTemperature(oatData.value,
+            Settings.SettingsManager.Current.UseFahrenheitForOutsideTemperature)
     });
     break;
 ```
@@ -338,9 +339,21 @@ Then wire it into the code every aircraft shares (search for an existing aircraf
 - `UpdateAircraftMenuItems()` in the same file: clear and set its menu item's `Checked`, or the screen reader reads it as not checked.
 - Ctrl+M: a `MonitorManagerFormBase` subclass in `Forms/<Aircraft>/` (MON-1), its `<Aircraft>DisabledMonitorVariables` list in `UserSettings` and its line in `UserSettings.RebuildDisabledMonitorVariableCaches()`, which builds the `<Aircraft>DisabledMonitorVariablesSet` from it, a `Show…MonitorManagerDialog()` in MainForm that the definition's `HandleHotkeyAction` calls, a check of that set in MainForm's generic mute gate (`MainForm.Announcers.cs`), and, if the definition announces from `ProcessSimVarUpdate`, its row in `Services/DefAnnounceMuteSets` (VAR-8).
 - Shift+M and the EFB key: a branch in `MainForm.Hotkeys.cs`; with none, Shift+M opens the Fenix MCDU dialog.
-- The hotkey list: `HotkeyGuides/<file>.txt` with its `<None Update=…>` entry in the csproj, and a row in `HotkeyListForm`'s file map (otherwise it shows the A320's); a text checklist the same way through `ChecklistFileName`.
+- The hotkey list: `HotkeyGuides/<file>.txt` with its `<None Update=…>` entry in the csproj, and a row in `HotkeyListForm`'s file map (otherwise it shows the A320's).
+- A First Officer: a row in `FirstOfficerWindows` (Shift+C and the File → First Officer item follow from it, FO-24) and one in `FirstOfficerWindowsTests`; every new aircraft needs a `FirstOfficerWindowsTests` row, null when it has no First Officer.
 
 **Step 5:** Test - build, launch, select aircraft from menu
+
+Then audit the aircraft's shape for the ground-traffic monitor ([TRF-22]). Every distance the monitor speaks is the gap to the outline of the installed model, measured at run time, so there is nothing to build; but most add-ons measured wrong, or not at all, until the reader was changed for them. On a PC that has the aircraft installed:
+
+```bash
+dotnet run --project tools/TrafficModelAudit -c Release -p:Platform=x64 -- --package <a word of its package folder> --all
+```
+
+- Every model of it is listed `OK`, or `VARIANT` for a reason of the model's own making (winglets); never `UNREADABLE`, `NO-FILE` or `NOT USED`.
+- Read each of its `NOTES` lines: a part left out usually sits inside the outline, where length and span cannot show it.
+- Its ICAO type has a row in `GroundTrafficAircraftSizes` and a name in `GroundTrafficLogic.TypeNames.cs`.
+- In the simulator, `ground_traffic.log` then holds `ev=own-size src=Model` with the aircraft's own nose, tail and half span.
 
 **Step 6:** Docs and rules, so the next person (and Claude) finds what you learned
 

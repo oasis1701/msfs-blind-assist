@@ -1,11 +1,13 @@
 // Generates MSFSBlindAssist/Aircraft/Citation680/C680BreakerTable.cs from the Skyward
 // Citation Sovereign+ package's SOV_Circuit_Breakers.xml: one row per SKYWARD_GT_Circuit_Breaker
 // (its L:var, the electrical line its click toggles, and a spoken label).
-// Run: node tools/c680-gen/gen-breakers.js   (set C680_PKG to the package folder if it moved)
+// Run: node tools/c680-gen/gen-breakers.js   (C680_PKG overrides the package folder; MSFS 2020's Community folder
+// is tried when the 2024 one is absent; exit 2 when there is no package or it has no breakers file: MSFS 2020's
+// package ships none)
 const fs = require('fs'), path = require('path');
-const pkg = process.env.C680_PKG || path.join(process.env.LOCALAPPDATA,
-  'Packages/Microsoft.Limitless_8wekyb3d8bbwe/LocalCache/Packages/Community/skyward-cessna-citation-c680');
-const xml = fs.readFileSync(path.join(pkg, 'SimObjects/Airplanes/cessna-citation-c680/model/SOV_Circuit_Breakers.xml'), 'utf8');
+const breakersFile = path.join(require('./c680-package').modelFolder(), 'SOV_Circuit_Breakers.xml');
+if (!fs.existsSync(breakersFile)) { console.error('no ' + breakersFile + ' (MSFS 2020\'s package has none)'); process.exit(2); }
+const xml = fs.readFileSync(breakersFile, 'utf8');
 
 const ACRONYMS = { pfd: 'PFD', mfd: 'MFD', gtc: 'GTC', tr: 'T/R', apu: 'APU', cvr: 'CVR', xpdr: 'XPDR', adc: 'ADC', ahrs: 'AHRS',
   gps: 'GPS', fms: 'FMS', com: 'COM', nav: 'NAV', adf: 'ADF', dme: 'DME', tcas: 'TCAS', taws: 'TAWS', elt: 'ELT', ecs: 'ECS',

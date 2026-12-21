@@ -279,6 +279,12 @@ public partial class MainForm
         _appliedSceneryIndexEnabled = settings.SceneryIndexEnabled;
         _appliedTaxiAugmentEnabled = settings.TaxiAugmentEnabled;
 
+        // First Officer automation toggles — push the saved settings into the First Officer
+        // window, if one is open, so a change takes effect without reopening it (moved from the
+        // retired FOSettingsMenuItem_Click).
+        if (firstOfficerForm is { IsDisposed: false } foForm)
+            foForm.ApplySettings();
+
         // VATSIM: install or refresh the vPilot plugin and start/stop the pipe server.
         var vatsimInstall = vatsimService?.ApplySettings(settings);
         if (vatsimInstall != null)
@@ -451,6 +457,13 @@ public partial class MainForm
         volantaLiveMapForm.ShowForm();
     }
 
+    // Extras > In-Sim Tablet (FS2024 Native): MSFS 2024's own tablet, for every aircraft and beside
+    // its own tablet, never in place of it (Input Shift+T stays the aircraft's own).
+    private void SimTabletMenuItem_Click(object? sender, EventArgs e) => ShowSimTabletDialog();
+
+    // Extras > In-Sim Toolbar (FS2024 Native): MSFS 2024's own toolbar panels, for every aircraft.
+    private void SimToolbarMenuItem_Click(object? sender, EventArgs e) => ShowSimToolbarDialog();
+
     private void FMCSettingsMenuItem_Click(object? sender, EventArgs e)
     {
         var s = SettingsManager.Current;
@@ -495,8 +508,6 @@ public partial class MainForm
         }
     }
 
-    // Before the A320's rather than after the A330's, where the DA40 PR (#242) adds its own two:
-    // two PRs appending at one spot cannot both merge cleanly.
     private void C680MenuItem_Click(object? sender, EventArgs e)
     {
         SwitchAircraft(new Aircraft.Citation680.SkywardC680Definition());

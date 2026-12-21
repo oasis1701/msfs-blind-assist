@@ -55,6 +55,10 @@ public class MonitorRowLabelUniquenessTests
         "IFLY_737MAX8/Minimums Reference", "IFLY_737MAX8/Navigation Display Mode",
         "IFLY_737MAX8/Navigation Display Range", "IFLY_737MAX8/Right VOR ADF Selector",
 
+        // Sovereign+ - RUN/STOP's row in each simulator (the mixture lever on 2024, the run input on 2020); Ctrl+M lists
+        // only the running simulator's ([C680-37]), so the pilot sees one.
+        "SKYWARD_C680/Left RUN/STOP", "SKYWARD_C680/Right RUN/STOP",
+
         // PMDG 737 - MCP value vs its annunciator, and a switch vs its annunciator.
         "PMDG_737/Landing Altitude", "PMDG_737/Speed",
         "PMDG_737/Vertical Speed", "PMDG_737/Yaw Damper",

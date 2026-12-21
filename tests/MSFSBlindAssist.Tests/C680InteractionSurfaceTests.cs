@@ -102,7 +102,7 @@ public class C680InteractionSurfaceTests
         (new Regex(@"^(HANDLING_Wheel_Steering|\(ASOBO_HANDLING_RudderPedals_Template\))$"), "a control axis, not a switch"),
         (new Regex(@"^Cover_clickspot_"), "the ground-cover clickspots; the EFB Services tab places every cover"),
         (new Regex(@"^Fuel_wing_"), "over-wing refuel clickspots; the EFB Payload tab sets the fuel"),
-        (new Regex(@"^RADIO_PANEL_"), "the headset ANC jacks; the EFB Settings page owns ANC"),
+        (new Regex(@"^RADIO_PANEL_"), "the headset ANC jacks; the Aircraft Options panel's Active Noise Cancellation sets ANC, as the EFB's Audio Settings does"),
         (new Regex(@"^\(ASOBO_INSTRUMENT_Indicator_AOA_Template\)$"), "an indicator, not a control"),
         (new Regex(@"^CB_J$"), "a breaker the model declares without an electrical line"),
     };
@@ -118,18 +118,29 @@ public class C680InteractionSurfaceTests
     [Fact]
     public void EveryModelNodeIsAControlOrANamedOmission()
     {
-        string pkg = Environment.GetEnvironmentVariable("C680_PKG")
-            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Packages", "Microsoft.Limitless_8wekyb3d8bbwe", "LocalCache", "Packages", "Community", "skyward-cessna-citation-c680");
         string generator = FindRepoFile(Path.Combine("tools", "c680-gen", "enumerate-controls.js"));
-        if (!Directory.Exists(pkg) || generator.Length == 0) return;   // only where the aircraft is installed
+        if (generator.Length == 0) return;
+        // Every simulator's install on this machine (the app's own locator), or C680_PKG alone.
+        string? overridden = Environment.GetEnvironmentVariable("C680_PKG");
+        var packages = overridden != null ? new[] { overridden }
+            : new[] { "FS2020", "FS2024" }
+                .SelectMany(sim => MSFSBlindAssist.Database.MsfsPackagesLocator.TryGetCommunityPaths(sim, out _))
+                .Select(community => Path.Combine(community, "skyward-cessna-citation-c680"))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var unaccounted = new List<string>();
+        foreach (string pkg in packages.Where(Directory.Exists))   // only where the aircraft is installed
+            unaccounted.AddRange(Unaccounted(generator, pkg).Select(n => n + " (" + pkg + ")"));
+        Assert.True(unaccounted.Count == 0, "Model nodes neither driven nor named as omitted: " + string.Join(", ", unaccounted));
+    }
 
+    private static IEnumerable<string> Unaccounted(string generator, string pkg)
+    {
         var psi = new ProcessStartInfo("node", $"\"{generator}\"") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         psi.Environment["C680_PKG"] = pkg;
         using var p = Process.Start(psi);
-        if (p == null) return;
+        if (p == null) return [];
         string output = p.StandardOutput.ReadToEnd(); p.WaitForExit();
-        if (p.ExitCode != 0) return;   // no node on this machine: not this test's verdict
+        if (p.ExitCode != 0) return [];   // no node on this machine: not this test's verdict
 
         var breakers = C680BreakerTable.Rows.Select(r => r.LVar).ToHashSet(StringComparer.Ordinal);
         var unaccounted = new List<string>();
@@ -140,7 +151,7 @@ public class C680InteractionSurfaceTests
             if (Omitted.Any(o => o.pattern.IsMatch(node))) continue;
             unaccounted.Add(node);
         }
-        Assert.True(unaccounted.Count == 0, "Model nodes neither driven nor named as omitted: " + string.Join(", ", unaccounted));
+        return unaccounted;
     }
 
     private static string FindRepoFile(string relative)

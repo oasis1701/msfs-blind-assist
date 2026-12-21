@@ -4,7 +4,7 @@ title: "Knowing Where You Are"
 
 <div class="guide-part" markdown="1">
 
-Chapter 1 of 4 in [Part 4: On the Ground](index.md#part-4-on-the-ground) of the MSFS Blind Assist user guide.
+Chapter 1 of 4 in [Part 5: On the Ground](index.md#part-4-on-the-ground) of the MSFS Blind Assist user guide.
 
 </div>
 
@@ -40,6 +40,9 @@ Where Am I tells you, in one short sentence, what is under your aircraft right n
    - *"Gate A25 at KJFK."*
    - *"Runway 22L at KJFK."*
    - *"Near taxiway K at EGLL."*
+   - *"Taxiway K, near holding point KK at OMDB."*
+
+On a taxiway, BA adds a named holding point when you are within about 60 metres of one. If that point is on a different taxiway from the one you are on, BA says which: *"Taxiway M, near holding point L2 on taxiway L at LOWW."* When you are beside a taxiway and not on it, the answer is *"Near taxiway K and holding point KK at OMDB."* This needs the online names setting switched on; with it off, no holding point is named. BA works out an airport's holding points the first time you ask there, so the first press at a new airport may give the taxiway alone; press again a moment later.
 
 ### What you will hear {#where-am-i-hear}
 

@@ -6,39 +6,78 @@ Application Navigation:
   Ctrl+3     Focus Status Display field of the current panel (refreshes it if empty)
 
 Tip: Press the same bracket key again to cancel a mode you activated by accident.
-Tip: The Crew Seat (Simulation section) decides which touchscreens open and which altimeter
+Tip: The Crew Seat (Cabin and Options section) decides which touchscreens open and which altimeter
      the readouts use. Both seats are always reachable: the "other seat" keys below.
+
+Abbreviations: PFD primary flight display, MFD multi-function display, GTC Garmin touchscreen
+controller, GMC Garmin mode controller (the autopilot controller), EIS engine indication system
+(the engine strip on the MFD), CAS crew alerting system, FMA flight mode annunciator, EFB
+electronic flight bag, APU auxiliary power unit.
 
 DISPLAY WINDOWS - Input mode (left bracket), unless marked Output
 
-  Shift+M         MFD touchscreen (GTC) for your seat
-  Ctrl+Shift+M    MFD touchscreen for the OTHER seat
-  Ctrl+Shift+R    PFD touchscreen (GTC) for your seat
-  Alt+Shift+R     PFD touchscreen for the OTHER seat
+  Alt+M           MFD touchscreen (GTC) for your seat (also Shift+M)
+  Alt+Shift+M     MFD touchscreen for the OTHER seat (also Ctrl+Shift+M)
+  Alt+P           PFD touchscreen (GTC) for your seat (also Ctrl+Shift+R)
+  Alt+Shift+P     PFD touchscreen for the OTHER seat (also Alt+Shift+R)
   Shift+T         Vendor EFB (Home, Services, Flight, Checklists, Settings)
   Ctrl+P          Autopilot buttons window
   Alt+E           CAS messages and engine indications (Output mode)
-  Alt+S           MFD synoptic and checklist reader (Output mode)
-  Ctrl+Shift+C    MFD touchscreen opened on its Checklist page (Output mode)
+  Alt+S           MFD touchscreen for your seat, on its Display (what its MFD half shows) (Output mode)
+  Alt+P           PFD touchscreen for your seat, on its Display (the PFD readout and the rest
+                  of that PFD screen) (Output mode)
 
 Inside a touchscreen window:
   Up/Down         Move through the page's text and buttons
   Enter           Press the selected button
   Letters/digits  Press the on-screen keys while a keyboard or keypad page is up
   Backspace/Space Backspace / space on a keyboard page
-  Ctrl+Left/Right Small (inner) knob decrease / increase
-  Ctrl+Up/Down    Large (outer) knob increase / decrease
-  Ctrl+Enter      Push the knob; Ctrl+Shift+Enter push and hold
-  Alt+Up/Down     Middle knob increase / decrease; Alt+Enter push it
-  Ctrl+Shift+Arrows  Joystick nudge; Ctrl+Shift+Space joystick push
-  Ctrl+Home       Home page; Ctrl+Backspace Back; Ctrl+G MSG
-  Ctrl+R          Hide or show the radio bar and the bottom bar (XPDR, Back, Home, MSG)
-                  that every page carries; they are listed after the page's own buttons
-  A               On an Active Flight Plan leg row: open that leg's altitude constraint
-  S               On an Active Flight Plan leg row: open that leg's speed and flight path angle
-  Side combo      Switch the window to the other seat's unit
+  Ctrl+V          Paste: types the clipboard's text on the on-screen keys (a frequency such
+                  as 121.23, an identifier), then reads the field
+  Ctrl+Left/Right Step through the page's knobs; each says its name, its value and what it does
+                  on this page ("COM1 Freq, STBY 124.300, push: COM 1 or 2, hold: swap",
+                  "Pilot COM1 Volume", "Pane, Range, Range: 50 NM, push: Pan")
+  Ctrl+Up/Down    Turn the selected knob up / down; you hear what changed ("STBY 124.855",
+                  "volume 100%"); the map knob says the range the display now shows
+                  ("Range rings: 6 NM, 12 NM")
+  Ctrl+Shift+Up/Down  Turn the outer ring of the dual knob (bigger steps)
+  Ctrl+Enter      Push the selected knob; Ctrl+Shift+Enter push and hold (swap). You hear
+                  the knob's new job ("COM2 Freq ...") or what the push changed
+  Alt+Arrows      Pan the map, on a page whose map knob is in use
+  Ctrl+Home       Home page; Ctrl+Backspace Back
+  Ctrl+G          The bottom bar's message button, whatever it shows: MSG while there are
+                  system messages, otherwise CPDLC or ACARS
+  Ctrl+R          Hide or show the radio bar and the bottom bar (XPDR, Back, Home, message)
+                  that every page carries; they are listed after the page's own buttons.
+                  The choice is kept for every touchscreen window, also after a restart
+  Applications key (or Shift+F10)
+                  On a row ending "(menu)" - an Active Flight Plan leg - a menu of that leg's
+                  Altitude and Speed and angle; pick one to open it
+  Ctrl+F          Find text in the list; F3 next match, Shift+F3 previous
+  Changes         When the row under the cursor changes by itself, its new text is spoken
+  Shift+Tab       To the Window options list; Enter or Space does the line you are on:
+                  switch to the other seat's touchscreen, freeze (as Ctrl+Space), hide the
+                  radio and bottom bars (as Ctrl+R)
   F2              Speak the page title and its text (not the buttons)
   F5              Re-read the screen; Escape closes
+  Ctrl+Space      Freeze the list and the Display for review ("Frozen"): nothing changes or
+                  is spoken by itself, F5 reads once, and your own presses still read their
+                  result. Ctrl+Space again goes live ("Live"). For pages that change every
+                  second or so (Traffic, the Nearest lists)
+  Tab             To the Display list, then (MFD touchscreen) the Top strip, then Window options
+  Display         What the display this touchscreen drives shows, kept up to date. MFD
+                  touchscreen: its half of the MFD (a synoptic, the checklist, Traffic or Weather's
+                  labels, or the map's labels and Flight Plan Text inset, one line per leg: name,
+                  course, distance, altitude, fuel, time, arrival). PFD touchscreen: its seat's PFD,
+                  first the readout (see "PFD readout" below), then the active leg, the HSI's nav
+                  source and boxes, bearing pointers, wind, TAS and GS, radios, timer and clock.
+    Page Up/Down  Scroll what the display shows that scrolls (the Flight Plan Text inset): BA
+                  opens the touchscreen's Flight Plan page if needed and presses its own arrows,
+                  then reads the inset's lines. "Nothing on this display scrolls" when nothing does
+    Enter         On an airway line, press its Expand (or Collapse) on the touchscreen, then read
+    F5            Re-read now
+  Top strip       (MFD touchscreen) the MFD's navigation data bar: "GS: 245 KT", "DTK: 214°",
+                  "ETA: 14:05 UTC"; "none" where the screen shows dashes
   Note: on MFD Home, Map / Traffic / Weather select what the touchscreen's half of the MFD
   shows (press again for that display's settings). On PFD Home, Nav Source cycles the
   autopilot's lateral source (FMS, LOC1, ...) on every press - read the label first.
@@ -54,75 +93,311 @@ Inside a touchscreen window:
   From Utilities > Initialization, Weight and Fuel and Takeoff Data show Next instead of Home
   in the bottom bar: use Back (Ctrl+Backspace) to leave.
 
-Inside the EFB window:
-  Page / Tab / Section combos   Change page, tab and (Checklists) the checklist to read
-  Enter           Toggle the card, door or setting on the selected row, or press its button
-  F5 / Escape     Re-read / close
+Inside the EFB window (a web page: read it in browse mode, H moves by heading):
+  Page and tab buttons   At the top: "Services (current page)", "Access (selected)"
+  Check boxes     Service cards, doors and on/off settings; Space toggles
+  Radio groups    A setting's choices ("Weight Units": Metric, Imperial); the EFB takes the one you stop on
+  Text boxes      SimBrief User ID, the ACARS keys, Cargo Bay: type, Enter; BA types it on the EFB's keypad
+  Buttons         The page's buttons
+  Checklist list  (Checklists) the checklist to read, in the chosen category; Space on a step ticks it
+  Colour list     (Abnormal) Advisory, Caution or Warning: narrows the Checklist list to that colour;
+                  its entries read name first, so a letter jumps to the CAS message
+  Payload         A check box per seat ("Pilot occupied"); FUEL QTY total, left and right are text boxes
+  Slider          Manual Brightness (shown when Auto Brightness is Manual)
+  Dimmed          A greyed-out control (ground services in flight or moving); pressing says Unavailable
+  Other popups    One text box: type the value, press Enter, then press the popup's Set button
+  F5 / Alt+F4     Re-read / close
   Home lists the cover alerts first, each with Remove and Dismiss buttons: remove the pitot,
   AOA and wheel chock covers there (or on Services > Ground) before flight.
 
-Inside the CAS window and the synoptic reader:
-  Up/Down         Read the rows; the list refreshes in place
-  Page combo      (synoptic reader) select a synoptic or the checklist
+Inside the CAS window:
+  Up/Down         Read the rows; the list refreshes in place. A warning or caution not yet
+                  acknowledged ends "new"
+  Alt+C           Acknowledge caution (the glareshield's MASTER CAUTION button)
+  Alt+W           Acknowledge warning (the glareshield's MASTER WARNING button); after either,
+                  the cursor stays on the list
   F5 / Escape     Re-read / close
+
+What the MFD Display shows is chosen on the MFD touchscreen, as in the cockpit: MFD Home's Map,
+Traffic, Weather and Charts, or Aircraft Systems' synoptics. Turn the Flight Plan Text inset on
+from MFD Home: Map Settings, Inset Window tab, Flight Plan Text.
+
+Inside the Autopilot window (Ctrl+P): the flight mode annunciator, then every GMC button with
+its state and an Alt letter that presses it from anywhere in the window:
+  AP Alt+A, YD Alt+Y, FD Left Alt+F, FD Right Alt+R, HDG Alt+H, NAV Alt+N, APR Alt+P,
+  BC Alt+B, ALT Alt+E, VS Alt+V, FLC Alt+L, VNAV Alt+G, TO/GA Alt+T, AT Alt+U,
+  AT Disconnect Alt+I, AP Disconnect Alt+D, Speed Source Alt+M, Close Alt+C (or Escape)
+  A button pressed with Space reads its new state; one pressed by its Alt letter is said by
+  the flight mode annunciator, or by the button's row (AP, YD, FD, AT, Speed Source).
+  NAV, APR, BC and ALT, when on, read the modes the annunciator shows for them: APR "LOC, GS
+  armed", then "LOC, GS"; NAV "FMS armed"; ALT "ALTS". The same in the Ctrl+A and Ctrl+H windows
+
+The PFD readout, the first rows of a PFD touchscreen's Display (Output Alt+P):
+  Rows            The flight mode annunciator ("Autothrottle: SPD", "Lateral: HDG, LOC armed",
+                  "Vertical: ALT, GS armed"), then "Autopilot: AP, YD, FD", the speed tape
+                  ("Airspeed: 245 knots, Mach 0.62", Mach from 0.4 as the PFD shows it;
+                  "Speed target: 250 knots, Manual"), the altitude tape ("Altitude: 12340
+                  feet", "Altitude preselect: 15000 feet", "Vertical speed: 1500 feet per
+                  minute up", with the target while VS holds one), "Heading: 095, bug 100",
+                  then the course pointer for the PFD's nav source ("Localizer, LOC1: pointer
+                  0.4 dots right", "Course, FMS: ...") and the glideslope or glidepath pointer
+                  ("Glideslope: pointer 1.2 dots above"), then "Baro: 1013, 29.91" (or
+                  "standard"), "Minimums: baro 1200 feet" (or radio, or off), the VNAV target
+                  altitude and required vertical speed while VNAV has a path, and the top of
+                  descent. Dots as the PFD draws them: two each side, "at the ... edge" where
+                  the pointer stops; "centred" within a twentieth of a dot. A pointer above
+                  means the glideslope is above you: fly up.
+  Up/Down         Read the rows; they refresh in place
+  F5 / Escape     Re-read now / close
 
 OUTPUT MODE - Press right bracket to activate
 
-Autopilot targets:
-  Shift+A    Altitude preselect
-  Shift+H    Heading bug
-  Shift+S    Speed target (knots, or Mach when the units are Mach)
-  Shift+V    Vertical speed target
+Autopilot targets (each followed by its line of the flight mode annunciator):
+  Shift+A    Altitude preselect, then the vertical modes ("Vertical: FLC, ALTS armed")
+  Shift+H    Heading bug, then the lateral modes ("Lateral: FMS, LOC armed")
+  Shift+S    Speed target (knots, or Mach when the units are Mach) with its source,
+             Manual or FMS, then the autothrottle's modes
+  Shift+V    Vertical speed target, then the vertical modes
 
 Speeds:
-  Shift+1    Takeoff V1 / Vr / V2 / Vfto (scaled to gross weight, estimated)
+  Shift+1    Takeoff V-speeds as the PFD shows them (V1, Vr, V2, Vfto): the values
+             accepted from the touchscreen's Takeoff Data or typed on its Speed Bugs page.
+             A speed not set is named with its default. Before any is set: "Takeoff speeds
+             not set", then an estimate scaled to gross weight
   Shift+2    Vmo / Mmo
   Shift+3    Flap and gear limits
-  Shift+4    Vref / Vapp (scaled, estimated)
-  Shift+5    Stall speeds (flight model, scaled)
+  Shift+4    Landing V-speeds as the PFD shows them (Vapp, Vref), as Shift+1
+  Shift+5    The PFD's low-speed bands: "Low speed: amber 112, red 98", the top of the
+             yellow and red bands on the speed tape. On the ground the PFD draws none, and
+             BA says so.
   Shift+6    Vfto and gear limits
+  A weight in an estimate is said in the avionics' own weight unit (touchscreen Units page).
 
 Engines:
-  P          N1 and N2, both engines
-  E          N1, fuel flow and thrust lever positions
+  P          N1, N2 and thrust lever positions, both engines
   Shift+P    ITT, oil pressure and oil temperature
 
 Aircraft:
   B          Altimeter setting for your seat's PFD (hPa and inches; "standard" at 1013)
   L          Flap position
-  Shift+G    Gear handle, three gear positions and locks
-  F          Fuel left, right, total (pounds)
-  Shift+F    Fuel in kilograms
-  Shift+W    Gross weight and the margin to the limits
+  Shift+G    Gear handle and the three gear positions
+  F          Fuel left, right, total, and fuel flow (pounds, pounds per hour)
+  Shift+F    The same in kilograms and kilograms per hour
+  W          Gross weight (pounds)
+  Shift+W    Gross weight in kilograms
   X          Squawk and transponder mode
   D          Distance and time to destination
-  Shift+D    Top of descent (on the MFD touchscreen's VNAV page)
+  Ctrl+W     Next waypoint: name, distance, bearing, time
+  Shift+D    Top of descent: time and distance ("not shown yet" until VNAV has a
+             path, as the VNAV page leaves it blank)
   Ctrl+E     CAS call-outs on / off
+  Shift+T    Pitch trim call-outs on / off ("Trim 3.4 nose up", degrees as the EIS TRIM gauge;
+             on the ground ", takeoff band" inside the gauge's green band)
   Ctrl+M     Monitor manager (mute individual announcements, including the CAS severities)
+
+First Officer:
+  Shift+C    First Officer window (checklists and flows)
 
 Standard readouts (altitude, speeds, heading, position, wind, weather, time, navigation
 radios, taxi guidance, GSX) work as on every aircraft; see the general guide.
 
+WHAT BA SAYS BY ITSELF - each has its own row in Ctrl+M
+
+  CAS messages, as they are posted and cleared, with their severity ("Caution: FUEL
+  IMBALANCE"). During the takeoff and landing inhibits, what changed is said once they end.
+  One Ctrl+M row per severity; Ctrl+E turns them all off.
+  Master warning and master caution, when they light.
+  FMA changes: only what changed, in the annunciator's own words ("LOC armed", then "LOC").
+  Changes that land together are one line. Ctrl+M row "FMA Changes".
+  Stall warning: "Stall warning" when the stick shaker starts, "Stall warning off" when it
+  stops. Ctrl+M row "Stall Warning".
+  Waypoint passing: "Passing KATOK. Next BEANO, 21 miles.", the names spelled out, when the
+  flight plan moves on to its next leg by itself. Ctrl+M row "Waypoint Passing Call".
+  PFD message indicator: "PFD CPDLC: flashing" when the PFD's MSG, CPDLC or ACARS indicator
+  appears, again every 5 seconds while it flashes, "PFD CPDLC: off" when it goes. Ctrl+G on a
+  touchscreen opens the message. Ctrl+M row "PFD Message Indicator".
+  Values that move while you set them are said once they have held still about a second,
+  whoever changed them (a typed field, the touchscreen, a hardware panel, SayIntentions, the
+  G3000 itself): COM 1 and COM 2 active and standby ("COM 1 Active: 118.300"), NAV 1 and 2
+  active, the squawk, both PFD baros, both PFD courses, the standby baro,
+  the altitude preselect, heading bug, vertical speed and speed target (the one in use, knots
+  or Mach), the aileron and rudder trims, the APU's RPM where it comes to rest, the passenger
+  oxygen flow after a PASS OXY turn ("Passenger Oxygen Flow: Flowing"),
+  each thrust reverser ("Left Reverser: Deployed" / "Stowed", the doors as the engine
+  strip's T/R DEPLOY shows them) and the speedbrakes, moved from the panel lever, a joystick
+  or the cockpit lever ("Speedbrakes: 50 percent", "Speedbrakes: Retracted"; they move only
+  with hydraulic pressure). Changes that land together are
+  one line (a COM swap says both frequencies). A value a touchscreen window just read back, or one Ctrl+A, Ctrl+H, Ctrl+S,
+  Ctrl+V or Ctrl+B just confirmed, is said once, by that window. The standby baro is said as the standby
+  shows it, whole hectopascals or inches to hundredths ("1014 hPa", "29.96 inHg"), and its
+  unit is said when it changes. A standby knob click too small for the display to show says
+  "pressed".
+  Gear: one line, as the engine strip's GEAR gauge shows the three legs: "Gear in transit" as
+  they leave, then "Gear down" or "Gear up"; a leg that stops short is said per leg ("Gear:
+  nose down, left in transit, right down"). Ctrl+M row "Gear".
+  Lights and states: the transponder mode, the speed units, the glideslope armed and captured
+  rows (only while the FMA is muted or unreadable), standby STD, the roll and pitch controls
+  connected or disconnected, the EXT PWR AVAIL light, the FADEC RESET lights, the emergency lights, and on MSFS 2024 each generator on line.
+  Lights the CAS also says: the ENG FIRE, APU FIRE, BAGGAGE FIRE, Second Bag Bottle and BUS TIE
+  lights stay quiet while the CAS shows their message (ENGINE FIRE, APU FIRE, BAGGAGE FIRE,
+  SEC BAG BOTTLE, BUS TIE CLOSED). With the CAS call-outs off (Ctrl+E), that CAS class muted or
+  the CAS unreadable, the lights speak instead; a light the CAS posts nothing for within a few
+  seconds (the APU fire test when the APU knob goes On) speaks too. The bottle armed lights
+  always speak.
+  Yaw damper on the ground: "Yaw damper on, rudder won't steer", once when you start rolling
+  (3 knots) or touch down with the yaw damper on; again on the next roll once you have stopped,
+  turned the yaw damper off or flown. You switch the yaw damper yourself, or the First
+  Officer does with its Manage yaw damper setting. Ctrl+M row "Yaw damper on the ground".
+
 INPUT MODE - Press left bracket to activate
 
   Ctrl+A     Set altitude preselect (100 to 47000, rounded to 100)
+             Mode buttons: ALT Alt+H, FLC Alt+L, VS Alt+V, VNAV Alt+N
   Ctrl+H     Set heading bug
-  Ctrl+S     Set speed target (knots, or 0.xx for Mach). Switches the G3000's speed source
-             from FMS to Manual first - in FMS mode the aircraft ignores typed targets
+             Mode buttons: HDG Alt+H, NAV Alt+N, APR Alt+P, BC Alt+B
+  Ctrl+S     Set speed target in the speed units in use: knots (80 to 324) or a Mach number
+             (0.20 to 0.80), the aircraft's own speed selector range. A value in the other
+             units, or outside that range, is refused with the reason: press
+             Speed Units first. Switches the G3000's speed source from FMS to Manual first -
+             in FMS mode the aircraft ignores typed targets
+             Mode buttons: FLC Alt+L, Speed Source Alt+M, Speed Units Alt+U
+             Speed Units changes knots to Mach and back (also on the Autopilot panel); the
+             Speed Units row says the change, on the ground and in flight. A press the
+             aircraft does not take says "Speed units did not change". Alt+U leaves a
+             typed value in the box, so Alt+U, then Enter sets it in the new units
   Ctrl+V     Set vertical speed target (negative for down)
-  Ctrl+B     Set both PFD altimeters (hPa or inches; "std" for standard)
-  Ctrl+N     NAV radios dialog
+             Mode buttons: VS Alt+V, ALT Alt+H
+             These four windows stay open until Escape. Type a value and press Enter to set
+             it. An Alt letter presses that GMC button; a value you typed and have not set yet
+             is set first, so a level change is Ctrl+A, the altitude, Alt+L: "Altitude set to
+             15000 feet", then the flight mode annunciator says "FLC". Each button shows its
+             state ("FLC: On"); the annunciator (or, muted, the button's row) says the result.
+  Ctrl+B     Set all three altimeters, both PFDs and the standby (948 to 1084 hPa or 28.00 to
+             32.01 inches, the range the simulator holds): "Altimeters set to 1013, 29.91" (hPa, then inches).
+             Standard button Alt+S (or type "std"): all three to standard, "Altimeters set to
+             standard"; a typed value takes them off standard. Stays open until Escape.
   Shift+A    AP on / off
   Shift+P    APR mode
   Ctrl+J     Autothrottle arm / disconnect
   Ctrl+L     NAV mode
 
-COLD AND DARK TO APU, IN THE CHECKLIST'S ORDER (Left Tilt Panel section)
-  Electrical: STBY PWR Test (held three seconds; the green light shows a good test, then the
-  switch springs to Off), STBY PWR On, Left and Right BATT on, Left and Right AVN on.
-  APU: APU knob On; wait a few seconds for its self test, then Start (it springs back to On);
-  watch RPM to 100 percent; APU GEN On;
-  APU BLEED AIR on. Electrical: INTERIOR on. The bus tie closes itself on the ground.
+PANEL NOTES - what a control does that its name and positions do not say
+
+  Typed fields   Type a value and press Enter. Units and accepted range of each:
+    Altitude Preselect      feet, 100 to 47000, rounded to 100
+    Heading Bug             degrees, 0 to 359
+    Vertical Speed Target   feet per minute, -6000 to 6000, rounded to 100; says "Vertical speed
+                            set to ...", as Ctrl+V does
+    Speed Target            80 to 324 knots, or 0.20 to 0.80 Mach, in the speed units in use
+                            (switches Speed Source to Manual);
+                            says "Speed set to ...", as Ctrl+S does
+    Standby Baro            hectopascals, 948 to 1084 (the range the simulator holds)
+    Both Thrust Levers, Left Thrust Lever, Right Thrust Lever   percent, 0 to 100
+    Pitch Trim              degrees nose up, as the EIS TRIM gauge (which writes nose up as minus):
+                            -1.2 (nose-down stop) to 6.9 (nose-up stop); takeoff band 2.0 to 5.1
+    Aileron Trim, Rudder Trim   percent, -100 (left) to 100 (right); takeoff band within 29.8
+                            (aileron) and 33 (rudder) either side
+  Trims          On the ground the Pitch, Aileron and Rudder Trim rows and their call-outs add
+                 "takeoff band" while the trim is inside the band the EIS TRIM gauge paints green
+                 (the aircraft's NO TAKEOFF check)
+    COM 1 Standby, COM 2 Standby   MHz, 118.000 to 136.990
+    NAV 1 Active, NAV 2 Active     MHz, 108.00 to 117.95
+    Squawk                  code, 0000 to 7777
+    Both Baros              hectopascals (1013) or inches (29.92); sets both PFDs
+  Buttons        A button with no light of its own says "<name> pressed" (FADEC RESET, IDENT,
+                 Baro STD, ...). One whose result is heard anyway stays quiet: AT says the
+                 Autothrottle state, a STARTER button "Cranking", the CVR buttons "... done",
+                 COM swap and 121.5 the new frequency, a COURSE knob the course, a trim button
+                 the trim, the standby knob the baro or STD. With the standby's menu open
+                 the knob says "pressed".
+                 A button with a light or state shows it after its name: COM 1 121.5 and
+                 COM 2 121.5 "On" while that COM is on 121.5, AT and AT Disconnect the
+                 autothrottle state, VNAV, Speed Units, EXT PWR "Connected", each ENGINE STARTER
+                 "Cranking", STARTER DISENG, FADEC RESET, the MASTER WARNING and MASTER CAUTION
+                 buttons, and the fire and bottle buttons "Lit" or "Out".
+  Push buttons   Every cockpit push button is a button, every switch and knob a list. A push
+                 button that stays in or out shows where it is after its name ("Left BATT: On",
+                 "Left ELEC: Norm", "Left RUN/STOP: Run"); one press does what one push does in
+                 the cockpit. Your screen reader reads the new name; a press that changes
+                 nothing says "<name> pressed" after about three seconds. The autopilot's mode
+                 buttons say armed, on or off, in the flight mode annunciator's words where it
+                 has more: "APR: LOC, GS armed", "HDG: On", "FLC: Armed", "VNAV: Armed" while
+                 VNAV is enabled and "VNAV: On" while it flies its path, "AP: On".
+  Covers       A guarded control acts only with its cover open: both ENG FIRE buttons, DUMP,
+                 the Left and Right Engine Hydraulic Pump switches, Rudder Bias, Secondary
+                 Pitch Trim, APU FIRE, BAGGAGE FIRE and Second Bag Bottle. Open the cover row
+                 first. A switch picked with its cover closed says so and where it stays
+                 ("Left Engine Hydraulic Pump Cover closed, Left Engine Hydraulic Pump stays ON");
+                 a push button pressed with its cover closed says "<name> pressed".
+  Hydraulics     Each engine pump's switch is ON in normal flight; UNLOAD takes that pump's
+                 load off. Fuel: BOOST PUMP NORM runs the pump when the aircraft needs it,
+                 ON keeps it running. PASS OXY AUTO (the model's NORM) gives the passengers
+                 oxygen by itself above a 14,500 ft cabin, ON gives it at any cabin; the
+                 Passenger Oxygen Flow row beside the knob says which ("Automatic, flows above
+                 a 14,500 foot cabin", "Flowing", "Off"). INTERIOR NORM powers the cabin.
+  Oxygen         With one oxygen bottle fitted (Aircraft Options, Second Oxygen Bottle), the
+                 Right Oxygen Pressure row says "No second bottle".
+  MSFS 2020      DUMP acts directly, with no cover row. The Cabin Internet button and the
+                 Circuit Breakers section are MSFS 2024 only.
+  Autopilot and Flight Director
+    AP               The G3000 refuses to engage on the ground. Engaging it turns the yaw
+                     damper on, and AP off (the button or Z) leaves the yaw damper on.
+    YD               Off on the ground: while the yaw damper is on, the aircraft holds the
+                     rudder itself and the rudder barely steers the nosewheel. Turn it off
+                     before taxi and after landing with YD, or with AP Disconnect
+                     (yoke), which turns off both the autopilot and the yaw damper.
+    NAV, APR, BC     The modes the FMA shows for them, armed first ("NAV: FMS armed").
+    ALT              The mode it holds or captures ("ALT: ALTS"); its Ctrl+M row says "Holding
+                     or capturing" for ALT and for the ALTS / ALTV capture.
+    XFR              Which side's flight guidance the autopilot and flight directors couple to.
+    Speed Source     FMS lets the G3000 compute the FLC speed and REFUSES every typed target;
+                     Manual takes it. Setting a target switches to Manual.
+  Engine Fire        ENG FIRE (cover open) arms the bottles and closes the fuel and hydraulic
+                     shutoffs.
+  Standby Instrument With the MENU open, the knob moves the selection and its push confirms;
+                     closed, the knob turns the baro and its push toggles standard.
+                     (Instrument Panel section; the Cabin Internet button is here too.)
+  Electrical     STBY PWR Test is held three seconds (the green light shows a good test), then
+                 the switch springs back to Off. GEN and APU GEN Reset spring back to Off; the
+                 Generator rows say whether each is on line. The aircraft puts the APU generator
+                 on line only with the APU at 100 percent, the left generator off line and no
+                 engine start in progress.
+  APU            Start is momentary: the knob returns to On after a second. Watch RPM to 100
+                 percent, then APU GEN On.
+  Thrust and Autothrottle   A reverser lever at Stowed puts its thrust lever back to idle.
+                 AT, AT Disconnect and TO/GA (on the levers) are here too.
+  Flaps and Speedbrake   SPEEDBRAKE Lever: 0 is stowed, 100 fully extended. The
+                 Speedbrakes row is where they are, said once they settle.
+  Landing Gear   (Tilt Panels) The aircraft keeps the gear handle down on the ground; BA
+                 says so. The gravity gear, nitrogen blowdown and emergency brake handles are here.
+  Control Lock and Trim   Control Disconnect Handle: Norm, Roll, Pitch and Roll, Pitch. A pull
+                    lets go of the other seat's half; the Roll Controls and Pitch Controls rows
+                    say which axis has let go, from either seat.
+  Pressurization and Bleed   CABIN ALT Switch is spring-loaded: Up or Down drives the cabin
+                    (manual mode) for as long as it is selected. Select Center to let go.
+  Fuel              CROSSFEED feeds both engines from the named tank: its boost pump runs and
+                    the crossfeed valve opens.
+  Audio and Dimming (Tilt Panels)   ELT: On transmits; the aircraft reports only whether it
+                    transmits.
+  Crew Seat (Cabin and Options)   Which touchscreens the windows open on and which altimeter
+                    the readouts use. Saved between sessions.
+  Aircraft Options (Cabin and Options)   Four of the EFB's options, with no cockpit switch:
+                    Lock Throttle On Autothrottle, Separate Tiller Axis, Second Oxygen Bottle
+                    and Active Noise Cancellation (the headset simulation: Off, When Seated or
+                    Always; the aircraft starts each session at Off, so set it here).
+                    Separate Tiller Axis: Off (the default) steers the nosewheel with the rudder,
+                    up to 78 degrees; On gives the rudder only 3.5 degrees and steers with a
+                    separate tiller axis, so keep it Off unless you have a tiller axis bound.
+
+COLD AND DARK TO APU, IN THE CHECKLIST'S ORDER
+  Tilt Panels, Electrical: STBY PWR Test (held three seconds; the green light shows a good
+  test, then the switch springs to Off), STBY PWR On, Left and Right BATT on, Left and Right
+  AVN on.
+  Pedestal, APU: APU knob On; wait a few seconds for its self test, then Start (it springs back
+  to On); watch RPM to 100 percent.
+  Tilt Panels, Electrical: APU GEN On.
+  Pedestal, APU: APU BLEED AIR on.
+  Tilt Panels, Electrical: INTERIOR on. The bus tie closes itself on the ground.
   The touchscreens and the CAS come alive once the avionics have power.
 
 Volanta (app-wide):

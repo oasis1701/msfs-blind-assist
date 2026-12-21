@@ -4,7 +4,7 @@ title: "General Flying Concepts"
 
 <div class="guide-part" markdown="1">
 
-Chapter 1 of 1 in [Part 8: General Flying Concepts](index.md#part-8-general-flying-concepts) of the MSFS Blind Assist user guide.
+Chapter 1 of 1 in [Part 9: General Flying Concepts](index.md#part-8-general-flying-concepts) of the MSFS Blind Assist user guide.
 
 </div>
 
@@ -201,7 +201,7 @@ These are the words you will hear most often on the ground, and what they mean.
 - **"Cleared for takeoff runway 27L"** — you may take off. This is the only phrase that means that.
 - **"Expedite"** — please be quick.
 
-BA's [Taxi Planner](taxi-guidance.md#taxi-planner) is built around these clearances: you enter the taxiways in the order ATC gave them and tell it which runways to hold short of. [Entering an ATC Clearance](taxi-guidance.md#taxi-clearances) has worked examples. If you fly with SayIntentions, BA can even fill the planner in from the controller's last taxi instruction — see [SayIntentions](networks-and-integrations.md#sayintentions).
+BA's [Taxi Planner](taxi-guidance.md#taxi-planner) is built around these clearances: you enter the clearance as a list of steps, in the order ATC gave them: the taxiways (and the direction of a turn when ATC names one), any runway you are cleared to cross, and where to hold short. [Entering an ATC Clearance](taxi-guidance.md#taxi-clearances) has worked examples. If you fly with SayIntentions, BA can even fill the planner in from the controller's last taxi instruction — see [SayIntentions](networks-and-integrations.md#sayintentions).
 
 ### The altimeter setting {#the-altimeter-setting}
 
@@ -223,7 +223,7 @@ Runways are the most dangerous place on an airport. A runway incursion, an aircr
 
 Airline crews work from two kinds of procedure. **Flows** are the sequences of actions you do from memory as you work around the cockpit, such as setting up the overhead panel. **Checklists** are short lists read afterwards to confirm the most important items were done. They are read at fixed points: before start, after start, before takeoff, after takeoff, approach, landing, after landing and shutdown.
 
-Use checklists in the simulator even when nobody is watching. They catch the forgotten item — the parking brake still set, flaps not selected for takeoff, the altimeter not reset — before it matters. BA's [Checklists](planning-your-flight.md#checklists) section explains the checklists BA shows, and some aircraft, such as the FlyByWire A380X, have their own electronic checklists that BA can read.
+Use checklists in the simulator even when nobody is watching. They catch the forgotten item — the parking brake still set, flaps not selected for takeoff, the altimeter not reset — before it matters. [The First Officer and Checklists](first-officer.md) explains the flows and checklists BA's First Officer runs with you, and some aircraft, such as the FlyByWire A380X, have their own electronic checklists that BA can read.
 
 <div class="callout note" role="note" markdown="1">
 
@@ -244,7 +244,7 @@ You will learn fastest by flying, but these kinds of resources help a great deal
 
 <nav class="guide-nav" aria-label="Guide chapters" markdown="1">
 
-- [Previous chapter: Boeing Aircraft and the MD-11](boeing-aircraft-and-the-md-11.md)
+- [Previous chapter: Skyward Citation Sovereign+](citation-sovereign.md)
 - [Next chapter: Tone Cheat Sheet](tone-cheat-sheet.md)
 - [Guide contents](index.md)
 

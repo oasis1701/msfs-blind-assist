@@ -246,6 +246,9 @@ public partial class FlyByWireA380Definition
         // handled by the WASM (spd_mach_button_pressed) — the same event the A32NX uses.
         if (varKey == "A32NX.FCU_SPD_MACH_TOGGLE_PUSH")
         {
+            // Armed here too, as OnPanelButtonFiring does: the arm is also what holds the read-back
+            // below until the FCU has acted on the press (RequestFcuReadoutValues).
+            ArmFcuEchoFor(varKey, FcuConfirmation.ValueReadout);
             simConnect.SendEvent(varKey);
             RequestFCUSpeedWithStatus(simConnect);
             return true;
@@ -405,12 +408,16 @@ public partial class FlyByWireA380Definition
         // state L:var (display mirror) AND fire the working indexed stock events:
         // nose takeoff = LIGHT LANDING:1, nose taxi = LIGHT TAXI:1 (TAXI:1 on for
         // both T.O. and Taxi, per the cockpit "allow TAXI LT with TO LT").
+        // These three light writes are unique per call (SIM-17): each string is byte-identical
+        // per state and MobiFlight drops a repeat, so an OFF after the pilot switched the light
+        // back on in the cockpit (the First Officer's Securing after After Takeoff's identical
+        // OFF) did nothing while the step reported it done.
         if (varKey == "NOSE_LIGHT")
         {
             int pos = (int)Math.Round(value);
             int takeoff = pos == 0 ? 1 : 0;
             int taxi = (pos == 0 || pos == 1) ? 1 : 0;
-            simConnect.ExecuteCalculatorCode(
+            simConnect.ExecuteCalculatorCodeUnique(
                 $"{pos} (>L:LIGHTING_LANDING_1) 1 {takeoff} (>K:2:LANDING_LIGHTS_SET) 1 {taxi} (>K:2:TAXI_LIGHTS_SET)");
             return true;
         }
@@ -419,13 +426,13 @@ public partial class FlyByWireA380Definition
         if (varKey == "LIGHT_RWY_TURNOFF")
         {
             int v = value > 0.5 ? 1 : 0;
-            simConnect.ExecuteCalculatorCode($"2 {v} (>K:2:TAXI_LIGHTS_SET) 3 {v} (>K:2:TAXI_LIGHTS_SET)");
+            simConnect.ExecuteCalculatorCodeUnique($"2 {v} (>K:2:TAXI_LIGHTS_SET) 3 {v} (>K:2:TAXI_LIGHTS_SET)");
             return true;
         }
         // Wing LANDING lights = indexed LIGHT LANDING:2 (nose takeoff is index 1).
         if (varKey == "LIGHT_LANDING")
         {
-            simConnect.ExecuteCalculatorCode($"2 {(value > 0.5 ? 1 : 0)} (>K:2:LANDING_LIGHTS_SET)");
+            simConnect.ExecuteCalculatorCodeUnique($"2 {(value > 0.5 ? 1 : 0)} (>K:2:LANDING_LIGHTS_SET)");
             return true;
         }
         // Seat-belt sign 3-position switch: On(0) / Auto(1) / Off(2). Write the switch
@@ -497,7 +504,7 @@ public partial class FlyByWireA380Definition
         {
             if (value < ts.Lo || value > ts.Hi)
             {
-                announcer.AnnounceImmediate($"Temperature must be between {ts.Lo} and {ts.Hi} degrees Celsius.");
+                announcer.AnnounceImmediate(FormattableString.Invariant($"Temperature must be between {ts.Lo} and {ts.Hi} degrees Celsius."));
                 return true;
             }
             // Invariant fixed-point: raw interpolation used CurrentCulture — a fractional
@@ -513,7 +520,7 @@ public partial class FlyByWireA380Definition
         {
             string knob = varKey == "PRESS_MAN_ALT_SET" ? "A32NX_OVHD_PRESS_MAN_ALTITUDE_KNOB" : "A32NX_OVHD_PRESS_MAN_VS_CTL_KNOB";
             simConnect.ExecuteCalculatorCode($"{value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} (>L:{knob})");
-            announcer.Announce($"Set to {value:0.0}");
+            announcer.Announce(FormattableString.Invariant($"Set to {value:0.0}"));
             return true;
         }
         // Cabin lighting (passenger-cabin brightness). Calc-path write (the reliable FBW
@@ -681,7 +688,7 @@ public partial class FlyByWireA380Definition
             }
             simConnect.SendEvent("KOHLSMAN_SET", (uint)Math.Round(hpa * 16.0));
             announcer.Announce(inHg
-                ? $"Altimeter set {hpa / 33.8639:0.00} inches"
+                ? FormattableString.Invariant($"Altimeter set {hpa / 33.8639:0.00} inches")
                 : $"Altimeter set {hpa:0} hectopascals");
             return true;
         }
@@ -730,7 +737,7 @@ public partial class FlyByWireA380Definition
         if (varKey.StartsWith("A32NX_EFIS_", StringComparison.Ordinal)
             || varKey.StartsWith("A380X_EFIS_", StringComparison.Ordinal))
         {
-            simConnect.ExecuteCalculatorCode($"{(int)Math.Round(value)} (>L:{varKey})");
+            simConnect.ExecuteCalculatorCode(FormattableString.Invariant($"{(int)Math.Round(value)} (>L:{varKey})"));
             return true;
         }
         // Flight directors (CORRECTED 2026-09 for FBW #10855): ONE FCU pushbutton, read from its
@@ -878,7 +885,7 @@ public partial class FlyByWireA380Definition
             // EMEREXIT XMLVAR stuck via the calculator path.)
             || varKey.StartsWith("XMLVAR_", StringComparison.Ordinal))
         {
-            simConnect.ExecuteCalculatorCode($"{(int)Math.Round(value)} (>L:{varKey})");
+            simConnect.ExecuteCalculatorCode(FormattableString.Invariant($"{(int)Math.Round(value)} (>L:{varKey})"));
             return true;
         }
         // General catch-all for every remaining writable FBW L:var combo whose KEY is
@@ -918,7 +925,7 @@ public partial class FlyByWireA380Definition
             || varKey.StartsWith("A380X_", StringComparison.Ordinal)
             || varKey.StartsWith("FBW_", StringComparison.Ordinal))
         {
-            simConnect.ExecuteCalculatorCode($"{(int)Math.Round(value)} (>L:{varKey})");
+            simConnect.ExecuteCalculatorCode(FormattableString.Invariant($"{(int)Math.Round(value)} (>L:{varKey})"));
             return true;
         }
         return base.HandleUIVariableSet(varKey, value, varDef, simConnect, announcer);

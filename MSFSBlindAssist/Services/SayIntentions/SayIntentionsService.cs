@@ -271,6 +271,15 @@ public sealed class SayIntentionsService
                     GetString(flight, "arrival_runway")));
                 context.FlightPlanRoute = GetString(flight, "flight_plan_route");
                 context.TaxiPathPoints = ReadTaxiPathPoints(flight);
+
+                // The route string, as published. Only a JSON string counts: GetString
+                // would turn a number or a boolean into text, so it is not used here.
+                if (flight.ValueKind == JsonValueKind.Object
+                    && flight.TryGetProperty("taxi_route", out JsonElement route)
+                    && route.ValueKind == JsonValueKind.String)
+                {
+                    context.TaxiRoute = route.GetString();
+                }
             }
 
             context.ClearedForTakeoff = SayIntentionsClearanceParser.CleanRunway(GetString(details, "cleared_for_takeoff"));
@@ -322,7 +331,8 @@ public sealed class SayIntentionsService
             _log.Debug($"flight.json read: airport={context.CurrentAirport ?? "-"} " +
                        $"gate={context.AssignedGate ?? "-"} " +
                        $"clearance={(string.IsNullOrWhiteSpace(context.ClearanceText) ? "none" : "present")} " +
-                       $"taxiPathPoints={context.TaxiPathPoints.Count}");
+                       $"taxiPathPoints={context.TaxiPathPoints.Count} " +
+                       $"taxiRoute={(string.IsNullOrWhiteSpace(context.TaxiRoute) ? "none" : "present")}");
         }
         catch (JsonException ex)
         {
@@ -353,7 +363,9 @@ public sealed class SayIntentionsService
     /// 2026-07 accepted exactly those members, which is exactly what a geometry
     /// array would plausibly gain on a schema change, and ~200 point ids would have
     /// become "taxiway names" that silently replaced the clearance-derived route.
-    /// Names come from the airport's own TaxiGraph, never from SI — see [SI-9].
+    /// A seated name is always the airport's own TaxiGraph name, never one taken from
+    /// this geometry: SI's names arrive only through taxi_route, and only once resolved
+    /// against the graph — see [SI-9] and [SITR-4].
     ///
     /// An entry missing either coordinate is skipped, not defaulted to (0,0) — a
     /// zeroed point would snap to nothing useful at best and to some other

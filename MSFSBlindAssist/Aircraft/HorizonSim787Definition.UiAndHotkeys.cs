@@ -8,6 +8,28 @@ namespace MSFSBlindAssist.Aircraft;
 public partial class HorizonSim787Definition
 {
     // =========================================================================
+    // Universal auto-AP engage (UniversalAutomationService)
+    // =========================================================================
+
+    /// <summary>The A/P master's own state, AUTOPILOT MASTER (<c>HS787_APMaster</c>, Continuous and so
+    /// cached): what the panel's A/P row, the autopilot window and the "Autopilot 1 On" call read. Null
+    /// until read. The universal auto-engage once pressed the stock AUTOPILOT_ON blind here (the panel
+    /// engages through AP_MASTER) and said "Autopilot engaged" with nothing read back; read, it is
+    /// closed-loop as on every other aircraft (FO-18).</summary>
+    public override bool? IsAutopilotEngaged(SimConnect.SimConnectManager simConnect)
+        => simConnect.GetCachedVariableValue("HS787_APMaster") is double v && !double.IsNaN(v) ? v > 0.5 : null;
+
+    /// <summary>The panel's own engage, AP_MASTER: a toggle, so pressed only on a definite OFF.</summary>
+    public override void EngageAutopilot(SimConnect.SimConnectManager simConnect)
+    {
+        if (IsAutopilotEngaged(simConnect) != false) return;
+        simConnect.SendEvent("AP_MASTER");
+    }
+
+    public override int AutopilotEngageRetryIntervalMs => ToggleAutopilotEngageRetryIntervalMs;
+    public override bool AutopilotEngageWaitsForState => true;
+
+    // =========================================================================
     // HandleUIVariableSet — panel control actions
     // =========================================================================
 
@@ -637,7 +659,7 @@ public partial class HorizonSim787Definition
                 if (isMach)
                 {
                     double? mach = simConnect.GetCachedVariableValue("HS787_MCP_Mach");
-                    string machStr = mach != null ? $"Mach {mach.Value:0.00}" : "Mach unavailable";
+                    string machStr = mach != null ? FormattableString.Invariant($"Mach {mach.Value:0.00}") : "Mach unavailable";
                     string mode = flchOn ? " FLCH" : "";
                     announcer.AnnounceImmediate($"{machStr}{mode}");
                 }
@@ -694,7 +716,7 @@ public partial class HorizonSim787Definition
                 {
                     double? fpa = simConnect.GetCachedVariableValue("HS787_MCP_FPA");
                     if (fpa != null)
-                        announcer.AnnounceImmediate($"FPA {fpa.Value:+0.0;-0.0} degrees");
+                        announcer.AnnounceImmediate(FormattableString.Invariant($"FPA {fpa.Value:+0.0;-0.0} degrees"));
                     else
                         announcer.AnnounceImmediate("FPA not available");
                 }
@@ -844,13 +866,7 @@ public partial class HorizonSim787Definition
                     announcer.AnnounceImmediate("Altimeter not available");
                     return true;
                 }
-                if (Math.Abs(inHg.Value - 29.92) < 0.005)
-                {
-                    announcer.AnnounceImmediate("Altimeter standard");
-                    return true;
-                }
-                int hpa = (int)Math.Round(inHg.Value * 33.8639);
-                announcer.AnnounceImmediate($"Altimeter: {hpa}, {inHg.Value:0.00}");
+                announcer.AnnounceImmediate(AltimeterPhrase.Sentence(inHg.Value));
                 return true;
             }
 

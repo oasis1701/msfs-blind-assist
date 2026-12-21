@@ -146,6 +146,10 @@ public partial class MainForm
         // Step 1: ALWAYS store the value first (needed by all consumers)
         currentSimVarValues[e.VarName] = e.Value;
 
+        if (e.VarName == "FO_ALTITUDE_AGL") _universalLatestAgl = e.Value;
+        else if (e.VarName == "FO_GEAR_HANDLE") _universalLatestGearHandle = e.Value;
+        else if (e.VarName == "FO_AIRSPEED_IAS") _universalLatestIas = e.Value;
+
         // Composed-state controls (MD-11): relabel every dependent of this key, on EVERY path
         // below — initial snapshot, def-handled (ProcessSimVarUpdate returns true and exits
         // early) and generic. The SimConnect cache already holds the new value here, which is
@@ -393,6 +397,14 @@ public partial class MainForm
                     return; // Skip announcement for disabled variable
                 }
 
+                // Check if disabled in the BlueBird 757 Monitor Manager (its status rows speak here;
+                // the base call-outs it speaks from ProcessSimVarUpdate take the Step-2.5 wrap).
+                if (currentAircraft.AircraftCode == "BBS_757" &&
+                    Settings.SettingsManager.Current.BBS757DisabledMonitorVariablesSet.Contains(e.VarName))
+                {
+                    return; // Skip announcement for disabled variable
+                }
+
                 // Suppress the generic announce for a var the iFly autopilot window
                 // JUST wrote: the focused button's label rename is the screen-reader
                 // feedback (NVDA reads the name change), so the Step-6 announce would
@@ -429,11 +441,11 @@ public partial class MainForm
                     if (varDef.ValueDescriptions.TryGetValue(e.Value, out string? desc))
                         description = $"{varDef.DisplayName}: {desc}";
                     else if (!varDef.OnlyAnnounceValueDescriptionMatches)
-                        description = $"{varDef.DisplayName}: {e.Value}";
+                        description = FormattableString.Invariant($"{varDef.DisplayName}: {e.Value}");
                 }
                 else if (string.IsNullOrEmpty(description))
                 {
-                    description = $"{varDef.DisplayName}: {e.Value}";
+                    description = FormattableString.Invariant($"{varDef.DisplayName}: {e.Value}");
                 }
 
                 // Generic ARINC429 auto-decode for the announce path (only reached for vars
@@ -640,10 +652,13 @@ public partial class MainForm
             takeoffAssistManager.ProcessPitchUpdate(e.Value);
         }
 
-        // Handle takeoff assist IAS updates (for speed callouts)
+        // Handle takeoff assist IAS updates (for speed callouts). An aircraft that plays its own
+        // speed callouts (the BlueBird 757) hears takeoff assist's "100 knots" but not its "80 knots";
+        // read per sample, so it follows the aircraft loaded now.
         if (e.VarName == "TAKEOFF_ASSIST_IAS" && takeoffAssistManager.IsActive)
         {
-            takeoffAssistManager.ProcessSpeedUpdate(e.Value);
+            takeoffAssistManager.ProcessSpeedUpdate(e.Value,
+                aircraftCallsOwnSpeeds: currentAircraft.PlaysOwnTakeoffSpeedCallouts);
         }
 
         // Handle taxi guidance position updates (active during Taxiing, LiningUp,
@@ -1222,7 +1237,7 @@ public partial class MainForm
             else
             {
                 // Fallback to display name + value if no descriptions
-                announcer.AnnounceImmediate($"{varDef.DisplayName}: {value}");
+                announcer.AnnounceImmediate(FormattableString.Invariant($"{varDef.DisplayName}: {value}"));
             }
         }
     }
@@ -1398,7 +1413,7 @@ public partial class MainForm
                 var btnVarDef = currentAircraft.GetVariables()[kvp.Key];
                 if (btnVarDef.StateVariable == varName)
                 {
-                    string stateLabel = $"{btnVarDef.DisplayName}: {(value != 0 ? "On" : "Off")}";
+                    string stateLabel = $"{btnVarDef.DisplayName}: {btnVarDef.DescribeStateLight(value)}";
                     stateBtn.Text = stateLabel;
                     stateBtn.AccessibleName = stateLabel;
                 }
@@ -1530,21 +1545,21 @@ public partial class MainForm
                             switch (varDef.Units)
                             {
                                 case "volts":
-                                    formattedValue = $"{value:F1}";
+                                    formattedValue = FormattableString.Invariant($"{value:F1}");
                                     unit = "V";
                                     break;
                                 case "millibars":
-                                    formattedValue = $"{value:F2}";
+                                    formattedValue = FormattableString.Invariant($"{value:F2}");
                                     unit = " hPa";
                                     break;
                                 case "inHg":
-                                    formattedValue = $"{value:F2}";
+                                    formattedValue = FormattableString.Invariant($"{value:F2}");
                                     unit = " inHg";
                                     break;
                                 case "kHz":
                                     // Convert kHz to MHz for display (better precision)
                                     double freqMHz = value / 1000.0;
-                                    formattedValue = $"{freqMHz:F3}";
+                                    formattedValue = FormattableString.Invariant($"{freqMHz:F3}");
                                     unit = " MHz";
                                     break;
                                 default:
@@ -2082,6 +2097,7 @@ public partial class MainForm
             if (sim == null || !sim.IsConnected) { announcer.AnnounceImmediate("Not connected to the simulator."); return; }
             if (currentAircraft?.StockComTuningRefusal is { } refusal) { announcer.AnnounceImmediate(refusal); return; }
 
+            currentAircraft?.NoteCom1TunedByApp();   // the read-back below is the one line (CORE-7)
             sim.SendEvent(MSFSBlindAssist.Services.Com1Tuning.StandbySetEvent, (uint)frequencyHz);
             if (active)
             {
@@ -2102,6 +2118,7 @@ public partial class MainForm
             if (ticket != _com1TuneSeq || IsDisposed) return;
             string line = MSFSBlindAssist.Services.Com1Tuning.Describe(active, frequencyHz, read);
             Log.Info("Surroundings", $"COM 1 {(active ? "active" : "standby")} tune {frequencyHz} Hz, read {read?.ToString("F0") ?? "none"}: {line}");
+            currentAircraft?.NoteCom1TunedByApp();
             announcer.AnnounceImmediate(line);
         }
         catch (Exception ex)
@@ -2346,7 +2363,7 @@ public partial class MainForm
         double hasGS, double hasDME, double dme, double locCourse, double gsAngle,
         string ident, string name)
     {
-        string freqStr = freq.ToString("F2");
+        string freqStr = freq.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
         var info = new List<string> { $"{label}: {freqStr}" };
 
         if (hasNav <= 0)
@@ -2364,10 +2381,10 @@ public partial class MainForm
             info.Add($"localizer course {(int)locCourse}");
 
         if (hasGS > 0)
-            info.Add($"glideslope {gsAngle:F1} degrees");
+            info.Add(FormattableString.Invariant($"glideslope {gsAngle:F1} degrees"));
 
         if (hasDME > 0)
-            info.Add($"DME {dme:F1} nautical miles");
+            info.Add(FormattableString.Invariant($"DME {dme:F1} nautical miles"));
 
         return string.Join(", ", info);
     }
@@ -2729,9 +2746,9 @@ public partial class MainForm
         {
             bool isLow = vis < 1500;
             if (isLow && !_prevVisLow)
-                announcer.Announce($"Visibility low: {vis / 1000.0:F1} km");
+                announcer.Announce(FormattableString.Invariant($"Visibility low: {vis / 1000.0:F1} km"));
             else if (!isLow && _prevVisLow)
-                announcer.Announce($"Visibility improving: {vis / 1000.0:F1} km");
+                announcer.Announce(FormattableString.Invariant($"Visibility improving: {vis / 1000.0:F1} km"));
         }
         _prevVisibility = vis;
         _prevVisLow = vis < 1500;

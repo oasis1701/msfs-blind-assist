@@ -149,7 +149,11 @@ namespace MSFSBlindAssist.SimConnect
                 if (!await EnsureConnected(ct)) return "";
                 return await EvalAsync(expression, ct);
             }
-            catch { return ""; }
+            catch (Exception ex)
+            {
+                Log.Debug("SimConnect", $"CoherentDisplayClient[{_titleNeedle}] invoke: {ex.Message}");
+                return "";
+            }
         }
 
         // ---- connection + poll loop -------------------------------------

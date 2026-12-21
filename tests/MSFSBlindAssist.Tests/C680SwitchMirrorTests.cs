@@ -16,14 +16,77 @@ public class C680SwitchMirrorTests
             "(B:ELECTRICAL_Alternator_1) (>L:MSFSBA_C680_GEN_L_POS) " +
             "(B:ELECTRICAL_Alternator_2) (>L:MSFSBA_C680_GEN_R_POS) " +
             "(B:ELECTRICAL_APU_Generator_1) (>L:MSFSBA_C680_APU_GEN_POS) " +
-            "(A:CIRCUIT SWITCH ON:'ATG_4000_BROADBAND_UT580'_n, Bool) (>L:MSFSBA_C680_CABIN_INTERNET) " +
-            "(B:PRESSURIZATION_Dump_Cover) (>L:MSFSBA_C680_DUMP_COVER) " +
             "(A:MASTER WARNING ACTIVE, Bool) (A:MASTER WARNING ACKNOWLEDGED, Bool) ! and (>L:MSFSBA_C680_MASTER_WARN) " +
             "(A:MASTER CAUTION ACTIVE, Bool) (A:MASTER CAUTION ACKNOWLEDGED, Bool) ! and (>L:MSFSBA_C680_MASTER_CAUT) " +
-            "(A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 3 (L:WTGarmin_Nav_ActiveNavSource:1) case (>L:MSFSBA_C680_CRS_1) " +
-            "(A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 3 (L:WTGarmin_Nav_ActiveNavSource:2) case (>L:MSFSBA_C680_CRS_2)",
+            "(L:Skyward_Ailerons_Disconnected, Bool) (L:Skyward_Spoiler_Disconnected, Bool) or (>L:MSFSBA_C680_ROLL_DISC) " +
+            "(L:Skyward_Elevator_L_Disconnected, Bool) (L:Skyward_Elevator_R_Disconnected, Bool) or (>L:MSFSBA_C680_PITCH_DISC)",
             C680SwitchMirror.Code);
 
+    // One command over MobiFlight's buffer ran none of its copies (2026-12-14 to 12-16: AUX HYD PUMP read Off while on).
+    // The longest sequence number a session can reach is counted in.
+    [Theory]
+    [InlineData(C680Sim.Fs2020)]
+    [InlineData(C680Sim.Fs2024)]
+    public void EachCopyCommandFitsMobiFlightsBuffer(C680Sim sim)
+    {
+        foreach (string part in C680SwitchMirror.PartsFor(sim))
+        {
+            string sent = "MF.SimVars.Set." + SimConnectManager.BuildUniqueCalcCode(part, long.MaxValue);
+            Assert.True(sent.Length <= MobiFlightWasmModule.MaxCommandChars, $"{sent.Length} characters: {part}");
+        }
+        Assert.Equal(C680SwitchMirror.CodeFor(sim), string.Join(" ", C680SwitchMirror.PartsFor(sim)));
+    }
+
+    // SOV_Logic.xml's CSF logic lets go of the other seat's half: from the left seat Roll sets only
+    // Skyward_Spoiler_Disconnected and Pitch only Skyward_Elevator_R_Disconnected, so each row reads its axis on both sides.
+    [Theory]
+    [InlineData("C680_AIL_DISC", C680SwitchMirror.RollDisconnect, "Roll Controls")]
+    [InlineData("C680_ELEV_DISC", C680SwitchMirror.PitchDisconnect, "Pitch Controls")]
+    public void EachDisconnectRowReadsItsAxisOnEitherSide(string key, string lvar, string name)
+    {
+        var row = new SkywardC680Definition().GetVariables()[key];
+        Assert.Equal(lvar, row.Name);
+        Assert.Equal(name, row.DisplayName);
+        Assert.Equal("Connected", row.ValueDescriptions[0]);
+        Assert.Equal("Disconnected", row.ValueDescriptions[1]);
+    }
+
+    [Fact]
+    public void TheDisconnectHandleSaysTheModelsDetents()
+        => Assert.Equal(new[] { "Norm", "Roll", "Pitch and Roll", "Pitch" },
+            new SkywardC680Definition().GetVariables()["C680_CSF_DISC"].ValueDescriptions.OrderBy(p => p.Key).Select(p => p.Value));
+
+    // The 2020 package has no circuit named ATG_4000_BROADBAND_UT580, and the DUMP cover's state is out of reach there
+    // (sweep2020-circuits.md row 3, sweep2020-dump-elt.md section 2): both rows are hidden on 2020, and so are their copies.
+    private const string Fs2024OnlyCopies =
+        "(A:CIRCUIT SWITCH ON:'ATG_4000_BROADBAND_UT580'_n, Bool) (>L:MSFSBA_C680_CABIN_INTERNET) " +
+        "(B:PRESSURIZATION_Dump_Cover) (>L:MSFSBA_C680_DUMP_COVER)";
+
+    [Fact]
+    public void CabinInternetAndTheDumpCoverAreCopiedOnMsfs2024Only()
+    {
+        Assert.Equal(Fs2024OnlyCopies, C680SwitchMirror.Fs2024Only);
+        Assert.EndsWith(" " + Fs2024OnlyCopies, C680SwitchMirror.CodeFor(C680Sim.Fs2024));
+        Assert.DoesNotContain("CABIN_INTERNET", C680SwitchMirror.CodeFor(C680Sim.Fs2020));
+        Assert.DoesNotContain("Dump_Cover", C680SwitchMirror.CodeFor(C680Sim.Fs2020));
+    }
+
+    // garminsdk.js ActiveNavSource 0 Nav1, 1 Nav2, 2 Gps1, 3 Gps2: both GPS sources read the one GPS OBS (the
+    // three-value case read Gps2 as 0, live check 2026-12-06, 9b). The 2020 WT G3000 1.2.3 has one source for both
+    // PFDs, ActiveNavSource:1: :2 read 0 (Nav1) while PFD 2 showed FMS, so the right course read NAV OBS:1 (live
+    // check 2026-12-06, check 5). 2024 keeps :n, unchecked.
+    [Theory]
+    [InlineData(C680Sim.Fs2020, 1, 1)]
+    [InlineData(C680Sim.Fs2024, 1, 2)]
+    public void EachPfdCourseReadsTheSimulatorsNavSource(C680Sim sim, int left, int right)
+        => Assert.Contains(
+            "(A:GPS OBS VALUE, degree) (A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 4 " +
+            $"(L:WTGarmin_Nav_ActiveNavSource:{left}) case (>L:MSFSBA_C680_CRS_1) " +
+            "(A:GPS OBS VALUE, degree) (A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 4 " +
+            $"(L:WTGarmin_Nav_ActiveNavSource:{right}) case (>L:MSFSBA_C680_CRS_2) ",
+            C680SwitchMirror.CodeFor(sim));
+
+    // A control or a speaking row streams; a read-only status row (the anti-skid circuit) is read when its panel shows.
     [Fact]
     public void EveryMirrorLVarIsAContinuousVariable()
     {
@@ -32,17 +95,36 @@ public class C680SwitchMirrorTests
         {
             var def = Assert.Single(vars.Values, d => d.Name == lvar);
             Assert.Equal(SimVarType.LVar, def.Type);
-            Assert.Equal(UpdateFrequency.Continuous, def.UpdateFrequency);
+            Assert.True(def.UpdateFrequency == UpdateFrequency.Continuous
+                        || (def.RenderAsReadOnlyStatus && def.UpdateFrequency == UpdateFrequency.OnRequest), lvar);
         }
+    }
+
+    // The anti-skid is circuit 40 (Anti_skid, bus 12 L_EMER) in the 2020 systems.cfg, where 126 is the weather radar's
+    // Weather_off. 2024 GUESS, unmeasured: 275, the vendor plugins' 2024 circuit table's ANTI_SKID_CONTROLLER_UT002
+    // (PR 233 recorded 126, which that table names ENG_AI_TEMP_SENSOR_TD001).
+    [Theory]
+    [InlineData(C680Sim.Fs2020, 40)]
+    [InlineData(C680Sim.Fs2024, 275)]
+    public void TheAntiSkidRowReadsTheRunningSimulatorsCircuit(C680Sim sim, int circuit)
+    {
+        Assert.Equal(circuit, C680ElectricalSources.AntiSkidCircuit(sim));
+        Assert.Contains($" (A:CIRCUIT ON:{circuit}, Bool) (>L:MSFSBA_C680_ANTISKID)", C680SwitchMirror.CodeFor(sim));
+        var row = new SkywardC680Definition().GetVariables()["C680_ANTISKID"];
+        Assert.Equal(C680SwitchMirror.AntiSkid, row.Name);
+        Assert.Equal(SimVarType.LVar, row.Type);
+        Assert.True(C680ElectricalSources.IsShownIn("C680_ANTISKID", sim));
     }
 
     [Theory]
     [InlineData(C680SwitchMirror.Course1)]
     [InlineData(C680SwitchMirror.Course2)]
-    public void CoursesAreSilentTheFmsMovesThemEverySecond(string lvar)
+    public void CoursesSpeakOnlyOnceSettled(string lvar)
     {
+        // Was cached silent because the mirror updates every second; the settle ([C680-45]) says only where it comes to rest.
         var def = Assert.Single(new SkywardC680Definition().GetVariables(), p => p.Value.Name == lvar);
-        Assert.Contains(def.Key, SkywardC680Definition.SilentCachedReadoutKeys);
+        Assert.DoesNotContain(def.Key, SkywardC680Definition.SilentCachedReadoutKeys);
+        Assert.Contains(def.Key, SkywardC680Definition.SettledReadoutKeys);
     }
 
     [Theory]
@@ -51,4 +133,28 @@ public class C680SwitchMirrorTests
     [InlineData(3, false)]
     public void MirrorRunsOncePerCycleOnTheFirstBatch(int batch, bool runs)
         => Assert.Equal(runs, C680SwitchMirror.RunsOn(batch));
+
+    // The AUX HYD PUMP is circuit 120 in MSFS 2024 and 81 in MSFS 2020, where 120 is DATA_COM (2020 systems.cfg).
+    [Theory]
+    [InlineData(C680Sim.Fs2024, 120)]
+    [InlineData(C680Sim.Fs2020, 81)]
+    public void TheAuxHydPumpReadsTheRunningSimulatorsCircuit(C680Sim sim, int circuit)
+    {
+        Assert.Equal(circuit, C680ElectricalSources.AuxHydPumpCircuit(sim));
+        Assert.StartsWith($"{C680SwitchMirror.Code} ", C680SwitchMirror.CodeFor(sim));
+        Assert.Contains(" (A:CIRCUIT SWITCH ON:" + circuit + ", Bool) (>L:MSFSBA_C680_HYD_AUX)", C680SwitchMirror.CodeFor(sim));
+    }
+
+    // The pick is gated on the circuit's SWITCH: CIRCUIT ON is also 0 with the switch on and the bus dead,
+    // and gating on it made a pick of On toggle the switch off.
+    [Theory]
+    [InlineData(C680Sim.Fs2024, 1, "(A:CIRCUIT SWITCH ON:120, Bool) 0 == if{ 120 (>K:ELECTRICAL_CIRCUIT_TOGGLE) }")]
+    [InlineData(C680Sim.Fs2024, 0, "(A:CIRCUIT SWITCH ON:120, Bool) 1 == if{ 120 (>K:ELECTRICAL_CIRCUIT_TOGGLE) }")]
+    [InlineData(C680Sim.Fs2020, 1, "(A:CIRCUIT SWITCH ON:81, Bool) 0 == if{ 81 (>K:ELECTRICAL_CIRCUIT_TOGGLE) }")]
+    public void TheAuxHydPumpPickTogglesOnlyWhenTheSwitchDiffers(C680Sim sim, double value, string code)
+        => Assert.Equal(new[] { new C680Command(code) }, C680Commands.For("C680_HYD_AUX", value, sim));
+
+    [Fact]
+    public void TheAuxHydPumpButtonReadsTheMirror()
+        => Assert.Equal(C680SwitchMirror.AuxHydPump, new SkywardC680Definition().GetVariables()["C680_HYD_AUX"].Name);
 }

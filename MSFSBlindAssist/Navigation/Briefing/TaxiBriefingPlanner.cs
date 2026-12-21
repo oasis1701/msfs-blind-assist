@@ -166,7 +166,9 @@ public static partial class TaxiBriefingPlanner
         // position, so it keeps the pass's position-free rules.
         RouteRunwayCrossings.AircraftPosition? sensed = stand == null && r.Own is { } at
             ? new RouteRunwayCrossings.AircraftPosition(at.Lat, at.Lon) : null;
-        var events = RouteRunwayCrossings.InsertRunwayHoldShorts(route, g.Graph.RunwayCenterlines, $"Runway {rwy.RunwayID}", aircraft: sensed);
+        // Without the runways passed round their end ([HLD-28]): the briefing keeps the pavement-only reading.
+        var events = RouteRunwayCrossings.InsertRunwayHoldShorts(route, g.Graph.RunwayCenterlines, $"Runway {rwy.RunwayID}",
+            aircraft: sensed, holdLineEndCrossings: false);
         var unheldRunways = new List<string>();
         var holds = CollectHoldShorts(route, events, notes, unheldRunways);
         // The route ENDS on the departure runway, and the automatic pass never places a stop for a route's
@@ -263,10 +265,12 @@ public static partial class TaxiBriefingPlanner
                 }, aim);
         var choice = PickExit();
 
-        // GetLandingExits is lossy on purpose — one entry per name, and one marked hold short switches its geometric
-        // fallback off for the whole runway — so before the block says no exit is comfortable, or that none follows the
-        // briefed one, the graph is asked, as the rollout asks it before "Missed last exit" (FindDownfieldExits, merged
-        // by RolloutExitGate.MergeRescueExits). KCOS: the list ended at 821 ft with 10,172 ft and taxiway H still ahead.
+        // GetLandingExits is lossy on purpose — one entry per name, and a name's later turnoff stays out wherever another
+        // listed exit stands within 1,400 ft of it — so before the block says no exit is comfortable, or that none follows
+        // the briefed one, the graph is asked, as the rollout asks it before "Missed last exit" (FindDownfieldExits, merged
+        // by RolloutExitGate.MergeRescueExits, which brings such a turnoff back when the exit beside it has another name,
+        // never beside one of its own). KCOS: the list ended at 821 ft with 10,172 ft and taxiway H still ahead, back when
+        // one marked hold short switched the list's geometric fallback off for the whole runway.
         double? rescueFrom = choice == null || !choice.ComfortablyReachable ? aim
                            : choice.NextExit == null ? choice.Exit.DistanceFromThresholdFeet : null;
         if (rescueFrom is double from)
@@ -368,7 +372,10 @@ public static partial class TaxiBriefingPlanner
         // taxiways, not "no route" (N16 exit A to stand P 1).
         if (route.Segments.Count == 0)
             return new InboundRoute(route, new List<HoldShortNote>(), new List<string>(), new List<string>(), CrossesLandingRunway: false);
-        var events = RouteRunwayCrossings.InsertRunwayHoldShorts(route, graph.RunwayCenterlines, "", aircraft: null);
+        // Without the runways passed round their end ([HLD-28]): counting one of the landing runway here would turn
+        // the briefing away from an exit whose route the live handoff guard (pavement reading too) accepts.
+        var events = RouteRunwayCrossings.InsertRunwayHoldShorts(route, graph.RunwayCenterlines, "", aircraft: null,
+            holdLineEndCrossings: false);
         var unheldNotes = new List<string>();
         var unheldRunways = new List<string>();
         var holds = CollectHoldShorts(route, events, unheldNotes, unheldRunways);

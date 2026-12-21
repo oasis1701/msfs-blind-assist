@@ -40,6 +40,8 @@ Once installed, the app checks GitHub for updates at startup and installs them f
 
 Windows 10 or 11 (64-bit) with the **.NET 10 Desktop Runtime (x64)**; see [Download](#download).
 
+A screen reader: announcements are spoken (and brailled, where the screen reader supports it) through [Prism](https://github.com/ethindp/prism), which reaches NVDA, JAWS, ZDSR (Zhengdu Screen Reader), PC-Talker, Boy PC Reader, ZoomText, Sense Reader, System Access and Window-Eyes. With none running, MSFS Blind Assist speaks with Windows' built-in voice (SAPI).
+
 ### MobiFlight WASM module
 
 To operate cockpit switches and knobs on the **FlyByWire (A32NX and A380X)** and **Fenix A320** aircraft, MSFS Blind Assist needs the free **MobiFlight WASM module** installed. The app uses it to reliably set the aircraft's internal variables; without it, many controls on these aircraft will not respond (reading and announcements still work). PMDG and HorizonSim aircraft do not require it.
@@ -71,7 +73,7 @@ MSFS Blind Assist now supports the Fenix A320. It allows totally blind individua
 - Using the power of Google Gemini to read Fenix displays, such as ECAM, ISIS, PFD and Navigation displays, Requires users own free AIStudio API key.
 - All our previous features are already integrated to this aircraft as well, including the route viewer, gate/runway teleport, metar report, our full-featured location info and text-based map and many more.
 - Comes with a hotkey list guide that shows all the global hotkeys that are currently supported through the input and output modes.
-- Work in progress checklist viewer, easily editable and readable by screen readers.
+- A First Officer, opened with Shift+C in output mode: interactive checklists that tick themselves as the aircraft is set up, and flows the First Officer runs for you.
 
 #### Fenix A320 MCDU access
 

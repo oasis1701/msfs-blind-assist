@@ -19,11 +19,31 @@ public sealed class NamedHoldingPoint
     /// </summary>
     public string Kind { get; init; } = "";
 
+    /// <summary>
+    /// The point was read off an X-Plane sign (<see cref="NamedHoldingPointResolver.SignKind"/>),
+    /// so its position is approximate ([HLD-18]). The ONE test for it: the cross-at list and
+    /// the runway entries leave such a point out, and its label keeps saying so in the Hold
+    /// short of step's list, which offers it for every destination type.
+    /// </summary>
+    public bool IsFromSign => string.Equals(
+        Kind?.Trim(), NamedHoldingPointResolver.SignKind, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Resolved navdata graph node — the Progressive Taxi route destination.</summary>
     public int NodeId { get; init; }
 
     public double Latitude { get; init; }
     public double Longitude { get; init; }
+
+    /// <summary>
+    /// The taxiways the resolved node is on, by the graph's own names: one for a point along a
+    /// taxiway, several at a junction, none on unnamed pavement. A sign-read point's first entry
+    /// is the taxiway its sign names, in the graph's spelling. A painted point records them only
+    /// when its node is AT the paint (within <see cref="NamedHoldingPointResolver.EDGE_PROJECTION_MAX_M"/>,
+    /// or placed on the edge under it): a node snapped up to 30 m away can be a bend vertex of a
+    /// connecting taxiway, whose name is not the paint's. Where Am I reads it to say "near holding
+    /// point L2 on taxiway L" from another taxiway (<see cref="NamedHoldingPointNearby.Describe"/>).
+    /// </summary>
+    public IReadOnlyList<string> Taxiways { get; init; } = Array.Empty<string>();
 
     /// <summary>Metres between the online point and the resolved node (diagnostics).</summary>
     public double SnapDistanceMeters { get; init; }
@@ -65,6 +85,7 @@ public sealed class NamedHoldingPoint
                 "runway"       => " (runway hold)",
                 "ils"          => " (ILS hold)",
                 "intermediate" => " (intermediate hold)",
+                NamedHoldingPointResolver.SignKind => " (from sign, approximate)",
                 _              => "",
             };
             return Name + suffix;
@@ -113,8 +134,15 @@ public static class NamedHoldingPointResolver
     /// the three points that legitimately stay dropped there are 55.6 m, 77.3 m and 85.5 m from
     /// any edge, so nothing in between is being guessed at. This is NOT the banned "widen the
     /// snap radius" tune — MAX_SNAP_M and DESIGNATED_SNAP_M are untouched.
+    /// <para>8 m, not 5 (2026-09-24): a converted scenery draws its centreline a few metres off
+    /// OSM's paint — Taxi2Gate LFPG's TL6/TL7 sit 6.2/5.4 m from their own taxiways and were
+    /// dropped. Swept over the 98 VirtualPilot OSM snapshots: 5 → 8 m ADDS 4 points (LFPG TL6/TL7,
+    /// KIAH "18" 7.8 m, RJBB NR2 8.0 m), moves none and changes no runway entry. A half-width
+    /// rule was measured too and rejected: it also admits points 12-14 m off the line (KDFW
+    /// "17C ILS HOLD", RJAA A5 — the latter re-pinning a runway entry), i.e. beside the
+    /// taxiway, not on it.</para>
     /// </summary>
-    public const double EDGE_PROJECTION_MAX_M = 5.0;
+    public const double EDGE_PROJECTION_MAX_M = 8.0;
 
     /// <summary>
     /// Snaps ONE online holding-point coordinate onto a navdata graph node using this
@@ -205,6 +233,10 @@ public static class NamedHoldingPointResolver
                 NodeId = chosen.NodeId,
                 Latitude = chosen.Latitude,
                 Longitude = chosen.Longitude,
+                // Only a node at the paint says which taxiway the paint is on (see Taxiways).
+                Taxiways = snap.InsertedOnEdge || snap.DistanceMeters <= EDGE_PROJECTION_MAX_M
+                    ? TaxiwaysOf(chosen)
+                    : Array.Empty<string>(),
                 SnapDistanceMeters = snap.DistanceMeters,
                 SnappedToDesignatedNode = chosen.Type == TaxiNodeType.HoldShort
                                        || chosen.Type == TaxiNodeType.ILSHoldShort,
@@ -219,6 +251,152 @@ public static class NamedHoldingPointResolver
         return best.Values
             .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    /// <summary>Kind given to a sign-sourced point; <see cref="NamedHoldingPoint.DisplayLabel"/> marks it approximate.</summary>
+    public const string SignKind = "sign";
+
+    /// <summary>
+    /// A sign's centroid further than this from the navdata taxiway it names is dropped. Signs
+    /// stand at the taxiway edge and X-Plane sits ~20 m off MSFS scenery, so OMDB's measure
+    /// 30-35 m; 60 m is the same bound the extractor uses to tie a sign to a taxiway at all.
+    /// </summary>
+    public const double SIGN_TO_TAXIWAY_MAX_M = 60.0;
+
+    /// <summary>
+    /// A scenery hold-short node (HS/IHS) ON the named taxiway within this of the sign is taken
+    /// as the painted line the sign marks — the scenery's own geometry, better than a projection.
+    /// </summary>
+    public const double SIGN_DESIGNATED_SNAP_M = 40.0;
+
+    /// <summary>
+    /// A sign-sourced point must be at least this far from the nearest point of every runway
+    /// centreline, the runway's ends included (a point just past an end is as much a runway
+    /// holding position as one beside it). Where a pilot holds before a runway is never taken
+    /// from a sign, and a red name sign that close to a runway is a runway holding position, not
+    /// an intermediate one.
+    /// </summary>
+    public const double SIGN_RUNWAY_CLEARANCE_M = 150.0;
+
+    /// <summary>
+    /// Places X-Plane sign-sourced holding points onto the navdata graph, as a FALLBACK for names
+    /// no painted line carries. A sign whose name is in <paramref name="namesTaken"/> is skipped —
+    /// OSM (or anything else) always wins. Each point goes on the navdata taxiway the sign stands
+    /// beside (by NAME, through the alias map), at a scenery hold node on that taxiway within
+    /// <see cref="SIGN_DESIGNATED_SNAP_M"/> when there is one, otherwise at the projection of the
+    /// sign onto it. Dropped when that taxiway is not within <see cref="SIGN_TO_TAXIWAY_MAX_M"/> or
+    /// the placement is within <see cref="SIGN_RUNWAY_CLEARANCE_M"/> of a runway centreline.
+    /// Changes the graph only for a point it keeps.
+    /// </summary>
+    public static List<NamedHoldingPoint> ResolveSigns(
+        TaxiGraph graph,
+        IEnumerable<MSFSBlindAssist.Services.TaxiAugment.SignHoldingPoint> signs,
+        ISet<string> namesTaken,
+        Action<string>? log = null)
+    {
+        var result = new List<NamedHoldingPoint>();
+        var shapes = graph.RunwayCenterlines.Select(RunwayShape.For).Where(s => !s.IsDegenerate).ToList();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var sign in signs)
+        {
+            string name = sign.Name.Trim();
+            if (name.Length == 0 || namesTaken.Contains(name) || !seen.Add(name)) continue;
+
+            // A sign name that is also a taxiway ("K" at EGGP) would read as "hold at taxiway K"
+            // — ambiguous, and the terminator already offers "hold short of taxiway". Signs are a
+            // fallback; when in doubt, leave the point out.
+            if (graph.GetNodesOnTaxiway(graph.ResolveTaxiwayName(name)).Count > 0)
+            {
+                log?.Invoke($"sign {name}: is also a taxiway name");
+                continue;
+            }
+
+            string taxiway = graph.ResolveTaxiwayName(sign.Taxiway.Trim());
+            if (graph.GetNodesOnTaxiway(taxiway).Count == 0)
+            {
+                log?.Invoke($"sign {name}: taxiway {sign.Taxiway} not in scenery");
+                continue;
+            }
+
+            TaxiNode? designated = null;
+            double designatedD = SIGN_DESIGNATED_SNAP_M;
+            foreach (int id in graph.GetNodesOnTaxiway(taxiway))
+            {
+                var n = graph.Nodes[id];
+                if (n.Type != TaxiNodeType.HoldShort && n.Type != TaxiNodeType.ILSHoldShort) continue;
+                double d = TaxiGraph.FastDistanceMeters(sign.Lat, sign.Lon, n.Latitude, n.Longitude);
+                if (d < designatedD) { designatedD = d; designated = n; }
+            }
+
+            double pLat, pLon, dist;
+            (TaxiEdge Edge, double Lat, double Lon, double PerpMeters)? proj = null;
+            if (designated != null)
+            {
+                pLat = designated.Latitude; pLon = designated.Longitude; dist = designatedD;
+            }
+            else
+            {
+                proj = graph.ProjectOntoNamedTaxiway(sign.Lat, sign.Lon, taxiway, SIGN_TO_TAXIWAY_MAX_M);
+                if (proj is not { } p)
+                {
+                    log?.Invoke($"sign {name}: no {taxiway} within {SIGN_TO_TAXIWAY_MAX_M:F0} m");
+                    continue;
+                }
+                pLat = p.Lat; pLon = p.Lon; dist = p.PerpMeters;
+            }
+
+            // To the nearest point of the centreline, its ENDS included: measured only beside the
+            // runway, a point just past an end was kept (EGTB A2, 67 m beyond the end of 24L/06R).
+            var tooClose = shapes.FirstOrDefault(s =>
+            {
+                var (along, lateral) = s.Project(pLat, pLon);
+                double beyondEnd = Math.Max(0.0, Math.Max(s.ExtentMinMeters - along, along - s.ExtentMaxMeters));
+                return Math.Sqrt(lateral * lateral + beyondEnd * beyondEnd) < SIGN_RUNWAY_CLEARANCE_M;
+            });
+            if (tooClose != null)
+            {
+                log?.Invoke($"sign {name}: within {SIGN_RUNWAY_CLEARANCE_M:F0} m of runway {tooClose.Name1}/{tooClose.Name2}");
+                continue;
+            }
+
+            var node = designated ?? graph.PlaceNodeOnNamedTaxiway(proj!.Value.Edge, pLat, pLon);
+            result.Add(new NamedHoldingPoint
+            {
+                Name = name,
+                Kind = SignKind,
+                NodeId = node.NodeId,
+                Latitude = node.Latitude,
+                Longitude = node.Longitude,
+                Taxiways = TaxiwaysOf(node, first: taxiway),
+                SnapDistanceMeters = dist,
+                SnappedToDesignatedNode = designated != null,
+                InsertedOnEdge = designated == null && graph.IsHoldingPointProjectionNode(node.NodeId),
+            });
+            log?.Invoke(FormattableString.Invariant($"sign {name}: on {taxiway}, node {node.NodeId}, {dist:F1} m from sign") +
+                        (designated != null ? " (scenery hold node)" : ""));
+        }
+        return result.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    // NamedHoldingPoint.Taxiways for a resolved node: its taxiway names in name order, the sign's
+    // own taxiway (when given) first. A copy, so a later subdivision of the graph cannot change it.
+    // The sign's taxiway keeps the GRAPH's spelling ([RTE-25], [AUG-1]): ResolveTaxiwayName hands
+    // X-Plane's back unchanged when it differs only in case ("k" for navdata's "K").
+    private static IReadOnlyList<string> TaxiwaysOf(TaxiNode node, string? first = null)
+    {
+        var names = node.TaxiwayNames
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (!string.IsNullOrWhiteSpace(first))
+        {
+            string own = names.FirstOrDefault(n => string.Equals(n, first, StringComparison.OrdinalIgnoreCase))
+                         ?? first;
+            names.RemoveAll(n => string.Equals(n, first, StringComparison.OrdinalIgnoreCase));
+            names.Insert(0, own);
+        }
+        return names;
     }
 
     // Duplicate-name ranking, in tiers: winning the ≤DESIGNATED_SNAP_M preference always beats
@@ -241,5 +419,187 @@ public static class NamedHoldingPointResolver
         if (a.InsertedOnEdge != b.InsertedOnEdge)
             return !a.InsertedOnEdge;
         return a.SnapDistanceMeters < b.SnapDistanceMeters;
+    }
+}
+
+/// <summary>
+/// Which named holding point an aircraft position is near, for Where Am I ("Taxiway K, near
+/// holding point KK"). Pure: it reads the positions the resolver already placed on the navdata
+/// taxiways and changes no graph, so it is safe on Where Am I's pool thread.
+/// </summary>
+public static class NamedHoldingPointNearby
+{
+    /// <summary>
+    /// How close the aircraft must be to a point for the point to be named. The aircraft's
+    /// position is its centre, tens of metres behind the nose that stops at the line, and
+    /// OMDB's sign-read points along K are about 200 m apart, so 60 m names the point being
+    /// held at and never its neighbour.
+    /// </summary>
+    public const double MaxMetres = 60.0;
+
+    /// <summary>
+    /// The nearest point within <see cref="MaxMetres"/>, or null. A label that is a runway
+    /// designator ("08L/26R", EHAM's "36C-18C") or describes a kind of hold ("CAT III",
+    /// KORD's "28C APCH") names no holding point, so it is skipped, exactly as the departure-entry
+    /// picker skips it ([ENT-3]), and never hides a real name farther off.
+    /// </summary>
+    public static NamedHoldingPoint? Find(IEnumerable<NamedHoldingPoint>? points, double lat, double lon)
+    {
+        NamedHoldingPoint? best = null;
+        double bestMetres = MaxMetres;
+        foreach (var point in points ?? Array.Empty<NamedHoldingPoint>())
+        {
+            if (TaxiGraph.IsRunwayDesignatorLabel(point.Name) || TaxiGraph.IsDescriptiveHoldLabel(point.Name))
+                continue;
+            double metres = TaxiGraph.FastDistanceMeters(lat, lon, point.Latitude, point.Longitude);
+            if (metres <= bestMetres) { bestMetres = metres; best = point; }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// A taxiway answer with the point added; any other answer (a stand, a runway, nothing)
+    /// comes back unchanged, because a stand or a runway is the more exact thing to say.
+    /// <para>The nearest point can stand on ANOTHER taxiway than the one answered (a crossing
+    /// taxiway 45 m from L2's node on L). "Taxiway M, near holding point L2" would then read as
+    /// "you are on L2's taxiway", so the answer names the point's own: "Taxiway M, near holding
+    /// point L2 on taxiway L". A point at a junction with the answered taxiway, or whose taxiway
+    /// is not known, is named plainly.</para>
+    /// <para>An answer that already starts with "Near" ("Near taxiway K", a few metres off the
+    /// centreline) takes the point with "and", so "near" is said once: "Near taxiway K and
+    /// holding point KK", never "Near taxiway K, near holding point KK".</para>
+    /// </summary>
+    public static string Describe(string description, NamedHoldingPoint? point)
+    {
+        if (point == null || AnsweredTaxiway(description, out bool alreadyNear) is not { } answered)
+            return description;
+
+        bool onAnotherTaxiway = point.Taxiways.Count > 0
+            && !point.Taxiways.Contains(answered, StringComparer.OrdinalIgnoreCase);
+        string joined = alreadyNear
+            ? $"{description} and holding point {point.Name}"
+            : $"{description}, near holding point {point.Name}";
+        return onAnotherTaxiway ? $"{joined} on taxiway {point.Taxiways[0]}" : joined;
+    }
+
+    // The taxiway TaxiGraph.DescribeLocation answered with ("Taxiway K", "Near taxiway K"), or
+    // null; alreadyNear says the answer was the "Near taxiway" one.
+    private static string? AnsweredTaxiway(string description, out bool alreadyNear)
+    {
+        const string on = "Taxiway ", near = "Near taxiway ";
+        alreadyNear = description.StartsWith(near, StringComparison.Ordinal);
+        if (alreadyNear) return description[near.Length..].Trim();
+        return description.StartsWith(on, StringComparison.Ordinal) ? description[on.Length..].Trim() : null;
+    }
+}
+
+/// <summary>
+/// The named holding points Where Am I holds for ONE airport, and the airport it last asked
+/// about. Positions only, never a graph. Pure and not thread-safe: <c>TaxiGuidanceManager</c>
+/// calls it under its state lock.
+///
+/// <para>Things it decides, each pinned by a test because each was once wrong: the points
+/// are online data, so none is named while the online names setting is off (<see cref="Ask"/>);
+/// a list is dropped when that airport's online data is fetched again, or a list resolved from
+/// a partial first fetch would stand for the session (<see cref="Drop"/>); data landing for
+/// the airport last asked about, or for one whose list was just dropped, is the moment to
+/// resolve, so the press after it has the point (<see cref="Drop"/>'s result); and a list is
+/// taken only while it was read from that airport's current data (<see cref="DataVersion"/>),
+/// which another airport's data never moves.</para>
+/// </summary>
+public sealed class WhereAmIHoldingPoints
+{
+    private string _icao = "";
+    private IReadOnlyList<NamedHoldingPoint> _points = Array.Empty<NamedHoldingPoint>();
+    private string _askedIcao = "";
+
+    // DataVersion's clock: each Drop stamps its airport, each Clear stamps them all.
+    private readonly Dictionary<string, long> _droppedAt = new(StringComparer.OrdinalIgnoreCase);
+    private long _clearedAt;
+    private long _clock;
+
+    private bool Holds(string icao)
+        => _icao.Length > 0 && string.Equals(_icao, icao, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Which online data for <paramref name="icao"/> is current: moved by that airport's own
+    /// <see cref="Drop"/> and by <see cref="Clear"/>, never by another airport's data. Read it
+    /// BEFORE reading the data a list is resolved from, and hand it back on publishing.
+    /// </summary>
+    public long DataVersion(string icao)
+        => Math.Max(_droppedAt.TryGetValue(icao ?? "", out long dropped) ? dropped : 0, _clearedAt);
+
+    /// <summary>Takes the list unconditionally. Callers holding a data version use
+    /// <see cref="PublishIfCurrent"/> or <see cref="PublishIfAbsent"/>.</summary>
+    public void Publish(string icao, IEnumerable<NamedHoldingPoint> points)
+    {
+        _icao = icao ?? "";
+        _points = points.ToArray();
+    }
+
+    /// <summary>
+    /// The taxi planner's own list: replaces whatever is held, but only when the planner's
+    /// graph was built from the airport's current data. A graph built before the online data
+    /// landed lacks the online taxiway names and would drop sign points the fuller list has.
+    /// True when it was taken.
+    /// </summary>
+    public bool PublishIfCurrent(string icao, long dataVersion, IEnumerable<NamedHoldingPoint> points)
+    {
+        if (dataVersion != DataVersion(icao)) return false;
+        Publish(icao, points);
+        return true;
+    }
+
+    /// <summary>
+    /// A background resolve's list: taken only when nothing is held for the airport, so the
+    /// planner's list wins if it arrived meanwhile, and only while it was read from the
+    /// airport's current data. True when it was taken.
+    /// </summary>
+    public bool PublishIfAbsent(string icao, long dataVersion, IEnumerable<NamedHoldingPoint> points)
+    {
+        if (Holds(icao) || dataVersion != DataVersion(icao)) return false;
+        Publish(icao, points);
+        return true;
+    }
+
+    /// <summary>
+    /// The points to look among for a press at <paramref name="icao"/>, and whether the caller
+    /// should resolve them now (none are held for that airport). With online names off: no
+    /// points, no resolve, and the press is not remembered.
+    /// </summary>
+    public (IReadOnlyList<NamedHoldingPoint> Points, bool Resolve) Ask(string icao, bool onlineNamesOn)
+    {
+        if (!onlineNamesOn) return (Array.Empty<NamedHoldingPoint>(), false);
+        _askedIcao = icao ?? "";
+        return Holds(icao) ? (_points, false) : (Array.Empty<NamedHoldingPoint>(), true);
+    }
+
+    /// <summary>
+    /// Online data for <paramref name="icao"/> was fetched (again): whatever is held for it is
+    /// forgotten and its <see cref="DataVersion"/> moves. True when that is the airport last
+    /// asked about, or a list was held for it (the planner's, which will not publish again), so
+    /// the caller resolves now.
+    /// </summary>
+    public bool Drop(string icao)
+    {
+        bool held = Holds(icao);
+        if (held)
+        {
+            _icao = "";
+            _points = Array.Empty<NamedHoldingPoint>();
+        }
+        _droppedAt[icao ?? ""] = ++_clock;
+        return held
+            || (_askedIcao.Length > 0 && string.Equals(_askedIcao, icao, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>A database switch: the positions are navdata positions, and the ask named the old database's airport.</summary>
+    public void Clear()
+    {
+        _icao = "";
+        _points = Array.Empty<NamedHoldingPoint>();
+        _askedIcao = "";
+        _droppedAt.Clear();
+        _clearedAt = ++_clock;
     }
 }

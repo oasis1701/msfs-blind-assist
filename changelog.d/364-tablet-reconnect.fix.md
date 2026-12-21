@@ -1,0 +1,1 @@
+In-Sim Tablet, PMDG tablet and MD-11 EFB windows: if the simulator drops the connection, the window now reconnects by itself. Before, it stayed disconnected until you restarted BA. If the connection keeps being refused, the In-Sim Tablet and MD-11 windows tell you another program may be using the tablet.
