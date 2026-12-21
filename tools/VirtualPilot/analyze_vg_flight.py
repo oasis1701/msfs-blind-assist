@@ -3,7 +3,7 @@
     python tools/VirtualPilot/analyze_vg_flight.py RECORDING [--segment FROM,TO]
 
 RECORDING is %APPDATA%\\MSFSBlindAssist\\logs\\visual_guidance_flight.log from the app (its rotated
-older parts, visual_guidance_flight.1.log to .8.log, are read first, oldest first), or a file the
+older parts, visual_guidance_flight.1.log to .15.log, are read first, oldest first), or a file the
 VirtualPilot harness wrote with `approach --trace NAME --record FILE`. Each line holding "VGREC" is
 one record line (VisualGuidanceFlightRecord, VP-2); anything before "VGREC" on the line (the log's
 time stamp and tags) is ignored.
