@@ -52,6 +52,16 @@ public partial class FlyByWireA380Definition : BaseAircraftDefinition,
     // yaw inertia in the fleet needs the most lead. 1.8 s; re-measure from telemetry.
     public override double TaxiTurnLeadSeconds => 1.8;
 
+    // Visual guidance and the landing flare assist: the defaults, with the A380's own wheel
+    // offset. Read from its flight_model.cfg (2026-11-09): the body gear hangs 16.0 ft below
+    // the datum at 3° of pitch (15.8 level, 16.2 at 5°). Until then the A380 used the A320's
+    // estimated 12, which started its flare about a third of a second late. Not yet checked
+    // against a recorded landing; nothing else in the profile has been measured on the A380.
+    public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
+    {
+        FlareAltitudeBiasFt = 16.0
+    };
+
     // The FBW ice-stick announcer (see the A32NX_ICING_STATE_ICING_STICK_INDICATOR
     // block) is this airframe's single icing voice; the generic announcer yields.
     public override bool HasOwnIcingAnnouncer => true;
