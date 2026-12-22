@@ -8,13 +8,23 @@ namespace MSFSBlindAssist.Tests.A350;
 /// <summary>What the RMP window says as a frequency is typed (review 2026-11-04, forms W2).</summary>
 public class A350RmpWindowTypingTests
 {
+    /// <summary>A window showing the VHF page, whose radios take what is typed.</summary>
+    private static A350RmpWindow OnVhf(SpeechCapture speech)
+    {
+        var page = A350Fixtures.Capture("v2_rmp1_vhf.json");
+        var window = new A350RmpWindow(_ => page, _ => Task.FromResult<A350DrawCapture?>(page), _ => false, _ => { }, speech);
+        typeof(A350RmpWindow).GetMethod("ProcessCmdKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(window, new object[] { new Message(), Keys.F5 });
+        return window;
+    }
+
     // The window takes each digit in ProcessCmdKey, so no character reaches the screen reader to echo: "1 2 1 . 5" typed into
     // VHF said nothing until Enter. The window says each one, as its squawk entry does.
     [Fact]
     public void Each_character_typed_into_a_frequency_is_said()
     {
         var speech = new SpeechCapture();
-        using var window = new A350RmpWindow(_ => null, _ => Task.FromResult<A350DrawCapture?>(null), _ => false, _ => { }, speech);
+        using var window = OnVhf(speech);
         foreach (char c in "121.5")
             window.TypeCharacter(c);
         Assert.Equal(new[] { "1", "2", "1", "point", "5" }, speech.Interrupts);
@@ -49,7 +59,7 @@ public class A350RmpWindowTypingTests
     public void A_tune_elsewhere_drops_the_entry_typed_on_that_rmp()
     {
         var speech = new SpeechCapture();
-        using var window = new A350RmpWindow(_ => null, _ => Task.FromResult<A350DrawCapture?>(null), _ => false, _ => { }, speech);
+        using var window = OnVhf(speech);
         var processKey = typeof(A350RmpWindow).GetMethod("ProcessCmdKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         foreach (char c in "272")
             window.TypeCharacter(c);

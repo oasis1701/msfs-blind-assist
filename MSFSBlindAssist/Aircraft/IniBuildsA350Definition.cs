@@ -80,8 +80,19 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
     private readonly Dictionary<string, double> _radios = new(StringComparer.Ordinal);
     private int _windowSquawk = -1;
 
-    /// <summary>The RMP window set this squawk (BCO16) and said it: its delivery is not said again.</summary>
-    public void NoteWindowSquawk(int bcd) => _windowSquawk = bcd;
+    /// <summary>How long a squawk the RMP window set may take to arrive: longer than the window waits for it itself
+    /// (<see cref="Forms.A350.A350RmpWindow.SquawkWaitMs"/>); a later change to that code is somebody else's, and is said.</summary>
+    internal const long WindowSquawkMs = 5000;
+
+    private long _windowSquawkUntil;
+
+    /// <summary>The RMP window set this squawk (BCO16) and says it: its delivery, within <see cref="WindowSquawkMs"/>, is not said again.
+    /// The code the transponder has already brings no delivery, so nothing is remembered for it.</summary>
+    public void NoteWindowSquawk(int bcd)
+    {
+        _windowSquawk = _radios.TryGetValue(A350RadioCallouts.SquawkKey, out double now) && (int)Math.Round(now) == bcd ? -1 : bcd;
+        _windowSquawkUntil = Clock() + WindowSquawkMs;
+    }
 
     /// <summary>The FCU's windows, while its panel is offered (<see cref="A350FcuWindows"/>).</summary>
     private readonly Dictionary<string, A350FcuWindow> _fcuWindows = new(StringComparer.Ordinal);
@@ -281,6 +292,12 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
     // The A350 has no stock COM radio: COM AVAILABLE:1 reads 0 and COM_STBY_RADIO_SET_HZ left COM 1 at 0 (live,
     // 2026-10-26), so the surroundings window's Enter tunes VHF 1 on the captain's RMP, as a pilot does, and reads its screen back.
     public override Task<double?>? TuneCom1Own(SimConnectManager sim, int frequencyHz, bool active) => TuneVhf1(sim, frequencyHz, active);
+
+    /// <summary>While a tuning panel tunes, on any RMP, the Surroundings window's tune is refused, as the other way round
+    /// (<see cref="_surroundingsTuneRun"/>): the two would load one shared standby. So is one that cannot be written (review of PR
+    /// 392).</summary>
+    public override string? OwnComTuningRefusal(SimConnectManager sim) =>
+        _panelTuneBusy ? TuningInProgress : CanLand(sim) ? null : "COM 1 unavailable";
 
     /// <summary>The latest tune: an older one stops at its next key, or two runs of keys would mix their digits on the RMP.</summary>
     private int _tuneRun;
@@ -1081,7 +1098,7 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
                 return true;
             if (WindowEchoActive(varName))
                 return true;
-            if (squawk && (int)Math.Round(value) == _windowSquawk)
+            if (squawk && (int)Math.Round(value) == _windowSquawk && Clock() <= _windowSquawkUntil)
             {
                 _windowSquawk = -1;
                 return true;

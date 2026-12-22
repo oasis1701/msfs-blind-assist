@@ -204,6 +204,9 @@ public sealed class A350MfdWindow : Form
         + "Control plus an arrow moves the KCCU cursor, PageUp and PageDown previous and next page, F5 refreshes, "
         + "Alt plus a letter presses a page key, Alt plus Shift plus F is SEC, Alt plus S the scratchpad.";
 
+    /// <summary>Said in place of a press while a run of several goes on (a "Go to MFD page", a list paging, a list box's entry).</summary>
+    internal const string StillBusy = "The MFD is still busy; press it again";
+
     private const string Caption = "A350 MFD";
 
     /// <summary>What the list shows for a page drawn with its title alone (half drawn): the MFD has power, so never "off".</summary>
@@ -231,9 +234,10 @@ public sealed class A350MfdWindow : Form
     /// key or button of the window does [A350-28].</summary>
     private async Task GoToAsync(A350MfdPageNav page)
     {
+        if (Refused()) return;
         if (_input.Busy)
         {
-            _announcer.AnnounceImmediate("The MFD is still busy with the last entry; choose the page again");
+            _announcer.AnnounceImmediate(GoToBusy);
             return;
         }
         if (page.KccuKey != null)
@@ -241,30 +245,76 @@ public sealed class A350MfdWindow : Form
             PressKey(page.KccuKey);
             return;
         }
+        if (!BeginRun()) return;
+        bool pressed;
+        try { pressed = await WalkMenusAsync(page, Side); }
+        finally { EndRun(); }
+        if (pressed) await AfterActionAsync();
+    }
+
+    private const string GoToBusy = "The MFD is still busy with the last entry; choose the page again";
+
+    /// <summary>The menu clicks to a page, on the side they began on whatever the Side box says meanwhile. They stop, and that is
+    /// said, at the first click that was not made, a busy MFD's too: the next one would land on the page, where no menu is open. They
+    /// stop without a word once the window is closed. True when the page is to be read again.</summary>
+    private async Task<bool> WalkMenusAsync(A350MfdPageNav page, int side)
+    {
         for (int i = 0; i < page.MenuClicks.Count; i++)
         {
             var (x, y) = page.MenuClicks[i];
             // The last click is a list's item: only when it is drawn and offered.
             if (i == page.MenuClicks.Count - 1 && i >= 3)
             {
-                var cap = await _drawNow(Side);
+                var cap = await _drawNow(side);
+                if (IsDisposed) return false;
                 if (cap is { Ok: true } && !A350MfdPages.Offered(A350MfdShapes.ReadCapture(cap), x, y))
                 {
-                    await _input.ActAsync(Side, 400, 600, null);   // a click off the list closes it
+                    await _input.ActAsync(side, 400, 600, null);   // a click off the list closes it
                     _announcer.AnnounceImmediate(page.Label + " not available");
-                    await AfterActionAsync();
-                    return;
+                    return true;
                 }
             }
-            var outcome = await _input.ActAsync(Side, x, y, null);
-            if (outcome is MfdAction.Unreachable or MfdAction.MouseOff or MfdAction.Dark or MfdAction.NotShown)
+            var outcome = await _input.ActAsync(side, x, y, null);
+            if (IsDisposed) return false;
+            if (outcome != MfdAction.Done)
             {
-                _announcer.AnnounceImmediate(RefusalSaid(outcome));
-                return;
+                _announcer.AnnounceImmediate(outcome == MfdAction.Busy ? GoToBusy : RefusalSaid(outcome));
+                return false;
             }
             await Wait(700);
+            if (IsDisposed) return false;
         }
-        await AfterActionAsync();
+        return true;
+    }
+
+    /// <summary>A run of several presses goes on (<see cref="BeginRun"/>), the waits between them too; <see cref="_turn"/> is the
+    /// KCCU kept for it [A350-54].</summary>
+    private bool _running;
+    private IDisposable? _turn;
+
+    /// <summary>Says why the window presses nothing now, a run of its own going on or another window at the KCCU [A350-54]; false when
+    /// it may press. Never a silent drop: a run lasts seconds, and the pilot hears nothing of it.</summary>
+    private bool Refused()
+    {
+        if ((_running ? StillBusy : _input.HeldElsewhere) is not { } why) return false;
+        _announcer.AnnounceImmediate(why);
+        return true;
+    }
+
+    /// <summary>Begins a run of several presses, to be ended by <see cref="EndRun"/>: until then no other key or line of the window
+    /// presses anything among them. False when it cannot begin, said unless a single action of the window's is what runs.</summary>
+    private bool BeginRun()
+    {
+        if (Refused() || _input.Hold() is not { } turn) return false;
+        (_running, _turn) = (true, turn);
+        return true;
+    }
+
+    private void EndRun()
+    {
+        _running = false;
+        _turn?.Dispose();
+        _turn = null;
     }
 
     /// <summary>The side <see cref="_lines"/> were read for: Enter acts only on lines of the side the box shows.</summary>
@@ -428,7 +478,7 @@ public sealed class A350MfdWindow : Form
             case MfdAction.NoKey:
                 _announcer.AnnounceImmediate("The KCCU has no key for a character in " + typed);
                 return false;
-            case MfdAction.Unreachable or MfdAction.MouseOff or MfdAction.Dark or MfdAction.NotShown:
+            case MfdAction.Unreachable or MfdAction.MouseOff or MfdAction.Dark or MfdAction.NotShown or MfdAction.HeldElsewhere:
                 _announcer.AnnounceImmediate(RefusalSaid(outcome));   // nothing was sent: the box keeps its text
                 return false;
         }
@@ -459,7 +509,19 @@ public sealed class A350MfdWindow : Form
                 await AfterActionAsync();
             return;
         }
-        if (!Went(await _input.ActAsync(side, box.ClickX, box.ClickY, typed), typed)) return;
+        if (!BeginRun()) return;
+        try
+        {
+            if (!await EnterInListBoxAsync(side, box, listX, typed)) return;
+        }
+        finally { EndRun(); }
+        await RefreshAsync(true);
+    }
+
+    /// <summary>The typed entry of <see cref="ActOnListBoxAsync"/>, its presses one run; false when nothing was sent.</summary>
+    private async Task<bool> EnterInListBoxAsync(int side, MfdLine box, float listX, string typed)
+    {
+        if (!Went(await _input.ActAsync(side, box.ClickX, box.ClickY, typed), typed)) return false;
         _scratchpad.Clear();
         _announcer.Announce(typed);   // the entry said back as it is sent, as the A380 window says it
         if (await ReadAfterAsync(side) is { } entered && A350MfdListBox.NotTaken(entered, box, typed)
@@ -480,7 +542,7 @@ public sealed class A350MfdWindow : Form
             }
             await Wait(600);
         }
-        await RefreshAsync(true);
+        return true;
     }
 
     /// <summary>The side's page from a draw of its own, once the aircraft has taken the last action; null when that draw failed, the
@@ -496,6 +558,7 @@ public sealed class A350MfdWindow : Form
 
     private async Task ActivateAsync()
     {
+        if (Refused()) return;
         int i = _list.SelectedIndex;
         if (i < 0 || i >= _listed.Count) return;
         if (_linesSide != Side)
@@ -543,10 +606,14 @@ public sealed class A350MfdWindow : Form
         var selected = i >= 0 && i < _listed.Count ? _listed[i] : null;
         var (action, say) = A350MfdClear.Decide(_scratchpad.Text, MessageShown(_lines), selected, delete);
         // A press waits on an action already running, said aloud, never dropped unheard (as PressPage); the box's own outcomes never wait.
-        if (A350MfdClear.NeedsMfd(action) && _input.Busy)
+        if (A350MfdClear.NeedsMfd(action))
         {
-            _announcer.AnnounceImmediate("The MFD is still busy with the last entry; press the key again");
-            return;
+            if (Refused()) return;
+            if (_input.Busy)
+            {
+                _announcer.AnnounceImmediate("The MFD is still busy with the last entry; press the key again");
+                return;
+            }
         }
         switch (action)
         {
@@ -568,7 +635,7 @@ public sealed class A350MfdWindow : Form
                 {
                     case MfdAction.Busy:
                         return;
-                    case var refused and (MfdAction.Unreachable or MfdAction.MouseOff or MfdAction.Dark or MfdAction.NotShown):
+                    case var refused and (MfdAction.Unreachable or MfdAction.MouseOff or MfdAction.Dark or MfdAction.NotShown or MfdAction.HeldElsewhere):
                         _announcer.AnnounceImmediate(RefusalSaid(refused));
                         return;
                 }
@@ -590,6 +657,7 @@ public sealed class A350MfdWindow : Form
     /// review 2026-10-29: the window came forward on the page it was on).</summary>
     internal void PressPage(string key)
     {
+        if (Refused()) return;
         if (_input.Busy)
         {
             _announcer.AnnounceImmediate("The MFD is still busy with the last entry; press the key again");
@@ -604,16 +672,17 @@ public sealed class A350MfdWindow : Form
     /// <summary>PageDown and PageUp (plan 09 Task 4; the owner's answer to question 14): a long list open on the MFD pages a screen at a
     /// time with the KCCU's own DOWN and UP at the measured pace, read again once its draw shows it moved, the selection on its first
     /// new row; at its end "End of list" (its top "Top of list") and nothing sent. With no list open they scroll the page, saying
-    /// "Previous page" or "Next page" as the A380's window does (plan 25).</summary>
+    /// "Previous page" or "Next page" as the A380's window does (plan 25). A list's paging is one run of presses (<see cref="BeginRun"/>):
+    /// a page takes about six seconds, and a second one begun meanwhile skipped rows (review of PR 392).</summary>
     private async Task PageAsync(bool down)
     {
-        if (_input.Busy) return;
+        if (Refused() || _input.Busy) return;
         int side = Side;
         var cap = await _drawNow(side);
+        if (IsDisposed) return;
         if (cap is not { Ok: true } || A350MfdShapes.ListOfCapture(cap) is not { } list)
         {
-            PressKey(down ? "SCROLL_DOWN" : "SCROLL_UP");
-            _announcer.Announce(down ? "Next page" : "Previous page");
+            if (PressKey(down ? "SCROLL_DOWN" : "SCROLL_UP", side)) _announcer.Announce(down ? "Next page" : "Previous page");
             return;
         }
         if ((down ? A350MfdPage.PageDownPresses(list) : A350MfdPage.PageUpPresses(list)) is not int presses)
@@ -621,10 +690,19 @@ public sealed class A350MfdWindow : Form
             _announcer.AnnounceImmediate(down ? "End of list" : "Top of list");
             return;
         }
+        if (!BeginRun()) return;
+        try { await PageListAsync(side, list, down, presses); }
+        finally { EndRun(); }
+    }
+
+    /// <summary>The keys that page the list, then the window's list once the draw shows it moved; no key more once the window is closed.</summary>
+    private async Task PageListAsync(int side, MfdList list, bool down, int presses)
+    {
         for (int i = 0; i < presses; i++)
         {
             _input.Press(side, down ? "DOWN" : "UP");   // the side it read, even if the Side box changed since
-            await Task.Delay(ListKeyPaceMs);
+            await Wait(ListKeyPaceMs);
+            if (IsDisposed) return;
         }
         for (int waited = 0; waited <= 3000; waited += 300)
         {
@@ -638,7 +716,8 @@ public sealed class A350MfdWindow : Form
                 if (row < items.Count && items[row].i < _list.Items.Count) _list.SelectedIndex = items[row].i;
                 return;
             }
-            await Task.Delay(300);
+            await Wait(300);
+            if (IsDisposed) return;
         }
         await RefreshAsync(true);
     }
@@ -667,12 +746,12 @@ public sealed class A350MfdWindow : Form
     /// no screen reader says [CORE-7].</summary>
     private async Task NotepadKeyAsync()
     {
-        if (_input.Busy) return;
+        if (Refused() || _input.Busy) return;
         int side = Side, press = ++_notepadPresses;
         try
         {
             bool? before = await NotepadShownAsync(side);
-            if (IsDisposed || _input.Busy) return;
+            if (IsDisposed || Refused() || _input.Busy) return;
             _input.Press(side, NotepadKey);
             bool? now = null;
             for (int waited = NotepadReadPaceMs; waited <= NotepadWithinMs; waited += NotepadReadPaceMs)
@@ -699,12 +778,15 @@ public sealed class A350MfdWindow : Form
     private async Task<bool?> NotepadShownAsync(int side) =>
         !_isDark(side) && await _drawNow(side) is { Ok: true } cap ? A350MfdPage.NotepadOpen(A350MfdShapes.ReadCapture(cap)) : null;
 
-    /// <summary>Presses a KCCU key, unless a line's action is running: its keys would land among the action's.</summary>
-    private void PressKey(string key)
+    /// <summary>Presses a KCCU key of <paramref name="side"/> (the Side box's when not given), unless a line's action is running: its
+    /// keys would land among the action's. During a run, or while another window has the KCCU, it says so (<see cref="Refused"/>).
+    /// True when it was pressed.</summary>
+    private bool PressKey(string key, int? side = null)
     {
-        if (_input.Busy) return;
-        _input.Press(Side, key);
+        if (Refused() || _input.Busy) return false;
+        _input.Press(side ?? Side, key);
         _ = AfterActionAsync();
+        return true;
     }
 
     /// <summary>What an Alt key of the window does, for the key itself and for the button that shows it, so a button does exactly

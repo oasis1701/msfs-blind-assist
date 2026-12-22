@@ -872,4 +872,17 @@ public partial class IniBuildsA350Definition
         DisplayKeyPress.Reset();   // a press before the load is no echo of the new flight's
         _runwayKnob?.Reset();      // the runway condition menu too: its combo empties, the first reading is a baseline
     }
+
+    /// <inheritdoc />
+    /// <remarks>The windows' last phrases go here, and only here: every value is about to be delivered anew, and a window dropped as
+    /// unchanged (<see cref="ObserveWindow"/>) would count as not delivered, so the shared call-out's settle would run to its ceiling,
+    /// about 30 s, and swallow what the pilot dials in it (review of PR 392). Never in <see cref="OnSimContextReset"/>: a flight load
+    /// clears no cache, so a side still on STD is not delivered again, and leaving it would say the passing 1013.</remarks>
+    public override void OnVariableCacheCleared()
+    {
+        base.OnVariableCacheCleared();
+        _windowPhrase.Clear();
+        _aircraftTurns.Clear();
+        _leavingStd.Clear();
+    }
 }

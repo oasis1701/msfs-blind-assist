@@ -77,6 +77,33 @@ public static class A350Mailbox
         return null;
     }
 
+    /// <summary>"MSG 2/3" or "PGE 1/2" as <see cref="Said"/> gives a count's line.</summary>
+    private static readonly Regex Count = new(@"^(?:MSG|PGE) \d+/\d+$", RegexOptions.Compiled);
+
+    /// <summary>Whether a text line is one of the two counts, no words of the message.</summary>
+    public static bool IsCount(MfdLine line) => line.Kind == "text" && Count.IsMatch(Said(line));
+
+    /// <summary>The message's status alone on its line, right of the body: one word, drawn in color (OPEN cyan, WILCO on cyan),
+    /// where the body is white.</summary>
+    public static bool IsStatusWord(MfdLine line)
+    {
+        string text = Said(line);
+        return text.Length > 0 && !text.Contains(' ') && text.All(char.IsLetter) && !line.Spoken.EndsWith(", white", StringComparison.Ordinal);
+    }
+
+    /// <summary>The words of the message shown, which tell it from another: its header and its body, among <paramref name="lines"/>
+    /// (<see cref="Read"/>'s). The counts and the status word are none of them: both change under a message that stays.</summary>
+    public static IReadOnlyList<string> MessageWords(IEnumerable<MfdLine> lines) =>
+        lines.Where(l => l.Kind == "text" && !IsCount(l) && !IsStatusWord(l)).Select(Said).ToList();
+
+    /// <summary>The button <paramref name="listed"/> of the message <paramref name="before"/> held, among the lines read now: the one
+    /// of the same words under the same message. Null when another message (or page) is shown, or the button is gone or dimmed: what
+    /// is drawn at its place then is another message's answer (review of PR 392).</summary>
+    public static MfdLine? ButtonNow(IReadOnlyList<MfdLine> before, MfdLine listed, IReadOnlyList<MfdLine> now) =>
+        !MessageWords(before).SequenceEqual(MessageWords(now)) ? null
+        : now.Where(l => l.Kind == "button" && Said(l) == Said(listed))
+            .OrderBy(l => Math.Abs(l.ClickX - listed.ClickX) + Math.Abs(l.ClickY - listed.ClickY)).FirstOrDefault();
+
     /// <summary>What the mailbox shows: its lines top to bottom, then its buttons (click points in the system display's own
     /// coordinates). <paramref name="capture"/> is the system display's own capture (<see cref="A350Ewd.MailboxCapture"/>'s); a
     /// capture of several displays (a unit's, or <see cref="A350Ewd.Pair"/>'s) is read through its system display.</summary>

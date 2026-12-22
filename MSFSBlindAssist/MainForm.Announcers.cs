@@ -2111,17 +2111,20 @@ public partial class MainForm
     /// Enter (standby) or Shift+Enter (active) on a row of the surroundings window's Frequencies list:
     /// tunes COM 1 with the stock events (<see cref="MSFSBlindAssist.Services.Com1Tuning"/>), then
     /// reads COM 1 back and speaks what it holds — the pilot's only confirmation. An aircraft that
-    /// tunes its own way does (IAircraftDefinition.TuneCom1Own); one that only ignores the stock events
+    /// tunes its own way does (IAircraftDefinition.TuneCom1Own), or says why it cannot just now
+    /// (IAircraftDefinition.OwnComTuningRefusal); one that only ignores the stock events
     /// says so instead (IAircraftDefinition.StockComTuningRefusal). On the UI
     /// thread throughout, waits included: SendEvent's event map is not thread-safe.
     /// </summary>
     private async void TuneCom1FromSurroundings(int frequencyHz, bool active)
     {
-        int ticket = ++_com1TuneSeq;
         try
         {
             var sim = simConnectManager;
             if (sim == null || !sim.IsConnected) { announcer.AnnounceImmediate("Not connected to the simulator."); return; }
+            // Refused before it takes a ticket: a refused press sends nothing, so a tune still running keeps its read-back.
+            if (currentAircraft?.OwnComTuningRefusal(sim) is { } ownRefusal) { announcer.AnnounceImmediate(ownRefusal); return; }
+            int ticket = ++_com1TuneSeq;
             double? read = null;
             if (currentAircraft?.TuneCom1Own(sim, frequencyHz, active) is { } own)
                 read = await own;

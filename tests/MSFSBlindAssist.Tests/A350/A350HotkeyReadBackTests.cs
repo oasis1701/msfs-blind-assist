@@ -74,6 +74,22 @@ public class A350HotkeyReadBackTests
         Assert.Equal(300 + 150 * 8, _waits.Sum());   // 1500 ms after the press, no longer
     }
 
+    // Review of PR 392: with the lights unread at the press (just loaded, just reconnected) the first reading to arrive, from before
+    // the press, differed from nothing and was said as the result ("AP 1: Off" while AP 1 engaged).
+    [Fact]
+    public void A_state_first_read_after_the_press_is_not_taken_for_its_result()
+    {
+        _afterWait = n =>
+        {
+            if (n == 1) SetAp1(false);   // the first reading, from before the press
+            if (n == 5) SetAp1(true);    // the press's result
+        };
+        Assert.True(Press(HotkeyAction.ToggleAutopilot1));
+        Assert.True(_def.TryDescribeControlState(Ap1Row, out var on));
+        Assert.Equal(new[] { $"AP 1: {on}" }, _speech.All);
+        Assert.Equal(300 + 150 * 8, _waits.Sum());
+    }
+
     [Fact]
     public void An_unread_state_says_pressed()
     {

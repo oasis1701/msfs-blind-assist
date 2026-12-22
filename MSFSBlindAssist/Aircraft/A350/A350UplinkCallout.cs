@@ -18,7 +18,6 @@ public sealed class A350UplinkCallout
     public const string Key = "A350_ATC_UPLINK", Label = "ATC uplink call-out";
 
     private static readonly Regex Header = new(@"^\d{4}Z FROM \S+", RegexOptions.Compiled);
-    private static readonly Regex Count = new(@"^(?:MSG|PGE) \d+/\d+$", RegexOptions.Compiled);
     private static readonly Regex Page = new(@"^PGE (\d+)/(\d+)$", RegexOptions.Compiled);
 
     private string? _previous;      // the last read's whole uplink (header, body, page), null for none
@@ -81,7 +80,7 @@ public sealed class A350UplinkCallout
         {
             var line = mailbox[i];
             string text = TextOf(line);
-            if (line.Kind != "text" || Count.IsMatch(text) || IsStatusWord(line, text)) break;
+            if (line.Kind != "text" || A350Mailbox.IsCount(line) || A350Mailbox.IsStatusWord(line)) break;
             if (text.Length > 0) body.Add(text);
         }
         int page = 1;
@@ -99,11 +98,6 @@ public sealed class A350UplinkCallout
         }
         return new Uplink(TextOf(mailbox[at]), body, page, count);
     }
-
-    /// <summary>The message's status alone on its line, right of the body: one word, drawn in color (OPEN cyan, WILCO on cyan),
-    /// where the body is white.</summary>
-    private static bool IsStatusWord(MfdLine line, string text) =>
-        text.Length > 0 && !text.Contains(' ') && text.All(char.IsLetter) && !line.Spoken.EndsWith(", white", StringComparison.Ordinal);
 
     /// <summary>A line's text as drawn, its colors gone ("2132Z FROM VCBI, green" is "2132Z FROM VCBI"): what the mailbox window
     /// lists for it (<see cref="A350Mailbox.Said"/>; only a text line's is used here).</summary>

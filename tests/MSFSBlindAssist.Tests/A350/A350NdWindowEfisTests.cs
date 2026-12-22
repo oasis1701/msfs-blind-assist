@@ -159,7 +159,7 @@ public class A350NdWindowEfisTests
         };
 
     private static Task ReadExits(A350NdWindow form) =>
-        (Task)typeof(A350NdWindow).GetMethod("ReadExitsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, new object[] { 0, false })!;
+        (Task)typeof(A350NdWindow).GetMethod("ReadExitsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, new object[] { 0 })!;
 
     // The owner, 2026-12-22 ("Yes, fill it"): the box was empty when the window opened. It holds every runway of the flight plan's
     // arrival airport as the aircraft's own airport map has them, the landing runway selected, with no press and the ND not moved.

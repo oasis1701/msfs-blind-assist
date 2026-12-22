@@ -27,13 +27,15 @@ public sealed class A350LampReminder
     private long _nextOn;
 
     /// <summary>The light turned on or off. <paramref name="quiet"/>: this turn itself is not to be said (the pilot's own
-    /// press put the light out; a flight just loaded with it lit). A quiet "on" still starts the reminder, one interval on.</summary>
+    /// press put the light out; a flight just loaded with it lit). A quiet "on" still starts the reminder, one interval on. An "on"
+    /// after a quiet off is a new one, said at once: the pilot had dealt with the light, so what lights it is the next message, or
+    /// this one still waiting (review of PR 392: a second uplink 3 s after an answer waited for the first one's repeat).</summary>
     public void Turn(string name, bool on, long now, bool quiet = false)
     {
         if (on)
         {
             _name = name;
-            if (!_active)
+            if (!_active || (!_lit && _quietOff))
             {
                 _active = true;
                 _nextOn = quiet ? now + RepeatMs : now;

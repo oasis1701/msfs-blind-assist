@@ -242,7 +242,7 @@ public partial class IniBuildsA350Definition
             new Forms.A350.A350WindowEntry("FAP", "The flight attendant panel: cabin lights, temperature, doors and slides, water and waste, Cabin Ready.",
                 () => (parentForm as MainForm)?.ShowA350FapDialog()),
             new Forms.A350.A350WindowEntry("Printer", "What the printer last printed.",
-                () => ShowTrackedWindow(() => new Forms.A350.A350PrinterWindow(A350.A350Printout.ReadAsync), w => w.ShowForm())),
+                () => ShowTrackedWindow(() => new Forms.A350.A350PrinterWindow(A350.A350Printout.ReadAsync, announcer), w => w.ShowForm())),
             new Forms.A350.A350WindowEntry("EFB", "The captain's EFB tablet: flight planning, ground operations, failures, settings and its other pages. Also input Shift+T.",
                 () => (parentForm as MainForm)?.ShowA350EfbDialog(firstOfficer: false)),
             new Forms.A350.A350WindowEntry("EFB (First Officer)", "The first officer's EFB tablet. Also input Ctrl+Shift+T.",
@@ -449,7 +449,7 @@ public partial class IniBuildsA350Definition
                 var pfd = DisplayFeed("Captain PFD", "First Officer PFD");
                 ShowTrackedWindow(
                     () => new Forms.A350.A350NdWindow(nd.Latest, nd.DrawNow, nd.Dark,
-                        new A350.Display.A350NdInput(simConnect.ExecuteCalculatorCodeUnique, () => Displays), announcer,
+                        NewNdInput(simConnect), announcer,
                         (side, mode, position) =>
                         {
                             ArmWindowEcho(Forms.A350.A350NdWindow.KnobRow(side, mode));

@@ -15,32 +15,46 @@ public sealed class A350MailboxInput
     private readonly A350MfdInput _kccu;
     private readonly Func<int, CancellationToken, Task> _delay;
     private readonly A350DisplayClicker _clicker;
-    private int _acting;
+    private readonly A350KccuUser _user;
 
     /// <param name="read">A fresh reading of a screen (the display service's), null when none could be made.</param>
-    public A350MailboxInput(Action<string> send, Func<A350Screen, Task<A350ScreenReading?>> read)
-        : this(send, Task.Delay, read, (view, x, y) => A350UnitClick.SendAsync(view, x, y), A350UnitViews.FindLiveAsync) { }
+    /// <param name="turn">The turn at the KCCU, shared with the ND's and the MFD's inputs [A350-54]; null for an input alone.</param>
+    public A350MailboxInput(Action<string> send, Func<A350Screen, Task<A350ScreenReading?>> read, A350KccuTurn? turn = null)
+        : this(send, Task.Delay, read, (view, x, y) => A350UnitClick.SendAsync(view, x, y), A350UnitViews.FindLiveAsync, turn) { }
 
     /// <summary>The input on its parts (tests replace them, and the waits).</summary>
     internal A350MailboxInput(Action<string> send, Func<int, CancellationToken, Task> delay, Func<A350Screen, Task<A350ScreenReading?>> read,
-        Func<A350UnitView, float, float, Task<string>> click, Func<CancellationToken, Task<IReadOnlyDictionary<A350Unit, A350UnitView>?>> views)
+        Func<A350UnitView, float, float, Task<string>> click, Func<CancellationToken, Task<IReadOnlyDictionary<A350Unit, A350UnitView>?>> views,
+        A350KccuTurn? turn = null)
     {
+        _user = new A350KccuUser(turn, "mailbox");
         _kccu = new A350MfdInput(send, delay, (_, _, _, _) => Task.FromResult(true));
         _delay = delay;
         _clicker = new A350DisplayClicker("mailbox", read, click, views);
     }
 
     /// <summary>Whether a press is running.</summary>
-    public bool Busy => Volatile.Read(ref _acting) == 1;
+    public bool Busy => _user.Acting;
+
+    /// <summary>What to say in place of a press while another window has the KCCU [A350-54], null while none has.</summary>
+    public string? HeldElsewhere => _user.HeldElsewhere;
 
     /// <summary>The words the last refused press left for the window to say, null after one that went through.</summary>
     public string? LastRefusal { get; private set; }
 
     /// <summary>Clicks a point of the system display with the cursor on the mailbox; a second press while one runs is Busy. Nothing
     /// is pressed, not even the cursor key, while the system display is dark, on no screen or its unit not on.</summary>
-    public async Task<MfdAction> ActAsync(float x, float y, CancellationToken ct = default)
+    public Task<MfdAction> ActAsync(float x, float y, CancellationToken ct = default) => PressAsync(_ => (x, y), ct);
+
+    /// <summary>The same for a button whose place is asked of the reading the click goes by, and of the one before the cursor key:
+    /// null from <paramref name="place"/>, the mailbox showing another message, presses nothing (<see cref="MfdAction.Changed"/>).</summary>
+    public async Task<MfdAction> PressAsync(Func<A350ScreenReading, (float X, float Y)?> place, CancellationToken ct = default)
     {
-        if (Interlocked.Exchange(ref _acting, 1) == 1) return MfdAction.Busy;
+        if (_user.Begin() is { } busy)
+        {
+            if (busy == MfdAction.HeldElsewhere) LastRefusal = _user.HeldElsewhere;
+            return busy;
+        }
         try
         {
             LastRefusal = null;
@@ -50,8 +64,13 @@ public sealed class A350MailboxInput
                 LastRefusal = no.Said;
                 return no.Action;
             }
+            if (place(planned!) is not var (x, y))
+            {
+                Log.Debug("A350Display", "Mailbox: another message is shown: nothing pressed");
+                return MfdAction.Changed;
+            }
             await _kccu.MoveCursorAsync(CaptainSide, "MAILBOX", ct).ConfigureAwait(false);
-            var (action, said) = await _clicker.ClickAsync(planned!, x, y, ct).ConfigureAwait(false);
+            var (action, said) = await _clicker.ClickAsync(planned!, place, ct).ConfigureAwait(false);
             if (action != MfdAction.Done)
             {
                 Log.Debug("A350Display", FormattableString.Invariant($"Mailbox: click {x:0},{y:0} not made: {action}"));
@@ -62,6 +81,6 @@ public sealed class A350MailboxInput
             Log.Debug("A350Display", FormattableString.Invariant($"Mailbox: click {x:0},{y:0}"));
             return MfdAction.Done;
         }
-        finally { Volatile.Write(ref _acting, 0); }
+        finally { _user.End(); }
     }
 }

@@ -1641,7 +1641,9 @@ pilot's only confirmation — a list says nothing when Enter is pressed on it �
 confirming a number the pilot entered is an announcement the screen-reader rules
 allow. An aircraft that ignores the stock COM events says so instead of sending
 them (`IAircraftDefinition.StockComTuningRefusal`): the FBW A380, whose radios tune
-only through its RMP window.
+only through its RMP window. One that tunes its own way (`TuneCom1Own`: the iniBuilds
+A350) is asked first whether it can now (`OwnComTuningRefusal`), and its sentence is
+spoken instead when it cannot.
 
 Escape hands the foreground back to the window that had it at the PRESS —
 captured then, because this window opens seconds later — and a re-press's

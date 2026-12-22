@@ -105,6 +105,31 @@ public class A350RmpTuningTests
         Assert.Equal(A350Rmp.ComTuningKeys(118_100_000, false, 1).Select(k => A350Rmp.Press(2, k)), _sent);
     }
 
+    // Review of PR 392: the other way round nothing was refused. A panel's tune of VHF 1 on RMP 2 went on while the Surroundings
+    // window's loaded the same shared standby, and its swap then made the panel's frequency active.
+    [Fact]
+    public async Task A_surroundings_tune_is_refused_while_a_panel_tunes()
+    {
+        var gate = new TaskCompletionSource();
+        var def = Definition(_ => gate.Task);
+        Assert.Null(def.OwnComTuningRefusal(_sim));
+        Assert.True(Type(def, A350RmpTuning.StandbyKey(2, 1), "118.1"));
+        Assert.Equal(IniBuildsA350Definition.TuningInProgress, def.OwnComTuningRefusal(_sim));
+        gate.SetResult();
+        await Settled(() => _speech.All.Count > 0);
+        Assert.Null(def.OwnComTuningRefusal(_sim));
+    }
+
+    // Review of PR 392: with no way to write to the aircraft every key was dropped, one gap after the other, and the radio was blamed.
+    [Fact]
+    public void A_surroundings_tune_that_cannot_reach_the_aircraft_is_refused_at_once()
+    {
+        var def = Definition();
+        def.CanLand = _ => false;
+        Assert.Equal("COM 1 unavailable", def.OwnComTuningRefusal(_sim));
+        Assert.Null(new FlyByWireA320Definition().OwnComTuningRefusal(_sim));
+    }
+
     // Deferred 12: a tune that throws says what it can, never nothing.
     [Fact]
     public async Task A_tune_that_fails_says_it_was_sent_and_not_read()

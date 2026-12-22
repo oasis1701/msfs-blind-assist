@@ -72,8 +72,10 @@ public static class A350Kccu
 /// <summary>What acting on an MFD line came to. MouseOff: the side's MFD mouse was off and stayed off after the KCCU's ESC, or could
 /// not be read, so nothing was clicked or typed [A350-18]. NotShown: the display is on no screen (or its unit is not on, or it could
 /// not be read, or it moved while the click was made); Dark: its screen is off. Unreachable: the unit views could not be found or did
-/// not take the click. Each refusal's words are the input's <c>LastRefusal</c>.</summary>
-public enum MfdAction { Done, Busy, Unreachable, NoKey, MouseOff, NotShown, Dark }
+/// not take the click. HeldElsewhere: another window has the KCCU (<see cref="A350KccuTurn"/>), nothing was pressed. Changed: the
+/// display no longer shows what was to be pressed (the mailbox's message), nothing was clicked. Each refusal's words are the input's
+/// <c>LastRefusal</c> (the ND's <c>Said</c>).</summary>
+public enum MfdAction { Done, Busy, Unreachable, NoKey, MouseOff, NotShown, Dark, HeldElsewhere, Changed }
 
 /// <summary>
 /// Operates the MFD: clicks through the Coherent debugger's mouse route into the view of the display unit that shows the side's MFD
@@ -103,7 +105,7 @@ public sealed class A350MfdInput
     private readonly A350DisplayClicker? _clicker;
     private readonly Func<int, float, float, CancellationToken, Task<bool>>? _ownClick;
     private readonly Func<int, CancellationToken, Task<bool?>>? _mouseOn;
-    private int _acting;
+    private readonly A350KccuUser _user;
 
     /// <param name="send">Runs one calculator string, never coalesced with an identical one before it (the definition's
     /// Send): a repeated key is the same text, which the MobiFlight channel would otherwise drop [VAR-4].</param>
@@ -117,10 +119,12 @@ public sealed class A350MfdInput
     /// <param name="views">The six unit views, or null.</param>
     /// <param name="mouseOn">Whether a side's MFD takes the mouse: false while a text box of the side has the focus, null when it
     /// cannot be told (then nothing is clicked).</param>
+    /// <param name="turn">The turn at the KCCU, shared with the ND's and the mailbox's inputs [A350-54]; null for an input alone.</param>
     internal A350MfdInput(Action<string> send, Func<int, CancellationToken, Task> delay, Func<A350Screen, Task<A350ScreenReading?>> read,
         Func<A350UnitView, float, float, Task<string>> click, Func<CancellationToken, Task<IReadOnlyDictionary<A350Unit, A350UnitView>?>> views,
-        Func<int, CancellationToken, Task<bool?>>? mouseOn)
+        Func<int, CancellationToken, Task<bool?>>? mouseOn, A350KccuTurn? turn = null)
     {
+        _user = new A350KccuUser(turn, "MFD");
         _send = send;
         _delay = delay;
         _clicker = new A350DisplayClicker("MFD", read, click, views);
@@ -132,8 +136,10 @@ public sealed class A350MfdInput
     /// <param name="click">Clicks a side's MFD point; false when it cannot be reached.</param>
     /// <param name="mouseOn">The side's MFD mouse switch; without it a click goes unguarded.</param>
     internal A350MfdInput(Action<string> send, Func<int, CancellationToken, Task> delay,
-        Func<int, float, float, CancellationToken, Task<bool>> click, Func<int, CancellationToken, Task<bool?>>? mouseOn = null)
+        Func<int, float, float, CancellationToken, Task<bool>> click, Func<int, CancellationToken, Task<bool?>>? mouseOn = null,
+        A350KccuTurn? turn = null)
     {
+        _user = new A350KccuUser(turn, "MFD");
         _send = send;
         _delay = delay;
         _ownClick = click;
@@ -164,14 +170,21 @@ public sealed class A350MfdInput
     private void SendKey(int side, string key) => _send($"1 (>L:{A350Kccu.LVar(side, key)})");
 
     /// <summary>Whether a line's action is running: a key pressed meanwhile would land among its keys.</summary>
-    public bool Busy => Volatile.Read(ref _acting) == 1;
+    public bool Busy => _user.Acting;
+
+    /// <summary>What to say in place of a press while another window has the KCCU [A350-54], null while none has.</summary>
+    public string? HeldElsewhere => _user.HeldElsewhere;
+
+    /// <summary>Keeps the KCCU for a run of several presses, until disposed (<see cref="A350KccuUser.Hold"/>); null while it cannot be had.</summary>
+    public IDisposable? Hold() => _user.Hold();
 
     /// <summary>Acts on a line: clicks it and, given a text, types it on the KCCU and presses ENTER. A text with a
     /// character no key types is refused before anything is clicked; a second action while one runs is Busy and sends
-    /// nothing, so two Enters never interleave their keys (review 2026-10-29: "VVCCBBII").</summary>
+    /// nothing, so two Enters never interleave their keys (review 2026-10-29: "VVCCBBII"); so is one while another window has the
+    /// KCCU (HeldElsewhere).</summary>
     public async Task<MfdAction> ActAsync(int side, float x, float y, string? typed, CancellationToken ct = default)
     {
-        if (Interlocked.Exchange(ref _acting, 1) == 1) return MfdAction.Busy;
+        if (_user.Begin() is { } busy) return busy == MfdAction.Busy ? busy : Refuse(busy, HeldElsewhere);
         try
         {
             LastRefusal = null;
@@ -196,7 +209,7 @@ public sealed class A350MfdInput
             Log.Debug("A350Display", FormattableString.Invariant($"MFD {side + 1}: click {x:0},{y:0}") + (keys != null ? ", typed " + typed : ""));
             return MfdAction.Done;
         }
-        finally { Volatile.Write(ref _acting, 0); }
+        finally { _user.End(); }
     }
 
     /// <summary>The input the FMS deletes a field for: the word CLR typed in it (live 2026-10-30). The KCCU's CLR key only

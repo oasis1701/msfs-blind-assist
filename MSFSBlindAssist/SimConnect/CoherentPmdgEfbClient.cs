@@ -364,9 +364,24 @@ namespace MSFSBlindAssist.SimConnect
             Func<bool>? sendOnlyIf = command is "click_display_element" or "set_element_value" ? PageCommandMayGo : null;
             _ = Task.Run(async () =>
             {
-                try { await EvalAsync(expr, _cts?.Token ?? CancellationToken.None, sendOnlyIf); }
+                try { TakeCommandAnswer(command, await EvalAsync(expr, _cts?.Token ?? CancellationToken.None, sendOnlyIf)); }
                 catch { /* a dropped command self-heals on the next poll */ }
             });
+        }
+
+        /// <summary>The state push that tells the window its press or set was refused: the page changed and no longer holds the item
+        /// (<c>command</c> says which of the two it was).</summary>
+        internal const string StalePressType = "efb_press_stale";
+
+        /// <summary>What the agent answered a command. "stale" (only the A350's three agents give it, and only to a press or a set that
+        /// carries its item's key) means nothing was pressed or set: the window is told, and gets the page as it is now. Every other
+        /// answer needs nothing, as before. Internal for the tests.</summary>
+        internal void TakeCommandAnswer(string command, string answer)
+        {
+            if (answer != "stale") return;
+            _lastElementsHash = "";
+            _forceNextPush = true;
+            Raise(StalePressType, new Dictionary<string, string> { ["command"] = command });
         }
 
         /// <summary>Whether a press or a typed value may go to the page now: not while the gate withholds it. Asked when the command
@@ -397,6 +412,8 @@ namespace MSFSBlindAssist.SimConnect
         {
             string Idx() => payload != null && payload.TryGetValue("index", out var i) ? i : "0";
             string Val() => payload != null && payload.TryGetValue("value", out var v) ? v : "";
+            // The item's key, only from a window that checks its presses (the A350's OIS, tablet and FAP).
+            string? key = payload != null && payload.TryGetValue("key", out var k) && k.Length > 0 ? k : null;
 
             switch (command)
             {
@@ -410,13 +427,14 @@ namespace MSFSBlindAssist.SimConnect
                     // A closed gate withholds the page: nothing on it is pressed, whoever asks (the shell checks too).
                     if (GateClosed()) return null;
                     if (ClickInterceptor != null && int.TryParse(Idx(), out int clicked) && ClickInterceptor(clicked)) return null;
-                    return $"window.{_agentGlobal} && {_agentGlobal}.clickElement({JsInt(Idx())})";
+                    return $"window.{_agentGlobal} && {_agentGlobal}.clickElement({JsInt(Idx())}{(key != null ? "," + JsStr(key) : "")})";
                 case "set_element_value":
                     if (GateClosed()) return null;   // nothing is typed into a withheld page
                     // Text typed into a secret box (FbwEfbForm.SetPayload: the A350's OIS and tablet only) tells the agent so, which then
                     // never quotes it; every other set is the expression it always was.
                     bool secret = payload != null && payload.TryGetValue("secret", out var s) && s == "true";
-                    return $"window.{_agentGlobal} && {_agentGlobal}.setValue({JsInt(Idx())},{JsStr(Val())}{(secret ? ",true" : "")})";
+                    string more = key != null ? (secret ? ",true," : ",false,") + JsStr(key) : secret ? ",true" : "";
+                    return $"window.{_agentGlobal} && {_agentGlobal}.setValue({JsInt(Idx())},{JsStr(Val())}{more})";
                 default:
                     return null;
             }

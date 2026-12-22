@@ -795,7 +795,8 @@ public partial class MainForm
         if (a350FapForm == null || a350FapForm.IsDisposed)
         {
             a350FapForm = new Forms.FBWA380.FbwEfbForm(coherentA350Fap, announcer, "A350 FAP", "FAP", "FAP",
-                notConnectedHint: Forms.FBWA380.FbwEfbForm.DeviceNotConnectedHint("FAP")) { FocusFollowsPress = true };
+                notConnectedHint: Forms.FBWA380.FbwEfbForm.DeviceNotConnectedHint("FAP"))
+                { FocusFollowsPress = true, RefusesStalePress = true };
             // Idle-gate the scrape to the window's visibility, as the OIS's: the socket and the agent stay warm.
             var form = a350FapForm;
             form.VisibleChanged += (_, _) => coherentA350Fap?.SetActive(!form.IsDisposed && form.Visible);
@@ -808,8 +809,8 @@ public partial class MainForm
     /// The iniBuilds A350's EFB tablet (2.0.0): input Shift+T the captain's, Ctrl+Shift+T the first officer's, and the window list.
     /// One client and window per side, their own (the OIS's two are other pages: four windows can be open at once, each on its own
     /// inspector socket). The window withholds a tablet nobody can see: hidden in the cockpit, or switched off (its gate,
-    /// <see cref="IniBuildsA350Definition.EfbTabletGate"/>). The agent re-stamps every index on each full scrape, so a press on an item
-    /// the newest push no longer holds is refused, as on the OIS.
+    /// <see cref="IniBuildsA350Definition.EfbTabletGate"/>). The agent numbers its items again on each full scrape, so a press or a set
+    /// on an item the page no longer holds is refused, as on the OIS and the FAP.
     /// </summary>
     public void ShowA350EfbDialog(bool firstOfficer)
     {

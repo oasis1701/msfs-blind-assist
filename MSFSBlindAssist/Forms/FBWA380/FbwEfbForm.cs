@@ -385,6 +385,13 @@ public class FbwEfbForm : Form
             SafeBeginInvoke(UpdateStatusLabel);
             return;
         }
+        // The agent refused a press or a set: the page changed after the newest push (only a window with RefusesStalePress gets this).
+        if (e.Type == CoherentPmdgEfbClient.StalePressType)
+        {
+            string said = StaleSaid(e.Data);
+            SafeBeginInvoke(() => _announcer.Announce(said));
+            return;
+        }
         if (e.Type != StateTypeElements) return;
 
         _bridgeConnected = true;
@@ -641,9 +648,11 @@ public class FbwEfbForm : Form
 
     // ---- browser-mode rendering ------------------------------------------
 
-    private string BuildRenderJson() => RenderJson(_shownPage, _shown, FocusFollowsPress, _shownGated);
+    private string BuildRenderJson() => RenderJson(_shownPage, _shown, FocusFollowsPress, _shownGated, RefusesStalePress);
 
-    internal static string RenderJson(string? currentPage, IEnumerable<EFBElement> elements, bool focusFollowsPress, bool gated = false)
+    // checkKey (RefusesStalePress): the page sends each press's and each set's item key back with it. Each flag is there only when on.
+    internal static string RenderJson(string? currentPage, IEnumerable<EFBElement> elements, bool focusFollowsPress, bool gated = false,
+        bool checkKey = false)
     {
         var items = elements.Select(e => new
         {
@@ -673,40 +682,60 @@ public class FbwEfbForm : Form
             max = e.Max,
             step = e.Step
         });
-        if (gated)
-            return focusFollowsPress
-                ? JsonSerializer.Serialize(new { page = currentPage, items, focus = true, gate = true })
-                : JsonSerializer.Serialize(new { page = currentPage, items, gate = true });
-        return focusFollowsPress
-            ? JsonSerializer.Serialize(new { page = currentPage, items, focus = true })
-            : JsonSerializer.Serialize(new { page = currentPage, items });
+        var payload = new Dictionary<string, object?> { ["page"] = currentPage, ["items"] = items };
+        if (focusFollowsPress) payload["focus"] = true;
+        if (gated) payload["gate"] = true;
+        if (checkKey) payload["checkKey"] = true;
+        return JsonSerializer.Serialize(payload);
     }
 
     // The send of a press and the fresh scrape after it; flyPad nav changes the route, so a scrape follows shortly.
-    private void SendClick(string agentIdx)
+    private void SendClick(string agentIdx, string? itemKey)
     {
-        _bridgeServer.EnqueueCommand("click_display_element",
-            new Dictionary<string, string> { ["index"] = agentIdx });
+        _bridgeServer.EnqueueCommand("click_display_element", PressPayload(agentIdx, KeyToSend(itemKey)));
         var tm = new System.Windows.Forms.Timer { Interval = 450 };
         tm.Tick += (_, _) => { tm.Stop(); tm.Dispose(); _bridgeServer.EnqueueCommand("get_display_elements"); };
         tm.Start();
     }
 
-    // A press whose target vanished before it landed (the agent re-stamps every index on each scrape, so a page that changed
-    // between the read and the press no longer has the item): nothing is pressed, and the pilot is told.
-    internal static bool PressTargetStillListed(IEnumerable<int> liveAgentIdxs, int agentIdx) =>
-        liveAgentIdxs.Contains(agentIdx);
+    // A press whose target vanished before it landed (a page that changed between the read and the press no longer has the item):
+    // nothing is pressed, and the pilot is told. The item is told by its key: the agent numbers the items from 1 again on every full
+    // read, so the same number usually exists on the new page and names another control. An item without a key is told by its number.
+    internal static bool PressTargetStillListed(IEnumerable<EFBElement> newest, int agentIdx, string? itemKey) =>
+        string.IsNullOrEmpty(itemKey) ? newest.Any(e => e.AgentIdx == agentIdx) : newest.Any(e => e.Key == itemKey);
 
-    /// <summary>Opt-in (the A350's OIS and EFB tablet windows only: both agents re-stamp every index on each full scrape, so a press
-    /// on an older push's index could land on another control): refuse a press whose item the newest push no longer holds. Off for
-    /// every other window: the BlueBird 757 tablet's bridge relocates a press on an element of an older push itself, so the shell
-    /// never refuses a press for any aircraft that has not opted in.</summary>
+    /// <summary>Opt-in (the A350's OIS, EFB tablet and FAP windows only: their agents number the items again on each full scrape, so a
+    /// press or a set on an older push's number could land on another control): refuse a press or a set whose item the newest push no
+    /// longer holds, and send the item's key with every other one, by which the agent finds the item on the page as it is when the
+    /// press lands, or refuses it too (<see cref="CoherentPmdgEfbClient.StalePressType"/>). Off for every other window: the BlueBird
+    /// 757 tablet's bridge relocates a press on an element of an older push itself, so the shell never refuses a press for any
+    /// aircraft that has not opted in.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool RefusesStalePress { get; init; }
 
     // True when the press goes to the client: the check is off, or the item is still in the live list.
-    internal static bool PressGoesOut(bool refusesStalePress, IEnumerable<int> liveAgentIdxs, int agentIdx) =>
-        !refusesStalePress || PressTargetStillListed(liveAgentIdxs, agentIdx);
+    internal static bool PressGoesOut(bool refusesStalePress, IEnumerable<EFBElement> newest, int agentIdx, string? itemKey) =>
+        !refusesStalePress || PressTargetStillListed(newest, agentIdx, itemKey);
+
+    // The item's key as a press or a set carries it: none from a window that does not check.
+    private string? KeyToSend(string? itemKey) => RefusesStalePress && !string.IsNullOrEmpty(itemKey) ? itemKey : null;
+
+    private const string StalePressSaid = "The page changed, nothing was pressed.";
+    private const string StaleSetSaid = "The page changed, nothing was set.";
+
+    /// <summary>What the pilot hears of a press or a set the agent refused (a <see cref="CoherentPmdgEfbClient.StalePressType"/> push):
+    /// never a label or a value, as the set may be a secret box's. Internal for the tests.</summary>
+    internal static string StaleSaid(IReadOnlyDictionary<string, string> refused) =>
+        refused.TryGetValue("command", out string? command) && command == "set_element_value" ? StaleSetSaid : StalePressSaid;
+
+    /// <summary>A press's payload for the client: its item's number, and its key where the window sends one. Internal for the
+    /// tests.</summary>
+    internal static Dictionary<string, string> PressPayload(string agentIdx, string? itemKey)
+    {
+        var payload = new Dictionary<string, string> { ["index"] = agentIdx };
+        if (!string.IsNullOrEmpty(itemKey)) payload["key"] = itemKey;
+        return payload;
+    }
 
     // ---- the gate (IEfbGateSource): a window withholds a page nobody can see ----------------------------------------------
     // While the client's Gate answers a value, the shell shows ONLY that line and its one button, in both views, from a list of
@@ -859,10 +888,19 @@ public class FbwEfbForm : Form
         }
     }
 
-    private bool PressTargetPresent(int agentIdx)
+    private bool PressTargetPresent(int agentIdx, string? itemKey)
     {
-        if (PressGoesOut(RefusesStalePress, _elements.Select(e => e.AgentIdx).ToList(), agentIdx)) return true;
-        _announcer.Announce("The page changed, nothing was pressed.");
+        if (PressGoesOut(RefusesStalePress, _elements, agentIdx, itemKey)) return true;
+        _announcer.Announce(StalePressSaid);
+        return false;
+    }
+
+    // The same for a value set by a check box, a choice or a slider: false, and said, when the newest push no longer holds the item.
+    private bool SetTargetPresent(int agentIdx, string? itemKey)
+    {
+        string? refusal = SetRefusal(false, _elements, agentIdx, "", KeyToSend(itemKey));
+        if (refusal == null) return true;
+        _announcer.Announce(refusal);
         return false;
     }
 
@@ -938,13 +976,15 @@ public class FbwEfbForm : Form
             var root = doc.RootElement;
             string type = root.TryGetProperty("type", out var t) ? t.GetString() ?? "" : "";
             string idx = root.TryGetProperty("idx", out var i) ? i.ToString() : "0";
+            // The key of the item the pilot's view shows under that number, posted only when the render asked for it (checkKey).
+            string? key = KeyToSend(root.TryGetProperty("key", out var ky) ? ky.GetString() : null);
 
             if (type == "click")
             {
                 int.TryParse(idx, out int clickIdx);
                 // A closed gate: its own button runs its action, any other item is withheld (nothing pressed, nothing said).
                 if (GateHandledPress(clickIdx)) return;
-                if (PressTargetPresent(clickIdx)) SendClick(idx);
+                if (PressTargetPresent(clickIdx, key)) SendClick(idx, key);
             }
             else if (type == "set")
             {
@@ -953,14 +993,11 @@ public class FbwEfbForm : Form
                 string ctype = root.TryGetProperty("controlType", out var c) ? c.GetString() ?? "" : "";
                 // The page posts secret: true only for text typed into a secret box (its commit decides what goes, I2).
                 bool secret = root.TryGetProperty("secret", out var sc) && sc.ValueKind == JsonValueKind.True;
-                if (secret)
-                {
-                    string label = root.TryGetProperty("label", out var lb) ? lb.GetString() ?? "" : "";
-                    int.TryParse(idx, out int setIdx);
-                    string? refusal = SetRefusal(true, _elements, setIdx, label);
-                    if (refusal != null) { _announcer.Announce(refusal); return; }
-                }
-                _bridgeServer.EnqueueCommand("set_element_value", SetPayload(idx, value, ctype, secret));
+                string label = root.TryGetProperty("label", out var lb) ? lb.GetString() ?? "" : "";
+                int.TryParse(idx, out int setIdx);
+                string? refusal = SetRefusal(secret, _elements, setIdx, label, key);
+                if (refusal != null) { _announcer.Announce(refusal); return; }
+                _bridgeServer.EnqueueCommand("set_element_value", SetPayload(idx, value, ctype, secret, key));
             }
             else if (type == "refresh")
             {
@@ -1033,21 +1070,25 @@ public class FbwEfbForm : Form
     /// <summary>Null when a set goes; else what the pilot is told. A secret set goes only while the newest push still holds a secret
     /// box at its index (the check a press gets, <see cref="PressTargetPresent"/>; a protected box or an account box read in plain,
     /// <see cref="ValueFree"/>, as the tablet's Streamer Mode may change between the typing and the set): else nothing is sent, and
-    /// "&lt;label&gt; was not taken" names the box it was typed into, never the text (completion of final review 3, M1). Any other
-    /// set is never refused here, so every other window's sets go exactly as before. Internal for the tests.</summary>
-    internal static string? SetRefusal(bool secret, IEnumerable<EFBElement> newest, int agentIdx, string boxName)
+    /// "&lt;label&gt; was not taken" names the box it was typed into, never the text (completion of final review 3, M1). A window that
+    /// checks its presses (<see cref="RefusesStalePress"/>) gives the item's key: the item is then told by it, not by its number, and
+    /// any other set is refused too once the newest push no longer holds its item. With no key any other set is never refused here,
+    /// so every other window's sets go exactly as before. Internal for the tests.</summary>
+    internal static string? SetRefusal(bool secret, IEnumerable<EFBElement> newest, int agentIdx, string boxName, string? itemKey = null)
     {
-        if (!secret) return null;
-        return newest.Any(e => e.AgentIdx == agentIdx && ValueFree(e)) ? null : SecretLabel(boxName) + " was not taken";
+        bool keyed = !string.IsNullOrEmpty(itemKey);
+        if (!secret) return !keyed || PressTargetStillListed(newest, agentIdx, itemKey) ? null : StaleSetSaid;
+        return newest.Any(e => (keyed ? e.Key == itemKey : e.AgentIdx == agentIdx) && ValueFree(e)) ? null : SecretLabel(boxName) + " was not taken";
     }
 
     /// <summary>A set's payload for the client. A value typed into a secret box carries "secret" (decided by the box it was typed
-    /// into), which the client passes to the agent so no notice of it ever quotes it (M1); any other set is the payload it always
-    /// was. Internal for the tests.</summary>
-    internal static Dictionary<string, string> SetPayload(string agentIdx, string value, string controlType, bool secret)
+    /// into), which the client passes to the agent so no notice of it ever quotes it (M1); a window that checks its presses adds its
+    /// item's key; any other set is the payload it always was. Internal for the tests.</summary>
+    internal static Dictionary<string, string> SetPayload(string agentIdx, string value, string controlType, bool secret, string? itemKey = null)
     {
         var payload = new Dictionary<string, string> { ["index"] = agentIdx, ["value"] = value, ["controlType"] = controlType };
         if (secret) payload["secret"] = "true";
+        if (!string.IsNullOrEmpty(itemKey)) payload["key"] = itemKey;
         return payload;
     }
 
@@ -1131,6 +1172,7 @@ public class FbwEfbForm : Form
                 // The agent re-stamps idx every scrape: the same control may carry a new one, as the
                 // browser shell's patchEl keeps its data-idx current.
                 r.AgentIdx = el.AgentIdx;
+                r.ItemKey = el.Key;
                 ApplyDisabledInPlace(el, r);
                 if (r.Control is CheckBox cb)
                 {
@@ -1186,7 +1228,7 @@ public class FbwEfbForm : Form
             // read r.Disabled LIVE — ApplyDisabledInPlace flips that flag without recreating the
             // control, and a handler that captured the build-time bool would keep answering for a
             // state the control left polls ago.
-            var r = new RenderedControl { Disabled = el.Disabled, AgentIdx = el.AgentIdx };
+            var r = new RenderedControl { Disabled = el.Disabled, AgentIdx = el.AgentIdx, ItemKey = el.Key };
             Control c = CreateControlFor(el, innerWidth, r);
             r.Control = c;
             string id = (string.IsNullOrEmpty(el.Key) ? "t:" + el.Text : "k:" + el.Key) + "|" + el.ControlType + "|" + el.Clickable;
@@ -1286,12 +1328,9 @@ public class FbwEfbForm : Form
             cb.CheckedChanged += (_, _) =>
             {
                 if (_suppressControlEvents || r.Disabled || ReadGate() != null) return;
-                _bridgeServer.EnqueueCommand("set_element_value", new Dictionary<string, string>
-                {
-                    ["index"] = r.AgentIdx.ToString(),
-                    ["value"] = cb.Checked ? "true" : "false",
-                    ["controlType"] = "checkbox"
-                });
+                if (!SetTargetPresent(r.AgentIdx, r.ItemKey)) return;
+                _bridgeServer.EnqueueCommand("set_element_value",
+                    SetPayload(r.AgentIdx.ToString(), cb.Checked ? "true" : "false", "checkbox", secret: false, KeyToSend(r.ItemKey)));
             };
             return cb;
         }
@@ -1347,9 +1386,10 @@ public class FbwEfbForm : Form
                         return;
                     }
                     // A secret box untouched, or emptied: nothing goes, and "<label> not changed" is said once, as in the browser view
-                    // (I2, M3). One whose box the newest push no longer holds at its index: nothing goes, "<label> was not taken" (M1).
+                    // (I2, M3). One whose box the newest push no longer holds: nothing goes, "<label> was not taken" (M1). Any other
+                    // box the newest push no longer holds is refused too, in a window that checks (RefusesStalePress).
                     string? refusal = SetGoes(secret, typedSinceFocus, tb.Text)
-                        ? SetRefusal(quiet, _elements, r.AgentIdx, fieldName)
+                        ? SetRefusal(quiet, _elements, r.AgentIdx, fieldName, KeyToSend(r.ItemKey))
                         : SecretNotChanged(fieldName);
                     if (refusal != null)
                     {
@@ -1357,7 +1397,8 @@ public class FbwEfbForm : Form
                         e.Handled = true; e.SuppressKeyPress = true;
                         return;
                     }
-                    _bridgeServer.EnqueueCommand("set_element_value", SetPayload(r.AgentIdx.ToString(), tb.Text, controlType, quiet));
+                    _bridgeServer.EnqueueCommand("set_element_value",
+                        SetPayload(r.AgentIdx.ToString(), tb.Text, controlType, quiet, KeyToSend(r.ItemKey)));
                     _announcer.Announce(FieldSetSpoken(fieldName, tb.Text, quiet));
                     e.Handled = true; e.SuppressKeyPress = true;
                 }
@@ -1414,16 +1455,8 @@ public class FbwEfbForm : Form
                 if (r.Disabled) { AnnounceUnavailable(); return; }   // live flag — see the checkbox note
                 int pressIdx = r.AgentIdx;
                 if (GateHandledPress(pressIdx)) return;   // a closed gate: its button runs its action, any other press goes nowhere
-                if (!PressTargetPresent(pressIdx)) return;
-                _bridgeServer.EnqueueCommand("click_display_element",
-                    new Dictionary<string, string> { ["index"] = pressIdx.ToString() });
-                var t = new System.Windows.Forms.Timer { Interval = 450 };
-                t.Tick += (_, _) =>
-                {
-                    t.Stop(); t.Dispose();
-                    _bridgeServer.EnqueueCommand("get_display_elements");
-                };
-                t.Start();
+                if (!PressTargetPresent(pressIdx, r.ItemKey)) return;
+                SendClick(pressIdx.ToString(), r.ItemKey);
             };
             return btn;
         }
@@ -1473,6 +1506,8 @@ public class FbwEfbForm : Form
         // The agent's stamped idx its handlers post, kept current by UpdateControlsInPlace: the agent
         // re-stamps idx every scrape, and a repeated flyPad notice's Dismiss carries a new one.
         public int AgentIdx;
+        // The item's own key ("" for none), which a window that checks its presses sends beside that idx.
+        public string ItemKey = "";
     }
 
     internal class EFBElement
@@ -1569,6 +1604,11 @@ public class FbwEfbForm : Form
   function post(obj) {
     try { window.chrome.webview.postMessage(JSON.stringify(obj)); } catch (e) {}
   }
+  // A press or a set of control c. In a window that checks its presses (payload.checkKey: the A350's OIS, tablet and FAP, whose
+  // agents number the items again on every full read) it carries the item's key, so it never lands on another control that took the
+  // number meanwhile. Every other window posts what it always did.
+  var checkKey = false;
+  function postFor(c, obj) { if (checkKey && c._itemKey) obj.key = c._itemKey; post(obj); }
   function announce(msg) {
     var l = document.getElementById('live');
     l.textContent = '';
@@ -1661,7 +1701,7 @@ public class FbwEfbForm : Form
     lastClick.node = this; lastClick.at = Date.now();
     var owner = this.closest ? this.closest('[data-key]') : null;
     lastClick.key = owner ? owner.getAttribute('data-key') : null;
-    post({ type: 'click', idx: idx });
+    postFor(this, { type: 'click', idx: idx });
     // Every press replaces the pending jump, so one without 'jump' clears it: a jump lasts until the next press.
     var jump = this.getAttribute('data-jump');
     pendingJump = jump ? { key: jump, at: Date.now() } : null;
@@ -1702,7 +1742,7 @@ public class FbwEfbForm : Form
     function apply() {
       if (sel.value === sel.getAttribute('data-applied')) return;
       sel.setAttribute('data-applied', sel.value);
-      post({ type: 'set', idx: sel.getAttribute('data-idx'), value: sel.value, controlType: 'select' });
+      postFor(sel, { type: 'set', idx: sel.getAttribute('data-idx'), value: sel.value, controlType: 'select' });
     }
     sel.addEventListener('keydown', function (ev) { keyAt = Date.now(); if (ev.key === 'Enter') { ev.preventDefault(); apply(); } });
     sel.addEventListener('change', function () { if (Date.now() - keyAt > 300) apply(); });
@@ -1717,7 +1757,7 @@ public class FbwEfbForm : Form
       var cb = document.createElement('input'); cb.type = 'checkbox';
       cb.checked = it.value === 'true'; if (it.disabled) cb.disabled = true;
       cb.setAttribute('data-idx', String(it.idx));
-      cb.addEventListener('change', function () { post({ type: 'set', idx: this.getAttribute('data-idx'), value: String(this.checked), controlType: 'checkbox' }); });
+      cb.addEventListener('change', function () { postFor(this, { type: 'set', idx: this.getAttribute('data-idx'), value: String(this.checked), controlType: 'checkbox' }); });
       lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + (text || '(checkbox)')));
       return lab;
     }
@@ -1730,7 +1770,7 @@ public class FbwEfbForm : Form
       if (it.disabled) sel.disabled = true;
       fillChoice(sel, it.options || [], it.value || '', it.valueNote);
       if (byEnter) armEnterChoice(sel, it.value || '');
-      else sel.addEventListener('change', function () { post({ type: 'set', idx: this.getAttribute('data-idx'), value: this.value, controlType: 'select' }); });
+      else sel.addEventListener('change', function () { postFor(this, { type: 'set', idx: this.getAttribute('data-idx'), value: this.value, controlType: 'select' }); });
       sl.appendChild(sel); return sl;
     }
     if (type === 'rng') {
@@ -1743,7 +1783,7 @@ public class FbwEfbForm : Form
       rg.value = it.value || (it.min != null ? it.min : 0);
       rg.setAttribute('data-idx', String(it.idx)); rg.setAttribute('aria-label', text || 'Slider');
       if (it.disabled) rg.disabled = true;
-      rg.addEventListener('change', function () { post({ type: 'set', idx: this.getAttribute('data-idx'), value: this.value, controlType: 'range' }); });
+      rg.addEventListener('change', function () { postFor(this, { type: 'set', idx: this.getAttribute('data-idx'), value: this.value, controlType: 'range' }); });
       rl.appendChild(rg); return rl;
     }
     if (type === 'in') {
@@ -1784,7 +1824,7 @@ public class FbwEfbForm : Form
         if (secretHeld()) return;
         var m = { type: 'set', idx: inp.getAttribute('data-idx'), value: inp.value, controlType: 'text' };
         if (isSecretSet()) { m.secret = true; m.label = secretName(); }
-        post(m);
+        postFor(inp, m);
       }
       if (it.commit === 'enter') {
         // Opt-in Enter-only box (the BlueBird 757 tablet's fields, which TYPE on the tablet's own
@@ -1976,6 +2016,7 @@ public class FbwEfbForm : Form
     var sig = JSON.stringify(payload);
     if (sig === window.__lastRenderSig) return;        // identical payload — nothing to do
     window.__lastRenderSig = sig;
+    checkKey = payload.checkKey === true;
 
     var page = payload.page || '';
     var list = document.getElementById('list');
@@ -2040,6 +2081,7 @@ public class FbwEfbForm : Form
       var node = existing[key];
       if (node) { patchEl(node, it); }
       else { node = buildEl(it); if (!node) continue; node.setAttribute('data-key', key); if (it.kind === 'alert') node.setAttribute('data-alert', '1'); }
+      var keyed = ctrlOf(node); if (keyed) keyed._itemKey = it.key || '';   // postFor sends it with a press or a set
       var ref = prev ? prev.nextSibling : list.firstChild;
       if (node !== ref) list.insertBefore(node, ref);    // move only if out of place
       prev = node;

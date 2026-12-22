@@ -258,8 +258,9 @@
       var all = document.querySelectorAll('[' + A.ATTR + '],[' + A.OWN + ']');
       for (var c = 0; c < all.length; c++) { all[c].removeAttribute(A.ATTR); all[c].removeAttribute(A.OWN); }
       var out = [], idx = 0, page = '';
+      A._keys = {};   // the key of each number this read stamps (A.target)
       var push = function (el, item) {
-        if (el) { idx++; el.setAttribute(A.ATTR, String(idx)); item.idx = idx; } else item.idx = 0;
+        if (el) { idx++; el.setAttribute(A.ATTR, String(idx)); item.idx = idx; A._keys[idx] = item.key; } else item.idx = 0;
         out.push(item);
       };
 
@@ -476,11 +477,27 @@
 
   A.find = function (idx) { return document.querySelector('[' + A.ATTR + '="' + idx + '"]'); };
 
-  A.clickElement = function (idx) {
+  // The element a press or a set is for, as the OIS agent's A.target: every full read numbers the items from 1 again, so the window
+  // sends the item's key with the number. A page changed since its last read is read again first, and the item of that key is taken
+  // wherever it stands now; null when the page no longer holds it. With no key, the number alone. The next scrape is full whatever
+  // the observer saw: the page changes, and the window has not seen this read.
+  A._keys = {};
+  A.target = function (idx, key) {
+    if (key && A._dirty) A.scrape();
     A._dirty = true;
+    if (key && A._keys[idx] !== key) {
+      var at = null, n = 0;
+      for (var k in A._keys) if (A._keys[k] === key) { at = k; n++; }
+      if (n !== 1) return null;
+      idx = at;
+    }
+    return A.find(idx);
+  };
+
+  A.clickElement = function (idx, key) {
     try {
-      var e = A.find(idx);
-      if (!e) return 'missing';
+      var e = A.target(idx, key);
+      if (!e) return key ? 'stale' : 'missing';
       A.press(e);
       return 'ok';
     } catch (err) { return 'error: ' + err.message; }
@@ -518,12 +535,11 @@
 
   // Sets the Brightness slider as the tablet agent sets one: the native value setter, then input and change (measured live: the
   // panel's figure, the slider and the level keys' mark follow), then watches that the panel took it. Nothing else on the FAP takes a
-  // value.
-  A.setValue = function (idx, text) {
-    A._dirty = true;
+  // value. (The third argument is the OIS's and the tablet's secret flag: the FAP has no secret box.)
+  A.setValue = function (idx, text, secret, key) {
     try {
-      var e = A.find(idx);
-      if (!e) return 'missing';
+      var e = A.target(idx, key);
+      if (!e) return key ? 'stale' : 'missing';
       if (!A.isRange(e)) return 'not a field';
       var want = A.norm(text);
       // A figure as the window's slider sends it ("60", "60.5"): a comma or a word would be taken by the range input as nothing.

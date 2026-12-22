@@ -252,6 +252,11 @@ title.
   clearance on page 1 of 2, the sixth of six messages (recalled in cruise, 2026-12-20): the count under the page arrows
   ("PGE" at own (590, 195) over "1/2"), the page arrows drawn exactly as a one-page message draws them, and the message
   arrows drawn with their fills at own (28, 9) and (29, 125), both on the last message too.
+- **Enter presses a button only while the mailbox still shows the message the list does** ([A350-42]): a message that has
+  just arrived draws its own answers at the same places ("The message changed: nothing was pressed").
+- **The ND, MFD and mailbox windows take turns at the KCCU** ([A350-54], `A350KccuTurn`): while one of them presses or
+  types, or runs steps with waits between them (BTV's steps, "Go to MFD page", a list's paging), the other two press
+  nothing and say whose turn it is.
 
 ### The crash window and the watchdog
 
@@ -389,6 +394,9 @@ OISes' four windows have their own keys too; the FAP and the printer are opened 
   the side's visibility key.
 - **Its own questions only** (D4, [A350-34]): a press goes to the aircraft at once; where the tablet asks (a panel state's
   "Confirm Panel State", a new save's name, the turnaround) its question is read with its own keys. MSFSBA asks none.
+- **A press or a set lands on the item it was meant for, or nowhere** ([A350-55]; the OIS and the FAP too): it carries the
+  item's `key`, since the reader numbers the items from 1 again on every full read. An item gone by then says "The page
+  changed, nothing was pressed." (or "nothing was set.").
 - **Account boxes** follow the tablet's own Streamer Mode switch (Settings, 3rd Party tab; the owner, 2026-12-20): with
   it off the SimBrief, Hoppie and SayIntentions boxes read as any other box, name and value; with it on, or when the
   switch cannot be read, each is a password box named by its label and length ("SimBrief User ID, 13 characters",
@@ -416,7 +424,8 @@ OISes' four windows have their own keys too; the FAP and the printer are opened 
 
 The cabin panel is `ini-fap-a350` on 2.0.0; its agent and window are the 1.2.8 ones, opened from the windows list (Input
 Ctrl+Shift+F, entry FAP), and its pages have not been walked on 2.0.0. The printer is read from the printer's paper over the
-Coherent debugger (`A350Printout`, `A350PrinterWatch`, `A350PrinterWindow`); 2.0.0 keeps two printer paintings. Its two
+Coherent debugger (`A350Printout`, `A350PrinterWatch`, `A350PrinterWindow`); 2.0.0 keeps two printer paintings. A printer
+that cannot be read says so in the window's box while nothing was read yet, and on F5. Its two
 status lights read `INI_PRINTER_STATUS_1` and `_2`, both 0 with the printer idle on AC; what each tells is not measured.
 
 ## Variants

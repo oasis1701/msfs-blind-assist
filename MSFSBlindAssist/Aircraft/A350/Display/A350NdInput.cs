@@ -32,7 +32,7 @@ public sealed class A350NdInput
     private readonly Func<A350UnitView, float, float, CancellationToken, Task<string>> _click;
     private readonly Func<A350UnitView, float, float, float, float, CancellationToken, Task<string>> _drag;
     private IReadOnlyDictionary<A350Unit, A350UnitView>? _views;
-    private int _acting;
+    private readonly A350KccuUser _user;
     private volatile bool _unreachableLogged;
 
     /// <summary>What the last refused action said (a dark ND, a starting unit, an ND shown nowhere), else null: for a window to
@@ -41,19 +41,21 @@ public sealed class A350NdInput
 
     /// <param name="displays">The display service that says where each ND is shown, asked at each action (it is not there
     /// before the aircraft's displays start); without it nothing can be clicked.</param>
-    public A350NdInput(Action<string> send, Func<A350DisplayService?>? displays = null)
+    /// <param name="turn">The turn at the KCCU, shared with the MFD's and the mailbox's inputs [A350-54]; null for an input alone.</param>
+    public A350NdInput(Action<string> send, Func<A350DisplayService?>? displays = null, A350KccuTurn? turn = null)
         : this(send, Task.Delay, async screen =>
         {
             var service = displays?.Invoke();
             if (service == null) return null;
             return await service.ReadAsync(screen).ConfigureAwait(false) is { Count: > 0 } readings ? readings[0] : null;
-        }, null, null, null) { }
+        }, null, null, null, turn) { }
 
     internal A350NdInput(Action<string> send, Func<int, CancellationToken, Task> delay, Func<A350Screen, Task<A350ScreenReading?>> read,
         Func<CancellationToken, Task<IReadOnlyDictionary<A350Unit, A350UnitView>?>>? views,
         Func<A350UnitView, float, float, CancellationToken, Task<string>>? click,
-        Func<A350UnitView, float, float, float, float, CancellationToken, Task<string>>? drag)
+        Func<A350UnitView, float, float, float, float, CancellationToken, Task<string>>? drag, A350KccuTurn? turn = null)
     {
+        _user = new A350KccuUser(turn, "ND");
         _kccu = new A350MfdInput(send, delay, (_, _, _, _) => Task.FromResult(true));
         _delay = delay;
         _read = read;
@@ -122,7 +124,21 @@ public sealed class A350NdInput
     }
 
     /// <summary>Whether an action is running: a key pressed meanwhile would land among its keys.</summary>
-    public bool Busy => Volatile.Read(ref _acting) == 1;
+    public bool Busy => _user.Acting;
+
+    /// <summary>What to say in place of a press while another window has the KCCU [A350-54], null while none has.</summary>
+    public string? HeldElsewhere => _user.HeldElsewhere;
+
+    /// <summary>Keeps the KCCU for a run of several actions, until disposed (<see cref="A350KccuUser.Hold"/>); null while it cannot be had.</summary>
+    public IDisposable? Hold() => _user.Hold();
+
+    /// <summary>Why an action cannot begin, with <see cref="Said"/> set while another window has the KCCU; null when it has begun.</summary>
+    private MfdAction? Begin()
+    {
+        var busy = _user.Begin();
+        if (busy == MfdAction.HeldElsewhere) Said = HeldElsewhere;
+        return busy;
+    }
 
     /// <summary>Presses a side's KCCU key.</summary>
     public void Press(int side, string key) => _kccu.Press(side, key);
@@ -132,7 +148,7 @@ public sealed class A350NdInput
     /// one runs is Busy. An ND that is dark, starting, shown nowhere or unread takes nothing: Unreachable, with <see cref="Said"/>.</summary>
     public async Task<MfdAction> ActAsync(int side, float x, float y, string? typed, CancellationToken ct = default)
     {
-        if (Interlocked.Exchange(ref _acting, 1) == 1) return MfdAction.Busy;
+        if (Begin() is { } busy) return busy;
         try
         {
             IReadOnlyList<string>? keys = null;
@@ -166,7 +182,7 @@ public sealed class A350NdInput
             Log.Debug("A350Display", FormattableString.Invariant($"ND {side + 1}: click {x:0},{y:0}") + (keys != null ? ", typed " + typed : ""));
             return MfdAction.Done;
         }
-        finally { Volatile.Write(ref _acting, 0); }
+        finally { _user.End(); }
     }
 
     /// <summary>Lets a side's ND text box go after its ENTER: an ND text box keeps the focus after ENTER, and a text box in focus
@@ -183,7 +199,7 @@ public sealed class A350NdInput
     /// aircraft as it is let go, as the guide says. Both ends go through one reading of where the ND is shown.</summary>
     public async Task<MfdAction> DragAsync(int side, float x0, float y0, float x1, float y1, CancellationToken ct = default)
     {
-        if (Interlocked.Exchange(ref _acting, 1) == 1) return MfdAction.Busy;
+        if (Begin() is { } busy) return busy;
         try
         {
             if (await LocateAsync(side, freshViews: false, ct).ConfigureAwait(false) is not { } at) return MfdAction.Unreachable;
@@ -198,6 +214,6 @@ public sealed class A350NdInput
             Log.Debug("A350Display", FormattableString.Invariant($"ND {side + 1}: drag {x0:0},{y0:0} to {x1:0},{y1:0}"));
             return MfdAction.Done;
         }
-        finally { Volatile.Write(ref _acting, 0); }
+        finally { _user.End(); }
     }
 }

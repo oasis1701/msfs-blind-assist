@@ -41,6 +41,10 @@ public sealed class A350RmpWindow : Form
     /// read taken 300 ms after the key said "SQWK page: screen unchanged" while the page then showed).</summary>
     internal const int ChangePollMs = 150, ChangeWaitMs = 1500;
 
+    /// <summary>How often the transponder is looked at after a squawk was sent, and how long it may take to show it: its variable is
+    /// streamed about once a second.</summary>
+    internal const int SquawkPollMs = 150, SquawkWaitMs = 3000;
+
     /// <summary>The window's clock in milliseconds and its waits; tests replace both.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Func<long> Clock { get; init; } = () => Environment.TickCount64;
@@ -79,6 +83,9 @@ public sealed class A350RmpWindow : Form
     /// <summary>What the Squawk box says to an entry that is no squawk.</summary>
     internal const string NoSquawk = "A squawk is four digits, 0 to 7.";
 
+    /// <summary>What a digit says where no radio and no typed field is there to take it.</summary>
+    internal const string NoNumberHere = "Nothing here takes a number";
+
     private readonly Func<int, A350DrawCapture?> _latest;
     private readonly Func<int, Task<A350DrawCapture?>> _drawNow;
     private readonly Func<int, bool> _isDark;
@@ -100,8 +107,11 @@ public sealed class A350RmpWindow : Form
     private int _rmp = 1;   // the RMP shown, kept so a change of RMP deletes the entry typed on the one left
     private IReadOnlyList<string> _lines = Array.Empty<string>();
     private readonly Func<string?> _crash, _refused;
+    private readonly Func<bool> _canWrite;
+    private readonly Func<int?> _squawkNow;
     private IReadOnlyList<RmpLine> _page = Array.Empty<RmpLine>();
     private readonly System.Text.StringBuilder _tuning = new();   // what is typed for an LS or VOR field, sent on Enter
+    private (int Rmp, string Field)? _tuningFor;   // the field it is typed for (FieldNow), null with nothing typed
 
     // For the tests, which drive the window as a pilot does.
     internal ComboBox SideBox => _side;
@@ -122,11 +132,16 @@ public sealed class A350RmpWindow : Form
     /// <param name="crash">The aircraft's crash window's sentence while it shows (<see cref="A350DisplayFeed.Crash"/>): ahead of the rest.</param>
     /// <param name="refused">The display reader's refusal while it refuses the installed A350 (<see cref="A350DisplayFeed.Refused"/>):
     /// said in place of "not available yet".</param>
+    /// <param name="canWrite">Whether a write can reach the aircraft: without it a squawk is refused, never said as set.</param>
+    /// <param name="squawkNow">The transponder's code (BCO16) as last read, null while unread: a squawk is said as set once it shows it.</param>
     public A350RmpWindow(Func<int, A350DrawCapture?> latest, Func<int, Task<A350DrawCapture?>> drawNow, Func<int, bool> isDark,
-        Action<string> send, ScreenReaderAnnouncer announcer, Func<string?>? crash = null, Func<string?>? refused = null)
+        Action<string> send, ScreenReaderAnnouncer announcer, Func<string?>? crash = null, Func<string?>? refused = null,
+        Func<bool>? canWrite = null, Func<int?>? squawkNow = null)
     {
         _crash = crash ?? (() => null);
         _refused = refused ?? (() => null);
+        _canWrite = canWrite ?? (() => true);
+        _squawkNow = squawkNow ?? (() => null);
         _latest = latest;
         _drawNow = drawNow;
         _isDark = isDark;
@@ -146,6 +161,7 @@ public sealed class A350RmpWindow : Form
         _side.SelectedIndexChanged += (s, e) =>
         {
             Press(_rmp, Abandoned());
+            _asked = null;   // asked of the RMP left
             _rmp = Rmp;
             _ = RefreshAsync(false);
         };
@@ -359,14 +375,57 @@ public sealed class A350RmpWindow : Form
         if (rmp == _rmp) _entry.Forget();
     }
 
-    /// <summary>The CLR presses deleting what was typed and not loaded, said aloud ("272 cleared") when there was any.</summary>
+    /// <summary>The CLR presses deleting what was typed and not loaded. What ends with it is said aloud, in one sentence each: a squawk
+    /// begun with Alt+T ("Squawk cancelled"), an LS or VOR field's digits and the radio's entry ("272 cleared").</summary>
     private IReadOnlyList<string> Abandoned()
     {
         string typed = _entry.Typed;
         var keys = _entry.Abandon();
-        if (typed.Length > 0) _announcer.AnnounceImmediate($"{typed} cleared");
+        string ended = SquawkEnded() + TuningEnded() + (typed.Length > 0 ? Cleared(typed) : "");
+        if (ended.Length > 0) _announcer.AnnounceImmediate(ended.TrimEnd(' ', '.'));
         return keys;
     }
+
+    private static string Cleared(string typed) => typed + " cleared. ";
+
+    /// <summary>Ends a squawk begun with Alt+T and not finished; the words that say so, "" with none begun. What the pilot does next is
+    /// not the squawk (review of PR 392: a frequency typed after a forgotten Alt+T set the transponder).</summary>
+    private string SquawkEnded()
+    {
+        if (_squawk == null) return "";
+        _squawk = null;
+        return SquawkCancelled + ". ";
+    }
+
+    private const string SquawkCancelled = "Squawk cancelled";
+
+    /// <summary>Drops what was typed for an LS or VOR field; the words that say so, "" with nothing typed.</summary>
+    private string TuningEnded()
+    {
+        string typed = _tuning.ToString();
+        _tuning.Clear();
+        _tuningFor = null;
+        return typed.Length > 0 ? Cleared(typed) : "";
+    }
+
+    /// <summary>The LS or VOR field the list is on, by its RMP and its name ("LS course"); null anywhere else, and while another page was
+    /// just asked for.</summary>
+    private (int Rmp, string Field)? FieldNow =>
+        _asked == null && SelectedLine is { Typed: true } line ? (Rmp, line.Spoken.Split(':')[0]) : null;
+
+    /// <summary>What was typed for another field than the one the list is on now, dropped (<see cref="TuningEnded"/>): a course never
+    /// starts with the digits of a frequency.</summary>
+    private string StaleTuningEnded() => _tuningFor == FieldNow ? "" : TuningEnded();
+
+    /// <summary>Whether a digit goes to a radio: the RMP's screen is lit and its page has a radio on the picked line, or the page just asked
+    /// for has. Anywhere else the picked line's key is a key of that page's own.</summary>
+    private bool TakesFrequency => _screenShown && (_asked is { } asked
+        ? asked.Page == "VHF" || (asked.Page == "HF" && _line <= 2)
+        : A350RmpPage.IsRadio(_page, _line));
+
+    /// <summary>The page key pressed last while its page is not shown yet, with its wait's number (<see cref="_keyWait"/>): a digit typed
+    /// right after it belongs to the page asked for, not to the one the list still shows.</summary>
+    private (string Page, int Wait)? _asked;
 
     /// <summary>The latest key that reads back (each press takes the next number): a wait for an older one's change ends saying
     /// nothing, so a burst of keys gets one read-back, the last key's.</summary>
@@ -398,6 +457,10 @@ public sealed class A350RmpWindow : Form
         catch (Exception ex)
         {
             if (_failures.Add(ex.Message)) Utils.Logging.Log.Warn("A350Display", "RMP window read-back: " + ex);
+        }
+        finally
+        {
+            if (_asked is { } asked && asked.Wait <= wait) _asked = null;   // shown, or never coming: the page read decides again
         }
     }
 
@@ -463,51 +526,95 @@ public sealed class A350RmpWindow : Form
     {
         if (SelectedLine is not { Key: { } key } line) return false;
         int rmp = Rmp, at = PageIndex;
+        string dropped = StaleTuningEnded();
         if (line.Typed)
         {
             string typed = _tuning.ToString();
-            _tuning.Clear();
+            TuningEnded();
             if (A350Rmp.TuningKeys(typed, line.IsFrequency) is not { } digits)
             {
-                _announcer.AnnounceImmediate(line.IsFrequency ? "A frequency is 108.00 to 117.95" : "A course is 0 to 360");
+                _announcer.AnnounceImmediate(dropped + (line.IsFrequency ? "A frequency is 108.00 to 117.95" : "A course is 0 to 360"));
                 return true;
             }
             _keyWait++;   // its own read-back supersedes a wait still running
             Press(new[] { key }.Concat(digits), () => ReadBackAsync(rmp, at + 1));
             return true;
         }
+        if (dropped.Length > 0) _announcer.AnnounceImmediate(dropped.TrimEnd(' ', '.'));
         PressAndWait(rmp, new[] { key }, key);
         return true;
     }
 
-    /// <summary>A digit or point typed on the RMP screen: into the squawk, an LS or VOR field, or the VHF scratchpad. Taken in
-    /// ProcessCmdKey, it never reaches the screen reader to echo, so the window says it (review 2026-11-04), as the squawk entry does.</summary>
+    /// <summary>A digit or point typed on the RMP screen: into the squawk, an LS or VOR field, or the picked radio's scratchpad; where
+    /// none of them is there, nothing is pressed and it says so (review of PR 392: the entry's line select key is, on another page, that
+    /// page's own key). Taken in ProcessCmdKey, it never reaches the screen reader to echo, so the window says it (review 2026-11-04),
+    /// as the squawk entry does.</summary>
     internal void TypeCharacter(char ch)
     {
         if (_squawk != null) { TypeSquawk(ch); return; }
-        if (SelectedLine is { Typed: true }) _tuning.Append(ch);
-        else Press(_entry.Type(ch, _line));
-        _announcer.AnnounceImmediate(ch == '.' ? "point" : ch.ToString());
+        string dropped = StaleTuningEnded();
+        string said = ch == '.' ? "point" : ch.ToString();
+        if (FieldNow is { } field)
+        {
+            _tuningFor = field;
+            _tuning.Append(ch);
+        }
+        else if (TakesFrequency) Press(_entry.Type(ch, _line));
+        else said = NoNumberHere;
+        _announcer.AnnounceImmediate(dropped + said);
     }
 
     private void TypeSquawk(char c)
     {
         if (c is < '0' or > '7') { _announcer.AnnounceImmediate("A squawk digit is 0 to 7."); return; }
         _squawk += c;
-        if (_squawk!.Length < 4) { _announcer.AnnounceImmediate(c.ToString()); return; }
+        _announcer.AnnounceImmediate(c.ToString());
+        if (_squawk!.Length < 4) return;
         SetSquawk(_squawk);
         _squawk = null;
     }
 
-    /// <summary>Sets a squawk of four digits 0 to 7 through the stock XPNDR_SET and says it, for Alt+T's fourth digit and the Squawk
-    /// box's Enter alike; false, sending and saying nothing, for anything else.</summary>
+    /// <summary>Sets a squawk of four digits 0 to 7 through the stock XPNDR_SET, for Alt+T's fourth digit and the Squawk box's Enter
+    /// alike, and says it once the transponder shows it (<see cref="ConfirmSquawkAsync"/>); "Squawk unavailable" when no write can reach
+    /// the aircraft. False, sending and saying nothing, for anything else.</summary>
     private bool SetSquawk(string code)
     {
         if (A350Rmp.SquawkBcd(code) is not int bcd) return false;
+        if (!_canWrite())
+        {
+            _announcer.AnnounceImmediate("Squawk unavailable");
+            return true;
+        }
         SquawkSet?.Invoke(bcd);   // said here: the squawk call-out leaves it
         _send($"{bcd} (>K:XPNDR_SET)");
-        _announcer.AnnounceImmediate($"Squawk {code}");
+        _ = ConfirmSquawkAsync(code, bcd);
         return true;
+    }
+
+    private int _squawkRun;   // the latest squawk sent: an older one's wait ends saying nothing
+
+    /// <summary>Says a squawk that was sent as the transponder has it (review of PR 392: it was said as set whether or not anything had
+    /// reached the aircraft): "Squawk 4321" once it reads back, else what the transponder shows instead, after
+    /// <see cref="SquawkWaitMs"/>. It goes on after the window closes, as the call-out leaves the code to it.</summary>
+    private async Task ConfirmSquawkAsync(string code, int bcd)
+    {
+        int run = ++_squawkRun;
+        try
+        {
+            for (long start = Clock(); _squawkNow() != bcd; await Delay(SquawkPollMs))
+            {
+                if (run != _squawkRun) return;
+                if (Clock() - start < SquawkWaitMs) continue;
+                _announcer.AnnounceImmediate(_squawkNow() is int now
+                    ? $"Squawk {code} not set: the transponder shows {now:X4}" : $"Squawk {code} sent, not read back");
+                return;
+            }
+            if (run == _squawkRun) _announcer.AnnounceImmediate($"Squawk {code}");
+        }
+        catch (Exception ex)
+        {
+            if (_failures.Add(ex.Message)) Utils.Logging.Log.Warn("A350Display", "RMP window squawk: " + ex);
+        }
     }
 
     /// <summary>The digit or point a key types, or null.</summary>
@@ -535,7 +642,6 @@ public sealed class A350RmpWindow : Form
         if (alt && key == Keys.I)
         {
             // The A380 window's Alt+I: the transponder IDENT, the cockpit's way (the SQWK page, then its IDENT key).
-            _squawk = null;
             int identRmp = Rmp;   // the RMP the keys go to
             _keyWait++;   // its own read-back supersedes a wait still running
             Press(Abandoned().Concat(A350Rmp.IdentKeys), () => IdentAsync(identRmp));
@@ -543,16 +649,16 @@ public sealed class A350RmpWindow : Form
         }
         if (alt && PageKeys.TryGetValue(key, out var page))
         {
-            _squawk = null;
             int pageRmp = Rmp;   // the RMP the key goes to
             PressAndWait(pageRmp, Abandoned().Append(page), page);
+            _asked = (page, _keyWait);
             return true;
         }
         if (ScreenKeys.TryGetValue(keyData, out var screenKey))
         {
-            _squawk = null;
             int keyRmp = Rmp;   // the RMP the key goes to
             PressAndWait(keyRmp, Abandoned().Append(screenKey.Key), screenKey.Name, screenKey.IsPage);
+            if (screenKey.IsPage) _asked = (screenKey.Key, _keyWait);
             return true;
         }
         return false;
@@ -576,8 +682,9 @@ public sealed class A350RmpWindow : Form
             if (ctrl)
             {
                 _line = line;
+                string ended = SquawkEnded();
                 Press(_entry.MoveTo(line));   // a frequency being typed follows the pick
-                _announcer.AnnounceImmediate(_lines.ElementAtOrDefault(line - 1) is { } l ? $"Line {line}: {l}" : $"Line {line}");
+                _announcer.AnnounceImmediate(ended + (_lines.ElementAtOrDefault(line - 1) is { } l ? $"Line {line}: {l}" : $"Line {line}"));
             }
             else
             {
@@ -606,6 +713,11 @@ public sealed class A350RmpWindow : Form
                     // a field the pilot cannot see (final review I3); the row the reader says is why.
                     if (!_screenShown) return true;
                     if (_entry.Typed.Length == 0 && ActOnLine()) return true;
+                    if (!TakesFrequency)   // no radio here to load: its line select key is this page's own key
+                    {
+                        _announcer.AnnounceImmediate("Nothing to press on this line");
+                        return true;
+                    }
                     int rmp = Rmp, line = _line;
                     string typed = _entry.Typed;
                     string? before = _lines.ElementAtOrDefault(line - 1);
@@ -614,20 +726,32 @@ public sealed class A350RmpWindow : Form
                     return true;
                 }
                 case Keys.Back:
-                    if (_squawk is { Length: > 0 }) { _squawk = _squawk[..^1]; _announcer.AnnounceImmediate("Deleted"); }
-                    else if (_tuning.Length > 0) { _tuning.Length--; _announcer.AnnounceImmediate(_tuning.Length == 0 ? "Entry empty" : "Entry " + _tuning); }
+                {
+                    if (_squawk is { Length: > 0 }) { _squawk = _squawk[..^1]; _announcer.AnnounceImmediate("Deleted"); return true; }
+                    string dropped = StaleTuningEnded();
+                    if (_tuning.Length > 0)
+                    {
+                        _tuning.Length--;
+                        _announcer.AnnounceImmediate(_tuning.Length == 0 ? "Entry empty" : "Entry " + _tuning);
+                        if (_tuning.Length == 0) _tuningFor = null;
+                    }
                     else
                     {
                         if (_entry.DeleteLast() is { } clr) Press(new[] { clr });
-                        _announcer.AnnounceImmediate(_entry.Spoken);
+                        _announcer.AnnounceImmediate(dropped + _entry.Spoken);
                     }
                     return true;
+                }
+                // The keys that move the list: a squawk begun and left for the list's lines is over.
+                case Keys.Up or Keys.Down or Keys.Left or Keys.Right or Keys.Home or Keys.End:
+                    if (SquawkEnded().Length > 0) _announcer.AnnounceImmediate(SquawkCancelled);
+                    break;
             }
         }
         if (keyData == Keys.F5) { _ = RefreshAsync(true); return true; }
         if (keyData == Keys.Escape)
         {
-            if (_squawk != null) { _squawk = null; _announcer.AnnounceImmediate("Squawk cancelled"); return true; }
+            if (SquawkEnded().Length > 0) { _announcer.AnnounceImmediate(SquawkCancelled); return true; }
             // Escape closes unless a drop-down list is open: it closes that list first.
             if (A350DisplayWindow.EscapeCloses(ActiveControl is ComboBox { DroppedDown: true }))
             {

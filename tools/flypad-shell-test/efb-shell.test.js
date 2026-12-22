@@ -1292,3 +1292,35 @@ test('A_list_whose_value_is_none_of_its_options_says_the_note_after_that_value',
   assert.deepStrictEqual(optionsOf(eng), [['Dynamic', 'Dynamic, active'], ['Disabled', 'Disabled']]);
   assert.strictEqual(eng.options[0].disabled, true);
 });
+
+// Review of PR 392: the A350's three agents number their items from 1 again on every full read, so their windows ask (checkKey)
+// for the item's key with each press and set, and the agent acts only on the item of that key. No other window asks for it.
+test('a window that checks its presses gets the key of the item pressed or set, and no other window does', (t) => {
+  const s = loadShell(t);
+  const items = (from) => [btn(from + 1, 'Back', { key: 'header:back' }),
+    choice(from + 2, 'Mode', 'A', ['A', 'B'], { key: 'dropdown:Mode' }),
+    { idx: from + 3, kind: '', controlType: 'checkbox', text: 'Chocks', value: 'false', key: 'check:Chocks' },
+    { idx: from + 4, kind: '', controlType: 'range', text: 'Brightness', value: '20', min: 0, max: 100, step: 1, key: 'slider:Brightness' },
+    { idx: from + 5, kind: '', controlType: 'text', text: 'ICAO', value: '', key: 'field:ICAO' },
+    btn(from + 6, 'No key')];
+  const act = () => {
+    s.posted.length = 0;
+    const change = (el) => el.dispatchEvent(new s.window.Event('change', { bubbles: true }));
+    s.buttonByLabel('Back').click();
+    const sel = selectOf(s, 'Mode'); sel.value = 'B'; change(sel);
+    const box = s.window.document.querySelector('input[type=checkbox]'); box.checked = !box.checked; change(box);
+    const rng = s.window.document.querySelector('input[type=range]'); rng.value = '60'; change(rng);
+    const txt = s.window.document.querySelector('input[type=text]'); txt.value = 'EDDF'; change(txt);
+    s.buttonByLabel('No key').click();
+    return s.posted.map((p) => JSON.parse(p)).map((m) => [m.idx, m.key]);
+  };
+  const keys = ['header:back', 'dropdown:Mode', 'check:Chocks', 'slider:Brightness', 'field:ICAO', undefined];
+  s.window.__render({ page: 'P', items: items(0), checkKey: true });
+  assert.deepStrictEqual(act(), keys.map((k, i) => [String(i + 1), k]));
+  // The same nodes, numbered again.
+  s.window.__render({ page: 'P', items: items(10), checkKey: true });
+  assert.deepStrictEqual(act(), keys.map((k, i) => [String(i + 11), k]));
+  // A window that does not ask posts exactly what it did.
+  s.render('P', items(0));
+  assert.deepStrictEqual(act(), keys.map((k, i) => [String(i + 1), undefined]));
+});

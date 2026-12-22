@@ -125,4 +125,27 @@ public class A350RadioCalloutsTests
         Deliver(A350RadioCallouts.SquawkKey, 0x7000);
         Assert.Equal(new[] { "Squawk 4321", "Squawk 7000" }, _speech.All);
     }
+
+    // PR 392's review (2026-12-22): the window's code was kept until a change matched it, however late.
+    [Fact]
+    public void Setting_the_squawk_it_already_has_quiets_no_later_change()
+    {
+        _cache[A350RadioCallouts.SquawkKey] = 0x2000;
+        Settle();
+        _def.NoteWindowSquawk(0x2000);   // set again in the RMP window: no change will come
+        Deliver(A350RadioCallouts.SquawkKey, 0x4321);
+        Deliver(A350RadioCallouts.SquawkKey, 0x2000);
+        Assert.Equal(new[] { "Squawk 4321", "Squawk 2000" }, _speech.All);
+    }
+
+    [Fact]
+    public void A_window_squawk_that_never_arrived_quiets_no_later_change()
+    {
+        _cache[A350RadioCallouts.SquawkKey] = 0x2000;
+        Settle();
+        _def.NoteWindowSquawk(0x1200);   // sent, and never taken by the transponder
+        _now += IniBuildsA350Definition.WindowSquawkMs + 1;
+        Deliver(A350RadioCallouts.SquawkKey, 0x1200);
+        Assert.Equal(new[] { "Squawk 1200" }, _speech.All);
+    }
 }

@@ -1,6 +1,6 @@
-# iniBuilds A350 rules, the ATC mailbox — rules in full
+# iniBuilds A350 rules, the ATC mailbox and the KCCU it shares — rules in full
 
-Each section is the complete text of one rule. Its one-line form, under the same ID, is in `.claude/rules/inibuilds-a350-mailbox.md`, which Claude Code loads when it reads the mailbox's code. Background: [inibuilds-a350.md](../inibuilds-a350.md) ("MFD and the mailbox"). The mailbox's other rules are in [inibuilds-a350-presentation.md](inibuilds-a350-presentation.md) ([A350-37]).
+Each section is the complete text of one rule. Its one-line form, under the same ID, is in `.claude/rules/inibuilds-a350-mailbox.md`, which Claude Code loads when it reads the mailbox's code or that of the ND's and the MFD's input. Background: [inibuilds-a350.md](../inibuilds-a350.md) ("MFD and the mailbox"). The mailbox's other rules are in [inibuilds-a350-presentation.md](inibuilds-a350-presentation.md) ([A350-37]).
 
 ## A350-42
 
@@ -13,7 +13,22 @@ What the aircraft does, on 2.0.0: it draws both page arrows with every message i
 - **No count drawn is no page to turn to**: a message of one page draws none (the stored request; the one-page uplinks of 2026-12-19 and 20 were called out with none), so both keys say "No pages to scroll" and press nothing, as they do for an empty mailbox and one that cannot be read. The cost if a message of several pages ever drew its count where the reader does not find it: its later pages could not be reached from the window. The count's line is proven on 2.0.0 by the uplink call-outs of two flights ("…, PGE 1/3", "…, PGE 1/2") and by the capture below.
 - **A count already past its end still turns back**: on "PGE 3/2" the previous-page key clicks, the next-page key does not.
 - **The key decides on a fresh reading** (`NowOrListedAsync`), not on the one the list shows, which is up to a second old: a key pressed before the list has followed the last turn would count from the page before it. With no fresh reading to be had it goes by the listed one. A key pressed while a turn is still running does nothing.
+- **Enter on a button is held to the message listed too** (review of PR 392). A message that arrives while the list is up to a second old draws its own answers at the same places, so a click at the listed point could answer a clearance the pilot has not read. `A350MailboxWindow.ActivateAsync` clicks only where the reading the click goes by still shows the listed message, by its header and its body, with that button (`A350Mailbox.ButtonNow`); else it says "The message changed: nothing was pressed" and lists the mailbox again. Without a fresh reading nothing is clicked.
 
 The capture: `v2_mailbox_uplink` is that clearance, recalled by the owner in cruise and captured read-only (2026-12-20, 23:18 local): the sixth of six messages, page 1 of 2. It draws "PGE" at own (590, 195) over "1/2" at (590, 220), under the page arrows, and its two page arrows exactly as the one-page request draws them (the same fills at own (557, 50) and (557, 94), the same white arrowheads): the draw of an arrow does not tell a page from none. Page 2 of 2 and the page past the end are not captured; the tests take them from this capture with the count's figures written over ("2/2", "3/2"), as the aircraft showed them to the owner.
 
-Pinned by `A350MailboxTests` (`The_page_count_is_read_from_the_displays_own_line`, `A_message_that_draws_no_page_count_has_none`, `A_page_key_turns_only_inside_the_message`, `A_message_of_one_page_has_no_page_to_turn_to`, `The_page_keys_go_by_the_count_the_clearance_draws`, `The_recalled_clearance_reads_as_the_mailbox_shows_it`). The fresh reading and the running-turn latch are in `A350MailboxWindow.PageAsync` and read in the code: no test builds the window.
+Pinned by `A350MailboxTests` (`The_page_count_is_read_from_the_displays_own_line`, `A_message_that_draws_no_page_count_has_none`, `A_page_key_turns_only_inside_the_message`, `A_message_of_one_page_has_no_page_to_turn_to`, `The_page_keys_go_by_the_count_the_clearance_draws`, `The_recalled_clearance_reads_as_the_mailbox_shows_it`). The fresh reading and the running-turn latch are in `A350MailboxWindow.PageAsync` and read in the code. Enter's check is pinned by `A350MailboxWindowPressTests`.
+
+## A350-54
+
+The ND window, the MFD window and the mailbox window each have an input of their own (`A350NdInput`, `A350MfdInput`, `A350MailboxInput`), and all three move the same KCCU cursor and type on the same keys. Until the review of PR 392 each held only its own busy flag. Arm exit in the ND window runs for many seconds and puts the MFD on F-PLN before it types; a page key pressed in the MFD window meanwhile put the MFD on PERF, and the exit's digits and ENTER would have gone into its active field (a BTV exit's 900 typed there sets the decision height to 900).
+
+- **One turn, the definition's** (`A350KccuTurn`, handed to each input as it is made). An input takes it for each action (`A350KccuUser.Begin`, `End`) and gives it back after it. While one window has it the others press nothing, and the action comes back as `MfdAction.HeldElsewhere`, not as `MfdAction.Busy`, which means an action of the window's own.
+- **A run of several actions keeps it over the waits between them** (`A350KccuUser.Hold`): BTV's steps, "Go to MFD page", a list's paging, a list box's typed entry. A single action's own turn is free in those waits, and that is where the other window's key landed.
+- **The refusal is said, never silent**: "The ND window is still using the KCCU: try again when it is done" (the MFD's and the mailbox's the same with their names).
+- **One turn for both pilots' KCCUs.** A second one would only let a pilot work the other side during those seconds, and the mailbox has the captain's alone.
+- **Within a window the run holds its own keys back**: the ND window says "The ND is still busy; press it again" and the MFD window "The MFD is still busy; press it again" (`StillBusy`) to a key, a line or a knob pressed between two steps of its own run.
+
+Not run in the sim: the turn is proven by the tests, which drive the three windows' inputs on one turn.
+
+Pinned by `A350KccuTurnTests` (`The_three_windows_inputs_share_the_definitions_turn` among them), `A350NdWindowStepsTests`, `A350MfdWindowRunTests` and `A350MailboxWindowPressTests` (`While_another_window_has_the_kccu_a_press_says_whose_it_is`).

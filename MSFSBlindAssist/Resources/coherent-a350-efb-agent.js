@@ -277,6 +277,7 @@
   A.collectPage = function () {
     var stamped = document.body.querySelectorAll('[' + A.ATTR + ']'), i;
     for (i = 0; i < stamped.length; i++) stamped[i].removeAttribute(A.ATTR);
+    A._keys = {};   // the key of each number this read stamps (A.target)
     // A tablet switched off shows nothing but its cover, to a sighted pilot too: nothing is read, nothing is stamped (so nothing is
     // pressable), and the client's gate says so.
     if (A.isOff()) return JSON.stringify({ ok: true, off: true });
@@ -296,6 +297,7 @@
       }
       var k = item.key;
       if (k) { seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) item.key = k + '#' + seen[k]; }
+      if (el) A._keys[idx] = item.key;
       out.push(item);
     };
     var heading = function (level, text, key) { push(null, { kind: 'heading', level: level, text: text, key: key || 'heading:' + text }); };
@@ -1601,14 +1603,30 @@
     A.notices = rest;
   };
 
+  // The element a press or a set is for, as the OIS agent's A.target: every full read numbers the items from 1 again, so the window
+  // sends the item's key with the number. A page changed since its last read is read again first, and the item of that key is taken
+  // wherever it stands now; null when the page no longer holds it (a question the tablet has just opened is read alone). With no key,
+  // the number alone. The next scrape is full whatever the observer saw: the page changes, and the window has not seen this read.
+  A._keys = {};
+  A.target = function (idx, key) {
+    if (key && A._dirty) A.scrape();
+    A._dirty = true;
+    if (key && A._keys[idx] !== key) {
+      var at = null, n = 0;
+      for (var k in A._keys) if (A._keys[k] === key) { at = k; n++; }
+      if (n !== 1) return null;
+      idx = at;
+    }
+    return A.find(idx);
+  };
+
   // Presses the element the stamped index names. A disabled control is not pressed (the tablet ignores it too), and nothing is
   // pressed on a tablet that has gone off since the page was read (the press is dropped, never sent to a page nobody sees).
-  A.clickElement = function (idx) {
-    A._dirty = true;   // a press changes the page: the next scrape is full whatever the observer saw
+  A.clickElement = function (idx, key) {
     try {
-      if (A.isOff()) return 'off';
-      var e = A.find(idx);
-      if (!e) return 'missing';
+      if (A.isOff()) { A._dirty = true; return 'off'; }
+      var e = A.target(idx, key);
+      if (!e) return key ? 'stale' : 'missing';
       if (A.isDisabled(e)) return 'unavailable';
       A.press(e);
       return 'ok';
@@ -1622,12 +1640,11 @@
   // sensitive box, flagged or not. An empty set into a PROTECTED box types nothing: a stored credential the window does not show is
   // never emptied by accident (final review 3, I2 and M3). An account box read in plain (the tablet's Streamer Mode off) shows its
   // value, so the pilot clears it on purpose, as on the tablet itself.
-  A.setValue = function (idx, text, secret) {
-    A._dirty = true;   // so does a value set
+  A.setValue = function (idx, text, secret, key) {
     try {
-      if (A.isOff()) return 'off';   // nothing is typed into a tablet that has gone off
-      var e = A.find(idx);
-      if (!e) return 'missing';
+      if (A.isOff()) { A._dirty = true; return 'off'; }   // nothing is typed into a tablet that has gone off
+      var e = A.target(idx, key);
+      if (!e) return key ? 'stale' : 'missing';
       var want = String(text == null ? '' : text), res, label, sent = secret === true;
       // Text typed into a secret box goes only into a secret box: one whose index now names anything else (the page was re-stamped
       // between the window's render and this set) types nothing, turns nothing, and says so with no value and no box named.

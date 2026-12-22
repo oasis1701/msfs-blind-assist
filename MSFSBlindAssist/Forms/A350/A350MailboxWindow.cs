@@ -199,6 +199,12 @@ public sealed class A350MailboxWindow : Form
         }
     }
 
+    /// <summary>What Enter says when the mailbox no longer shows the message the list does: nothing is pressed.</summary>
+    internal const string MessageChanged = "The message changed: nothing was pressed";
+
+    /// <summary>Enter on a line: its button, pressed only while the mailbox still shows the message the list does, asked of the very
+    /// reading the click goes by (<see cref="A350Mailbox.ButtonNow"/>; review of PR 392). The list is up to a second old, and a message
+    /// that arrives meanwhile draws its own answers at the same places.</summary>
     private async Task ActivateAsync()
     {
         int i = _list.SelectedIndex;
@@ -209,8 +215,13 @@ public sealed class A350MailboxWindow : Form
             _announcer.AnnounceImmediate("Nothing to press on this line");
             return;
         }
-        await PressAsync(line.ClickX, line.ClickY, null);
+        var listed = LinesOf(_listed);
+        await PressAsync(now => A350Mailbox.ButtonNow(listed, line, LinesOf(now)) is { } button ? (button.ClickX, button.ClickY) : null, null);
     }
+
+    /// <summary>The mailbox's lines as a reading has them; none without a mailbox to read.</summary>
+    private static IReadOnlyList<MfdLine> LinesOf(A350ScreenReading? reading) =>
+        reading?.Shown is { Capture.Ok: true } shown ? A350Mailbox.Read(shown.Capture) : Array.Empty<MfdLine>();
 
     /// <summary>A page key (<see cref="PageKeys"/>): presses the mailbox's own arrow for the next or the previous page of the
     /// message shown and says "Next page" or "Previous page" once the click is made, as the MFD window's page keys do. It turns
@@ -229,7 +240,7 @@ public sealed class A350MailboxWindow : Form
                 _announcer.AnnounceImmediate(refused ?? NoPages);
                 return;
             }
-            await PressAsync(arrow.X, arrow.Y, PageSaid(down));
+            await PressAsync(_ => arrow, PageSaid(down));
         }
         finally { _turning = false; }
     }
@@ -251,21 +262,30 @@ public sealed class A350MailboxWindow : Form
     }
 
     /// <summary>Clicks a point of the mailbox with the KCCU cursor brought to it, then reads the mailbox again. A press while one
-    /// runs does nothing; a click that cannot be made says why. <paramref name="said"/> is spoken once the click is made.</summary>
-    private async Task PressAsync(float x, float y, string? said)
+    /// runs does nothing; a click that cannot be made says why, another message shown (<paramref name="place"/> finds nothing) and
+    /// another window at the KCCU [A350-54] too. <paramref name="said"/> is spoken once the click is made.</summary>
+    private async Task PressAsync(Func<A350ScreenReading, (float X, float Y)?> place, string? said)
     {
-        switch (await _input.ActAsync(x, y))
+        switch (await _input.PressAsync(place))
         {
             case MfdAction.Busy:
                 return;
-            case MfdAction.Unreachable or MfdAction.Dark or MfdAction.NotShown:
+            case MfdAction.Changed:
+                _announcer.AnnounceImmediate(MessageChanged);
+                await RefreshAsync(true);
+                return;
+            case MfdAction.Unreachable or MfdAction.Dark or MfdAction.NotShown or MfdAction.HeldElsewhere:
                 _announcer.AnnounceImmediate(_input.LastRefusal ?? A350DisplayClicker.UnreachableSaid);
                 return;
         }
         if (said != null) _announcer.Announce(said);
-        await Task.Delay(600);
+        await Wait(600);
         await RefreshAsync(true);
     }
+
+    /// <summary>The wait between a press and the read after it; tests replace it.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<int, Task> Wait { get; set; } = Task.Delay;
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {

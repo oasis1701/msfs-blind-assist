@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Aircraft.A350;
 using MSFSBlindAssist.Utils.Logging;
 
@@ -21,11 +22,17 @@ public sealed class A350PrinterWindow : Form
     private readonly System.Windows.Forms.Timer _timer;
     private IntPtr _previousWindow;
     private string? _shown;
-    private bool _reading;
+    private bool _reading, _asked;
 
-    public A350PrinterWindow(Func<Task<string?>> read)
+    /// <summary>What the box holds while no paper was read yet, and what F5 says when the printer does not answer.</summary>
+    internal const string Unreadable = "The printer cannot be read at the moment";
+
+    private readonly ScreenReaderAnnouncer _announcer;
+
+    public A350PrinterWindow(Func<Task<string?>> read, ScreenReaderAnnouncer announcer)
     {
         _read = read;
+        _announcer = announcer;
 
         Text = "A350 printer";
         Size = new Size(760, 560);
@@ -53,13 +60,13 @@ public sealed class A350PrinterWindow : Form
             if (e.KeyCode == Keys.F5)
             {
                 e.Handled = e.SuppressKeyPress = true;
-                _ = RefreshAsync();
+                _ = RefreshAsync(asked: true);
             }
         };
 
         _timer = new System.Windows.Forms.Timer { Interval = ReadEveryMs };
-        _timer.Tick += (_, _) => _ = RefreshAsync();
-        Shown += (_, _) => { _ = RefreshAsync(); _timer.Start(); };
+        _timer.Tick += (_, _) => _ = RefreshAsync(asked: false);
+        Shown += (_, _) => { _ = RefreshAsync(asked: false); _timer.Start(); };
         FormClosed += (_, _) => _timer.Stop();
     }
 
@@ -73,14 +80,25 @@ public sealed class A350PrinterWindow : Form
         _paper.Focus();
     }
 
-    private async Task RefreshAsync()
+    /// <summary>Reads the paper into the box. A printer that does not answer is said in the box while nothing was read yet, a printout
+    /// already shown stays; and F5 (<paramref name="asked"/>) says it, as an empty box and no answer sound like no paper.</summary>
+    private async Task RefreshAsync(bool asked)
     {
+        _asked |= asked;   // F5 during a read of the timer's is answered by that read
         if (_reading) return;
         _reading = true;
         try
         {
             string? raw = await _read();
-            if (IsDisposed || raw == null) return;
+            if (IsDisposed) return;
+            if (raw == null)
+            {
+                if (_shown == null && _paper.Text != Unreadable)
+                    _paper.Text = Unreadable;
+                if (_asked)
+                    _announcer.AnnounceImmediate(Unreadable);
+                return;
+            }
             string text = A350Printout.Text(raw);
             if (text == _shown) return;
             _shown = text;
@@ -92,7 +110,7 @@ public sealed class A350PrinterWindow : Form
         {
             Log.Debug("A350", $"Printer window: {ex.Message}");
         }
-        finally { _reading = false; }
+        finally { _reading = _asked = false; }
     }
 
     protected override bool ProcessDialogKey(Keys keyData)

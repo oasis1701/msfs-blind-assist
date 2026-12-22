@@ -60,6 +60,17 @@ public static class A350RmpPage
         return match?.Groups[active ? "active" : "standby"].Value;
     }
 
+    private static readonly System.Text.RegularExpressions.Regex RadioLine = new(
+        @"^V?HF(?<line>[1-3]): (active|standby) ", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Whether the page has a radio on <paramref name="line"/> (VHF 1 to 3, HF 1 and 2), whose line select key takes a typed
+    /// frequency; on any other page that key does something of the page's own.</summary>
+    public static bool IsRadio(IReadOnlyList<RmpLine> lines, int line)
+    {
+        string number = line.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return lines.Select(l => RadioLine.Match(l.Spoken)).Any(m => m.Success && m.Groups["line"].Value == number);
+    }
+
     /// <summary>The radio pages: each radio named in the middle column, active left, standby right (cyan: the one the knob tunes). The
     /// label STBY the RMP draws over the selected standby is no line: the cyan already tells it (over line 1 at the top; over line 2 or 3
     /// at y 460 with line 3 selected, sim check 2026-11-26).</summary>

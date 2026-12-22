@@ -404,6 +404,7 @@
       }
       var out = [], page = '', idx = 0, seen = {};
       A._secretEls = [];   // the boxes this read stamped as secret (A.setValue's check of a secret set)
+      A._keys = {};        // the key of each number this read stamped (A.target)
       // The page on screen is named before the walk, by the menu bar's .page-name.
       var named = A.shownPageName();
       if (named !== null) page = named;
@@ -411,7 +412,7 @@
       // Flt Folder: the section buttons (each with the anchor it leads to), the anchors' names and the headings the OFP shows.
       var ofpButtons = [], ofpShown = {}, ofpNames = {};
       var push = function (el, item) {
-        if (el) { idx++; el.setAttribute(A.ATTR, String(idx)); item.idx = idx; } else item.idx = 0;
+        if (el) { idx++; el.setAttribute(A.ATTR, String(idx)); item.idx = idx; A._keys[idx] = item.key; } else item.idx = 0;
         out.push(item);
       };
 
@@ -997,11 +998,27 @@
 
   A.find = function (idx) { return document.body.querySelector('[' + A.ATTR + '="' + idx + '"]'); };
 
-  A.clickElement = function (idx) {
-    A._dirty = true;   // a press changes the page: the next scrape is full whatever the observer saw
+  // The element a press or a set is for. Every full read numbers the items from 1 again, so a number alone can name another control by
+  // the time the press lands: the window sends the item's key with it. A page changed since its last read is read again first, and the
+  // item of that key is taken wherever it stands now; null when the page no longer holds it. With no key, the number alone. The next
+  // scrape is full whatever the observer saw: a press or a set changes the page, and the window has not seen this read.
+  A._keys = {};
+  A.target = function (idx, key) {
+    if (key && A._dirty) A.scrape();
+    A._dirty = true;
+    if (key && A._keys[idx] !== key) {
+      var at = null, n = 0;
+      for (var k in A._keys) if (A._keys[k] === key) { at = k; n++; }
+      if (n !== 1) return null;
+      idx = at;
+    }
+    return A.find(idx);
+  };
+
+  A.clickElement = function (idx, key) {
     try {
-      var e = A.find(idx);
-      if (!e) return 'missing';
+      var e = A.target(idx, key);
+      if (!e) return key ? 'stale' : 'missing';
       if (A.norm(e.innerText) === 'COMPUTE' && A.lastResults) {
         A.pendingCompute = { page: A.lastResults.page, sig: A.lastResults.sig, at: Date.now() };
         A.answer = null;   // an answer of an earlier COMPUTE still being held is old once this press is made, never read as its result
@@ -1014,11 +1031,10 @@
   // secret (true from the window: text typed into a secret box) goes only into a box the last read stamped secret; anything else the
   // index names now (the page was re-stamped meanwhile) is left untouched (final review 3, M1).
   A._secretEls = [];
-  A.setValue = function (idx, text, secret) {
-    A._dirty = true;   // so does a value set
+  A.setValue = function (idx, text, secret, key) {
     try {
-      var e = A.find(idx);
-      if (!e) return 'missing';
+      var e = A.target(idx, key);
+      if (!e) return key ? 'stale' : 'missing';
       if (secret === true && A._secretEls.indexOf(e) < 0) return 'not a secret box';
       if (e.querySelector('input[type=radio]')) {
         var labels = e.querySelectorAll('label');

@@ -548,6 +548,50 @@ public class A350PanelConfirmationTests
         Assert.Empty(_speech.All);
     }
 
+    // Review of PR 392: a reconnect delivers every value anew, but a window whose words had not changed was dropped before the shared
+    // call-out saw it, so nothing counted as delivered and the settle ran to its ceiling, about 30 s, a dialed value unheard in it.
+    [Fact]
+    public void After_a_reconnect_the_unchanged_windows_end_the_settle()
+    {
+        var alt = Window("Altitude window");
+        void Batch() { _now += 1000; _def.OnContinuousBatchDelivered(1); }
+        Deliver(alt, ("INI_ALTITUDE_DIAL", 12000), ("INI_FCU_ALT_DOT", 0));
+        Batch();
+        _def.OnSimContextReset();   // what MainForm calls when the connection drops
+        _def.OnVariableCacheCleared();
+        Deliver(alt, ("INI_ALTITUDE_DIAL", 12000), ("INI_FCU_ALT_DOT", 0));
+        for (int i = 0; i <= FcuValueAnnouncer.SettleQuietDeliveries; i++)
+            Batch();
+        Assert.Empty(_speech.All);
+        Deliver(alt, ("INI_ALTITUDE_DIAL", 13000));
+        Batch();
+        Assert.Equal(new[] { "Altitude 13000 feet" }, _speech.All);
+    }
+
+    // A flight load clears no cache and delivers only what changed, so there a window's words are kept: a side still on STD must be
+    // known to be, or leaving it would say the passing 1013 again.
+    [Fact]
+    public void After_a_flight_load_leaving_std_is_still_said_once()
+    {
+        var cpt = Window("Captain baro");
+        void Batch(int ms) { _now += ms; _def.OnContinuousBatchDelivered(1); }
+        Deliver(cpt, CaptainQnh);
+        Batch(1000);
+        Deliver(cpt, ("XMLVAR_Baro1_Mode", 3));
+        Batch(1000);
+        _def.OnSimContextReset();
+        for (int i = 0; i <= FcuValueAnnouncer.SettleMaxDeliveries; i++)
+            Batch(1000);
+        _speech.All.Clear();
+        Deliver(cpt, ("XMLVAR_Baro1_Mode", 0));
+        Batch(0);
+        Deliver(cpt, ("KOHLSMAN SETTING MB:1", 1020));
+        Batch(3);
+        for (int i = 0; i < 3; i++)
+            Batch(1000);
+        Assert.Equal(new[] { "Captain altimeter 1020 hectopascals" }, _speech.All);
+    }
+
     // MSFSBA's own typed value is confirmed by its own sentence ("Altitude set ..."), never said again by the window.
     [Fact]
     public void A_typed_altitude_is_not_said_again_by_the_window()

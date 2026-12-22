@@ -1068,6 +1068,8 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
 
     public virtual Task<double?>? TuneCom1Own(SimConnect.SimConnectManager sim, int frequencyHz, bool active) => null;
 
+    public virtual string? OwnComTuningRefusal(SimConnect.SimConnectManager sim) => null;
+
     public virtual bool? MetricAltitude => null;
 
     // One capture at a time, app-wide — the scene description takes the same gate, because the

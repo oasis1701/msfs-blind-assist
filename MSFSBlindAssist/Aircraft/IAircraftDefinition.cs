@@ -613,6 +613,12 @@ public interface IAircraftDefinition
     Task<double?>? TuneCom1Own(SimConnect.SimConnectManager sim, int frequencyHz, bool active);
 
     /// <summary>
+    /// Null when <see cref="TuneCom1Own"/> can run now; otherwise the sentence to speak INSTEAD of calling it: the iniBuilds
+    /// A350's RMPs busy with a tuning panel's tune, or no way to write to the aircraft. Asked right before it, on the UI thread.
+    /// </summary>
+    string? OwnComTuningRefusal(SimConnect.SimConnectManager sim);
+
+    /// <summary>
     /// Null when this aircraft has no metric altitude mode (the A and Q read-outs speak the bare
     /// number); otherwise whether it is on: the FBW A380's FCU MTRS, the iniBuilds A350's METRIC ALT.
     /// While it is on, A and Q read metres and the altitude call-outs run in 300 m bands ([TKO-4]);

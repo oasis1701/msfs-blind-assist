@@ -15,8 +15,9 @@ public class A350RmpWindowControlsTests
 
     private static readonly MethodInfo ProcessKey = typeof(A350RmpWindow).GetMethod("ProcessCmdKey", Hidden)!;
 
-    private static A350RmpWindow Build(List<string> sent, SpeechCapture? speech = null) =>
-        new(_ => null, _ => Task.FromResult<A350DrawCapture?>(null), _ => false, rpn => { lock (sent) sent.Add(rpn); }, speech ?? new SpeechCapture());
+    private static A350RmpWindow Build(List<string> sent, SpeechCapture? speech = null, Func<int?>? transponder = null) =>
+        new(_ => null, _ => Task.FromResult<A350DrawCapture?>(null), _ => false, rpn => { lock (sent) sent.Add(rpn); }, speech ?? new SpeechCapture(),
+            squawkNow: transponder);
 
     private static bool Press(A350RmpWindow window, Keys keys) => (bool)ProcessKey.Invoke(window, new object[] { new Message(), keys })!;
 
@@ -125,7 +126,7 @@ public class A350RmpWindowControlsTests
     {
         var sent = new List<string>();
         var speech = new SpeechCapture();
-        using var window = Build(sent, speech);
+        using var window = Build(sent, speech, transponder: () => 0x2000);   // read back at once
         int? told = null;
         window.SquawkSet += bcd => told = bcd;
         Assert.Equal("Squawk", window.SquawkBox.AccessibleName);
@@ -175,7 +176,7 @@ public class A350RmpWindowControlsTests
     {
         var sent = new List<string>();
         var speech = new SpeechCapture();
-        using var window = Build(sent, speech);
+        using var window = Build(sent, speech, transponder: () => 0x4321);   // read back at once
         window.ActiveControl = window.KeyButtons[0];
         Assert.True(Press(window, Keys.Alt | Keys.T));
         Assert.Equal("Squawk: type four digits", speech.Interrupts[^1]);

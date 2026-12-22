@@ -114,6 +114,26 @@ public class A350LampReminderTests
         Assert.Equal("ATC message light off", reminder.Due(7000 + A350LampReminder.OffHoldMs));
     }
 
+    // Review of PR 392: the pilot answers a message a second after it was said, and the next one lights the light 3 seconds later.
+    // It counted as the first message's flash, so it was said only at the first one's 15 second repeat.
+    [Fact]
+    public void A_light_that_comes_back_after_the_pilots_own_press_is_said_at_once()
+    {
+        var reminder = new A350LampReminder();
+        reminder.Turn(Light, on: true, 0);
+        Assert.Equal("ATC message light on", reminder.Due(0));
+        reminder.Turn(Light, on: false, 1000, quiet: true);
+        Assert.Null(reminder.Due(3000));
+        reminder.Turn(Light, on: true, 4000);
+        Assert.Equal("ATC message light on", reminder.Due(4000));
+        // From here it reminds as any light does: its flashes are no news, its repeat counts from this sentence.
+        reminder.Turn(Light, on: false, 6000);
+        reminder.Turn(Light, on: true, 9000);
+        Assert.Null(reminder.Due(9000));
+        Assert.Null(reminder.Due(4000 + A350LampReminder.RepeatMs - 1));
+        Assert.Equal("ATC message light on", reminder.Due(4000 + A350LampReminder.RepeatMs));
+    }
+
     // A light found lit with nothing to be said for it (a flight just loaded): not said then, but a message still waits, so it
     // is said once the interval has passed.
     [Fact]

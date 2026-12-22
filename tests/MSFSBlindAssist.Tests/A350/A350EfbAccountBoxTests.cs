@@ -153,8 +153,8 @@ public class A350EfbAccountBoxTests
         Assert.Contains("UseSystemPasswordChar = el.Secret", box);
         Assert.Contains("bool quiet = ValueFree(el);", box);
         Assert.Contains("SetGoes(secret, typedSinceFocus, tb.Text)", box);
-        Assert.Contains("SetRefusal(quiet, _elements, r.AgentIdx, fieldName)", box);
-        Assert.Contains("SetPayload(r.AgentIdx.ToString(), tb.Text, controlType, quiet)", box);
+        Assert.Contains("SetRefusal(quiet, _elements, r.AgentIdx, fieldName, KeyToSend(r.ItemKey))", box);
+        Assert.Contains("SetPayload(r.AgentIdx.ToString(), tb.Text, controlType, quiet, KeyToSend(r.ItemKey))", box);
         Assert.Contains("_announcer.Announce(FieldSetSpoken(fieldName, tb.Text, quiet));", box);
         // Its three announcements are those, the refusal and "Unavailable": no other line of the handler speaks.
         Assert.Equal(2, Regex.Matches(box, @"_announcer\.").Count);

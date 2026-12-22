@@ -58,7 +58,13 @@ internal sealed class A350DisplayClicker
     /// <summary>Clicks an own point of the display <paramref name="planned"/> read. A fresh reading is made first: on the unit and half
     /// planned, the click goes there; elsewhere, one more reading is made, and the click goes where the two agree, or nowhere (the
     /// display is moving). A view whose guid changed is found again, once.</summary>
-    public async Task<(MfdAction Action, string? Said)> ClickAsync(A350ScreenReading planned, float x, float y, CancellationToken ct)
+    public Task<(MfdAction Action, string? Said)> ClickAsync(A350ScreenReading planned, float x, float y, CancellationToken ct) =>
+        ClickAsync(planned, _ => (x, y), ct);
+
+    /// <summary>The same, the point found in the very reading the click goes by: null from <paramref name="place"/> (the display no
+    /// longer shows what was to be pressed) clicks nothing, <see cref="MfdAction.Changed"/>.</summary>
+    public async Task<(MfdAction Action, string? Said)> ClickAsync(A350ScreenReading planned, Func<A350ScreenReading, (float X, float Y)?> place,
+        CancellationToken ct)
     {
         var fresh = await _read(planned.Screen).ConfigureAwait(false);
         if (Refusal(fresh) is { } no) return no;
@@ -75,6 +81,7 @@ internal sealed class A350DisplayClicker
         }
 
         var shown = fresh.Shown!;
+        if (place(fresh) is not var (x, y)) return (MfdAction.Changed, null);
         for (int attempt = 0; attempt < 2; attempt++)
         {
             _known ??= await _views(ct).ConfigureAwait(false);

@@ -68,10 +68,11 @@ public partial class IniBuildsA350Definition
             case var press when A350.A350Hotkeys.PressRows.TryGetValue(press, out var pressRow):
             {
                 bool reads = A350.A350Hotkeys.ReadBackActions.Contains(press);
-                TryDescribeControlState(pressRow, out var before);   // the state this press is about to change
-                bool takesOver = _hotkeyReadBacks.ContainsKey(pressRow);   // an earlier press of this row is still waiting
+                bool known = TryDescribeControlState(pressRow, out var before);   // the state this press is about to change
+                // That state is no measure of the press where it was never read, or where an earlier press of this row still waits.
+                bool wholeWindow = !known || _hotkeyReadBacks.ContainsKey(pressRow);
                 if (PressRow(pressRow, simConnect, announcer, origin: A350.A350PressOrigin.Hotkey) && reads)
-                    _ = HotkeyReadBackAsync(pressRow, before, takesOver, announcer, ++_hotkeyReadBackSeq);
+                    _ = HotkeyReadBackAsync(pressRow, before, wholeWindow, announcer, ++_hotkeyReadBackSeq);
                 return true;
             }
             case HotkeyAction.ReadSpeed: AnnounceFcuWindow("Speed window", simConnect, announcer); return true;
@@ -200,10 +201,11 @@ public partial class IniBuildsA350Definition
     /// A320 read a button back. Looks 300 ms after the press, then every 150 ms until the state differs from <paramref name="before"/>
     /// or 1500 ms have passed, and says "&lt;name&gt;: &lt;state&gt;" ("&lt;name&gt; pressed" when the state was never read). Never blocks;
     /// the announcer is spoken to on the thread the handler ran on (the await returns there). Silent once a newer press or the
-    /// aircraft's going away has taken over. A press that took over from a read-back still waiting (<paramref name="takesOver"/>) cannot
-    /// trust <paramref name="before"/>, which may be stale while the stream catches up with the first press: it waits the whole window
-    /// and says the state as it stands.</summary>
-    private async Task HotkeyReadBackAsync(string rowKey, string? before, bool takesOver, ScreenReaderAnnouncer announcer, int seq)
+    /// aircraft's going away has taken over. With <paramref name="wholeWindow"/> it waits the 1500 ms out and says the state as it then
+    /// stands, as <paramref name="before"/> cannot be trusted: a press that took over from a read-back still waiting may have read it
+    /// stale, the stream still catching up with the first press; a state never read at the press (just loaded or reconnected) differs
+    /// from the first reading to arrive, which can be from before the press (review of PR 392).</summary>
+    private async Task HotkeyReadBackAsync(string rowKey, string? before, bool wholeWindow, ScreenReaderAnnouncer announcer, int seq)
     {
         _hotkeyReadBacks[rowKey] = seq;
         bool Current() => !_disposed && _hotkeyReadBacks.GetValueOrDefault(rowKey) == seq;
@@ -219,7 +221,7 @@ public partial class IniBuildsA350Definition
                     return;
                 bool read = TryDescribeControlState(rowKey, out var now);
                 state = read ? now : state;
-                if (read && !takesOver && now != before)
+                if (read && !wholeWindow && now != before)
                     break;
                 if (waited >= HotkeyReadBackMaxMs)
                     break;
@@ -310,7 +312,18 @@ public partial class IniBuildsA350Definition
     internal A350.Display.A350MfdInput NewMfdInput(SimConnectManager simConnect, Func<int, CancellationToken, Task>? delay = null) =>
         new(rpn => Send(simConnect, rpn), delay ?? Task.Delay, FreshReadingAsync,
             (view, x, y) => A350.Display.A350UnitClick.SendAsync(view, x, y), A350.Display.A350UnitViews.FindLiveAsync,
-            (side, _) => Displays?.MfdMouseOnAsync(side) ?? Task.FromResult<bool?>(null));
+            (side, _) => Displays?.MfdMouseOnAsync(side) ?? Task.FromResult<bool?>(null), _kccuTurn);
+
+    /// <summary>The one turn at the KCCU the ND's, the MFD's and the mailbox's inputs share [A350-54].</summary>
+    private readonly A350.Display.A350KccuTurn _kccuTurn = new();
+
+    /// <summary>The ND window's KCCU and mouse.</summary>
+    internal A350.Display.A350NdInput NewNdInput(SimConnectManager simConnect) =>
+        new(simConnect.ExecuteCalculatorCodeUnique, () => Displays, _kccuTurn);
+
+    /// <summary>The mailbox window's.</summary>
+    internal A350.Display.A350MailboxInput NewMailboxInput(SimConnectManager simConnect) =>
+        new(simConnect.ExecuteCalculatorCodeUnique, FreshReadingAsync, _kccuTurn);
 
     /// <summary>A fresh reading of a screen from the display reader, null with none running or none made.</summary>
     internal async Task<A350.Display.A350ScreenReading?> FreshReadingAsync(A350.Display.A350Screen screen) =>
@@ -321,7 +334,7 @@ public partial class IniBuildsA350Definition
     private void ShowMailboxWindow(SimConnectManager simConnect, ScreenReaderAnnouncer announcer) => ShowTrackedWindow(
         () => new Forms.A350.A350MailboxWindow(() => Pfd?.Latest(A350.Display.A350Screen.SystemDisplay),
             () => FreshReadingAsync(A350.Display.A350Screen.SystemDisplay),
-            new A350.Display.A350MailboxInput(simConnect.ExecuteCalculatorCodeUnique, FreshReadingAsync), announcer, CrashSentence,
+            NewMailboxInput(simConnect), announcer, CrashSentence,
             refused: DisplaysRefused),
         w => w.ShowForm());
 
@@ -436,7 +449,8 @@ public partial class IniBuildsA350Definition
             var window = new Forms.A350.A350RmpWindow(rmp => Pfd?.Latest(A350.A350Rmp.Gauge(rmp).Gauge, A350.A350Rmp.Gauge(rmp).Index),
                 async rmp => Displays == null ? null : (await Displays.DrawAsync(A350.A350Rmp.Gauge(rmp)))?.FirstOrDefault(),
                 rmp => IsScreenDark($"RMP {rmp} display"), rpn => simConnect.ExecuteCalculatorCodeUnique(rpn), announcer, CrashSentence,
-                refused: DisplaysRefused);
+                refused: DisplaysRefused, canWrite: () => CanLand(simConnect),
+                squawkNow: () => Cached(simConnect, A350.A350RadioCallouts.SquawkKey) is double code ? (int)Math.Round(code) : null);
             window.SquawkSet += NoteWindowSquawk;   // the window says its own squawk
             // A tune from a panel or the Surroundings window empties that RMP's entry: the window forgets what it typed there.
             Action<int> cleared = window.EntryClearedOn;
