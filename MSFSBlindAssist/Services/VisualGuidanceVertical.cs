@@ -25,10 +25,15 @@ internal sealed record VisualGuidanceVerticalTuning
     public double PathAngleTimeConstantS { get; init; } = 1.0;
     /// <summary>While joining, under this vertical speed counts as level.</summary>
     public double LevelVsFpm { get; init; } = 200.0;
-    /// <summary>While joining, level this long holds the altitude.</summary>
+    /// <summary>While joining, level this long holds the altitude, and leaving it this long ends the hold.</summary>
     public double LevelHoldS { get; init; } = 5.0;
     /// <summary>While holding, a pitch this far from the cue ends the hold: the pilot means it.</summary>
     public double HoldBreakPitchDeg { get; init; } = 1.5;
+    /// <summary>
+    /// While holding, a pilot within this of the cue is following it, so sinking or climbing then (a turn)
+    /// does not end the hold. A steady 200 fpm descent at 175 kt sits 0.65° under the level attitude.
+    /// </summary>
+    public double HoldFollowingDeg { get; init; } = 0.5;
     /// <summary>The flare starts this long before touchdown: FlyByWire's flare law starts at about 4.3 s.</summary>
     public double FlareStartS { get; init; } = 4.3;
     /// <summary>

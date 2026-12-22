@@ -1785,10 +1785,11 @@ public class VisualGuidanceManager : IDisposable
         double desiredPitch;
         if (currentPhase == GuidancePhase.Joining && levelHold.HeldAltitudeFt is double heldFt)
         {
-            // The held altitude, + above it; back toward it from either side, within the 2° limit.
+            // The held altitude, + above it: gently back down from above, within the 2° limit; below it level
+            // flight, never a climb (VG-26; the owner, 2026-12-22: being low is the pilot's to correct).
             verticalMode = VisualGuidanceVerticalMode.Hold;
             lastTargetDescentDeg = VisualGuidanceVertical.TargetDescentDeg(0.0, altMSL - heldFt, currentGroundSpeedKnots,
-                tuning.CorrectionTimeConstantS, -tuning.PathLimitDeg, tuning.PathLimitDeg);
+                tuning.CorrectionTimeConstantS, 0.0, tuning.PathLimitDeg);
             desiredPitch = Math.Clamp(RateLimited(previousDesiredPitch, trim - lastTargetDescentDeg, maxPitchRateDegPerSec), -12.0, 12.0);
         }
         else if (currentPhase is GuidancePhase.Deciding or GuidancePhase.Joining)

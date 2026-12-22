@@ -315,15 +315,21 @@ Desired pitch = the learned trim − the target descent angle, rate limited at t
   - **Follow** (deciding, joining while climbing or descending): the aircraft's own pitch, since the
     altitude is ATC's or the pilot's there.
   - **Hold** (joining only, `VisualGuidanceLevelHold`): once the vertical speed has been under 200 fpm
-    for 5 s, the altitude of that update is held: atan(height error / (27 s × ground speed)) either way,
-    within ±2°, so the cue asks back down from above and back up from below (VG-24). A pitch more than
-    1.5° from both the cue the pilot heard (the previous update's) and the learned level attitude ends
-    the hold at once, so a descent ATC clears is never fought, while a pilot who follows the cue, or who
-    keeps the level pitch while the air carries the aircraft off the altitude, is still held (the stage-5
-    final review: the cue alone let go after a 167 ft drift at 140 kt); the next level-off is held the
+    for 5 s, the altitude of that update is held. Above it the cue asks gently back down,
+    atan(height error / (27 s × ground speed)), at most 2° (VG-24); below it, for level flight and never
+    a climb (VG-26, the owner's rule: being low is the pilot's to correct). Two things end the hold, so a
+    descent ATC clears is not fought. A pitch more than 1.5° from both the cue the pilot heard (the
+    previous update's) and the learned level attitude ends it at once. Leaving the altitude at 200 fpm or
+    more for 5 s ends it too, unless the pitch is within 0.5° of the cue: that pilot is following it and
+    sinks for another reason, such as a turn. The second is there because a gentle descent is only about
+    1° of pitch: a PMDG 777 whose descent paused at 3,328 ft (CYUL 24R, 2026-12-22, recorded by a tester)
+    was held there for a minute of the descent that followed, the cue up to 3.5° above its pitch. Replayed
+    through the changed code, the hold lets go after 6 s and asks for no climb, and the cue from 10 nm in
+    is the same. A drift slower than 200 fpm at the level pitch is still held; a faster one cannot be told
+    from a gentle climb or descent made on purpose. The next level-off is held the
     same way. Each decision starts without a
-    hold. In the harness the scripted jets level by the altimeter about 30 ft low and climb back
-    slowly, so the hold takes an altitude about 28 ft under the cleared one (DESC runs,
+    hold. In the harness the scripted jets level by the altimeter about 30 ft low,
+    so the hold takes an altitude about 28 ft under the cleared one (DESC runs,
     `holdDriftMaxFt`); for about 15 s after a level-off from 1,500 fpm the learned trim reads up to
     0.6° high (the flight path lags the pitch), so the cue sits that much above the aircraft.
   - **Plan** (vectoring and the pattern, every leg until established): BA chose the route, so it plans
@@ -440,8 +446,9 @@ The vertical path (stage 5) steers a flight path angle: desired pitch = learned 
 | `PathAngleTimeConstantS` | 1 s | The flight path angle's smoothing |
 | `VisualGuidanceVertical.MinGroundSpeedKt` | 40 kt | Below it the angles use 40 kt, and the trim learner skips the sample (a slew, a pause) |
 | `VisualGuidanceTrimLearner.MinValidDeg`, `MaxValidDeg` | −5°, 20° | A trim sample outside this band is a sim glitch and skipped |
-| `LevelVsFpm`, `LevelHoldS` | 200 fpm, 5 s | While joining, under this vertical speed for this long counts as level, and the hold takes that update's altitude |
+| `LevelVsFpm`, `LevelHoldS` | 200 fpm, 5 s | While joining, under this vertical speed for this long counts as level, and the hold takes that update's altitude. While holding, leaving that altitude at this speed or more for this long ends the hold |
 | `HoldBreakPitchDeg` | 1.5° | While holding, a pitch this far from the cue the pilot heard ends the hold: the pilot means it |
+| `HoldFollowingDeg` | 0.5° | A pilot within this of the cue is following it, so leaving the altitude then does not end the hold |
 | `VisualGuidanceVertical.ArrivalBelowDeg` | 0.25° | The plan levels off this far under the path at the join point (159 ft at a jet's 6 nm, 27 ft at a light aircraft's 1 nm) |
 | `VisualGuidanceVertical.FloorBelowPathFt` | 150 ft | Before established the plan is never lower than this under the path at the aircraft's straight-line distance (the owner, 2026-11-02); a jet's plan is this floor all the way in |
 | `VisualGuidanceVertical.LevelOffLeadS` | 20 s | The plan is level for this long of flight before the join point |
@@ -466,7 +473,7 @@ exception went in stage 6: the flare's cue runs at the profile's pitch rate (VG-
 
 ### Vertical sign
 
-Above the reference (the path on final, BA's plan while vectoring and on the pattern, the held altitude while joining) means a larger target descent angle and a lower desired pitch (VG-24). Below the path or the plan the cue asks for level, never a climb; only the joining hold asks back up, within 2° (VG-26). A height error is + above the path, a descent angle + down, the glide path angle + (3.0): with autothrust holding the speed, less pitch is more descent. The old pitch PID once had this backwards (a leading minus, masked by autopilot tests that kept the error near zero) and would have steered a pilot away from the glideslope; the tests that pin the sign today are named in VG-24. If one fails, work out by hand which way the aircraft has to go; never flip the test.
+Above the reference (the path on final, BA's plan while vectoring and on the pattern, the held altitude while joining) means a larger target descent angle and a lower desired pitch (VG-24). Below the path, the plan or the held altitude the cue asks for level, never a climb (VG-26). A height error is + above the path, a descent angle + down, the glide path angle + (3.0): with autothrust holding the speed, less pitch is more descent. The old pitch PID once had this backwards (a leading minus, masked by autopilot tests that kept the error near zero) and would have steered a pilot away from the glideslope; the tests that pin the sign today are named in VG-24. If one fails, work out by hand which way the aircraft has to go; never flip the test.
 
 ## Tuning Guide
 

@@ -160,6 +160,7 @@ public class VisualGuidanceVerticalTests
         Assert.Equal(200.0, t.LevelVsFpm);
         Assert.Equal(5.0, t.LevelHoldS);
         Assert.Equal(1.5, t.HoldBreakPitchDeg);
+        Assert.Equal(0.5, t.HoldFollowingDeg);
         // The flare's (stage 6): the owner's starting values.
         Assert.Equal(4.3, t.FlareStartS);
         Assert.Equal(4.0, t.FlarePrepareLeadS);   // "Prepare to flare" 4 s before the flare (the owner, 2026-11-06)
