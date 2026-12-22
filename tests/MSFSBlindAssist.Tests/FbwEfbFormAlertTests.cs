@@ -30,6 +30,10 @@ public class FbwEfbFormAlertTests
 
     private static (string, string?, string) Alert(string? key, string text) => ("alert", key, text);
 
+    // The words only; whether an alert is queued is A350OisToastSpeechTests'.
+    private static List<string> Taken(IEnumerable<(string, string?, string)> push, HashSet<string> announced) =>
+        FbwEfbForm.TakeNewAlerts(push, announced).Select(a => a.Text).ToList();
+
     [Fact]
     public void A_keyless_alert_is_its_text()
     {
@@ -72,18 +76,18 @@ public class FbwEfbFormAlertTests
     {
         var announced = new HashSet<string>();
         var push = new[] { Alert("notice:1", "Error: Could not fetch airport") };
-        Assert.Equal(new[] { "Error: Could not fetch airport" }, FbwEfbForm.TakeNewAlerts(push, announced));
-        Assert.Empty(FbwEfbForm.TakeNewAlerts(push, announced));
-        Assert.Empty(FbwEfbForm.TakeNewAlerts(Array.Empty<(string, string?, string)>(), announced));
-        Assert.Equal(new[] { "Error: Could not fetch airport" }, FbwEfbForm.TakeNewAlerts(push, announced));
+        Assert.Equal(new[] { "Error: Could not fetch airport" }, Taken(push, announced));
+        Assert.Empty(Taken(push, announced));
+        Assert.Empty(Taken(Array.Empty<(string, string?, string)>(), announced));
+        Assert.Equal(new[] { "Error: Could not fetch airport" }, Taken(push, announced));
     }
 
     [Fact]
     public void Several_new_alerts_speak_together_and_one_already_spoken_is_left_out()
     {
         var announced = new HashSet<string>();
-        FbwEfbForm.TakeNewAlerts(new[] { Alert("notice:1", "Error: OFP airport is invalid") }, announced);
-        var fresh = FbwEfbForm.TakeNewAlerts(new[]
+        Taken(new[] { Alert("notice:1", "Error: OFP airport is invalid") }, announced);
+        var fresh = Taken(new[]
         {
             Alert("notice:1", "Error: OFP airport is invalid"),
             Alert("notice:2", "Error: Could not fetch airport"),
@@ -96,17 +100,17 @@ public class FbwEfbFormAlertTests
     public void A_repeat_error_under_a_new_key_speaks_again()
     {
         var announced = new HashSet<string>();
-        FbwEfbForm.TakeNewAlerts(new[] { Alert("notice:1", "Error: Could not find OFP runway!") }, announced);
+        Taken(new[] { Alert("notice:1", "Error: Could not find OFP runway!") }, announced);
         Assert.Equal(new[] { "Error: Could not find OFP runway!" },
-            FbwEfbForm.TakeNewAlerts(new[] { Alert("notice:2", "Error: Could not find OFP runway!") }, announced));
+            Taken(new[] { Alert("notice:2", "Error: Could not find OFP runway!") }, announced));
     }
 
     [Fact]
     public void The_757_tablet_alert_under_its_fixed_key_speaks_each_new_text()
     {
         var announced = new HashSet<string>();
-        FbwEfbForm.TakeNewAlerts(new[] { Alert("alert", "Fuel truck: called") }, announced);
-        Assert.Equal(new[] { "Load fuel?" }, FbwEfbForm.TakeNewAlerts(new[] { Alert("alert", "Load fuel?") }, announced));
+        Taken(new[] { Alert("alert", "Fuel truck: called") }, announced);
+        Assert.Equal(new[] { "Load fuel?" }, Taken(new[] { Alert("alert", "Load fuel?") }, announced));
     }
 
     // ApplyElements hands over the alerts of every push replaced before it was read, ahead of the
@@ -117,19 +121,19 @@ public class FbwEfbFormAlertTests
         var announced = new HashSet<string>();
         var unread = new[] { Alert("refused:1", "Pressure MSL: 5,000 not entered.") };
         var list = new (string, string?, string)[] { ("button", "panel:PANEL_CAMERA", "Camera") };
-        Assert.Equal(new[] { "Pressure MSL: 5,000 not entered." }, FbwEfbForm.TakeNewAlerts(unread.Concat(list), announced));
+        Assert.Equal(new[] { "Pressure MSL: 5,000 not entered." }, Taken(unread.Concat(list), announced));
         // Kept by the push handler while the same push was being read: handed over again, said no more.
-        Assert.Empty(FbwEfbForm.TakeNewAlerts(unread.Concat(list), announced));
+        Assert.Empty(Taken(unread.Concat(list), announced));
         // The same alert both kept and in the list read: once.
         Assert.Equal(new[] { "Time 3:30 PM" },
-            FbwEfbForm.TakeNewAlerts(new[] { Alert("said:2", "Time 3:30 PM"), Alert("said:2", "Time 3:30 PM") }.Concat(list), announced));
+            Taken(new[] { Alert("said:2", "Time 3:30 PM"), Alert("said:2", "Time 3:30 PM") }.Concat(list), announced));
     }
 
     [Fact]
     public void Items_that_are_not_alerts_or_have_no_text_never_speak()
     {
         var announced = new HashSet<string>();
-        var fresh = FbwEfbForm.TakeNewAlerts(new (string, string?, string)[]
+        var fresh = Taken(new (string, string?, string)[]
         {
             ("button", "notice-dismiss:1", "Dismiss: Could not fetch airport"),
             ("text", null, "Remember to configure MSFS"),
@@ -148,7 +152,7 @@ public class FbwEfbFormAlertTests
         UnderCulture(culture, () =>
         {
             var announced = new HashSet<string>();
-            var fresh = FbwEfbForm.TakeNewAlerts(new[]
+            var fresh = Taken(new[]
             {
                 Alert("notice:1", "Error: Beyond Takeoff Weight Limit - Max 19943 lb"),
                 Alert("inline:Axis 1: Idle (-0.05) overlaps with Climb (-0.25)", "Error: Axis 1: Idle (-0.05) overlaps with Climb (-0.25)"),
