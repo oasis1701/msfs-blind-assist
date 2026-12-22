@@ -5,9 +5,10 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// The panel lifecycle of <see cref="CoherentSimToolbarClient"/>, through a fake toolbar (four panels,
-/// a toggle flips Invisible and Detached) and fake links (one per page a panel is found on). Every
-/// step is driven by hand and every wait returns at once: nothing here reaches the debugger.
+/// The panel lifecycle of <see cref="CoherentSimToolbarClient"/>, through a fake toolbar (a toggle
+/// flips Invisible and Detached) and fake links (one per page a panel is found on). The fake toolbar
+/// lists four panels; one test adds Basic controls as a fifth. Every step is driven by hand and
+/// every wait returns at once: nothing here reaches the debugger.
 /// </summary>
 public class CoherentSimToolbarClientTests
 {
@@ -350,6 +351,27 @@ public class CoherentSimToolbarClientTests
         AssertRow();
         await rig.Show(Camera);
         AssertRow();
+    }
+
+    // Basic controls is the fifth panel: a toolbar that lists it (first, as the sim's row does) gives
+    // a row of five in PanelIds order, Basic controls last with its own key and reserved idx.
+    [Fact]
+    public async Task A_toolbar_listing_five_panels_gives_a_row_of_five_in_PanelIds_order()
+    {
+        using var rig = new Rig();
+        rig.Toolbar.Panels.Insert(0, ("PANEL_CONTROLS", new FakePanel { Name = "Basic controls", PageId = 15 }));
+        await rig.Step();
+        Assert.Equal("6", rig.Last["count"]);
+        Assert.Equal(new[] { "Weather", "Camera", "Communication", "Custom Toolbar", "Basic controls" },
+            Enumerable.Range(0, 5).Select(i => rig.Item(i, "text")).ToArray());
+        for (int i = 0; i < 5; i++)
+        {
+            Assert.Equal("panel:" + CoherentSimToolbarClient.PanelIds[i], rig.Item(i, "key"));
+            Assert.Equal((CoherentSimToolbarClient.PanelButtonIdxBase + 1 + i).ToString(CultureInfo.InvariantCulture), rig.Item(i, "aidx"));
+        }
+        Assert.Equal("panel:PANEL_CONTROLS", rig.Item(4, "key"));
+        Assert.Equal((CoherentSimToolbarClient.PanelButtonIdxBase + 5).ToString(CultureInfo.InvariantCulture), rig.Item(4, "aidx"));
+        Assert.Equal("tab", rig.Item(4, "kind"));
     }
 
     // Weather's time field is an Enter-only box with its own hint: both reach the window behind the row buttons.
