@@ -188,6 +188,21 @@ These guides do not teach you to fly the aircraft itself. For engine starts, flo
    - [iFly 737 MAX8](boeing-aircraft-and-the-md-11.md#boeing-ifly737)
    - [BlueBird 757-200](boeing-aircraft-and-the-md-11.md#boeing-bbs757)
    - [TFDi MD-11](boeing-aircraft-and-the-md-11.md#boeing-md11)
+3. [Skyward Citation Sovereign+](citation-sovereign.md)
+   - [Before you fly](citation-sovereign.md#c680-before)
+   - [How the panels are organised](citation-sovereign.md#c680-panels)
+   - [The touchscreen windows](citation-sovereign.md#c680-touchscreens)
+   - [Reading the PFD and the MFD](citation-sovereign.md#c680-displays)
+   - [CAS and engines: Alt+E](citation-sovereign.md#c680-cas)
+   - [The autopilot](citation-sovereign.md#c680-autopilot)
+   - [Altimeters, radios and transponder](citation-sovereign.md#c680-radios)
+   - [Reading the aeroplane](citation-sovereign.md#c680-readouts)
+   - [The EFB](citation-sovereign.md#c680-efb)
+   - [Loading a SimBrief flight plan](citation-sovereign.md#c680-simbrief)
+   - [What BA says by itself](citation-sovereign.md#c680-announcements)
+   - [The First Officer](citation-sovereign.md#c680-first-officer)
+   - [MSFS 2020 and MSFS 2024](citation-sovereign.md#c680-sims)
+   - [Things worth knowing](citation-sovereign.md#c680-quirks)
 
 ## Part 9: General Flying Concepts {#part-8-general-flying-concepts}
 
@@ -232,3 +247,4 @@ These guides do not teach you to fly the aircraft itself. For engine starts, flo
    - [iFly 737 MAX8](hotkey-reference.md#hk-ifly)
    - [BlueBird 757-200](hotkey-reference.md#hk-bbs757)
    - [TFDi MD-11](hotkey-reference.md#hk-md11)
+   - [Skyward Citation Sovereign+](hotkey-reference.md#hk-c680)

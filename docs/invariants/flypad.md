@@ -74,6 +74,11 @@ Added 2026-10-23 with FPD-11; the exclamation icon is used nowhere else in the f
 - Match structure and the router href (`/performance/top-of-descent`, `/performance/temperature-correction`), never FBW's wording, which is translated; only SYNC, DESYNC and X are matched as text, because FBW hard-codes them in English. The Takeoff and Landing calculators (A32NX only) are left to the generic passes: `A.performanceCards` is not run for them.
 - Captured live on the A380X, FBW `8a1532f93`, 2026-11-20 (six fixtures, `tools/flypad-settings-test`, `performance.test.js`); the calculation row's SYNC, a second ground speed row and a two-result card show only in states the ground capture could not reach, and are built from FBW's source in the tests. → [flypad.md](../flypad.md)
 
+## FPD-14
+
+- The shell renders an element with `controlType: 'radiogroup'` and `options` as one `<fieldset>` (its `text` the legend) holding one radio per option, the one equal to `value` checked. Only an agent that stamps the type gets one (the C680 EFB reader, for a setting's choices, 2026-12-03); every other agent's elements render as before, and the list-mode fallback shows it as a choice field ("type a value"), as it does a select.
+- In NVDA's focus mode the arrow keys move the checked radio, and Chromium fires `change` on each step. Each set acts on the device (a C680 setting is a press of the EFB's own choice button), so arrowing from Metric past Imperial would have switched the units on the way. `rgChanged` therefore posts one set `RG_SETTLE_MS` (400 ms) after the last change, with the choice then checked, and posts nothing when that choice is the device's own value (`fs._val`, kept current by each render). While a choice is settling, a render never puts the old value back; once nothing is settling, the group follows the device. The same arrow behaviour applies to a `<select>` (`sel`), which posts on every `change` today; that is logged for the other tablets separately. Pinned by `tools/flypad-shell-test/efb-shell.test.js`. → [flypad.md](../flypad.md)
+
 ## A380C-12
 
 - Never widen the flyPad Dashboard's column-first read order to other EFB pages without evidence a specific page is jumbled — a blind global split would break single-column pages. → [a380x.md](../a380x.md)

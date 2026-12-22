@@ -25,6 +25,7 @@
         private System.Windows.Forms.ToolStripMenuItem ifly737MaxMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem tfdiMd11MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem bbs757MenuItem = null!;
+        private System.Windows.Forms.ToolStripMenuItem c680MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem extrasMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem volantaMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem simTabletMenuItem = null!;
@@ -70,6 +71,7 @@
             this.ifly737MaxMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.tfdiMd11MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.bbs757MenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.c680MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.extrasMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.volantaMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.simTabletMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -221,7 +223,8 @@
             this.horizonSim787MenuItem,
             this.ifly737MaxMenuItem,
             this.tfdiMd11MenuItem,
-            this.bbs757MenuItem});
+            this.bbs757MenuItem,
+            this.c680MenuItem});
             this.aircraftMenuItem.Name = "aircraftMenuItem";
             this.aircraftMenuItem.Size = new System.Drawing.Size(75, 24);
             this.aircraftMenuItem.Text = "&Aircraft";
@@ -325,6 +328,16 @@
             this.bbs757MenuItem.Text = "&BlueBird 757-200";
             this.bbs757MenuItem.Checked = false;
             this.bbs757MenuItem.Click += new System.EventHandler(this.BBS757MenuItem_Click);
+            //
+            // c680MenuItem
+            //
+            this.c680MenuItem.AccessibleName = "Skyward Citation Sovereign+";
+            this.c680MenuItem.AccessibleDescription = "Switch to the Skyward Citation Sovereign+";
+            this.c680MenuItem.Name = "c680MenuItem";
+            this.c680MenuItem.Size = new System.Drawing.Size(240, 26);
+            this.c680MenuItem.Text = "Skyward Citation &Sovereign+";
+            this.c680MenuItem.Checked = false;
+            this.c680MenuItem.Click += new System.EventHandler(this.C680MenuItem_Click);
             //
             // extrasMenuItem
             //
