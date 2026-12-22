@@ -712,7 +712,7 @@ Press **Input Shift+M** to open the **BlueBird 757 CDU** window. It shows both C
 
 The status box says *"Waiting for the 757's CDU. Is the aircraft powered?"* until the CDU has a screen.
 
-**If the CDU stays empty, or its text stops changing** while you press keys, check that **MOBIFLIGHT CDU** is on, on the tablet's Settings app, General page. While it is off the aircraft still takes your keys, but the window goes on showing the last text it had. Turn it on and the text comes back at once.
+**If the CDU stays empty, or its text stops changing** while you press keys, check that **MOBIFLIGHT CDU** is on, on the tablet's Settings app, General page. While it is off the aircraft still takes your keys, but the window goes on showing the last text it had. **Output D**, **Shift+D** and **N** and the Ctrl+N window read the same text, so they too can say old figures, or that the first officer's CDU did not answer. Turn the setting on and the text comes back at once.
 
 **A SimBrief flight and route** come in through the CDU's ACARS pages. First set your SimBrief ID (see [BlueBird's settings](#boeing-757-efb-settings)) and fetch the flight on the tablet (see [Fuel, payload and boarding](#boeing-757-efb-load)). Then, in the CDU window:
 
