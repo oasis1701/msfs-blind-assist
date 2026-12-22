@@ -263,7 +263,8 @@ public static class Bbs757LayoutDescriptions
         };
         Part(lines, p, "attitude", l.Attitude, l.AttitudeMissing, a =>
             $"irsAttitude {a.IrsAttitude}, irsMode {a.IrsMode}, irsModeNav {a.IrsModeNav}, irsState {a.IrsState}, " +
-            $"irsStateValid {a.IrsStateValid}, irsStateAligning {a.IrsStateAligning}, attWord {Q(a.AttWord)}");
+            $"irsStateValid {a.IrsStateValid}, irsStateAligning {a.IrsStateAligning}, " +
+            (a.IrsStateAttitudeOnly is int only ? $"irsStateAttitudeOnly {only}, " : "") + $"attWord {Q(a.AttWord)}");
         Part(lines, p, "speed tape", l.Speed, l.SpeedMissing, s =>
             $"adcAirspeed {s.AdcAirspeed}, adcAltitude {s.AdcAltitude}, minAirspeed {D(s.MinAirspeed)}, mcpSpeed {s.McpSpeed}, " +
             $"afdsPitchMode {s.AfdsPitchMode}, vnavModes {A(s.VnavModes)}, afdsSpeedIntervene {s.AfdsSpeedIntervene}, " +
