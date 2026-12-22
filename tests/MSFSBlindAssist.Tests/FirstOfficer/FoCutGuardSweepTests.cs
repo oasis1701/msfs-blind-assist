@@ -14,6 +14,7 @@ using Md11State = MSFSBlindAssist.FirstOfficer.MD11.Md11FoStateEvaluator;
 using B757State = MSFSBlindAssist.FirstOfficer.BBS757.Bbs757FoStateEvaluator;
 using Pmdg737State = MSFSBlindAssist.FirstOfficer.PMDG737.AircraftStateEvaluator;
 using Pmdg777State = MSFSBlindAssist.FirstOfficer.AircraftStateEvaluator;
+using A220State = MSFSBlindAssist.FirstOfficer.SynapticA220.A220StateEvaluator;
 
 namespace MSFSBlindAssist.Tests.FirstOfficer;
 
@@ -277,6 +278,25 @@ public class FoCutGuardSweepTests
     [Fact]
     public void BlueBird_757() => Sweep(Bbs757());
 
+    [Fact]
+    public void Synaptic_A220() => Sweep(new Profile<MSFSBlindAssist.FirstOfficer.SynapticA220.A220ActionExecutor, A220State>("A220",
+        MSFSBlindAssist.FirstOfficer.SynapticA220.A220ChecklistDefinitions.Build(),
+        MSFSBlindAssist.FirstOfficer.SynapticA220.A220FlowDefinitions.Build(),
+        A220Parked, () => new A220State()));
+
+    // The A220's batteries also wait for the APU to read shut down (A220ChecklistDefinitions.BatteryOff):
+    // its parked state has the APU stopped and its door closed.
+    private static A220State A220Parked(bool onGround, bool running)
+    {
+        var s = new A220State();
+        s.SetSimConnect(SeededSimConnectCache.With(Seeds(onGround, running)
+            .Concat(new[] { (MSFSBlindAssist.FirstOfficer.SynapticA220.A220FoControls.ApuRpm, 0.0),
+                            (MSFSBlindAssist.FirstOfficer.SynapticA220.A220FoControls.ApuDoor, 0.0) }).ToArray()));
+        double n2 = running ? 60 : 0;
+        s.SetEngineN2(n2, n2);
+        return s;
+    }
+
     // ---- The flows that power the aircraft down or set it up cold open with BOTH guards ---------
 
     // The fields a guard wait reads: air/ground (the stock flag, the 737s' and 777's synthetic copy
@@ -306,6 +326,7 @@ public class FoCutGuardSweepTests
         AssertOpensWithGroundAndEnginesGuards(A32nx().Flows, "SECURE", "A32NX");
         AssertOpensWithGroundAndEnginesGuards(HwA330().Flows, "SECURE", "Headwind A330");
         AssertOpensWithGroundAndEnginesGuards(Fenix().Flows, "SECURE", "Fenix");
+        AssertOpensWithGroundAndEnginesGuards(MSFSBlindAssist.FirstOfficer.SynapticA220.A220FlowDefinitions.Build(), "SECURE", "A220");
         AssertOpensWithGroundAndEnginesGuards(A380().Flows, "SECURE", "A380");
         AssertOpensWithGroundAndEnginesGuards(Pmdg737().Flows, "SECURE", "PMDG 737");
         AssertOpensWithGroundAndEnginesGuards(IFly737().Flows, "SECURE", "iFly 737");

@@ -84,7 +84,7 @@ An action combo or button whose selected value is only "Activate" or "Reset" say
 
 Not a press at all:
 
-- `FbwEwdWindow` (`MSFSBlindAssist/Forms/FbwEwdWindow.cs`, shared by the A380 and the A32NX): F5 or the Refresh button speaks "E W D refreshed", because a refresh reconciles the text in place and changes nothing the reader would say. The first load and the 2 s timer refresh stay silent.
+- `FbwEwdWindow` (`MSFSBlindAssist/Forms/FbwEwdWindow.cs`, shared by the A380, the A32NX and the Synaptic A220's CAS window): F5 or the Refresh button speaks "E W D refreshed" ("CAS refreshed" on the A220), because a refresh reconciles the text in place and changes nothing the reader would say. The first load and the 2 s timer refresh stay silent.
 - A panel's status display (`MainForm.ProcessCmdKey` in `MainForm.Hotkeys.cs`): F5 speaks "Status display refreshed" (queued) for the same reason, from the list or from any control in the panel; its key auto-repeat refreshes nothing and says nothing. The 1 s tick and Ctrl+3's fill of an empty list stay silent.
 - The Suspend Hotkeys menu item (`SuspendHotkeysMenuItem_Click`, `MainForm.MenuHandlers.cs`) speaks "Hotkeys suspended" or "Hotkeys resumed", so the pilot knows every hotkey went quiet or came back. A failed re-registration is an error and speaks a warning.
 

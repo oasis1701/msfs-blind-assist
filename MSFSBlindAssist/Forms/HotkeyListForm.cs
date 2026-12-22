@@ -141,6 +141,7 @@ public partial class HotkeyListForm : Form
             { "HS_787", "HS787_Hotkeys.txt" },
             { "IFLY_737MAX8", "iFly_737MAX8_Hotkeys.txt" },
             { "TFDI_MD11", "TFDi_MD11_Hotkeys.txt" },
+            { "SYNAPTIC_A220", "Synaptic_A220_Hotkeys.txt" },
             { "BBS_757", "BBS757_Hotkeys.txt" }
         };
 

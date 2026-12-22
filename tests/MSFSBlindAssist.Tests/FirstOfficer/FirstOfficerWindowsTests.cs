@@ -22,6 +22,7 @@ public class FirstOfficerWindowsTests
         ["TFDI_MD11"] = "TFDi MD-11 First Officer",
         ["HS_787"] = null,
         ["BBS_757"] = "BlueBird 757 First Officer",
+        ["SYNAPTIC_A220"] = "Synaptic A220 First Officer",
     };
 
     [Theory]
@@ -31,6 +32,10 @@ public class FirstOfficerWindowsTests
         Assert.True(ExpectedName.TryGetValue(aircraft.AircraftCode, out string? expected), $"no row for {aircraft.AircraftCode}");
         Assert.Equal(expected, FirstOfficerWindows.NameFor(aircraft));
     }
+
+    [Fact]
+    public void The_A220_has_its_own_first_officer()
+        => Assert.Equal("Synaptic A220 First Officer", FirstOfficerWindows.NameFor(new SynapticA220Definition()));
 
     [Fact]
     public void The_A330_gets_its_own_first_officer_not_the_A32NX_one()
