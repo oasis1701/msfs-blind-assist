@@ -119,10 +119,11 @@ class GitRevisionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as repo:
             import subprocess
             subprocess.run(git + ['init', '-q', repo], check=True)
-            path = os.path.join(repo, 'map.json')
+            os.mkdir(os.path.join(repo, 'maps'))   # below the top folder, as the real map is
+            path = os.path.join(repo, 'maps', 'map.json')
             with open(path, 'w', encoding='utf-8') as f:
                 json.dump({'controls': [control('A')], 'lamps': []}, f)
-            subprocess.run(git + ['add', 'map.json'], cwd=repo, check=True)
+            subprocess.run(git + ['add', 'maps/map.json'], cwd=repo, check=True)
             subprocess.run(git + ['commit', '-q', '-m', 'map'], cwd=repo, check=True)
             with open(path, 'w', encoding='utf-8-sig') as f:
                 json.dump({'controls': [control('A'), control('B')], 'lamps': []}, f)

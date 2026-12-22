@@ -78,11 +78,10 @@ def exit_status(lines):
 def load(arg, other):
     """A map: a file (a UTF-8 byte-order mark is fine), or "git:REV" for that revision of the other argument's file."""
     if arg.startswith('git:'):
-        path = os.path.abspath(other)
-        top = subprocess.run(['git', 'rev-parse', '--show-toplevel'], cwd=os.path.dirname(path), capture_output=True,
-                             text=True, check=True).stdout.strip()
-        rel = os.path.relpath(path, top).replace(os.sep, '/')
-        shown = subprocess.run(['git', 'show', '%s:%s' % (arg[4:], rel)], cwd=top, capture_output=True, check=True).stdout
+        # "./" has git find the file from its own folder. A path worked out from git's top folder fails where the two spell
+        # it differently (a Windows short name such as RUNNER~1).
+        folder, name = os.path.split(os.path.abspath(other))
+        shown = subprocess.run(['git', 'show', '%s:./%s' % (arg[4:], name)], cwd=folder, capture_output=True, check=True).stdout
         return json.loads(shown.decode('utf-8-sig'))
     with open(arg, encoding='utf-8-sig') as f:
         return json.load(f)
