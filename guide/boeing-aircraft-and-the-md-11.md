@@ -561,10 +561,14 @@ BA supports the BlueBird Simulations 757-200, with either engine type, with one 
 
 ### Before you fly {#boeing-757-before}
 
+This version of BA is made for BlueBird's **version 1.2** of the 757. Update the aircraft and BA together: with an older 757 some controls, such as the A/T arm switch, do not work correctly.
+
 The 757 needs two things running besides the simulator:
 
 - **BBS Nest**, BlueBird's companion app. Without it the cockpit takes every switch, but no system responds. About a second after BA connects, after you switch to this profile or after you load a flight, BA checks for it. If it is missing you hear *"BBS Nest is not running. The 757's systems will not respond until it runs and the flight is reloaded."* Start BBS Nest, then reload the flight.
 - **The MobiFlight WASM module** (see [Installing](getting-started.md#install)). BA sets every switch by replaying the cockpit's own click through it. Without it, readouts still work, but each control you try says it is unavailable, and a short while after connecting you may hear *"MobiFlight calculator path unavailable. Some cockpit controls may not respond."* Install or reinstall the module and restart the simulator.
+
+Then turn on one setting, once: **MOBIFLIGHT CDU**, on the tablet's Settings app, General page (in the [EFB window](#boeing-757-efb)). BA's [CDU window](#boeing-757-cdu) gets its text through it. BlueBird's own help text there says to leave it off if you have no WinWing CDU; turn it on all the same.
 
 The aircraft always loads cold and dark, wherever you start. Bring it up from the panels, let the [First Officer](#boeing-757-fo) run its Power Up flow, or load one of BlueBird's cockpit presets on the tablet (the Aircraft app's Cockpit presets page in the [EFB window](#boeing-757-efb)). With BlueBird's **Initial chocks in place** setting on, the wheel chocks are on at every load: remove them on the tablet's Ground services page before you taxi. The Status panel's Chocks row says where they are.
 
@@ -708,6 +712,8 @@ Press **Input Shift+M** to open the **BlueBird 757 CDU** window. It shows both C
 
 The status box says *"Waiting for the 757's CDU. Is the aircraft powered?"* until the CDU has a screen.
 
+**If the CDU stays empty, or its text stops changing** while you press keys, check that **MOBIFLIGHT CDU** is on, on the tablet's Settings app, General page. While it is off the aircraft still takes your keys, but the window goes on showing the last text it had. **Output D**, **Shift+D** and **N** and the Ctrl+N window read the same text, so they too can say old figures, or that the first officer's CDU did not answer. Turn the setting on and the text comes back at once.
+
 **A SimBrief flight and route** come in through the CDU's ACARS pages. First set your SimBrief ID (see [BlueBird's settings](#boeing-757-efb-settings)) and fetch the flight on the tablet (see [Fuel, payload and boarding](#boeing-757-efb-load)). Then, in the CDU window:
 
 1. Press Alt+M for MENU, then ACARS (the left 2 key, Ctrl+2), OPERATIONS (the right 2 key, Alt+2), PREFLIGHT (Ctrl+1), INIT FLT (Ctrl+1) and INIT (the right 6 key, Alt+6). The page shows *"VHF IN PROG"*, then the flight's origin and destination.
@@ -732,7 +738,7 @@ The page's main heading names the tablet page you are on, for example *"BlueBird
 4. A **Sections** heading: the side menu of the app you are in. The one you are on ends in *"(current page)"*.
 5. A **Home** button, last on every page but the home screen.
 
-The tablet's home screen has five apps: **Aircraft** (Cockpit presets, Fuel, Weight & balance, Ground services, Cabin & doors, Maintenance, Failures), **Navigation** (ACARS dashboard, Operating FP, Weather & NOTAM, Charts, Map, PERF calc), **Systems**, **Checklist** and **Settings** (General, Aircraft, Livery options, Callouts, Cabin audio, AIRAC data). Press an app on the home screen, then a section under Sections.
+The tablet's home screen has six apps: **Aircraft** (Cockpit presets, Fuel, Weight & balance, Ground services, Cabin & doors, Maintenance, Failures), **Navigation** (ACARS dashboard, Operating FP, Weather & NOTAM, Charts, Map, PERF calc), **Systems**, **Reposition**, **Checklist** and **Settings** (General, Aircraft, Livery options, Callouts, Cabin audio, AIRAC data). Press an app on the home screen, then a section under Sections.
 
 The page updates by itself while the window is open and keeps your place. **F5** reads the tablet again. **Alt+F4** closes the window; Escape is left to your screen reader.
 
@@ -743,6 +749,7 @@ Each kind of control on the tablet becomes the control your screen reader knows:
 - **Buttons, tiles and tabs** are buttons, named in the tablet's words; one with a label reads the label first, for example *"Left FWD: Open"*. The current tab ends in *"(current)"*.
 - **Switches** are check boxes.
 - **A setting with two choices**, such as Nosewheel steering (Realistic or Rudder), is a list of the two. The tablet's own drop-downs are lists too. As on the panels, arrowing through a list chooses only the entry you stop on.
+- **Sync barometers**, on the Settings app's Aircraft page, is a button that says its choice. Each press moves to the next one: Off, CA / FO, All three. With CA / FO the standby altimeter keeps its own setting.
 - **Sliders** are a list of their steps, or a slider from 0 to 100.
 - **Text boxes** are edit boxes. Type, then press **Enter**: BA types it on the tablet's own keyboard and reads the box back, for example *"Airport: KATL"*. Leaving a box without Enter changes nothing on the tablet, and you hear *"<name> not changed"*.
 - **A value box**, such as the fuel quantity, is a button. Pressing it opens BlueBird's entry dialog as a question at the top of the page: type in its edit box, press Enter, then press the dialog's own button to confirm.
@@ -797,7 +804,7 @@ The window opens on a **Status** box that says whether the settings can be chang
 - A box is saved when you press Enter, and you hear *"<name> saved"*. Leaving it without Enter puts the stored value back: *"<name> not saved"*.
 - If something cannot be saved you hear *"Couldn't save <name>:"* and the reason.
 
-Settings worth knowing: in **AIRAC data**, **SimBrief ID number**, which BlueBird's SimBrief fetch and the CDU's ACARS need; in **Aircraft**, **Nosewheel steering** (Rudder lets you steer on the ground with the rudder pedals, Realistic uses the tiller), **Parking brake mode**, **IRS alignment time**, **Boarding & load rate**, **Automatic boarding**, **Automatic GPU/jetway** and **Initial chocks in place**; in **Livery options**, **Units** (Imperial or Metric) and **EHSI up reference** (HDG or TRK); in **Callouts**, each of BlueBird's own callouts. Livery options, Callouts and Cabin audio are kept per aircraft registration, and a Registrations box at the top of those sections says which ones your change applies to.
+Settings worth knowing: in **AIRAC data**, **SimBrief ID number**, which BlueBird's SimBrief fetch and the CDU's ACARS need; in **Aircraft**, **Nosewheel steering** (Rudder lets you steer on the ground with the rudder pedals, Realistic uses the tiller), **Sync barometers** (Off, CA / FO or All three), **Parking brake mode**, **IRS alignment time**, **Boarding & load rate**, **Automatic boarding**, **Automatic GPU/jetway** and **Initial chocks in place**; in **Livery options**, **Units** (Imperial or Metric) and **EHSI up reference** (HDG or TRK); in **Callouts**, each of BlueBird's own callouts. Livery options, Callouts and Cabin audio are kept per aircraft registration, and a Registrations box at the top of those sections says which ones your change applies to.
 
 In General, **EFB colors theme** is a note that other color schemes than the default are not supported. If the file holds another theme, a **Set to Dark blue** button beside the note sets it back.
 
@@ -970,7 +977,7 @@ The 757 does not say *"glideslope alive"*: listen for *"FMA: Pitch: G/S"* instea
 - **Set the takeoff trim with the trim keys.** The simulator's trim keys move BlueBird's stabilizer trim, and BA says the setting while it moves (*"Trim 5.3"*). Trim to the TRIM figure on the CDU's TAKEOFF REF page before takeoff.
 - **The speedbrake lever** is worked with the Armed, Down and Up buttons on the Control stand panel, or the simulator's own keys.
 - **The ILS has its own panel.** Set its frequency and course in the Ctrl+N window before the approach, and park it after landing.
-- **The CDU is read from the aircraft.** It needs the aircraft powered; until then the window says it is waiting.
+- **The CDU is read from the aircraft.** It needs the aircraft powered; until then the window says it is waiting. It also needs the tablet's **MOBIFLIGHT CDU** setting on; see [Before you fly](#boeing-757-before).
 - **Output N, D and Shift+D and the Ctrl+N window use the First Officer's CDU** and change the page it shows. Do your own work on the Captain's.
 - **Reload the flight after a nav data update.** The aircraft misbehaves until you do, and BlueBird looks for a new cycle only when a flight loads.
 - The [Hotkey Reference](hotkey-reference.md#hk-bbs757) lists which general keys do nothing on the 757.

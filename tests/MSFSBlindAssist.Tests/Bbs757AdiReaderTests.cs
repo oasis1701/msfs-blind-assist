@@ -800,6 +800,31 @@ public class Bbs757AdiReaderTests
     }
 
     [Fact]
+    public void An_irs_in_att_mode_gives_the_attitude_without_ground_speed_or_flight_director()
+    {
+        // BlueBird 1.2's ATT mode: the horizon is drawn, what needs navigation is not.
+        const int attitudeOnly = 77;
+        var with = Layout with { Attitude = A with { IrsStateAttitudeOnly = attitudeOnly } };
+        var raw = WithAttitude(a => a with { IrsState = attitudeOnly, IrsMode = 4 });
+
+        var r = Decode(raw, layout: with);
+        Assert.Equal(Bbs757AdiAttitudeState.Valid, r.Attitude!.State);
+        Assert.Equal(2.5, r.Attitude.PitchUp!.Value, 6);
+        Assert.Null(r.Speed!.GroundSpeed);
+        Assert.False(r.FlightDirector!.Drawn);
+        Assert.Equal(200, r.RadioAltitude!.DecisionHeight);
+
+        // Without the irs's attitude byte, and in a layout of 1.1 (no such state): the flag.
+        Assert.Equal(Bbs757AdiAttitudeState.Flag,
+            Decode(raw with { Attitude = raw.Attitude! with { IrsAttitude = false } }, layout: with).Attitude!.State);
+        Assert.Equal(Bbs757AdiAttitudeState.Flag, Decode(raw).Attitude!.State);
+
+        // Navigating, a layout naming the state changes nothing.
+        Assert.Equal(240, Decode(Approach(), layout: with).Speed!.GroundSpeed);
+        Assert.True(Decode(Approach(), layout: with).FlightDirector!.Drawn);
+    }
+
+    [Fact]
     public void The_center_is_blank_while_the_irs_aligns()
     {
         var r = Decode(WithAttitude(a => a with { IrsState = A.IrsStateAligning, IrsMode = 2, IrsAttitude = false }));
