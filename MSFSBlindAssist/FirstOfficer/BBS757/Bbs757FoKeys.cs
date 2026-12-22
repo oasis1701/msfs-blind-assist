@@ -144,8 +144,8 @@ public static class Bbs757FoKeys
     public const string VnavButton = "B757_MCP_VNAV_BUTTON";
     public const string LnavLight = "BBS757_MCP_LIGHT_LNAV";
     public const string VnavLight = "BBS757_MCP_LIGHT_VNAV";
-    public const string AutothrottleArm = "B757_MCP_SW_AP_throttle";        // 0 ARM (On), 10 Off
-    public const double AutothrottleArmed = 0, AutothrottleOff = 10;
+    public const string AutothrottleArm = "B757_MCP_SW_AP_throttle";        // 0 ARM (On), 1 Off (10 before BlueBird 1.2)
+    public const double AutothrottleArmed = 0, AutothrottleOff = 1;
     public const string BankLimit = "B757_MCP_AP_HDG_BNKLIM";
     public const string Autobrake = "B757_MAIN_knob_gears_altn_autobrake";  // 0 RTO, 1 OFF, 2 DISARM, 3-6 "1"-"4", 7 MAX AUTO
     public const double AutobrakeRto = 0, AutobrakeOff = 1;

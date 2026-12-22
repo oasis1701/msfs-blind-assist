@@ -94,13 +94,13 @@ public sealed partial class Bbs757EhsiReader
 
         if (l.Approach is { } a)
             problems[(int)Part.Approach] = First(
-                a.StationIdentLength is >= 1 and <= MaxIdentLength ? "" : $"layout value {nameof(a.StationIdentLength)} not 1 to {MaxIdentLength}");
+                a.StationIdentIsString || a.StationIdentLength is >= 1 and <= MaxIdentLength ? "" : $"layout value {nameof(a.StationIdentLength)} not 1 to {MaxIdentLength}");
         if (l.Tcas is { } t)
             problems[(int)Part.Tcas] = First(
                 NotAbove(nameof(t.TrafficStride), t.TrafficStride, 0), Below(nameof(t.MaxTraffic), t.MaxTraffic));
         if (l.MapOptions is { } o)
             problems[(int)Part.MapOptions] = First(
-                o.NavaidIdentLength is >= 1 and <= MaxIdentLength ? "" : $"layout value {nameof(o.NavaidIdentLength)} not 1 to {MaxIdentLength}",
+                o.NavaidIdentIsString || o.NavaidIdentLength is >= 1 and <= MaxIdentLength ? "" : $"layout value {nameof(o.NavaidIdentLength)} not 1 to {MaxIdentLength}",
                 Below(nameof(o.NavaidIdent), o.NavaidIdent), Below(nameof(o.NavaidFrequency), o.NavaidFrequency),
                 Below(nameof(o.NavaidKind), o.NavaidKind), Below(nameof(o.NavaidClass), o.NavaidClass),
                 Below(nameof(o.NavaidLatitude), o.NavaidLatitude), Below(nameof(o.NavaidLongitude), o.NavaidLongitude),

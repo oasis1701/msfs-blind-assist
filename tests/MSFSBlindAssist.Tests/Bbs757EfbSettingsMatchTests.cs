@@ -388,7 +388,8 @@ public class Bbs757EfbSettingsMatchTests
     [Fact]
     public void A_switch_and_a_two_word_choice_offer_their_words()
     {
-        Assert.Equal(new[] { "Off", "On" }, Bbs757EfbSettingsMatch.ChoicesFor(Setting("baro_sync")));
+        Assert.Equal(new[] { "Off", "On" }, Bbs757EfbSettingsMatch.ChoicesFor(Setting("throttle_lockout_enabled")));
+        Assert.Equal(new[] { "Off", "CA / FO", "All three" }, Bbs757EfbSettingsMatch.ChoicesFor(Setting("baro_sync")));
         Assert.Equal(new[] { "Realistic", "Rudder" }, Bbs757EfbSettingsMatch.ChoicesFor(Setting("tiller_realistic")));
         Assert.Equal(new[] { "Hoppie", "SayIntentions" }, Bbs757EfbSettingsMatch.ChoicesFor(Setting("cpdlc_network")));
     }
@@ -444,7 +445,9 @@ public class Bbs757EfbSettingsMatchTests
     [InlineData("background_num", "DEFAULT", 0)]
     [InlineData("background_num", "7", 7)]
     [InlineData("baro_sync", "OFF", 0)]
-    [InlineData("baro_sync", "On", 1)]
+    [InlineData("baro_sync", "CA / FO", 1)]
+    [InlineData("baro_sync", "ALL THREE", 2)]
+    [InlineData("throttle_lockout_enabled", "On", 1)]
     [InlineData("tiller_realistic", "RUDDER", 1)]
     [InlineData("cpdlc_network", "SAYINTENTIONS", 1)]
     [InlineData("cpdlc_network", "Hoppie", 0)]
@@ -545,10 +548,10 @@ public class Bbs757EfbSettingsMatchTests
     [Fact]
     public void StoredFor_a_switch_is_its_on_and_off()
     {
-        var sync = Setting("baro_sync");
+        var lockout = Setting("throttle_lockout_enabled");
 
-        Assert.Equal(Bbs757Value.Of(true), Bbs757EfbSettingsMatch.StoredFor(sync, true, null));
-        Assert.Equal(Bbs757Value.Of(false), Bbs757EfbSettingsMatch.StoredFor(sync, false, null));
+        Assert.Equal(Bbs757Value.Of(true), Bbs757EfbSettingsMatch.StoredFor(lockout, true, null));
+        Assert.Equal(Bbs757Value.Of(false), Bbs757EfbSettingsMatch.StoredFor(lockout, false, null));
 
         // A callout is a switch too, and the file keeps it as a bool.
         var rotate = Setting(Pilot + "rotate");
@@ -559,12 +562,12 @@ public class Bbs757EfbSettingsMatchTests
     [Fact]
     public void StoredFor_a_switch_takes_the_tablets_word_too()
     {
-        var sync = Setting("baro_sync");
+        var lockout = Setting("throttle_lockout_enabled");
 
-        Assert.Equal(Bbs757Value.Of(true), Bbs757EfbSettingsMatch.StoredFor(sync, null, "On"));
-        Assert.Equal(Bbs757Value.Of(true), Bbs757EfbSettingsMatch.StoredFor(sync, null, "ON"));
-        Assert.Equal(Bbs757Value.Of(false), Bbs757EfbSettingsMatch.StoredFor(sync, null, "Off"));
-        Assert.Equal(Bbs757Value.Of(true), Bbs757EfbSettingsMatch.StoredFor(sync, true, "On"));
+        Assert.Equal(Bbs757Value.Of(true), Bbs757EfbSettingsMatch.StoredFor(lockout, null, "On"));
+        Assert.Equal(Bbs757Value.Of(true), Bbs757EfbSettingsMatch.StoredFor(lockout, null, "ON"));
+        Assert.Equal(Bbs757Value.Of(false), Bbs757EfbSettingsMatch.StoredFor(lockout, null, "Off"));
+        Assert.Equal(Bbs757Value.Of(true), Bbs757EfbSettingsMatch.StoredFor(lockout, true, "On"));
     }
 
     [Fact]

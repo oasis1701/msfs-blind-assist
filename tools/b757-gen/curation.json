@@ -1309,7 +1309,6 @@
       "B757_CABIN_CEILING",
       "B757_CABIN_WINDOW",
       "B757_CABIN_ENTRY",
-      "B757_CABIN_WORK_LT002",
       "B757_GND_SVC_BUTTON"
     ],
     "Windows and sun visors": [
@@ -1362,7 +1361,6 @@
     "B757_OVHD_NAV": "Anti-col White Lights",
     "B757_OVHD_HI_INT": "Wing Lights",
     "B757_OVHD_LOGO_BUTTON": "Logo Lights",
-    "B757_CABIN_WORK_LT002": "Cabin Work Light",
     "B757_OVHD_PASS_OXY_Toggle_Switch_CLICK": "Emergency Lights",
     "B757_OVHD_SWITCH_GAURD": "Emergency Lights Guard",
     "B757_OVHD_PASS_OXY_BUTTON": "Passenger Oxygen",
@@ -1697,7 +1695,7 @@
         "label": "On"
       },
       {
-        "value": 10,
+        "value": 1,
         "label": "Off"
       }
     ],
@@ -1981,6 +1979,8 @@
     ]
   },
   "kinds": {
+    "L2win_handle": "toggle",
+    "R2win_handle": "toggle",
     "BBS757_FIREHANDLE1_CLICK3": "toggle",
     "B757_PED_AUDIO_1_MIC_L_LIGHT": "button",
     "B757_PED_AUDIO_1_MIC_C_LIGHT": "button",

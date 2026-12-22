@@ -214,13 +214,13 @@ public class Bbs757McpWindowTests
     {
         var atArm = Bbs757ControlMap.Load().Controls.Single(c => c.Node == Bbs757AutopilotLayout.AutothrottleArmNode);
 
-        // L:AT_ARM_SWITCH: 0 On, 10 Off (the map's positions).
+        // L:AT_ARM_SWITCH: 0 On, 1 Off (the map's positions; Off was 10 before BlueBird 1.2).
         Assert.Equal("On", Bbs757AutopilotLayout.SwitchState(atArm, 0));
-        Assert.Equal("Off", Bbs757AutopilotLayout.SwitchState(atArm, 10));
+        Assert.Equal("Off", Bbs757AutopilotLayout.SwitchState(atArm, 1));
         Assert.Equal("unavailable", Bbs757AutopilotLayout.SwitchState(atArm, null));
         Assert.Equal("unavailable", Bbs757AutopilotLayout.SwitchState(atArm, 5));
-        Assert.Equal(10, Bbs757AutopilotLayout.FlipTarget(atArm, 0));
-        Assert.Equal(0, Bbs757AutopilotLayout.FlipTarget(atArm, 10));
+        Assert.Equal(1, Bbs757AutopilotLayout.FlipTarget(atArm, 0));
+        Assert.Equal(0, Bbs757AutopilotLayout.FlipTarget(atArm, 1));
         Assert.Null(Bbs757AutopilotLayout.FlipTarget(atArm, 5));      // a toggle's press flips: never on an unknown reading
         Assert.Null(Bbs757AutopilotLayout.FlipTarget(atArm, null));
     }

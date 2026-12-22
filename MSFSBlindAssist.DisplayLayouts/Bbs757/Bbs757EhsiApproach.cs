@@ -1,3 +1,5 @@
+using MSFSBlindAssist.DisplayLayouts;
+
 namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>
@@ -93,6 +95,19 @@ public sealed record Bbs757EhsiApproach(
     double DotsPerUnit,
     double GlideslopePin)
 {
+    /// <summary>The station kinds the ILS mode's DME is drawn for, where the draw takes several (from BlueBird 1.2, whose
+    /// <see cref="IlsStationKind"/> is then no kind); null where it takes that one alone, and in a layout file made before
+    /// the member existed.</summary>
+    [LayoutFileOptional] public IReadOnlyList<int>? DmeStationKinds { get; init; }
+
+    /// <summary>Whether a station's ident is a string object at <see cref="StationIdent"/> (from BlueBird 1.2, whose
+    /// <see cref="StationIdentLength"/> is then 0), not characters in the record; false in a layout file made before the
+    /// member existed.</summary>
+    [LayoutFileOptional] public bool StationIdentIsString { get; init; }
+
+    /// <summary>Whether ILS mode's DME is drawn for a station of this kind.</summary>
+    public bool HasDme(int kind) => DmeStationKinds?.Contains(kind) ?? kind == IlsStationKind;
+
     public bool Equals(Bbs757EhsiApproach? other) =>
         other is not null
         && VorCourse == other.VorCourse
@@ -128,6 +143,8 @@ public sealed record Bbs757EhsiApproach(
         && StationKind == other.StationKind
         && IlsStationKind == other.IlsStationKind
         && VorKinds.SequenceEqual(other.VorKinds)
+        && (DmeStationKinds is null ? other.DmeStationKinds is null
+            : other.DmeStationKinds is not null && DmeStationKinds.SequenceEqual(other.DmeStationKinds))
         && SourceToIlsReceiver == other.SourceToIlsReceiver
         && ReceiverToSignal == other.ReceiverToSignal
         && SignalBlock == other.SignalBlock
@@ -145,6 +162,7 @@ public sealed record Bbs757EhsiApproach(
         && PanelManualWhole == other.PanelManualWhole
         && StationIdent == other.StationIdent
         && StationIdentLength == other.StationIdentLength
+        && StationIdentIsString == other.StationIdentIsString
         && StationFrequency == other.StationFrequency
         && StationLongitude == other.StationLongitude
         && StationLatitude == other.StationLatitude
@@ -204,6 +222,7 @@ public sealed record Bbs757EhsiApproach(
         h.Add(StationKind);
         h.Add(IlsStationKind);
         foreach (int k in VorKinds) h.Add(k);
+        foreach (int k in DmeStationKinds ?? Array.Empty<int>()) h.Add(k);
         h.Add(SourceToIlsReceiver);
         h.Add(ReceiverToSignal);
         h.Add(SignalBlock);
@@ -221,6 +240,7 @@ public sealed record Bbs757EhsiApproach(
         h.Add(PanelManualWhole);
         h.Add(StationIdent);
         h.Add(StationIdentLength);
+        h.Add(StationIdentIsString);
         h.Add(StationFrequency);
         h.Add(StationLongitude);
         h.Add(StationLatitude);

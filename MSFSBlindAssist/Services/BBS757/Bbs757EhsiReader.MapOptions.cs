@@ -143,19 +143,23 @@ public sealed partial class Bbs757EhsiReader
         return count <= (uint)Math.Max(0, max) && (count == 0 || v.Begin != 0);
     }
 
-    /// <summary>A navaid record, in one read: its ident (the layout's length in UTF-32 code points, ended by the first 0),
+    /// <summary>A navaid record, in one read: its ident (a string object, or the layout's length in UTF-32 code points, ended by the first 0),
     /// frequency, kind, class and position.</summary>
     private bool TryNavaid(uint at, out NavaidRecord record)
     {
         record = default;
         // The ident's length and the offsets are checked once, with the layout (Bbs757EhsiReader.Tears.cs).
         var o = Layout.MapOptions!;
-        int size = Max(o.NavaidIdent + o.NavaidIdentLength * Word, o.NavaidFrequency + 2, o.NavaidKind + 1, o.NavaidClass + 1,
+        int identBytes = o.NavaidIdentIsString ? StringBytes : o.NavaidIdentLength * Word;
+        int size = Max(o.NavaidIdent + identBytes, o.NavaidFrequency + 2, o.NavaidKind + 1, o.NavaidClass + 1,
             o.NavaidLongitude + 2 * Word, o.NavaidLatitude + 2 * Word);
         var block = new byte[size];
         if (!_memory.TryRead(at, block)
             || !BlockDouble(block, o.NavaidLatitude, out double lat) || !BlockDouble(block, o.NavaidLongitude, out double lon)
-            || !InRange(lat, lon) || !TryCodePoints(block.AsSpan(o.NavaidIdent, o.NavaidIdentLength * Word), out string ident, out _))
+            || !InRange(lat, lon))
+            return false;
+        var identAt = block.AsSpan(o.NavaidIdent, identBytes);
+        if (!(o.NavaidIdentIsString ? TryReadString(identAt, out string ident) : TryCodePoints(identAt, out ident, out _)))
             return false;
         record = new NavaidRecord(at, ident, BinaryPrimitives.ReadUInt16LittleEndian(block.AsSpan(o.NavaidFrequency)),
             block[o.NavaidKind], block[o.NavaidClass], lat, lon);
@@ -172,6 +176,12 @@ public sealed partial class Bbs757EhsiReader
         if (!_memory.TryRead(at, block) || !BlockDouble(block, latitudeAt, out double lat)
             || !BlockDouble(block, longitudeAt, out double lon) || !InRange(lat, lon))
             return false;
+        if (Layout.MapOptions!.PlaceIdentIsString)
+        {
+            if (!TryReadString(block.AsSpan(identAt, StringBytes), out string text)) return false;
+            item = new Bbs757EhsiMapOption(kind, text, -1, lat, lon);
+            return true;
+        }
         if (!TryCodePoints(block.AsSpan(identAt, IdentChunk * Word), out string ident, out bool ended)) return false;
         if (!ended)
         {
