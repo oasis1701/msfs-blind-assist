@@ -71,5 +71,7 @@ public static class Bbs757EfbVocabulary
         "VR", "TODA", "TORA", "ASDA", "LDA",
         // Callouts' DH rows, Weather's WX and ALT/LVL, the ACARS dashboard's ETOPS, PERF calc's FLX TMP.
         "DH", "WX", "ALT", "LVL", "ETOPS", "FLX", "TMP",
+        // The barometer sync's CA / FO (757-200 v1.2): captain and first officer.
+        "CA", "FO",
     };
 }
