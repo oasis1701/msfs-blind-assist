@@ -46,6 +46,11 @@ jobs:
       - name: MD-11 generator path tests (Python)
         run: python -m unittest discover -s tools/md11-gen -p "test_*.py" -v
 
+      # The A350 control-map generator (tools/a350-gen): the cockpit-behavior parse, the control and lamp classification
+      # and the map diff, unit-tested on synthetic behavior files with stdlib unittest (no pip install, no aircraft).
+      - name: A350 generator tests (Python)
+        run: python -m unittest discover -s tools/a350-gen -p "test_*.py" -v
+
       # The BlueBird 757 control-map generator (tools/b757-gen) is pure logic on
       # hand-built rows plus one tiny fixture package written to a temp folder, so
       # it needs no aircraft install and no pip packages. The committed
@@ -134,3 +139,12 @@ jobs:
       - name: A380 OANS agent
         working-directory: tools/oans-agent-test
         run: npm test
+
+      # The A350's page agents (the OIS, the tablet, the cabin panel, the crash window): their labels, dialogs,
+      # forms and page readers replayed on pages captured live from the iniBuilds A350 2.0.0, and secrets.test.js,
+      # which fails when a fixture keeps a credential or login code.
+      - name: A350 page agents
+        working-directory: tools/a350-ois-test
+        run: |
+          npm ci --no-audit --no-fund
+          npm test

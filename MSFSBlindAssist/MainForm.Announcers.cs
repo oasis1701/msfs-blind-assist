@@ -356,6 +356,13 @@ public partial class MainForm
                     return; // Skip announcement for disabled variable
                 }
 
+                // Check if disabled in the iniBuilds A350 Monitor Manager (its switch combos speak here).
+                if (currentAircraft.AircraftCode == IniBuildsA350Definition.Code &&
+                    Settings.SettingsManager.Current.A350DisabledMonitorVariablesSet.Contains(e.VarName))
+                {
+                    return; // Skip announcement for disabled variable
+                }
+
                 // Check if disabled in the A380 Monitor Manager.
                 if (currentAircraft.AircraftCode == "FBW_A380" &&
                     Settings.SettingsManager.Current.A380DisabledMonitorVariablesSet.Contains(e.VarName))
@@ -409,6 +416,13 @@ public partial class MainForm
                     // Update the baseline silently, same as the _uiSetEcho gate below —
                     // otherwise a later genuine change BACK to the pre-click value is
                     // swallowed because the monitor still holds the stale pre-echo baseline.
+                    simVarMonitor.SetBaseline(e.VarName, e.Value);
+                    return;
+                }
+
+                // The same for a row the A350's ND window just set from its own mode or range box.
+                if (currentAircraft is IniBuildsA350Definition a350EchoDef && a350EchoDef.WindowEchoActive(e.VarName))
+                {
                     simVarMonitor.SetBaseline(e.VarName, e.Value);
                     return;
                 }

@@ -1,0 +1,880 @@
+{
+  "side": 0,
+  "pageClass": "",
+  "bodyDescribed": true,
+  "texts": [
+    {
+      "text": "NAV ACCURACY UPGRADED",
+      "x": 146,
+      "y": 979,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": -1,
+      "background": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      }
+    },
+    {
+      "text": "GNSS SENSORS USED FOR ACFT POS",
+      "x": 64,
+      "y": 173,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "GPS",
+      "x": 117,
+      "y": 224,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "GNSS DATA",
+      "x": 65,
+      "y": 339,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "53d32.3N/009d49.4E",
+      "x": 51,
+      "y": 437,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "53d32.3N/009d49.4E",
+      "x": 427,
+      "y": 437,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "NAV SBAS",
+      "x": 113,
+      "y": 478,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "GNSS MODE",
+      "x": 349,
+      "y": 476,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "NAV SBAS",
+      "x": 561,
+      "y": 478,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "NBR OF SAT",
+      "x": 335,
+      "y": 517,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "9",
+      "x": 197,
+      "y": 520,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "9",
+      "x": 616,
+      "y": 520,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "ACCURACY",
+      "x": 359,
+      "y": 558,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "M",
+      "x": 216,
+      "y": 558,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "M",
+      "x": 666,
+      "y": 558,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "6",
+      "x": 207,
+      "y": 561,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "2",
+      "x": 657,
+      "y": 561,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "TRK",
+      "x": 386,
+      "y": 600,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "14.4",
+      "x": 207,
+      "y": 603,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "dt",
+      "x": 215,
+      "y": 600,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "14.5",
+      "x": 658,
+      "y": 603,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "dT",
+      "x": 666,
+      "y": 600,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "UTC",
+      "x": 386,
+      "y": 641,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "02:13:19",
+      "x": 244,
+      "y": 644,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "02:13:19",
+      "x": 695,
+      "y": 644,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "FT",
+      "x": 215,
+      "y": 681,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "ALT",
+      "x": 386,
+      "y": 681,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "FT",
+      "x": 666,
+      "y": 681,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "28",
+      "x": 207,
+      "y": 684,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "28",
+      "x": 658,
+      "y": 684,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "KT",
+      "x": 215,
+      "y": 723,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "GND SPD",
+      "x": 356,
+      "y": 723,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "KT",
+      "x": 666,
+      "y": 723,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "0",
+      "x": 207,
+      "y": 725,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "0",
+      "x": 658,
+      "y": 725,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "GNSS 1",
+      "x": 139,
+      "y": 396,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "GNSS 2",
+      "x": 587,
+      "y": 396,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "AUGMENTATION MEANS",
+      "x": 276,
+      "y": 785,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "(NOT USED FOR ACFT POS)",
+      "x": 245,
+      "y": 819,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "SBAS",
+      "x": 170,
+      "y": 861,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "SELECTED",
+      "x": 271,
+      "y": 223,
+      "colour": {
+        "R": 0.4,
+        "G": 0.85882354,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 0
+    },
+    {
+      "text": "DESELECTED",
+      "x": 511,
+      "y": 223,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 1
+    },
+    {
+      "text": "SELECTED",
+      "x": 271,
+      "y": 861,
+      "colour": {
+        "R": 0.4,
+        "G": 0.85882354,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "DESELECTED",
+      "x": 511,
+      "y": 861,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 3
+    },
+    {
+      "text": "DLH350",
+      "x": 613,
+      "y": 36,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 4
+    },
+    {
+      "text": "POSITION/GNSS",
+      "x": 34,
+      "y": 137,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": 4,
+      "background": {
+        "R": 0.7019608,
+        "G": 0.7647059,
+        "B": 0.76862746,
+        "A": 1
+      }
+    },
+    {
+      "text": "CLEAR",
+      "x": 74.5,
+      "y": 978.80286,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "INFO",
+      "x": 74.5,
+      "y": 1002.2885,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "ACTIVE",
+      "x": 115.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 7
+    },
+    {
+      "text": "POSITION",
+      "x": 307.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 8
+    },
+    {
+      "text": "SEC INDEX",
+      "x": 499.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 9
+    },
+    {
+      "text": "DATA",
+      "x": 691.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 10
+    },
+    {
+      "text": "",
+      "x": 12,
+      "y": 35.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 14
+    },
+    {
+      "text": "FMS 1",
+      "x": 27,
+      "y": 37,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.7411765,
+        "B": 0.8392157,
+        "A": 1
+      },
+      "owner": 14
+    }
+  ],
+  "elements": [
+    {
+      "kind": "checkbox",
+      "class": "BaseUICheckbox",
+      "x": 239,
+      "y": 201,
+      "w": 26,
+      "h": 26,
+      "state": [
+        "shown",
+        "enabled",
+        "checked"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "checkbox",
+      "class": "BaseUICheckbox",
+      "x": 479,
+      "y": 201,
+      "w": 26,
+      "h": 26,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "checkbox",
+      "class": "BaseUICheckbox",
+      "x": 239,
+      "y": 839,
+      "w": 26,
+      "h": 26,
+      "state": [
+        "shown",
+        "enabled",
+        "checked"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "checkbox",
+      "class": "BaseUICheckbox",
+      "x": 479,
+      "y": 839,
+      "w": 26,
+      "h": 26,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 25,
+      "y": 904,
+      "w": 128,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MessageListButton",
+      "x": 25,
+      "y": 951,
+      "w": 99,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "list",
+      "class": "DropdownMenuContainer",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 21,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 213,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 405,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 597,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "NotepadTextbox",
+      "x": 129,
+      "y": 960,
+      "w": 597,
+      "h": 39,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 735,
+      "y": 955,
+      "w": 48,
+      "h": 48,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "popup",
+      "class": "EULADialog",
+      "x": 114,
+      "y": 212,
+      "w": 600,
+      "h": 600,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "menu",
+      "class": "MainHeaderDropdownMenu",
+      "x": 21,
+      "y": 6,
+      "w": 190,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    }
+  ]
+}

@@ -34,6 +34,9 @@ public partial class MainForm
             HotkeyAction.ShowFenixMCDU,
             HotkeyAction.ShowPMDGEFB,
             HotkeyAction.ShowPMDGEFBFirstOfficer,
+            // The A350's OIS windows open before the sim connects, as its Shift+T does.
+            HotkeyAction.ShowA350Ois,
+            HotkeyAction.ShowA350OisFirstOfficer,
             HotkeyAction.TaxiStatus,
             // The two SayIntentions readouts only touch flight.json and the SAPI
             // endpoints. Building a taxi route is NOT offline — it needs a position.
@@ -269,8 +272,14 @@ public partial class MainForm
                     // First, so no broader test (an interface check) can ever take the 757's Shift+T.
                     ShowBBS757EfbDialog();
                 }
+                else if (currentAircraft is IniBuildsA350Definition)
+                {
+                    // The A350's EFB tablet, the captain's (2.0.0; the OIS is on Alt+T).
+                    ShowA350EfbDialog(firstOfficer: false);
+                }
                 else if (currentAircraft is IPMDGAircraft pmdgEFB && pmdgEFB.HasEFBSupport)
                 {
+                    // The PMDG tablet: one per crew side over the Coherent debugger.
                     ShowPmdgCoherentEfbDialog(firstOfficer: false);
                 }
                 else if (currentAircraft?.AircraftCode == "FBW_A380")
@@ -308,8 +317,24 @@ public partial class MainForm
                 }
                 break;
             case HotkeyAction.ShowPMDGEFBFirstOfficer:
-                if (currentAircraft is IPMDGAircraft pmdgEfbFo && pmdgEfbFo.HasEFBSupport)
+                if (currentAircraft is IniBuildsA350Definition)
+                    ShowA350EfbDialog(firstOfficer: true);   // the first officer's EFB tablet (the OIS is on Alt+Shift+T)
+                else if (currentAircraft is IPMDGAircraft pmdgEfbFo && pmdgEfbFo.HasEFBSupport)
                     ShowPmdgCoherentEfbDialog(firstOfficer: true);
+                break;
+            case HotkeyAction.ShowA350Ois:
+                // Alt+T (input mode). Reached on another aircraft only when the aircraft did not take it: today only the A350 has an OIS window.
+                if (currentAircraft is IniBuildsA350Definition)
+                    ShowA350OisDialog(firstOfficer: false);
+                else
+                    announcer.AnnounceImmediate("The OIS window is only on the A350.");
+                break;
+            case HotkeyAction.ShowA350OisFirstOfficer:
+                // Alt+Shift+T (input mode).
+                if (currentAircraft is IniBuildsA350Definition)
+                    ShowA350OisDialog(firstOfficer: true);
+                else
+                    announcer.AnnounceImmediate("The OIS window is only on the A350.");
                 break;
             case HotkeyAction.ShowRMP:
                 if (currentAircraft is FlyByWireA380Definition)
@@ -318,7 +343,7 @@ public partial class MainForm
                 }
                 else
                 {
-                    announcer.AnnounceImmediate("The Radio Management Panel window is only available on the A380.");
+                    announcer.AnnounceImmediate("The Radio Management Panel window is only available on the A380 and the A350.");
                 }
                 break;
             case HotkeyAction.ShowDCDU:
@@ -333,12 +358,12 @@ public partial class MainForm
                 }
                 else
                 {
-                    announcer.AnnounceImmediate("The DCDU window is only available on the A32NX, the Headwind A330 and the Fenix.");
+                    announcer.AnnounceImmediate("The DCDU window is only available on the A32NX, the Headwind A330 and the Fenix; on the A350 this key opens its ATC mailbox.");
                 }
                 break;
             case HotkeyAction.ShowAircraftWindows:
-                // Reached only when the aircraft did not handle the key (today the Fenix A320 is the one
-                // aircraft with a window list). Say so: a silent key reads as a broken one.
+                // Reached only when the aircraft did not handle the key (today the Fenix A320 and the A350
+                // are the aircraft with a window list). Say so: a silent key reads as a broken one.
                 announcer.AnnounceImmediate("This aircraft has no extra windows.");
                 break;
             case HotkeyAction.ShowOANS:
@@ -348,8 +373,13 @@ public partial class MainForm
                 }
                 else
                 {
-                    announcer.AnnounceImmediate("OANS airport map is only available on the A380.");
+                    // The A350 has its airport map in its ND window, on Alt+N with every ND function (plan 26).
+                    announcer.AnnounceImmediate("The airport map is only available on the A380; on the A350 it is in the ND window, output Alt+N.");
                 }
+                break;
+            case HotkeyAction.ShowStandbyNavDisplay:
+                // Alt+Shift+N reaches here only when the aircraft did not take it: today only the A350 has a standby navigation display window.
+                announcer.AnnounceImmediate("The standby navigation display window is only on the A350.");
                 break;
             case HotkeyAction.ShowTrackFixWindow:
                 ShowTrackFixDialog();

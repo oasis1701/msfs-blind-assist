@@ -128,12 +128,13 @@ namespace MSFSBlindAssist.SimConnect
 
         private const string PmdgSideProbe = "(typeof getTabletSide==='function')?getTabletSide():''";
 
-        /// <summary>The A350 OIS's side probe: the page the view loaded, "CPT" or "FO", and "" for a page that is no OIS ([A350-8]).</summary>
+        /// <summary>The A350 OIS's side probe: the page the view loaded, "CPT" or "FO", and "" for a page that is no OIS ([A350-8]).
+        /// tools/a350-ois-test/probes.test.js reads this constant and runs it on an OIS page.</summary>
         internal const string A350OisSideProbe = "((document.documentElement.innerHTML.match(/ini-efb-a350-(cpt|fo)/)||['',''])[1]).toUpperCase()";
 
         /// <summary>The A350 EFB tablet's side probe: the Index its page loaded (the instrument element's url ends
         /// ini-efb-a350-v2.html?Index=1 on the captain's tablet, =2 on the first officer's), "" for a page that is no tablet, the OIS's
-        /// included.</summary>
+        /// included. tools/a350-ois-test/probes.test.js reads this constant and runs it on tablet and OIS pages.</summary>
         internal const string A350EfbSideProbe = "(function(){var e=document.querySelector('ini-efb-a350-v2'),m=e&&/[?&]Index=([0-9]+)/.exec(e.getAttribute('url')||'');return m?m[1]:'';})()";
 
         /// <summary>

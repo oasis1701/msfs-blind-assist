@@ -119,6 +119,7 @@ public class HotkeyManager : IDisposable
         private const int HOTKEY_READ_DISPLAY_ISIS = 9073;
         private const int HOTKEY_DESCRIBE_SCENE = 9074;
         private const int HOTKEY_SHOW_OANS = 9099; // A380 ND OANS / BTV control panel
+        private const int HOTKEY_SHOW_STANDBY_NAV_DISPLAY = 9276; // (9255 is another open PR's Read MFD) Alt+Shift+N: the A350's standby navigation display window
 
         // Hand fly mode global hotkey IDs (separate from output mode)
         private const int HOTKEY_HANDFLY_HEADING = 9077;
@@ -142,6 +143,10 @@ public class HotkeyManager : IDisposable
         // PMDG EFB hotkey ID
         private const int HOTKEY_PMDG_EFB = 9094;
         private const int HOTKEY_PMDG_EFB_FO = 9109; // Ctrl+Shift+T (PMDG EFB First Officer, input mode)
+
+        // The A350's OIS windows (input mode): Alt+T the captain's, Alt+Shift+T the first officer's.
+        private const int HOTKEY_SHOW_A350_OIS = 9277;
+        private const int HOTKEY_SHOW_A350_OIS_FO = 9278;
 
         // Nearest city announcement hotkey ID
         private const int HOTKEY_NEAREST_CITY = 9093;
@@ -499,6 +504,9 @@ public class HotkeyManager : IDisposable
                         case HOTKEY_READ_DISPLAY_ND:
                             TriggerHotkey(HotkeyAction.ReadDisplayND);
                             break;
+                        case HOTKEY_SHOW_STANDBY_NAV_DISPLAY:
+                            TriggerHotkey(HotkeyAction.ShowStandbyNavDisplay);
+                            break;
                         case HOTKEY_READ_DISPLAY_PFD:
                             TriggerHotkey(HotkeyAction.ReadDisplayPFD);
                             break;
@@ -644,6 +652,12 @@ public class HotkeyManager : IDisposable
                             break;
                         case HOTKEY_PMDG_EFB_FO:
                             TriggerHotkey(HotkeyAction.ShowPMDGEFBFirstOfficer);
+                            break;
+                        case HOTKEY_SHOW_A350_OIS:
+                            TriggerHotkey(HotkeyAction.ShowA350Ois);
+                            break;
+                        case HOTKEY_SHOW_A350_OIS_FO:
+                            TriggerHotkey(HotkeyAction.ShowA350OisFirstOfficer);
                             break;
                         case HOTKEY_SHOW_RMP:
                             TriggerHotkey(HotkeyAction.ShowRMP);
@@ -803,6 +817,7 @@ public class HotkeyManager : IDisposable
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_UPPER_ECAM, MOD_ALT, 0x45);  // Alt+E (Read E/WD)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_LOWER_ECAM, MOD_ALT, 0x53);  // Alt+S (Read SD)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ND, MOD_ALT, 0x4E);          // Alt+N (Read ND)
+            RegisterHotKey(windowHandle, HOTKEY_SHOW_STANDBY_NAV_DISPLAY, MOD_ALT | MOD_SHIFT, 0x4E); // Alt+Shift+N (A350 SND window)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_PFD, MOD_ALT, 0x50);         // Alt+P (Read PFD)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ISIS, MOD_ALT, 0x49);        // Alt+I (Read ISIS)
             RegisterHotKey(windowHandle, HOTKEY_DESCRIBE_SCENE, MOD_ALT, 0x44);           // Alt+D (Describe Scene)
@@ -918,6 +933,7 @@ public class HotkeyManager : IDisposable
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_UPPER_ECAM);
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_LOWER_ECAM);
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ND);
+            UnregisterHotKey(windowHandle, HOTKEY_SHOW_STANDBY_NAV_DISPLAY);
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_PFD);
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ISIS);
             UnregisterHotKey(windowHandle, HOTKEY_DESCRIBE_SCENE);
@@ -983,6 +999,8 @@ public class HotkeyManager : IDisposable
             RegisterHotKey(windowHandle, HOTKEY_FENIX_MCDU, MOD_SHIFT, 0x4D);       // Shift+M (Fenix MCDU)
             RegisterHotKey(windowHandle, HOTKEY_PMDG_EFB, MOD_SHIFT, 0x54);        // Shift+T (PMDG EFB Tablet)
             RegisterHotKey(windowHandle, HOTKEY_PMDG_EFB_FO, MOD_CONTROL | MOD_SHIFT, 0x54); // Ctrl+Shift+T (PMDG EFB First Officer)
+            RegisterHotKey(windowHandle, HOTKEY_SHOW_A350_OIS, MOD_ALT, 0x54);               // Alt+T (A350 OIS, captain)
+            RegisterHotKey(windowHandle, HOTKEY_SHOW_A350_OIS_FO, MOD_ALT | MOD_SHIFT, 0x54); // Alt+Shift+T (A350 OIS, first officer)
             RegisterHotKey(windowHandle, HOTKEY_SHOW_RMP, MOD_CONTROL | MOD_SHIFT, 0x52);  // Ctrl+Shift+R (A380 Radio Management Panel)
             RegisterHotKey(windowHandle, HOTKEY_SHOW_DCDU, MOD_CONTROL | MOD_SHIFT, 0x44); // Ctrl+Shift+D (A32NX DCDU / CPDLC window)
             RegisterHotKey(windowHandle, HOTKEY_SHOW_AIRCRAFT_WINDOWS, MOD_CONTROL | MOD_SHIFT, 0x46); // Ctrl+Shift+F (Fenix windows list)
@@ -1046,6 +1064,8 @@ public class HotkeyManager : IDisposable
             UnregisterHotKey(windowHandle, HOTKEY_FENIX_MCDU);
             UnregisterHotKey(windowHandle, HOTKEY_PMDG_EFB);
             UnregisterHotKey(windowHandle, HOTKEY_PMDG_EFB_FO);
+            UnregisterHotKey(windowHandle, HOTKEY_SHOW_A350_OIS);
+            UnregisterHotKey(windowHandle, HOTKEY_SHOW_A350_OIS_FO);
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_RMP);
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_DCDU);
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_AIRCRAFT_WINDOWS);
@@ -1399,6 +1419,7 @@ public class HotkeyManager : IDisposable
         ShowRMP,
         ShowDCDU,
         ShowOANS,
+        ShowStandbyNavDisplay,
         ReadNearestCity,
         ReadDistanceToTOD,
         ReadDistanceToDest,
@@ -1427,4 +1448,6 @@ public class HotkeyManager : IDisposable
         SayIntentionsAssignedStatus,
         SayIntentionsBuildTaxiRoute,
         ShowAircraftWindows,   // Ctrl+Shift+F (input) — the aircraft's own window list (the Fenix windows)
+        ShowA350Ois,           // Alt+T (input) — the A350's OIS, captain
+        ShowA350OisFirstOfficer, // Alt+Shift+T (input) — the A350's OIS, first officer
     }

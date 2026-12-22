@@ -119,6 +119,7 @@ public sealed class LayoutBundlerTests : IDisposable
     {
         string valid = PutValid(TinyLayouts.Wasm);
         Put(".git", "config", "x");
+        Put("a350-display", "x.dll", "x");   // the A350's display component, A350ComponentBundler's
         File.WriteAllText(Path.Combine(Store, "README.md"), "x");
         File.WriteAllText(Path.Combine(Store, ".gitattributes"), "* -text\n"); // the store's root file
         Put("tinytest", "notes.txt", "x");
@@ -128,7 +129,7 @@ public sealed class LayoutBundlerTests : IDisposable
 
         Assert.True(result.Ok, string.Join("\n", result.Lines));
         Assert.Equal(new[] { Path.GetFileName(valid) }, Directory.GetFiles(Path.Combine(Out, "tinytest")).Select(Path.GetFileName));
-        Assert.DoesNotContain(result.Lines, l => l.Contains(".git"));
+        Assert.DoesNotContain(result.Lines, l => l.Contains(".git") || l.Contains("a350-display"));
     }
 
     [Fact]

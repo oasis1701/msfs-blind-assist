@@ -1,0 +1,168 @@
+using System.Text.RegularExpressions;
+
+namespace MSFSBlindAssist.Aircraft.A350.Display;
+
+/// <summary>
+/// The ATC mailbox, at the top of the system display above the WD (live 2026-10-30): the message shown, a request
+/// transferred from the MFD's ATC COM or an uplink, its time and station, the message and page counts, and its buttons. As on the
+/// ND, every control is in every draw: one is on the screen when its fill is drawn, its texts are those drawn between it and the
+/// next control, and a control drawn over another hides it (SEND over CLOSE). The body of the message shown is black on a cyan box.
+/// On 2.0.0 the system display (class SD, display type 6) draws it in its own coordinates
+/// (v2_mailbox_request: the 1.2.8 CTR's layout 836 to the left). Pure.
+/// </summary>
+public static class A350Mailbox
+{
+    private const float SameSpotPixels = 3;
+
+    /// <summary>The mailbox's band in the system display's own coordinates: its top 270 rows (the grey rule under it at own y 264 to
+    /// 269, v2_mailbox_request), the warning display below.</summary>
+    private static readonly A350Rect Band = new(0, 0, float.MaxValue, 270);
+
+    /// <summary>Where the message's column begins and ends: MSG and its count stand left of it, PGE and its count right of it.
+    /// Both are the 1.2.8 CTR's 960 and 1392 minus 836, proven on 2.0.0 by v2_mailbox_uplink (a clearance of two pages, the sixth
+    /// of six messages): its body at own x 136, "MSG" over "6/6" at x 77, "PGE" over "1/2" at x 590, under the page arrows (own y
+    /// 195 and 220), and the status word "OPEN" at x 565 (A350MailboxTests'
+    /// An_uplink_reads_its_counts_and_message_arrows_where_they_are_drawn).</summary>
+    private const float BodyLeft = 124, BodyRight = 556;
+
+    /// <summary>The arrows, which hold a picture and no text, by where they are drawn. The page arrows are drawn alike with every
+    /// message, of one page (v2_mailbox_request: their fills at own 557,50 and 557,94) or more (v2_mailbox_uplink, page 1 of 2), so
+    /// an arrow drawn is no page to turn to (<see cref="PageCount"/>). The message arrows are the 1.2.8 places minus 836: elements
+    /// with no fill while the mailbox holds one message, drawn with their fills once it holds several, both on the last message
+    /// too (v2_mailbox_uplink, MSG 6/6).</summary>
+    private static string? ArrowName(DrawnElement e) => ((int)e.X, (int)e.Y) switch
+    {
+        (28, 9) => "Previous message",
+        (29, 125) => "Next message",
+        (557, 50) => PreviousPage,
+        (557, 94) => NextPage,
+        _ => null,
+    };
+
+    /// <summary>The names of the two arrows that turn the pages of the message shown, the upper and the lower.</summary>
+    public const string PreviousPage = "Previous page", NextPage = "Next page";
+
+    /// <summary>Whether a line of <see cref="Read"/> is one of the two arrows that turn the pages of the message shown. The
+    /// mailbox window lists neither (the owner, 2026-12-19: "this should behave similarly to the MFD where there are no controls for
+    /// this"): its Page Up and Page Down, and Alt with Up or Down, press them (<see cref="PageArrow"/>). An arrow holds a picture
+    /// and no text, so it has no colour; the mailbox's own keys are named in capitals.</summary>
+    public static bool IsPageArrow(MfdLine line) =>
+        line.Kind == "button" && line.Spoken is PreviousPage + " button" or NextPage + " button";
+
+    /// <summary>The arrow among <paramref name="lines"/> (<see cref="Read"/>'s) that turns to the next page
+    /// (<paramref name="down"/>) or the previous one, null when the mailbox draws none.</summary>
+    public static MfdLine? PageArrow(IEnumerable<MfdLine> lines, bool down)
+    {
+        string name = (down ? NextPage : PreviousPage) + " button";
+        return lines.FirstOrDefault(l => IsPageArrow(l) && l.Spoken == name);
+    }
+
+    /// <summary>"PGE 2/3" as <see cref="Said"/> gives the count's line: the page shown, then the pages the message has.</summary>
+    private static readonly Regex PageCountLine = new(@"^PGE\s*(\d+)\s*/\s*(\d+)$", RegexOptions.Compiled);
+
+    /// <summary>The page count the mailbox draws for the message shown, among <paramref name="lines"/> (<see cref="Read"/>'s): the
+    /// page shown and the pages the message has ("PGE 1/2" is 1 of 2). Null when it draws none: a message of one page draws its
+    /// two page arrows and no count (v2_mailbox_request; the one-page uplinks of 2026-12-19 and 20). The count is the only sign of
+    /// where a message ends: the aircraft draws both arrows with every message and takes a click on the lower one on the last
+    /// page, which counts on to "PGE 3/2" over an empty page (the owner's clearance, 2026-12-20). A button is never the count.</summary>
+    public static (int Page, int Pages)? PageCount(IEnumerable<MfdLine> lines)
+    {
+        foreach (var line in lines)
+        {
+            if (line.Kind != "text" || PageCountLine.Match(Said(line)) is not { Success: true } m) continue;
+            if (int.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int page)
+                && int.TryParse(m.Groups[2].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int pages))
+                return (page, pages);
+        }
+        return null;
+    }
+
+    /// <summary>What the mailbox shows: its lines top to bottom, then its buttons (click points in the system display's own
+    /// coordinates). <paramref name="capture"/> is the system display's own capture (<see cref="A350Ewd.MailboxCapture"/>'s); a
+    /// capture of several displays (a unit's, or <see cref="A350Ewd.Pair"/>'s) is read through its system display.</summary>
+    public static IReadOnlyList<MfdLine> Read(A350DrawCapture capture)
+    {
+        capture = SystemDisplayOf(capture);
+        var band = Band;
+        var elements = capture.Elements.Where(e => band.Contains(e.X, e.Y) && e.RectW > 0 && e.RectH > 0).ToList();
+        var shapes = capture.Shapes ?? Array.Empty<DrawnShape>();
+        var ownedTexts = new HashSet<int>();
+        var controls = new List<(DrawnElement Element, string Name, string? Colour)>();
+        for (int i = 0; i < elements.Count; i++)
+        {
+            var e = elements[i];
+            int end = i + 1 < elements.Count ? elements[i + 1].TextStart : capture.Texts.Count;
+            var own = Enumerable.Range(e.TextStart, Math.Max(0, end - e.TextStart))
+                .Where(k => k < capture.Texts.Count && Inside(e, capture.Texts[k]) && !string.IsNullOrWhiteSpace(capture.Texts[k].Text)).ToList();
+            ownedTexts.UnionWith(own);
+            if (!shapes.Any(s => s.Kind == "fill" && Math.Abs(s.X0 - e.X) <= SameSpotPixels && Math.Abs(s.Y0 - e.Y) <= SameSpotPixels
+                    && Math.Abs(s.X1 - (e.X + e.RectW)) <= SameSpotPixels))
+                continue;
+            string name = own.Count > 0 ? string.Join(" ", own.Select(k => capture.Texts[k].Text.Trim())) : ArrowName(e) ?? "";
+            if (name.Length == 0)
+                continue;
+            controls.RemoveAll(c => Math.Abs(c.Element.X - e.X) <= SameSpotPixels && Math.Abs(c.Element.Y - e.Y) <= SameSpotPixels);
+            controls.Add((e, name, own.Count > 0 ? capture.Texts[own[0]].ColourName : null));
+        }
+
+        var free = capture.Texts.Where((t, k) => !ownedTexts.Contains(k) && band.Contains(t.X, t.Y)).ToList();
+        var lines = new List<MfdLine>();
+        foreach (var column in new[] { free.Where(t => t.X >= BodyLeft && t.X < BodyRight), free.Where(t => t.X < BodyLeft), free.Where(t => t.X >= BodyRight) })
+            lines.AddRange(CountsJoined(A350DrawLayout.Rows(column)).Select(row =>
+                new MfdLine("text", A350DrawLayout.Speak(row.Select(c => Painted(c, shapes)).ToList()), -1, -1)));
+        lines.AddRange(controls.Select(c => new MfdLine("button", c.Name + (c.Colour is null or "white" ? " button" : $" button, {c.Colour}"), c.Element.X + c.Element.RectW / 2, c.Element.Y + c.Element.RectH / 2)));
+        return lines;
+    }
+
+    /// <summary>A run's colour as <see cref="Read"/> writes it after its comma, at the end or before the next run ("OPEN, cyan",
+    /// "WILCO, on cyan"; "?" for a colour with no name). The reader's colours are lowercase and close a run; a message's own words
+    /// never do both.</summary>
+    private static readonly Regex Colour = new(@", (?:on )?(?:white|green|cyan|amber|magenta|yellow|grey|black|red|blue|\?)(?=;|$)",
+        RegexOptions.Compiled);
+
+    /// <summary>A line as the pilot hears it ([A350-37]; the owner after the first 2.0.0 flight, 2026-12-19: "remove the color readings
+    /// from the ATC Mailbox messages. The colors are irrelevant there and only clutter up speech"): its words as drawn and no colour,
+    /// a line of two colours as one. A grey button says "dimmed", the MFD window's word for one ([A350-16]). <see cref="Read"/> keeps
+    /// its colours for the reader's own logic: the uplink call-out tells the status word from the body by them.</summary>
+    public static string Said(MfdLine line)
+    {
+        string text = Colour.Replace(line.Spoken, "").Replace("; ", " ").Trim();
+        return line.Kind == "button" && line.Spoken.EndsWith(", grey", StringComparison.Ordinal) ? text + ", dimmed" : text;
+    }
+
+    /// <summary>The system display's own capture: out of a capture of two displays (a unit's, <see cref="A350Ewd.Pair"/>'s), its own
+    /// part; a capture of one display as it is. No "CTR" gauge is composed any more (plan v2-05 Task 9).</summary>
+    private static A350DrawCapture SystemDisplayOf(A350DrawCapture capture)
+    {
+        return capture.Displays is { Count: > 1 } && A350UnitSplit.Split(capture).FirstOrDefault(s => s.Display.Class == "SD") is { Own: { } own }
+            ? own : capture;
+    }
+
+    /// <summary>"MSG" over "1/2" is one line, as is "PGE" over its count.</summary>
+    private static IEnumerable<IReadOnlyList<DrawnCell>> CountsJoined(IReadOnlyList<IReadOnlyList<DrawnCell>> rows)
+    {
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].Count == 1 && rows[i][0].Text is "MSG" or "PGE" && i + 1 < rows.Count && rows[i + 1].Count == 1 && rows[i + 1][0].Text.Contains('/'))
+            {
+                yield return new[] { rows[i][0], rows[i + 1][0] };
+                i++;
+                continue;
+            }
+            yield return rows[i];
+        }
+    }
+
+    private static bool Inside(DrawnElement e, DrawnText t) =>
+        t.X >= e.X && t.X <= e.X + e.RectW && t.Y >= e.Y && t.Y <= e.Y + e.RectH + 4;
+
+    /// <summary>A black text says the box it is drawn on: black alone says nothing a sighted pilot sees.</summary>
+    private static DrawnCell Painted(DrawnCell cell, IReadOnlyList<DrawnShape> shapes)
+    {
+        if (cell.Colour != "black")
+            return cell;
+        var box = shapes.LastOrDefault(s => s.Kind == "fill" && s.Image == 0 && cell.X >= s.X0 && cell.X <= s.X1 && cell.Y >= s.Y0 && cell.Y <= s.Y1
+            && A350Rgba.NameOf(s.Colour) != "black");
+        return box == null ? cell : cell with { Colour = "on " + A350Rgba.NameOf(box.Colour) };
+    }
+}
