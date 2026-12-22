@@ -429,10 +429,16 @@ public class Bbs757SettingsSaveTests
         Assert.Equal("TOD pause distance (NM) saved", box.Spoken);
         Assert.False(box.Immediate);
 
-        var check = files.Save(Setting("baro_sync"), Bbs757Value.Of(false), Files(SettingsJson));
+        var check = files.Save(Setting("throttle_lockout_enabled"), Bbs757Value.Of(true), Files(SettingsJson));
 
         Assert.Null(check.Spoken);
         Assert.False(check.Immediate);
+
+        // The barometer sync's All three is stored as 1, its third choice.
+        var sync = Setting("baro_sync");
+        files.Save(sync, sync.Choices[2].Stored, Files(SettingsJson));
+
+        Assert.Equal("global baro_sync = 1", files.Writes[^1]);
     }
 
     [Fact]
