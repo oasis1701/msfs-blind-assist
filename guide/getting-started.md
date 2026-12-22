@@ -36,11 +36,11 @@ Chapter 2 of 2 in [Part 1: Getting Started](index.md#part-1-getting-started) of 
 - **Microsoft Flight Simulator 2020 or Microsoft Flight Simulator 2024.** BA works with both, and detects which one is running.
 - **A screen reader.** NVDA or JAWS is recommended; ZDSR (Zhengdu Screen Reader), PC-Talker, ZoomText and others work too. Without one, BA uses Windows speech instead.
 - **The .NET 10 Desktop Runtime (x64)** from Microsoft. BA is built on it. Download it from Microsoft's .NET 10 download page; choose the Desktop Runtime for x64. If it is missing or too old, BA tells you when you start it, in a message box titled *"MSFS Blind Assist - Missing Requirements"*, and closes.
-- **The MobiFlight WASM module** (free), for some aircraft. BA uses it to operate cockpit controls on the FlyByWire A320neo, the FlyByWire A380X, the Headwind A330-900neo, the Fenix A320, the TFDi MD-11 and the BlueBird 757-200. Without it, many controls on those aircraft will not respond, although reading values and hearing announcements still work. On the HorizonSim 787-9 a handful of switches, such as the batteries and generators, also need it. The PMDG and iFly aircraft do not need it. Download it from the MobiFlight website's WASM module page, place it in your simulator's Community folder (the same folder your add-on aircraft live in), and restart the simulator.
+- **The MobiFlight WASM module** (free), for some aircraft. BA uses it to operate cockpit controls on the FlyByWire A320neo, the FlyByWire A380X, the Headwind A330-900neo, the Fenix A320, the TFDi MD-11, the BlueBird 757-200 and the iniBuilds A350. Without it, many controls on those aircraft will not respond, although reading values and hearing announcements still work. On the HorizonSim 787-9 a handful of switches, such as the batteries and generators, also need it. The PMDG and iFly aircraft do not need it. Download it from the MobiFlight website's WASM module page, place it in your simulator's Community folder (the same folder your add-on aircraft live in), and restart the simulator.
 
 <div class="callout note" role="note" markdown="1">
 
-**Note:** On the FlyByWire A320neo, the FlyByWire A380X, the Headwind A330-900neo, the Fenix A320, the TFDi MD-11 and the BlueBird 757-200, if the module is missing, BA tells you a short while after connecting: *"MobiFlight calculator path unavailable. Some cockpit controls may not respond."* If you hear that, install or reinstall the module and restart the simulator. The HorizonSim 787-9 does not give this warning, so on it check the module yourself if a control never responds.
+**Note:** On the FlyByWire A320neo, the FlyByWire A380X, the Headwind A330-900neo, the Fenix A320, the TFDi MD-11, the BlueBird 757-200 and the iniBuilds A350, if the module is missing, BA tells you a short while after connecting: *"MobiFlight calculator path unavailable. Some cockpit controls may not respond."* If you hear that, install or reinstall the module and restart the simulator. The HorizonSim 787-9 does not give this warning, so on it check the module yourself if a control never responds.
 
 </div>
 
@@ -215,7 +215,7 @@ If the simulator closes or the connection drops, BA says *"Disconnected from sim
 
 BA has a separate profile for each aircraft it supports: its own panels, hotkeys and announcements. BA does not switch profiles for you when you load a different aircraft in the simulator. Choose the matching profile from the **Aircraft** menu. BA remembers your choice and uses it the next time it starts. The first time you run BA, the FlyByWire A320neo is selected.
 
-The Aircraft menu lists the ten supported aircraft, in this order:
+The Aircraft menu lists the eleven supported aircraft, in this order:
 
 1. FlyByWire Airbus A320neo
 2. FlyByWire Airbus A380X
@@ -227,6 +227,7 @@ The Aircraft menu lists the ten supported aircraft, in this order:
 8. iFly Boeing 737 MAX8
 9. TFDi Design MD-11
 10. BlueBird 757-200
+11. iniBuilds Airbus A350
 
 To open the menu, press Alt, then use Right Arrow to reach Aircraft and Down Arrow to move through the list; the current aircraft is marked as checked. Press Enter on the one you are flying. You hear *"Switched to"* and the aircraft name, and the main window's Sections list fills with that aircraft's sections.
 
@@ -397,7 +398,7 @@ BA's menu bar has four menus. Press Alt to reach it, then use the arrow keys.
 
 ### The Aircraft menu {#the-aircraft-menu}
 
-Lists the ten supported aircraft, with the current one checked. See [Choosing Your Aircraft](#gs-aircraft).
+Lists the eleven supported aircraft, with the current one checked. See [Choosing Your Aircraft](#gs-aircraft).
 
 ### The Extras menu {#the-extras-menu}
 
@@ -495,7 +496,7 @@ BA writes diagnostic logs as it runs. They do not affect how it flies, but they 
 
 **%APPDATA%\\MSFSBlindAssist\\logs**
 
-To open it, press Windows+R, type %APPDATA%\\MSFSBlindAssist\\logs and press Enter. The main log is **debug.log**. Others cover particular features, for example **startup.log** (replaced on every launch), **taxi\_guidance.log**, **taxi\_router.log**, **landing\_exit.log**, **takeoff\_assist.log**, **ground\_traffic.log**, **gsx.log** and **sayintentions.log**. Logs are kept to a sensible size automatically, with older entries rotated away.
+To open it, press Windows+R, type %APPDATA%\\MSFSBlindAssist\\logs and press Enter. The main log is **debug.log**. Others cover particular features, for example **startup.log** (replaced on every launch), **taxi\_guidance.log**, **taxi\_router.log**, **landing\_exit.log**, **takeoff\_assist.log**, **ground\_traffic.log**, **gsx.log**, **sayintentions.log**, and on the A350 **a350\_speech.log** (everything BA said) and **a350\_display.log**. Logs are kept to a sensible size automatically, with older entries rotated away.
 
 ### Reporting a problem {#reporting-a-problem}
 

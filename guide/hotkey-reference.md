@@ -17,6 +17,7 @@ Chapter 4 of 4 in [Appendices](index.md#appendices) of the MSFS Blind Assist use
 - [Fenix A320 CEO](#hk-fenix)
 - [FlyByWire A380X](#hk-a380)
 - [Headwind A330-900neo](#hk-a330)
+- [iniBuilds A350](#hk-a350)
 - [PMDG 737](#hk-pmdg737)
 - [PMDG 777](#hk-pmdg777)
 - [HorizonSim 787-9](#hk-hs787)
@@ -176,6 +177,7 @@ Each opens a window where you type a value, with the related mode buttons. The b
 
 - **Input Shift+M** — Open this aircraft's MCDU, CDU or FMC window.
 - **Input Shift+T** — Open this aircraft's EFB (see [Aircraft EFBs](planning-your-flight.md#aircraft-efb)). Not on: HorizonSim 787.
+- **Input Alt+T** — Open the A350's OIS; **Input Alt+Shift+T** the first officer's. Only on: iniBuilds A350.
 
 ### Input: taxi, GSX and SayIntentions {#input-taxi-gsx-and-sayintentions}
 
@@ -189,10 +191,10 @@ Each opens a window where you type a value, with the related mode buttons. The b
 ### Keys inside shared windows {#keys-inside-shared-windows}
 
 - **Taxi planner** (Input Shift+Y): **Alt+V**, **Alt+L**, **Alt+R**, **Alt+X** and **Alt+H** choose the step kind (Via, Left onto, Right onto, Cross, Hold short of) and move to the name box, from anywhere in the window; **Enter** in the name box adds the step; in the Clearance list (**Alt+U**), **Enter** changes the step you are on and **Delete** removes it; **Alt+C** calculates the route, **Alt+S** stops guidance and **Alt+N** goes to the last route summary. Every key is in [Keyboard shortcuts in the planner](taxi-guidance.md#keyboard-shortcuts-in-the-planner).
-- **Surroundings window**, Frequencies list: **Enter** tunes the frequency into COM 1 standby, **Shift+Enter** straight into COM 1 active. Not on the A380, which tunes through its RMP window.
+- **Surroundings window**, Frequencies list: **Enter** tunes the frequency into COM 1 standby, **Shift+Enter** straight into COM 1 active. Not on the A380, which tunes through its RMP window; on the A350 BA presses the RMP's own keys for you.
 - **Access GSX window**: **F5** opens the GSX menu, **1** to **9**, **0** and **A** to **E** choose a menu option, **C** opens GSX Settings, **Escape** hides the window.
 - **SayIntentions flight information window**: arrow keys read line by line, **Escape** closes.
-- **Every MCDU, CDU and FMC window except the A380's MFD**: **Ctrl+1** to **Ctrl+6** are the left line select keys and **Alt+1** to **Alt+6** the right ones. With **Alternate line select keys** ticked in **File**, **FMC Settings**, they become **F1** to **F6** and **F7** to **F12**. **Alt+S** jumps to the scratchpad box, **Enter** sends what you typed, and **Alt+Home** returns to the screen. The A380's MFD window has no line select keys; see its section.
+- **Every MCDU, CDU and FMC window except the A380's and the A350's MFDs**: **Ctrl+1** to **Ctrl+6** are the left line select keys and **Alt+1** to **Alt+6** the right ones. With **Alternate line select keys** ticked in **File**, **FMC Settings**, they become **F1** to **F6** and **F7** to **F12**. **Alt+S** jumps to the scratchpad box, **Enter** sends what you typed, and **Alt+Home** returns to the screen. The A380's and the A350's MFD windows have no line select keys; see their sections.
 
 ### Hand Fly and Visual Guidance quick keys {#hand-fly-and-visual-guidance-quick-keys}
 
@@ -289,7 +291,7 @@ Each display key opens a live window read from the Fenix. When the Fenix cannot 
 - **Input Shift+1** to **Shift+4** — Push the heading, altitude, speed and vertical speed knobs.
 - **Input Ctrl+1** to **Ctrl+4** — Pull the heading, altitude, speed and vertical speed knobs.
 - **Input Ctrl+Shift+D** — Open the DCDU window.
-- **Input Ctrl+Shift+F** — Open the Fenix windows list: Engines, Cabin, Failures, Fenix documents, Fenix options, PFD, ND, E/WD, SD, ISIS and DCDU. On any other aircraft you hear *"This aircraft has no extra windows."*
+- **Input Ctrl+Shift+F** — Open the Fenix windows list: Engines, Cabin, Failures, Fenix documents, Fenix options, PFD, ND, E/WD, SD, ISIS and DCDU. On the iniBuilds A350, its list: [every A350 window, the display windows first](airbus-aircraft.md#a350-windows). On any other aircraft you hear *"This aircraft has no extra windows."*
 
 Ctrl+P opens the autopilot window: AP1, AP2, ATHR, APPR, LOC, EXPED and the disconnect buttons for each side. Input Shift+T opens the Fenix's own EFB web page, where **Alt+Home** goes back to the EFB's home screen.
 
@@ -384,6 +386,74 @@ The Ctrl+A window adds a metric toggle, and Ctrl+P a Flight Director button.
 Full explanations: [Headwind A330-900neo](airbus-aircraft.md#airbus-a330).
 
 The keys are exactly those of the [FlyByWire A320neo](#hk-a32nx), including the MCDU, DCDU and flyPad windows. The only difference you will hear is **Output B**, which reads the simulator's own altimeter on this aircraft.
+
+## iniBuilds A350 {#hk-a350}
+
+Full explanations: [iniBuilds A350](airbus-aircraft.md#airbus-a350).
+
+### Output keys {#hk-a350-output}
+
+- **Output Shift+H**, **Shift+S**, **Shift+A**, **Shift+V** — Each FCU window as the FCU shows it: *"FCU heading 293, selected"*, *"FCU speed managed"*.
+- **Output Shift+1** to **Shift+3** — Green Dot, S and F speed, read off the captain's speed tape.
+- **Output Shift+4** — VLS. **Output Shift+5** — The alpha protection and alpha max speeds (the A350 shows no stall speed). **Output Shift+6** — VFE Next.
+- **Output D** — Distance to destination along the route, with the time at your ground speed. **Output Shift+D** — Distance to the top of descent.
+- **Output Ctrl+W** — The ND's TO waypoint, without colors: *"53N030W, 102 degrees, 283 nautical miles, 14:47"*.
+- **Output Ctrl+0** — Approach capability, as the flight mode annunciator shows it, without colors: *"Approach capability LAND3 DUAL"*. Amber and red are still said.
+- **Output X** — Squawk and transponder mode, as the captain's RMP shows them.
+- **Output Ctrl+E** — Turn the automatic E/WD callouts on or off: the warnings, cautions and memos rows together.
+- **Output Alt+P** — The PFD window, with FD, LS, VV, the baro and QNH. **Output Alt+N** — The ND window: the ND with every function of it, the airport map, BTV and every EFIS button.
+- **Output Alt+E** — The E/WD window, with the ECAM keys that act on it. **Output Alt+S** — The SD window, with the page keys and the SD knob.
+- **Output Alt+I** — The ISIS window, with its keys and QNH. **Output Alt+Shift+N** — The SND window (the standby navigation display), with its keys and knob.
+- **Output Ctrl+Shift+C** — Open the MFD window on C/L MENU, the A350's checklists.
+
+Q and A read in metres when the FCU's METRIC ALT button is on.
+
+### Input keys {#hk-a350-input}
+
+- **Input Shift+A**, **Ctrl+O**, **Shift+P**, **Ctrl+J**, **Ctrl+L** — Autopilot 1, autopilot 2, approach, autothrust and localiser, each the FCU's own pushbutton, then the button's state once: *"AP 1: On"*.
+- **Input Shift+1** to **Shift+4** and **Ctrl+1** to **Ctrl+4** — Push and pull the heading, altitude, speed and vertical speed knobs.
+- **Input Ctrl+S**, **Ctrl+H**, **Ctrl+A**, **Ctrl+V**, **Ctrl+P**, **Ctrl+B** — The speed, heading, altitude, vertical speed, autopilot and altimeter windows. The autopilot window has AP disconnect; the altimeter window holds Baro Mode, Unit and the altimeter value.
+- **Input Shift+M** — Open the MFD window. **Input Ctrl+N** — The MFD window on RAD NAV. **Input Ctrl+Shift+D** — The ATC mailbox window: **Enter** presses the button on the line, **Page Down** and **Page Up** (or **Alt+Down** and **Alt+Up**) turn the pages of a longer message. **Input Ctrl+Shift+F** — Every A350 window: the PFD, ND, E/WD, SD, ISIS and SND display windows, the MFD, RMP, Mailbox, FAP and Printer, both EFB tablets and both OIS.
+- **Input Shift+T** — The captain's EFB tablet. **Input Ctrl+Shift+T** — The first officer's EFB tablet.
+- **Input Alt+T** — The captain's OIS. **Input Alt+Shift+T** — The first officer's OIS.
+- **Input Ctrl+Shift+R** — Open the RMP window.
+
+### Display windows (Output Alt+P, Alt+N, Alt+E, Alt+S, Alt+I, Alt+Shift+N) {#hk-a350-displays}
+
+- **Up**, **Down** — Read the display's lines (they update every second; you stay on your line).
+- **Tab** — The controls after the list: each says its state and presses the cockpit's own button. In a QNH box, type and press **Enter**.
+- **F5** — Read the display now. **Escape** — Close.
+- A display shown on another screen starts with where, for example *"On the center lower screen."*
+- In the ND window, Enter, Control plus an arrow and the BTV row work as [the A350's chapter](airbus-aircraft.md#a350-nd-window) describes.
+
+### MFD window (Input Shift+M) {#hk-a350-mfd}
+
+- **Up**, **Down** — Move through the lines: each says its text, what it is (edit, button, combo box...) and its state, with no colour. A new page puts you on its own first line; the menus at the top of every page are above it (**Home** for the first).
+- **Enter** — Act on the line: a field takes what you typed in the scratchpad box (said back as it is sent), anything else is clicked. A dimmed key says "Unavailable".
+- **Alt+S** (or **Tab**) — To the scratchpad box. **Escape** there empties it.
+- **Backspace** (in the list) — Clear: the scratchpad box, else the FMS message, else the field you are on. **Delete** — Clear the field you are on.
+- **Page Up**, **Page Down** — Page an open list, or the page ("Previous page", "Next page"). **Ctrl+Up**, **Ctrl+Down**, **Ctrl+Left**, **Ctrl+Right** — The KCCU's arrows.
+- **F5** — Refresh. **Escape** — Close.
+- **Alt+I** INIT, **Alt+F** F-PLN, **Alt+E** PERF, **Alt+R** RAD NAV, **Alt+Shift+F** SEC, **Alt+D** DIR, **Alt+A** ATC, **Alt+V** SURV, **Alt+C** CLR, **Alt+T** DEST, **Alt+M** MAILBOX, **Alt+K** C/L MENU, **Alt+N** NOTEPAD, **Alt+W** OIS, **Alt+X** ESC.
+- These are the keys of the A350's own KCCU. Every other page (FUEL&amp;LOAD, the POSITION and DATA pages) opens from the menus at the top of an FMS page (ACTIVE, POSITION, SEC INDEX, DATA; each says "combo box") or from the Go to MFD page list. The A350 has no PROG page: its progress is on POSITION/REPORT.
+
+### RMP window (Input Ctrl+Shift+R) {#hk-a350-rmp}
+
+- **Ctrl+1** to **Ctrl+3** — Pick the radio line.
+- Digits and the point — Typed into the RMP's keypad as you type; the leading 1 and the point are optional. **Backspace** deletes the last digit and says what is left.
+- **Enter** — Load the frequency as the line's standby and read the line back.
+- **Alt+1** to **Alt+3** — Swap that line's standby in and read it back.
+- **Alt+T**, then four digits from 0 to 7 — Set the squawk (**Escape** cancels).
+- **Alt+V**, **Alt+H**, **Alt+L**, **Alt+N**, **Alt+U**, **Alt+Q** — The VHF, HF, TEL, NAV, MENU and SQWK page keys.
+- **Page Up**, **Page Down** on the list, or **Ctrl+Up**, **Ctrl+Down** — The RMP's arrows. **Alt+O** — LOAD. **Alt+C** — MSG CLR. **Alt+I** — IDENT. Each reads back what changed.
+- **Tab** — After the list: a Squawk box (four digits, then Enter), then a button for each page key, LOAD, MSG CLR and IDENT, so none of the Alt keys has to be remembered.
+- **F5** — Refresh. **Escape** — Close.
+
+### General keys that differ or don't work here {#hk-a350-general}
+
+- **Output N** says VOR 1 and VOR 2 from the radios the FMS tunes, then the landing system as the PFD shows it, without colors other than amber and red: frequency, distance, course, localizer and glideslope.
+- **Output Ctrl+Shift+B** opens nothing on the A350: its airport map is in [the ND window](airbus-aircraft.md#a350-nd-window), Output Alt+N.
+- In the Surroundings window, Enter and Shift+Enter tune VHF 1 by pressing the RMP's own keys.
 
 ## PMDG 737 {#hk-pmdg737}
 

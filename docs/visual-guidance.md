@@ -137,19 +137,19 @@ VG measures altitude as the SimConnect **reference datum** (`PLANE ALTITUDE − 
 
 `GlideslopeAltitudeBiasFt` fixes (1): `idealAltitudeAGL = distance·tan(3°) + GlideslopeAltitudeBiasFt`. `FlareAltitudeBiasFt` fixes (2): `wheelHeightAGL = measuredAltitude − FlareAltitudeBiasFt`, and the flare (30 ft) and touchdown (5 ft) phase thresholds test `wheelHeightAGL`. The two are applied in **different code paths** and were measured separately (on the beam vs. near the ground, different attitudes) — they are deliberately **not** one shared constant. Set either to `0` to disable that correction.
 
-The 777 numbers are measured against a coupled ILS autoland; the A320 numbers are estimates (≈50 ft TCH + a smaller datum offset) pending in-sim calibration.
+The 777 numbers are measured against a coupled ILS autoland; the A320 numbers are estimates (≈50 ft TCH + a smaller datum offset) pending in-sim calibration. The iniBuilds A350's glidepath bias is measured: `PLANE ALTITUDE − threshold elevation − distance·tan(3°)`, the distance from the landing threshold, had a median of 52 to 54 ft on three coupled ILS approaches (OMDB 12L twice on 2026-10-30, VCBI 04 on 2026-11-03), so `GlideslopeAltitudeBiasFt` 53. Its `FlareAltitudeBiasFt` 18 comes from the flight model's gear geometry (main gear contact 17.63 ft aft of and 16.45 ft below the datum: 17.9 ft at +5° flare pitch, struts extended; 15.3 ft parked), pending a landing (docs/inibuilds-a350.md).
 
 Override pattern:
 
 ```csharp
 public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
 {
-    TypicalApproachAoaDeg    = 4.5,
-    ReferenceVrefKnots       = 145.0,
-    MaxPitchRateDegPerSec    = 2.0,
-    MaxBankRateDegPerSec     = 3.0,
+    TypicalApproachAoaDeg = 4.5,
+    ReferenceVrefKnots = 145.0,
+    MaxPitchRateDegPerSec = 2.0,
+    MaxBankRateDegPerSec = 3.0,
     GlideslopeAltitudeBiasFt = 80.0,
-    FlareAltitudeBiasFt      = 20.0
+    FlareAltitudeBiasFt = 20.0
 };
 ```
 
