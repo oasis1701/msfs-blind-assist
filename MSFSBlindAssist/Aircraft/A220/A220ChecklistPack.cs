@@ -86,6 +86,13 @@ public sealed class A220ChecklistPack
         if (!root.TryGetProperty(prop, out var group) || group.ValueKind != JsonValueKind.Array) return;
         foreach (var cl in group.EnumerateArray())
         {
+            // An entry is a checklist, or a SECTION holding them (every non-normal and
+            // procedure entry of the stock file; the Normal index too since v1.0.14).
+            if (cl.TryGetProperty("checklists", out _))
+            {
+                ReadGroup(cl, "checklists", into);
+                continue;
+            }
             var checklist = new A220Checklist
             {
                 Name = cl.TryGetProperty("name", out var n) ? (n.GetString() ?? "").Replace('\n', ' ').Trim() : ""
@@ -97,11 +104,14 @@ public sealed class A220ChecklistPack
 
     private static void ReadItems(JsonElement items, List<Item> into, string? path)
     {
+        // A branch is a bare item array, or { items, followOn } (v1.0.14).
+        if (items.ValueKind == JsonValueKind.Object && items.TryGetProperty("items", out var inner))
+            items = inner;
         if (items.ValueKind != JsonValueKind.Array) return;
         foreach (var it in items.EnumerateArray())
         {
             string type = it.TryGetProperty("type", out var t) ? t.GetString() ?? "" : "";
-            if (type == "conditional" && it.TryGetProperty("paths", out var paths))
+            if (type is "conditional" or "multi-select" && it.TryGetProperty("paths", out var paths))
             {
                 // The conditional question itself is a selectable row on the display.
                 AddItem(into, it, path);
@@ -109,7 +119,7 @@ public sealed class A220ChecklistPack
                     ReadItems(branch.Value, into, branch.Name);
                 continue;
             }
-            if (type is "action" or "multi-select") AddItem(into, it, path);
+            if (type is "action" or "conditional" or "multi-select") AddItem(into, it, path);
             // free-text / form-feed rows carry no challenge → nothing to actuate.
         }
     }

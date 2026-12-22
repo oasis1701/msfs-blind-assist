@@ -27,6 +27,10 @@ public sealed class A220FmsForm : Form
 
     private readonly SynapticA220Definition _def;
     private readonly ScreenReaderAnnouncer _announcer;
+    /// <summary>Above this many loose texts a dialog is a drawing (the INTC CRS rose has about 30) and
+    /// they share one row; the THRUST and MESSAGES read-outs stay below it, one row each.</summary>
+    private const int MaxDialogTextRows = 14;
+
     private readonly Label _breadcrumb;
     private readonly ListBox _list;
     private readonly TextBox _scratchpad;
@@ -529,12 +533,9 @@ public sealed class A220FmsForm : Form
             var pageRows = new List<(double Y, double X, Row Row)>();
             foreach (var f in model.Fields)
                 pageRows.Add((f.Y, f.X, FieldRow(f)));
-            var buttonSeen = new Dictionary<string, int>();
             foreach (var b in model.ButtonRows)
             {
-                int occ = buttonSeen.TryGetValue(b.Text, out int o) ? o : 0;
-                buttonSeen[b.Text] = occ + 1;
-                pageRows.Add((b.Y, b.X, new Row { Kind = Row.Kinds.Button, Display = $"{SpokenButton(b.Text)}, button", Label = b.Text.TrimEnd('…'), Occurrence = occ }));
+                pageRows.Add((b.Y, b.X, new Row { Kind = Row.Kinds.Button, Display = $"{(model.HasActiveVnav && b.Text == A220FmsScreenParsing.ClearActiveSpeedKey ? "Clear active speed restriction" : SpokenButton(b.Text))}, button", Label = b.Text.TrimEnd('…'), Occurrence = b.Occurrence }));
             }
             // Text no row above claimed (bare numbers, unpaired headings) — plain
             // rows at their own screen position, NOT a duplicated full-page dump.
@@ -996,7 +997,12 @@ public sealed class A220FmsForm : Form
         // still navigable. Few orphans stay as individual rows (a status line like
         // "SELECTION REQUIRED" must read on its own).
         var orphans = model.OrphanLines.Where(l => l.Trim().Length > 0).ToList();
-        if (orphans.Count > 4)
+        // A start-up prompt (telemetry choice, Navigraph sign-in) is prose and has no DONE or
+        // CNCL: its lines read one by one, above the choices.
+        bool isPrompt = string.IsNullOrEmpty(st.Done) && model.Fields.Count == 0 && model.ButtonRows.Count > 0;
+        if (isPrompt)
+            rows.InsertRange(0, orphans.Select(l => new Row { Kind = Row.Kinds.Text, Display = l }));
+        else if (orphans.Count > MaxDialogTextRows)
         {
             rows.Add(new Row
             {
@@ -1023,7 +1029,10 @@ public sealed class A220FmsForm : Form
         if (title.StartsWith("→", StringComparison.Ordinal))
             title = "Direct to" + title["→".Length..];
         ApplyRows(rows, $"{title} — dialog");
-        if (justOpened)
+        if (justOpened && isPrompt)
+            _announcer.AnnounceImmediate(
+                $"{title}. The aircraft needs an answer: {string.Join(", ", model.Buttons)}.");
+        else if (justOpened)
         {
             // NAME the editable fields rather than counting them. A follow-up
             // dialog is the pilot's only chance to set what it asks for (the
@@ -1510,6 +1519,10 @@ public sealed class A220FmsForm : Form
         {
             var doneRow = _rows.FirstOrDefault(r => r.IsDialogDone);
             if (doneRow != null) { await DismissDialogAsync(); return; }
+            // No DONE or CNCL: only one of the prompt's own choices closes it. Escape closes
+            // this window and leaves the prompt open rather than answering for the pilot.
+            Close();
+            return;
         }
         if (_busy) return;
         MarkAction();

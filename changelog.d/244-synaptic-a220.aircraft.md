@@ -117,3 +117,9 @@ The A220 has a First Officer (Shift+C): flows from power-on to power-off, and th
 aircraft's own checklists, whose lines tick themselves from the cockpit. The A220 has no
 readable altimeter Standard state, so at the transition altitude and level the First
 Officer reminds you to set the altimeters instead of setting them.
+
+Works with the A220 v1.0.14 update: "do this item for me" in the checklist reads the
+aircraft's new checklist file, the non-normal checklists page with Page Down and Page Up,
+and the aircraft's start-up questions are read out with their choices. In the FMS, the
+climb, cruise and descent pages read the active speed and altitude targets, and the
+position report, flight log, thrust, messages and position pages name every value.

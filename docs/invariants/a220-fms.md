@@ -66,3 +66,19 @@ The text is verbatim from CLAUDE.md on `feat/synaptic-a220` as of `fda36823`; a 
 ## A220-60
 
 - The aircraft's checklist pack marks some items `"inverted": true`: such an item is complete when its sensed bit is FALSE ("BEACON — OFF" is sensed `BEACON_LTS_ON`, inverted; "EQUIP COOLING, INLET — Select auto" is sensed `INLET_OFF`, inverted). `A220EclActionMap` always targets the value that makes the sensed bit TRUE, so actuating an inverted item with the mapped value re-writes the state that keeps it open and then says "Not sensed complete". `A220ChecklistPack.Item.Inverted` carries the flag (absent = false) and `A220EclActionMap.ResolveTarget(action, inverted, def)` decides the write: not inverted, the mapped value; inverted on a two-position combo (not `RenderAsButton`, exactly two `ValueDescriptions`, the mapped value one of them), the OTHER position; inverted on anything else (a button, even a momentary with two labels; a control with three or more positions; a key the def lacks), the one-line refusal "This item asks for the opposite of its sensed state — set it from the panel." — "not the mapped position" names no single position to write. The default pack (ECL_BCS3_SYN_072826_KG, read 2026-10-15) has 82 inverted items across 26 sensed names, every one a two-position combo, pinned name by name in `A220EclActionMapTests`. The "Already complete" guard and the exclusions run before the resolver, unchanged. → [a220.md](../a220.md)
+
+## A220-61
+
+- Read the checklist pack from the aircraft (`agent.checklistPack()`), disk only as the fallback: v1.0.14 has no copy on disk. Recurse its `checklists` sections and `{items, followOn}` branches, or the whole non-normal index vanishes. Since v1.0.14 the aircraft's `checklists.json` is streamed or packed: no copy exists on disk, so "do this item for me" found nothing. The display's own view can fetch `/vfs/config/<config>/checklists.json` (458 KB, checked live 2026-12-22). Its lists sit inside sections (`checklists`), and conditional branches may be `{items, followOn}` objects; the old reader dropped all 321 non-normal and procedure lists. The non-normal index is paged on screen, hence Page Down and Page Up in the checklist window.
+
+## A220-62
+
+- An FMS button's `Occurrence` counts EVERY earlier text the agent's `clickWinText` would match, never only buttons: on PERF DEP the thrust value "CLB" precedes the CLB tab, and pressing the tab opened the thrust list. Found live on v1.0.14, 2026-12-22. `ClickOccurrence` and the agent must keep counting the same texts in the same order.
+
+## A220-63
+
+- Close a dialog through `dialogDoneText`: a live DONE/CNCL beats a gray one, then the lowest wins. THRUST has a gray "OEI FMS PERF CNCL" above DONE, and taking the first match left the dialog open. Found live on v1.0.14, 2026-12-22: `dialogDone()` answered CLICKED:CNCL and the THRUST dialog stayed up.
+
+## A220-64
+
+- THRUST, MESSAGES, POS REPORT, FLT LOG, POS FMS and WIND/TEMP are tables named by a value, not a gray label: keep them in `ParseTablePage`/`ParseReportPage`, never the generic pass. WIND/TEMP boxes have no submit handler, so never offer them as edit boxes. The generic label/value pass read "%N1: 96" without its mode, "NEW MESSAGES: NONE" with later messages loose, and "ETE: (INTC)". The aircraft's `WindTemp.tsx` passes its wind inputs no `onSubmit` (read from the v1.0.14 bundle): winds arrive only through FPLN WIND REQ. Pinned by `A220Version1014Tests`.

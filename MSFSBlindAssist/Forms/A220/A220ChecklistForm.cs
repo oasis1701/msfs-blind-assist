@@ -32,10 +32,13 @@ public sealed class A220ChecklistForm : Form
     private readonly ListBox _list;
     private IntPtr _previousWindow = IntPtr.Zero;
     private bool _busy;
+    /// <summary>Page of the aircraft's list on show, and how many it has (a long index or checklist
+    /// draws one page at a time: the rest is not in the scrape until the page is turned).</summary>
+    private int _page, _pages = 1;
 
     private A220FmsScreenParsing.EclModel? _model;
     private A220ChecklistPack? _pack;
-    private bool _packLoadAttempted;
+    private volatile bool _packLoading;
 
     public A220ChecklistForm(SynapticA220Definition def, ScreenReaderAnnouncer announcer)
     {
@@ -68,6 +71,11 @@ public sealed class A220ChecklistForm : Form
         _list.KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.Enter) { _ = ActivateSelectedAsync(); e.Handled = true; e.SuppressKeyPress = true; }
+            else if (_pages > 1 && e.Modifiers == Keys.None && e.KeyCode is Keys.PageDown or Keys.PageUp)
+            {
+                _ = TurnPageAsync(e.KeyCode == Keys.PageDown ? 1 : -1);
+                e.Handled = true; e.SuppressKeyPress = true;
+            }
         };
         _list.DoubleClick += (_, _) => _ = ActivateSelectedAsync();
         Controls.Add(_list);
@@ -104,7 +112,7 @@ public sealed class A220ChecklistForm : Form
             Location = new Point(12, by + 40),
             Size = new Size(720, 40),
             Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
-            Text = "Enter on a name/option: open it.  Enter on an item: do it for me.  F5: refresh.  Escape: close.",
+            Text = "Enter on a name/option: open it.  Enter on an item: do it for me.  Page Down and Page Up: turn the page.  F5: refresh.  Escape: close.",
             AccessibleName = "Keyboard help"
         };
         Controls.Add(hint);
@@ -146,9 +154,45 @@ public sealed class A220ChecklistForm : Form
         return A220FmsScreenParsing.ParseEcl(win.Tokens, win.Boxes);
     }
 
+    private async Task ReadPagesAsync()
+    {
+        _page = 0; _pages = 1;
+        string? raw = await _def.DisplaysAgentCallAsync("eclPages()");
+        if (string.IsNullOrEmpty(raw)) return;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(raw);
+            _page = doc.RootElement.GetProperty("pos").GetInt32();
+            _pages = Math.Max(1, doc.RootElement.GetProperty("pages").GetInt32());
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException) { }
+    }
+
+    private async Task TurnPageAsync(int dir)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            string? r = await _def.DisplaysAgentCallAsync($"eclPage({dir})");
+            if (r == null || !r.StartsWith("PAGED", StringComparison.Ordinal))
+            {
+                _announcer.AnnounceImmediate(r == "EDGE" ? (dir > 0 ? "Last page." : "First page.") : "Could not turn the page.");
+                return;
+            }
+            await Task.Delay(400);
+            await RefreshAsync();
+            if (IsDisposed) return;
+            if (_list.Items.Count > 0) _list.SelectedIndex = 0;
+            _announcer.Announce($"Page {_page + 1} of {_pages}.");
+        }
+        finally { _busy = false; }
+    }
+
     private async Task RefreshAsync()
     {
         var model = await ScrapeAsync();
+        await ReadPagesAsync();
         if (IsDisposed) return;
         _model = model;
         _list.BeginUpdate();
@@ -161,6 +205,7 @@ public sealed class A220ChecklistForm : Form
             return;
         }
         _breadcrumb.Text = (model.Title ?? "Checklist summary")
+            + (_pages > 1 ? $", page {_page + 1} of {_pages}" : "")
             + (model.PackName != null ? $"  (pack {model.PackName})" : "");
         foreach (var item in model.Items)
             _list.Items.Add(item.Checked switch
@@ -178,14 +223,31 @@ public sealed class A220ChecklistForm : Form
 
     private void EnsurePackLoaded(string? partNumber)
     {
-        if (_packLoadAttempted && _pack != null) return;
-        if (_packLoadAttempted && partNumber == null) return;
-        _packLoadAttempted = true;
-        _ = Task.Run(() =>
+        if (_packLoading || _pack != null) return;
+        _packLoading = true;
+        _ = Task.Run(async () =>
         {
-            var pack = A220ChecklistPack.LoadFor(partNumber);
-            if (pack != null) _pack = pack;
+            try
+            {
+                _pack = await LoadPackFromAircraftAsync() ?? A220ChecklistPack.LoadFor(partNumber);
+            }
+            catch (Exception ex) { Utils.Logging.Log.Warn("A220", $"checklist file load failed: {ex.Message}"); }
+            finally { _packLoading = false; }
         });
+    }
+
+    /// <summary>The file the aircraft itself is using, which is always the right one and the only
+    /// one on a streamed MSFS 2024 install. Null when it does not arrive: disk is the fallback.</summary>
+    private async Task<A220ChecklistPack?> LoadPackFromAircraftAsync()
+    {
+        for (int attempt = 0; attempt < 10; attempt++)
+        {
+            string? raw = await _def.DisplaysAgentCallAsync("checklistPack()");
+            if (string.IsNullOrEmpty(raw)) return null;
+            if (raw != "PENDING") return A220ChecklistPack.Parse(raw);
+            await Task.Delay(500);
+        }
+        return null;
     }
 
     // ---- actions ------------------------------------------------------------
@@ -278,7 +340,9 @@ public sealed class A220ChecklistForm : Form
         }
         if (_pack == null)
         {
-            _announcer.AnnounceImmediate("Checklist content file not found on disk — cannot map this item to a control.");
+            _announcer.AnnounceImmediate(_packLoading
+                ? "The checklist file is still loading. Try again in a few seconds."
+                : "The aircraft's checklist file could not be read, so this item cannot be done for you.");
             return;
         }
 

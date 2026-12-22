@@ -120,7 +120,19 @@ internal static class A220FmsScreenParsing
 
     /// <summary>A pressable page text (soft key, sub-tab) with its screen y (and x /
     /// colour, which dialogs use to name a list column and its selected entry).</summary>
-    internal readonly record struct FmsButton(string Text, double Y, double X = 0, string Color = "white");
+    internal readonly record struct FmsButton(string Text, double Y, double X = 0, string Color = "white",
+        int Occurrence = 0);
+
+    /// <summary>How many earlier texts of the window the agent's clickWinText would match for this
+    /// one. Counted over EVERY text, not over the buttons: on PERF ▸ DEP the thrust value "CLB" comes
+    /// before the CLB tab, and pressing the tab opened the thrust list (live 2026-12-22).</summary>
+    private static int ClickOccurrence(IReadOnlyList<WinToken> tokens, int index)
+    {
+        string want = tokens[index].Text.TrimEnd('…');
+        int n = 0;
+        for (int i = 0; i < index; i++) if (tokens[i].Text.TrimEnd('…') == want) n++;
+        return n;
+    }
 
     /// <summary>A plain unclaimed line with the y of its first token.</summary>
     internal readonly record struct FmsLine(string Text, double Y);
@@ -141,6 +153,8 @@ internal static class A220FmsScreenParsing
         /// <summary>Orphan line texts alone (projection of <see cref="OrphanRows"/>).</summary>
         public List<string> OrphanLines => OrphanRows.Select(l => l.Text).ToList();
         public bool ExecAvailable;
+        /// <summary>The page carries the active VNAV block, so its bare DEL key clears the active speed.</summary>
+        public bool HasActiveVnav;
         /// <summary>ROUTE ▸ LEGS only: one entry per flight-plan leg, already grouped
         /// (waypoint + track + distance + constraint + RNP). Empty on every other page.
         /// See <see cref="A220FmsLegParsing"/>.</summary>
@@ -356,6 +370,7 @@ internal static class A220FmsScreenParsing
     internal static string QualifyListHeading(IReadOnlyList<WinToken> tokens, WinToken heading)
     {
         string name = SplitListHeading(heading.Text).Name;
+        if (string.Equals(name, "DEP", StringComparison.OrdinalIgnoreCase)) return "SID";   // v1.0.14 heads the SID column "DEP(24)"
         if (!string.Equals(name, "TRANS", StringComparison.OrdinalIgnoreCase)) return name;
         WinToken? right = null, left = null;
         foreach (var t in tokens)
@@ -368,7 +383,7 @@ internal static class A220FmsScreenParsing
         {
             "STARS" or "STAR" => "STAR",
             "APPR" or "APPRS" or "APPROACH" => "approach",
-            "SIDS" or "SID" => "SID",
+            "SIDS" or "SID" or "DEP" => "SID",
             _ => null
         };
         string? owner = Proc(right) is "STAR" or "approach" ? Proc(right) : Proc(left) is "SID" ? "SID" : null;
@@ -555,8 +570,285 @@ internal static class A220FmsScreenParsing
         return m;
     }
 
+    /// <summary>The key that clears the active speed restriction, drawn as a bare "DEL" beside
+    /// ACTIVE TGT SPD (v1.0.14, PERF ▸ CLB / CRZ / DES).</summary>
+    internal const string ClearActiveSpeedKey = "DEL";
+
+    /// <summary>
+    /// The active VNAV block at the foot of PERF ▸ CLB / CRZ / DES (v1.0.14), one row per fact. It is
+    /// a two-column read-out whose left and right halves share rows, so the generic pass ran both
+    /// "TTG/DTG" readings into one line with nothing saying which was which. Returns the rows and the
+    /// tokens they used; empty when the block is not on the page. The DEL key is left to the caller
+    /// when it can be pressed, and swallowed when the aircraft has it disabled.
+    /// </summary>
+    internal static List<FmsLine> ParseActiveVnav(IReadOnlyList<WinToken> tokens, out HashSet<int> used)
+    {
+        var rows = new List<FmsLine>();
+        var claimed = new HashSet<int>();
+        used = claimed;
+        int spd = IndexOf("ACTIVE TGT SPD"), alt = IndexOf("ACTIVE TGT ALT");
+        if (spd < 0 || alt < 0) return rows;
+        double split = tokens[alt].X - 20, top = tokens[spd].Y;
+
+        int IndexOf(string label)
+        {
+            for (int i = 0; i < tokens.Count; i++)
+                if (tokens[i].Color == "gray" && tokens[i].Text.Trim() == label) return i;
+            return -1;
+        }
+        bool SameSide(WinToken t, WinToken label) => t.X < split == label.X < split;
+        // Values in the 'from'..'to' band under a label, in its own column.
+        List<WinToken> Under(WinToken label, double from, double to, double minX = double.MinValue)
+        {
+            var hits = Enumerable.Range(0, tokens.Count)
+                .Where(i => tokens[i].Color is not ("gray" or "dim") && !tokens[i].Clickable && !claimed.Contains(i)
+                            && SameSide(tokens[i], label) && tokens[i].X >= minX
+                            && tokens[i].Y - label.Y >= from && tokens[i].Y - label.Y <= to)
+                .OrderBy(i => tokens[i].Y).ThenBy(i => tokens[i].X).ToList();
+            foreach (int i in hits) claimed.Add(i);
+            return hits.Select(i => tokens[i]).ToList();
+        }
+        static string Join(IEnumerable<WinToken> ts) => string.Join(" ", ts.Select(t => t.Text.Trim()));
+        // "0:12/ 34.5" beside the TTG/DTG label in this column and band.
+        string TimeAndDistance(WinToken label, double from, double to)
+        {
+            int l = Enumerable.Range(0, tokens.Count).FirstOrDefault(i => tokens[i].Text.Trim() == "TTG/DTG"
+                && SameSide(tokens[i], label)
+                && tokens[i].Y - label.Y >= from && tokens[i].Y - label.Y <= to, -1);
+            if (l < 0) return "";
+            claimed.Add(l);
+            for (int i = 0; i < tokens.Count; i++)
+                if (tokens[i].Color == "gray" && tokens[i].Text.Trim() == "NM"
+                    && Math.Abs(tokens[i].Y - tokens[l].Y) <= 10 && SameSide(tokens[i], label)) claimed.Add(i);
+            string[] parts = Join(Under(tokens[l], -10, 10, tokens[l].X)).Split('/');
+            if (parts.Length != 2) return parts[0].Length > 0 ? ", " + parts[0] : "";
+            string time = parts[0].Trim(), dist = parts[1].Trim();
+            return (time.Contains('-') ? "" : $", in {time}") + $", {dist} miles";
+        }
+        void Fact(string label, string name, Func<WinToken, string>? tail = null)
+        {
+            int i = IndexOf(label);
+            if (i < 0) return;
+            claimed.Add(i);
+            // First: the time and distance share the value's row and column.
+            string rest = tail?.Invoke(tokens[i]) ?? "";
+            string value = Join(Under(tokens[i], 15, 55));
+            rows.Add(new FmsLine($"{name}: {(value.Length > 0 ? value : "none")}{rest}", tokens[i].Y));
+        }
+
+        Fact("ACTIVE MAX SPD", "Active maximum speed");
+        Fact("ACTIVE TGT SPD", "Active target speed");
+        Fact("NEXT TGT SPD", "Next target speed", l => TimeAndDistance(l, 20, 55));
+        // The altitude is one row under its heading; TOC / TOD or the next altitude leg is the
+        // row below it, with its angle at the right.
+        claimed.Add(alt);
+        string target = Join(Under(tokens[alt], 15, 52));
+        rows.Add(new FmsLine($"Active target altitude: {(target.Length > 0 ? target : "none")}", tokens[alt].Y));
+        var point = Under(tokens[alt], 60, 92);
+        if (point.Count > 0)
+            rows.Add(new FmsLine(string.Join(", angle ", point.Select(t => t.Text.Trim()))
+                                 + TimeAndDistance(tokens[alt], 95, 130), tokens[alt].Y + 1));
+        int cstr = IndexOf("NEXT ALT CSTR");
+        if (cstr >= 0)
+        {
+            claimed.Add(cstr);
+            var parts = Under(tokens[cstr], 15, 92);
+            rows.Add(new FmsLine("Next altitude constraint: " + string.Join(" at ", parts.Select(t => t.Text.Trim()))
+                                 + TimeAndDistance(tokens[cstr], 95, 135), tokens[cstr].Y));
+        }
+        for (int i = 0; i < tokens.Count; i++)
+            if (tokens[i].Text.Trim() == ClearActiveSpeedKey && !tokens[i].Clickable
+                && Math.Abs(tokens[i].Y - top) <= 60) claimed.Add(i);
+        return rows;
+    }
+
+    /// <summary>
+    /// ROUTE ▸ POS REPORT and FLT LOG: read-outs only, drawn as rows of gray label, value, gray unit,
+    /// with a waypoint name on its own row above its figures. The generic pass paired a label with
+    /// the waypoint name BELOW it ("ETE: (INTC)") and read an empty log as bare units (live v1.0.14).
+    /// One row per screen row, each label with its own value or "none". Empty on any other page.
+    /// </summary>
+    internal static List<FmsLine> ParseReportPage(IReadOnlyList<WinToken> tokens, out HashSet<int> used)
+    {
+        used = new HashSet<int>();
+        var rows = new List<FmsLine>();
+        bool Has(string label) => tokens.Any(t => t.Color == "gray" && t.Text.Trim() == label);
+        if (!(Has("TIME ALOFT") && Has("DIST FLOWN")) && !(Has("AVG TAS") && Has("AIR DIST"))) return rows;
+
+        var body = Enumerable.Range(0, tokens.Count)
+            .Where(i => !tokens[i].Clickable && tokens[i].Y is > 120 and < 1040)
+            .OrderBy(i => tokens[i].Y).ToList();
+        for (int start = 0; start < body.Count;)
+        {
+            double y = tokens[body[start]].Y;
+            int end = start;
+            while (end < body.Count && tokens[body[end]].Y - y <= LineTolY) end++;
+            var row = body.GetRange(start, end - start);
+            start = end;
+
+            var parts = new List<string>();
+            string label = "", value = "";
+            void Flush()
+            {
+                if (label.Length > 0) parts.Add(value.Length > 0 ? $"{label} {value}" : $"{label} none");
+                else if (value.Length > 0) parts.Add(value);
+                label = value = "";
+            }
+            foreach (int i in row.OrderBy(i => tokens[i].X))
+            {
+                used.Add(i);
+                string text = tokens[i].Text.Trim();
+                bool isUnit = tokens[i].Color == "gray" && (UnitLabels.Contains(text));
+                if (isUnit) { if (value.Length > 0) value += " " + text; continue; }
+                // A zero total is drawn gray: a figure is never a label.
+                if (tokens[i].Color == "gray" && !char.IsDigit(text.FirstOrDefault())) { Flush(); label = text; }
+                else value = value.Length > 0 ? value + " " + text : text;
+            }
+            Flush();
+            // A lone label is a heading ("MID PT"), not a reading with no value.
+            if (parts.Count == 1 && row.Count == 1 && parts[0].EndsWith(" none", StringComparison.Ordinal))
+                parts[0] = parts[0][..^5];
+            if (parts.Count > 0) rows.Add(new FmsLine(string.Join(", ", parts), y));
+        }
+        return rows;
+    }
+
+    /// <summary>
+    /// Read-out tables whose row name is a white value, not a gray label, so the generic pass lost
+    /// which row a figure belongs to (all live v1.0.14, 2026-12-22): the THRUST dialog's N1 limits, the
+    /// MESSAGES dialog, POS ▸ FMS and FPLN ▸ WIND/TEMP. Winds cannot be typed on this aircraft (its
+    /// wind boxes have no submit handler); they arrive through FPLN WIND REQ. Empty on other pages.
+    /// </summary>
+    internal static List<FmsLine> ParseTablePage(IReadOnlyList<WinToken> tokens, out HashSet<int> used)
+    {
+        var taken = used = new HashSet<int>();
+        var rows = new List<FmsLine>();
+        int Gray(string text, int from = 0)
+        {
+            for (int i = from; i < tokens.Count; i++)
+                if (tokens[i].Color == "gray" && tokens[i].Text.Trim() == text) return i;
+            return -1;
+        }
+        // The non-clickable tokens of one screen row, left to right.
+        List<int> RowAt(double y, double minX = 0, double maxX = 740) => Enumerable.Range(0, tokens.Count)
+            .Where(i => !tokens[i].Clickable && Math.Abs(tokens[i].Y - y) <= LineTolY && tokens[i].X >= minX && tokens[i].X < maxX)
+            .OrderBy(i => tokens[i].X).ToList();
+        string Take(IEnumerable<int> idx)
+        {
+            var list = idx.ToList();
+            foreach (int i in list) taken.Add(i);
+            return string.Join(" ", list.Select(i => tokens[i].Text.Trim()));
+        }
+
+        int title = Gray("THRUST");
+        if (title >= 0 && Gray("MODE TRANS") >= 0)
+        {
+            taken.Add(title);
+            for (int u = Gray("%N1"); u >= 0; u = Gray("%N1", u + 1))
+            {
+                var row = RowAt(tokens[u].Y, 0, tokens[u].X);
+                int value = row.LastOrDefault(i => char.IsDigit(tokens[i].Text.Trim().FirstOrDefault()), -1);
+                // The mode may be a button when it can be picked: name the row by it either way.
+                int mode = Enumerable.Range(0, tokens.Count).Where(i => Math.Abs(tokens[i].Y - tokens[u].Y) <= LineTolY
+                    && tokens[i].X < 350 && tokens[i].Text.Trim() != "NEXT").DefaultIfEmpty(-1).MaxBy(i => i < 0 ? -1 : tokens[i].X);
+                if (value < 0 || mode < 0) continue;
+                bool next = row.Any(i => tokens[i].Text.Trim() == "NEXT");
+                foreach (int i in row) taken.Add(i);
+                taken.Add(u);
+                rows.Add(new FmsLine($"{tokens[mode].Text.Trim()}: {tokens[value].Text.Trim()} percent N1"
+                    + (tokens[mode].Color == "magenta" ? ", active" : "") + (next ? ", next" : ""), tokens[u].Y));
+            }
+            return rows;
+        }
+
+        int newMsg = Gray("NEW MESSAGES"), oldMsg = Gray("OLD MESSAGES");
+        if (newMsg >= 0 && oldMsg >= 0)
+        {
+            taken.Add(newMsg); taken.Add(oldMsg);
+            for (int i = 0; i < tokens.Count; i++)
+            {
+                if (tokens[i].Color == "gray" && tokens[i].Text.StartsWith("MESSAGES", StringComparison.Ordinal)) { taken.Add(i); continue; }
+                if (tokens[i].Clickable || tokens[i].Color == "gray" || tokens[i].Y <= tokens[newMsg].Y
+                    || Math.Abs(tokens[i].X - tokens[newMsg].X) > 30) continue;
+                string kind = tokens[i].Y < tokens[oldMsg].Y ? "New" : "Old", text = tokens[i].Text.Trim();
+                taken.Add(i);
+                rows.Add(new FmsLine(text == "NONE" ? $"{kind} messages: none" : $"{kind} message: {text}", tokens[i].Y));
+            }
+            return rows;
+        }
+
+        if (Gray("P-RAIM AVAILABILITY") >= 0 && Gray("EPU") >= 0)
+        {
+            foreach (string head in new[] { "TRK/GS", "EPU", "SENSORS", "FMS POS DIFF" })
+                for (int i = Gray(head); i >= 0; i = Gray(head, i + 1)) taken.Add(i);
+            foreach (string side in new[] { "FMS1", "FMS2" })
+            {
+                int label = Gray(side);
+                if (label < 0) continue;
+                taken.Add(label);
+                double y = tokens[label].Y;
+                rows.Add(new FmsLine($"{side} position {Take(RowAt(y, 40, 400))}, track and ground speed "
+                    + $"{Take(RowAt(y, 400, 600))}, EPU {Take(RowAt(y, 600))}", y));
+            }
+            int sensors = Gray("SENSORS"), raim = Gray("P-RAIM AVAILABILITY");
+            foreach (int i in Enumerable.Range(0, tokens.Count).Where(i => tokens[i].X < 100 && tokens[i].Color != "gray"
+                && tokens[i].Y > tokens[sensors].Y && tokens[i].Y < tokens[raim].Y).OrderBy(i => tokens[i].Y).ToList())
+            {
+                taken.Add(i);
+                double y = tokens[i].Y;
+                rows.Add(new FmsLine($"Sensor {tokens[i].Text.Trim()}, difference from FMS position {Take(RowAt(y, 200, 440))}, "
+                    + $"track and ground speed {Take(RowAt(y, 440))}", y));
+            }
+            // Heading over an all-gray (unavailable) block: paired as a label it read "RNP: INITIALIZATION".
+            int init = Gray("INITIALIZATION");
+            if (init >= 0) { taken.Add(init); rows.Add(new FmsLine("Initialization", tokens[init].Y)); }
+            return rows;
+        }
+
+        int climb = Gray("CLIMB"), waypoints = Gray("WAYPOINTS"), descent = Gray("DESCENT");
+        if (climb >= 0 && waypoints >= 0 && descent >= 0 && tokens.Any(t => t.Text.Trim() == "FPLN WIND REQ"))
+        {
+            foreach (string head in new[] { "ALT", "OAT(°C)", "WIND" }) { int i = Gray(head); if (i >= 0) taken.Add(i); }
+            string at = tokens.Where(t => t.Clickable && t.X < 200 && t.Y > tokens[waypoints].Y && t.Y < tokens[descent].Y - 20)
+                .Select(t => t.Text.Trim()).FirstOrDefault() ?? "";
+            var sections = new[]
+            {
+                (Name: "Climb wind", Head: climb, From: tokens[climb].Y - 20, To: tokens[waypoints].Y),
+                (Name: at.Length > 0 ? $"Wind at {at}" : "Waypoint wind", Head: waypoints, From: tokens[waypoints].Y, To: tokens[descent].Y - 20),
+                (Name: "Descent wind", Head: descent, From: tokens[descent].Y - 20, To: 1050.0),
+            };
+            foreach (var sec in sections)
+            {
+                taken.Add(sec.Head);
+                int n = 0;
+                foreach (double y in Enumerable.Range(0, tokens.Count).Where(i => !tokens[i].Clickable && tokens[i].X is > 250 and < 280
+                    && tokens[i].Y > sec.From && tokens[i].Y < sec.To).Select(i => tokens[i].Y).OrderBy(y => y).ToList())
+                {
+                    string alt = Take(RowAt(y, 250, 370)), oat = Take(RowAt(y, 370, 455)), wind = Take(RowAt(y, 455));
+                    if (!(alt + wind).Any(char.IsDigit)) continue;
+                    rows.Add(new FmsLine($"{sec.Name} {++n}: {alt}, {oat} °C, {wind}", y));
+                }
+                if (n == 0) rows.Add(new FmsLine($"{sec.Name}: none loaded", tokens[sec.Head].Y));
+            }
+            rows.Add(new FmsLine("Winds cannot be typed here, FPLN WIND REQ loads them", tokens[climb].Y - 60));
+        }
+        return rows;
+    }
+
     internal static FmsModel ParseFms(IReadOnlyList<WinToken> tokens, IReadOnlyList<WinBox>? boxes = null)
     {
+        var vnavRows = ParseActiveVnav(tokens, out var vnavUsed);
+        bool vnav = vnavRows.Count > 0;
+        if (!vnav) vnavRows = ParseReportPage(tokens, out vnavUsed);
+        if (vnavRows.Count == 0) vnavRows = ParseTablePage(tokens, out vnavUsed);
+        if (vnavRows.Count > 0)
+        {
+            var rest = ParseFms(tokens.Where((_, i) => !vnavUsed.Contains(i)).ToList(), boxes);
+            rest.OrphanRows.AddRange(vnavRows);
+            rest.HasActiveVnav = vnav;
+            rest.Lines = ComposeLines(tokens);
+            return rest;
+        }
         var m = new FmsModel();
         var consumedAsValue = new HashSet<int>();
         var labelIdx = new List<int>();
@@ -831,7 +1123,7 @@ internal static class A220FmsScreenParsing
             // and reading it as "…, button" was exactly the reported soup. Without
             // the info (dialog scrapes, fixtures) the text heuristic stands.
             if (haveClickInfo && !t.Clickable) continue;
-            m.ButtonRows.Add(new FmsButton(t.Text, t.Y, t.X, t.Color));
+            m.ButtonRows.Add(new FmsButton(t.Text, t.Y, t.X, t.Color, ClickOccurrence(tokens, i)));
             consumedAsButton.Add(i);
         }
 
@@ -942,13 +1234,17 @@ internal static class A220FmsScreenParsing
     {
         var m = new EclModel();
         var body = new List<WinToken>();
+        double titleY = double.NaN;
         foreach (var t in tokens)
         {
             if (EclTiles.Contains(t.Text) && t.Y < 50) { m.Tiles.Add(t.Text); continue; }
             if (t.Text.StartsWith("ECL_", StringComparison.Ordinal)) { m.PackName = t.Text; continue; }
             // Title: centered heading under the tile row (items hug x≈50, the live
             // "Preflight" title sat at x=273).
-            if (t.Y is > 50 and < 120 && t.X > 150 && m.Title == null) { m.Title = t.Text; continue; }
+            if (t.Y is > 50 and < 120 && t.X > 150 && m.Title == null) { m.Title = t.Text; titleY = t.Y; continue; }
+            // A long title is drawn over two or three centred lines, 28 units apart.
+            if (m.Title != null && t.X > 100 && t.Y - titleY is > 20 and < 36 && t.Y < 160)
+            { m.Title += " " + t.Text; titleY = t.Y; continue; }
             body.Add(t);
         }
 

@@ -1798,6 +1798,26 @@
       if (root && root !== w) out.push(root);
       return out;
     }
+    function frameWidth(cs, scale) {
+      if (!cs.stroke || cs.stroke === 'none') return 0;
+      var sw = parseFloat(cs.strokeWidth || '0') / scale;
+      return sw > 3.5 && sw < 7 ? sw : 0;
+    }
+    function siblingFrameWidth(el, r, scale) {
+      var kids = el.parentNode ? el.parentNode.children : [];
+      for (var i = 0; i < kids.length; i++) {
+        if (kids[i] === el || kids[i].tagName.toLowerCase() !== 'rect') continue;
+        var b = kids[i].getBoundingClientRect();
+        if (Math.abs(b.width - r.width) > 4 || Math.abs(b.height - r.height) > 4
+            || Math.abs(b.left - r.left) > 4 || Math.abs(b.top - r.top) > 4) continue;
+        var cs;
+        try { cs = window.getComputedStyle(kids[i]); } catch (e) { continue; }
+        if (cs.visibility !== 'visible') continue;
+        var sw = frameWidth(cs, scale);
+        if (sw) return sw;
+      }
+      return 0;
+    }
     function findDialog() {
       var w = winOf('fms');
       var g = w ? fmsScale(w) : null;
@@ -1810,10 +1830,13 @@
           try { cs = window.getComputedStyle(el); } catch (e) { continue; }
           if (cs.visibility !== 'visible') continue;
           if ((cs.fill || '').indexOf('rgb(35, 35, 35)') < 0) continue;
-          var sw = parseFloat(cs.strokeWidth || '0') / g.scale;
-          if (!(sw > 3.5 && sw < 7)) continue;
           var r = el.getBoundingClientRect();
           if (r.width / g.scale < 200 || r.height / g.scale < 100) continue;
+          // A dialog draws fill and frame as ONE rect. The start-up prompts (telemetry
+          // choice, Navigraph sign-in, "Update Available") draw a plain fill plus a
+          // separate frame rect of the same size (live v1.0.14, 2026-12-22).
+          var sw = frameWidth(cs, g.scale) || siblingFrameWidth(el, r, g.scale);
+          if (!sw) continue;
           return { g: el.parentNode, rect: r, winRect: g.winRect, scale: g.scale };
         }
       }
@@ -1856,6 +1879,18 @@
       out.sort(function (a, b) { return (a.y - b.y) || (a.x - b.x); });
       return out;
     }
+    // The dialog's own closing button. THRUST also carries a gray "OEI FMS PERF CNCL" selection
+    // higher up; taking the first match pressed that and left the dialog open (live v1.0.14).
+    // A live (not gray) button wins, then the lowest one.
+    function dialogDoneText(ts) {
+      var best = null;
+      for (var i = 0; i < ts.length; i++) {
+        if (ts[i].t !== 'DONE' && ts[i].t !== 'CNCL') continue;
+        if (!best || (best.gray && !ts[i].gray) ||
+            (!!best.gray === !!ts[i].gray && ts[i].cy > best.cy)) best = ts[i];
+      }
+      return best;
+    }
     A.fmsDialog = function () {
       var d = findDialog();
       if (!d) return JSON.stringify({ open: false });
@@ -1864,10 +1899,17 @@
       // bottom band. DONE/CNCL identifies itself by name.
       var headBand = d.rect.top + 39 * d.scale;
       var header = '', done = null, i;
+      // A start-up prompt's title is white, a dialog's is gray.
+      for (i = 0; i < ts.length && !header; i++)
+        if (ts[i].cy <= headBand && ts[i].gray) header = ' ';
+      var whiteTitle = !header;
+      header = '';
       for (i = 0; i < ts.length; i++) {
+        if (whiteTitle && ts[i].cy <= headBand) header = header ? header + ' ' + ts[i].t : ts[i].t;
         if (ts[i].cy <= headBand && ts[i].gray) header = header ? header + ' ' + ts[i].t : ts[i].t;
-        if (ts[i].t === 'DONE' || ts[i].t === 'CNCL') done = ts[i].t;
       }
+      var doneText = dialogDoneText(ts);
+      if (doneText) done = doneText.t;
       return JSON.stringify({
         open: true, header: header, done: done,
         x: Math.round(d.rect.left - d.winRect.left), y: Math.round(d.rect.top - d.winRect.top),
@@ -1947,13 +1989,11 @@
       var d = findDialog();
       if (!d) return 'NO_DIALOG';
       var ts = textsIn(d.g, d.rect, 0);
-      for (var i = 0; i < ts.length; i++) {
-        if (ts[i].t !== 'DONE' && ts[i].t !== 'CNCL') continue;
-        var r = ts[i].el.getBoundingClientRect();
-        return fireClick(r.left + r.width / 2, r.top + r.height / 2,
-                         ts[i].el.parentNode || ts[i].el) ? ('CLICKED:' + ts[i].t) : 'NO_TARGET';
-      }
-      return 'NO_BUTTON';
+      var b = dialogDoneText(ts);
+      if (!b) return 'NO_BUTTON';
+      var r = b.el.getBoundingClientRect();
+      return fireClick(r.left + r.width / 2, r.top + r.height / 2,
+                       b.el.parentNode || b.el) ? ('CLICKED:' + b.t) : 'NO_TARGET';
     };
     // An OPEN dropdown list: >=2 fill-transparent rects of 41-unit height that
     // share a left edge and stack on a 41-unit pitch.
@@ -2422,6 +2462,22 @@
       return 'PAGED|' + to + '|' + p.pages;
     };
 
+    // The checklist window's paged list: a long index, or a checklist longer than a page.
+    A.eclPages = function () {
+      var s = scrollersIn(winOf('ecl'));
+      return s.length ? JSON.stringify({ pos: s[0].pos, pages: s[0].pages }) : '';
+    };
+    A.eclPage = function (dir) {
+      var w = winOf('ecl');
+      if (!w) return 'NO_WINDOW';
+      var s = scrollersIn(w);
+      if (!s.length) return 'NONE';
+      var to = Math.max(0, Math.min(s[0].pages - 1, s[0].pos + dir));
+      if (to === s[0].pos) return 'EDGE';
+      try { s[0].p.setPosition(to); } catch (e) { return 'CALL_ERR'; }
+      return 'PAGED|' + to + '|' + s[0].pages;
+    };
+
     // Click the value node of a field that has NO label of its own (the FUEL
     // page's contingency-percent box, beside the reserve box it belongs to) by
     // the window-relative position fms() reported for it. Same click as a field
@@ -2703,6 +2759,31 @@
         }
       }
       return 'NOT_FOUND';
+    };
+
+    // The checklist file the aircraft itself is showing (its livery's own, else the
+    // stock one). A streamed MSFS 2024 install has no copy on disk. The fetch is
+    // async: the first call starts it, a later one returns the text.
+    var pack = null, packAt = 0;
+    A.checklistPack = function () {
+      if (pack && pack.text) return pack.text;
+      if (pack && !pack.failed && Date.now() - packAt < 15000) return 'PENDING';
+      var mine = pack = { text: '', failed: false };
+      packAt = Date.now();
+      var du = document.getElementsByTagName('a22x-displayunits')[0];
+      var m = /[?&]config=([^&]+)/.exec((du && du.getAttribute('url')) || '');
+      function get(cfg) {
+        return fetch('/vfs/config/' + cfg + '/checklists.json')
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (!j || !Array.isArray(j.normal)) throw new Error('not a checklist file');
+            mine.text = JSON.stringify(j);
+          });
+      }
+      get(m ? decodeURIComponent(m[1]) : 'Default')
+        .catch(function () { return get('Default'); })
+        .catch(function () { mine.failed = true; });
+      return 'PENDING';
     };
 
     window.__a220Displays = A;

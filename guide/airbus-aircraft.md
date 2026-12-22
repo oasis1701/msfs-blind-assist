@@ -747,6 +747,11 @@ The A220's knobs are turned for you, a click at a time, and read back, so a wind
 
 **Input Shift+M** opens the FMS window. It reads the FMS pages as text you arrow through, with fields you type into. **Alt+T** in the window lists the whole route in one window, and **Ctrl+C** on a waypoint copies its name to the scratchpad; committing it on a discontinuity or another waypoint then joins the route to it, as on the aircraft.
 
+- **Climb, cruise and descent (PERF):** near the bottom, the active maximum speed, target speed and target altitude, and the next constraints. When a speed restriction can be cleared, **Clear active speed restriction** appears as a button.
+- **Position report and flight log (ROUTE):** each value is read with its own label, or *"none"* while the aircraft has no value yet.
+- **Winds (FPLN, WIND/TEMP):** winds cannot be typed on this aircraft. **FPLN WIND REQ** loads them, and the page then lists the climb, waypoint and descent winds.
+- **Questions from the aircraft:** at start-up the A220 may ask about crash reports or a Navigraph sign-in. BA reads the question and its choices as buttons. Escape closes BA's window without answering.
+
 ### EFB {#efb-5}
 
 **Input Shift+T** opens the EFB tablet. Its "FMS navigation database" button updates the FMS's database from Navigraph.
@@ -759,7 +764,7 @@ These four are read from the aircraft's own data, with no AI and no API key. Eac
 - **Navigation: Output Alt+N.** The next waypoint, the navigation source, both NAV radios, bearing pointers, ground speed, wind, outside air and the transponder.
 - **Engine and alerts: Output Alt+E.** Every crew alerting message first, warnings first, then the engine gauges.
 - **Systems: Output Alt+S.** Status, fuel, hydraulics, air and cabin pressure, the APU, flight controls and trim, gear and brakes, and doors.
-- **Electronic checklist: Output Ctrl+Shift+C.** The aircraft's own checklist, read item by item, with the items BA can do for you.
+- **Electronic checklist: Output Ctrl+Shift+C.** The aircraft's own checklist, read item by item, with the items BA can do for you. Where a list is longer than the screen, such as the non-normal checklists, **Page Down** and **Page Up** move through its pages.
 - **First Officer: Output Shift+C.** Flows from power-on to power-off and the aircraft's own checklists, whose lines tick themselves from the cockpit (see [The First Officer](first-officer.md)).
 
 ### Aircraft-specific hotkeys and callouts {#aircraft-specific-hotkeys-and-callouts-5}
