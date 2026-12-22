@@ -84,8 +84,8 @@ public sealed partial class Bbs757EhsiReader
         return true;
     }
 
-    /// <summary>ILS mode's DME, valid as BlueBird's draw tests it: the DME not failed and powered, its station an ILS's
-    /// (the layout's kind), the distance finite and not negative. No DME or no station: not valid.</summary>
+    /// <summary>ILS mode's DME, valid as BlueBird's draw tests it: the DME not failed and powered, its station of a kind
+    /// the layout gives a DME (<see cref="Bbs757EhsiApproach.HasDme"/>), the distance finite and not negative. No DME or no station: not valid.</summary>
     private bool TryIlsDme(uint nd, Bbs757EhsiApproach a, out bool valid, out double distance)
     {
         valid = false;
@@ -97,7 +97,7 @@ public sealed partial class Bbs757EhsiReader
             return false;
         if (station == 0) return true;
         if (!Good(station) || !U8(station, a.StationKind, out byte kind)) return false;
-        valid = powered && !failed && kind == a.IlsStationKind && double.IsFinite(distance) && distance >= 0;
+        valid = powered && !failed && a.HasDme(kind) && double.IsFinite(distance) && distance >= 0;
         return true;
     }
 
@@ -127,7 +127,7 @@ public sealed partial class Bbs757EhsiReader
             if (panel == 0) return true;
             if (!Good(panel) || !TryVorStation(panel, a, ilsMode, out uint station)) return false;
             if (station == 0) return true;
-            if (!TryIdent(station, a.StationIdent, a.StationIdentLength, out string ident)
+            if (!TryStationIdent(station, a, out string ident)
                 || !Position(station, a.StationLatitude, a.StationLongitude, out double lat, out double lon))
                 return false;
             pointer = new Bbs757EhsiBearingPointer(vorWord, ident, lat, lon);
@@ -184,6 +184,15 @@ public sealed partial class Bbs757EhsiReader
         if (!At(b, offset, out uint a) || !_memory.TryRead(a, bytes)) return false;
         v = BinaryPrimitives.ReadUInt16LittleEndian(bytes);
         return true;
+    }
+
+    /// <summary>A station's ident, as the layout says the record keeps it: a string object or characters.</summary>
+    private bool TryStationIdent(uint station, Bbs757EhsiApproach a, out string ident)
+    {
+        if (!a.StationIdentIsString) return TryIdent(station, a.StationIdent, a.StationIdentLength, out ident);
+        ident = "";
+        Span<byte> s = stackalloc byte[StringBytes];
+        return At(station, a.StationIdent, out uint at) && _memory.TryRead(at, s) && TryReadString(s, out ident);
     }
 
     /// <summary>A navaid record's ident: up to <paramref name="length"/> (the layout's) UTF-32 code points, ended by the
