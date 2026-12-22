@@ -7,6 +7,38 @@ using MSFSBlindAssist.Utils.Logging;
 namespace MSFSBlindAssist.SimConnect
 {
     /// <summary>
+    /// What a window shows INSTEAD of a page nobody can see (an OIS whose screen is off): one line,
+    /// <paramref name="Said"/>, and, when <paramref name="ButtonText"/> is set, one button that runs
+    /// <paramref name="Press"/>. See <see cref="IEfbGateSource"/>.
+    /// </summary>
+    public sealed record EfbGate(string Said, string? ButtonText = null, Action? Press = null);
+
+    /// <summary>
+    /// A client whose window can be told to withhold its page. The shell (FbwEfbForm) reads <see cref="Gate"/>;
+    /// only a client that implements this is ever gated, and with no gate set (or one answering null) every
+    /// window behaves exactly as it did before the gate existed.
+    /// </summary>
+    public interface IEfbGateSource
+    {
+        /// <summary>
+        /// While this returns a value the page is withheld: the shell shows its <see cref="EfbGate.Said"/> line
+        /// and its one button, and nothing of the page is read, pressed or typed. THREADS: asked on the UI thread
+        /// (each render, each press, the shell's status tick) AND on the client's poll thread (the loop and
+        /// EnqueueCommand), so it must be quick, thread-safe and never block; its answer may change between two
+        /// calls, so every caller asks once per decision and keeps that answer. An exception in it counts as
+        /// "no gate" and is logged.
+        /// </summary>
+        Func<EfbGate?>? Gate { get; }
+
+        /// <summary>
+        /// A line the shell puts first on the page while the gate is open: where the page is shown when that is not its usual
+        /// screen (the A350 OIS on the center lower screen: "On the center lower screen."); null for none. The same threads and
+        /// rules as <see cref="Gate"/>; an exception in it counts as no line and is logged.
+        /// </summary>
+        Func<string?>? Where { get; }
+    }
+
+    /// <summary>
     /// Reads (and drives) a Coherent-hosted HTML EFB through the MSFS Coherent GT
     /// debugger — the same no-injection WebKit-Inspector endpoint
     /// (127.0.0.1:19999) the flyPad client uses, resolved to the EFB's own
@@ -25,6 +57,13 @@ namespace MSFSBlindAssist.SimConnect
     ///     in-page getTabletSide() equals the requested side wins.
     ///   • TFDi MD-11 — <see cref="ForMd11"/>: ONE "TFDi_MD11_efb" view, so there
     ///     is no side to probe and the first match is taken.
+    ///   • iniBuilds A350 OIS — <see cref="ForA350Ois"/>: two "iniEfbA350" views, told apart by the
+    ///     page each loaded ([A350-8]); a page another of these clients holds is never probed
+    ///     (<see cref="PageClaims"/>).
+    ///   • iniBuilds A350 EFB tablet — <see cref="ForA350Efb"/>: two "iniEfbA350V2_n" views, told apart by the Index each page
+    ///     loaded; the agent reports the tablet switched off, which the owner's <see cref="Gate"/> reads (<see cref="PageOff"/>).
+    ///   • iniBuilds A350 FAP — <see cref="ForA350Fap"/>: two "iniFAPA350" views showing the same panel,
+    ///     so the first match is taken.
     ///
     /// Page ids shift between sim restarts, so the view is resolved BY TITLE every
     /// (re)connect — never hardcoded.
@@ -36,7 +75,7 @@ namespace MSFSBlindAssist.SimConnect
     /// (get_display_elements / set_element_value / click_display_element),
     /// translating each into an agent call.
     /// </summary>
-    public sealed class CoherentPmdgEfbClient : IMcduBridge, IConnectionRefusalSource, IDisposable, ISimPanelLink
+    public sealed class CoherentPmdgEfbClient : IMcduBridge, IConnectionRefusalSource, IEfbGateSource, IDisposable, ISimPanelLink
     {
         private const string DebuggerBase = "http://127.0.0.1:19999";
         // Background scrape cadence. Kept moderate: a user click forces an immediate
@@ -82,6 +121,23 @@ namespace MSFSBlindAssist.SimConnect
         private readonly string? _side;
 
         /// <summary>
+        /// The expression a candidate view answers with its side, compared with <see cref="_side"/>: the PMDG
+        /// tablet's own getTabletSide(), the A350 OIS's loaded page (ini-efb-a350-cpt or -fo).
+        /// </summary>
+        private readonly string _sideProbe;
+
+        private const string PmdgSideProbe = "(typeof getTabletSide==='function')?getTabletSide():''";
+
+        /// <summary>The A350 OIS's side probe: the page the view loaded, "CPT" or "FO", and "" for a page that is no OIS ([A350-8]).
+        /// tools/a350-ois-test/probes.test.js reads this constant and runs it on an OIS page.</summary>
+        internal const string A350OisSideProbe = "((document.documentElement.innerHTML.match(/ini-efb-a350-(cpt|fo)/)||['',''])[1]).toUpperCase()";
+
+        /// <summary>The A350 EFB tablet's side probe: the Index its page loaded (the instrument element's url ends
+        /// ini-efb-a350-v2.html?Index=1 on the captain's tablet, =2 on the first officer's), "" for a page that is no tablet, the OIS's
+        /// included. tools/a350-ois-test/probes.test.js reads this constant and runs it on tablet and OIS pages.</summary>
+        internal const string A350EfbSideProbe = "(function(){var e=document.querySelector('ini-efb-a350-v2'),m=e&&/[?&]Index=([0-9]+)/.exec(e.getAttribute('url')||'');return m?m[1]:'';})()";
+
+        /// <summary>
         /// The one page this client holds, by id (<see cref="ForSimPanel"/>); null resolves the view
         /// by <see cref="_titleNeedle"/>.
         /// </summary>
@@ -115,14 +171,27 @@ namespace MSFSBlindAssist.SimConnect
         // Counts connections the sim closes before the reader installs (another program holding the view).
         private readonly CoherentConnectionHealth _health = new();
 
+        // The page this client connected to, claimed from the other clients of its kind (PageClaims) until its socket goes.
+        private IDisposable? _pageClaim;
+
+        // The last scrape error logged: each distinct one is logged once.
+        private string? _lastScrapeError;
+
+        // The page's own error text is never logged for this client (the A350 EFB tablet: a box can hold an account's identity).
+        private readonly bool _withholdPageErrors;
+        private const string WithheldPageError = "\u0000withheld";
+
         public bool IsBridgeConnected =>
             _connected && (DateTime.UtcNow - _lastGoodScrapeUtc).TotalSeconds < 5;
 
         /// <inheritdoc/>
         public bool SimKeepsRefusing => _health.SimKeepsRefusing;
 
-        private CoherentPmdgEfbClient(string titleNeedle, string agentFile, string agentGlobal, string? side, int? pageId = null)
+        private CoherentPmdgEfbClient(string titleNeedle, string agentFile, string agentGlobal, string? side,
+            string sideProbe = PmdgSideProbe, bool withholdPageErrors = false, int? pageId = null)
         {
+            _withholdPageErrors = withholdPageErrors;
+            _sideProbe = sideProbe;
             _titleNeedle = titleNeedle;
             _agentFile = agentFile;
             _agentGlobal = agentGlobal;
@@ -138,6 +207,32 @@ namespace MSFSBlindAssist.SimConnect
         /// </summary>
         public static CoherentPmdgEfbClient ForPmdg(string side)
             => new("PMDGTablet", "coherent-pmdg-efb-agent.js", "__MSFSBA_PMDG_EFB", side);
+
+        /// <summary>
+        /// The iniBuilds A350's OIS. Both views are titled "VCockpitNN - iniEfbA350" and their
+        /// numbers follow load order, so the side is the page each loaded: the captain's
+        /// ini-efb-a350-cpt.html, the first officer's ini-efb-a350-fo.html (live 2026-10-27).
+        /// </summary>
+        public static CoherentPmdgEfbClient ForA350Ois(bool firstOfficer)
+            => new("iniEfbA350", "coherent-a350-ois-agent.js", "__MSFSBA_A350_OIS", firstOfficer ? "FO" : "CPT",
+                A350OisSideProbe);
+
+        /// <summary>
+        /// The iniBuilds A350's EFB tablet (2.0.0). Its two views are titled "VCockpitNN - iniEfbA350V2_1" and "_2"; the side is the
+        /// Index each page loaded (<see cref="A350EfbSideProbe"/>: "1" the captain's, "2" the first officer's), never the view's
+        /// number. The OIS's views ("iniEfbA350") never match this needle; the OIS client's needle matches these views, and its probe
+        /// answers nothing on them.
+        /// </summary>
+        public static CoherentPmdgEfbClient ForA350Efb(bool firstOfficer)
+            => new("iniEfbA350V2", "coherent-a350-efb-agent.js", "__MSFSBA_A350_EFB", firstOfficer ? "2" : "1", A350EfbSideProbe,
+                withholdPageErrors: true);
+
+        /// <summary>
+        /// The iniBuilds A350's FAP, the cabin's flight attendant panel. Two views ("VCockpitNN - iniFAPA350") show the same
+        /// panel from the same L:vars, so no side probe: the first is taken and held (live 2026-10-30).
+        /// </summary>
+        public static CoherentPmdgEfbClient ForA350Fap()
+            => new("iniFAPA350", "coherent-a350-fap-agent.js", "__MSFSBA_A350_FAP", side: null);
 
         /// <summary>
         /// The TFDi MD-11 EFB. One view ("VCockpit04 - TFDi_MD11_efb"), so no side probe.
@@ -167,7 +262,7 @@ namespace MSFSBlindAssist.SimConnect
         /// leaves the list, and the client then never connects to another page in its place.
         /// </summary>
         internal static CoherentPmdgEfbClient ForSimPanel(int pageId)
-            => new($"sim panel page {pageId}", "coherent-sim-panel-agent.js", "__MSFSBA_SIM_PANEL", side: null, pageId);
+            => new($"sim panel page {pageId}", "coherent-sim-panel-agent.js", "__MSFSBA_SIM_PANEL", side: null, pageId: pageId);
 
         /// <summary>
         /// Asked first on every click from the form, with the element's agent idx: true means the
@@ -175,6 +270,20 @@ namespace MSFSBlindAssist.SimConnect
         /// synthetic "Load latest SimBrief plan" button is the one user: the app fetches the plan.
         /// </summary>
         public Func<int, bool>? ClickInterceptor { get; set; }
+
+        /// <inheritdoc cref="IEfbGateSource.Gate"/>
+        public Func<EfbGate?>? Gate { get; set; }
+
+        /// <inheritdoc cref="IEfbGateSource.Where"/>
+        public Func<string?>? Where { get; set; }
+
+        // Closed right now? One call, one answer. A throwing gate counts as open (the window keeps working as before).
+        private bool GateClosed()
+        {
+            try { return Gate?.Invoke() != null; }
+            catch (Exception ex) { Log.Debug("SimConnect", $"CoherentPmdgEfbClient gate: {ex.Message}"); return false; }
+        }
+        private bool _gateWasClosed;
 
         /// <summary>
         /// Runs one expression in the view, on the client's socket (Coherent takes one per page), and
@@ -227,6 +336,7 @@ namespace MSFSBlindAssist.SimConnect
             _cts?.Cancel();
             try { _ws?.Abort(); } catch { }
             _ws = null;
+            ReleasePage();
             _connected = false;
             _agentInstalled = false;
         }
@@ -249,17 +359,61 @@ namespace MSFSBlindAssist.SimConnect
         {
             string? expr = BuildCommandExpression(command, payload);
             if (expr == null) return;
+            // A press or a typed value waits its turn for the socket; a page withheld meanwhile (the tablet gone off or hidden) drops
+            // it there, so it is never sent later to a page nobody sees.
+            Func<bool>? sendOnlyIf = command is "click_display_element" or "set_element_value" ? PageCommandMayGo : null;
             _ = Task.Run(async () =>
             {
-                try { await EvalAsync(expr); }
+                try { TakeCommandAnswer(command, await EvalAsync(expr, _cts?.Token ?? CancellationToken.None, sendOnlyIf)); }
                 catch { /* a dropped command self-heals on the next poll */ }
             });
         }
 
-        private string? BuildCommandExpression(string command, Dictionary<string, string>? payload)
+        /// <summary>The state push that tells the window its press or set was refused: the page changed and no longer holds the item
+        /// (<c>command</c> says which of the two it was).</summary>
+        internal const string StalePressType = "efb_press_stale";
+
+        /// <summary>What the agent answered a command. "stale" (only the A350's three agents give it, and only to a press or a set that
+        /// carries its item's key) means nothing was pressed or set: the window is told, and gets the page as it is now. Every other
+        /// answer needs nothing, as before. Internal for the tests.</summary>
+        internal void TakeCommandAnswer(string command, string answer)
+        {
+            if (answer != "stale") return;
+            _lastElementsHash = "";
+            _forceNextPush = true;
+            Raise(StalePressType, new Dictionary<string, string> { ["command"] = command });
+        }
+
+        /// <summary>Whether a press or a typed value may go to the page now: not while the gate withholds it. Asked when the command
+        /// is queued and again when it reaches the socket. Internal for the tests.</summary>
+        internal bool PageCommandMayGo() => !GateClosed();
+
+        /// <summary>The page's last scrape said the device is switched off (the A350 EFB tablet's cover, <c>{off:true}</c>); false
+        /// for an agent that never says so. Read by the owner's <see cref="Gate"/>; any thread.</summary>
+        public bool PageOff => _pageOff;
+        private volatile bool _pageOff;
+
+        /// <summary>Switches a device the page says is off on, as a sighted pilot does: the A350 EFB tablet agent's <c>powerOn()</c>, a
+        /// press on its cover (the gate's button). Not held by the gate, whose own action it is; an agent with no such call does
+        /// nothing. The next poll pushes the page as it is then.</summary>
+        public void PressPowerCover()
+        {
+            _lastElementsHash = "";
+            _forceNextPush = true;
+            string expr = $"(window.{_agentGlobal} && {_agentGlobal}.powerOn) ? {_agentGlobal}.powerOn() : ''";
+            _ = Task.Run(async () =>
+            {
+                try { await EvalAsync(expr); }
+                catch { /* the next poll says whether it took */ }
+            });
+        }
+
+        internal string? BuildCommandExpression(string command, Dictionary<string, string>? payload)
         {
             string Idx() => payload != null && payload.TryGetValue("index", out var i) ? i : "0";
             string Val() => payload != null && payload.TryGetValue("value", out var v) ? v : "";
+            // The item's key, only from a window that checks its presses (the A350's OIS, tablet and FAP).
+            string? key = payload != null && payload.TryGetValue("key", out var k) && k.Length > 0 ? k : null;
 
             switch (command)
             {
@@ -270,10 +424,17 @@ namespace MSFSBlindAssist.SimConnect
                     _forceNextPush = true;
                     return null;
                 case "click_display_element":
+                    // A closed gate withholds the page: nothing on it is pressed, whoever asks (the shell checks too).
+                    if (GateClosed()) return null;
                     if (ClickInterceptor != null && int.TryParse(Idx(), out int clicked) && ClickInterceptor(clicked)) return null;
-                    return $"window.{_agentGlobal} && {_agentGlobal}.clickElement({JsInt(Idx())})";
+                    return $"window.{_agentGlobal} && {_agentGlobal}.clickElement({JsInt(Idx())}{(key != null ? "," + JsStr(key) : "")})";
                 case "set_element_value":
-                    return $"window.{_agentGlobal} && {_agentGlobal}.setValue({JsInt(Idx())},{JsStr(Val())})";
+                    if (GateClosed()) return null;   // nothing is typed into a withheld page
+                    // Text typed into a secret box (FbwEfbForm.SetPayload: the A350's OIS and tablet only) tells the agent so, which then
+                    // never quotes it; every other set is the expression it always was.
+                    bool secret = payload != null && payload.TryGetValue("secret", out var s) && s == "true";
+                    string more = key != null ? (secret ? ",true," : ",false,") + JsStr(key) : secret ? ",true" : "";
+                    return $"window.{_agentGlobal} && {_agentGlobal}.setValue({JsInt(Idx())},{JsStr(Val())}{more})";
                 default:
                     return null;
             }
@@ -295,6 +456,10 @@ namespace MSFSBlindAssist.SimConnect
                         await WaitBeforeRetry(ct);
                         continue;
                     }
+                    // A gate that just opened: push the page as it is now, not the last one seen before it closed.
+                    bool gateClosed = GateClosed();
+                    if (_gateWasClosed && !gateClosed) { _lastElementsHash = ""; _forceNextPush = true; }
+                    _gateWasClosed = gateClosed;
                     // Idle = connection + agent stay warm, but the heavy DOM scrape is paused.
                     if (_active) await PollOnce(ct);
                     await Task.Delay(_active ? PollIntervalMs : IdleIntervalMs, ct);
@@ -309,6 +474,7 @@ namespace MSFSBlindAssist.SimConnect
                     _agentInstalled = false;
                     try { _ws?.Abort(); } catch { }
                     _ws = null;
+                    ReleasePage();
                     // Fail any in-flight Runtime.evaluate calls now instead of letting
                     // them hang until their per-call timeout (the socket is dead).
                     foreach (var kv in _pending) kv.Value.TrySetCanceled();
@@ -369,9 +535,10 @@ namespace MSFSBlindAssist.SimConnect
                 _ws = null;
                 _agentInstalled = false;
             }
+            ReleasePage();   // the page is chosen again below
 
-            var (pageId, listRead) = await ResolveEfbPageId(ct);
-            if (pageId == null)
+            var (resolved, listRead) = await ResolveEfbPageId(ct);
+            if (resolved is not { } page)
             {
                 // Only a page list that was read and lacks the view clears a refusal; a slow or failed
                 // request says nothing either way, and clearing on it would restart the episode.
@@ -379,9 +546,12 @@ namespace MSFSBlindAssist.SimConnect
                 _connected = false;
                 return false;
             }
+            Interlocked.Exchange(ref _pageClaim, page.Claim)?.Dispose();
+            // Stop() cancels, then releases: a claim stored after its release would hold the page from every later client.
+            if (ct.IsCancellationRequested) { ReleasePage(); ct.ThrowIfCancellationRequested(); }
 
             var ws = new ClientWebSocket();
-            var url = new Uri($"ws://127.0.0.1:19999/devtools/inspector/{pageId.Value}");
+            var url = new Uri($"ws://127.0.0.1:19999/devtools/inspector/{page.Id}");
             try
             {
                 // Per-attempt connect timeout (CoherentEvalClient pattern). Without it a
@@ -396,6 +566,7 @@ namespace MSFSBlindAssist.SimConnect
                 // Timeout, NOT shutdown: returned as a plain failed attempt, so the loop waits and
                 // tries again (RunLoop stops only on its own token, COH-1).
                 try { ws.Dispose(); } catch { }
+                ReleasePage();
                 _connected = false;
                 return false;
             }
@@ -422,15 +593,28 @@ namespace MSFSBlindAssist.SimConnect
             return _agentInstalled;
         }
 
-        // The view's page id, or null; listRead says whether the sim's page list was read at all, so a
-        // failed request is not taken for a view that is not listed.
-        private async Task<(int? id, bool listRead)> ResolveEfbPageId(CancellationToken ct)
+        // Letting the page go forgets what it said: a device read as switched off (the A350 EFB tablet's cover) is not held off on that
+        // old answer once the sim goes away or the client reconnects; the next scrape of the page says again.
+        private void ReleasePage()
+        {
+            Interlocked.Exchange(ref _pageClaim, null)?.Dispose();
+            _pageOff = false;
+        }
+
+        /// <summary>The page this client connects to, with its claim (none for a one-view EFB); no page when none answers.
+        /// ListRead says whether the sim's page list was read at all, so a failed request is not taken for a view that is
+        /// not listed.</summary>
+        private async Task<((int Id, IDisposable? Claim)? Page, bool ListRead)> ResolveEfbPageId(CancellationToken ct)
         {
             try
             {
                 string json = await _http.GetStringAsync($"{DebuggerBase}/pagelist.json", ct);
                 // A page held by id (a sim panel): that id or nothing, never a title match.
-                if (_pageId is int held) return (CoherentEvalClient.ContainsPageId(json, held) ? held : null, true);
+                if (_pageId is int held)
+                {
+                    (int Id, IDisposable? Claim)? heldPage = CoherentEvalClient.ContainsPageId(json, held) ? (held, null) : null;
+                    return (heldPage, true);
+                }
                 using var doc = JsonDocument.Parse(json);
                 var candidates = new List<int>();
                 foreach (var view in doc.RootElement.EnumerateArray())
@@ -444,23 +628,73 @@ namespace MSFSBlindAssist.SimConnect
                 // One-view EFB (MD-11): nothing to disambiguate, so skip the probe. It would open a
                 // second inspector socket on the very page we are about to connect to — Coherent
                 // allows only one per page — for an answer we already have.
-                if (_side == null) return (candidates.Count > 0 ? candidates[0] : null, true);
-
-                foreach (var id in candidates)
+                if (_side == null)
                 {
-                    string side = await EvalSideAsync(id, ct);
-                    if (string.Equals(side, _side, StringComparison.OrdinalIgnoreCase))
-                    {
-                        // Let the probe socket's close fully release the page before the main
-                        // socket connects to the SAME id (Coherent allows ONE inspector per page).
-                        try { await Task.Delay(200, ct); } catch (OperationCanceledException) { }
-                        return (id, true);
-                    }
+                    (int Id, IDisposable? Claim)? only = candidates.Count > 0 ? (candidates[0], null) : null;
+                    return (only, true);
+                }
+
+                if (await ClaimSidePageAsync(candidates, _side, id => EvalSideAsync(id, ct)) is { } picked)
+                {
+                    // Let the probe socket's close fully release the page before the main
+                    // socket connects to the SAME id (Coherent allows ONE inspector per page).
+                    try { await Task.Delay(200, ct); } catch (OperationCanceledException) { }
+                    return ((picked.Page, picked.Claim), true);
                 }
                 return (null, true);
             }
             catch (Exception ex) { Log.Debug("SimConnect", $"ResolvePmdgTablet: {ex.Message}"); }
             return (null, false);
+        }
+
+        /// <summary>
+        /// The first candidate whose side probe answers <paramref name="side"/>, claimed for the caller. Each candidate is
+        /// claimed before its probe and released unless it is the one: a page another client holds or is probing (the
+        /// other side's OIS or tablet, the same title) is skipped, as a socket opened on it would displace that client
+        /// ([DBG-9], review 2026-10-29). Skipped, it is found on a later pass once its holder lets it go.
+        /// </summary>
+        internal static async Task<(int Page, IDisposable Claim)?> ClaimSidePageAsync(IReadOnlyList<int> candidates, string side,
+            Func<int, Task<string>> probeSide)
+        {
+            foreach (int id in candidates)
+            {
+                var claim = PageClaims.TryClaim(id);
+                if (claim == null) continue;
+                bool kept = false;
+                try
+                {
+                    if (string.Equals(await probeSide(id), side, StringComparison.OrdinalIgnoreCase)) { kept = true; return (id, claim); }
+                }
+                finally { if (!kept) claim.Dispose(); }
+            }
+            return null;
+        }
+
+        /// <summary>The pages these clients hold or are probing, process-wide: Coherent allows one inspector socket per page.</summary>
+        internal static class PageClaims
+        {
+            private static readonly object Gate = new();
+            private static readonly HashSet<int> Held = new();
+
+            /// <summary>The page for the caller alone until the claim is disposed; null while another holds it.</summary>
+            public static IDisposable? TryClaim(int pageId)
+            {
+                lock (Gate) { if (!Held.Add(pageId)) return null; }
+                return new Claim(pageId);
+            }
+
+            /// <summary>Releases once, however often disposed, so a late second release never frees a claim taken since.</summary>
+            private sealed class Claim : IDisposable
+            {
+                private readonly int _pageId;
+                private int _released;
+                public Claim(int pageId) => _pageId = pageId;
+                public void Dispose()
+                {
+                    if (Interlocked.Exchange(ref _released, 1) != 0) return;
+                    lock (Gate) Held.Remove(_pageId);
+                }
+            }
         }
 
         // One-shot WS eval of getTabletSide() on a candidate page (separate from the main socket).
@@ -474,7 +708,7 @@ namespace MSFSBlindAssist.SimConnect
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 cts.CancelAfter(ConnectTimeoutMs);
                 await ws.ConnectAsync(new Uri($"ws://127.0.0.1:19999/devtools/inspector/{pageId}"), cts.Token);
-                var msg = JsonSerializer.Serialize(new { id = 1, method = "Runtime.evaluate", @params = new { expression = "(typeof getTabletSide==='function')?getTabletSide():''", returnByValue = true } });
+                var msg = JsonSerializer.Serialize(new { id = 1, method = "Runtime.evaluate", @params = new { expression = _sideProbe, returnByValue = true } });
                 await ws.SendAsync(System.Text.Encoding.UTF8.GetBytes(msg), System.Net.WebSockets.WebSocketMessageType.Text, true, cts.Token);
                 var buf = new byte[8192];
                 using var ms = new System.IO.MemoryStream();
@@ -514,7 +748,13 @@ namespace MSFSBlindAssist.SimConnect
 
         private async Task PollOnce(CancellationToken ct)
         {
-            string raw = await EvalAsync($"window.{_agentGlobal} ? {_agentGlobal}.scrape() : ''", ct);
+            HandleScrape(await EvalAsync($"window.{_agentGlobal} ? {_agentGlobal}.scrape() : ''", ct));
+        }
+
+        /// <summary>One scrape's answer, as the poll reads it: the push, the dirty gate's "unchanged", the device's "off". Internal
+        /// for the tests, which feed it the agent's answers.</summary>
+        internal void HandleScrape(string raw)
+        {
             if (string.IsNullOrEmpty(raw))
             {
                 _agentInstalled = false; // agent gone (page reloaded) — reinstall next round
@@ -524,13 +764,42 @@ namespace MSFSBlindAssist.SimConnect
             ScrapeResult? result;
             try { result = JsonSerializer.Deserialize<ScrapeResult>(raw); }
             catch { return; }
-            if (result == null || !result.ok) return;
+            if (result == null || !result.ok)
+            {
+                // A scrape that failed in the page (the agent's exception message, never page content) is logged once per
+                // distinct error; the window keeps the last page (review 2026-10-29: it was dropped without a word).
+                // A page whose boxes hold an account's identity (the A350 EFB tablet's 3rd Party tab, [A350-12]) can throw an
+                // exception quoting one: its client logs a fixed line, once until a scrape succeeds, never the page's own text.
+                if (result?.error is { Length: > 0 } error)
+                {
+                    string seen = _withholdPageErrors ? WithheldPageError : error;
+                    if (seen != _lastScrapeError)
+                    {
+                        _lastScrapeError = seen;
+                        Log.Warn("SimConnect", _withholdPageErrors
+                            ? $"CoherentPmdgEfbClient ({_titleNeedle}) scrape failed (the page's error is not logged)"
+                            : $"CoherentPmdgEfbClient ({_titleNeedle}) scrape failed: {error}");
+                    }
+                }
+                return;
+            }
+            _lastScrapeError = null;
 
             _lastGoodScrapeUtc = DateTime.UtcNow;
             if (!_connectedPushSent)
             {
                 _connectedPushSent = true;
                 Raise("fbw_efb_connected", new Dictionary<string, string>());
+            }
+
+            // The device is switched off (the A350 EFB tablet's cover is shown): nothing of the page is read, the owner's gate says
+            // so, and the page that comes back when it is switched on is pushed at once, even when it is the page last pushed.
+            // An "unchanged" answer leaves the state as the last full scrape said it.
+            if (!result.unchanged) _pageOff = result.off;
+            if (result.off)
+            {
+                _lastElementsHash = "";
+                return;
             }
 
             // Dirty-gate short-circuit: the agent's own MutationObserver saw no page change since
@@ -566,10 +835,22 @@ namespace MSFSBlindAssist.SimConnect
             if (elHash != _lastElementsHash)
             {
                 _lastElementsHash = elHash;
+                var data = FlattenElements(result.page, elements);
+                Raise("fbw_efb_elements", data);
+                _lastElementsData = data;
+                _forceNextPush = false;
+            }
+        }
+
+        /// <summary>The push's flat key/value form of one scrape: <c>count</c>, <c>page</c> and <c>items.{i}.{field}</c>, which
+        /// FbwEfbForm's parse reads back (a round-trip test holds the two key sets together).</summary>
+        internal static Dictionary<string, string> FlattenElements(string? page, IReadOnlyList<ScrapeElement> elements)
+        {
+            {
                 var data = new Dictionary<string, string>
                 {
                     ["count"] = elements.Count.ToString(),
-                    ["page"] = result.page ?? ""
+                    ["page"] = page ?? ""
                 };
                 for (int i = 0; i < elements.Count; i++)
                 {
@@ -594,10 +875,27 @@ namespace MSFSBlindAssist.SimConnect
                     // whose label carries changing state. Present only when stamped, so a key-less
                     // agent's push is unchanged.
                     if (!string.IsNullOrEmpty(elements[i].key)) data[$"items.{i}.key"] = elements[i].key!;
-                    // An Enter-only text box and its own hint (the in-sim toolbar's Weather time). Present
-                    // only when stamped, so no other reader's push changes by a byte.
+                    // How a choice is applied: "enter" on Enter only, never at each arrow step (no reader sets it for a
+                    // choice now; kept for any reader that asks), and an Enter-only text box (the in-sim toolbar's Weather
+                    // time). Present only when the agent sets it, so no other EFB's push changes.
                     if (!string.IsNullOrEmpty(elements[i].commit)) data[$"items.{i}.commit"] = elements[i].commit!;
+                    // That Enter-only box's own hint (the in-sim toolbar's Weather time). Present only when stamped, so
+                    // no other reader's push changes by a byte.
                     if (!string.IsNullOrEmpty(elements[i].commitHint)) data[$"items.{i}.commitHint"] = elements[i].commitHint!;
+                    // An item key a press moves focus to (the A350 OIS's); present only when the agent sets it, so no
+                    // other EFB's push changes.
+                    if (!string.IsNullOrEmpty(elements[i].jump)) data[$"items.{i}.jump"] = elements[i].jump!;
+                    // A field never shown or read out (the A350 OIS's IDs under STREAMER MODE, a password); present only when set.
+                    if (elements[i].secret) data[$"items.{i}.secret"] = "true";
+                    // The three fields only the A350 tablet's reader sets, each present only when set, so no other reader's push
+                    // changes by a byte: an account box read in plain (its value is shown, and kept out of everything said or
+                    // logged, [A350-12]), a control's line without its hover text (said around the pilot's own press), and a word
+                    // said after a list's value (a failure's "armed" or "active").
+                    if (elements[i].sensitive) data[$"items.{i}.sensitive"] = "true";
+                    if (!string.IsNullOrEmpty(elements[i].pressText)) data[$"items.{i}.pressText"] = elements[i].pressText!;
+                    if (!string.IsNullOrEmpty(elements[i].valueNote)) data[$"items.{i}.valueNote"] = elements[i].valueNote!;
+                    // An on/off switch whose press the shell does not echo (the A350 tablet's reader); present only when set.
+                    if (elements[i].quietPress) data[$"items.{i}.quietPress"] = "true";
                     // Options for a real <select>; unit-separator joined.
                     if (elements[i].options is { Count: > 0 })
                         data[$"items.{i}.options"] = string.Join(OptionSeparator, elements[i].options!);
@@ -607,9 +905,7 @@ namespace MSFSBlindAssist.SimConnect
                     if (elements[i].max is { } mx) data[$"items.{i}.max"] = mx.ToString(inv);
                     if (elements[i].step is { } sp) data[$"items.{i}.step"] = sp.ToString(inv);
                 }
-                Raise("fbw_efb_elements", data);
-                _lastElementsData = data;
-                _forceNextPush = false;
+                return data;
             }
         }
 
@@ -632,7 +928,14 @@ namespace MSFSBlindAssist.SimConnect
                   .Append('/').Append(e.kind).Append('/').Append(e.level)
                   .Append('/').Append(e.disabled ? '1' : '0')
                   .Append('/').Append(e.key)
+                  .Append('/').Append(e.commit).Append('/').Append(e.secret ? '1' : '0')
+                  .Append('/').Append(e.jump)
                   .Append('/').Append(e.options is { Count: > 0 } ? string.Join(OptionSeparator, e.options!) : "")
+                  // The A350 tablet reader's three (FlattenElements): the shell renders on each of them.
+                  .Append('/').Append(e.sensitive ? '1' : '0').Append('/').Append(e.pressText).Append('/').Append(e.valueNote)
+                  // The same reader's fourth: the shell keeps or drops the press echo by it. Only where set, so every other
+                  // reader's signature is what it was.
+                  .Append(e.quietPress ? "/q" : "")
                   .Append('|');
             return sb.ToString();
         }
@@ -641,7 +944,25 @@ namespace MSFSBlindAssist.SimConnect
 
         private Task<string> EvalAsync(string expression) => EvalAsync(expression, _cts?.Token ?? CancellationToken.None);
 
-        private async Task<string> EvalAsync(string expression, CancellationToken ct)
+        /// <summary>Takes the socket's turn (<paramref name="sendLock"/>), then sends, unless <paramref name="sendOnlyIf"/> says no
+        /// once the turn is the caller's: a press queued behind a scrape for a page withheld meanwhile is dropped there, never sent.
+        /// True when sent. Internal for the tests.</summary>
+        internal static async Task<bool> SendUnlessWithheldAsync(SemaphoreSlim sendLock, Func<bool>? sendOnlyIf, Func<Task> send,
+            CancellationToken ct)
+        {
+            await sendLock.WaitAsync(ct);
+            try
+            {
+                if (sendOnlyIf != null && !sendOnlyIf()) return false;
+                await send();
+                return true;
+            }
+            finally { sendLock.Release(); }
+        }
+
+        // sendOnlyIf, when given, is asked once the socket is the caller's: false drops the
+        // expression unsent ("" returned).
+        internal async Task<string> EvalAsync(string expression, CancellationToken ct, Func<bool>? sendOnlyIf = null)
         {
             var ws = _ws;
             if (ws == null || ws.State != WebSocketState.Open) return "";
@@ -658,12 +979,14 @@ namespace MSFSBlindAssist.SimConnect
             });
 
             byte[] bytes = Encoding.UTF8.GetBytes(msg);
-            await _sendLock.WaitAsync(ct);
+            bool sent;
             try
             {
-                await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, ct);
+                sent = await SendUnlessWithheldAsync(_sendLock, sendOnlyIf,
+                    () => ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, ct), ct);
             }
-            finally { _sendLock.Release(); }
+            catch { _pending.TryRemove(id, out _); throw; }
+            if (!sent) { _pending.TryRemove(id, out _); return ""; }
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(EvalTimeoutMs);
@@ -782,6 +1105,8 @@ namespace MSFSBlindAssist.SimConnect
             // has not changed since the last full scrape, so `elements`/`page` are intentionally
             // absent — see the check in PollOnce.
             public bool unchanged { get; set; }
+            // The device is switched off (the A350 EFB tablet's cover shown): no elements, the owner's gate withholds the page.
+            public bool off { get; set; }
             public string? page { get; set; }
             public string? error { get; set; }
             public List<ScrapeElement>? elements { get; set; }
@@ -809,13 +1134,28 @@ namespace MSFSBlindAssist.SimConnect
             // Agent-stamped reconcile key for an element whose label carries changing state (the MD-11
             // reader only). The shell keys the node by it instead of the label; absent everywhere else.
             public string? key { get; set; }
-            // Agent opt-in: "enter" makes the shell's text box post its set only on Enter (the in-sim
-            // toolbar's Weather time); absent everywhere else. Not in
-            // ElementsSignature: an item's commit mode never changes while its text and type stay.
+            // How the shell applies a choice: "enter" on Enter only (no reader sets it for a choice now; kept for any reader
+            // that asks), and makes the shell's text box post its set only on Enter (the in-sim toolbar's Weather time);
+            // absent, as each change.
             public string? commit { get; set; }
             // Agent opt-in: that Enter-only box's own spoken hint (the in-sim toolbar's Weather time); absent
-            // everywhere else, where the shell keeps the tablet's. Not in ElementsSignature, as commit.
+            // everywhere else, where the shell keeps the tablet's. Not in ElementsSignature.
             public string? commitHint { get; set; }
+            // The item key a press moves focus to (the A350 OIS); absent, focus stays.
+            public string? jump { get; set; }
+            // A field the shell never shows or reads out (the A350 OIS's IDs under STREAMER MODE, a password).
+            public bool secret { get; set; }
+            // An account box read in plain (the A350 tablet's 3rd Party boxes while its Streamer Mode is off, [A350-12]): the shell
+            // shows its value, and its sets and their confirmations stay value-free. Never set together with secret.
+            public bool sensitive { get; set; }
+            // A control's line without its hover text (the A350 tablet's reader, for a control whose line carries a tooltip): what
+            // the shell says around the pilot's own press, in place of the whole line. Absent, the line itself, as before.
+            public string? pressText { get; set; }
+            // A word the shell says after a list's value (the A350 tablet's failures: "armed", "active"); no part of the value.
+            public string? valueNote { get; set; }
+            // An on/off switch of the A350 tablet's (the owner, check 69: "Drop it on switches"): the shell says nothing at the
+            // press itself, only the read-back of the new state (announceChange). Absent, the shell echoes the press as before.
+            public bool quietPress { get; set; }
             public List<string>? options { get; set; }
             public double? min { get; set; }
             public double? max { get; set; }

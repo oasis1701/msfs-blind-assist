@@ -26,6 +26,7 @@ public class VisualGuidanceToneSoundTests
     [InlineData(typeof(IFly737MAXDefinition))]
     [InlineData(typeof(TFDiMD11Definition))]
     [InlineData(typeof(HorizonSim787Definition))]
+    [InlineData(typeof(IniBuildsA350Definition))]
     public void The_tones_sound_the_same_on_every_aircraft(Type definition)
     {
         var aircraft = (IAircraftDefinition)Activator.CreateInstance(definition)!;

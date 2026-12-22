@@ -346,6 +346,17 @@ public class UserSettings
         // deliberate re-enable.
         public bool PmdgMonitorDefaultsSeeded { get; set; } = false;
 
+        // Legacy one-time seed marker (SettingsManager.SeedA350MonitorDefaults). That seed once
+        // added the A350's next-waypoint key (A350_ND_NEXT_WAYPOINT) to its disabled list; it no
+        // longer adds anything. The marker stays so files that already carry it are unchanged.
+        public bool A350MonitorDefaultsSeeded { get; set; } = false;
+
+        // One-time seed marker (SettingsManager.SeedA350NextWaypointOn): the next-waypoint
+        // call-out now starts ticked, and a file holding the old unticked seed is ticked once.
+        // A second marker is needed because the old one is already true in those files, so it
+        // cannot tell "never seen the reversal" from "ticked, then unticked by the pilot".
+        public bool A350NextWaypointOnSeeded { get; set; } = false;
+
         // PMDG Announcement Monitor Settings — variable keys that the user has
         // unticked in PMDGAnnouncementMonitorForm. The MainForm continuous-
         // monitoring branch consults this list when the loaded aircraft's
@@ -410,6 +421,15 @@ public class UserSettings
         /// <summary>Runtime-only HashSet sidecar of <see cref="Md11DisabledMonitorVariables"/>. See <see cref="FenixDisabledMonitorVariablesSet"/>.</summary>
         [JsonIgnore]
         public HashSet<string> Md11DisabledMonitorVariablesSet { get; private set; } = new HashSet<string>();
+
+        // iniBuilds A350 Monitor Manager (Ctrl+M, A350MonitorManagerForm). Consulted when AircraftCode ==
+        // "INI_A350" at the generic gate (its switch combos) AND via the Suppressed wrap (its lights, which the
+        // definition speaks from inside ProcessSimVarUpdate). Persisted across sessions.
+        public List<string> A350DisabledMonitorVariables { get; set; } = new List<string>();
+
+        /// <summary>Runtime-only HashSet sidecar of <see cref="A350DisabledMonitorVariables"/>. See <see cref="FenixDisabledMonitorVariablesSet"/>.</summary>
+        [JsonIgnore]
+        public HashSet<string> A350DisabledMonitorVariablesSet { get; private set; } = new HashSet<string>();
 
         // Auto-announced BlueBird 757-200 variables the user has muted via the 757 Monitor Manager
         // (Ctrl+M, BBS757MonitorManagerForm). Consulted in MainForm.OnSimVarUpdated when
@@ -654,8 +674,8 @@ public class UserSettings
         }
 
     /// <summary>
-    /// Rebuilds the eight *DisabledMonitorVariables HashSet sidecars from their backing Lists.
-    /// Every known mutation of those lists (the Fenix/PMDG/A380/HS787/A32NX/iFly/MD-11/757 monitor-manager
+    /// Rebuilds the nine *DisabledMonitorVariables HashSet sidecars from their backing Lists.
+    /// Every known mutation of those lists (the Fenix/PMDG/A380/HS787/A32NX/iFly/MD-11/757/A350 monitor-manager
     /// forms' ItemCheck handlers, FlyByWireA380Definition's ToggleECAMMonitoring hotkey, and
     /// SettingsManager.SeedFenixMonitorDefaults) is immediately followed by SettingsManager.Save,
     /// which calls this — so a mutation is never visible to the List without also being visible
@@ -671,6 +691,7 @@ public class UserSettings
         A32NXDisabledMonitorVariablesSet = new HashSet<string>(A32NXDisabledMonitorVariables);
         IFlyDisabledMonitorVariablesSet = new HashSet<string>(IFlyDisabledMonitorVariables);
         Md11DisabledMonitorVariablesSet = new HashSet<string>(Md11DisabledMonitorVariables);
+        A350DisabledMonitorVariablesSet = new HashSet<string>(A350DisabledMonitorVariables);
         BBS757DisabledMonitorVariablesSet = new HashSet<string>(BBS757DisabledMonitorVariables);
     }
 

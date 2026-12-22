@@ -604,4 +604,25 @@ public interface IAircraftDefinition
     /// (live-verified: its radios tune only through the RMP).
     /// </summary>
     string? StockComTuningRefusal { get; }
+
+    /// <summary>
+    /// Null when this aircraft has no way of its own to tune COM 1; otherwise tunes it in place of the stock events and
+    /// answers what that slot then holds, in Hz, or null when it did not report: the iniBuilds A350's RMP keys
+    /// (it has no stock COM radio). Called on the UI thread.
+    /// </summary>
+    Task<double?>? TuneCom1Own(SimConnect.SimConnectManager sim, int frequencyHz, bool active);
+
+    /// <summary>
+    /// Null when <see cref="TuneCom1Own"/> can run now; otherwise the sentence to speak INSTEAD of calling it: the iniBuilds
+    /// A350's RMPs busy with a tuning panel's tune, or no way to write to the aircraft. Asked right before it, on the UI thread.
+    /// </summary>
+    string? OwnComTuningRefusal(SimConnect.SimConnectManager sim);
+
+    /// <summary>
+    /// Null when this aircraft has no metric altitude mode (the A and Q read-outs speak the bare
+    /// number); otherwise whether it is on: the FBW A380's FCU MTRS, the iniBuilds A350's METRIC ALT.
+    /// While it is on, A and Q read metres and the altitude call-outs run in 300 m bands ([TKO-4]);
+    /// while it is off, A and Q say "feet".
+    /// </summary>
+    bool? MetricAltitude { get; }
 }

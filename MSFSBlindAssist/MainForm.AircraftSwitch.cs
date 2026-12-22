@@ -158,6 +158,7 @@ public partial class MainForm
             "HW_A330" => new HeadwindA330Definition(),
             "IFLY_737MAX8" => new IFly737MAXDefinition(),
             "TFDI_MD11" => new TFDiMD11Definition(),
+            IniBuildsA350Definition.Code => new IniBuildsA350Definition(),
             "BBS_757" => new BBS757Definition(),
             // Future aircraft will be added here
             _ => new FlyByWireA320Definition() // Default to A320
@@ -686,6 +687,246 @@ public partial class MainForm
         coherentFwsFailureClient.Start();
     }
 
+    /// <summary>
+    /// The A350 display tick's E/WD hook (<c>A350PfdMonitor.EcamDrawn</c>, called on the tick's pool thread) with the runway
+    /// condition knob behind it ([A350-41]): the tick's readings go to the E/WD monitor (<paramref name="observe"/>) as before,
+    /// and then, whether or not that threw, the knob's follow is posted to the UI thread (<paramref name="post"/>: the knob may
+    /// send what waited for the reading, [SIM-20]) and runs there only while the A350 is still the aircraft
+    /// (<paramref name="isAircraft"/>). A static so a test can reach it (A350RunwayConditionRowsTests): no test can build MainForm.
+    /// </summary>
+    internal static Action<Aircraft.A350.Display.A350ScreenReading?, Aircraft.A350.Display.A350ScreenReading?> A350EcamDrawn(
+        Action<Aircraft.A350.Display.A350ScreenReading?, Aircraft.A350.Display.A350ScreenReading?> observe,
+        Action<Action> post, Func<bool> isAircraft, Action follow) =>
+        (ewd, sd) =>
+        {
+            try
+            {
+                observe(ewd, sd);
+            }
+            finally
+            {
+                post(() =>
+                {
+                    if (isAircraft()) follow();
+                });
+            }
+        };
+
+    // The A350 display reader (idempotent): prepares in the background (longer the first time per A350
+    // version, spoken "A350 displays getting ready" / "ready") and is handed to
+    // the definition, which draws through it.
+    private void StartA350DisplayService()
+    {
+        if (a350DisplayService != null) return;
+        // Whether a Ctrl+M row is unticked, asked by its key: the reader's own (low memory), the E/WD monitor's, the display
+        // monitor's and the definition's.
+        Func<string, bool> muted = key => Settings.SettingsManager.Current.A350DisabledMonitorVariablesSet.Contains(key);
+        a350DisplayService = new Aircraft.A350.Display.A350DisplayService();
+        // Everything said while the A350's reader runs goes in a350_speech.log, what is unticked in Ctrl+M in the main log:
+        // together they answer "it never told me" from a pilot's logs.
+        announcer.Trace = Aircraft.A350.Display.A350SpeechLog.Said;
+        Log.Info("A350", "Ctrl+M rows unticked: " + string.Join(", ", Settings.SettingsManager.Current.A350DisabledMonitorVariablesSet));
+        a350DisplayService.Muted = muted;
+        // The reader speaks from its worker thread and the monitors from pool threads: each line is posted to the UI thread,
+        // the only one the announcer speaks from (off it a line is lost unheard, [A380C-22]).
+        a350DisplayService.Spoken += line => SafeBeginInvoke(() => announcer.Announce(line));
+        // Why nothing can be read is said only in an A350 flight (the menu or another aircraft finds no A350).
+        a350DisplayService.A350Flight = () => simConnectManager is { IsConnected: true } sim && sim.FlightRunning
+            && sim.CurrentAircraftTitle.Contains("A350", StringComparison.OrdinalIgnoreCase);
+        // What the displays show straight from the sim (engine N2, baro settings): answered from the streamed cache.
+        var avars = new Aircraft.A350.Display.A350AVarAnswers(key => simConnectManager?.GetCachedVariableValue(key),
+            ask => Log.Info("A350Display", "the displays asked an A: var MSFSBA does not stream: " + ask));
+        a350DisplayService.AVarAnswer = avars.Answer;
+        // The idents it asks through calculator code (NAV 2, both ADFs): from the NAV radio read, every 2 s.
+        var idents = new Aircraft.A350.Display.A350CalcStrings();
+        a350DisplayService.CalcStringAnswer = idents.Answer;
+        a350IdentTimer = new System.Windows.Forms.Timer { Interval = 2000 };
+        // One ask out at a time (A350IdentPoll): each leaves a handler waiting for its answer, and a sim that does not answer
+        // would collect one every tick.
+        var identPoll = new Aircraft.A350.Display.A350IdentPoll();
+        a350IdentTimer.Tick += (_, _) =>
+        {
+            if (simConnectManager is not { IsConnected: true } sim || identPoll.Ask(DateTime.UtcNow) is not int ticket) return;
+            sim.RequestNavRadioInfo(d =>
+            {
+                if (identPoll.Answered(ticket))
+                    idents.Update(d.Nav1Ident ?? "", d.Nav2Ident ?? "", d.Adf1Ident ?? "", d.Adf2Ident ?? "");
+            });
+        };
+        a350IdentTimer.Start();
+        var service = a350DisplayService;
+        // A red E/WD line or PFD flag interrupts (plan 28, D11): the monitors hand a read's first red line to speakNow, and one
+        // gate for the service lets one interrupt through in four seconds; one it refuses is queued like any other line.
+        var interruptGate = new Aircraft.A350.Display.A350InterruptGate();
+        Action<string> speak = line => SafeBeginInvoke(() => announcer.Announce(line));
+        Action<string> speakNow = line => SafeBeginInvoke(() =>
+        {
+            if (interruptGate.TryInterrupt(DateTime.UtcNow)) announcer.AnnounceImmediate(line);
+            else announcer.Announce(line);
+        });
+        // What a tick's readers say is collected and spoken at the tick's end, the interrupting line first (plan 28, R6): an
+        // interrupt cancels the screen reader's pending speech, so a line queued ahead of it in the tick would be lost.
+        var tickSpeech = new Aircraft.A350.Display.A350TickSpeech(speak, speakNow);
+        a350EcamMonitor = new Aircraft.A350.Display.A350EcamMonitor(
+            muted,
+            tickSpeech.Say,
+            speakNow: tickSpeech.SayNow);
+        // The displays, asked for by screen: the captain's side (the E/WD and SD for the E/WD call-outs, the PFD for the FMA
+        // call-outs, one Ctrl+M row per column, the ND, the MFD for the FMS messages) each tick in one read, the first officer's
+        // screens while someone reads them (A350PfdMonitor.QuietScreens); and, as gauges, RMP 1 and the SFD in turn and a
+        // display only a status display or window reads while it is read (A350PfdMonitor.Quiet), all in one reading a tick
+        // (A350DisplayService.ReadAsync(screens, gauges)). Each screen's latest reading
+        // and each gauge's latest draw feeds its status display. The E/WD monitor is fed from the tick, never by a reading of its own.
+        var ecam = a350EcamMonitor;
+        a350PfdMonitor = new Aircraft.A350.Display.A350PfdMonitor(
+            async (screens, gauges) => await service.ReadAsync(screens, gauges),
+            muted,
+            tickSpeech.Say,
+            speakNow: tickSpeech.SayNow) { TickEnded = tickSpeech.Flush };
+        // The engine and warning display and the system display of each tick go to the E/WD monitor as their own readings, paired
+        // (A350Ewd.Pair: no 1.2.8 "CTR" gauge is composed, plan v2-05 Task 9); a tick that could not read either hands it nothing, as
+        // a failed draw did. The FMA, the flags and the FMS messages are read by the monitor itself, from the PFD's and the MFD's own captures.
+        a350PfdMonitor.EcamDrawn = (ewd, sd) =>
+            ecam.Observe(Aircraft.A350.Display.A350Ewd.Pair(new[] { ewd, sd }));
+        if (currentAircraft is IniBuildsA350Definition a350)
+        {
+            a350.Displays = a350DisplayService;
+            a350.Ecam = a350EcamMonitor;
+            a350.Pfd = a350PfdMonitor;
+            // A TCAS resolution advisory notes its time on the same gate, so a red display line just after it is queued.
+            a350.InterruptGate = interruptGate;
+            // The runway condition knob's menu ([A350-41]) is followed from the E/WD reading each tick has just kept, with no read
+            // of its own: after the E/WD monitor had its screens, on the UI thread (the knob may send what waited for the reading,
+            // [SIM-20]) and only while it is the aircraft. What it says is queued. The open panel's "Runway condition" combo is
+            // filled again whenever the knob says its items or its item changed (SimVarDefinition.RunTimeComboItems).
+            a350.RunwayConditionComboChanged = () => RefreshRunTimeCombo(Aircraft.A350.A350RunwayCondition.Key);
+            a350PfdMonitor.EcamDrawn = A350EcamDrawn(
+                (ewd, sd) => ecam.Observe(Aircraft.A350.Display.A350Ewd.Pair(new[] { ewd, sd })),
+                SafeBeginInvoke,
+                () => ReferenceEquals(currentAircraft, a350),
+                () => a350.FollowRunwayConditionMenu(announcer));
+            // The FMS messages heard with the MFD window closed: quiet while it is open (it says them). A dark MFD's reading is never
+            // handed to the message reader: the monitor judges it from the draw, so no MfdDark is set.
+            a350PfdMonitor.MfdWindowOpen = () => a350.MfdWindowOpen;
+            // The PFD and ND the call-outs follow each tick (the captain's while its PFD is shown, else the first officer's:
+            // A350MonitorSource), for the ND's background reads (a350.ObserveCaptainNd, handed on from the monitor's pool
+            // thread, so what the definition says goes into the tick's speech like the monitors' own, and only while it is the
+            // aircraft): the ND's own capture and the PFD's beside it, which the radio altitude is read from (each the same reader on
+            // either side, plan v2-04 Task 5). A tick whose ND or PFD could not be read hands nothing on.
+            a350PfdMonitor.SourceDrawn = (pfd, nd, at, settling) =>
+            {
+                static bool Readable(Aircraft.A350.Display.A350ScreenReading r) =>
+                    !r.Failed && (r.Dark || r.Shown is null || r.Shown.Capture.Ok);
+                if (ReferenceEquals(currentAircraft, a350) && nd != null && Readable(pfd) && Readable(nd))
+                    a350.ObserveCaptainNd(nd.Dark ? null : nd.Shown?.Capture, at, settling, muted, tickSpeech.Say, tickSpeech.SayNow, nd.Dark,
+                        pfd.Dark ? null : pfd.Shown?.Capture);
+            };
+            // And, on each tick the E/WD monitor read, the ATC mailbox from the reading of the system display that draws it (plan
+            // v2-03 Task 5; the same tick's, the monitor's latest): a new uplink read out, queued into the tick's speech (it never
+            // interrupts), only while it is the aircraft. The mailbox window stays silent.
+            ecam.UnitRead = (_, _, settling) =>
+            {
+                if (ReferenceEquals(currentAircraft, a350))
+                    a350.ObserveMailbox(a350PfdMonitor.Latest(Aircraft.A350.Display.A350Screen.SystemDisplay), settling, muted, tickSpeech.Say);
+            };
+            // The FMS's take-off speeds in each reading: said as entered, and the roll call-outs' speeds.
+            a350DisplayService.TakeoffSpeedsRead += speeds => SafeBeginInvoke(() =>
+            {
+                if (ReferenceEquals(currentAircraft, a350)) a350.ObserveTakeoffSpeeds(speeds, announcer);
+            });
+            // And its approach minimums, set, changed or cleared.
+            a350DisplayService.MinimumsRead += minimums => SafeBeginInvoke(() =>
+            {
+                if (ReferenceEquals(currentAircraft, a350)) a350.ObserveMinimums(minimums, announcer);
+            });
+            // And BTV's rollout: the distance to the exit and the runway remaining.
+            a350DisplayService.BtvRead += btv => SafeBeginInvoke(() =>
+            {
+                if (ReferenceEquals(currentAircraft, a350)) a350.ObserveBtv(btv, announcer);
+            });
+            // The six units' states, for the display power keys' labels: A350UnitStates is thread-safe and touches no control, so the
+            // service's worker thread notes into it directly; removed when the aircraft is switched away (StopA350DisplayService).
+            a350DisplayService.UnitsRead += a350.UnitStates.Note;
+            a350UnitsNoted = a350.UnitStates;
+            // A power key's label follows its unit within one reading, whoever changed it: the keys whose state changed (the first
+            // reading names every key with a state) are relabeled on the UI thread; nothing is said here (the press read-back is
+            // the definition's own, A350 ConfirmPowerKeyAsync).
+            a350UnitsChanged = keys => SafeBeginInvoke(() =>
+            {
+                if (!ReferenceEquals(currentAircraft, a350)) return;
+                foreach (var key in keys) RefreshDescribedState(key);
+            });
+            a350.UnitStates.Changed += a350UnitsChanged;
+            // A display moved to another unit nobody pressed a key for, and a unit that failed or went off: said once, queued (never an
+            // interrupt), from the same reading. The call-out's own clock work is on the service's thread; what it says is posted to the
+            // UI thread, only while it is the aircraft. The Ctrl+M row mutes it; a display key pressed through MSFSBA is its own echo.
+            var unitChange = new Aircraft.A350.Display.A350UnitChangeCallout(
+                () => a350.DisplayKeyPress.Last,
+                muted,
+                line => SafeBeginInvoke(() =>
+                {
+                    if (ReferenceEquals(currentAircraft, a350)) announcer.Announce(line);
+                }));
+            a350.UnitChange = unitChange;
+            a350UnitChangeFed = unitChange.Feed;
+            a350DisplayService.UnitsRead += a350UnitChangeFed;
+            // And the sim's pause: the aircraft's own, at the top of descent or an autopilot drop.
+            a350DisplayService.PauseRead += pause => SafeBeginInvoke(() =>
+            {
+                if (ReferenceEquals(currentAircraft, a350)) a350.ObservePause(pause, announcer);
+            });
+            // The aircraft's own crash window ([A350-35]): asked every 3 s in the center upper unit's view, on its own loop, only in an
+            // A350 flight; said once as it appears, queued (a background change), in the aircraft's words; while it shows it heads
+            // every A350 display window, whose pictures are frozen.
+            var crashView = new Aircraft.A350.Display.A350CrashView();
+            a350CrashPoll = new Aircraft.A350.Display.A350CrashPoll(crashView.ReadAsync,
+                line => SafeBeginInvoke(() =>
+                {
+                    if (ReferenceEquals(currentAircraft, a350)) announcer.Announce(line);
+                }),
+                a350DisplayService.A350Flight);
+            a350.CrashPoll = a350CrashPoll;
+        }
+        a350DisplayService.Start();
+        a350PfdMonitor.Start();
+        a350CrashPoll?.Start();
+    }
+
+    private void StopA350DisplayService(IAircraftDefinition? owner = null)
+    {
+        announcer.Trace = null;
+        if (a350UnitsNoted is { } noted && a350DisplayService is { } units)
+            units.UnitsRead -= noted.Note;
+        if (a350UnitsNoted is { } states && a350UnitsChanged is { } changed)
+            states.Changed -= changed;
+        if (a350UnitChangeFed is { } fed && a350DisplayService is { } feeder)
+            feeder.UnitsRead -= fed;
+        a350UnitsNoted = null;
+        a350UnitsChanged = null;
+        a350UnitChangeFed = null;
+        if ((owner ?? currentAircraft) is IniBuildsA350Definition a350)
+        {
+            // Nothing reads the E/WD any more: the runway condition combo empties (while its panel is still this aircraft's).
+            a350.ForgetRunwayConditionMenu();
+            a350.RunwayConditionComboChanged = null;
+            a350.UnitChange = null;
+            a350.CrashPoll = null;
+            a350.Displays = null;
+            a350.Ecam = null;
+            a350.Pfd = null;
+        }
+        a350IdentTimer?.Dispose();
+        a350IdentTimer = null;
+        a350CrashPoll?.Dispose();
+        a350CrashPoll = null;
+        a350EcamMonitor?.Dispose();
+        a350EcamMonitor = null;
+        a350PfdMonitor?.Dispose();
+        a350PfdMonitor = null;
+        a350DisplayService?.Dispose();
+        a350DisplayService = null;
+    }
+
     private void StopA380EWDMonitor(IAircraftDefinition? owner = null)
     {
         // `owner` lets the aircraft-swap cleanup clear the flag on the OUTGOING def —
@@ -836,6 +1077,11 @@ public partial class MainForm
         if (oldAircraft is TFDiMD11Definition oldMd11 && !ReferenceEquals(oldAircraft, newAircraft))
             oldMd11.Dispose();
 
+        // The A350's definition lets go of any button it is still holding (a hold button's press, a spring
+        // switch's nudge) and stops writing before the next aircraft takes over.
+        if (oldAircraft is IniBuildsA350Definition oldA350 && !ReferenceEquals(oldAircraft, newAircraft))
+            oldA350.Dispose();
+
         // An armed liftoff → Hand Fly handoff must not survive the switch — its
         // confirm could otherwise fire against the new aircraft in the middle of
         // the re-registration churn below (same hygiene as the disconnect path
@@ -863,6 +1109,8 @@ public partial class MainForm
         // every button shows a bare label (Attach used to run only from a press or a hotkey).
         if (newAircraft is TFDiMD11Definition newMd11)
             newMd11.Attach(simConnectManager);
+        if (newAircraft is IniBuildsA350Definition newA350)
+            newA350.Attach(simConnectManager);
         // The 757 reads the loaded aircraft's title through it, for the engine type its section lists follow.
         if (newAircraft is BBS757Definition newBbs757)
             newBbs757.Attach(simConnectManager);
@@ -1043,6 +1291,13 @@ public partial class MainForm
             md11MonitorManagerForm = null;
         }
 
+        // The A350's, for the same stale-snapshot reason.
+        if (a350MonitorManagerForm != null && !a350MonitorManagerForm.IsDisposed)
+        {
+            a350MonitorManagerForm.Dispose();
+            a350MonitorManagerForm = null;
+        }
+
         // The MD-11 EFB client holds the ONE inspector socket Coherent allows for that view —
         // leaving it open would block the page for the rest of the process, so the next aircraft
         // (or a re-loaded MD-11) could never connect to its EFB again.
@@ -1091,6 +1346,10 @@ public partial class MainForm
         pmdgCoherentEfbFirstOfficerForm?.Dispose(); pmdgCoherentEfbFirstOfficerForm = null;
         coherentPmdgEfbCaptain?.Dispose(); coherentPmdgEfbCaptain = null;
         coherentPmdgEfbFirstOfficer?.Dispose(); coherentPmdgEfbFirstOfficer = null;
+        a350FapForm?.Dispose(); a350FapForm = null;
+        coherentA350Fap?.Dispose(); coherentA350Fap = null;
+        a350EfbCaptainForm?.Dispose(); a350EfbCaptainForm = null; coherentA350EfbCaptain?.Dispose(); coherentA350EfbCaptain = null;
+        a350EfbFirstOfficerForm?.Dispose(); a350EfbFirstOfficerForm = null; coherentA350EfbFirstOfficer?.Dispose(); coherentA350EfbFirstOfficer = null;
 
         // The First Officer window was disposed at the top of this method.
 
@@ -1144,6 +1403,7 @@ public partial class MainForm
             hs787MonitorManagerForm = null;
         }
         StopA380EWDMonitor(oldAircraft);
+        StopA350DisplayService(oldAircraft);
 
         // Dispose HS 787 forms when switching aircraft
         if (hs787FMCForm != null && !hs787FMCForm.IsDisposed)
@@ -1197,6 +1457,9 @@ public partial class MainForm
             coherentClient.SetActive(false);   // connect + install agent now; scrape only while the MCDU window is open
             StartA380EWDMonitor();
         }
+
+        if (newAircraft.AircraftCode == IniBuildsA350Definition.Code)
+            StartA350DisplayService();
 
         // The HS787 CDU + EFB open their own Coherent debugger connections on demand (from
         // their forms) — no HTTP bridge to start. The IRS-alignment monitor runs continuously
@@ -1327,6 +1590,7 @@ public partial class MainForm
         headwindA330MenuItem.Checked = false;
         ifly737MaxMenuItem.Checked = false;
         tfdiMd11MenuItem.Checked = false;
+        iniBuildsA350MenuItem.Checked = false;
         bbs757MenuItem.Checked = false;
 
         // Set the check on the current aircraft's menu item.
@@ -1335,6 +1599,10 @@ public partial class MainForm
         if (currentAircraft is TFDiMD11Definition)
         {
             tfdiMd11MenuItem.Checked = true;
+        }
+        else if (currentAircraft is IniBuildsA350Definition)
+        {
+            iniBuildsA350MenuItem.Checked = true;
         }
         else if (currentAircraft is HeadwindA330Definition)
         {

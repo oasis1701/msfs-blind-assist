@@ -192,7 +192,7 @@ VG measures altitude as the SimConnect **reference datum** (`PLANE ALTITUDE − 
 
 `GlideslopeAltitudeBiasFt` fixes (1): `idealAltitudeAGL = distance·tan(3°) + GlideslopeAltitudeBiasFt`. `FlareAltitudeBiasFt` fixes (2): `wheelHeightAGL = measuredAltitude − FlareAltitudeBiasFt`, and the flare's start and its two calls test `wheelHeightAGL`. Touchdown is not a height at all (see "The flare carries on to the ground" below). The two are applied in **different code paths** and were measured separately (on the beam vs. near the ground, different attitudes) — they are deliberately **not** one shared constant. Set either to `0` to disable that correction.
 
-The 777's glideslope bias (80) is measured against a coupled ILS autoland; the other aircraft's glideslope biases are estimates (≈50 ft TCH + a smaller datum offset) pending in-sim calibration. The wheel offsets are read from the aircraft's files.
+The 777's glideslope bias (80) is measured against a coupled ILS autoland, and the iniBuilds A350's (53) on three coupled ILS approaches: `PLANE ALTITUDE − threshold elevation − distance·tan(3°)`, the distance from the landing threshold, had a median of 52 to 54 ft (OMDB 12L twice on 2026-10-30, VCBI 04 on 2026-11-03, before the A350's version 2). The other aircraft's glideslope biases are estimates (≈50 ft TCH + a smaller datum offset) pending in-sim calibration. The wheel offsets are read from the aircraft's files.
 
 ### Reading the wheel offset
 
@@ -213,8 +213,10 @@ The 777's glideslope bias (80) is measured against a coupled ILS autoland; the o
 | Headwind A330-900neo | 16.9 | 18.6 | 19.7 | 19 | 30, estimated |
 | TFDi MD-11 | 18.0 | 19.0 | 19.6 | 19 | 35, estimated |
 | HorizonSim 787-9 | 17.3 | 17.9 | 18.2 | 18 | the default 12 |
+| iniBuilds A350-900 and -900 ULR | 17.1 | 18.0 | 18.6 | 18 | new |
+| iniBuilds A350-1000 | 16.9 | 17.8 | 18.4 | 18 | new |
 
-The first six were read on the owner's PC (MSFS 2024, 2026-11-09). The last three were read by danielw97 the same day with the same script; his report gave the figures, and that every datum was 0, 0, 0 and each aircraft's main wheels share one vertical position, but not the simulator, the add-on versions or which MD-11 variants.
+The first six were read on the owner's PC (MSFS 2024, 2026-11-09). The A330's, the MD-11's and the 787's were read by danielw97 the same day with the same script; his report gave the figures, and that every datum was 0, 0, 0 and each aircraft's main wheels share one vertical position, but not the simulator, the add-on versions or which MD-11 variants. The A350's were read on the owner's PC on 2026-12-22, from version 2.0.0.
 
 How far the method is checked:
 
@@ -238,7 +240,7 @@ public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
 };
 ```
 
-Every concrete aircraft declares its own `GetVisualGuidanceProfile()` override. `FlyByWireA320Definition`, `FenixA320Definition`, `HeadwindA330Definition`, `PMDG777Definition` and `TFDiMD11Definition` each spell out a profile, so the math is explicitly keyed per airframe and the FBW / Fenix glidepath biases can be calibrated independently. The A380, the 787 and both 737s override only the wheel offset and take every other value from the default. The `BaseAircraftDefinition` default is only a fallback for an aircraft with no visual-guidance tuning. The Fenix A320's rate caps are the values validated in earlier flight testing — left unchanged; its glideslope bias (60) is still an estimate.
+Every concrete aircraft declares its own `GetVisualGuidanceProfile()` override. `FlyByWireA320Definition`, `FenixA320Definition`, `HeadwindA330Definition`, `PMDG777Definition`, `TFDiMD11Definition` and `IniBuildsA350Definition` each spell out a profile, so the math is explicitly keyed per airframe and the FBW / Fenix glidepath biases can be calibrated independently. The A380, the 787 and both 737s override only the wheel offset and take every other value from the default. The `BaseAircraftDefinition` default is only a fallback for an aircraft with no visual-guidance tuning. The Fenix A320's rate caps are the values validated in earlier flight testing — left unchanged; its glideslope bias (60) is still an estimate.
 
 ## How the guidance law works
 

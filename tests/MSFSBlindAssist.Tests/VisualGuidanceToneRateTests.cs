@@ -30,6 +30,7 @@ public class VisualGuidanceToneRateTests
     [InlineData(typeof(IFly737MAXDefinition))]
     [InlineData(typeof(TFDiMD11Definition))]
     [InlineData(typeof(HorizonSim787Definition))]
+    [InlineData(typeof(IniBuildsA350Definition))]
     public void Every_airliners_tone_moves_at_the_measured_rates(Type definition)
     {
         var aircraft = (IAircraftDefinition)Activator.CreateInstance(definition)!;

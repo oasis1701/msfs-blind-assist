@@ -30,6 +30,7 @@ public class VisualGuidanceWheelOffsetTests
     [InlineData(typeof(HeadwindA330Definition), 19)]    // 18.6, read by danielw97
     [InlineData(typeof(TFDiMD11Definition), 19)]        // 19.0, read by danielw97
     [InlineData(typeof(HorizonSim787Definition), 18)]   // 17.9, read by danielw97
+    [InlineData(typeof(IniBuildsA350Definition), 18)]   // 18.0 the A350-900 and the ULR, 17.8 the A350-1000 (2026-12-22)
     public void The_wheel_offset_is_the_one_read_from_the_aircrafts_files(Type definition, double expectedFt)
     {
         var aircraft = (IAircraftDefinition)Activator.CreateInstance(definition)!;

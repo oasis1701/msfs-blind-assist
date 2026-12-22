@@ -441,6 +441,7 @@ The tablet you get depends on the aircraft:
 | Fenix A320 | Input Shift+T | Fenix EFB |
 | iFly 737 MAX8 | Input Shift+T | iFly 737 EFB |
 | BlueBird 757-200 | Input Shift+T | 757 EFB |
+| iniBuilds A350 | Input Shift+T, or Input Ctrl+Shift+T for the First Officer's tablet | A350 EFB (with "(First Officer)" for the First Officer's tablet) |
 | HorizonSim 787-9 | none | BA says *"787 E F B not available."* |
 
 </div>
@@ -451,13 +452,15 @@ The tablet you get depends on the aircraft:
 
 </div>
 
+The A350 also has an OIS on each side, with the performance pages and the loadsheet: Input Alt+T opens the captain's ("A350 OIS"), and Input Alt+Shift+T the First Officer's.
+
 The aircraft must be loaded and its tablet working; nothing needs installing in your Community folder. Each tablet's pages are described in [Airbus Aircraft](airbus-aircraft.md) and [Boeing Aircraft and the MD-11](boeing-aircraft-and-the-md-11.md).
 
 MSFS 2024 also has a tablet of its own, meant for its default aircraft, which have no tablet of their own. BA opens it from the Extras menu, but it is not a replacement for the tablets above: see [The In-Sim Tablet (MSFS 2024)](#in-sim-tablet).
 
 ### The flyPad, PMDG and MD-11 tablets {#the-flypad-pmdg-and-md-11-tablets}
 
-The FlyByWire flyPad, the PMDG tablet and the MD-11 EFB all open in the same kind of window. BA reads the live tablet page and shows it as a simple web page inside the window, so your screen reader treats it exactly like a web page in your browser.
+The FlyByWire flyPad, the PMDG tablet and the MD-11 EFB all open in the same kind of window, and so do the A350's EFB tablet and OIS. BA reads the live tablet page and shows it as a simple web page inside the window, so your screen reader treats it exactly like a web page in your browser.
 
 At the top of the window are two status lines: the connection status (for example *"flyPad connected (42 elements)"*) and the current page (*"Page: Ground"*). Below them is the page itself.
 
@@ -519,7 +522,7 @@ MSFS 2020 has no such tablet.
 
 <div class="callout warning" role="note" markdown="1">
 
-**Warning:** These aircraft have their own tablet and flight computer: the FlyByWire A320neo and A380X, the Headwind A330-900neo, the Fenix A320, the PMDG 737 and 777, the iFly 737 MAX8, the TFDi MD-11, the BlueBird 757-200 and the HorizonSim 787-9. On them, use the aircraft's own tablet (Input Shift+T, see [Aircraft EFBs](#aircraft-efb)) and flight computer, and never send a flight plan from the in-sim tablet: it causes problems with the aircraft.
+**Warning:** These aircraft have their own tablet and flight computer: the FlyByWire A320neo and A380X, the Headwind A330-900neo, the Fenix A320, the PMDG 737 and 777, the iFly 737 MAX8, the TFDi MD-11, the BlueBird 757-200, the HorizonSim 787-9 and the iniBuilds A350. On them, use the aircraft's own tablet (Input Shift+T, see [Aircraft EFBs](#aircraft-efb)) and flight computer, and never send a flight plan from the in-sim tablet: it causes problems with the aircraft.
 
 </div>
 

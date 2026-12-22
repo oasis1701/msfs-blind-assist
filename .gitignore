@@ -179,3 +179,6 @@ ifly-aircraft-737max8/
 # the repo (locally and in CI), so these appear on every run.
 __pycache__/
 *.py[cod]
+
+# The A350 display component: closed, bundled into releases from the layouts store; a local copy goes here.
+/a350-display/

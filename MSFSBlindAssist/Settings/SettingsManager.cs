@@ -77,6 +77,8 @@ public static class SettingsManager
                     SeedTakeoffAssistToneConvention(defaultSettings, freshInstall: true);
                     SeedFenixMonitorDefaults(defaultSettings); // sets flag + saves
                     SeedPmdgMonitorDefaults(defaultSettings);
+                    bool a350FreshSeeded = SeedA350MonitorDefaults(defaultSettings);
+                    if (SeedA350NextWaypointOn(defaultSettings) || a350FreshSeeded) Save(defaultSettings);
                     return defaultSettings;
                 }
 
@@ -107,6 +109,8 @@ public static class SettingsManager
                 }
                 SeedFenixMonitorDefaults(settings); // one-time: default-disable the noisy clock counters
                 SeedPmdgMonitorDefaults(settings);  // one-time: default-silence the cycling window-heat ON annunciators
+                bool a350Seeded = SeedA350MonitorDefaults(settings);   // legacy marker only
+                if (SeedA350NextWaypointOn(settings) || a350Seeded) Save(settings);   // one-time: the A350's next-waypoint call-out ticked
                 if (CarryRenamedMonitorMutes(settings)) Save(settings);
                 // Deserialization bypasses the property setters' usual mutation path, so the
                 // *DisabledMonitorVariablesSet sidecars (populated by field initializers to
@@ -256,6 +260,36 @@ public static class SettingsManager
                     s.FenixDisabledMonitorVariables.Add(key);
             }
             Save(s);
+        }
+
+        /// <summary>
+        /// The legacy seed. It once started the A350's next-waypoint call-out unticked (the owner's
+        /// answer of 2026-10-31); the owner reversed that, so it now only sets its marker and adds
+        /// nothing. The marker stays because settings files already carry it as true;
+        /// <see cref="SeedA350NextWaypointOn"/> undoes what it did to them. Returns whether it set
+        /// the marker (the caller saves).
+        /// </summary>
+        internal static bool SeedA350MonitorDefaults(UserSettings s)
+        {
+            if (s.A350MonitorDefaultsSeeded) return false;
+            s.A350MonitorDefaultsSeeded = true;
+            return true;
+        }
+
+        /// <summary>
+        /// One-time reversal of the old seed: the A350's next-waypoint call-out starts ticked, and a
+        /// file that holds the old unticked seed is ticked once. Guarded by its own marker, so a
+        /// pilot who unticks the row afterwards keeps it unticked. Returns whether it ran (the
+        /// caller saves). Literal key: Settings does not reach into the aircraft definitions
+        /// (A350WaypointCallout.Key).
+        /// </summary>
+        internal static bool SeedA350NextWaypointOn(UserSettings s)
+        {
+            if (s.A350NextWaypointOnSeeded) return false;
+            s.A350NextWaypointOnSeeded = true;
+            s.A350DisabledMonitorVariables.Remove("A350_ND_NEXT_WAYPOINT");
+            s.RebuildDisabledMonitorVariableCaches();
+            return true;
         }
 
         /// <summary>
