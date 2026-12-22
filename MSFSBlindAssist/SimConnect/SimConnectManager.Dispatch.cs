@@ -836,6 +836,41 @@ public partial class SimConnectManager
                 });
                 break;
 
+            case DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_1:
+            case DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_2:
+            case DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_3:
+            case DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_4:
+            {
+                // One NAV radio's glideslope needle, about once a second while visual guidance
+                // runs: for its flight recording only (VisualGuidanceManager.UpdateGlideslopeNeedle).
+                var needleData = (GlideslopeNeedleData)data.dwData[0];
+                int needleNav = (int)data.dwRequestID - (int)DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_1 + 1;
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_GLIDESLOPE",
+                    Value = needleData.ErrorDegrees,
+                    Description = "",
+                    GlideslopeNeedle = new GlideslopeNeedleSample(needleNav, needleData.HasGlideSlope >= 0.5,
+                        needleData.ErrorDegrees, needleData.AngleDegrees)
+                });
+                break;
+            }
+
+            case DATA_REQUESTS.REQUEST_VISUAL_GUIDANCE_STATE:
+            {
+                // Airspeed, flaps, gear and wind, about once a second while visual guidance runs:
+                // for its flight recording only (VisualGuidanceManager.RecordAircraftState).
+                var stateData = (VisualGuidanceStateData)data.dwData[0];
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_STATE",
+                    Value = stateData.AirspeedKnots,
+                    Description = "",
+                    VisualGuidanceState = stateData
+                });
+                break;
+            }
+
             case (DATA_REQUESTS)508: // Manual-landing flare/rollout assist — consolidated frame
                 FlareAssistData faData = (FlareAssistData)data.dwData[0];
 

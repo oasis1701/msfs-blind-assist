@@ -21,20 +21,19 @@ public partial class FenixA320Definition : BaseAircraftDefinition
     public override FCUControlType GetVerticalSpeedControlType() => FCUControlType.IncrementDecrement;
 
     // Visual-guidance profile — Fenix A320. Declared explicitly so the math is keyed to this
-    // specific profile rather than inherited from the base default. Approach AoA / Vref /
-    // rate caps are the A320 numbers validated in earlier flight testing on the Fenix and
-    // are left unchanged. The glidepath biases (GlideslopeAltitude / FlareAltitude) are
-    // estimates pending an in-sim coupled-ILS-autoland check.
+    // specific profile rather than inherited from the base default. The rate caps are the
+    // A320 numbers validated in earlier flight testing on the Fenix and are left unchanged. The glidepath bias (GlideslopeAltitude) is an estimate pending an
+    // in-sim coupled-ILS-autoland check. The wheel offset (FlareAltitude) is read from the
+    // Fenix A320's flight_model.cfg, the same for CFM and IAE, sharklets and wingtip fences
+    // (2026-11-09): 10.7 ft at 3° of pitch, and three recorded touchdowns read 10.0 to
+    // 10.8 ft. The A319 and A321 were not read.
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
-        TypicalApproachAoaDeg     = 6.0,
-        ReferenceVrefKnots        = 140.0,
         MaxPitchRateDegPerSec     = 2.5,
         MaxBankRateDegPerSec      = 3.0,
         GlideslopeAltitudeBiasFt  = 60.0,   // estimate — calibrate vs a coupled ILS autoland
-        FlareAltitudeBiasFt       = 12.0,   // estimate
-        FlareTriggerWheelHeightFt = 30.0,   // A320 FCTM: flare initiation at 30 ft RA
-        FlareTargetPitchDeg       = 6.0     // A320 FCTM: flare attitude ~+5–6°
+        FlareAltitudeBiasFt       = 11.0,   // read from the file: 10.7 at 3°
+        FlareTriggerWheelHeightFt = 30.0    // A320 FCTM: flare initiation at 30 ft RA
     };
 
     // Taxi-turn leads (see IAircraftDefinition.TaxiTurnLeadSeconds / TaxiSharpTurnLeadSeconds /

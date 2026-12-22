@@ -720,7 +720,7 @@ The hotkeys and automatic callouts are the A32NX's, including *"V1"*, *"Rotate"*
 ### Things to know {#things-to-know-4}
 
 - **The Ctrl+B altimeter window** sets both sides as on the A32NX. Its own change is not announced twice.
-- **Visual guidance and taxi guidance use widebody settings** on the A330: a heavier, faster approach profile and a slightly earlier turn cue when taxiing, to suit the longer aircraft.
+- **Visual guidance and taxi guidance have settings of their own** on the A330. Visual guidance times the flare from the A330's own wheel height and starts it by 40 feet at the latest, and taxi guidance gives a slightly earlier turn cue, to suit the longer aircraft.
 
 ## iniBuilds A350 {#airbus-a350}
 

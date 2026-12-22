@@ -220,21 +220,23 @@ public partial class TFDiMD11Definition : BaseAircraftDefinition, IDisposable
     public override Dictionary<string, string> GetButtonStateMapping() => new();
 
     /// <summary>
-    /// Heavy three-engine widebody. Numbers mirror the 747/777 class (similar approach attitude
-    /// and inertia). The glidepath/flare biases are ESTIMATES — calibrate against a coupled ILS
-    /// autoland before trusting the flare cue, exactly as the 747 and A330 profiles still need.
+    /// Heavy three-engine widebody. The rate caps are the measured ones every airliner has (2.5
+    /// and 3; VisualGuidanceToneRateTests): the pitch 2.0 that stood here, mirroring the 777's,
+    /// was never measured and changed nothing to hear (2026-11-09). The glidepath bias is an
+    /// ESTIMATE — calibrate against a coupled ILS autoland, exactly as the A330 profile still
+    /// needs. The wheel offset (FlareAltitude) is read from the MD-11's flight_model.cfg by
+    /// danielw97 (2026-11-09): 19.0 ft at 3° of pitch (18.0 level, 19.6 at 5°); it was an
+    /// estimated 35, and is not yet checked against a recorded landing. The pitch tone covers
+    /// the default 6°, as on every aircraft (VisualGuidanceToneSoundTests; the owner,
+    /// 2026-11-09); it was 10° here, copied from the 777.
     /// </summary>
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
-        TypicalApproachAoaDeg = 5.0,
-        ReferenceVrefKnots = 155.0,     // MD-11 Vref is high for its size
-        MaxPitchRateDegPerSec = 2.0,
+        MaxPitchRateDegPerSec = 2.5,
         MaxBankRateDegPerSec = 3.0,
         GlideslopeAltitudeBiasFt = 75.0,   // estimate — calibrate vs a coupled ILS autoland
-        FlareAltitudeBiasFt = 35.0,   // estimate
-        FlareTriggerWheelHeightFt = 35.0,
-        FlareTargetPitchDeg = 5.0,
-        TonePitchRangeDeg = 10.0
+        FlareAltitudeBiasFt = 19.0,   // read from the file: 19.0 at 3°
+        FlareTriggerWheelHeightFt = 35.0
     };
 
     public override double TaxiTurnLeadSeconds => 0.6;   // long-wheelbase trijet

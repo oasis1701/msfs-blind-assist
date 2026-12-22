@@ -62,7 +62,7 @@ public partial class MainForm
         }
 
         // If the pilot fired a manual readout query while visual guidance is active, open a
-        // short grace window so VG's per-second bank/centerline callouts don't interrupt the
+        // short grace window so VG's bank callouts don't interrupt the
         // readout mid-sentence. See VisualGuidanceManager.NotifyManualQuery.
         if (visualGuidanceManager.IsActive && IsManualReadoutAction(e.Action))
         {
@@ -396,15 +396,9 @@ public partial class MainForm
             case HotkeyAction.ReadTargetFPM:
                 if (visualGuidanceManager.IsActive)
                 {
-                    double targetFPM = visualGuidanceManager.GetTargetFPM();
-                    double altitudeDeviation = visualGuidanceManager.GetAltitudeDeviation();
-
-                    // Format: "target -600, 1200 high" or "target -200, 1580 low"
-                    string deviationText = altitudeDeviation >= 0
-                        ? $"{Math.Abs(altitudeDeviation):F0} high"
-                        : $"{Math.Abs(altitudeDeviation):F0} low";
-
-                    announcer.AnnounceImmediate($"target {targetFPM:F0}, {deviationText}");
+                    // The phase, the sideways position, then the vertical (VG-22), e.g.
+                    // "On final, 6.2 miles. On the centreline. 40 feet high, target 750 down."
+                    announcer.AnnounceImmediate(visualGuidanceManager.GetStatusReadout());
                 }
                 else
                 {
@@ -749,25 +743,12 @@ public partial class MainForm
                 settings.VisualGuidanceCurrentToneWaveform,
                 settings.VisualGuidanceCurrentToneVolume,
                 settings.VisualGuidanceHardPanTone,
-                currentAircraft.GetVisualGuidanceProfile());
-
-            // PMDG 777: if the FMC has a pilot-entered landing Vref, push it as a live
-            // override of the profile-default reference Vref. The PMDG SDK doesn't expose
-            // AoA (which we read via the standard SimConnect INCIDENCE ALPHA simvar) but
-            // it DOES publish FMC_LandingVREF in its CDA broadcast — snapshot it at VG
-            // activation time. FBW / Fenix A320 have no equivalent SDK field, so they
-            // continue to use the A320 profile default. Snapshot rather than live: if the
-            // pilot re-enters Vref mid-approach (rare), they re-toggle VG to pick it up.
-            if (currentAircraft?.AircraftCode == "PMDG_777" &&
-                simConnectManager?.PMDGDataManager != null)
-            {
-                double fmcVref = simConnectManager.PMDGDataManager.GetFieldValue("FMC_LandingVREF");
-                if (fmcVref > 0)
-                {
-                    visualGuidanceManager.UpdateReferenceVref(fmcVref);
-                    Log.Debug("MainForm", $"VG: pushed PMDG FMC_LandingVREF={fmcVref:F0}kt as ReferenceVref");
-                }
-            }
+                currentAircraft.GetVisualGuidanceProfile(),
+                currentAircraft.AircraftName,
+                simConnectManager.DetectedSimulatorVersion);
+            // The air/ground state as of now, before the first update (the SIM_ON_GROUND handler
+            // keeps it current): pressed on the ground, there is nothing to flare.
+            visualGuidanceManager.UpdateOnGround(_lastOnGround);
 
             // Start monitoring position variables at 1 Hz
             simConnectManager!.StartVisualGuidanceMonitoring();

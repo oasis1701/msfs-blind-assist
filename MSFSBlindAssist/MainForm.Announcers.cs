@@ -782,6 +782,10 @@ public partial class MainForm
             // etc.) that have a SimConnectManager reference can read the latest
             // air/ground state without a separate MainForm dependency.
             simConnectManager.LastKnownOnGround = onGround;
+            // Visual guidance takes "on the ground" from this flag alone, never from a height.
+            // Passed on here, whether or not it is active, so it never disagrees with the
+            // touchdown edge that switches it off below (VG-11).
+            visualGuidanceManager.UpdateOnGround(onGround);
 
             // Turnaround re-baseline for the route-advisory proximity announcements:
             // a liftoff after landing + ≥5 min on the ground is a NEW flight — reset so
@@ -991,7 +995,7 @@ public partial class MainForm
         {
             // SimConnect pitch is positive=nose down (Euler convention); negate to
             // standard right-handed convention (positive=nose up).
-            double pitchDegrees = -(e.Value * (180.0 / Math.PI));
+            double pitchDegrees = VisualGuidanceManager.PitchDegreesFromSimConnect(e.Value);
             visualGuidanceManager.UpdatePitch(pitchDegrees);
             return true;
         }
@@ -1000,15 +1004,32 @@ public partial class MainForm
             // SimConnect bank is left-positive; VisualGuidanceManager.StandardBank() applies
             // the sign conversion at the consumer side, so we pass the raw SimConnect value
             // (just converted from radians to degrees).
-            double bankDegrees = e.Value * (180.0 / Math.PI);
+            double bankDegrees = VisualGuidanceManager.BankDegreesFromSimConnect(e.Value);
             visualGuidanceManager.UpdateBank(bankDegrees);
+            return true;
+        }
+        // The sim's own glideslope needle, one NAV radio at a time, for visual guidance's flight
+        // recording only. Consumed here whether or not guidance is active: it is never a variable
+        // to announce.
+        if (e.VarName == "VISUAL_GUIDANCE_GLIDESLOPE")
+        {
+            if (visualGuidanceManager.IsActive && e.GlideslopeNeedle is { } needle)
+                visualGuidanceManager.UpdateGlideslopeNeedle(needle.Nav, needle.HasGlideslope, needle.ErrorDeg, needle.AngleDeg);
+            return true;
+        }
+        // Airspeed, flaps, gear and wind, for the same recording and consumed for the same reason.
+        if (e.VarName == "VISUAL_GUIDANCE_STATE")
+        {
+            if (visualGuidanceManager.IsActive && e.VisualGuidanceState is { } state)
+                visualGuidanceManager.RecordAircraftState(state.AirspeedKnots, state.FlapsHandleIndex, state.FlapsAngleDegrees,
+                    state.GearPercent, state.WindKnots, state.WindFromTrueDegrees);
             return true;
         }
         if (e.VarName == "VISUAL_GUIDANCE_AOA" && visualGuidanceManager.IsActive)
         {
             // INCIDENCE ALPHA from SimConnect arrives in radians. VG smooths and sanity-gates
             // it consumer-side; we just convert and forward.
-            double aoaDegrees = e.Value * (180.0 / Math.PI);
+            double aoaDegrees = VisualGuidanceManager.AoaDegreesFromSimConnect(e.Value);
             visualGuidanceManager.UpdateAoA(aoaDegrees);
             return true;
         }
