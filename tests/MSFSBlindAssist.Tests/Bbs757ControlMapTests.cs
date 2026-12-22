@@ -357,7 +357,7 @@ public class Bbs757ControlMapTests
     // is never a test bell, then the three tests in the preflight flow's order (wheel well first, UP 42).
     [InlineData("Fire protection", "Engine 1 Fire Handle Unlock|Engine 1 Fire Handle|Engine 1 Fire Handle Rotation|Engine 2 Fire Handle Unlock|Engine 2 Fire Handle|Engine 2 Fire Handle Rotation|APU Fire Handle Unlock|APU Fire Handle|APU Fire Handle Rotation|FWD Cargo Fire|AFT Cargo Fire|1 BTL Cargo Fire Guard|1 BTL Cargo Fire|2 BTL Cargo Fire Guard|2 BTL Cargo Fire|Sys Fail|Wheel Well Fire Test|Engine Fire Test|Engine, APU and Cargo Fire Test")]
     [InlineData("Weather radar", "WX L WX|WX R WX|WX L Wxt|WX L Map|WX L Gcs|Weather Radar Test|WX R Wxt|WX R Map|WX R Gcs|WX L Tfr|WX R Tfr")]
-    [InlineData("Forward attendant panel", "Cabin Ceiling|Cabin Window|Cabin Entry|Cabin Work Light|GND Svc")]
+    [InlineData("Forward attendant panel", "Cabin Ceiling|Cabin Window|Cabin Entry|GND Svc")]
     // Plan 12 task 11: the windows first, then each sun visor's visibility before its position, then the shades.
     [InlineData("Windows and sun visors", "Left Side Window|Right Side Window|Left Sun Visor|Left Sun Visor Position|Right Sun Visor|Right Sun Visor Position|Left Sliding Window Shade|Left Aft Window Shade|Right Sliding Window Shade|Right Aft Window Shade")]
     // The two seats, each pilot's armrests and headrest, each jumpseat followed by its armrests, then the stowage.

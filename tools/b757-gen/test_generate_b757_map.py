@@ -4191,7 +4191,7 @@ class Curation(unittest.TestCase):
                           "Audio 2 Voice Range", "Audio 2 Mic Lm Light", "Audio 2 Mic Lm Light Knob",
                           "Audio 2 Mic RR Light", "Audio 2 Mic RR Light Knob", "Audio 2 Boom Oxy", "Audio 2 PTT"],
         # plan 12 task 7: the cabin lights and the ground service switch, on the forward attendant panel by door 1L
-        "Forward attendant panel": ["Cabin Ceiling", "Cabin Window", "Cabin Entry", "Cabin Work Light", "GND Svc"],
+        "Forward attendant panel": ["Cabin Ceiling", "Cabin Window", "Cabin Entry", "GND Svc"],
         # plan 12 task 11: the windows, then each sun visor's visibility before its position, then the shades
         "Windows and sun visors": ["Left Side Window", "Right Side Window", "Left Sun Visor", "Left Sun Visor Position",
                                    "Right Sun Visor", "Right Sun Visor Position", "Left Sliding Window Shade",
@@ -5233,6 +5233,13 @@ PRECONDITIONS = {
         {None: {"B757_APUFIRE_SWITCH": 1}}),
 }
 
+# Clicks that ask BlueBird's WASM to move the control and never write its state var, so a replay cannot see where they land.
+# node -> the exact press: a node whose press is anything else is replayed like any other control.
+PRESS_REQUESTS = {
+    "L2win_handle": "1 (>L:B757_L_COCKPIT_WINDOW_TRANSIT_ATTEMPT,bool)",
+    "R2win_handle": "1 (>L:B757_R_COCKPIT_WINDOW_TRANSIT_ATTEMPT,bool)",
+}
+
 # The vendor's own click code that no RPN parser accepts, found by this replay and listed in curation.json under
 # _suspected_slips (the generator prints the same list). node -> {field: what is wrong}. The map holds the vendor's code
 # verbatim, and what the sim does with such a click (run it, stop at the slip, refuse it whole) is unmeasured, so the
@@ -5398,7 +5405,11 @@ class ClickCodeReplay(unittest.TestCase):
             return json.load(fh)
 
     def test_every_control_replays_to_its_positions(self):
-        failures = replay_failures(self.embedded()["controls"], PRECONDITIONS, VENDOR_SLIPS)
+        controls = self.embedded()["controls"]
+        requests = {c["node"] for c in controls if c["press"] and PRESS_REQUESTS.get(c["node"]) == c["press"]}
+        self.assertEqual(requests, set(PRESS_REQUESTS), "a pinned request the map no longer holds")
+
+        failures = replay_failures([c for c in controls if c["node"] not in requests], PRECONDITIONS, VENDOR_SLIPS)
 
         self.assertEqual(failures, [], "\n" + "\n".join(failures))
 
