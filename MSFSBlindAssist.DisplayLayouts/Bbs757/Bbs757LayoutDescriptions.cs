@@ -182,11 +182,12 @@ public static class Bbs757LayoutDescriptions
             $"ndToDme {a.NdToDme}, dmePowered {a.DmePowered}, dmeFailed {a.DmeFailed}, dmeStation {a.DmeStation}, " +
             $"dmeDistance {a.DmeDistance}, stationKind {a.StationKind}, ilsStationKind {a.IlsStationKind}, " +
             $"vorKinds {A(a.VorKinds)}, " +
+            (a.DmeStationKinds is { } dmeKinds ? $"dmeStationKinds {A(dmeKinds)}, " : "") +
             $"sourceToIlsReceiver {a.SourceToIlsReceiver}, receiverToSignal {a.ReceiverToSignal}, signalBlock {a.SignalBlock}, " +
             $"localizerReceived {a.LocalizerReceived}, rmiHandles {H(a.RmiLeftHandle)}/{H(a.RmiRightHandle)}, " +
             $"handleValue {a.HandleValue}, rmiVor {a.RmiVor}, rmiAdf {a.RmiAdf}, ndToVor {a.NdToVorLeft}/{a.NdToVorRight}, " +
             $"panelStation {a.PanelStation} ils {a.PanelIlsStation} manual {a.PanelManualWhole}/{a.PanelManualFraction}, " +
-            $"station ident {a.StationIdent} length {a.StationIdentLength} frequency {a.StationFrequency} " +
+            $"station ident {a.StationIdent} length {a.StationIdentLength}{(a.StationIdentIsString ? " (string)" : "")} frequency {a.StationFrequency} " +
             $"longitude {a.StationLongitude} latitude {a.StationLatitude}, " +
             $"ndToAdf {a.NdToAdf}, adfPositions {a.AdfPositions}, adf {a.AdfLeft}/{a.AdfRight} " +
             $"longitude {a.AdfLongitude} latitude {a.AdfLatitude}, " +
@@ -205,9 +206,10 @@ public static class Bbs757LayoutDescriptions
         Part(lines, p, "map options", l.MapOptions, l.MapOptionsMissing, o =>
             $"switches {o.NavAidSwitch}/{o.AirportSwitch}/{o.WaypointSwitch}, tuned {o.TunedLeft}/{o.TunedRight}, " +
             $"ndToSuper {o.NdToSuper}, superToNavdb {o.SuperToNavdb}, ndToFms {o.NdToFms}, navaids {o.Navaids} " +
-            $"(ident {o.NavaidIdent} length {o.NavaidIdentLength}, frequency {o.NavaidFrequency}, kind {o.NavaidKind}, class {o.NavaidClass}, " +
+            $"(ident {o.NavaidIdent} length {o.NavaidIdentLength}{(o.NavaidIdentIsString ? " (string)" : "")}, frequency {o.NavaidFrequency}, kind {o.NavaidKind}, class {o.NavaidClass}, " +
             $"longitude {o.NavaidLongitude}, latitude {o.NavaidLatitude}), airports {o.Airports} stride {o.AirportStride} " +
             $"(name {o.AirportName} label {o.AirportLabelLength}, longitude {o.AirportRecordLongitude}, latitude {o.AirportRecordLatitude}), " +
+            (o.PlaceIdentIsString ? "waypoint and ndb idents strings, " : "") +
             $"waypoints {o.Waypoints} (longitude {o.WaypointLongitude}, latitude {o.WaypointLatitude}, ident {o.WaypointIdent}), " +
             $"ndbs {o.Ndbs} (ident {o.NdbIdent}, longitude {o.NdbLongitude}, latitude {o.NdbLatitude}), " +
             $"fmsToVor {o.FmsToVorLeft}/{o.FmsToVorRight}, panel autotune {o.PanelAutotune} station {o.PanelStation} " +
