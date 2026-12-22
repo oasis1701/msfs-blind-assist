@@ -5,7 +5,7 @@ namespace MSFSBlindAssist.SimConnect.BBS757;
 /// <summary>
 /// Turns the EFB memory walk (<see cref="Bbs757EfbMemory"/>) into the window's model (<see cref="Bbs757EfbScreenModel"/>),
 /// the reader of the tablet (<see cref="Bbs757EfbScreen"/> keeps its shared key helpers). The front content app's page becomes the model:
-/// its side menu (<c>GENERAL</c>, <c>FUEL</c>, …) as <see cref="Bbs757EfbKind.Menu"/> entries, the home screen's five app
+/// its side menu (<c>GENERAL</c>, <c>FUEL</c>, …) as <see cref="Bbs757EfbKind.Menu"/> entries, the home screen's app
 /// icons as menu entries that navigate, and the page's own controls as items. The keys it gives match the schemes the
 /// press runner, the elements builder and the settings matcher already speak (<c>app:</c>, <c>menu:</c>,
 /// <c>btn:…|words@x,y</c>), so the press runner reads them as they are; a control's name in BlueBird's tree is
@@ -35,7 +35,7 @@ public sealed class Bbs757EfbModelReader
     /// <summary>The App tokens whose app is a content screen (the reader's class comes from the app's vtable, which
     /// the layout maps to these tokens); "HOME" is the home screen, handled apart.</summary>
     private static readonly HashSet<string> ContentApps = new(StringComparer.Ordinal)
-        { "AIRCRAFT", "NAVIGATION", "SYSTEMS", "CHECKLIST", "SETTINGS", "SIGN IN" };
+        { "AIRCRAFT", "NAVIGATION", "SYSTEMS", "REPOSITION", "CHECKLIST", "SETTINGS", "SIGN IN" };
 
     /// <summary>The current page as the window's model, with BlueBird's notifications; null when the EFB is not reachable (not located
     /// yet).</summary>
@@ -266,7 +266,7 @@ public sealed class Bbs757EfbModelReader
 
     // ---- the home screen -----------------------------------------------------
 
-    /// <summary>The home screen: the five app icons as menu entries that navigate (<c>app:AIRCRAFT</c>), so a press
+    /// <summary>The home screen: the app icons as menu entries that navigate (<c>app:AIRCRAFT</c>), so a press
     /// takes the tablet into that app.</summary>
     private static Bbs757EfbScreenModel HomeModel(Bbs757EfbMemory.App home)
     {

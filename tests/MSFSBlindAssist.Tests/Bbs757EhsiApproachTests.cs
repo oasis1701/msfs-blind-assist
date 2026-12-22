@@ -161,6 +161,40 @@ public class Bbs757EhsiApproachTests
     /// the LOC flag (0.9 H) and the receiver's label and ILS frequency 31 px lower.</summary>
     private const string NoWindRow = "Bottom left: wind ---";
 
+    // ---- BlueBird 1.2's shapes ----
+
+    [Fact]
+    public void A_station_ident_kept_as_a_string_object_reads_the_same()
+    {
+        const int ident = 0x60;
+        var layout = P with { Approach = A with { StationIdent = ident, StationIdentLength = 0, StationIdentIsString = true } };
+        Bbs757EhsiReading Strings(string text) => Read(VorSea(), mode: 0, layout: layout, scene: s =>
+        {
+            var write = s.Tweak!;
+            s.Tweak = b => { write(b); Bbs757EhsiMapOptionsTests.PutString(b, SeaStation + ident, SeaStation + 0x80, text); };
+        });
+
+        Assert.Equal(Rows(Read(VorSea(), mode: 0)), Rows(Strings("SEA")));
+        Assert.Contains("Bearing pointer 1: VOR L, SE, 74° right", Rows(Strings("SE")));
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(5, true)]
+    [InlineData(8, true)]
+    [InlineData(0, false)]
+    [InlineData(9, false)]
+    public void A_dme_drawn_for_several_station_kinds_reads_for_each(int kind, bool valid)
+    {
+        var layout = P with { Approach = A with { IlsStationKind = -1, DmeStationKinds = new[] { 1, 2, 3, 4, 5, 6, 7, 8 } } };
+        var ils = IlsIsnq();
+        ils.DmeStation = Isnq with { Kind = kind };
+
+        Assert.Equal(valid, Read(ils, mode: 1, layout: layout).Approach!.IlsDmeValid);
+        // Where the draw compares the kind with one value, only that one.
+        Assert.Equal(kind == A.IlsStationKind, Read(ils, mode: 1).Approach!.IlsDmeValid);
+    }
+
     // ---- the rows ----
 
     [Fact]
