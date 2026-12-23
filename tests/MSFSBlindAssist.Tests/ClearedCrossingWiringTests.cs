@@ -93,7 +93,7 @@ public class ClearedCrossingWiringTests
         Assert.True(turnBackHeard >= 0 && warningHeard > turnBackHeard && turnPickHeard > warningHeard,
             "the must-hear list carries the warning after the route-start notes, just ahead of the Turn pick note");
 
-        string recalc = Member(RoutingSource(), "private void TryRecalculateRoute(");
+        string recalc = Member(RoutingSource(), "private bool TryRecalculateRoute(");
         int compose = recalc.IndexOf("RouteChangedCallout.Compose(", StringComparison.Ordinal);
         int dropNote = recalc.IndexOf("callout = callout + \" \" + _clearedCrossingDropNote;", StringComparison.Ordinal);
         int holdWarning = recalc.IndexOf("callout = callout + \" \" + recalcHoldWarning;", StringComparison.Ordinal);
@@ -106,10 +106,10 @@ public class ClearedCrossingWiringTests
     [Fact]
     public void A_same_named_route_that_moves_a_cleared_stop_is_not_a_no_op()
     {
-        string recalc = Member(RoutingSource(), "private void TryRecalculateRoute(");
+        string recalc = Member(RoutingSource(), "private bool TryRecalculateRoute(");
 
         Assert.Contains("bool clearedStopMoves = ", recalc);
-        Assert.Matches(@"!oldRouteWrongForTurnPick && !clearedStopMoves\)\s+return;", recalc);
+        Assert.Matches(@"!oldRouteWrongForTurnPick && !clearedStopMoves\)\s+return false;", recalc);
     }
 
     // A Cross runway step clears that runway at the place the pilot named, and only there: a taxiway by its name, a
@@ -685,7 +685,7 @@ public class ClearedCrossingWiringTests
         Assert.Contains("FormatDistance(nextStop.Metres)", status);
         // The sentence's end: the destination, or the end of a route that never reaches its runway (StatusDistanceTarget).
         Assert.Contains("Navigation.RunwayReachGate.StatusDistanceTarget(_destinationName, _routeEndsFarFromRunway);", status);
-        Assert.Contains("return $\"{taxiway}{nextTurn}{stopClause}, {distStr} to {distanceTo}.\";", status);
+        Assert.Contains("return $\"{taxiway}{nextTurn}{stopClause}, {distStr} to {distanceTo}.{offer}\";", status);
         // The key's "Next stop" answer is the same finder's (the key itself calls DecideHoldShortKey).
         Assert.Contains("FindNextStop(route, cursor, aircraft,", Member(ClearedHoldsSource(), "public static HoldShortKeyDecision DecideHoldShortKey("));
     }

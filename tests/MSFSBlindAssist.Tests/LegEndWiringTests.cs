@@ -339,7 +339,7 @@ public class LegEndWiringTests
     private static string RecalculationSource()
     {
         string text = RoutingSource();
-        int start = text.IndexOf("private void TryRecalculateRoute(", StringComparison.Ordinal);
+        int start = text.IndexOf("private bool TryRecalculateRoute(", StringComparison.Ordinal);
         Assert.True(start >= 0, "TryRecalculateRoute not found");
         var next = Regex.Match(text[(start + 1)..], @"\n    (private|public|internal|protected) ");
         Assert.True(next.Success, "no member after TryRecalculateRoute");
