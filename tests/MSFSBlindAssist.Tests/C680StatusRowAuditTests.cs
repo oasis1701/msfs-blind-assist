@@ -50,6 +50,35 @@ public class C680StatusRowAuditTests
         Assert.Equal("Flowing, cabin above 14,500 feet", shown);
     }
 
+    // ---- Landing elevation: no simulator variable; the vendor's two avionics settings
+
+    [Theory]
+    [InlineData("FMS", "-9999", "From the FMS destination")]
+    [InlineData("Manual", "1250", "1,250 feet")]
+    [InlineData("Manual", "-9999", "Not set")]
+    [InlineData(null, null, "not yet read")]
+    [InlineData("Manual", null, "not yet read")]
+    public void TheLandingElevationRowSaysWhatTheAvionicsHold(string? mode, string? feet, string words)
+    {
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("sv-SE");
+            Assert.Equal(words, SkywardC680Definition.LandingElevationWords(mode, feet));
+        }
+        finally { CultureInfo.CurrentCulture = before; }
+    }
+
+    [Fact]
+    public void TheLandingElevationRowReadsNoSimulatorVariable()
+    {
+        var row = Vars[SkywardC680Definition.LandingElevationKey];
+        Assert.Equal(MSFSBlindAssist.SimConnect.SimVarType.LVar, row.Type);
+        Assert.Equal(SkywardC680Definition.LandingElevationKey, row.Name);   // derived: the name is the key
+        Assert.True(new SkywardC680Definition().TryGetDisplayOverride(SkywardC680Definition.LandingElevationKey, 0, out var shown));
+        Assert.Equal("not yet read", shown);                                 // no aircraft attached: nothing read
+    }
+
     [Fact]
     public void ThePassengerOxygenRowIsNamedForThePassengersAndSitsBesidePassOxy()
     {

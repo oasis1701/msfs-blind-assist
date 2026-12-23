@@ -618,10 +618,11 @@ and its tests:
   STBY PWR's closed loop (`C680StandbyPower`); the AUX HYD PUMP's circuit 81 and both PFD courses on
   `ActiveNavSource:1` (citation680-variables.md, the AUX HYD PUMP and Course knobs rows).
 
-- **Landing elevation row: unread.** `C680_LDG_ELEV` (`PRESSURIZATION LANDING ELEVATION`) is unknown to MSFS 2020:
-  SimConnect answers NAME_UNRECOGNIZED, so the row never reads there (measured 2026-12-16). The vendor keeps the value
-  in its own avionics settings (`cabinAltitudeMode`, "FMS" by default; `cabinLandingAltitude`, -9999 unset), which the
-  First Officer's Descent read-back reads from the MFD's avionics bus. Not fixed in the definition yet.
+- **Landing elevation row: from the avionics.** `PRESSURIZATION LANDING ELEVATION` is unknown to both simulators for
+  this aircraft: SimConnect answers NAME_UNRECOGNIZED (2020 measured 2026-12-16, 2024 2026-12-23). The vendor keeps the
+  value in its own avionics settings (`cabinAltitudeMode`, "FMS" by default; `cabinLandingAltitude`, -9999 unset). The
+  row `C680_LDG_ELEV` is derived from those two over the MFD's avionics bus (`TryLandingElevationDisplay`), in the words
+  of the First Officer's Descent read-back; its first read asks the MFD and shows "not yet read".
 
 ## First Officer reads (2026-12-16)
 

@@ -27,7 +27,9 @@ public partial class SkywardC680Definition
         AddReadout(v, "C680_CABIN_ALT", "SW_SOV_CABIN_ALT", "Cabin Altitude", "number", "F0");
         AddSimReadout(v, "C680_CABIN_RATE", "PRESSURIZATION CABIN ALTITUDE RATE", "Cabin Rate", "feet per minute", "F0");
         AddSimReadout(v, "C680_CABIN_DIFF", "PRESSURIZATION PRESSURE DIFFERENTIAL", "Cabin Differential", "psi", "F1");
-        AddSimReadout(v, "C680_LDG_ELEV", "PRESSURIZATION LANDING ELEVATION", "Landing Elevation (set on the MFD touchscreen)", "feet", "F0");
+        // Derived: neither simulator knows PRESSURIZATION LANDING ELEVATION for this aircraft (NAME_UNRECOGNIZED, 2020
+        // measured 2026-12-16, 2024 2026-12-23); the vendor keeps it in its avionics settings (TryLandingElevationDisplay).
+        AddDerived(v, LandingElevationKey, "Landing Elevation (set on the MFD touchscreen)");
         AddFlag(v, "C680_PRESS_EMER", "SW_SOV_BLEED_EMER_ACTIVE", "Emergency Pressurization", "Off", "Active");
         AddFlag(v, "C680_DUCT_CKPT", "SW_SOV_BLEED_COCKPIT_DUCT_ACTIVE", "Cockpit Duct", "Closed", "Flowing");
         AddFlag(v, "C680_DUCT_CABIN", "SW_SOV_BLEED_CABIN_DUCT_ACTIVE", "Cabin Duct", "Closed", "Flowing");
@@ -137,6 +139,27 @@ public partial class SkywardC680Definition
     /// bottle. Pure.
     /// </summary>
     internal static string? RightOxygenWords(bool twoBottles) => twoBottles ? null : "No second bottle";
+
+    internal const string LandingElevationKey = "C680_LDG_ELEV";
+
+    /// <summary>
+    /// The Landing Elevation row, in the words of the First Officer's Descent read-back and from the same two avionics
+    /// settings (<see cref="AvionicsBusValue"/>): "from the FMS destination", the typed feet, or "not set". The first
+    /// read asks the MFD and shows "not yet read"; the value is there on the next refresh.
+    /// </summary>
+    private bool TryLandingElevationDisplay(string varKey, out string displayText)
+    {
+        if (varKey != LandingElevationKey) { displayText = string.Empty; return false; }
+        displayText = LandingElevationWords(AvionicsBusValue(FirstOfficer.C680.C680FoStateEvaluator.BusTopic.CabinAltitudeMode),
+            AvionicsBusValue(FirstOfficer.C680.C680FoStateEvaluator.BusTopic.CabinLandingAltitude));
+        return true;
+    }
+
+    /// <summary>The row's text from the two settings as read; "not yet read" while either is missing. Pure.</summary>
+    internal static string LandingElevationWords(string? mode, string? manualFeet)
+        => FirstOfficer.C680.C680FoWords.LandingElevation(mode, manualFeet, FirstOfficer.C680.C680FoReadbacks.CabinModeFms,
+            FirstOfficer.C680.C680FoReadbacks.LandingElevationUnset) is { } words
+            ? char.ToUpperInvariant(words[0]) + words[1..] : "not yet read";
 
     private bool TryOxygenDisplay(string varKey, double value, out string displayText)
     {

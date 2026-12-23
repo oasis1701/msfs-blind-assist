@@ -91,7 +91,7 @@ what in which sim. Each name was registered alone over a separate read-only SimC
 | Battery amps | `L:SW_SOV_ELECTRICAL_BATT_L/R_AMPS` | 0 and 0 with the batteries full: the MFD's own figure (positive charging). The stock `ELECTRICAL BATTERY LOAD:n` read one shared -126.94 A for batteries 1, 2 and 4 and 0 for 3, so it is not used. |
 | Battery volts | `L:SW_SOV_ELECTRICAL_BATT_L/R_VOLTS` (2020; 2024 keeps the PR's `ELECTRICAL BATTERY VOLTAGE:1/2`) | The MFD's BATT V: the battery's bus while connected, 28.49 V with the APU generator on line (2026-12-14). The stock `ELECTRICAL BATTERY VOLTAGE:n` read the cell curve instead (25 V full, 20.4 / 21.4 V drained and charging), so the 2020 rows no longer use it. |
 | L / R ELEC, L / R EMER, L / R AVN bus volts | `ELECTRICAL MAIN BUS VOLTAGE:6 / 7 / 12 / 13 / 1 / 4` | 28.49 V each; the unfed GEN buses 8 and 9 read 0 V. On 2024 these read 0 V with the aircraft lit (Transports), so the rows are 2020 only. |
-| Landing elevation | none | No SimConnect source on 2020: the value lives in the MFD's own settings (`cabinLandingAltitude`) and FMS landing data. The row stays blank there. |
+| Landing elevation | the MFD's avionics bus: `cabinAltitudeMode`, `cabinLandingAltitude` | No SimConnect source in either simulator: the value lives in the MFD's own settings and FMS landing data. The row is derived from the two settings. |
 
 Not yet seen moving on 2020: a generator coming on line after an engine start, the APU generator
 going off line, external power connecting, and battery amps while charging.
