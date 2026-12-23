@@ -33,8 +33,12 @@ public static class C680SwitchMirror
 
     public const string AuxHydPump = "MSFSBA_C680_HYD_AUX";
     public const string AntiSkid = "MSFSBA_C680_ANTISKID";
+    /// <summary>The EXT PWR button's two legends, as the model lights them: its ON legend (the simulator's own
+    /// connected flag, <see cref="C680ElectricalSources.ExtPowerConnectedLVar"/>) and AVAIL, lit only while not connected.</summary>
+    public const string ExtConnected = "MSFSBA_C680_EXT_CONN";
+    public const string ExtAvail = "MSFSBA_C680_EXT_AVAIL";
 
-    public static IReadOnlyList<string> Targets { get; } = new[] { GenLeft, GenRight, ApuGen, CabinInternet, DumpCover, MasterWarn, MasterCaut, RollDisconnect, PitchDisconnect, Course1, Course2, NavSource1, NavSource2, AuxHydPump, AntiSkid };
+    public static IReadOnlyList<string> Targets { get; } = new[] { GenLeft, GenRight, ApuGen, CabinInternet, DumpCover, MasterWarn, MasterCaut, RollDisconnect, PitchDisconnect, Course1, Course2, NavSource1, NavSource2, AuxHydPump, AntiSkid, ExtConnected, ExtAvail };
 
     /// <summary>
     /// The string run each cycle in <paramref name="sim"/>: <see cref="Code"/>, the two PFD courses and nav sources (whose
@@ -57,10 +61,22 @@ public static class C680SwitchMirror
         Code,
         $"{CourseOf(sim, 1)} (>L:{Course1}) {CourseOf(sim, 2)} (>L:{Course2}) " +
         $"{NavSourceOf(sim, 1)} (>L:{NavSource1}) {NavSourceOf(sim, 2)} (>L:{NavSource2})",
+        ExtPowerOf(sim),
         $"(A:CIRCUIT SWITCH ON:{C680ElectricalSources.AuxHydPumpCircuit(sim)}, Bool) (>L:{AuxHydPump}) " +
         $"(A:CIRCUIT ON:{C680ElectricalSources.AntiSkidCircuit(sim)}, Bool) (>L:{AntiSkid})" +
         (sim == C680Sim.Fs2024 ? " " + Fs2024Only : ""),
     };
+
+    /// <summary>
+    /// The EXT PWR legends. Connected is the simulator's own flag; AVAIL is the plugin's
+    /// <c>L:SW_SOV_EXT_GEN_AVAIL</c> while not connected, as the 2024 model lights it (SOV_Logic.xml,
+    /// ELECTRICAL_Switch_ExternalPower_1_SEQ2_new): the raw flag stayed 1 with external power on line (live 2026-12-23).
+    /// </summary>
+    private static string ExtPowerOf(C680Sim sim)
+    {
+        string connected = $"(L:{C680ElectricalSources.ExtPowerConnectedLVar(sim)}, Bool)";
+        return $"{connected} (>L:{ExtConnected}) (L:SW_SOV_EXT_GEN_AVAIL, Bool) {connected} ! and (>L:{ExtAvail})";
+    }
 
     public static string Code { get; } =
         $"(B:ELECTRICAL_Alternator_1) (>L:{GenLeft}) " +
@@ -94,14 +110,14 @@ public static class C680SwitchMirror
     private static string NavSourceOf(C680Sim sim, int pfd) => $"(L:WTGarmin_Nav_ActiveNavSource:{NavSourceIndex(sim, pfd)})";
 
     /// <summary>
-    /// Which <c>ActiveNavSource:n</c> PFD <paramref name="pfd"/> follows. The MSFS 2020 WT G3000 (1.2.3) keeps one
-    /// source for both PFDs: every PFD and GTC builds its active-source indicator on index 1
+    /// Which <c>ActiveNavSource:n</c> PFD <paramref name="pfd"/> follows: 1, in both simulators. The MSFS 2020 WT G3000
+    /// (1.2.3) keeps one source for both PFDs: every PFD and GTC builds its active-source indicator on index 1
     /// (wtg3000common.js <c>new G3000ActiveSourceNavIndicator(this.navSources, this.bus, 1)</c>), and the MFD's
     /// ActiveNavSourceManager writes only <c>:1</c> ("TODO: Support both active nav sources"), so <c>:2</c> stays 0
-    /// (Nav1) while PFD 2 shows FMS (live check 2026-12-06, check 5). MSFS 2024 keeps <c>:n</c>: its G3000 was not
-    /// available to check.
+    /// (Nav1) while PFD 2 shows FMS (live check 2026-12-06, check 5). MSFS 2024 does the same (live 2026-12-23: PFD 2
+    /// showed FMS with <c>:2</c> at 0, and a press of its Nav Source moved <c>:1</c> from 2 to 0, <c>:2</c> stayed).
     /// </summary>
-    public static int NavSourceIndex(C680Sim sim, int pfd) => sim == C680Sim.Fs2020 ? 1 : pfd;
+    public static int NavSourceIndex(C680Sim sim, int pfd) => 1;
 
     /// <summary>Once a second: batch numbers are 1-based and every cycle starts at 1.</summary>
     public static bool RunsOn(int batchNum) => batchNum == 1;

@@ -216,7 +216,7 @@ public sealed class C680PfdReadoutTests
 
     [Theory]
     [InlineData(C680Sim.Fs2020, 1, 1)]
-    [InlineData(C680Sim.Fs2024, 1, 2)]
+    [InlineData(C680Sim.Fs2024, 1, 1)]   // one source for both PFDs there too (live 2026-12-23)
     public void EachPfdsNavSourceIsCopiedFromTheSimulatorsIndex(C680Sim sim, int left, int right)
         => Assert.Contains(
             $"(L:WTGarmin_Nav_ActiveNavSource:{left}) (>L:MSFSBA_C680_NAV_SOURCE_1) (L:WTGarmin_Nav_ActiveNavSource:{right}) (>L:MSFSBA_C680_NAV_SOURCE_2) ",

@@ -76,13 +76,14 @@ public class C680StatusRowAuditTests
         Assert.False(def.TryGetDisplayOverride("C680_OXY_R_PSI", 1800, out _));
     }
 
-    // ---- External power: SW_SOV_EXT_GEN_AVAIL is the AVAIL legend, out once the GPU connects (SovereignMfdPlugins.js isGpuAvailable).
+    // ---- External power: the AVAIL legend is SW_SOV_EXT_GEN_AVAIL while not connected, copied by the switch mirror
+    // (on MSFS 2024 the raw flag stayed 1 with the GPU on line, 2026-12-23).
 
     [Fact]
     public void TheExternalPowerAvailRowIsTheLight()
     {
         var row = Vars["C680_EXT_PWR_AVAIL"];
-        Assert.Equal("SW_SOV_EXT_GEN_AVAIL", row.Name);
+        Assert.Equal(C680SwitchMirror.ExtAvail, row.Name);
         Assert.Equal("EXT PWR AVAIL Light", row.DisplayName);
         Assert.Equal("Out", row.ValueDescriptions[0]);
         Assert.Equal("Lit", row.ValueDescriptions[1]);

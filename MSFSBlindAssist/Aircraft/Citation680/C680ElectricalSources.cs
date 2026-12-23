@@ -62,6 +62,14 @@ public static class C680ElectricalSources
     /// </summary>
     public static int AntiSkidCircuit(C680Sim sim) => sim == C680Sim.Fs2020 ? 40 : 275;
 
+    /// <summary>
+    /// The L:var the EXT PWR button's ON legend reads: <c>SW_SOV_EXT_GEN_TO_RH_EMER_BUS_CONN</c> in MSFS 2024
+    /// (SOV_Logic.xml, ELECTRICAL_Switch_ExternalPower_1 SEQ1, package 1.0.7; it followed <c>LINE CONNECTION ON:637</c>
+    /// live, 2026-12-23), <c>SW_SOV_EXT_GEN_CONN</c> in MSFS 2020, which stays 0 on 2024 with external power on line.
+    /// </summary>
+    public static string ExtPowerConnectedLVar(C680Sim sim)
+        => sim == C680Sim.Fs2020 ? "SW_SOV_EXT_GEN_CONN" : "SW_SOV_EXT_GEN_TO_RH_EMER_BUS_CONN";
+
     private static C680ElecRow Both(string key) => new(key, key);
     private static C680ElecRow Split(string fs2024Key) => new(fs2024Key, Fs2020Key(fs2024Key));
     private static C680ElecRow Only2020(string key) => new(null, key);

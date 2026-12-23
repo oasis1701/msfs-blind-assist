@@ -74,10 +74,10 @@ public class C680SwitchMirrorTests
     // garminsdk.js ActiveNavSource 0 Nav1, 1 Nav2, 2 Gps1, 3 Gps2: both GPS sources read the one GPS OBS (the
     // three-value case read Gps2 as 0, live check 2026-12-06, 9b). The 2020 WT G3000 1.2.3 has one source for both
     // PFDs, ActiveNavSource:1: :2 read 0 (Nav1) while PFD 2 showed FMS, so the right course read NAV OBS:1 (live
-    // check 2026-12-06, check 5). 2024 keeps :n, unchecked.
+    // check 2026-12-06, check 5). 2024 does the same (live 2026-12-23: a press of PFD 2's Nav Source moved :1, :2 stayed 0).
     [Theory]
     [InlineData(C680Sim.Fs2020, 1, 1)]
-    [InlineData(C680Sim.Fs2024, 1, 2)]
+    [InlineData(C680Sim.Fs2024, 1, 1)]
     public void EachPfdCourseReadsTheSimulatorsNavSource(C680Sim sim, int left, int right)
         => Assert.Contains(
             "(A:GPS OBS VALUE, degree) (A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 4 " +
@@ -85,6 +85,21 @@ public class C680SwitchMirrorTests
             "(A:GPS OBS VALUE, degree) (A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 4 " +
             $"(L:WTGarmin_Nav_ActiveNavSource:{right}) case (>L:MSFSBA_C680_CRS_2) ",
             C680SwitchMirror.CodeFor(sim));
+
+    // The EXT PWR legends as the 2024 model lights them: ON from SW_SOV_EXT_GEN_TO_RH_EMER_BUS_CONN (2020: SW_SOV_EXT_GEN_CONN,
+    // which stays 0 on 2024 with external power on line), AVAIL only while not connected (the raw flag stayed 1; live 2026-12-23).
+    [Theory]
+    [InlineData(C680Sim.Fs2020, "SW_SOV_EXT_GEN_CONN")]
+    [InlineData(C680Sim.Fs2024, "SW_SOV_EXT_GEN_TO_RH_EMER_BUS_CONN")]
+    public void TheExtPwrLegendsAreCopiedFromTheSimulatorsConnectedFlag(C680Sim sim, string connected)
+    {
+        Assert.Contains(
+            $"(L:{connected}, Bool) (>L:MSFSBA_C680_EXT_CONN) (L:SW_SOV_EXT_GEN_AVAIL, Bool) (L:{connected}, Bool) ! and (>L:MSFSBA_C680_EXT_AVAIL)",
+            C680SwitchMirror.CodeFor(sim));
+        var vars = new SkywardC680Definition().GetVariables();
+        Assert.Equal(C680SwitchMirror.ExtConnected, vars["C680_EXT_PWR_LIGHT"].Name);
+        Assert.Equal(C680SwitchMirror.ExtAvail, vars["C680_EXT_PWR_AVAIL"].Name);
+    }
 
     // A control or a speaking row streams; a read-only status row (the anti-skid circuit) is read when its panel shows.
     [Fact]
