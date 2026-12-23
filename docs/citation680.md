@@ -57,7 +57,8 @@ never decides, gates or auto-completes a pilot action.
   (absolute, never gated); STARTER DISENG the template's guarded toggles of both starters. MSFS
   2024 keeps its measured `B:` forms. Every one of these goes through the unique calculator path.
   The STBY template writes its own idea of the position back: after a held TEST the next ON was
-  undone in 3 of 5 tries (battery 3 chatters through the hold). So on 2020 STBY PWR On and Off
+  undone in 3 of 5 tries (battery 3 chatters through the hold); on 2024 the first ON after a TEST
+  was undone in 4 of 4 tries and the second stuck (2026-12-23). So in both simulators STBY PWR On and Off
   (and the release after TEST) are closed-loop (`C680StandbyPower`): read the position var and
   battery 3 back after a second, resend until both agree, at most four writes, then log and re-read
   the switch so the combo shows the truth. A newer pick stops an older loop or hold.

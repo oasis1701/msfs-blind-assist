@@ -6,10 +6,11 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 public enum C680StandbyStep { Done, Resend, GiveUp }
 
 /// <summary>
-/// MSFS 2020 STBY PWR On and Off, closed-loop. Asobo's 3-position template keeps its own idea of the
-/// position and writes it back: after a held TEST, the next ON was undone in 3 of 5 tries (measured
+/// STBY PWR On and Off, closed-loop in both simulators. Asobo's 3-position template keeps its own idea of the
+/// position and writes it back: after a held TEST, the next ON was undone in 3 of 5 tries (measured on MSFS 2020,
 /// 2026-12-05 with a 20 ms trace: battery 3 toggled on, the position var stayed OFF, then the template
-/// toggled the battery back off); a second ON then stuck. So the definition sends, waits
+/// toggled the battery back off); a second ON then stuck. On MSFS 2024 the first ON after a TEST was undone in
+/// 4 of 4 tries and the second stuck (2026-12-23). So the definition sends, waits
 /// <see cref="SettleMs"/>, reads the position var and battery 3 back, and resends up to
 /// <see cref="MaxSends"/> writes in all. Pure, so the decision is pinned by tests.
 /// </summary>

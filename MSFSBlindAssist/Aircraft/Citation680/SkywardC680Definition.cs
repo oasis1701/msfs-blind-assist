@@ -156,11 +156,11 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
             After(CoverReadBackMs, () => simConnect.RequestVariable(varKey, forceUpdate: true));
             return true;
         }
-        // Any STBY PWR pick, in either simulator, ends a running Test hold or 2020 closed loop at its next step: on 2024
-        // an On or Off pick goes out below as a plain write, and the hold's timer would write Test over it, then Off.
+        // Any STBY PWR pick ends a running Test hold or closed loop at its next step: the hold's timer would write Test
+        // over the pick, then Off.
         if (varKey == "C680_STBY_PWR") _standbyGeneration++;
         if (varKey == "C680_STBY_PWR" && value > 1.5) { HoldStandbyTest(simConnect); return true; }
-        if (varKey == "C680_STBY_PWR" && Sim == C680Sim.Fs2020) { SetStandbyFs2020(value > 0.5 ? 1 : 0, simConnect); return true; }
+        if (varKey == "C680_STBY_PWR") { SetStandbyClosedLoop(value > 0.5 ? 1 : 0, simConnect); return true; }
         // A typed squawk with an 8 or a 9 (or not a whole code) is refused and said, never sent (C680Commands.SquawkRefusal).
         if (varKey == "C680_XPDR_SET" && C680Commands.SquawkRefusal(value) is { } badSquawk) { announcer.AnnounceImmediate(badSquawk); return true; }
         if (varKey == "C680_TRIM_PITCH_SET")
@@ -259,24 +259,24 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
             if (generation != _standbyGeneration) { t.Stop(); t.Dispose(); return; }
             if ((DateTime.UtcNow - started).TotalMilliseconds < 3000) { RunCommands("C680_STBY_PWR", 2, sc); return; }
             t.Stop(); t.Dispose();
-            if (Sim == C680Sim.Fs2020) SetStandbyFs2020(1, sc);
-            else RunCommands("C680_STBY_PWR", 1, sc);
+            SetStandbyClosedLoop(1, sc);
         };
         RunCommands("C680_STBY_PWR", 2, sc);
         t.Start();
     }
 
-    // Each STBY PWR pick (RouteUIVariableSet), Test hold and 2020 closed loop takes a new number; an older closed loop or hold stops at its next step.
+    // Each STBY PWR pick (RouteUIVariableSet), Test hold and closed loop takes a new number; an older closed loop or hold stops at its next step.
     private int _standbyGeneration;
 
     /// <summary>
-    /// MSFS 2020 STBY PWR On (0) or Off (1), closed-loop (<see cref="C680StandbyPower"/>): the STBY template
-    /// can write its own position back and undo a write (after a held TEST, measured), so each write is read
+    /// STBY PWR On (0) or Off (1), closed-loop in both simulators (<see cref="C680StandbyPower"/>): the STBY template
+    /// can write its own position back and undo a write (after a held TEST: measured on 2020, and on 2024 the first
+    /// On after a Test was undone in 4 of 4 tries, 2026-12-23, the second stuck), so each write is read
     /// back after it settles and sent again until the switch and battery 3 agree, a few times at most. If it
     /// never takes, that is logged once and the switch is read again, so the combo shows the real position.
     /// Runs on the UI thread: each await resumes there, as every SimConnect write in this app must.
     /// </summary>
-    private async void SetStandbyFs2020(int position, SimConnectManager sc)
+    private async void SetStandbyClosedLoop(int position, SimConnectManager sc)
     {
         int generation = ++_standbyGeneration;
         try
