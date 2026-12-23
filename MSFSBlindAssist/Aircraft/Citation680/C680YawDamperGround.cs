@@ -23,13 +23,13 @@ public sealed class C680YawDamperGround
     public const string Line = "Yaw damper on, rudder won't steer";
 
     private bool _armed = true;
-    private bool? _lastOnGround;
+    private bool? _wasOnGround;
 
     /// <summary>One sample of the three readings: true when the line is due now (once, until re-armed).</summary>
     public bool Feed(bool yawDamperOn, bool onGround, double groundSpeedKnots)
     {
-        bool touchdown = onGround && _lastOnGround == false;
-        _lastOnGround = onGround;
+        bool touchdown = onGround && _wasOnGround == false;
+        _wasOnGround = onGround;
         if (!yawDamperOn || !onGround || groundSpeedKnots < StopKnots)
         {
             _armed = true;
@@ -44,6 +44,6 @@ public sealed class C680YawDamperGround
     public void Reset()
     {
         _armed = true;
-        _lastOnGround = null;
+        _wasOnGround = null;
     }
 }

@@ -147,7 +147,7 @@ Each area's rules load automatically when Claude reads its code; their full text
 | [fenix-increment-decrement.md](docs/fenix-increment-decrement.md) | Fenix knob and push/pull counters (FCU, EFIS and ISIS baro) | — |
 | [a32nx.md](docs/a32nx.md) | FlyByWire A32NX, Fenix A320, Headwind A330: panels, MCDU, DCDU, cockpit controls | a32nx-fenix, fenix-data, fenix-channel, fenix-channel-displays, fenix-windows, fcu-callouts, tcas-ra, a32nx-mcdu, fbw-arinc |
 | [a380x.md](docs/a380x.md) | FlyByWire A380X: FCU/EFIS, MFD/MCDU, OANS/BTV, RMP, ECAM, checklists | a380-fcu, fcu-callouts, a380-coherent, a380-systems, a380-panels, tcas-ra, fbw-arinc |
-| [flypad.md](docs/flypad.md) | The shared FlyByWire flyPad EFB (A320 and A380) | flypad |
+| [flypad.md](docs/flypad.md) | The shared FlyByWire flyPad EFB (A320 and A380) | flypad, flypad-choices |
 | [pmdg-777.md](docs/pmdg-777.md) | PMDG 777: CDA switches, CDU indexing, System Display | pmdg-777 |
 | [pmdg-737.md](docs/pmdg-737.md) | PMDG 737-800 NG3: two CDUs, NG3 struct, EFB parity with the 777 (Shift+T) | pmdg-737 |
 | [wasm-memory.md](docs/wasm-memory.md) | Reading an aircraft's WASM module memory: the PMDG 737 readers, layout files, the layout store | wasm-memory |

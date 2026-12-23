@@ -1360,7 +1360,7 @@ public class FbwEfbForm : Form
                 // Read-only, never Enabled = false: a disabled TextBox leaves the tab order, so the pilot
                 // could not reach the field to hear its value, or that it is greyed out.
                 ReadOnly = fieldDisabled,
-                UseSystemPasswordChar = el.Masked || el.Secret
+                UseSystemPasswordChar = el.Secret || el.Masked
             };
             // r.AgentIdx: the stamped agent idx click/set look up, read LIVE (UpdateControlsInPlace keeps it current).
             string controlType = el.ControlType!;
