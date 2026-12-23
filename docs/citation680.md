@@ -35,7 +35,7 @@ never decides, gates or auto-completes a pilot action.
   master lamps (active and not yet acknowledged, as the glareshield draws them), the course
   each PFD shows, the AUX HYD PUMP's circuit switch (circuit 81 on MSFS 2020, 120 on 2024,
   `C680ElectricalSources.AuxHydPumpCircuit`, added by `CodeFor(sim)`; whether the pump runs is the
-  "Aux Pump" row), the anti-skid's circuit (40 on 2020, 275 on 2024 (2024 guess, unmeasured), `AntiSkidCircuit`) and, on
+  "Aux Pump" row), the anti-skid's circuit (40 on 2020, 275 on 2024, `AntiSkidCircuit`) and, on
   MSFS 2024 only, the Cabin Internet switch and the DUMP cover (`Fs2024Only`). On MSFS 2020 the GEN
   and APU GEN mirrors read 0 whatever the switch (a `B:` read answers nothing there), so the 2020
   panel never shows them (next bullets).
@@ -604,9 +604,9 @@ and its tests:
   the file ships and the include is live; then generate a 2020 table with `tools/c680-gen/gen-breakers.js`.
 - **Anti-Skid Circuit row: circuit 40 on 2020.** `systems.cfg` line 143 `circuit.40` `Anti_skid`, bus 12 L_EMER
   (its 126 is `Weather_off`, line 238). Check: the index is still 40 (`C680ElectricalSources.AntiSkidCircuit`).
-- **Open (MSFS 2024): the Anti-Skid row's circuit 275, 2024 guess, unmeasured.** PR 233 recorded 126; the vendor's 2024
-  circuit table, shipped in `panel\Instruments\G3000\Plugins\SovereignMfdPlugins.js`, names 126 `ENG_AI_TEMP_SENSOR_TD001`
-  and the anti-skid controller 275 `ANTI_SKID_CONTROLLER_UT002`. Check against the 2024 `systems.cfg`, or live.
+- **MSFS 2024: the Anti-Skid row reads circuit 275.** PR 233 recorded 126; the 2024 `systems.cfg` (package 1.0.7,
+  read 2026-12-23) names circuit 126 `ENG_AI_TEMP_SENSOR_TD001` and circuit 275 `ANTI_SKID_CONTROLLER_UT002`, as the vendor's
+  2024 circuit table in `SovereignMfdPlugins.js` does.
 - **Trim takeoff bands and stops (both sims; `C680Trim`, [C680-49]).** The vendor's checks in `SovereignMfdPlugins.js`:
   `horizontalTrimTakeoff` (`elevator_trim_angle` 2 to 5.1), `aileronTrimOk` (|AILERON_TRIM_POS| <= 29.8),
   `rudderTrimOk` (|RUDDER_TRIM_POS| < 33); the stops `elevator_trim_up_limit` 6.9 and `elevator_trim_down_limit` 1.2 in
