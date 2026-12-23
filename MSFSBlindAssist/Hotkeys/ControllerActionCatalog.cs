@@ -125,7 +125,7 @@ public static class ControllerActionCatalog
         // member was first added for.
         [HotkeyAction.ShowFenixMCDU] = "MCDU or CDU window ([ Shift+M)",
         [HotkeyAction.ShowPMDGEFB] = "Aircraft tablet, EFB or flyPad ([ Shift+T)",
-        [HotkeyAction.ShowPMDGEFBFirstOfficer] = "PMDG EFB, First Officer side ([ Ctrl+Shift+T)",
+        [HotkeyAction.ShowPMDGEFBFirstOfficer] = "Aircraft tablet or EFB, First Officer side ([ Ctrl+Shift+T)",
         [HotkeyAction.ShowA350Ois] = "A350 OIS window, captain side ([ Alt+T)",
         [HotkeyAction.ShowA350OisFirstOfficer] = "A350 OIS window, First Officer side ([ Alt+Shift+T)",
         [HotkeyAction.ShowRMP] = "Radio management panel ([ Ctrl+Shift+R)",
@@ -142,7 +142,7 @@ public static class ControllerActionCatalog
         // Hand fly and visual guidance quick keys (no mode key)
         [HotkeyAction.ReadBankAngle] = "Bank angle (hand fly B)",
         [HotkeyAction.ReadPitch] = "Pitch (hand fly P)",
-        [HotkeyAction.ReadTargetFPM] = "Target descent rate (visual guidance F)",
+        [HotkeyAction.ReadTargetFPM] = "Visual guidance status: phase, centreline and height (visual guidance F)",
     };
 
     public static string NameOf(HotkeyAction action)
