@@ -91,13 +91,16 @@ public static class C680ModeButtons
     private static C680ModeButton With((string Name, string Key, bool Toggle, string? StateKey) b, char letter)
         => new(b.Name, b.Key, b.Toggle, b.StateKey, letter);
 
-    /// <summary>The Ctrl+P window's buttons, in the GMC's order, each with its Alt letter.</summary>
+    /// <summary>
+    /// The Ctrl+P window's buttons, each with its Alt letter: the GMC's order, with the autothrottle after AP and YD
+    /// and before the flight directors (the owner, 2026-12-23: the three engage buttons together).
+    /// </summary>
     public static IReadOnlyList<C680ModeButton> AutopilotWindow { get; } = new[]
     {
-        With(Ap, 'A'), With(Yd, 'Y'), With(FdLeft, 'F'), With(FdRight, 'R'),
+        With(Ap, 'A'), With(Yd, 'Y'), With(At, 'U'), With(FdLeft, 'F'), With(FdRight, 'R'),
         With(Hdg, 'H'), With(Nav, 'N'), With(Apr, 'P'), With(Bc, 'B'),
         With(Alt, 'E'), With(Vs, 'V'), With(Flc, 'L'), With(Vnav, 'G'),
-        With(Toga, 'T'), With(At, 'U'), With(AtDisc, 'I'), With(ApDisc, 'D'),
+        With(Toga, 'T'), With(AtDisc, 'I'), With(ApDisc, 'D'),
         With(SpeedSource, 'M'),
     };
 

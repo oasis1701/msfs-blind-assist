@@ -186,7 +186,7 @@ The CAS messages are also spoken as they appear (see [What BA says by itself](#c
 
 Input **Ctrl+P** opens the autopilot window: the flight mode annunciator, then every button of the autopilot controller with its state. An Alt letter presses each one from anywhere in the window:
 
-AP Alt+A, YD Alt+Y, FD Left Alt+F, FD Right Alt+R, HDG Alt+H, NAV Alt+N, APR Alt+P, BC Alt+B, ALT Alt+E, VS Alt+V, FLC Alt+L, VNAV Alt+G, TO/GA Alt+T, AT Alt+U, AT Disconnect Alt+I, AP Disconnect Alt+D, Speed Source Alt+M. Close with Alt+C or Escape.
+AP Alt+A, YD Alt+Y, AT Alt+U, FD Left Alt+F, FD Right Alt+R, HDG Alt+H, NAV Alt+N, APR Alt+P, BC Alt+B, ALT Alt+E, VS Alt+V, FLC Alt+L, VNAV Alt+G, TO/GA Alt+T, AT Disconnect Alt+I, AP Disconnect Alt+D, Speed Source Alt+M. Close with Alt+C or Escape.
 
 A button you press with Space reads its new state. One you press by its Alt letter is confirmed by the flight mode annunciator.
 

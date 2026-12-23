@@ -30,8 +30,8 @@ public sealed class C680ModeButtonsTests
     [Fact]
     public void EveryAutopilotWindowButtonHasAnAltLetter()
         => Assert.Equal(
-            "AP Alt+A, YD Alt+Y, FD Left Alt+F, FD Right Alt+R, HDG Alt+H, NAV Alt+N, APR Alt+P, BC Alt+B, ALT Alt+E, VS Alt+V, " +
-            "FLC Alt+L, VNAV Alt+G, TO/GA Alt+T, AT Alt+U, AT Disconnect Alt+I, AP Disconnect Alt+D, Speed Source Alt+M",
+            "AP Alt+A, YD Alt+Y, AT Alt+U, FD Left Alt+F, FD Right Alt+R, HDG Alt+H, NAV Alt+N, APR Alt+P, BC Alt+B, ALT Alt+E, VS Alt+V, " +
+            "FLC Alt+L, VNAV Alt+G, TO/GA Alt+T, AT Disconnect Alt+I, AP Disconnect Alt+D, Speed Source Alt+M",
             Letters(C680ModeButtons.AutopilotWindow));
 
     [Fact]

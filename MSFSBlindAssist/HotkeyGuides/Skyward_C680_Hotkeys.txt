@@ -124,8 +124,8 @@ from MFD Home: Map Settings, Inset Window tab, Flight Plan Text.
 
 Inside the Autopilot window (Ctrl+P): the flight mode annunciator, then every GMC button with
 its state and an Alt letter that presses it from anywhere in the window:
-  AP Alt+A, YD Alt+Y, FD Left Alt+F, FD Right Alt+R, HDG Alt+H, NAV Alt+N, APR Alt+P,
-  BC Alt+B, ALT Alt+E, VS Alt+V, FLC Alt+L, VNAV Alt+G, TO/GA Alt+T, AT Alt+U,
+  AP Alt+A, YD Alt+Y, AT Alt+U, FD Left Alt+F, FD Right Alt+R, HDG Alt+H, NAV Alt+N,
+  APR Alt+P, BC Alt+B, ALT Alt+E, VS Alt+V, FLC Alt+L, VNAV Alt+G, TO/GA Alt+T,
   AT Disconnect Alt+I, AP Disconnect Alt+D, Speed Source Alt+M, Close Alt+C (or Escape)
   A button pressed with Space reads its new state; one pressed by its Alt letter is said by
   the flight mode annunciator, or by the button's row (AP, YD, FD, AT, Speed Source).
