@@ -1,0 +1,68 @@
+[
+ {
+  "Ptr": 34097120,
+  "Type": 6,
+  "State": 2,
+  "LeftType": 9,
+  "RightType": 9,
+  "LeftDisplay": 2652092,
+  "RightDisplay": 2652092,
+  "LeftClass": "BLANK",
+  "RightClass": "BLANK"
+ },
+ {
+  "Ptr": 35227616,
+  "Type": 1,
+  "State": 2,
+  "LeftType": 3,
+  "RightType": 1,
+  "LeftDisplay": 59498800,
+  "RightDisplay": 60814352,
+  "LeftClass": "ND",
+  "RightClass": "PFD"
+ },
+ {
+  "Ptr": 40153200,
+  "Type": 4,
+  "State": 2,
+  "LeftType": 7,
+  "RightType": 8,
+  "LeftDisplay": 35376576,
+  "RightDisplay": 34508176,
+  "LeftClass": "FMGS",
+  "RightClass": "FMGS"
+ },
+ {
+  "Ptr": 46559632,
+  "Type": 3,
+  "State": 2,
+  "LeftType": 5,
+  "RightType": 6,
+  "LeftDisplay": 46707968,
+  "RightDisplay": 46708768,
+  "LeftClass": "EWD",
+  "RightClass": "SD"
+ },
+ {
+  "Ptr": 48583552,
+  "Type": 5,
+  "State": 2,
+  "LeftType": 4,
+  "RightType": 2,
+  "LeftDisplay": 48632400,
+  "RightDisplay": 48650752,
+  "LeftClass": "ND",
+  "RightClass": "PFD"
+ },
+ {
+  "Ptr": 62679968,
+  "Type": 2,
+  "State": 1,
+  "LeftType": 9,
+  "RightType": 9,
+  "LeftDisplay": 2652092,
+  "RightDisplay": 2652092,
+  "LeftClass": "BLANK",
+  "RightClass": "BLANK"
+ }
+]

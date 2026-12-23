@@ -1,0 +1,2544 @@
+
+    <vcockpit-panel id="panel" data-vis="0"><ini-efb-a350 guid="154" url="coui://html_ui/Pages/VCockpit/Instruments/ini-efb-a350/ini-efb-a350-cpt.html?Lufthansa" created="true" data-input-group="INI-EFB-A350"><div id="InstrumentContent" ref="cpt"><div class="ini-efb"><div class="paused-overlay hidden" data-vis="0"><div id="paused" class="paused-overlay__dialog" data-vis="0"><h2 class="text-danger" data-vis="0"></h2><p data-vis="0"></p><button type="button" class="btn btn-secondary hidden" data-vis="0"><span data-vis="0">RESUME FLIGHT</span></button></div></div><div class="turnaround-modal hidden" data-vis="0"><div class="turnaround-modal__body" data-vis="0"><h1 class="w-100 mb-4" data-vis="0">TURNAROUND START</h1><div class="modal-paragraph" data-vis="0">Are you sure you want to start the turnaround?<br data-vis="0">This will clear all flight related data. Options are not affected.</div><div class="row w-100 mt-2" data-vis="0"><div class="col-sm-6 text-center mt-4" data-vis="0"><button type="button" class="options-button mt-0 w-100 p-1" data-vis="0">CANCEL</button></div><div class="col-sm-6 text-center mt-4" data-vis="0"><button type="button" class="options-button mt-0 w-100 p-1" data-vis="0">START</button></div></div></div></div><div class="flt-ops-menu-bar"><div class="flt-ops-menu-bar__left"><div class="menu-dropdown" data-open="false"><div class="menu-dropdown__trigger"><div class="icon icon-hamburger-menu"></div></div><div class="menu-dropdown__backdrop"></div><div class="menu-dropdown__cover"></div><div class="menu-dropdown__clip"><div class="menu-dropdown__body"><div class="menu-column"><div class="menu-column-title">Performance</div><button type="button" class="menu-button"><span class="menu-button__icon"><div class="icon icon-grid"></div></span><span class="menu-button__label">Flt Ops Menu</span></button><button type="button" class="menu-button"><span class="menu-button__icon"><div class="icon icon-plane-takeoff"></div></span><span class="menu-button__label">T.O Perf</span></button><button type="button" class="menu-button"><span class="menu-button__icon"><div class="icon icon-plane-landing"></div></span><span class="menu-button__label">LDG Perf</span></button><button type="button" class="menu-button"><span class="menu-button__icon"><div class="icon icon-plane-weight"></div></span><span class="menu-button__label">Loadsheet</span></button></div><div class="menu-column"><div class="menu-column-title">Documentation</div><button type="button" class="menu-button disabled" disabled=""><span class="menu-button__icon"><div class="icon icon-boxes"></div></span><span class="menu-button__label">OPS LIBRARY</span></button></div><div class="menu-column"><div class="menu-column-title">Mission</div><button type="button" class="menu-button"><span class="menu-button__icon"><div class="icon icon-plane-outline"></div></span><span class="menu-button__label">Terml Chart</span></button><button type="button" class="menu-button"><span class="menu-button__icon"><div class="icon icon-connections"></div></span><span class="menu-button__label">Enroute</span></button><button type="button" class="menu-button active"><span class="menu-button__icon"><div class="icon icon-paper-sheet"></div></span><span class="menu-button__label">Flt Folder</span></button></div><div class="menu-column"><div class="menu-column-title">Utilities</div><button type="button" class="menu-button"><span class="menu-button__label">Flt Ops Sts</span></button><button type="button" class="menu-button"><span class="menu-button__label">Flt Ops Clear / Turnaround</span></button></div></div></div></div><div class="page-name">Flt Folder</div></div><div class="flt-ops-menu-bar__right"><ul class="shortcuts"><li class="shortcuts-item"><button type="button" class="shortcut-btn"><div class="icon icon-plane-outline"></div></button></li><li class="shortcuts-item"><button type="button" class="shortcut-btn"><div class="icon icon-connections"></div></button></li><li class="shortcuts-item active"><button type="button" class="shortcut-btn"><div class="icon icon-paper-sheet"></div></button></li><li class="shortcuts-item"><button type="button" class="shortcut-btn"><div class="icon icon-plane-weight"></div></button></li><li class="shortcuts-item"><button type="button" class="shortcut-btn"><div class="icon icon-plane-takeoff"></div></button></li><li class="shortcuts-item"><button type="button" class="shortcut-btn"><div class="icon icon-plane-landing"></div></button></li><li class="shortcuts-item registration"><div><div class="menu-registration"><span class="menu-registration__reg">I-JFHV</span><span class="menu-registration__type">A350-900</span></div></div></li><li class="shortcuts-item"><button type="button" class="shortcut-btn"><div class="icon icon-cog"></div></button></li><li class="shortcuts-item aoc-notification"><button type="button" class="shortcut-btn"><div class="icon icon-chat-bubbles"></div></button></li></ul></div></div><div class="renderer"><div class="efb-menu page--hide" data-vis="0"></div><div class="loadsheet-page page--hide" data-vis="0"></div><div class="page flt-folder"><div class="flt-folder__main"><div class="flt-folder__sidebar"><ul class="ofp-sections"><li class="ofp-section ofp-section--parent ofp-section--ofp-ofp"><button type="button" class="btn-ofp-section active">OFP</button><ul class="ofp-section-children"><li class="ofp-section ofp-section--ofp-summary-and-fuel"><button type="button" class="btn-ofp-section">Summary and Fuel</button></li><li class="ofp-section ofp-section--ofp-routing-and-impacts"><button type="button" class="btn-ofp-section">Routing and Impacts</button></li><li class="ofp-section ofp-section--ofp-times-and-weights"><button type="button" class="btn-ofp-section">Times and Weights</button></li><li class="ofp-section ofp-section--ofp-flight-log"><button type="button" class="btn-ofp-section">Flight Log</button></li><li class="ofp-section ofp-section--ofp-wind-information"><button type="button" class="btn-ofp-section">Wind Information</button></li></ul></li><li class="ofp-section ofp-section--ofp-atc-flight-plan"><button type="button" class="btn-ofp-section">ATC Flight Plan</button></li><li class="ofp-section ofp-section--ofp-additional-info"><button type="button" class="btn-ofp-section">Additional Info</button></li><li class="ofp-section ofp-section--ofp-runway-analysis"><button type="button" class="btn-ofp-section">Runway Analysis</button></li><li class="ofp-section ofp-section--ofp-airport-wx-list"><button type="button" class="btn-ofp-section">Airport WX List</button></li><li class="ofp-section ofp-section--ofp-notam"><button type="button" class="btn-ofp-section">NOTAM</button></li><li class="ofp-section ofp-section--ofp-company-notam"><button type="button" class="btn-ofp-section">Company NOTAM</button></li><li class="ofp-section ofp-section--parent ofp-section--ofp-graphical-analysis"><button type="button" class="btn-ofp-section">Graphical Analysis</button><ul class="ofp-section-children"><li class="ofp-section ofp-section--ofp-category-flight-maps"><button type="button" class="btn-ofp-section">Flight Maps</button></li><li class="ofp-section ofp-section--ofp-category-significant-weather-charts"><button type="button" class="btn-ofp-section">Significant Weather Charts</button></li><li class="ofp-section ofp-section--ofp-category-upper-wind-charts"><button type="button" class="btn-ofp-section">Upper Wind Charts</button></li><li class="ofp-section ofp-section--ofp-category-vertical-profile"><button type="button" class="btn-ofp-section">Vertical Profile</button></li></ul></li></ul></div><div class="flt-folder__panel"><div class="flt-folder__title">OFP</div><div class="flt-folder__body"><div class="flt-folder__content scrollable"><div><pre><div id="ofp-ofp" class="ofp-section-anchor" data-vis="0"></div><div id="ofp-summary-and-fuel" class="ofp-section-anchor" data-vis="0"></div><b>[ OFP ]
+--------------------------------------------------------------------</b>
+DLH0350   19DEC2026    EDHI-LFBO   A359 N359SB  RELEASE 0104 19DEC26
+OFP 1          FINKENWERDER-BLAGNAC
+                         WX PROG 1900 1903 1906   OBS 1818 1818 1818
+  ATC C/S   DLH350       EDHI/XFW   LFBO/TLS      CRZ SYS      CI 94
+19DEC2026   N359SB       0135/0155  0349/0357     GND DIST       760
+A350-900 / TRENT XWB-84             STA  0355     AIR DIST       795
+                         CTOT:....                G/C DIST       682
+                                                  AVG WIND   278/037
+MAXIMUM    TOW 268000  LAW 207000  ZFW 195700     AVG W/C       M019
+ESTIMATED  TOW 184472  LAW 174558  ZFW 168068     AVG ISA       M002
+                                                  AVG FF KGS/HR 5185
+                                                  FUEL BIAS    P00.0
+ALTN LEBL                                         TKOF ALTN  .......
+FL STEPS EDHI/0390/WRB/0410/XAROL/0400/NATOR/0410
+--------------------------------------------------------------------
+DISP RMKS   NIL
+--------------------------------------------------------------------
+         PLANNED FUEL
+---------------------------------
+FUEL           ARPT   FUEL   TIME
+---------------------------------
+TRIP            TLS   9914   0154
+CONT 15 MIN           1296   0015
+ALTN            BCN   3005   0035
+FINRES                2189   0030
+---------------------------------
+MINIMUM T/OFF FUEL   16404   0315
+---------------------------------
+EXTRA                    0   0000
+---------------------------------
+T/OFF FUEL           16404   0315
+TAXI            XFW    499   0020
+---------------------------------
+BLOCK FUEL      XFW  16903
+PIC EXTRA            .....
+TOTAL FUEL           .....
+REASON FOR PIC EXTRA ............
+--------------------------------------------------------------------
+FMC INFO:
+FINRES+ALTN           5194
+TRIP+TAXI            10413
+--------------------------------------------------------------------
+NO TANKERING RECOMMENDED (P)
+--------------------------------------------------------------------
+I HEREWITH CONFIRM THAT I HAVE PERFORMED A THOROUGH SELF BRIEFING
+ABOUT THE DESTINATION AND ALTERNATE AIRPORTS OF THIS FLIGHT 
+INCLUDING THE APPLICABLE INSTRUMENT APPROACH PROCEDURES, AIRPORT 
+FACILITIES, NOTAMS AND ALL OTHER RELEVANT PARTICULAR INFORMATION.
+DISPATCHER: PATTI MCKNIGHT              PIC NAME: ...., .....
+TEL: +1 800 555 0199               PIC SIGNATURE: ...............<h2> </h2><div id="ofp-routing-and-impacts" class="ofp-section-anchor" data-vis="0"></div>
+ALTERNATE ROUTE TO:                                    FINRES   2189
+APT      TRK DST              VIA                 FL  WC  TIME  FUEL
+--------------------------------------------------------------------
+LEBL/24R 167 169  RIBOU7A RIBOU DCT ROCAN DCT    230 P024 0035  3005
+                  PUMAL PUMAL2W                                     
+--------------------------------------------------------------------
+MEL/CDL ITEMS DESCRIPTION
+------------- -----------
+--------------------------------------------------------------------
+ROUTING:
+ROUTE ID: DEFRTE
+EDHI/05 IDEKO9E IDEKO N850 XAROL DCT BOMBI DCT GIGET DCT ABUKA DCT
+KRH DCT NATOR DCT LUTIX DCT BENOT DCT NEMOS DCT NINTU DCT MEBAK DCT
+REPSI DCT LERGA DCT MINSO DCT NARAK NARAK8S LFBO/14R
+--------------------------------------------------------------------
+DEPARTURE ATC CLEARANCE:
+.
+.
+.
+--------------------------------------------------------------------
+                         OPERATIONAL IMPACTS
+                         -------------------
+WEIGHT CHANGE UP 1.0          TRIP  P 0049 KGS   TIME P 0001
+WEIGHT CHANGE DN 1.0          TRIP  M 0045 KGS   TIME P 0000
+FL CHANGE     UP FL1                 NOT AVAILABLE
+FL CHANGE     DN FL1          TRIP  P 0070 KGS   TIME M 0000
+FL CHANGE     DN FL2          TRIP  P 0204 KGS   TIME P 0000
+SPD CHANGE    CI 0            TRIP  M 0033 KGS   TIME P 0001
+SPD CHANGE    CI 400          TRIP  P 0015 KGS   TIME M 0000
+--------------------------------------------------------------------<h2> </h2><div id="ofp-times-and-weights" class="ofp-section-anchor" data-vis="0"></div>--------------------------------------------------------------------
+ATIS:
+.
+.
+--------- --------- --------- --------- --------- --------- --------
+RVSM: ALT SYS  LEFT:             STBY:             RIGHT:
+--------- --------- --------- --------- --------- --------- --------
+--------------------------------------------------------------------
+                                TIMES
+                                -----
+               ESTIMATED        SKED              ACTUAL
+OUT            0135Z/0235L      0135Z/0235L       ......Z
+OFF            0155Z/0255L      0155Z/0255L       ......Z
+ON             0349Z/0449L      0347Z/0447L       ......Z
+IN             0357Z/0457L      0355Z/0455L       ......Z
+BLOCK TIME     0222             0220              ......
+--------------------------------------------------------------------
+                               WEIGHTS
+                               -------
+                EST      MAX     ACTUAL
+PAX             252              ......
+BAG/CARGO       6.3              ......
+PAYLOAD        26.3              ......
+ZFW           168.1    195.7     ......
+FUEL           16.9     49.3     ......  POSS EXTRA 32.4
+TOW           184.5    216.9  LDG......
+STAB TRIM                        ......
+LAW           174.6    207.0     ......
+--------------------------------------------------------------------
+                       TERRAIN CLEARANCE CHECK
+                       -----------------------
+DD CHECK - TERRAIN CLEARANCE CHECK DISABLED
+DP CHECK - TERRAIN CLEARANCE CHECK DISABLED
+--------------------------------------------------------------------<h2> </h2><div id="ofp-flight-log" class="ofp-section-anchor" data-vis="0"></div>                             FLIGHT LOG                             
+                             ----------                             
+MOST CRITICAL MORA 07800 FEET AT NEMOS///MXSHR 06 AT LERGA
+--------------------------------------------------------------------
+AWY                           FL   IMT   MN    WIND  OAT  EFOB  PBRN
+POSITION    LAT      EET ETO MORA  ITT  TAS    COMP  TDV
+IDENT       LONG    TTLT ATO DIS  RDIS   GS     SHR  TRP  AFOB  ABRN
+FREQ
+--------------------------------------------------------------------
+                                   048                    16.4   0.5
+FINKENWERDE N5332.0      ...  22   051         P021     
+EDHI       E00949.9 0000 ...       760  281               ....  ....
+IDEKO9E                      033   328  .40 209/023   04  15.9   1.0
+HI200       N5333.9 0002 ...  22   332         P021  M04
+HI200      E00953.8 0002 ...   4   756  281          329  ....  ....
+IDEKO9E                      061   248  .42 203/032  M01  15.7   1.2
+HI202       N5337.2 0000 ...  22   252         P019  M04
+HI202      E00950.9 0002 ...   4   752  291          329  ....  ....
+IDEKO9E                      131   183  .62 189/036  M14  15.1   1.8
+HI204       N5334.0 0002 ...  22   186         M018  M03
+HI204      E00933.7 0004 ...  11   741  371          329  ....  ....
+IDEKO9E                      232   182  .76 188/027  M36  14.3   2.6
+HI123       N5310.4 0004 ...  23   186         M027  M05
+HI123      E00929.1 0008 ...  24   717  431          331  ....  ....
+IDEKO9E                      266   183  .82 212/018  M43  14.0   2.9
+IDEKO       N5259.6 0002 ...  23   187         M016  M05
+IDEKO      E00927.0 0010 ...  11   706  470          332  ....  ....
+N850                         309   185  .85 234/014  M51  13.6   3.3
+NIENBURG    N5237.6 0002 ...  31   189         M010  M04
+NIE        E00922.3 0012 ...  22   684  484          332  ....  ....
+109.25
+N850                         339   185  .85 281/022  M55  13.3   3.6
+ISPOF       N5220.9 0002 ...  35   189         P000  M02
+ISPOF      E00918.0 0014 ...  17   667  489          330  ....  ....
+N850                         349   182  .85 282/021  M55  13.2   3.7
+ROBEG       N5214.0 0001 ...  35   186         P001  P00
+ROBEG      E00916.2 0015 ...   7   660  490          331  ....  ....
+N850                         366   185  .85 282/020  M56  13.0   3.9
+PIROT       N5203.2 0001 ...  36   189         P002  P01
+PIROT      E00914.2 0016 ...  11   649  490          331  ....  ....
+N850                         378   184  .85 282/019  M57  12.9   4.1
+LARBU       N5153.1 0002 ...  35   187         P001  P00
+LARBU      E00911.6 0018 ...  10   639  488          331  ....  ....
+N850                         390   185  .85 281/018  M58  12.7   4.2
+T O C       N5145.2 0001 ...  34   187  486    P001  M01
+           E00909.9 0019 ...   8   631  487       1  331  ....  ....
+<h2> </h2>AWY                           FL   IMT   MN    WIND  OAT  EFOB  PBRN
+POSITION    LAT      EET ETO MORA  ITT  TAS    COMP  TDV
+IDENT       LONG    TTLT ATO DIS  RDIS   GS     SHR  TRP  AFOB  ABRN
+FREQ
+--------------------------------------------------------------------
+N850                         390   188  .84 281/018  M58  12.5   4.4
+WARBURG     N5130.3 0002 ...  36   192  483    P001  M01
+WRB        E00906.7 0021 ...  15   616  484       1  332  ....  ....
+113.70
+N850                         403   183  .85 276/024  M58  12.3   4.6
+XAROL       N5118.9 0001 ...  42   187  484    M003  M01
+XAROL      E00902.8 0022 ...  12   604  481       1  350  ....  ....
+RHEIN UIR                                                           
+-EDUU       N5117.0 0000 ...
+           E00902.4 0022 ...   1   603
+DCT                          400   184  .85 274/027  M58  11.6   5.3
+BOMBI       N5003.4 0010 ...  40   187  483    M002  M01
+BOMBI      E00848.0 0032 ...  75   528  481       1  396  ....  ....
+DCT                          400   184  .85 273/027  M58  11.3   5.6
+GIGET       N4942.1 0003 ...  40   187  483    M003  M01
+GIGET      E00843.6 0035 ...  22   506  480       1  395  ....  ....
+DCT                          400   184  .85 277/031  M58  11.2   5.7
+ABUKA       N4927.9 0002 ...  39   187  483    M001  M01
+ABUKA      E00840.8 0037 ...  14   492  482       1  393  ....  ....
+DCT                          400   188  .85 277/031  M58  10.9   6.0
+KARLSRUHE   N4859.6 0003 ...  57   192  483    M001  M01
+KRH        E00835.1 0040 ...  29   463  482       1  393  ....  ....
+115.95
+DCT                          400   209  .85 285/034  M59  10.4   6.5
+NATOR       N4810.2 0007 ...  71   212  482    P001  M02
+NATOR      E00819.3 0047 ...  51   412  483       1  368  ....  ....
+SWITZERLAND FIR/UIR                                                 
+-LSAS       N4735.4 0005 ...
+           E00746.0 0052 ...  41   371
+DCT                          410   228  .85 283/041  M59   9.6   7.3
+LUTIX       N4709.9 0004 ...  67   231  483    M015  M02
+LUTIX      E00722.2 0056 ...  31   340  468       1  404  ....  ....
+DCT                          410   228  .85 282/041  M59   9.5   7.4
+BENOT       N4703.5 0001 ...  60   231  484    M027  M02
+BENOT      E00710.4 0057 ...  10   330  457       1  403  ....  ....
+DCT                          410   228  .85 282/041  M59   9.3   7.6
+NEMOS       N4654.7 0002 ...  78   231  484    M027  M02
+NEMOS      E00654.4 0059 ...  14   316  457       1  403  ....  ....
+FRANCE FIR/UIR                                                      
+-LFFF       N4626.9 0006 ...
+           E00604.8 0105 ...  43   273
+<h2> </h2>AWY                           FL   IMT   MN    WIND  OAT  EFOB  PBRN
+POSITION    LAT      EET ETO MORA  ITT  TAS    COMP  TDV
+IDENT       LONG    TTLT ATO DIS  RDIS   GS     SHR  TRP  AFOB  ABRN
+FREQ
+--------------------------------------------------------------------
+DCT                          410   232  .85 285/047  M60   8.5   8.4
+NINTU       N4608.8 0004 ...  56   235  483    M029  M03
+NINTU      E00533.2 0109 ...  29   244  454       2  412  ....  ....
+DCT                          410   232  .85 281/051  M60   8.0   8.9
+MEBAK       N4542.5 0006 ...  52   234  483    M037  M03
+MEBAK      E00438.9 0115 ...  46   198  446       3  411  ....  ....
+DCT                          410   232  .85 282/058  M60   7.8   9.1
+REPSI       N4531.4 0002 ...  61   234  483    M041  M03
+REPSI      E00416.5 0117 ...  19   179  442       3  376  ....  ....
+DCT                          410   233  .85 287/072  M61   7.5   9.4
+LERGA       N4515.4 0004 ...  71   235  482    M047  M04
+LERGA      E00345.0 0121 ...  27   152  435       6  411  ....  ....
+DCT                          410   234  .85 287/076  M61   7.3   9.6
+T O D       N4501.1 0003 ...  67   234  482    M051  M04
+           E00316.0 0124 ...  25   127  431       6  409  ....  ....
+DCT                          342   235  .85 285/078  M53   7.2   9.7
+MINSO       N4450.9 0004 ...  64   237         M053  P00
+MINSO      E00255.8 0128 ...  18   109  438          409  ....  ....
+DCT                          148   212  .60 280/044  M11   6.9  10.0
+NARAK       N4417.7 0013 ...  33   214         M033  P04
+NARAK      E00144.9 0141 ...  60    49  346          408  ....  ....
+NARAK8S                      080   188  .43 263/035  M02   6.8  10.1
+FUZAP       N4358.9 0004 ...  28   189         M024  M01
+FUZAP      E00127.0 0145 ...  23    26  257          408  ....  ....
+NARAK8S                                                    6.5  10.4
+BLAGNAC     N4338.1 0009 ...                            
+LFBO       E00122.1 0154 ...  26                          ....  ....
+<h2> </h2><div id="ofp-wind-information" class="ofp-section-anchor" data-vis="0"></div>--------------------------------------------------------------------
+                          WIND INFORMATION                          
+                          ----------------                          
+CLIMB            T O C            WRB              XAROL
+350 282/021 -55  430 274/025 -59  430 274/025 -59  450 276/026 -60
+310 248/014 -51  410 277/021 -59  410 277/021 -59  430 276/025 -59
+200 188/029 -28  390 281/018 -58  390 281/018 -58  410 276/024 -58
+150 185/037 -18  370 282/019 -57  370 282/019 -57  390 275/022 -58
+100 196/035 -08  350 282/021 -55  350 282/021 -55  370 277/023 -56
+BOMBI            GIGET            ABUKA            KRH
+440 274/031 -59  440 274/031 -59  440 275/034 -59  440 275/034 -59
+420 273/029 -59  420 273/029 -59  420 276/033 -59  420 276/033 -59
+400 273/027 -58  400 273/027 -58  400 277/031 -58  400 276/031 -58
+380 274/026 -57  380 274/026 -57  380 278/031 -57  380 278/031 -57
+360 278/026 -55  360 278/026 -55  360 280/031 -55  360 280/032 -55
+NATOR            LUTIX            BENOT            NEMOS
+440 278/037 -60  450 279/043 -61  450 279/043 -61  450 279/043 -61
+420 281/036 -59  430 280/043 -60  430 280/043 -60  430 280/043 -60
+400 284/034 -59  410 282/041 -59  410 282/041 -59  410 282/042 -59
+380 288/035 -57  390 284/040 -58  390 284/040 -58  390 284/040 -58
+360 292/040 -55  370 288/043 -56  370 288/043 -56  370 288/043 -56
+NINTU            MEBAK            REPSI            LERGA
+450 278/045 -62  450 274/044 -62  450 276/046 -61  450 277/054 -62
+430 281/046 -61  430 277/047 -61  430 279/052 -60  430 282/062 -61
+410 284/047 -60  410 281/052 -60  410 281/058 -60  410 287/072 -61
+390 288/048 -59  390 284/056 -59  390 283/064 -59  390 291/082 -60
+370 290/050 -57  370 284/056 -57  370 282/063 -57  370 291/080 -57
+T O D            DESCENT
+450 278/055 -63  350 284/080 -54
+430 283/064 -62  310 279/063 -46
+410 287/076 -61  200 273/054 -21
+390 290/088 -59  150 278/044 -12
+370 289/086 -57  100 262/036 -05
+--------------------------------------------------------------------<h2> </h2><div id="ofp-atc-flight-plan" class="ofp-section-anchor" data-vis="0"></div><b>[ ATC Flight Plan ]
+--------------------------------------------------------------------</b>
+                          ICAO FLIGHT PLAN                           
+                          ----------------                           
+FF EDWWZQZX EDVVZQZX EDUUZQZX LSASZQZX LFFFZQZX LFBBZQZX
+190104 CYULSBFP
+(FPL-DLH350-IS
+-A359/H-SDE2E3GHIJ3J4J5LM1ORWXY/LB1D1
+-EDHI0135
+-N0483F390 IDEKO9E IDEKO N850 WRB/N0484F410 N850 XAROL/N0483F400 DCT
+ BOMBI DCT GIGET DCT ABUKA DCT KRH DCT NATOR/N0483F410 DCT LUTIX DCT
+ BENOT DCT NEMOS DCT NINTU DCT MEBAK DCT REPSI DCT LERGA DCT MINSO
+ DCT NARAK NARAK8S
+-LFBO0144 LEBL
+-PBN/A1B1C1D1L1O1S2 DOF/261219 REG/N359SB EET/EDVV0010 EDUU0022
+ LSAS0052 LFFF0105 LFBB0142 OPR/DLH PER/C RMK/TCAS)<h2> </h2><div id="ofp-additional-info" class="ofp-section-anchor" data-vis="0"></div><b>[ Additional Info ]
+--------------------------------------------------------------------</b>
+D I S P A T C H  B R I E F I N G  I N F O    LH0350    EDHI/LFBO
+<h2> </h2><div id="ofp-runway-analysis" class="ofp-section-anchor" data-vis="0"></div><b>[ Runway Analysis ]
+--------------------------------------------------------------------</b>
+TAKEOFF AND LANDING REPORT DLH 350 EDHI-LFBO 19DEC26
+TLR-1 SEQ-197339197 19DEC26 0104Z
+A/C N359SB  A350-900 TRENT XWB-84  BEW/CG 141778/.....
+/// TAKEOFF DATA ///
+APT   PRWY  POAT PWIND  PQNH  PMRTW FLP MT V1 VR V2 PTOW MFPTW LIMIT
+EDHI  05    4.0  086M04 0997  2680  1   67 36 39 46 1845 2169  AFM
+RMKS FLEX - SEL TEMP 67
+     BLEEDS ON
+---- ---- ------ ----- ------- --- --- --- --- --- -----------------
+RWY  OAT  WIND   QNH   MRTW    FLP V1  VR  V2  PWR CONFIG/CONDITION
+--------------------------- ACARS RUNWAYS --------------------------
+RWY          ACARS  LENGTH PMTOW NOTES
+05                   10443  2680 ILS 110.70
+23                    9629  2585 ILS 108.50
+-------------------- DRY RWY - PTOW - CALM WIND --------------------
+RWY          MTOW MT CONFIG                   FLP  V1  VR  V2  LIMIT
+05           2680 67 FLEX - BLEEDS ON           1 136 139 146  AFM
+23           2675 67 FLEX - BLEEDS ON           1 134 139 146  FLD
+--------------- DRY RWY - PTOW PLUS 6000 - CALM WIND ---------------
+RWY          MTOW MT CONFIG                   FLP  V1  VR  V2  LIMIT
+05           2680 67 FLEX - BLEEDS ON           1 136 139 146  AFM
+23           2675 67 FLEX - BLEEDS ON           1 134 139 146  FLD
+------------- WET RWY - PTOW - CALM WIND - ENG A/I ON --------------
+RWY          MTOW MT CONFIG                   FLP  V1  VR  V2  LIMIT
+05           2680 67 FLEX - BLEEDS ON           1 134 139 146  AFM
+23           2615 67 FLEX - BLEEDS ON           1 134 139 146  FLD
+-------- WET RWY - PTOW PLUS 6000 - CALM WIND - ENG A/I ON ---------
+RWY          MTOW MT CONFIG                   FLP  V1  VR  V2  LIMIT
+05           2680 67 FLEX - BLEEDS ON           1 134 139 146  AFM
+23           2615 67 FLEX - BLEEDS ON           1 134 139 146  FLD
+/// LANDING DATA ///
+APT   PRWY  POAT PWIND  PQNH  PMRLW FLP  PLDW  LIMIT
+LFBO  14R   8.0  108M08 1004  2070  FULL 1746  AFM
+RMKS NONE
+-------- ---- ------ ----- ------- --- ----- --- -------------------
+RWY      OAT  WIND   QNH   MRLW    FLP VREF  PWR CONFIG/CONDITION
+--------------------------- ACARS RUNWAYS --------------------------
+RWY          ACARS  LENGTH PMRLW NOTES
+14L                   9925  2070 ILS 108.90
+14R                  11493  2070 ILS 110.70
+32L                  11493  2070 ILS 109.30
+32R                   9925  2070 ILS 108.35<h2> </h2>
+------------- FLAPS FULL - PACKS ON - NO ENROUTE ICING -------------
+DRY RWY / WET RWY
+            14L            14R            32L            32R
+  OAT       9925 FT        11493 FT       11493 FT       9925 FT
+   03       2070A/2070A    2070A/2070A    2070A/2070A    2070A/2070A
+ / 08       2070A/2070A    2070A/2070A    2070A/2070A    2070A/2070A
+   13       2070A/2070A    2070A/2070A    2070A/2070A    2070A/2070A
+HW/10KT         0/    0        0/    0        0/    0        0/    0
+TW/10KT         0/    0        0/    0        0/    0        0/    0
+-------- LANDING DISTANCE - FLAPS FULL - MAX MANUAL BRAKING --------
+                   ACTUAL            FACTORED
+  LDW     VREF     DRY      WET      DRY      WET
+  1710    125     4224     5068     5401     6372
+  1740    126     4266     5119     5463     6444
+/ 1770    127     4308     5169     5525     6516
+  1800    128     4350     5221     5588     6588
+  1830    129     4393     5272     5651     6661
+HW/KT              -25      -31      -29      -35
+TW/KT               77       92      109      127
+END TAKEOFF AND LANDING REPORT DLH 350 EDHI-LFBO 19DEC26
+<h2> </h2><div id="ofp-airport-wx-list" class="ofp-section-anchor" data-vis="0"></div><b>[ Airport WX List ]
+--------------------------------------------------------------------</b>
+EDHI --&gt; LFBO    LH   350 / 19DEC2026
+LIDO/WEATHER SERVICE       DATE : 19Dec2026   TIME : 01:04 UTC
+AIRMETs:
+  No Wx data available
+SIGMETs:
+  No Wx data available
+Tropical Cyclone SIGMETs:
+  No Wx data available
+Volcanic Ash SIGMETs:
+  No Wx data available
+Departure:
+EDHI/XFW  FINKENWERDER
+  SA  190050  AUTO 09004KT 060V120 9999 // FEW044/// SCT100/// 04/03
+              Q0997
+  FT  181722  1818/1821 12008KT CAVOK
+Destination:
+LFBO/TLS  BLAGNAC
+  SA  190030  AUTO 13008KT CAVOK 08/07 Q1004
+  FT  182300  1900/2006 11008KT 9999 SCT050TCU
+              TEMPO 1904/1908 4000 -RA BKN050TCU
+              TEMPO 1912/1918 14015G30KT 4000 -SHRA BKN040TCU
+              BKN050CB
+              PROB40 TEMPO 1914/1916 1500 SHRA
+              BECMG 1918/1920 CAVOK
+              TEMPO 2002/2006 4000 -SHRA BKN020TCU SCT030CB
+Destination Alternates:
+LEBL/BCN  JOSEP TARRADELLAS/EL PRAT
+  SA  190030  32005KT 290V350 CAVOK 10/06 Q1008 NOSIG
+  FT  182300  1900/1924 31007KT CAVOK TX18/1913Z TN09/1906Z
+              TEMPO 1900/1905 VRB04KT
+              BECMG 1905/1907 25010KT
+              PROB40 TEMPO 1913/1918 24015G26KT
+              TEMPO 1916/1922 4000 RA SHRA FEW035TCU
+              PROB40 TEMPO 1917/1921 30010KT
+  AIRPORTLIST ENDED<h2> </h2><div id="ofp-notam" class="ofp-section-anchor" data-vis="0"></div><b>[ NOTAM ]
+--------------------------------------------------------------------</b>
+LIDO-NOTAM-BULLETIN INCLUDES NOTAM, COMP NOTAM AND AIP-REGULATION
+<b>VALID: 2612190135 - 2612190733</b>  STD(EOBT)+TRIP+ALTN+3HRS
+DLH 350 /19DEC      OFP-NR: 1
+ROUTE:    EDHI - LFBO   ALTN: LEBL
+N0483F390 IDEKO9E IDEKO N850 WRB/N0484F410 N850 XAROL/N0483F400 DCT
+BOMBI DCT GIGET DCT ABUKA DCT KRH DCT NATOR/N0483F410 DCT LUTIX DCT
+BENOT DCT NEMOS DCT NINTU DCT MEBAK DCT REPSI DCT LERGA DCT MINSO
+DCT NARAK NARAK8S
+<b>=================================
+DEPARTURE AIRPORT - DETAILED INFO
+=================================</b>
+<b>EDHI/XFW     FINKENWERDER
+-------------------------</b>
++++++++++++++++++++++++++++++ AIRPORT ++++++++++++++++++++++++++++++
+<b>C5408/26   </b>
+  TAXILANE I <b>CLSD</b> FOR ACFT <b>CAT</b> F.
+<b>C5084/26   </b>
+  AREA OF RESPONSIBILITY BTN CHECKPOINT G AND <b>CAT</b> I/II HOLDING
+  POINT G
+  AND RESPONSIBILITY FOR COMPASS BASE TRANSFERRED TO FINKENWERDER
+  TOWER 123.255. ACFT ON PSN 382 CTC TWR FOR START-UP AND PUSHBACK.
+<b>C4995/26   </b>
+  MOBILE CRANE IN DEP SECTOR <b>RWY 05</b> FOR ALL IFR DEP.
+  PSN  533406N 0095417E. ELEV 302FT / 197FT AGL. DAY AND NIGHT
+  MARKED.
+<b>C4966/26   </b>
+  MOBILE CRANE IN DEP SECTOR <b>RWY 05</b> FOR ALL IFR DEP.
+  PSN 2183M BEYOND DER <b>RWY 05</b>, 160M S OF EXTD RCL. 533313N 0095242E.
+  45M RADIUS. ELEV  197FT/139FT AGL. DAY AND NIGHT MARKED.
+<b>C4952/26   </b>
+  MOBILE CRANE IN DEP SECT <b>RWY 05</b> FOR ALL IFR DEP.
+  AT PSN 533314N 0095243E. ELEV 224FT/165FT AGL. DAY AND NIGHT
+  MARKED.
+<b>C4937/26   </b>
+  OCA(H) VALUES RAISED AS FOLLOWS:
+  LPV <b>RWY 05</b>: A 302(287), B 312(297), C 322(307), D 332(317),
+  DL 332(317)FT.
+  LPV <b>RWY 23</b>: A 373(358), B 382(367), C 392(377), D 402(387),
+  DL 402(387)FT.
+  DUE TO INADEQUATE PROTECTION PROVIDED IN MISSED APCH SEGMENT
+  FOR SOME NAVIGATION SYSTEMS AUTHORISED FOR LPV OPS.
+<b>C4671/26   </b>
+  LOW VIS TKOF <b>RWY 05</b> <b>NOT AVBL</b>.
+  MNM VIS REQUIRED: 800M.<h2> </h2><b>C4322/26   </b>
+  PERMANENT CHANGES TO ACFT STANDS:
+  FOLLOWING ACFT STANDS COMPLETELY <b>WITHDRAWN</b>:
+  201, 202, 204, 205.
+  FOLLOWING ACFT STANDS RENAMED:
+  201L IN 201,
+  201R IN 202,
+  202L IN 203,
+  202R IN 204,
+  203 IN 205,
+  204L IN 206,
+  204R IN 207,
+  205L IN 208,
+  205R IN 209.
+<b>C4296/26   </b>
+  OCA(H) VALUES RAISED:
+  SRA <b>RWY 23</b> ACFT <b>CAT</b> A-C 690 (680)FT, <b>CAT</b> D UNCHANGED.
+  OCA(H)-VALUE TEMPERATURE CORRECTED DOWN TO MINUS 10DEG CELSIUS.
+  DUE TO HIGH CRANE AT 533505N 0095436E.
+  ELEV 381FT, MARKED AND LIGHTED.
+<b>===================================
+DESTINATION AIRPORT - DETAILED INFO
+===================================</b>
+<b>LFBO/TLS     BLAGNAC
+--------------------</b>
++++++++++++++++++++++++++++++ AIRPORT ++++++++++++++++++++++++++++++
+<b>A8393/26   </b>
+  RFFS LEVELS AND HOURS OF SERVICE (EU STANDARDS) :
+  -LEVEL 9 :
+  TUE : 0600-0800  1830-1930
+  WED : 0900-1200
+  THU : 0530-0800  1830-1930
+  EXC ON
+  . DEC 17 : 0530-1300 1830-2100
+  . DEC 24 : 0530-0800  1000-1200  1830-1930
+  -OUTSIDE THESE TIMES, LEVEL 7 OR LEVEL 9 UPON 8 DAYS PN BY PHONE
+  AT +33 561 424 505.
+<b>P4658/26   </b>
+  MOBILE CRANE OPR - RDL209/350M THR 32R :
+  -PSN : 433646.27N 0012241.39E
+  -HEIGHT : 46FT
+  -ELEV : 545FT
+  -LIGHTING : DAY AND NIGHT
+  -REMARK : MOBILE CRANE OPR WITHIN 42M RADIUS AROUND PSN.
+<b>P4531/26   </b>
+  0600-1900
+  TELESCOPIC CRANE OPR ON <b>AD</b> RDL 055/0.7NM THR 14R :
+  - MEAN PSN : 433901.6N 0012133.3E
+  - HGT : 125FT
+  - ELEV : 602FT
+  - LGT : DAY AND NIGHT<h2> </h2><b>P4507/26   </b>
+  OBST MOBILE CRANE WI 141M RADIUS AROUND PSN
+  PSN : 433737.44N 0012242.02E
+  RDL : 209/1027M THR32L
+  HGT : 160FT
+  ELEV : 650FT
+  LGT DAY NGT
+<b>A8089/26   </b>
+  <b>RWY 32L</b> MNM TKOF : RVR 550M
+  AIP REF : AD2 LFBO ADC 01
+<b>A7938/26   </b>
+  FATO <b>CLSD</b> : ANY MOVEMENT (DEP OR ARR) ONLY FROM <b>RUNWAYS</b> IN USE.
+<b>P4256/26   </b>
+  OBST ON <b>AD</b> : TELESCOPIC MOBILE CRANE - RDL121/1499M THR 32L :
+  -PSN : 433733.59N 0012122.29E
+  -HEIGHT : 262FT
+  -ELEV : 755FT
+  -LIGHTING : DAY AND NIGHT.
+<b>A7225/26   </b>
+  AD2 LFBO <b>AD</b> 2.22 FLIGHT PROCEDURES MODIFICATION:
+  22.1.3 - 'AVAILABLE INSTALATIONS AND EQUIPMENT'
+  . READ: 'FOR OUTBOUND ACFT, HOLDING POINTS M11 OR W100, EQUIPPED
+  WITH CONTROLLABLE STOP BARS, ARE USED. DEPARTURES FROM
+  INTERMEDIATE <b>TAXIWAYS</b> ARE NOT ALLOWED.'
+<b>A6987/26   </b>
+  TKOF MINIMA <b>RWY 14L/32R</b> RAISED TO 550M.
+<b>P3592/26   </b>
+  TOWER CRANE OPR NEAR 'TOULOUSE BLAGNAC' - RDL 093/0.3NM THR32R :
+  - PSN : 433655.26N 0012316.14E
+  - HEIGHT : 109FT
+  - ELEVATION : 571FT
+  - LIGHTING : DAY AND NIGHT.
+<b>P3392/26   </b>
+  TOWER FIXED CRANE OPR AT 'BLAGNAC' - RDL 120/0.73NM LFBO ARP :
+  - PSN : 433744.22N 0012256.96E
+  - HEIGHT : 136FT
+  - ELEVATION : 624FT
+  - LIGHTING : DAY AND NIGHT.
+<b>P3391/26   </b>
+  TOWER FIXED CRANE OPR AT 'BLAGNAC' - RDL 123/0.76NM LFBO ARP :
+  - PSN : 433741.41N 0012257.25E
+  - HEIGHT : 169FT
+  - ELEVATION : 657FT
+  - LIGHTING : DAY AND NIGHT.
+<b>P3254/26   </b>
+  OBST MOBILE CRANE OPR ON <b>AD</b> WI 112M RADIUS CIRCLE CENTRED ON PSN :
+  - PSN : 433900.08N  0012103.84E
+  - RDL 212/776M THR14R
+  - HGT : 128FT
+  - ELEV : 610FT
+  - LGT : DAY AND NIGHT
+<b>A5192/26   </b>
+  TRIGGER NOTAM - AIP SUP 172/26.
+  CREATION OF 2 TEMPORARY RESTRICTED AREAS ('ZRT ORA INF' AND 'ZRT
+  ORA SUP') IN THE 'TOULOUSE' REGION FOR TESTING ELECTRIC ACFT.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR<h2> </h2><b>A5299/26   </b>
+  SR MINUS30-SS PLUS30
+  FIS ON 'TOULOUSE' INFO 121.250MHZ POTENTIALLY <b>NOT AVBL</b> :
+  - AN AUTOMATIC INFORMATION TRANSMITTER IS <b>ACTIVE</b> ON THIS FREQUENCY
+  - VFR : ENTRY INTO THE CONTROLLED AIRSPACE REMAINS SUBJECT TO ATC
+  CLEARANCE. REFER TO NOTAM OR AIP FOR SPECIAL ACTIVITIES AND AREAS
+  WHOSE ACTIVITY IS ANNOUNCED BY NOTAM OR AIP. FOR ALL OTHER SPECIAL
+  ACTIVITIES AND AREAS, CONSIDER ALL ACTIVITIES AND AREAS TO BE
+  <b>ACTIVE</b>. - IF NECESSARY, OR IF ENTRY INTO THE CONTROLLED AIRSPACE
+  IS
+  UNAVOIDABLE, CONTACT TOULOUSE APPROCHE 129.305MHZ
+<b>A2762/26   </b>
+  1/500 000 ICAO CHART FREQ - TOULOUSE TMA PARTS 1.2, 4.8, 5, 6 :
+  READ 'FREQ 121.250MHZ' INSTEAD OF '121.255MHZ'
+<b>P1548/26   </b>
+  CRANE OPR AT 'TOULOUSE' :
+  PSN : 433554.79N 0012156.18E
+  RDL 182/2.19NM ARP LFBO
+  HEIGHT : 157FT
+  ELEV : 663FT
+  LIGHTING : DAY AND NIGHT
+<b>P0866/26   </b>
+  TOWER CRANE AT TOULOUSE - RDL : 139/2.48NM ARP LFBO TOULOUSE 
+  BLAGNAC
+  PSN : 433613.77N 0012418.58E
+  HEIGHT : 230FT
+  ELEV : 683FT
+  LIGHTING : DAY AND NIGHT
+<b>P4062/25   </b>
+  2 OBSTACLES : FIX CRANE AND MOBILE CRANE :
+  - PSN 433835.318N 0012023.081E
+  - FIX CRANE : HEIGHT 98FT, ELEV 600FT, LIGHTING DAY AND NIGHT,
+  - MOBILE CRANE : HEIGHT 115FT, ELEV 617FT, LIGHTING DAY AND NIGHT.
++++++++++++++++++++++++ APPROACH PROCEDURES ++++++++++++++++++++++++
+<b>A8290/26   VALID: 14-DEC-26 0800 - 19-DEC-26 0300</b>
+  14 16-18 0800-0300, 15 1700-0300
+  1) <b>ILS</b> Z 32L, <b>ILS</b> Y 32L AND LPV 32L OPERATING MINIMA CHANGED :  
+  <b>ILS</b> Z, <b>ILS</b> Y, LPV  <b>CAT</b> DA(H) RVR OCH  A 780(280) 1300 280  B
+  790(290) 1300 292  C 800(300) 1400 300  D 810(310) 1400 310  DL
+  810(310) 1400 310   - REF : AD2 LFBO IAC RWY32L FNA <b>ILS</b> Z <b>LOC</b> Z  
+  AD2 LFBO IAC RWY32L FNA <b>ILS</b> Y <b>LOC</b> Y   AD2 LFBO IAC RWY32L FNA RNP 
+  2) <b>ILS</b> Z 14R, <b>ILS</b> Y 14R AND LPV 14R OPERATING MINIMA CHANGED :  
+  <b>ILS</b> Z, <b>ILS</b> Y, LPV  <b>CAT</b> DA(H) RVR OCH CAT1  A 690(200) 550 152  B
+  690(200) 550 163  C 690(200) 550 177  D 690(200) 550 191  DL
+  690(200) 550 193   - REF : AD2 LFBO IAC RWY14R FNA <b>ILS</b> Z <b>CAT</b> 1 2 3
+  <b>LOC</b> Z   AD2 LFBO IAC RWY14R FNA <b>ILS</b> Y <b>CAT</b> 1 2 3 <b>LOC</b> Z   AD2 LFBO
+  IAC RWY14R FNA RNP  3) LNAV-VNAV 14L OPERATING MINIMA CHANGED :  
+  LNAV-VNAV  <b>CAT</b> DA(H) RVR OCH  A 930(440) 1300 334  B 940(450) 1400
+  345  C 940(460) 1400 351  D 960(470) 1500 369   - REF : AD2 LFBO
+  IAC RWY14L FNA RNP  4) LNAV-VNAV 32L OPERATING MINIMA CHANGED :  
+  LNAV-VNAV  <b>CAT</b> DA(H) RVR OCH  A 880(380) 1500 280  B 890(400) 1500
+  292  C 910(420) 1900 311  D 940(440) 2000 338   - REF : AD2 LFBO
+  IAC RWY32L FNA RNP 5) <b>ILS</b> 14R <b>CAT</b> II/III APCH ARE AUTHORISED ONLY
+  IN CASE OF ONGOING  LVP PROC OR FOR PLANNED TESTING ACTIVITIES.
+  FOR THE LATTER OR IN  CASE OF DETERIORATING WEATHER CONDITIONS, A
+  15MIN DELAY WILL BE  NECESSARY TO PERFORM THOSE CAR II/III APCH.<h2> </h2><b>A5613/26   </b>
+  <b>RWY 32R</b> LNAV/VNAV OPR MNM - REF <b>AD</b> 2 LFBO IAC RWY32R FNA RNP:
+  <b>CAT</b>   DA(H)      RVR   OCH
+  A    920(420)    1500  316
+  B    930(430)    1500  329
+  C    940(440)    2000  337
+  D    940(440)    2000  347
+<b>================================
+DESTINATION ALTERNATE AIRPORT(S)
+================================</b>
+<b>LEBL/BCN     JOSEP TARRADELLAS/EL PRAT
+--------------------------------------</b>
++++++++++++++++++++++++++++++ AIRPORT ++++++++++++++++++++++++++++++
+<b>A8899/26   VALID: 19-DEC-26 0700 - 20-DEC-26 1900</b>
+  0700-1900
+  <b>TWY J6</b> LTD TO CODE LETTER D MAX ACFT. <b>AVBL</b> PPR 15MIN
+<b>A8857/26   </b>
+  INTERMEDIATE HOLDING POSITION LGT AT GATE KS <b>U/S</b>
+<b>A8534/26   </b>
+  GATE BN <b>CLSD</b>
+<b>A8346/26   </b>
+  PAVED AREA ON A BYPASS ISLAND LOCATED NORTHWEST OF THE <b>RWY</b>
+  INTERSECTION <b>RWY 02/20</b> AND <b>RWY 06L/24R</b>  <b>NOT AVBL</b>.
+++++++++++++++++++++++++++++++ RUNWAY ++++++++++++++++++++++++++++++
+<b>A8862/26   </b>
+  19-20 0700-1900, 18 1500-1900
+  <b>RWY 02/20</b> <b>CLSD</b>. <b>AVBL</b> PPR 15MIN
+<b>A8644/26   </b>
+  14 2330-2359, 15 0000-0430, 20 2330-2359, 21 0000-0430
+  <b>RWY 06R/24L</b> <b>CLSD</b>. <b>AVBL</b> PPR 30MIN
+<b>A8508/26   </b>
+  THR 06L IDENTIFICATION LGT <b>U/S</b>
++++++++++++++++++++++++ APPROACH PROCEDURES ++++++++++++++++++++++++
+<b>E5865/26   VALID: 19-DEC-26 0700 - 20-DEC-26 1900</b>
+  19 0700-1900, 20 0700-1900
+  <b>DME</b> ASSOCIATED WITH <b>ILS</b> RWY02 <b>U/S</b>. <b>AVBL</b> PPR 15 MIN
+<b>E5880/26   VALID: 19-DEC-26 0700 - 20-DEC-26 1900</b>
+  0700-1900
+  RWY02 <b>ILS</b> <b>GP</b> <b>U/S</b>. <b>AVBL</b> PPR 15 MIN
+<b>E5884/26   VALID: 19-DEC-26 0700 - 20-DEC-26 1900</b>
+  0700-1900
+  RWY02 <b>ILS</b> <b>GP</b> <b>U/S</b>. <b>AVBL</b> PPR 15MIN<h2> </h2><b>==============================
+EXTENDED AREA AROUND DEPARTURE
+==============================</b>
+<b>EDWW         BREMEN FIR
+-----------------------</b>
++++++++++++++++++++++++++++++ FIR/UIR ++++++++++++++++++++++++++++++
+<b>P9754/26   </b>
+  DUE TO P-SERIES APPROACHING THE MAXIMUM NOTAM NUMBER, ALL
+  NEW NOTAM REGARDING MILITARY AERODROMES IN GERMANY WILL
+  BE PUBLISHED IN W-SERIES UNTIL DEC312359.
+<b>B0958/26   </b>
+  SECURITY - HAZARDOUS SITUATION IN LEBANON
+  CIVIL GERMAN AIR OPERATORS ARE ADVISED TO TAKE POTENTIAL RISK INTO
+  ACCOUNT IN THEIR RISK ASSESSMENT AND ROUTING DECISIONS WITHIN FIR
+  BEIRUT.
+  POTENTIAL RISK FROM ANTI-AVIATION WEAPONRY, MILITARY OPERATIONS
+  AND ARMED CONFLICTS.
+<b>B0940/26   </b>
+  GPS UNREL AND POSS <b>NOT AVBL</b> EAST OF STRAIGHT LINE BTN
+  5049N 01446E AND 5455N 01053E AND GERMAN BORDER.
+<b>B0937/26   </b>
+  NO APP BY BREMEN ACC FOR OAT ARR AND DEP WO PPR TO/FM SCHLESWIG
+  (ETNS), NORDHOLZ (ETMN), WITTMUNDHAFEN (ETNT), HOHN (ETNH) AND
+  HOLZDORF (ETSH) WHEN CORRESPONDING MIL APP IS NOT ACT. PPR CAN
+  BE RECEIVED ON DAY BEFORE FLT FM LCL MIL ATC.
+<b>B0891/26   </b>
+  FOR FLIGHTS OVER OR NEAR CONFLICT ZONES OUTSIDE GERMANY REFER TO
+  THE GERMAN AERONAUTICAL INFORMATION CIRCULAR (AIC).
+<b>B0877/26   </b>
+  SECURITY - HAZARDOUS SITUATION IN SAUDI-ARABIA
+  CIVIL GERMAN AIR OPERATORS ARE RECOMMENDED NOT TO ENTER FIR JEDDAH
+  (OEJD) SOUTH OF PARALLEL 263000N BELOW FL320.
+  POTENTIAL RISK TO AVIATION FROM ANTI-AVIATION, GROUND TO GROUND
+  BALLISTIC WEAPONRY, MEDIUM RANGE BALLISTIC MISSILE ASSAULTS,
+  UNMANNED AERIAL VEHICLE ATTACKS AND OTHER MILITARY OPERATIONS.
+  CIVIL GERMAN AIR OPERATORS ARE ADVISED TO TAKE POTENTIAL RISK INTO
+  ACCOUNT IN THEIR RISK ASSESSMENT AND ROUTING DECISIONS IN THE
+  REMAINING PART OF FIR JEDDAH (OEJD).
+  POTENTIAL RISK TO AVIATION FROM ANTI-AVIATION, GROUND TO GROUND
+  BALLISTIC WEAPONRY, MEDIUM RANGE BALLISTIC MISSILE ASSAULTS
+  UNMANNED AERIAL VEHICLE ATTACKS AND OTHER MILITARY OPERATIONS.
+<b>B0847/26   </b>
+  MILITARY INVASION OF UKRAINE BY RUSSIAN FEDERATION.
+  REROUTINGS, EXTENDED ROUTE PORTIONS BELOW FL245 AND DELAY MAY BE
+  EXPECTED WITHIN LOWER AND UPPER GERMAN AIRSPACE DUE TO AIRSPACE
+  RESTRICTIONS FOR THE EXECUTION OF MILITARY MISSIONS.
+  IT IS RECOMMENDED TO CONSIDER THE USE OF EXTRA-FUEL.
+<b>B0820/26   </b>
+  SECURITY - HAZARDOUS SITUATION IN JORDAN
+  CIVIL GERMAN AIR OPERATORS ARE RECOMMENDED NOT TO ENTER FIR AMMAN
+  (OJAC). POTENTIAL RISK FROM ANTI-AVIATION WEAPONRY, MILITARY
+  OPERATIONS AND ARMED CONFLICTS.<h2> </h2><b>B0764/26   </b>
+  SECURITY - HAZARDOUS SITUATION IN NIGER
+  CIVIL GERMAN AIR OPERATORS ARE ADVISED TO TAKE POTENTIAL RISK INTO
+  ACCOUNT IN THEIR RISK ASSESSMENT AND ROUTING DECISIONS WITHIN THE
+  PARTS OF FIR NIAMEY (DRRR) WITHIN THE TERRITORY AND AIRSPACE OF
+  NIGER FOR LANDING, TAXIING, PARKING AND TAKE-OFF. POTENTIAL RISK
+  FROM TERRORIST ATTACKS.
+<b>B0686/25   </b>
+  FLIGHTS FROM EDXB, EDHK, EDXF, EDXW, EDXY, EDXR, EDXK, EDXJ AND 
+  EDXM TO EKTD ARE NO LONGER EXEMPT FROM THE OBLIGATION TO SUBMIT A
+  FLIGHT PLAN.
+  REF AIP VFR ENR 1-53.
++++++++++++++++++++++++++++++ WAYPOINT +++++++++++++++++++++++++++++
+<b>B0862/26   </b>
+  BRUENKENDORF <b>DVOR/DME</b> BKD 117.7MHZ/CH124X, <b>DVOR</b> PART <b>U/S</b>.
++++++++++++++++++++++++ RESTRICTED AIRSPACE ++++++++++++++++++++++++
+<b>D4213/26   </b>
+  RESTRICTED AREA EDR74A (ALTMARK) DEACTIVATED.
+  F) GND  G) FL100
+<b>B0938/26   </b>
+  RESTRICTED AREA EDR32A (MUNSTER) DEACTIVATED.
+  F) GND  G) 14000FT AMSL
+<b>B0939/26   </b>
+  RESTRICTED AREA EDR32B (MUNSTER) DEACTIVATED.
+  F) GND  G) 10500FT AMSL
+<b>D4239/26   </b>
+  RESTRICTED AREA EDR54 (LEHNIN) DEACTIVATED.
+  F) GND  G) 3500FT AMSL
+<b>B0948/26   </b>
+  RESTRICTED AREA EDR31 (BERGEN) DEACTIVATED.
+  F) GND  G) 14000FT AMSL
+<b>B0952/26   </b>
+  RESTRICTED AREA EDR112AB (SENNE A+B) DEACTIVATED.
+  F) GND  G) FL140
+<b>B0967/26   </b>
+  RESTRICTED AREA EDR34A (MEPPEN A) DEACTIVATED.
+  F) GND  G) 30000FT AMSL
+<b>B0968/26   </b>
+  RESTRICTED AREA EDR34B (MEPPEN B) DEACTIVATED.
+  F) GND  G) 17000FT AMSL
+<b>D4151/26   </b>
+  MON-FRI 0600-1900
+  UAS OPERATION 1NM RADIUS CENTERED ON 520807N0131803E SPERENBERG
+  (12NM NW KLASDORF <b>DVOR/DME</b> KLF) .
+  F) GND  G) 700FT AGL
+<b>D4125/26   </b>
+  TEMPO RESTRICTED AREA KLIXBUELL (50NM NE HELGOLAND <b>VOR/DME</b>
+  DHE) DEACTIVATED. REF AIP SUP VFR 03/26.
+  F) GND  G) 2500FT AMSL
+<b>D3931/26   </b>
+  DAILY SS-2300
+  SKYBEAMER RADIUS 0.5NM CENTERED ON 521538N 0080338E, OSNABRUECK
+  (9.1NM WNW OSNABRUECK <b>DVOR</b> OSN).
+  F) GND  G) 1900FT AMSL<h2> </h2>++++++++++++++++++++++++++++++ ROUTE +++++++++++++++++++++++++++++++
+<b>B0819/26   </b>
+  RNAV RTE CHANGED:
+  L619, M726, P12, P717, Q282, Z870 AMEND BRUENKENDORF <b>DVOR/DME</b>
+  (BKD) TO READ BRUENKENDORF <b>DME</b> (BKD) 530204.33N 0113247.12E.
+  REF AIP GERMANY ENR 3.2.
+<b>================================
+EXTENDED AREA AROUND DESTINATION
+================================</b>
+<b>LFBB         BORDEAUX FIR
+-------------------------</b>
++++++++++++++++++++++++++++++ FIR/UIR ++++++++++++++++++++++++++++++
+<b>F2605/26   </b>
+  AUTO TREND <b>NOT AVBL</b> IN METAR.
+<b>F2574/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED NOT TO PENETRATE INTO
+  THE
+  AIRSPACE OF SAUDI ARABIA (FIR JEDDAH (OEJD)),
+  EXCEPT FOR ROUTES LOCATED NORTH OF THE LINE MARKED BY THE POINTS
+  (AIRPORTS) WEJH (OEWJ) - HALAIFA - GASSIM (OEGS) - MAGALA - DAMMAM
+  (OEDF)
+  - LADNA, ON WHICH A FLIGHT LEVEL ABOVE OR EQUAL TO FL320 IS
+  RESQUESTED TO BE MAINTAINED AT ALL TIMES.
+  EXCEPT FOR ROUTES LOCATED WEST OF ROUTES M999 AND L677 INCLUSIVE
+  ON WHICH A FLIGHT LEVEL ABOVE OR EQUAL TO FL320 IS RESQUESTED TO
+  BE
+  MAINTAINED
+  AT ALL TIMES AND FOR THE USE OF JEDDAH AERODROME (OEJN).
+  THIS NOTAM SUPERSEDES THE RESTRICTIONS CONCERNING SAUDI ARABIA
+  AIRSPACE (FIR JEDDAH (OEJD)) ISSUED IN PARAGRAPH 3.13 SAUDI ARABIA
+  OF THE AIC NR A019/26 CURRENTLY IN EFFECT.
+<b>F2573/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED TO EXERCISE GREAT
+  <b>CAUTION</b> WHEN OPERATING INTO THE AIRSPACE OF JORDAN (FIR AMMAN
+  (OJAC)).
+  THE AIR OPERATOR MUST CARRY OUT A ROBUST RISK ASSESSMENT TO ENSURE
+  THAT THE FLIGHT CAN BE CONDUCTED UNDER SATISFACTORY SAFETY AND
+  SECURITY CONDITIONS BEFORE ENTERING THIS AIRSPACE OF JORDAN (FIR
+  AMMAN (OJAC)).<h2> </h2><b>F2572/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED TO EXERCISE GREAT
+  <b>CAUTION</b> WHEN OPERATING INTO THE AIRSPACE OF BAHRAIN (FIR BAHRAIN
+  (OBBB)).
+  THE AIR OPERATOR MUST CARRY OUT A ROBUST RISK ASSESSMENT TO ENSURE
+  THAT THE FLIGHT CAN BE CONDUCTED UNDER SATISFACTORY SAFETY AND
+  SECURITY CONDITIONS BEFORE ENTERING THIS AIRSPACE OF BAHRAIN (FIR
+  BAHRAIN (OBBB)).
+<b>F2571/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED TO EXERCISE GREAT
+  <b>CAUTION</b> WHEN OPERATING INTO THE AIRSPACE OF KUWAIT (FIR KUWAIT
+  (OKAC)).
+  THE AIR OPERATOR MUST CARRY OUT A ROBUST RISK ASSESSMENT TO ENSURE
+  THAT THE FLIGHT CAN BE CONDUCTED UNDER SATISFACTORY SAFETY AND
+  SECURITY CONDITIONS BEFORE ENTERING THIS AIRSPACE OF KUWAIT (FIR
+  KUWAIT (OKAC)).
+<b>F2570/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED TO EXERCISE GREAT
+  <b>CAUTION</b> WHEN OPERATING INTO THE AIRSPACE OF QATAR (FIR DOHA (ODTF)
+  ).
+  THE AIR OPERATOR MUST CARRY OUT A ROBUST RISK ASSESSMENT TO ENSURE
+  THAT THE FLIGHT CAN BE CONDUCTED UNDER SATISFACTORY SAFETY AND
+  SECURITY CONDITIONS BEFORE ENTERING THIS AIRSPACE OF QATAR (FIR
+  DOHA (OTDF) ).
+<b>F2569/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED TO EXERCISE GREAT
+  <b>CAUTION</b> WHEN OPERATING INTO THE AIRSPACE OF UNITED ARAB EMIRATES
+  (FIR EMIRATES (OMAE)).
+  THE AIR OPERATOR MUST CARRY OUT A ROBUST RISK ASSESSMENT TO ENSURE
+  THAT THE FLIGHT CAN BE CONDUCTED UNDER SATISFACTORY SAFETY AND
+  SECURITY CONDITIONS BEFORE ENTERING THIS AIRSPACE OF UNITED ARAB
+  EMIRATES.<h2> </h2><b>F2568/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED TO EXERCISE GREAT
+  <b>CAUTION</b> WHEN OPERATING INTO THE AIRSPACE OF OMAN (FIR MUSCAT
+  (OOMM)).
+  THE AIR OPERATOR MUST CARRY OUT A ROBUST RISK ASSESSMENT TO ENSURE
+  THAT THE FLIGHT CAN BE CONDUCTED UNDER SATISFACTORY SAFETY AND
+  SECURITY CONDITIONS BEFORE ENTERING THIS AIRSPACE OF OMAN.
+<b>F2567/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED NOT TO PENETRATE INTO
+  THE ENTIRE AIRSPACE OF IRAQ (FIR BAGHDAD (ORBB)).
+  THIS NOTAM SUPERSEDES THE RESTRICTIONS CONCERNING IRAQ AIRSPACE
+  (FIR BAGHDAD (ORBB)) ISSUED IN PARAGRAPH 3.2 IRAQ OF THE AIC NR
+  A019/26 CURRENTLY IN EFFECT.
+<b>F2566/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED NOT TO PENETRATE INTO
+  THE ENTIRE AIRSPACE OF IRAN (FIR TEHRAN (OIIX)).
+  THIS NOTAM SUPERSEDES THE RESTRICTIONS CONCERNING IRAN AIRSPACE
+  (FIR TEHRAN (OIIX)) ISSUED IN PARAGRAPH 3.14 IRAN OF THE AIC NR
+  A019/26 CURRENTLY IN EFFECT.
+<b>F2462/26   </b>
+  DUE TO SECURITY SITUATION IN MALI, FRENCH AIR CARRIERS AND
+  CAPTAINS OF AIRCRAFT IN CHARGE OF AIR SERVICES OPERATED BY
+  CARRIERS HOLDING AN OPERATING LICENSE ISSUED BY FRANCE, WHETHER
+  THEY ARE
+  CONTRACTUAL
+  CARRIERS AND/OR OPERATING CARRIERS, OR PERFORMING AIR SERVICES
+  THROUGH A WET LEASE OR A CODESHARE AGREEMENT AS WELL AS FOR ANY
+  FLIGHT MADE WITH AN AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED TO
+  MAINTAIN AT ALL TIMES A FLIGHT LEVEL ABOVE OR EQUAL TO FL320 IN
+  THE PART OF FIR DAKAR (GOOO) AND IN THE PART OF FIR NIAMEY (DRRR)
+  LOCATED ABOVE THE MALIAN TERRITORY AND NOT TO SERVE OR IDENTIFY AS
+  ALTERNATE BAMAKO MODIBO - KEITA AERODROME (GABS).
+  THIS NOTAM SUPERSEDES THE RESTRICTIONS CONCERNING MALI ISSUED IN
+  PARAGRAPH 3.11 MALI OF THE AIC NR A19/26 CURRENTLY IN EFFECT.<h2> </h2><b>F2461/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED NOT TO PENETRATE INTO
+  THE AIRSPACE OF LEBANON (FIR BEIRUT (OLBB)), EXCEPT FOR THE USE OF
+  BEIRUT
+  AERODROME (OLBA) AND SUBJECT TO THE FOLLOWING CONDITIONS:
+  - APPROACH AND DEPARTURE BY SEA,
+  - FULL COORDINATION WITH LOCAL AUTHORITIES AND AIR TRAFFIC
+  CONTROL, - PRIOR CONDUCT OF A ROBUST RISK ASSESSMENT.
+<b>F2320/26   </b>
+  REF. AIP FRANCE ENR 2.2.4.1 FLW SECTORS MODIFIED FOR
+  EXPERIMENTATION
+  -ACC/UAC BORDEAUX-SECTOR R1 MODIFIED AS FOLLOW :
+  PART. 2-FL275 UNTIL FL295
+  470240N,0001500W-470453N,0002709E-470015N,0005912E-463125N,0005707
+  E-4
+  55300N,0005424E-451136N,0010552E-450154N,0003924E-442348N,0000127E
+  -44
+  2356N,0001258W-444900N,0004300W-444900N,0014312W-455853N,0013936W-
+  461
+  248N,0005631W-463000N,0001500W-463735N,0001500W-470240N,0001500W
+  PART. 1-FL195 UNTIL FL275
+  470240N,0001500W-470453N,0002709E-470015N,0005912E-463125N,0005707
+  E-4
+  55300N,0005424E-451136N,0010552E-450154N,0003924E-442348N,0000127E
+  -44
+  2356N,0001258W-444900N,0004300W-444900N,0014312W-455853N,0013936W-
+  463
+  000N,0012552W-464529N,0011827W-465429N,0010706W-470240N,0001500W
+  -ACC/UAC BREST-SECTOR NS MODIFIED AS FOLLOW :
+  PART. 3-FL305 UNTIL FL325
+  482744N,0001500W-463000N,0001500W-461248N,0005631W-455853N,0013936
+  W-4
+  61304N,0024000W-461841N,0030105W-463722N,0030621W-471705N,0025751W
+  -48 0251N,0021532W-481050N,0004457W-482744N,0001500W
+  PART. 2-FL275 UNTIL FL305
+  482744N,0001500W-475600N,0001500W-473116N,0004138W-471000N,0001500
+  W-4
+  63000N,0001500W-461248N,0005631W-455853N,0013936W-461304N,0024000W
+  -46
+  1841N,0030105W-463722N,0030621W-471705N,0025751W-480251N,0021532W-
+  481 050N,0004457W-482744N,0001500W
+  PART. 1-FL195 UNTIL FL275
+  482744N,0001500W-475600N,0001500W-473116N,0004138W-471000N,0001500
+  W-4
+  70240N,0001500W-465429N,0010706W-464529N,0011827W-463000N,0012552W
+  -45
+  5853N,0013936W-461304N,0024000W-461841N,0030105W-463722N,0030621W-
+  471
+  705N,0025751W-480251N,0021532W-481050N,0004457W-482744N,0001500W<h2> </h2><b>F2313/26   </b>
+  RUSSIA AND BELARUS RESTRICTIONS :
+  1- ALL AIRCRAFT REGISTERED IN RUSSIA OR OPERATED BY RUSSIAN AIR
+  CARRIERS, INCLUDING AS A MARKETING CARRIER IN CODE-SHARING OR
+  BLOCKED-SPACE ARRANGEMENTS OR OWNED, CHARTERED OR OPERATED BY A
+  RUSSIAN NATURAL OR LEGAL PERSON, ENTITY OR BODY ARE PROHIBITED TO
+  LAND IN, TAKE OFF FROM OR OVERFLY THE FRENCH SOVEREIGN AIRSPACE
+  EXCEPT IN CASE OF EMERGENCY LANDING OR EMERGENCY OVERFLIGHT AND
+  EXCEPT FOR FLIGHTS HOLDING A PERMISSION DELIVERED IN ACCORDANCE
+  WITH THE APPROPRIATE EU REGULATION BY THE FRENCH AUTHORITIES
+  2- ALL AIRCRAFT OPERATED BY BELARUSIAN AIR CARRIERS, INCLUDING AS
+  A MARKETING CARRIER IN CODE-SHARING OR BLOCKED-SPACE ARRANGEMENTS,
+  ARE PROHIBITED TO LAND IN, TAKE OFF FROM OR OVERFLY THE FRENCH
+  SOVEREIGN AIRSPACE
+  EXCEPT IN CASE OF EMERGENCY LANDING OR EMERGENCY OVERFLIGHT AND
+  EXCEPT FOR FLIGHTS HOLDING A PERMISSION DELIVERED IN ACCORDANCE
+  WITH THE APPROPRIATE EU REGULATION BY THE FRENCH AUTHORITIES
+  3- IT SHALL BE PROHIBITED TO PARTICIPATE, KNOWINGLY AND
+  INTENTIONALLY, IN ACTIVITIES THE OBJECT OR EFFECT OF WHICH IS TO
+  CIRCUMVENT THESE PROHIBITIONS.
+<b>F2170/26   </b>
+  MIGRATION OF WOOD PIGEONS AND CRANES, FROM NORTH EAST TO SOUTH
+  WEST , FROM SURFACE TO 5000 AGL, WITHIN 20NM RADIUS CENTRED ON
+  PSN:435400N 0003000W.
+<b>F1723/26   </b>
+  TRIGGER NOTAM - AIRAC AIP SUP 180/26.
+  CREATION OF 2 TEMPORARY CLASS D TMA ('TMA 7 TOULOUSE TEMPORAIRE'
+  AND 'TMA 8 TOULOUSE TEMPORAIRE').
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+<b>F1698/26   </b>
+  SR MINUS30-SS PLUS30
+  FLT INFO SERVICE ON TOULOUSE INFO 121.250MHZ MAY BE UNAVAILABLE :
+  - AN AUTOMATIC INFO TRANSMITTER IS ACT ON THIS FREQ
+  - VFR : ENTRY INTO THE CONTROLLED AIRSPACE REMAINS SUBJECT TO ATC
+  CLEARANCE. REFER TO NOTAM OR AIP FOR SPECIAL ACTIVITIES AND AREAS
+  WHOSE ACTIVITY IS ANNOUNCED BY NOTAM OR AIP. FOR ALL OTHER SPECIAL
+  ACTIVITIES AND AREAS, CONSIDER ALL ACTIVITIES AND AREAS TO BE
+  <b>ACTIVE</b>. - IF NECESSARY, OR IF ENTRY INTO THE CONTROLLED AIRSPACE
+  IS
+  UNAVOIDABLE, CONTACT TOULOUSE APP 129.305MHZ.
+<b>F1665/25   </b>
+  EUROCONTROL LOGON LIST FUNCTIONALITY SET UP FOR THE EN-ROUTE 
+  CENTRES OF BORDEAUX ACC, BREST ACC, MARSEILLE ACC, PARIS ACC AND
+  REIMS ACC.
+  ONLY AIRCRAFT VALIDATED BY EUROCONTROL IN THE LOGON LIST CAN
+  CONNECT TO THE CPDLC SERVICES OF THESE ACC.
+<b>F1418/25   </b>
+  DUE TO A TECHNICAL UPDATE,SOME PHONE NUMBERS OF THE 
+  'CINQ-MARS-LA-PILE' CTL AND DETECTION CENTER '(CDC)' ARE CHANGING.
+  ONLY THE FLW PHONE NUMBERS HAVE TO BE USED :
+  'CSCAM': +33 2.45.34.16.02 (862 927 1602)
+  'BIV': +33 2.45.34.16.03 (862 927 1603)
+  'MC': +33 2.45.34.16.05 (862 927 1605) AND +33 2.45.34.16.06 (862
+  927 1606)
+  'TPO': +33 2.45.34.16.09 (862 927 1609)
+  'OMC': +33 2.45.34.16.10 (862 927 1610)
+  'FA': +33 2.45.34.16.11 (862 927 1611)
+  'OPS MANAGER' : +33 2.45.34.14.00 (862 927 1400)
+  'CDC CINQ MARS LA PILE POC' : +33 2 45 34 28 63<h2> </h2>+++++++++++++++++++++++ RESTRICTED AIRSPACE ++++++++++++++++++++++++
+<b>W2728/26   </b>
+  SR MINUS30-0900 1330-SS PLUS30
+  PJE AND WINGSUIT ACT OVER 'LASCHAMP' :
+  2.7NM RADIUS AROUND PSN : 454719N-0025815E
+  271/8NM ARP LFLC
+  CLERMONT INFO 122.230MHZ
+  F) SFC  G) FL120
+<b>W2736/26   </b>
+  MODEL FLYING ACT OVER ULM PLATEFORM 'GARDOUCH' :
+  - RDL298/11.6NM LFMW
+  - PSN : 432406N 0014111E
+  - SKED : SR-SS
+  REF AIP FRANCE ENR 5.5
+  F) SFC  G) 1050FT AMSL
+<b>W2671/26   </b>
+  SR-SS
+  MODEL FLYING OVER VILLETON - RDL155/8.6NM LFDM :
+  PSN : 442125N 0001710E
+  F) SFC  G) 500FT AGL
+<b>W2690/26   </b>
+  HAZARDOUS LASER ACTIVITY DUE TO LIDAR SYSTEM WITHIN AREA LF R148 :
+  VERTICAL PSN 441847N 0011639W
+  F) SFC  G) UNL
+<b>R3465/26   </b>
+  TRIGGER NOTAM - AIP SUP 249/26.
+  ESTABLISHMENT OF 2 TEMPORARY RESTRICTED AREAS (ZRT) IN THE BAREGES
+  AREA.
+  THE ACTUAL ACTIVATION OF THE AREAS AND THE 'DIREX' PHONE NUMBER
+  WILL BE ANNOUNCED BY NOTAM WITH A 72HR PRIOR NOTICE.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) FL175
+<b>W2498/26   </b>
+  SR-SS
+  MODEL FLYING ACTIVITY OVER LANTON - RDL 045/5.8NM ARP LFCD :
+  - PSN 444858N 0005755W.
+  F) SFC  G) 500FT AGL
+<b>R3383/26   </b>
+  TRIGGER NOTAM - AIP SUP 246/26.
+  CREATION OF A TEMPORARY RESTRICTED AREA BTN 'BLAYE' AND
+  'LESPARRE-MEDOC' IN 'GIRONDE'.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 330FT AGL
+<b>W2329/26   </b>
+  SR-SS
+  PARAGLIDING WINCH LAUNCH ACTIVITY OVER 'POUILLE' - RDL106/10.8NM
+  LFBI <b>AD</b> :
+  -PSN : 463212N 0003326E
+  -WINCH EQUIPPED WITH A FLASHING LIGHT.
+  F) SFC  G) 2500FT AMSL<h2> </h2><b>R3275/26   </b>
+  TRIGGER NOTAM - AIP SUP 055/26 CHANGED :
+  CREATION OF 99 TEMPORARY AREAS (ZRT/ZDT) FOR TRANSITS AND
+  EVOLUTIONS OF UNMANNED STATE AIRCRAFT IN THE SOUTH OF FRANCE.
+  ACTIVATION ANNOUNCED BY NOTAM WITH 06 HOURS PRIOR NOTICE WHEN THE
+  'ZRT' ARE <b>ACTIVATED</b> FOR SECURITY REASONS AND ON D-1 WORKING DAY
+  BEFORE 1100 (SUM -1HR) FOR EXERCISE OR TRAINING.
+  ------------------------------------------------------------------
+  --- BIARRITZ INFO FREQ : READ '119.180MHZ' (INSTEAD OF
+  '119.175MHZ'). AQUITAINE APP FREQ : READ '129.880MHZ' (INSTEAD OF
+  '129.875MHZ'). PYRENEES INFO FREQ : READ '126.530MHZ' (INSTEAD OF
+  '126.525MHZ'). CLERMONT INFO FREQ : READ '122.230MHZ' /
+  '120.680MHZ'(INSTEAD OF
+  '122.225MHZ' / '120.675MHZ').
+  ------------------------------------------------------------------
+  --- THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) FL095  G) FL245
+<b>W2345/26   </b>
+  SR-SS
+  PARAGLIDING WINCH LAUNCH AT BONNEUIL-MATOURS
+  - RDL : 57/12.4NM <b>AD</b> LFBI
+  - PSN : 464127N 0003335E
+  - REEL WINCH EQUIPPED WITH FLASHING LIGHT
+  F) SFC  G) 2500FT AMSL
+<b>W2299/26   </b>
+  SR-SS
+  PARAGLIDING WINCH LAUNCH AT JANAILLAT (23)
+  - RDL 222/10.6NM LFCE ARP
+  - PSN : 460226N 0014647E
+  - WINCH EQUIPPED WITH FLASHING LIGHT
+  F) SFC  G) 900FT AGL
+<b>R2448/26   </b>
+  TRIGGER NOTAM - AIP SUP 182/26.
+  CREATION OF A TEMPORARY RESTRICTED AREA ('ZRT XWING') AND OF A
+  TEMPORARY DANGEROUS AREA ('ZDT XWING') FOR UNMANNED ACFT TESTING.
+  THE 'ZRT/ZDT' ARE ACTIVABLE BY NOTAM WITH 24HR PRIOR NOTICE.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) FL355  G) FL445
+<b>R2746/26   </b>
+  TRIGGER NOTAM - AIP SUP 212/26
+  ESTABLISHMENT OF TWO TEMPORARY RESTRICTED AREAS BETWEEN 'JONZAC'
+  AND 'MAGNAC-LAVALETTE-VILLARS' IN 'CHARENTE'.
+  THE ACTUAL ACTIVATION OF THE AREAS WILL BE ANNOUNCED BY NOTAM WITH
+  A 72HR PRIOR NOTICE.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 400FT AGL
+<b>W2120/26   </b>
+  SR MINUS60-SS PLUS30
+  PJE OVER 'CASTANET CAMBAYRAC' ULM BASE - RDL 215/7NM LFCV ARP :
+  - PSN : 441625.59N 0015559.97E
+  - INFO : 'CLERMONT INFO' 133.725MHZ.
+  F) SFC  G) FL115
+<b>R2446/26   </b>
+  TRIGGER NOTAM - AIP SUP 179/26.
+  CREATION OF A TEMPORARY RESTRICTED AREA ('ZRT ALBI-GAILLAC') IN
+  THE 'TARN'.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 400FT AGL<h2> </h2><b>R2292/26   </b>
+  TRIGGER NOTAM - AIP SUP 166/26.
+  CREATION OF 4 TEMPORARY RESTRICTED AREAS ('ZRT') AT 'SARLAT' AND
+  BTN 'DOMME' AND 'CAHORS'.
+  ZRT ACTIVABLE BY NOTAM WITH 72HR PRIOR NOTICE.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) FL115
+<b>R2256/26   </b>
+  TRIGGER NOTAM - AIP SUP 162/26.
+  CREATION OF 2 TEMPORARY RESTRICTED AREAS ('ZRT SOTAME ALPHA AND
+  BRAVO') IN 'COGNAC' AREA FOR THE 2025-2026 'LRE REAPER' TRAINING.
+  THE 'ZRT SOTAME ALPHA' IS ACTIVABLE BY NOTAM WITH 72HR PRIOR
+  NOTICE. THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) FL075
+<b>R2133/26   </b>
+  TRIGGER NOTAM - AIP SUP 157/26.
+  CREATION OF 3 TEMPORARY RESTRICTED AREAS (ZRT) IN DAX.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) FL065
+<b>R2209/26   </b>
+  TRIGGER NOTAM - AIP SUP 041/26 MODIFIED :
+  CREATION OF 2 TEMPORARY RESTRICTED AREAS 'ZRT CINTEGABELLE ALPHA'
+  AND 'ZRT CINTEGABELLE BRAVO' IN 'HAUTE GARONNE'.
+  ACTIVATION INSTRUCTIONS BY NOTAM PUBLISHED IN AIP SUP WITH 72HR
+  PRIOR NOTICE.
+  ------------------------------------------------------------------
+  --- CORRECTION : ASSISTANT FLIGHT DIRECTOR PHONE :
+  READ : +33 7 84 35 59 15 INSTEAD OF : +33 7 84 35 50 15
+  ------------------------------------------------------------------
+  -- THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 400FT AGL
+<b>R2065/26   </b>
+  TRIGGER NOTAM - AIP SUP 154/26.
+  CREATION OF TWO TEMPORARY RESTRICTED AREAS ('ZRT') NEAR
+  'MAGNAC-LAVALETTE-VILLARS' IN 'THE 'CHARENTE' FOR UNMANNED
+  LONG-DISTANCE ACFT FLIGHTS.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 2200FT AMSL<h2> </h2><b>R1871/26   </b>
+  TRIGGER NOTAM - AIRAC AIP SUP 207/25 MODIFIED :
+  MISSILE FIRING IN THE ATLANTIC OCEAN REQUIRING THE CREATION OF 6
+  TEMPORARY RESTRICTED AREAS ('ZRT'), OF 16 TEMPORARY DANGEROUS
+  AREAS ('ZDT') AND FLIGHT PLAN BUFFER ZONE (FBZ) ASSOCIATED.
+  THESE 'ZRT/ZDT' ARE <b>ACTIVATED</b> BY NOTAM AT D-7.
+  -----------------------------------------------------------------
+  CHANGE :
+  - PAGE 8 : REPLACE LFDB21Z COORDINATES BY :
+  455421N 0013949W - 455643N 0013942W - 455237N 0011542W -
+  455136N 0011253W - 454929N 0011048W - 453516N 0010344W -
+  453127N 0010358W - 452845N 0011022W - 452848N 0014111W -
+  453113N 0014103W - 453110N 0015559W - 453117N 0015703W -
+  453136N 0015801W - 453207N 0015848W - 453246N 0015919W -
+  453330N 0015933W - 453415N 0015928W - 453848N 0015754W -
+  453930N 0020815W - 454128N 0025012W - 454139N 0025119W -
+  454203N 0025217W - 454239N 0025301W - 454323N 0025327W -
+  454410N 0025333W - 454714N 0025311W - 454756N 0025257W -
+  454833N 0025227W - 455904N 0024055W - 455942N 0023954W -
+  460001N 0023837W - 460136N 0022359W - 460134N 0022236W -
+  455421N 0013949W.
+  - AS FROM 23/06/2026, LA ROCHELLE INFO FREQ : READ '124.205MHZ'
+  (INSTEAD OF '124.200MHZ').
+  ------------------------------------------------------------------
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) UNL
+<b>W1099/26   </b>
+  FREE FLIGHT WINCHING ACTIVITY OPR AT 'BALANZAC', RDL 150/10.9NM
+  ARP LFDN
+  PSN : 454403N 0005126W
+  REF ENR5.5
+  F) SFC  G) 2000FT AMSL
+<b>R1546/26   </b>
+  TRIGGER NOTAM - AIP SUP AIP 112/26.
+  CREATION OF 3 TEMPORARY RESTRICTED AREAS IN THE 'PAMIERS' REGION
+  IN 'ARIEGE'.
+  THE 'ZRT PAMIERS-ST GIRONS' AND 'ZRT PAMIERS-LAVELANET' ARE
+  ACTIVABLE BY NOTAM WITH 72HR PRIOR NOTICE.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 400FT AGL
+<b>R1508/26   </b>
+  TRIGGER NOTAM - AIP SUP 109/26.
+  CREATION OF 2 TEMPORARY RESTRICTED AREAS ('ZRT') FOR AIR DISPLAYS
+  AND ASSOCIATED REHEARSALS ON 'AVORD' AIR BASE.
+  THE ZRT ARE ACTIVABLE BY NOTAM WITH 24HR PRIOR NOTICE.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) FL085
+<b>R1168/26   </b>
+  TRIGGER NOTAM - AIP SUP 077/26.
+  CREATION OF 7 TEMPORARY RESTRICTED AREAS ('ZRT') FOR SPECIFIC
+  DEFENSE ACTIVITIES, MOTHBALLING OF AREAS LF-D18A1 AND A2 AND
+  MODIFICATION OF AREAS LF-D18A3 AND A5 IN FIR BREST AND BORDEAUX.
+  THE COMPULSORY BYPASS, IN ONE OR MORE 'ZRT', FOR GAT VFR FLIGHTS
+  WILL BE ANNOUNCED BY NOTAM ON D-2.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) FL095<h2> </h2><b>R1009/26   </b>
+  TEMPORARY PROHIBITED AREA 'ZIT LA COURTINE' - ANTI DRONE FIGHT :
+  1. LATERAL LIMITS :
+  SAME AS THE ONES OF LF-R203A/B/C PUBLISHED IN AIP ENR 5.1.
+  2. STATUS :
+  TEMPORARY PROHIBITED AREA WHICH COEXISTS WITH OVERLAPPING AIRSPACE
+  PARTS.
+  3. ENTRY CONDITIONS :
+  - ENTRY PROHIBITED FOR ANY UNMANNED ACFT, EXC FOR UNMANNED ACFT
+  PERFORMING
+  MIL, CUSTOM, POLICE, SEARCH AND RESCUE, FIRE FIGHTING, MEDEVAC
+  MISSIONS WHEN THEY CAN'T AVOID THE AREA.
+  - DEROGATION SUBJECT TO THE MANAGER'S AGREEMENT WITH 5 DAYS PRIOR
+  NOTICE.
+  4. SERVICES PROVIDED :
+  SERVICES ARE COMPLIANT WITH AIRSPACE CLASS THE 'ZIT' COEXISTS
+  WITH. 5. AUTHORITY TO CONTACT :
+  - 'GROUPEMENT DE CAMP DE LA COURTINE' - OFFICER ON DUTY
+  - PHONE : +33 6.08.56.46.89 OR +336.08.56.46.92
+  F) SFC  G) 500FT AGL
+<b>R1060/26   </b>
+  TRIGGER NOTAM - AIP SUP 062/26.
+  CREATION OF 3 TEMPORARY RESTRICTED AREAS ('ZRT') AT MEDIUM AND
+  HIGH ALTITUDE FOR THE TRAINING AREAS FOR NEW ARMAMENTS ('ZENA')
+  AND ASSOCIATED FBZ.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) FL165  G) UNL
+<b>R1000/26   </b>
+  TRIGGER NOTAM - AIP SUP 053/26 :
+  CREATION OF 95 TEMPORARY RESTRICTED AREAS ('ZRT') AND OF 4
+  TEMPORARY DANGEROUS AREAS ('ZDT') AT MEDIUM AND HIGH ALTITUDE FOR
+  THE TRANSIT AND EVOLUTION OF STATE DRONES IN THE NORTH OF FRANCE.
+  THE 'ZRT' ARE ACTIVABLE BY NOTAM WITH 0600 NOTICE WHEN <b>ACTIVATED</b>
+  FOR SECURITY REASONS AND AT D-1 BEFORE 1100 (SUM -1HR) FOR
+  EXERCISE OR TRAINING PURPOSES.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) FL125  G) FL215
+<b>R0694/26   </b>
+  TEMPORARY RESTRICTED AREA (ZRT) OVER 'CHANCEAUX PRES LOCHES' :
+  UNMANNED ACFT FLIGHTS BEYOND VISUAL LINE OF SIGHT
+  RDL177/25NM FM LFEF ARP
+  1- LATERAL LIMITS :
+  470841N 0005720E
+  470818N 0005803E
+  470748N 0005717E
+  470809N 0005635E
+  470841N 0005720E
+  2- STATUS :
+  TEMPO RESTRICTED AREA (ZRT) WHICH REPLACES THE OVERLAPPING PARTS
+  OF AIRSPACE.
+  3- PROVIDED SERVICES :
+  FLIGHT INFORMATION AND ALERT SERVICES PROVIDED BY 'POITIERS INFO'
+  OR 'BORDEAUX CTL'
+  4- ENTRY CONDITIONS GAT/OAT :
+  COMPULSORY AREA AVOIDANCE EXC :
+  . UNMANNED ACFT AUTHORIZED FOR THIS ACTIVITY BY MANAGER
+  . ACFT CARRYING OUT MIL, CUSTOMS, POLICE, SEARCH AND RESCUE, FIRE
+  FIGHTING, MEDICAL TRANSPORT WHEN FORCED TO ENTER THE AREA, AFTER
+  COORDINATION WITH ACT MANAGER
+  - PHONE : +33 6 67 75 05 31 OR +33 7 68 06 80 02.
+  F) SFC  G) 300FT AGL<h2> </h2><b>R0936/26   </b>
+  TRIGGER NOTAM - AIP SUP 094/25 :
+  PARACHUTING WITH CANOPY DRIFTING IN THE ROMORANTIN AREA REQUIRING
+  THE CREATION OF 4 TEMPORARY RESTRICTED AREAS.
+  ACTIVITY FORECAST BY NOTAM WITH PPR 48HR.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) FL285
+<b>R0446/26   </b>
+  TRIGGER NOTAM - AIRAC AIP SUP 023/26 :
+  CREATION OF TWO TEMPORARY RESERVED AREAS (TRA) IN UIR, TRA90NL AND
+  TRA90NH, AND ASSOCIATED FBZ.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) FL195  G) FL335
+<b>W0168/26   </b>
+  FEB 28-MAR 28 1600-SS, MAR 29-OCT 24 1500-SS, OCT 25-DEC 31, 
+  1600-SS
+  PJE ACTIVITY OVER 'PLAGE DE PORT DES BARQUES' RDL 310/5.3NM LFDN
+  ARP :
+  - PSN : 455700N 0010459W
+  - INFO :
+  . 'LA ROCHELLE APP' 124.200MHZ
+  . 'AQUITAINE APP' 129.875MHZ
+  F) SFC  G) FL140)
+<b>=====================================================
+EXTENDED AREA AROUND DESTINATION ALTERNATE AIRPORT(S)
+=====================================================</b>
+<b>LECB         BARCELONA FIR/UIR
+------------------------------</b>
++++++++++++++++++++++++++++++ FIR/UIR ++++++++++++++++++++++++++++++
+<b>P0082/26   </b>
+  REF AIP GEN 3.3 AIR TRAFFIC SERVICES
+  ITEM 1 RESPONSIBLE SERVICE, OTHER AIR NAVIGATION SERVICE
+  PROVIDERS:
+  - REMOVE EL HIERRO FROM PROVIDER OF THE AIR TRAFFIC CONTROL
+  SERVICE SAERCO.
+  - ADD EL HIERRO TO PROVIDER OF THE AIR TRAFFIC CONTROL
+  SERVICE SKYWAY.
+  - REMOVE EL HIERRO FROM PROVIDER OF THE AERODROME FLIGHT
+  INFORMATION SERVICE (AFIS) SAERCO.
+  - ADD EL HIERRO TO PROVIDER OF THE AERODROME FLIGHT
+  INFORMATION SERVICE (AFIS) SKYWAY.
+  ITEM 6 ATS UNITS ADDRESSES LIST
+  ROW HIERRO TWR/HIERRO AFIS COLUMN TEL/FAX/E-MAIL:
+  - WHERE IT SAYS: UH(UNDERSCORE)GCHI(AT)SAERCO.COM
+  - IT MUST SAY: GCHI(AT)SKYWAY-ANS.COM)
+<b>P0085/26   </b>
+  REF AIP ENR 2.3 AIR TRAFFIC SERVICES CONTINGENCY PLANNING (PCATS)
+  TOWERS CONTINGENCY PLANNING (SERVICE PROVIDED BY SAERCO) - REMOVE
+  THE FOLLOWING ROW: AERODROME//AERODROME EL HIERRO SERVICE//SERVICE
+  TWR FREQ 118.075C CAPACITY//CAPACITY (MOV/HR) 2 (TYPE//TYPE A )
+  (1) / 4 (TYPE//TYPE B ) TOWERS CONTINGENCY PLANNING (SERVICE
+  PROVIDED BY SKYWAY) - ADD THE FOLLOWING ROW: AERODROME//AERODROME
+  EL HIERRO SERVICE//SERVICE TWR FREQ 118.075C CAPACITY//CAPACITY
+  (MOV/HR) 2 (TYPE//TYPE A ) (1) / 4 (TYPE//TYPE B ) (1) IN THE CASE
+  OF CONTINGENCY TYPE A, IF THE CONTINGENCY  LOCATION HAS NOT BEEN
+  <b>ACTIVATED</b>, THE CAPACITY WILL BE 0 MOV/HR.)<h2> </h2><b>B9514/26   </b>
+  IN ACCORDANCE WITH COUNCIL DECISION (CFSP) 2021/908 , PERMISSION
+  TO LAND IN, TAKE-OFF FROM OR OVERFLY THE TERRITORY OF SPAIN SHALL
+  BE DENIED TO ANY AIRCRAFT OPERATED BY BELARUSIAN AIR CARRIERS,
+  INCLUDING AS A MARKETING CARRIER IN CODE-SHARING OR BLOCKED-SPACE
+  ARRANGEMENTS.
+  PREVIOUS PARAGRAPH SHALL NOT APPLY IN THE CASE OF AN EMERGENCY
+  LANDING OR AN EMERGENCY OVERFLIGHT. SPANISH AUTHORITIES MAY
+  DETERMINE NOT APPLICABILITY OF THE PARAGRAPH ABOVE WHEN A
+  LANDING, TAKE-OFF OR OVERFLIGHT IS REQUIRED FOR HUMANITARIAN
+  PURPOSES OR ANY OTHER PURPOSES.
+<b>B9512/26   </b>
+  MILITARY INVASION OF UKRAINE BY RUSSIAN FEDERATION:
+  ALL AIRCRAFT OWNED, CHARTERED OR OPERATED OR OTHERWISE CONTROLLED
+  BY CITIZENS OF THE RUSSIAN FEDERATION AND ALL OPERATORS HOLDING
+  AIR OPERATOR CERTIFICATE (AOC) ISSUED BY THE RUSSIAN FEDERATION
+  AUTHORITIES ARE PROHIBITED TO ENTER, EXIT OR OVERFLY SPANISH
+  AIRSPACE EXCEPT HUMANITARIAN, SAR AND LEASED AIRCRAFT ONE-WAY
+  RETURN FLIGHTS WITH THE PERMISSION OF THE APPROPRIATE SPANISH
+  AUTHORITIES AND IN CASE OF EMERGENCY LANDING OR EMERGENCY
+  OVERFLIGHT. REQUESTS FOR HUMANITARIAN FLIGHTS SHALL BE SENT TO
+  THE CONCERNED SPANISH AIRPORT OPERATOR.<h2> </h2>+++++++++++++++++++++++ RESTRICTED AIRSPACE ++++++++++++++++++++++++
+<b>D7208/26   </b>
+  TEMPORARY SEGREGATED AREAS FOR UNMANNED ACFT VEHICLES  FLYING ACT
+  AS FOLLOWS:    THE ACTIVATION/DEACTIVATION OF THESE AREAS WILL BE
+  CARRIED OUT  IN REAL TIME BY TACTICAL COORDINATION WITH THE
+  APPROPRIATE ECAO  (OPERATIVE AIR TRAFFIC SQUADRON) OR APP IN EACH
+  AREA.    SEGREGATED AREAS:    TSA PASILLO ZAFRA     LATERAL
+  LIMITS: 383244N 0065303W, 375354N 0063241W,   380343N 0065655W,
+  383244N 0065303W.     VERTICAL LIMITS: FL245/FL275     DATES AND
+  TIMES: DEC 02-03 15 21-22 29 HR 0700-1900     RMK: ANY FLT
+  INTERESTED IN USING AFFECTED AIRSPACE MUST CONTACT   WITH TALAVERA
+  APP/TWR IN ORDER TO UPDATE ACTIVATION STATUS.     RMK: THE AREA
+  WILL BE PLANNABLE WITH ACTIVATION/DEACTIVATION BY   TACTICAL
+  COORDINATION WITH ECAO (OPERATIVE AIR TRAFFIC   SQUADRON) SEVILLA.
+     TSA PASILLO HUELVA WHISKY     LATERAL LIMITS: 380456N 0064521W,
+  375913N 0063315W,   375048N 0070541W, 373231N 0071738W,   372835N
+  0071609W, 372806N 0071315W,   372841N 0070930W, 371546N 0070423W, 
+   371642N 0071421W, 371950N 0071533W,   372106N 0072431W, 373321N
+  0072911W,   375753N 0071313W, 380456N 0064521W.     VERTICAL
+  LIMITS: FL245/FL275     DATES AND TIMES: DEC 02-03 15 21-22 29 HR
+  0700-1900    TSA PASILLO HUELVA     LATERAL LIMITS: 380535N
+  0064722W, 380020N 0063559W,   371840N 0070733W, 372027N 0071943W, 
+   380535N 0064722W.     VERTICAL LIMITS: FL245/FL275   DATES AND
+  TIMES: DEC 02-03 15 21-22 29 HR 0700-1900     RMK: THE AREA WILL
+  BE PLANNABLE WITH ACTIVATION/DEACTIVATION BY   TACTICAL
+  COORDINATION WITH ECAO (OPERATIVE AIR TRAFFIC   SQUADRON) SEVILLA.
+     TSA ANDEVALO     LATERAL LIMITS: 372343N 0071707W, 372516N
+  0070807W,   370053N 0065830W, 365908N 0070718W,   372343N
+  0071707W.     VERTICAL LIMITS: FL245/FL275     DATES AND TIMES:
+  DEC 02-03 15 21-22 29 HR 0700-1900     RMK: THE AREA WILL BE
+  PLANNABLE WITH ACTIVATION/DEACTIVATION BY   TACTICAL COORDINATION
+  WITH ECAO (OPERATIVE AIR TRAFFIC   SQUADRON) SEVILLA.    TSA GOLFO
+      LATERAL LIMITS: 365532N 0072130W, 370423N 0070923W,   370536N
+  0070136W, 365032N 0064303W,   363556N 0064301W, 363452N 0063303W, 
+   355130N 0064230W, 355700N 0072130W,   365532N 0072130W.    
+  VERTICAL LIMITS: FL245/FL275     DATES AND TIMES: DEC 02-03 15
+  21-22 29 HR 0700-1900    TSA PASILLO GOLFO NORTH     LATERAL
+  LIMITS: 370324N 0071202W, 370538N 0070010W,   362751N 0064849W,
+  362544N 0070058W,   370324N 0071202W.     VERTICAL LIMITS:
+  FL245/FL275     DATES AND TIMES: DEC 02-03 15 21-22 29 HR
+  0700-1900     RMK: THE AREA WILL BE PLANNABLE WITH
+  ACTIVATION/DEACTIVATION BY   TACTICAL COORDINATION WITH ECAO
+  (OPERATIVE AIR TRAFFIC   SQUADRON) SEVILLA.    TSA PASILLO GOLFO
+  SOUTH     LATERAL LIMITS: 363035N 0070224W, 363249N 0065021W,
+  355048N 0063726W, 355029N 0065044W,   363035N 0070224W.    
+  VERTICAL LIMITS: FL245/FL275     DATES AND TIMES: DEC 02-03 15
+  21-22 29 HR 0700-1900     RMK: THE AREA WILL BE PLANNABLE WITH
+  ACTIVATION/DEACTIVATION BY   TACTICAL COORDINATION WITH ECAO
+  (OPERATIVE AIR TRAFFIC   SQUADRON) SEVILLA.    TSA ESTRECHO 1W    
+  LATERAL LIMITS: 355827N 0064739W, 355832N 0061514W,   355117N
+  0062132W, 355037N 0064945W,   355827N 0064739W.     VERTICAL
+  LIMITS: FL245/FL275     DATES AND TIMES: DEC 02-03 15 21-22 29 HR
+  0700-1900     RMK: THE AREA WILL BE PLANNABLE WITH
+  ACTIVATION/DEACTIVATION BY   TACTICAL COORDINATION WITH ECAO
+  (OPERATIVE AIR TRAFFIC   SQUADRON) SEVILLA.    TSA ESTRECHO 1E    
+  LATERAL LIMITS: 355108N 0062449W, 355834N 0061829W,   355838N
+  0055331W, 355202N 0055256W,   355108N 0062449W.     VERTICAL
+  LIMITS: FL245/FL275     DATES AND TIMES: DEC 02-03 15 21-22 29 HR
+  0700-1900     RMK: THE AREA WILL BE PLANNABLE WITH
+  ACTIVATION/DEACTIVATION BY   TACTICAL COORDINATION WITH ECAO
+  (OPERATIVE AIR TRAFFIC   SQUADRON) SEVILLA.    TSA ESTRECHO 2    
+  LATERAL LIMITS: 355211N 0055413W, 355700N 0052900W,   355551N
+  0050739W, 360501N 0050012W,   360457N 0052249W, 360104N 0055442W, 
+   355211N 0055413W.     VERTICAL LIMITS: FL245/FL275     DATES AND
+  TIMES: DEC 02-03 15 21-22 29 HR 0700-1900    TSA ESTRECHO 3  
+  LATERAL LIMITS: 355551N 0050937W, 355545N 0045332W,   360450N
+  0044817W, 360455N 0050217W,   355551N 0050937W.     VERTICAL
+  LIMITS: FL245/FL275     DATES AND TIMES: DEC 02-03 15 21-22 29 HR
+  0700-1900     RMK: THE AREA WILL BE PLANNABLE WITH
+  ACTIVATION/DEACTIVATION BY   TACTICAL COORDINATION WITH ECAO
+  (OPERATIVE AIR TRAFFIC   SQUADRON) SEVILLA.    TSA CORREDOR SUR 1
+  HIGH     LATERAL LIMITS: 355043N 0034221W, 361034N 0040128W,  
+  361010N 0044002W, 360451N 0044340W,   360451N 0045319W, 355549N
+  0050024W,   355543N 0045005W, 355007N 0045348W,   355043N
+  0034221W.     VERTICAL LIMITS: FL245/FL275     DATES AND TIMES:
+  DEC 02-03 15 21-22 29 HR 0700-1900    TSA CORREDOR SUR 1 MEDIUM   
+   LATERAL LIMITS: 355043N 0034221W, 361034N 0040128W,   361010N
+  0044002W, 360451N 0044340W,   360451N 0045319W, 355549N 0050024W, 
+   355543N 0045005W, 355007N 0045348W,   355043N 0034221W.    
+  VERTICAL LIMITS: FL175/FL265     DATES AND TIMES: DEC 02-03 15
+  21-22 29 HR 0700-1900     RMK: THE AREA WILL BE PLANNABLE WITH
+  ACTIVATION/DEACTIVATION BY   TACTICAL COORDINATION WITH ECAO
+  (OPERATIVE AIR TRAFFIC   SQUADRON) SEVILLA.    TSA CORREDOR SUR 1
+  LOW     LATERAL LIMITS: 355043N 0034221W, 361034N 0040128W,  
+  361010N 0044002W, 360451N 0044340W,   360451N 0045319W, 355549N
+  0050024W, 355543N 0045005W, 355007N 0045348W,   355043N 0034221W. 
+     VERTICAL LIMITS: FL170/FL190     DATES AND TIMES: DEC 02-03 15
+  21-22 29 HR 0700-1900    TSA CORREDOR SUR 2 HIGH     LATERAL
+  LIMITS: 361038N 0040932W, 361032N 0023609W,   355042N 0025436W,
+  355037N 0035013W,   361038N 0040932W.     VERTICAL LIMITS:
+  FL245/FL275     DATES AND TIMES: DEC 02-03 15 21-22 29 HR
+  0700-1900    TSA CORREDOR SUR 2 LOW     LATERAL LIMITS: 361038N
+  0040932W, 361032N 0023609W,   355042N 0025436W, 355037N 0035013W, 
+   361038N 0040932W.     VERTICAL LIMITS: FL170/FL190     DATES AND
+  TIMES: DEC 02-03 15 21-22 29 HR 0700-1900    TSA CORREDOR SUR 3
+  HIGH     LATERAL LIMITS: 361033N 0024402W, 361033N 0021433W,  
+  362221N 0015804W, 355041N 0020607W,   355041N 0030223W, 361033N
+  0024402W.     VERTICAL LIMITS: FL245/FL275     DATES AND TIMES:
+  DEC 02-03 15 21-22 29 HR 0700-1900    TSA CORREDOR SUR 3 LOW    
+  LATERAL LIMITS: 361033N 0024402W, 361033N 0021433W,   362221N
+  0015804W, 355041N 0020607W,   355041N 0030223W, 361033N 0024402W. 
+     VERTICAL LIMITS: FL170/FL190     DATES AND TIMES: DEC 02-03 15
+  21-22 29 HR 0700-1900    TSA CORREDOR SUR 4     LATERAL LIMITS:
+  361658N 0020533W, 363151N 0014434W,   365059N 0005929W, 363323N
+  0004752W,   361447N 0013118W, 355041N 0020607W, 355039N 0021206W,
+  361658N 0020533W.     VERTICAL LIMITS: FL170/FL190     DATES AND
+  TIMES: DEC 21 29 HR 0700-1900    TSA CORREDOR SUR 5     LATERAL
+  LIMITS: 364753N 0010415W, 371952N 0001143E,   365804N 0001142E,
+  363059N 0005316W,   364753N 0010415W.     VERTICAL LIMITS:
+  FL170/FL190     DATES AND TIMES: DEC 21 29 HR 0700-1900    TSA
+  CORREDOR SUR 6     LATERAL LIMITS: 371829N 0000614E, 380228N
+  0015703E,   374402N 0020706E, 365553N 0000607E,   371829N
+  0000614E.     VERTICAL LIMITS: FL170/FL190     DATES AND TIMES:
+  DEC 21 29 HR 0700-1900  F) FL170  G) FL275<h2> </h2><b>D7108/26   </b>
+  SR-SS
+  TEMPO SEGREGATED AREA <b>ACTIVATED</b> FOR UNMANNED ACFT
+  FLYING WI COORD: 411631N 0002905W - 411702N 0002822W -
+  411510N 0002716W - 411448N 0002759W - 411631N 0002905W
+  AZAILA (TERUEL)
+  RMK:
+  COORDINATION PHONE NUMBER: +34 948 572 230
+  COORDINATION MAIL: COORDINACIONES(AT)FUVEX.COM
+  F) SFC  G) 00100M AGL
+<b>D7147/26   </b>
+  SR-SS
+  TEMPO SEGREGATED AREA <b>ACTIVATED</b> FOR UNMANNED ACFT
+  FLYING WI COORD: 411844N 0000903E - 411956N 0001136E -
+  411829N 0001206E - 411732N 0000940E - 411844N 0000903E
+  MEQUINENZA (ZARAGOZA)
+  RMK:
+  COORDINATION PHONE NUMBER: +34 948 572 230
+  COORDINATION MAIL: COORDINACIONES(AT)FUVEX.COM
+  F) SFC  G) 00100M AGL
+<b>D7103/26   </b>
+  SR-SS
+  TEMPO SEGREGATED AREA <b>ACTIVATED</b> FOR UNMANNED ACFT
+  FLYING WI COORD: 411732N 0000704E - 411507N 0000816E -
+  411436N 0000710E - 411700N 0000550E - 411732N 0000704E
+  CASPE, ZARAGOZA
+  RMK:
+  COORDINATION PHONE NUMBER: +34 948 572 230
+  COORDINATION MAIL: COORDINACIONES(AT)FUVEX.COM
+  F) SFC  G) 00100M AGL
+<b>D7104/26   </b>
+  SR-SS
+  TEMPO SEGREGATED AREA <b>ACTIVATED</b> FOR UNMANNED ACFT WI COORD:
+  412004N 0001900E
+  412242N 0002130E
+  412157N 0002307E
+  411902N 0002020E
+  412004N 0001900E.
+  MEQUINENZA, ZARAGOZA.
+  RMK:
+  COORDINATION PHONE NUMBER: +34 948 572 230
+  COORDINATION MAIL: COORDINACIONES(AT)FUVEX.COM
+  F) SFC  G) 00100M AGL
+<b>D7146/26   </b>
+  SR-SS
+  TEMPO SEGREGATED AREA <b>ACTIVATED</b> FOR UNMANNED ACFT
+  FLYING WI COORD: 405506N 0000737E - 405309N 0001042E -
+  405136N 0000907E - 405329N 0000606E - 405506N 0000737E
+  VALDERROBRES (TERUEL)
+  RMK:
+  COORDINATION PHONE NUMBER: +34 948 572 230
+  COORDINATION MAIL: COORDINACIONES(AT)FUVEX.COM
+  F) SFC  G) 00100M AGL<h2> </h2><b>D7060/26   </b>
+  TEMPO SEGREGATED AREA <b>ACTIVATED</b> FOR SWARM OF UNMANNED ACFT
+  FLYING WI COORD: 373401N 0005655W - 373411N 0005633W -
+  373412N 0005610W - 373501N 0005619W - 373459N 0005534W -
+  373431N 0005529W - 373451N 0005457W - 373423N 0005441W -
+  373438N 0005357W - 373430N 0005353W - 373408N 0005457W -
+  373357N 0005507W - 373358N 0005527W - 373411N 0005606W -
+  373353N 0005650W - 373401N 0005655W
+  CARTAGENA, MURCIA
+  RMK:
+  COORDINATION PHONE NUMBER: +34 917 531 033
+  COORDINATION MAIL: OPERACIONES.AERONAUTICAS(AT)REPSOL.COM
+  F) SFC  G) 00060M AGL
+<b>D6951/26   </b>
+  1000-SS
+  AIR EXERCICES OF PARAGLINDING WILL TAKE PLACE WI COORD:
+  392634N 0024435E - 392628N 0024441E - 392527N 0024432E - 392449N
+  0024418E - 392341N 0024501E - 392310N 0024556E - 392312N 0024600E
+  - 392344N 0024506E - 392450N 0024424E - 392628N 0024459E - 392650N
+  0024448E - 392634N 0024435E
+  PALMA, ISLAS BALEARES
+  F) SFC  G) 00500FT AMSL
+<b>D6582/26   </b>
+  SR-SS
+  HANG GLIDER, PARAGLIDING, PARAMOTOR WILL TAKE PLACE
+  WI COORD: 421850N 0004506W - 422342N 0004433W -
+  421655N 0000434W - 420938N 0000458W - 421850N 0004506W
+  LOARRE, HUESCA
+  F) SFC  G) 05740FT AMSL
+<b>D6858/26   </b>
+  01-04 06-11 13-18 20-25 27-31 0700-1300 1500-1900
+  TEMPORARY SEGREGATED AREA FOR UAS FLIGHT
+  <b>ACTIVATED</b> WI 422638N 0025643E, 422634N 0030045E,
+  422020N 0030045E, 422018N 0025643E, 422638N 0025643E
+  (LATERAL LIMITS COINCIDENTAL WITH LED67)
+  GIRONA/SAN CLEMENTE DE SASEBAS
+  F) SFC  G) 00600FT AMSL
+<b>D6777/26   </b>
+  01-04 07-11 14-18 21-25 28-31 0000-2359
+  TEMPO SEGREGATED AREA LETS31 <b>ACTIVATED</b>.
+  MOIA, BARCELONA.
+  RMK:
+  COORDINATION PHONE NUMBER: +34 722 898 556
+  F) SFC  G) 04500FT AMSL
+<b>D6686/26   </b>
+  NOV 30 0800-1400 1800-2300, DEC 01-03 09 14-17 21-23 28-30 , 
+  0800-1400 1800-2300, DEC 04 11 18 0800-1400
+  AIR OPERATIONS HPMA (HIGH PERFORMANCE MILITARY AIRCRAFT)
+  WI 422543N 0010839W, 415500N 0001300E, 413643N 0000803E,
+  413916N 0003659W, 414711N 0003817W, 415636N 0004726W,
+  415938N 0010354W, 422543N 0010839W
+  ZARAGOZA/AREA 1-2-3
+  RMK: IFR FLT ARR/DEP LEHC WILL NOT BE AFFECTED BY THIS ACTIVITY.
+  RMK: ATS ROUTE P152 SHALL REMAIN FLIGHT PLANNABLE FOR GENERAL
+  AIR TRAFFIC, OPERATING UNDER TACTICAL COORDINATION
+  WITH TACC ZARAGOZA.
+  RMK: THE ACTIVATION/DEACTIVATION OF THIS AREA WILL BE CARRIED OUT
+  IN REAL TIME BY TACTICAL COORDINATION WITH TACC ZARAGOZA.
+  F) FL070  G) FL240<h2> </h2><b>D6925/26   </b>
+  SR-SS
+  TEMPO SEGREGATED AREA <b>ACTIVATED</b> FOR UNMANNED ACFT
+  FLYING WI COORD: 415044N 0000712W - 415110N 0000652W -
+  415223N 0000549W - 415159N 0000131W - 415008N 0000204W -
+  415044N 0000712W
+  SARINENA (HUESCA)
+  RMK:
+  COORDINATION PHONE NUMBER: +34 948 572 230
+  COORDINATION MAIL: COORDINACIONES(AT)FUVEX.COM
+  F) SFC  G) 00100M AGL
+<b>D5583/26   </b>
+  TEMPO RESTRICTED AREA <b>ACTIVATED</b> FOR UNMANNED ACFT WI COORD:
+  414715N 0013218E
+  414511N 0013645E
+  414207N 0013427E
+  414420N 0012950E
+  414715N 0013218E
+  CALAF, BARCELONA.
+  RMK:
+  COORDINATION PHONE NUMBER: +34 637 347 070
+  COORDINATION MAIL: ITPG8372(AT)MOSSOS.CAT
+  F) SFC  G) 00150M AGL)
+<b>D0301/26   </b>
+  MON-FRI 0600-1400
+  TEMPORARY RESTRICTED AREA FOR PJE <b>ACTIVATED</b>
+  WI 01NM RADIUS OF 374514N 0012651W
+  MURCIA/TOTANA
+  RMK: THE ACTIVATION/DEACTIVATION OF THIS AREA WILL BE CARRIED OUT
+  IN REAL TIME BY TACTICAL COORDINATION WITH ECAO (OPERATIVE
+  AIR TRAFFIC SQUADRON) BARCELONA
+  F) SFC  G) 04300FT AMSL
+<b>====================================
+AREA ENROUTE DEPARTURE - DESTINATION
+====================================</b>
+<b>EDWW         BREMEN FIR
+-----------------------</b>
+Please see section EXTENDED AREA AROUND DEPARTURE
+<b>EDMM         MUNICH FIR
+-----------------------</b>
++++++++++++++++++++++++++++++ FIR/UIR ++++++++++++++++++++++++++++++
+<b>B0957/26   </b>
+  DEC 14 18 22 0800-1200
+  POSS GPS INTERFERENCE SHOULD BE EXP APRX 50NM AROUND PSN 483654N
+  0084520E DUE TO TRAINING MEASURES.
+<b>P9754/26   </b>
+  DUE TO P-SERIES APPROACHING THE MAXIMUM NOTAM NUMBER, ALL
+  NEW NOTAM REGARDING MILITARY AERODROMES IN GERMANY WILL
+  BE PUBLISHED IN W-SERIES UNTIL DEC312359.<h2> </h2><b>B0958/26   </b>
+  SECURITY - HAZARDOUS SITUATION IN LEBANON
+  CIVIL GERMAN AIR OPERATORS ARE ADVISED TO TAKE POTENTIAL RISK INTO
+  ACCOUNT IN THEIR RISK ASSESSMENT AND ROUTING DECISIONS WITHIN FIR
+  BEIRUT.
+  POTENTIAL RISK FROM ANTI-AVIATION WEAPONRY, MILITARY OPERATIONS
+  AND ARMED CONFLICTS.
+<b>B0945/26   </b>
+  PUBLICATION OF CTA/UTA IN DELEGATED AIRSPACE OVER AUSTRIAN
+  TERRITORY:
+  IN GERMAN AIP CTA/UTA DATA ARE PUBLISHED IN ENR 2.1. EVEN THOUGH
+  CTA/UTA ARE DESCRIBED CONSISTING OF THE FLW SECTORS, MUENCHEN CTA
+  AND KARLSRUHE UTA END AT THE GERMAN-AUSTRIAN BORDER AND ARE NOT
+  VALID OVERHEAD WIEN FIR (LOVV).
+  PUBLISHED BOUNDARIES OF ATC SECTORS EDUUALP 14-44, EDUUAMM 14-44,
+  EDMMZUG, EDMMTEG, EDMMTRU AND EDMMSTA ARE NOT AFFECTED.
+  (AIP GERMANY PAGES ENR 2.1-89FF REFER).
+<b>B0891/26   </b>
+  FOR FLIGHTS OVER OR NEAR CONFLICT ZONES OUTSIDE GERMANY REFER TO
+  THE GERMAN AERONAUTICAL INFORMATION CIRCULAR (AIC).
+<b>B0877/26   </b>
+  SECURITY - HAZARDOUS SITUATION IN SAUDI-ARABIA
+  CIVIL GERMAN AIR OPERATORS ARE RECOMMENDED NOT TO ENTER FIR JEDDAH
+  (OEJD) SOUTH OF PARALLEL 263000N BELOW FL320.
+  POTENTIAL RISK TO AVIATION FROM ANTI-AVIATION, GROUND TO GROUND
+  BALLISTIC WEAPONRY, MEDIUM RANGE BALLISTIC MISSILE ASSAULTS,
+  UNMANNED AERIAL VEHICLE ATTACKS AND OTHER MILITARY OPERATIONS.
+  CIVIL GERMAN AIR OPERATORS ARE ADVISED TO TAKE POTENTIAL RISK INTO
+  ACCOUNT IN THEIR RISK ASSESSMENT AND ROUTING DECISIONS IN THE
+  REMAINING PART OF FIR JEDDAH (OEJD).
+  POTENTIAL RISK TO AVIATION FROM ANTI-AVIATION, GROUND TO GROUND
+  BALLISTIC WEAPONRY, MEDIUM RANGE BALLISTIC MISSILE ASSAULTS
+  UNMANNED AERIAL VEHICLE ATTACKS AND OTHER MILITARY OPERATIONS.
+<b>B0847/26   </b>
+  MILITARY INVASION OF UKRAINE BY RUSSIAN FEDERATION.
+  REROUTINGS, EXTENDED ROUTE PORTIONS BELOW FL245 AND DELAY MAY BE
+  EXPECTED WITHIN LOWER AND UPPER GERMAN AIRSPACE DUE TO AIRSPACE
+  RESTRICTIONS FOR THE EXECUTION OF MILITARY MISSIONS.
+  IT IS RECOMMENDED TO CONSIDER THE USE OF EXTRA-FUEL.
+<b>B0820/26   </b>
+  SECURITY - HAZARDOUS SITUATION IN JORDAN
+  CIVIL GERMAN AIR OPERATORS ARE RECOMMENDED NOT TO ENTER FIR AMMAN
+  (OJAC). POTENTIAL RISK FROM ANTI-AVIATION WEAPONRY, MILITARY
+  OPERATIONS AND ARMED CONFLICTS.
+<b>B0764/26   </b>
+  SECURITY - HAZARDOUS SITUATION IN NIGER
+  CIVIL GERMAN AIR OPERATORS ARE ADVISED TO TAKE POTENTIAL RISK INTO
+  ACCOUNT IN THEIR RISK ASSESSMENT AND ROUTING DECISIONS WITHIN THE
+  PARTS OF FIR NIAMEY (DRRR) WITHIN THE TERRITORY AND AIRSPACE OF
+  NIGER FOR LANDING, TAXIING, PARKING AND TAKE-OFF. POTENTIAL RISK
+  FROM TERRORIST ATTACKS.
++++++++++++++++++++++++++++++ WAYPOINT +++++++++++++++++++++++++++++
+<b>B0844/26   </b>
+  SIGNIFICANT POINT BRENO FRA RELEVANCE CHANGED: (E) EDMM SOUTH:
+  2230 (2130)-0400 (0300). (E) EDUU EAST: H24. REF AIP ENR 4.4-7 WEF
+  26 NOV 2026.<h2> </h2><b>B0846/26   </b>
+  SIGNIFICANT POINT LUXBO FRA RELEVANCE CHANGED:
+  (I) EDUU EAST.
+  REF AIP ENR 4.4-18 WEF 26 NOV 2026.
++++++++++++++++++++++++ RESTRICTED AIRSPACE ++++++++++++++++++++++++
+<b>D4207/26   </b>
+  18 1700-2300, 19-20 0600-2300
+  RESTRICTED AREA EDR95B (OHRDRUF B) ADDN <b>ACTIVE</b>.
+  F) GND  G) 4500FT AMSL
+<b>B0949/26   </b>
+  18 1700-2300, 19-20 0600-2300
+  RESTRICTED AREA EDR95A (OHRDRUF A) ADDN <b>ACTIVE</b>.
+  F) GND  G) 13500FT AMSL
+<b>D4238/26   </b>
+  RESTRICTED AREA EDR94 (SONDERSHAUSEN) DEACTIVATED.
+  F) GND  G) 2600FT AMSL
+<b>B0969/26   </b>
+  RESTRICTED AREA EDR76AB (OBERLAUSITZ) DEACTIVATED.
+  F) GND  G) 19900FT AMSL
+<b>D4255/26   </b>
+  RESTRICTED AREA EDR76 (OBERLAUSITZ) SECTORS C AND D  DEACTIVATED.
+  F) GND  G) 2900FT AMSL
+<b>D4149/26   </b>
+  MON-FRI 0600-1900
+  UAS OPERATION 1NM RADIUS CENTERED ON 481435N0111806E MAISACH
+  (1.3NM SSW MAISACH <b>DVOR/DME</b> MAH).
+  F) GND  G) 700FT AGL
+<b>D4150/26   </b>
+  MON-FRI 0600-1900
+  UAS OPERATION 1NM RADIUS CENTERED ON 484755N0122130E GEISELHOERING
+  (43NM NNE OTTERSBERG <b>DVOR/DME</b> OTT).
+  F) GND  G) 700FT AGL
+<b>LSAS         SWITZERLAND FIR/UIR
+--------------------------------</b>
++++++++++++++++++++++++++++++ FIR/UIR ++++++++++++++++++++++++++++++
+<b>B2147/26   </b>
+  WEB-GIS OBST MAP (WEGOM) LAYER ''AIR NAVIGATION OBSTACLES''
+  POSSIBLY INCOMPLETE. SOME LINE-OBSTACLES (E.G. CATENARIES)
+  EXCEEDING 25/60 M IN HGT MIGHT INCORRECTLY BE PUBLISHED IN THE
+  LAYER ''AERODROME OBSTACLES BLW 25/60 M''. ACTIVATE BOTH LAYERS
+  FOR FLT PREPARATION.
+  ACCORDINGLY, THE ATTRIBUTE ''SMALL'' IS INCORRECTLY ASSIGNED TO
+  SOME LINE-OBSTACLES IN THE DOWNLOADED KML-FILE.
+  REF WWW.MAP.GEO.ADMIN.CH.
+<b>A0876/26   </b>
+  UNAUTHORIZED RADIO TRANSMISSIONS RECEIVED ON SEVERAL FREQ IN THE
+  SOUTHEAST SWITZERLAND REGION AND BORDER AREA WITH ITALY.
+  TRANSMISSIONS ARE NOT FROM AN ATS UNIT.
+  PILOTS SHALL DISREGARD ANY NON-STANDARD CALLS AND IF IN DOUBT,
+  VERIFY THE CALL AND REPORT TIME, LOCATION AND FL OF THE OCCURRENCE
+  TO ATC UNIT IN CTC.<h2> </h2><b>A0803/26   </b>
+  UKRAINIAN CRISIS
+  1. ALL AIRCRAFT OWNED, CHARTERED, OPERATED OR OTHERWISE CONTROLLED
+  BY CITIZENS OF THE RUSSIAN FEDERATION AND ALL OPERATORS HOLDING
+  AIR OPERATOR CERTIFICATE (AOC) ISSUED BY THE RUSSIAN FEDERATION
+  AUTHORITIES ARE PROHIBITED TO ENTER, EXIT OR OVERFLY THE
+  SWISS AIRSPACE EXC HUMANITARIAN FLT, SEARCH AND RESCUE FLT AND
+  LEASED ACFT ONE-WAY RTN FLT WITH THE PERMISSION OF THE APPROPRIATE
+  SWISS AUTHORITIES AND IN CASE OF EMERGENCY LDG OR EMERGENCY
+  OVERFLIGHT.
+  FLIGHTS WITH A VALID DIPLOMATIC CLEARANCE NOT AFFECTED.
+  2. AIRCRAFT OPERATORS OF NON-SCHEDULED FLT BETWEEN RUSSIA AND
+  SWITZERLAND, OPERATED DIRECTLY OR VIA A THIRD COUNTRY, MUST NOTIFY
+  ALL RELEVANT INFORMATION CONCERNING THE FLT PRIOR TO THEIR
+  OPERATION AND AT LEAST 48 HR IN ADVANCE TO THE FEDERAL OFFICE OF
+  CIVIL
+  AVIATION. CONTACT FOR NOTIFICATION AND DOCUMENTS
+  WWW.BAZL.ADMIN.CH/AVIATIONSANCTIONS.
+<b>A0802/26   </b>
+  SWISS AIR CARRIERS AND COMMANDERS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICE MANAGED BY CARRIERS HOLDERS OF OPERATING LICENCE ISSUED BY
+  SWITZERLAND, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR DE FACTO
+  CARRIERS, OR PERFORMING AIR SERVICE WITH COMMERCIAL CHARTER
+  AGREEMENT OR WITH CODE SHARING AND TO ALL FLIGHT PERFORMED WITH
+  SWISS AIRCRAFT REGISTRATION, ARE REQUESTED TO CONSULT EASA
+  SIB-2021-10 AND ARE
+  REQUESTED TO AVOID MINSK FIR (UMMV).
+  FOREIGN AIR CARRIERS INBOUND SWITZERLAND ARE RECOMMENDED TO AVOID
+  MINSK FIR (UMMV).
+<b>A0801/26   </b>
+  UKRAINIAN CRISIS
+  ALL ACFT AND ALL OPERATORS HOLDING AIR OPERATOR CERTIFICATE (AOC)
+  ISSUED BY BELARUSIAN AUTHORITIES PROHIBITED TO USE SWISS AIRPORTS
+  EXC WITH PERMISSION OF APPROPRIATE AUTHORITIES OF SWITZERLAND AND
+  IN
+  CASE OF EMERG LDG. FLT WITH A VALID DIPLOMATIC CLR NOT AFFECTED.
++++++++++++++++++++++++ RESTRICTED AIRSPACE ++++++++++++++++++++++++
+<b>W3286/26   </b>
+  DEC 14 0630-1605, 17 0630-2359, 18-31 H24, 2027 JAN 01-03 H24, 04,
+   0000-1230
+  MIL OFF: UPPER LIMIT AIRSPACE ECHO OVER ALPS FL150.
+  REF VFR MANUAL GEN 1-0-5 PARAGRAPH 6.
+  F) FL130  G) FL150
+<b>W0319/26   </b>
+  NOV 17-19 24-26 DEC 01-03 09-10 15-17 22 0700-1100 1200-2100, NOV,
+  20 27 DEC 04 11 18 0700-1100 1200-1700
+  D-AREA LSD12 SIHLTAL ACT.
+  F) GND  G) 9850FT AMSL<h2> </h2>++++++++++++++++++++++++++++++ ROUTE +++++++++++++++++++++++++++++++
+<b>B1803/26   </b>
+  LOW FLT NETWORK (LFN) ATS RTE KY252:
+  SEGMENT LS206-LS207:
+  MOCA SHALL READ 10300FT INSTEAD OF 9800FT,
+  LOWER LIMIT SHALL READ 10500FT INSTEAD OF 9800FT,
+  MEA SHALL READ 11000FT INSTEAD OF 10000FT.
+  SEGMENT LS207-JURNA:
+  MOCA SHALL READ 10600FT INSTEAD OF 10500FT,
+  LOWER LIMIT SHALL READ 10600FT INSTEAD OF 10500FT.
+  SEGMENT LS213-LS214:
+  MOCA SHALL READ 5900FT INSTEAD OF 5700FT.
+  REF AIP ENR 3.3
+<b>B2018/26   </b>
+  LOW FLT NETWORK (LFN) RTE KY251 SEGMENT KOBJA-AMFIT:
+  MOCA SHALL READ 5400FT INSTEAD OF 5000FT.
+  REF AIP ENR 3.3
+<b>B1469/26   </b>
+  LOW FLT NETWORK (LFN) RTE KQ864
+  SEGMENT ASBER-LS104 MOCA SHALL READ 4100FT INSTEAD OF 4000FT.
+  LS104-LS164 MOCA SHALL READ 4400FT INSTEAD OF 4300FT.
+  GENERAL SPEED LTD TO MAX IAS 140KT.
+<b>LFFF         FRANCE FIR/UIR
+---------------------------</b>
++++++++++++++++++++++++++++++ FIR/UIR ++++++++++++++++++++++++++++++
+<b>F2622/26   VALID: 18-DEC-26 2355 - 19-DEC-26 0430</b>
+  FREQ SIV STRASBOURG 119.455MHZ <b>U/S</b> :
+  FLIGHT INFO ON 'STRASBOURG APP' 134.580MHZ
+<b>H0579/26   </b>
+  COMMISSIONING OF 'CENTRE HOSPITALIER DE MOULINS' HELISTATION
+  PREFECTORAL HELISTATION FOR ON-DEMAND PUBLIC TRANSPORT RESERVED
+  FOR 'SMUH'
+  PSN : 463411.00N 0031933.50E
+  ELEV : 738FT
+  ON A TERRACE
+  FATO : DIAMETER 20M
+  SAFETY AREA : 32M X 32M
+  USE : DAY AND NIGHT
+  IFR : NO
+  STRENGTH : 6.5T
+  STAND : NIL
+  HANGAR : NIL
+  RFFS : 5 EXTINGUISHER POWDER 'BC 50 KG' - 4 EXTINGUISHERS CO2 5KG.
+  OPERATOR : 'CENTRE HOSPITALIER MOULINS 10 AVENUE DU GENERAL DE
+  GAULLE 03000 MOULINS' +334 70 35 77 77
+  REFUELLING : NIL
+  CLEARANCE : 2 OPPOSITE FUNNELS (MAGNETIC ORIENTATION) : 106/286
+  FUNNELS SLOPE : 4.5 PER CENT
+  SIGNIFICANT OBSTACLES :
+  - ROOF RIDGE AND LIGHTNING CONDUCTOR :
+  ELEV : 803FT - 109/0.16NM FATO CENTER - LIGHTING : NGT
+  - GROUP OF TREES :
+  ELEV 787FT - 101/0.08NM FATO CENTER - LIGHTING : NIL<h2> </h2><b>F2610/26   </b>
+  CRANES MIGRATION OVER 'ST DIZIER ROBINSON' <b>AD</b> :
+  - PSN : 4838N00454E
+  - ALONG AN NORTH EAST/SOUTH WEST AXIS
+  - VERTICAL LIMITS : SFC/6500FT AGL
+<b>F2605/26   </b>
+  AUTO TREND <b>NOT AVBL</b> IN METAR.
+<b>F2574/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED NOT TO PENETRATE INTO
+  THE
+  AIRSPACE OF SAUDI ARABIA (FIR JEDDAH (OEJD)),
+  EXCEPT FOR ROUTES LOCATED NORTH OF THE LINE MARKED BY THE POINTS
+  (AIRPORTS) WEJH (OEWJ) - HALAIFA - GASSIM (OEGS) - MAGALA - DAMMAM
+  (OEDF)
+  - LADNA, ON WHICH A FLIGHT LEVEL ABOVE OR EQUAL TO FL320 IS
+  RESQUESTED TO BE MAINTAINED AT ALL TIMES.
+  EXCEPT FOR ROUTES LOCATED WEST OF ROUTES M999 AND L677 INCLUSIVE
+  ON WHICH A FLIGHT LEVEL ABOVE OR EQUAL TO FL320 IS RESQUESTED TO
+  BE
+  MAINTAINED
+  AT ALL TIMES AND FOR THE USE OF JEDDAH AERODROME (OEJN).
+  THIS NOTAM SUPERSEDES THE RESTRICTIONS CONCERNING SAUDI ARABIA
+  AIRSPACE (FIR JEDDAH (OEJD)) ISSUED IN PARAGRAPH 3.13 SAUDI ARABIA
+  OF THE AIC NR A019/26 CURRENTLY IN EFFECT.
+<b>F2573/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED TO EXERCISE GREAT
+  <b>CAUTION</b> WHEN OPERATING INTO THE AIRSPACE OF JORDAN (FIR AMMAN
+  (OJAC)).
+  THE AIR OPERATOR MUST CARRY OUT A ROBUST RISK ASSESSMENT TO ENSURE
+  THAT THE FLIGHT CAN BE CONDUCTED UNDER SATISFACTORY SAFETY AND
+  SECURITY CONDITIONS BEFORE ENTERING THIS AIRSPACE OF JORDAN (FIR
+  AMMAN (OJAC)).
+<b>F2572/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED TO EXERCISE GREAT
+  <b>CAUTION</b> WHEN OPERATING INTO THE AIRSPACE OF BAHRAIN (FIR BAHRAIN
+  (OBBB)).
+  THE AIR OPERATOR MUST CARRY OUT A ROBUST RISK ASSESSMENT TO ENSURE
+  THAT THE FLIGHT CAN BE CONDUCTED UNDER SATISFACTORY SAFETY AND
+  SECURITY CONDITIONS BEFORE ENTERING THIS AIRSPACE OF BAHRAIN (FIR
+  BAHRAIN (OBBB)).<h2> </h2><b>F2571/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED TO EXERCISE GREAT
+  <b>CAUTION</b> WHEN OPERATING INTO THE AIRSPACE OF KUWAIT (FIR KUWAIT
+  (OKAC)).
+  THE AIR OPERATOR MUST CARRY OUT A ROBUST RISK ASSESSMENT TO ENSURE
+  THAT THE FLIGHT CAN BE CONDUCTED UNDER SATISFACTORY SAFETY AND
+  SECURITY CONDITIONS BEFORE ENTERING THIS AIRSPACE OF KUWAIT (FIR
+  KUWAIT (OKAC)).
+<b>F2570/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED TO EXERCISE GREAT
+  <b>CAUTION</b> WHEN OPERATING INTO THE AIRSPACE OF QATAR (FIR DOHA (ODTF)
+  ).
+  THE AIR OPERATOR MUST CARRY OUT A ROBUST RISK ASSESSMENT TO ENSURE
+  THAT THE FLIGHT CAN BE CONDUCTED UNDER SATISFACTORY SAFETY AND
+  SECURITY CONDITIONS BEFORE ENTERING THIS AIRSPACE OF QATAR (FIR
+  DOHA (OTDF) ).
+<b>F2569/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED TO EXERCISE GREAT
+  <b>CAUTION</b> WHEN OPERATING INTO THE AIRSPACE OF UNITED ARAB EMIRATES
+  (FIR EMIRATES (OMAE)).
+  THE AIR OPERATOR MUST CARRY OUT A ROBUST RISK ASSESSMENT TO ENSURE
+  THAT THE FLIGHT CAN BE CONDUCTED UNDER SATISFACTORY SAFETY AND
+  SECURITY CONDITIONS BEFORE ENTERING THIS AIRSPACE OF UNITED ARAB
+  EMIRATES.
+<b>F2568/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED TO EXERCISE GREAT
+  <b>CAUTION</b> WHEN OPERATING INTO THE AIRSPACE OF OMAN (FIR MUSCAT
+  (OOMM)).
+  THE AIR OPERATOR MUST CARRY OUT A ROBUST RISK ASSESSMENT TO ENSURE
+  THAT THE FLIGHT CAN BE CONDUCTED UNDER SATISFACTORY SAFETY AND
+  SECURITY CONDITIONS BEFORE ENTERING THIS AIRSPACE OF OMAN.<h2> </h2><b>F2567/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED NOT TO PENETRATE INTO
+  THE ENTIRE AIRSPACE OF IRAQ (FIR BAGHDAD (ORBB)).
+  THIS NOTAM SUPERSEDES THE RESTRICTIONS CONCERNING IRAQ AIRSPACE
+  (FIR BAGHDAD (ORBB)) ISSUED IN PARAGRAPH 3.2 IRAQ OF THE AIC NR
+  A019/26 CURRENTLY IN EFFECT.
+<b>F2566/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED NOT TO PENETRATE INTO
+  THE ENTIRE AIRSPACE OF IRAN (FIR TEHRAN (OIIX)).
+  THIS NOTAM SUPERSEDES THE RESTRICTIONS CONCERNING IRAN AIRSPACE
+  (FIR TEHRAN (OIIX)) ISSUED IN PARAGRAPH 3.14 IRAN OF THE AIC NR
+  A019/26 CURRENTLY IN EFFECT.
+<b>F2427/26   </b>
+  SECTOR 'XI' FREQUENCY MODIFIED :
+  READ 134.410MHZ
+  REF GEN 3.4-7
+<b>F2547/26   </b>
+  07 09 14 16 17 21 23 24 1800-2100
+  'SAINT-YAN' ATS NOT PROVIDED.
+<b>F2545/26   </b>
+  07 09 14 16 17 21 23 24 1500-1800
+  'SAINT-YAN' TMA DEACTIVATED.
+<b>F2557/26   </b>
+  VFR PROHIBITED ABOVE FL115 WITHIN SECTORS MANAGED BY 'PARIS
+  CONTROL' EXC SPECIFIC ACTIVITIES AUTHORIZED BY PARIS CTL
+<b>F2462/26   </b>
+  DUE TO SECURITY SITUATION IN MALI, FRENCH AIR CARRIERS AND
+  CAPTAINS OF AIRCRAFT IN CHARGE OF AIR SERVICES OPERATED BY
+  CARRIERS HOLDING AN OPERATING LICENSE ISSUED BY FRANCE, WHETHER
+  THEY ARE
+  CONTRACTUAL
+  CARRIERS AND/OR OPERATING CARRIERS, OR PERFORMING AIR SERVICES
+  THROUGH A WET LEASE OR A CODESHARE AGREEMENT AS WELL AS FOR ANY
+  FLIGHT MADE WITH AN AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED TO
+  MAINTAIN AT ALL TIMES A FLIGHT LEVEL ABOVE OR EQUAL TO FL320 IN
+  THE PART OF FIR DAKAR (GOOO) AND IN THE PART OF FIR NIAMEY (DRRR)
+  LOCATED ABOVE THE MALIAN TERRITORY AND NOT TO SERVE OR IDENTIFY AS
+  ALTERNATE BAMAKO MODIBO - KEITA AERODROME (GABS).
+  THIS NOTAM SUPERSEDES THE RESTRICTIONS CONCERNING MALI ISSUED IN
+  PARAGRAPH 3.11 MALI OF THE AIC NR A19/26 CURRENTLY IN EFFECT.<h2> </h2><b>F2461/26   </b>
+  FRENCH AIR CARRIERS AND CAPTAINS OF AIRCRAFT IN CHARGE OF AIR
+  SERVICES OPERATED BY CARRIERS HOLDING AN OPERATING LICENSE ISSUED
+  BY FRANCE, WHETHER THEY ARE CONTRACTUAL CARRIERS AND/OR OPERATING
+  CARRIERS, OR PERFORMING AIR SERVICES THROUGH A WET LEASE OR A
+  CODESHARE AGREEMENT AS WELL AS FOR ANY FLIGHT MADE WITH AN
+  AIRCRAFT REGISTERED IN FRANCE ARE REQUESTED NOT TO PENETRATE INTO
+  THE AIRSPACE OF LEBANON (FIR BEIRUT (OLBB)), EXCEPT FOR THE USE OF
+  BEIRUT
+  AERODROME (OLBA) AND SUBJECT TO THE FOLLOWING CONDITIONS:
+  - APPROACH AND DEPARTURE BY SEA,
+  - FULL COORDINATION WITH LOCAL AUTHORITIES AND AIR TRAFFIC
+  CONTROL, - PRIOR CONDUCT OF A ROBUST RISK ASSESSMENT.
+<b>F2313/26   </b>
+  RUSSIA AND BELARUS RESTRICTIONS :
+  1- ALL AIRCRAFT REGISTERED IN RUSSIA OR OPERATED BY RUSSIAN AIR
+  CARRIERS, INCLUDING AS A MARKETING CARRIER IN CODE-SHARING OR
+  BLOCKED-SPACE ARRANGEMENTS OR OWNED, CHARTERED OR OPERATED BY A
+  RUSSIAN NATURAL OR LEGAL PERSON, ENTITY OR BODY ARE PROHIBITED TO
+  LAND IN, TAKE OFF FROM OR OVERFLY THE FRENCH SOVEREIGN AIRSPACE
+  EXCEPT IN CASE OF EMERGENCY LANDING OR EMERGENCY OVERFLIGHT AND
+  EXCEPT FOR FLIGHTS HOLDING A PERMISSION DELIVERED IN ACCORDANCE
+  WITH THE APPROPRIATE EU REGULATION BY THE FRENCH AUTHORITIES
+  2- ALL AIRCRAFT OPERATED BY BELARUSIAN AIR CARRIERS, INCLUDING AS
+  A MARKETING CARRIER IN CODE-SHARING OR BLOCKED-SPACE ARRANGEMENTS,
+  ARE PROHIBITED TO LAND IN, TAKE OFF FROM OR OVERFLY THE FRENCH
+  SOVEREIGN AIRSPACE
+  EXCEPT IN CASE OF EMERGENCY LANDING OR EMERGENCY OVERFLIGHT AND
+  EXCEPT FOR FLIGHTS HOLDING A PERMISSION DELIVERED IN ACCORDANCE
+  WITH THE APPROPRIATE EU REGULATION BY THE FRENCH AUTHORITIES
+  3- IT SHALL BE PROHIBITED TO PARTICIPATE, KNOWINGLY AND
+  INTENTIONALLY, IN ACTIVITIES THE OBJECT OR EFFECT OF WHICH IS TO
+  CIRCUMVENT THESE PROHIBITIONS.
+<b>F1796/26   </b>
+  NEW FREQUENCIES :
+  STRASBOURG TWR : 119.255MHZ
+  STRASBOURG APP (S) : 133.105MHZ
+  REF AIP : AD2 LFST COM 01 AND AD2 LFST APP 01
+<b>H0196/26   </b>
+  CREATION OF 'HELISTATION AIR TOURAINE'
+  AT NEUVY LE ROY
+  PSN : 473450N 0003618E
+  ALTITUDE : 310FT
+  AXIS : 070/250
+  FATO = TLOF (3.6T) : 20 X 20M
+  LGT : NIL
+  REF <b>AD</b> 1.3
+<b>F1665/25   </b>
+  EUROCONTROL LOGON LIST FUNCTIONALITY SET UP FOR THE EN-ROUTE 
+  CENTRES OF BORDEAUX ACC, BREST ACC, MARSEILLE ACC, PARIS ACC AND
+  REIMS ACC.
+  ONLY AIRCRAFT VALIDATED BY EUROCONTROL IN THE LOGON LIST CAN
+  CONNECT TO THE CPDLC SERVICES OF THESE ACC.<h2> </h2><b>F1418/25   </b>
+  DUE TO A TECHNICAL UPDATE,SOME PHONE NUMBERS OF THE 
+  'CINQ-MARS-LA-PILE' CTL AND DETECTION CENTER '(CDC)' ARE CHANGING.
+  ONLY THE FLW PHONE NUMBERS HAVE TO BE USED :
+  'CSCAM': +33 2.45.34.16.02 (862 927 1602)
+  'BIV': +33 2.45.34.16.03 (862 927 1603)
+  'MC': +33 2.45.34.16.05 (862 927 1605) AND +33 2.45.34.16.06 (862
+  927 1606)
+  'TPO': +33 2.45.34.16.09 (862 927 1609)
+  'OMC': +33 2.45.34.16.10 (862 927 1610)
+  'FA': +33 2.45.34.16.11 (862 927 1611)
+  'OPS MANAGER' : +33 2.45.34.14.00 (862 927 1400)
+  'CDC CINQ MARS LA PILE POC' : +33 2 45 34 28 63
++++++++++++++++++++++++ RESTRICTED AIRSPACE ++++++++++++++++++++++++
+<b>R3767/26   </b>
+  TEMPORARY RESTRICTED AREA (ZRT) 'ZRT SOMME 1' :
+  -DESCRIPTION :
+  -UNMANNED ACFT FLIGHTS, BEYOND VISUAL LINE OF SIGHT,
+  -ZRT MAY BE <b>ACTIVATED</b> H24 WITH A 24HR PN,
+  -ZRT CENTRE : RDL195/17NM LFAT ARP
+  1-LATERAL LIMITS :
+  500803N 0012616E
+  502318N 0013347E
+  502136N 0013816E
+  500736N 0013008E
+  500803N 0012616E
+  2-VERTICAL LIMITS :
+  SR-30 / SS+30 : SFC / 500FT ASFC
+  SS+30 / SR-30 : SFC / 1500FT AMSL
+  3-STATUS :
+  TEMPORARY RESTRICTED AREA (ZRT) REPLACES THE OVERLAPPING AIRSPACE
+  PARTS, EXCEPT RESTRICTED AREAS LF-R400E 'DEP AULT' AND LF-R400D
+  'DEP HOURDEL' (AIP SUP 101/26).
+  4-SERVICES PROVIDED :
+  FLIGHT INFORMATION AND ALERT ARE PROVIDED BY 'LILLE INFO'.
+  5-OAT/GAT ENTRY CONDITIONS :
+  COMPULSORY AREA AVOIDANCE DURING ZRT ACTIVITY EXCEPT FOR :
+  -ACFT INVOLVED IN THE EXERCISE,
+  -AERIAL-WORK COMPANIES ACFT WITH A SPECIAL PERMISSION FROM
+  FLIGHT HEIGHT RESTRICTIONS FOR ESSENTIAL OPERATIONS AFTER
+  COORDINATION WITH THE RELEVANT AUTHORITY
+  -ACFT ON MIL, CUSTOMS, POLICE, SEARCH AND RESCUE, FIREFIGHTING,
+  MEDICAL TRANSPORT OPERATIONS WHEN FORCED TO ENTER THE AREA AFTER
+  COORDINATION WITH THE RELEVANT AUTHORITY.
+  6-RELEVANT AUTHORITY :
+  -'COMFAG'
+  PHONE : +33 630 089 289
+  PHONE : +33 145 373 137 / +33 145 373 139
+  7-INFO :
+  ACTUAL ACTIVITY KNOWN ON LILLE INFO 132.540MHZ
+  F) SFC  G) 1500FT AMSL<h2> </h2><b>R3766/26   </b>
+  TEMPORARY RESTRICTED AREA (ZRT) 'ZRT SOMME 2' :
+  -DESCRIPTION :
+  -UNMANNED ACFT FLIGHTS, BEYOND VISUAL LINE OF SIGHT,
+  -ZRT MAY BE <b>ACTIVATED</b> H24 WITH A 24HR PN,
+  -ZRT CENTRE : RDL302/8.5NM LFOI ARP
+  1-LATERAL LIMITS :
+  501654N 0013537E
+  501457N 0014121E
+  501012N 0014150E
+  501040N 0013207E
+  501654N 0013537E
+  2-VERTICAL LIMITS :
+  SR-30 / SS+30 : 500FT ASFC
+  SS+30 / SR-30 : 1500FT AMSL
+  3-STATUS :
+  TEMPORARY RESTRICTED AREA (ZRT) REPLACES THE OVERLAPPING AIRSPACE
+  PARTS, EXCEPT RESTRICTED AREA LF-R400D 'DEP HOURDEL'.
+  4-SERVICES PROVIDED :
+  FLIGHT INFORMATION AND ALERT ARE PROVIDED BY 'LILLE INFO'.
+  5-OAT/GAT ENTRY CONDITIONS :
+  COMPULSORY AREA AVOIDANCE DURING ZRT ACTIVITY EXCEPT FOR :
+  -ACFT INVOLVED IN THE EXERCISE,
+  -AERIAL-WORK COMPANIES ACFT WITH A SPECIAL PERMISSION FROM
+  FLIGHT HEIGHT RESTRICTIONS FOR ESSENTIAL OPERATIONS AFTER
+  COORDINATION WITH THE RELEVANT AUTHORITY,
+  -ACFT ON MIL, CUSTOMS, POLICE, SEARCH AND RESCUE, FIREFIGHTING,
+  MEDICAL TRANSPORT OPERATIONS WHEN FORCED TO ENTER THE AREA AFTER
+  COORDINATION WITH THE RELEVANT AUTHORITY.
+  6-RELEVANT AUTHORITY :
+  -'COMFAG'
+  -PHONE : +33 630 089 289
+  : +33 145 373 137 / +33 145 373 139
+  7-INFO :
+  ACTUAL TIMES OF ACTIVITY ANNOUNCED ON 'LILLE INFO' 132.540MHZ
+  F) SFC  G) 1500FT AMSL
+<b>R3554/26   </b>
+  TRIGGER NOTAM - AIP SUP 250/26.
+  CREATION OF 13 TEMPORARY RESTRICTED AREAS ('ZRT') AND OF 4
+  TEMPORARY DANGEROUS AREAS ('ZDT') FOR UNMANNED ACFT OUT-OF-SIGHT
+  FLIGHTS IN THE 'SEINE' AND 'COTENTIN' BAYS.
+  AREAS CAN BE <b>ACTIVATED</b> BY NOTAM WITH 24HR NOTICE. POSSIBLE
+  OVERRIDING ACTIVATION WITH 30 MIN NOTICE FOR CASES OF FORCE
+  MAJEURE. THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 2000FT AMSL
+<b>R3602/26   </b>
+  MON-FRI SR-SS
+  LF-R602 ABLIS <b>ACTIVATED</b>.
+  F) GND  G) 2500FT AMSL
+<b>R3633/26   </b>
+  LF-R5A CHAUMONT-SEMOUTIERS CHANGED:
+  H24 ACTIVABLE ACCORDING PROTOCOL
+  REF: AIP ENR 5.1
+  F) SFC  G) FL055<h2> </h2><b>W2540/26   </b>
+  CREATION OF AEROBATICS ACTIVITY 'PRE SAINT MARTIN' :
+  AXIS 170/350
+  LENGTH : 2000M
+  -CENTRED OVER PSN  481243N 0012936E (RDL 026/10NM ARP LFOC)
+  - HOURS : 0900-1100, 1300-1600 (SUM : - 1HR).
+  - USER'S INFORMATION ON :
+  SEINE INFO 127.815MHZ
+  PARIS INFO 129.625MHZ
+  REF AIP FRANCE ENR 5.5
+  F) 1500FT AMSL  G) 4500FT AMSL
+<b>W2571/26   </b>
+  SR-SS
+  MODEL FLYING ACTIVITY AT 'LINCHEUX-HALLIVILLERS' :
+  - PSN : 495147N  0015616E
+  - VERTICAL LIMITS : SFC/1500FT AMSL
+  - ENTRY CONDITIONS : RADIO CONTROLLED FLT
+  F) SFC  G) 1500FT AMSL
+<b>R3382/26   </b>
+  TRIGGER NOTAM - AIP SUP 244/26.
+  CREATION OF A TEMPORARY RESTRICTED AREA ('ZRT SYDEREC RUCHARD') AT
+  'AVON-LES-ROCHES - CAMP DU RUCHARD' FOR THE DEPLOYMENT OF A
+  TETHERED AEROSTAT.
+  THE ACTUAL ACTIVATION OF THE AREA WILL BE ANNOUNCED BY NOTAM WITH
+  A 24HR PRIOR NOTICE FOR EXERCISES AND PRACTICES, OR WITH IMMEDIATE
+  EFFECT FOR SECURITY REASONS.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 4000FT AMSL
+<b>W2594/26   </b>
+  MODEL FLYING ACTIVITY NR 8203 'CHAULNES' (80) MODIFIED :
+  - HOURS : SR-SS
+  - UPPER LIMIT RAISED TO 1000FT AGL (1300FT AMSL)
+  REF AIP FRANCE ENR 5.5
+  F) SFC  G) 1300FT AMSL
+<b>W2595/26   </b>
+  MODEL FLYING ACTIVITY NR 8381 'SENLIS'(60) MODIFIED :
+  UPPER LIMIT RAISED TO 1000FT AGL (1200FT AMSL)
+  REF AIP FRANCE ENR 5.5
+  F) SFC  G) 1200FT AMSL
+<b>W2535/26   </b>
+  MODEL FLYING ACTIVITY AT 'CHARTRETTES'
+  RDL 163/7NM ARP LFPM MELUN VILLAROCHE
+  - PSN : 482943N 0024317E
+  - SKED : SR-SS
+  - VERTICAL LIMITS : SFC/500FT AGL
+  - CONDITIONS DE PENETRATION : VOLS RADIOCOMMANDES SELON PROTOCOLE.
+  REFERENCE AIP FRANCE ENR 5.5
+  F) SFC  G) 500FT AGL<h2> </h2><b>R3440/26   </b>
+  TRIGGER NOTAM - AIP SUP 177/26 MODIFIED.
+  CREATION OF A TEMPORARY RESTRICTED AREA ('ZRT ROUEN CHU') FOR
+  EXPERIMENTAL DRONE TRANSPORT OF BIOLOGICAL ANALYSES BTN
+  'SAINT-JULIEN' HOSPITAL AND 'CHARLES NICOLLE' UNIVERSITY HOSPITAL
+  IN ROUEN.
+  ---------------------------------------------------------------
+  MODIFICATION : DATES AND TIMES OF ACTIVITY
+  REPLACE THE PARAGRAPH BY :
+  ACTIVABLE BTN 22H00 AND 02H00 EACH NIGHT FROM SUNDAY NIGHT TO
+  SATURDAY MORNING
+  ------------------------------------------------------------------
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 330FT AGL
+<b>R3114/26   </b>
+  TEMPORARY RESTRICTED AREA (ZRT) 'CRUCEY' FOR MIL ACT RDL 110/19NM 
+  LFOL:
+  1. LATERAL LIMITS: 3NM RADIUS CENTRED ON 483842N 0010559E
+  2. SKED: H24
+  3. STATUS: ZRT REPLACES OVERLAPPING AIRSPACE.
+  4. SERVICES PROVIDED: FLT INFO AND ALERT BY USUAL ATS
+  5. GAT/OAT ENTRY CONDITIONS :
+  COMPULSORY AVOIDANCE DRG ACT EXC FOR:
+  - ACFT AUTH BY MANAGER (PPR)
+  - ACFT PERFORMING MIL, CUSTOMS, POLICE, SEARCH AND RESCUE, FIRE
+  FIGHTING OR MEDICAL TRANSPORT MISSION WHEN FORCED TO ENTER THE
+  ZRT AFTER PHONE CONTACT WITH MANAGER
+  6. INFO: LILLE INFO 134.825MHZ
+  EVREUX APP 118.125MHZ
+  SEINE INFO 127.815MHZ
+  7. AUTHORITY TO CONTACT:
+  MANAGER: FLT DIRECTOR TEL +33 676 78 94 41
+  8. SPECIAL PROVISIONS:
+  ACT <b>SUSPENDED</b>: AEROBATICS 6206
+  F) SFC  G) 2600FT AMSL
+<b>W2245/26   </b>
+  SR-SS
+  SLOPE SOARING MODEL FLYING ACT AT 'CLAIS' :
+  PSN : 494855N 0012259E
+  INFO: LILLE INFO 132.610MHZ
+  F) SFC  G) 500FT AGL)
+<b>W2244/26   </b>
+  SR-SS
+  SLOPE SOARING MODEL FLYING ACT AT 'CRIEL SUR MER' : RDL 250/5NM
+  LFAE ARP :
+  PSN : 500146N 0011809E
+  INFO: LILLE INFO 132.610MHZ
+  F) SFC  G) 500FT AGL)
+<b>R2872/26   </b>
+  TRIGGER NOTAM - AIP SUP 221/26.
+  CREATION OF 6 TEMPORARY RESTRICTED AREAS ('ZRT') FOR 'GIGN' CANOPY
+  DRIFT TRAINING.
+  THE 'ZRT' WILL BE <b>ACTIVATED</b> BY NOTAM AT D-4.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) FL145)<h2> </h2><b>R2817/26   </b>
+  TRIGGER NOTAM - AIP SUP 233/24 MODIFIED :
+  REMOTELY PILOTED AIRCRAFT FLYING OVER FRANCE UPPER AIRSPACE
+  REQUIRING THE CREATION OF A TEMPORARY DANGEROUS AREA AND TEMPORARY
+  RESTRICTED AREAS.
+  THESE AREAS ARE <b>ACTIVATED</b> BY NOTAM 48HR BEFORE (ON WORKING DAY).
+  ----------------------------------------------------------------
+  CORRECT FOR READ :
+  RELEVANT AUTHORITIES CONTACT DETAILS
+  'CDC LYON MONT VERDUN' (RAMBERT) : +33 4 87 65 61 99
+  ---------------------------------------------------------------
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) FL490  G) FL550
+<b>R2790/26   </b>
+  TRIGGER NOTAM - AIP SUP 128/26 MODIFIED.
+  CREATION OF A TEMPORARY RESTRICTED AREA ('ZRT ROUEN') FOR THE
+  TRANSPORT OF DEFIBRILLATORS BY DRONES FOR 'SAMU 76'.
+  ------------------------------------------------------------
+  MODIFICATION 1 : PAGE 2 - LATERAL AND VERTICAL LIMITS/LATERAL
+  LIMITS - READ :
+  492323N 0010854E
+  CLOCKWISE ARC OF A 4.6NM RADIUS CENTRED AT 492747N 0010708E
+  492713N 0011408E
+  492323N 0010854E
+  - INSTEAD OF :
+  CLOCKWISE ARC OF A 4.6NM RADIUS CENTRED AT 492747N 0010708E
+  492713N 0011408E
+  492323N 0010854E
+  -------------------------------------------------------------
+  MODIFICATION 2 : PAGE 2 - DATES AND TIMES OF ACTIVITY.
+  - READ :
+  HOURS : ACTIVABLE H24 EVERY DAY
+  - INSTEAD OF :
+  OPENING HOURS : H24 EVERY DAY
+  ---------------------------------------------------------------
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 330FT AGL
+<b>R2503/26   </b>
+  TRIGGER NOTAM - AIP SUP 190/26.
+  ESTABLISHMENT OF THREE TEMPORARY RESTRICTED AREAS (ZRT) ('ZRT
+  MARLY', 'ZRT MAUBEUGE', 'ZRT LE QUESNOY') TO FACILITATE UNMANNED
+  ACFT FLIGHTS BEYOND VISUAL LINE OF SIGHT, BOTH IN THE DAYTIME AND
+  ON THE NIGHT, IN THE HAUTS-DE-FRANCE REGION.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 400FT AGL<h2> </h2><b>R2484/26   </b>
+  TRIGGER NOTAM - AIP SUP 101/26 MODIFIED. CREATION OF 16 TEMPORARY
+  RESTRICTED AREAS ('ZRT') AND OF 4 TEMPORARY  DANGEROUS AREAS
+  ('ZDT') FOR UNMANNED ACFT OUT-OF-SIGHT FLIGHTS IN  THE EASTERN
+  CHANNEL AND THE ENGLISH CHANNEL. THE ZRT 'LF-R400G GRAVELINE
+  TEMPO' AND 'LF-R402D MANCHE NORD  EXTENDED TEMPO' ARE ACTIVABLE BY
+  NOTAM ON D-1.
+  ------------------------------------------------------------------
+  --- ---- 1)MODIFICATION ONLY IN FORCE FROM 2026 SEP 24 TO 27 :
+  PARAGRAPH TEMPORARY RESTRICTED AREAS - LATERAL AND VERTICAL LIMITS
+  ZRT LF-R401C 'COTIER SUD' TEMPO AND ZRT LF-R397 'BAIE DE SOMME
+  NORD'  TEMPO LATERAL LIMITS ADD : 'EXC ZRT 'LE TOUQUET AIR SHOW'
+  PUBLISHED BY NOTAM WHEN IT IS  ACTIVE'  2)MODIFICATION ONLY IN
+  FORCE ON 2026 SEP 25 AND 26 : PARAGRAPH TEMPORARY RESTRICTED AREAS
+  - LATERAL AND VERTICAL LIMITS ZRT LF-R402A 'MANCHE NORD' LOW
+  TEMPO, ZRT LF-R402B 'MANCHE NORD'  HIGH TEMPO AND ZRT LF-R402C
+  'COTIER NORD' TEMPO LATERAL LIMITS  ADD : 'EXC ZRT 'LES AILES DE
+  GRAND CALAIS' PUBLISHED BY NOTAM WHEN  IT IS ACTIVE'
+  ------------------------------------------------------------------
+  --- - THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR F)
+  SFC  G) 2500FT AMSL
+<b>R2170/26   </b>
+  TEMPORARY RESTRICTED AREA ('ZRT') CLOSE TO 'FORGES LES EAUX' :
+  OUT OF SIGHT UNMANED ACFT FLIGHT OPERATIONS
+  1/ LATERAL LIMITS:
+  4.3NM RADIUS CIRCLE CENTRED ON 493611N 0013124E
+  'ZRT' CAN BE ACTIVED H24
+  'ZRT' CENTER : RDL 046/18NM LFOP ARP
+  2/STATUS:
+  ZRT, WHEN <b>ACTIVATED</b>, REPLACES THE OTHER OVERLAPPING AIRSPACE PARTS
+  3/PROVIDED SERVICES :
+  FLIGHT INFORMATION AND ALERT PROVIDED BY LILLE INFO OR BEAUVAIS
+  INFO 4/OAT-GAT ENTRY CONDITIONS :
+  COMPULSORY AVOIDANCE DURING ACTUAL ACTIVITY EXC FOR :
+  - UNMANED ACFT TAKING PART IN OPERATIONS,
+  - ACFT PERFORMING MILITARY, CUSTOMS, POLICE, SEARCH AND RESCUE,
+  FIRE FIGHTING, MEDICAL TRANSPORTATION MISSIONS WHEN FORCED TO
+  ENTER THE 'ZRT' AREA, AFTER COORDINATION WITH OPERATIONS DIRECTOR,
+  PHONE : +33 279 580 040
+  5/ACTUAL ACTIVITY <b>AVBL</b> WITH :
+  - LILLE INFO    134.825MHZ
+  - BEAUVAIS APP  123.985MHZ
+  F) SFC  G) 400FT AGL
+<b>R2064/26   </b>
+  TRIGGER NOTAM - AIP SUP 153/26.
+  CREATION OF A TEMPORARY RESTRICTED AREA ('ZRT') IN THE 'BLOIS'
+  AREA FOR DRONE EVOLUTIONS.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) FL050  G) FL110
+<b>R1976/26   </b>
+  TRIGGER NOTAM - AIP SUP 146/26.
+  CREATION OF 12 TEMPORARY RESTRICTED AREAS (ZRT) IN THE AERODROME
+  SECTOR OF CHATEAUDUN AND ORLEANS-BRICY AIRFIELDS.
+  THE ACTUAL ACTIVATION OF THE AREAS WILL BE ANNOUNCED BY NOTAM WITH
+  A 48HR PRIOR NOTICE.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) FL065<h2> </h2><b>W1356/26   </b>
+  SR-SS
+  MODEL FLYING ACTIVITY NR 8307 'CHARTRES BERCHERES SAINT GERMAIN'
+  MODIFIED :
+  - UPPER LIMIT LOWERED TO 1600FT AMSL
+  - PSN MODIFIED : 483155N 0012532E (6000M DISPLACED TO THE EAST)
+  - USERS INFORMATION : SEINE INFO 127.815MHZ
+  F) SFC  G) 1600FT AMSL
+<b>R1600/26   </b>
+  TRIGGER NOTAM - AIP SUP 120/26.
+  CREATION OF A TEMPORARY RESTRICTED AREA ('ZRT') ON THE
+  'LA CHAUME' MILITARY CAMP IN THE 'VERDUN' REGION.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 2800FT AMSL
+<b>R1508/26   </b>
+  TRIGGER NOTAM - AIP SUP 109/26.
+  CREATION OF 2 TEMPORARY RESTRICTED AREAS ('ZRT') FOR AIR DISPLAYS
+  AND ASSOCIATED REHEARSALS ON 'AVORD' AIR BASE.
+  THE ZRT ARE ACTIVABLE BY NOTAM WITH 24HR PRIOR NOTICE.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) FL085
+<b>R1339/26   </b>
+  TRIGGER NOTAM - AIP SUP 084/26.
+  CREATION OF A TEMPORARY RESTRICTED AREA ('ZRT SALBRIS') FOR
+  UNMANNED STATE ACFT FLYING OVER 'SALBRIS'.
+  THE ACTUAL ACTIVATION OF THE AREAS WILL BE ANNOUNCED BY NOTAM WITH
+  A 48HR PRIOR NOTICE.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 3400FT AMSL
+<b>R1113/26   </b>
+  TEMPO PROHIBITED AREA (ZIT) 'SUIPPES MOURMELON 1' - ANTI DRONE 
+  STRUGGLE :
+  1. LATERAL LIMITS :
+  SAME AS LF-R175A 'SUIPPES' (REF AIP ENR 5.1)
+  2. STATUS :
+  ZIT WHICH COEXISTS WITH OVERLAPPING AIRSPACES, EXCLUDING LF-R503
+  MOURMELON STAT WHEN <b>ACTIVATED</b>.
+  3. ENTRY CONDITIONS :
+  - ENTRY PROHIBITED TO ANY UNMANNED ACFT, EXC UNMANNED ACFT
+  PERFORMING MIL, CUSTOMS, POLICE, SEARCH AND RESCUE, FIRE-FIGHTING
+  OR MEDICAL TRANSPORTATION ACT WHEN FORCED TO ENTER.
+  - EXEMPTION SUBMITTED TO MANAGER AGREEMENT WITH PN 05 DAYS.
+  4. PROVIDED SERVICES :
+  SERVICES ARE PROVIDED IN ACCORDANCE WITH AIRSPACES CLASSES WITH
+  WHICH ZIT COEXISTS.
+  5. AUTHORITY TO CONTACT :
+  - 51RI / PC TIR
+  - TEL : +333.26.67.81.00
+  F) SFC  G) 500FT AGL<h2> </h2><b>R1115/26   </b>
+  TEMPO PROHIBITED AREA (ZIT) 'MAILLY' - ANTI DRONE MEASURES :
+  1. LATERAL LIMITS :
+  SAME AS LF-R6A (REF AIP ENR 5.1)
+  2. STATUS :
+  'ZIT' WHICH COEXISTS WITH OVERLAPPING AIRSPACES
+  3. ENTRY CONDITIONS :
+  - ENTRY PROHIBITED TO ANY UNMANNED ACFT, EXC UNMANNED ACFT
+  PERFORMING MIL, CUSTOMS, POLICE, SEARCH AND RESCUE, FIRE-FIGHTING
+  OR MEDICAL TRANSPORTATION ACT WHEN FORCED TO ENTER.
+  - EXEMPTION SUBMITTED TO MANAGER AGREEMENT WITH PN 05 DAYS
+  4. PROVIDED SERVICES :
+  SERVICES ARE PROVIDED IN ACCORDANCE WITH PARTS OF AIRSPACES CLASSE
+  WITH WHICH 'ZIT' COEXISTS
+  5. AUTHORITY TO CONTACT (MANAGER) :
+  - CENTAC MAILLY
+  - TEL : +333 10 10 81 75 OR +333 10 10 82 22 OR +336 72 28 64 93.
+  F) SFC  G) 500FT AGL
+<b>R1129/26   </b>
+  TEMPO PROHIBITED AREA (ZIT) 'SUIPPES MOURMELON 2' - ANTI DRONE 
+  FIGHTS :
+  1. LATERAL LIMITS :
+  490752N 0042227E,
+  0.8NM RADIUS CLOCKWISE ARCUS CENTRED ON 490801N 0042112E,
+  490810N 0042000E,
+  490752N 0042227E.
+  2. STATUS :
+  ZIT WHICH COEXISTS WITH OVERLAPPING AIRSPACES, EXCLUDING LF-R503
+  'MOURMELON STAT' WHEN <b>ACTIVATED</b>.
+  3. ENTRY CONDITIONS :
+  - ENTRY PROHIBITED TO ANY UNMANNED ACFT, EXC UNMANNED ACFT
+  PERFORMING MIL, CUSTOMS, POLICE, SEARCH AND RESCUE, FIRE-FIGHTING
+  OR MEDICAL TRANSPORTATION ACT WHEN FORCED TO ENTER.
+  - EXEMPTION SUBMITTED TO MANAGER AGREEMENT WITH PN 05 DAYS.
+  4. PROVIDED SERVICES :
+  SERVICES ARE PROVIDED IN ACCORDANCE WITH AIRSPACES CLASSES WITH
+  WHICH 'ZIT' COEXISTS.
+  5. AUTHORITY TO CONTACT :
+  - 51RI / PC TIR
+  - TEL : +33 3.26.67.81.00
+  F) SFC  G) 500FT AGL
+<b>R1190/26   </b>
+  MISSING AREAS ON 1:500,000 MAP :
+  ADD THE FOLLOWING AREAS : LF-CBA16B, EU-C25SL, EU-C25SLZ,
+  EU-C25SLP, EU-C25SLPZ ET EU-CBAC25FW.
+  REFERENCE AIP FRANCE 5.2-17 AND 22.
+  F) FL065  G) FL115
+<b>R1065/26   </b>
+  TRIGGER NOTAM - AIP SUP 067/26 :
+  CREATION OF 2 TEMPORARY RESTRICTED AREAS ('ZRT') FOR UNMANNED ACFT
+  FLYING OUT OF SIGHT IN THE SOUTH OF PARIS.
+  ACTIVATION OF THE ZRT BY NOTAM.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 500FT AGL<h2> </h2><b>R1000/26   </b>
+  TRIGGER NOTAM - AIP SUP 053/26 :
+  CREATION OF 95 TEMPORARY RESTRICTED AREAS ('ZRT') AND OF 4
+  TEMPORARY DANGEROUS AREAS ('ZDT') AT MEDIUM AND HIGH ALTITUDE FOR
+  THE TRANSIT AND EVOLUTION OF STATE DRONES IN THE NORTH OF FRANCE.
+  THE 'ZRT' ARE ACTIVABLE BY NOTAM WITH 0600 NOTICE WHEN <b>ACTIVATED</b>
+  FOR SECURITY REASONS AND AT D-1 BEFORE 1100 (SUM -1HR) FOR
+  EXERCISE OR TRAINING PURPOSES.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) FL125  G) FL215
+<b>W0522/26   </b>
+  SPECIFIC ACTIVITY NR 51-001 'BETHENY' (51) MODIFIED :
+  -HOURS OF OPS : H24
+  -PSN : 491813N 0040156E.
+  F) SFC  G) 800FT AMSL)
+<b>R0835/26   </b>
+  TRIGGER NOTAM - AIP SUP 050/26 :
+  CREATION OF A TEMPORARY RESTRICTED AREA (ZRT SAINT HILAIRE) IN THE
+  SOUTH OF ORLEANS FOR UNMANNED ACFT OPERATIONS.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 1600FT AMSL
+<b>R0936/26   </b>
+  TRIGGER NOTAM - AIP SUP 094/25 :
+  PARACHUTING WITH CANOPY DRIFTING IN THE ROMORANTIN AREA REQUIRING
+  THE CREATION OF 4 TEMPORARY RESTRICTED AREAS.
+  ACTIVITY FORECAST BY NOTAM WITH PPR 48HR.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) FL285
+<b>R0446/26   </b>
+  TRIGGER NOTAM - AIRAC AIP SUP 023/26 :
+  CREATION OF TWO TEMPORARY RESERVED AREAS (TRA) IN UIR, TRA90NL AND
+  TRA90NH, AND ASSOCIATED FBZ.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) FL195  G) FL335
+<b>R0441/26   </b>
+  TRIGGER NOTAM - AIP SUP 018/26 :
+  CREATION OF A TEMPORARY RESTRICTED 'ZRT DRONE COURTALAIN' DUE TO
+  OUT OF SIGHT UNMANNED ACFT FLIGHTS IN 'CENTRE' REGION ACTIVABLE BY
+  NOTAM WITH 48HR NOTICE.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 500FT AGL
+<b>R0445/26   </b>
+  TRIGGER NOTAM - AIP SUP 022/26 :
+  CREATION OF A TEMPORARY RESTRICTED AREA 'ZRT CUIRASSIER' IN THE
+  ORLEANS BRICY REGION.
+  THE ZRT CAN BE <b>ACTIVATED</b> BY NOTAM WITH NOTICE OF 48HR.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 2100FT AMSL
+<b>R3164/25   </b>
+  TRIGGER NOTAM - AIP SUP 212/25 :
+  CREATION OF A TEMPORARY RESTRICTED AREA (ZRT HIRSON) FOR DAY AND
+  NIGHT OUT-OF-SIGHT UNMANNED FLIGHTS, IN THE HAUTS DE FRANCE AREA.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 400FT AGL
+<b>R3166/25   </b>
+  TRIGGER NOTAM - AIP SUP 214/25 :
+  DAILY AND NIGHTLY OUT OF SIGHT UNMANNED ACFT FLIGHTS IN THE 'HAUTS
+  DE FRANCE' AREA REQUIRING THE CREATION OF A TEMPORARY RESTRICTED
+  AREA ('ZRT AIRGHT').
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) SFC  G) 400FT AGL<h2> </h2><b>R2096/25   </b>
+  TRIGGER NOTAM - AIP SUP 159/25 : WEAPON AIRCRAFT TRAINING 
+  REQUIRING
+  THE CREATION, ON AN EXPERIMENTAL BASIS, OF 3 TEMPORARY RESTRICTED
+  AREAS IN THE SAINT-DIZIER REGION.
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) FL065  G) FL195
+<b>R1172/25   </b>
+  TRIGGER NOTAM - AIP SUP 088/25 MODIFIED :
+  UAV FLIGHTS IN CHAUMONT, MAILLY, SUIPPES AND SISSONNE REGIONS
+  REQUIRING THE CREATION OF A 5 TEMPORARY RESTRICTED AREAS.
+  THESE AREAS CAN BE <b>ACTIVATED</b> FROM MON 05H00 TO FRI 11H00 (SUM :
+  -1HR) EXCEPT ON PUB HOL, BY A D-7 PRIOR NOTICE NOTAM.
+  ------------------------------------------------------------------
+  --- 'ZRT TRANSIT B', HAND AMEND THE COORDINATES OF THE POINT AFTER
+  THE FIRST ARC OF CIRCLE :
+  READ 483250N 0042902E INSTEAD OF 083250N 0042902E.
+  ------------------------------------------------------------------
+  THIS AIP SUP IS <b>AVBL</b> AT WWW.SIA.AVIATION-CIVILE.GOUV.FR
+  F) FL055  G) FL125
+<b>LFBB         BORDEAUX FIR
+-------------------------</b>
+Please see section EXTENDED AREA AROUND DESTINATION
+<h2> </h2><div id="ofp-company-notam" class="ofp-section-anchor" data-vis="0"></div><b>[ Company NOTAM ]
+--------------------------------------------------------------------</b>
+<b>==========
+CREW ALERT
+==========</b>
+<b>SB007/14   </b>
+  SUBJECT: AUTO COST INDEXES
+  WHEN PLANNING A COST INDEX, 2 OPTIONS ARE AVAILABLE. PILOTS MAY
+  EITHER SELECT A SPECIFIC COST INDEX NUMBER FROM THE LIST, OR THEY
+  MAY SELECT "AUTO". WHEN PLANNING AN "AUTO" COST INDEX, THE SYSTEM
+  WILL REFERENCE THE SCHEDULED "TIME ENROUTE" OPTION AND ATTEMPT TO
+  CHOOSE A COST INDEX WHICH CLOSELY MATCHES THIS VALUE. NOTE THAT
+  THE "TIME ENROUTE" OPTION IS MEANT AS A GATE TO GATE TIME (AS
+  INDICATED ON AN AIRLINE'S FLIGHT SCHEDULE, FOR EXAMPLE). IF A
+  "TIME ENROUTE" OF 2:30 IS SELECTED, THE SYSTEM WILL SUBTRACT THE
+  TAXI TIMES FROM THIS VALUE TO DETERMINE THE SCHEDULED AIR TIME. IT
+  WILL THEN DETERMINE AND USE THE COST INDEX WHICH MATCHES THIS AIR
+  TIME.
+<b>SB003/13   </b>
+  SUBJECT: FLIGHT RELEASE UNITS
+  ALL FLIGHT CREW: PLEASE PAY SPECIAL ATTENTION TO THE UNITS
+  SELECTION WHEN GENERATING A FLIGHT PLAN. FAILURE TO IDENTIFY THE
+  CORRECT UNITS WHEN REFUELING PRIOR TO FLIGHT CAN RESULT IN
+  DEPARTING WITH INSUFFICIENT FUEL AND/OR AN ERRONEOUS PAYLOAD.
+<b>=============
+CREW BULLETIN
+=============</b>
+NIL
+==================== END OF LIDO-NOTAM-BULLETIN ====================<div id="ofp-category-flight-maps" class="ofp-section-anchor" data-vis="0"></div><div id="ofp-route" class="ofp-section-anchor" data-vis="0"></div><h2> </h2>Route
+<a class="ofpmaplink" href="https://www.simbrief.com/ofp/uads/EDHILFBO_UAD_0000000000_ROUTE.gif" target="_blank"><img src="https://www.simbrief.com/ofp/uads/EDHILFBO_UAD_0000000000_ROUTE.gif" alt="Image no longer available, please regenerate the flightplan." width="600px"></a><div id="ofp-category-significant-weather-charts" class="ofp-section-anchor" data-vis="0"></div><div id="ofp-sigw-1" class="ofp-section-anchor" data-vis="0"></div><h2> </h2>SigWx 1 of 2
+<a class="ofpmaplink" href="https://www.simbrief.com/ofp/uads/EDHILFBO_UAD_0000000000_SIGWX06.gif" target="_blank"><img src="https://www.simbrief.com/ofp/uads/EDHILFBO_UAD_0000000000_SIGWX06.gif" alt="Image no longer available, please regenerate the flightplan." width="600px"></a><div id="ofp-sigw-2" class="ofp-section-anchor" data-vis="0"></div><h2> </h2>SigWx 2 of 2
+<a class="ofpmaplink" href="https://www.simbrief.com/ofp/uads/EDHILFBO_UAD_0000000000_SIGWX06_B.gif" target="_blank"><img src="https://www.simbrief.com/ofp/uads/EDHILFBO_UAD_0000000000_SIGWX06_B.gif" alt="Image no longer available, please regenerate the flightplan." width="600px"></a><div id="ofp-category-upper-wind-charts" class="ofp-section-anchor" data-vis="0"></div><div id="ofp-wind-1" class="ofp-section-anchor" data-vis="0"></div><h2> </h2>UAD 1 of 3
+<a class="ofpmaplink" href="https://www.simbrief.com/ofp/uads/EDHILFBO_UAD_0000000000_WINDS30000.gif" target="_blank"><img src="https://www.simbrief.com/ofp/uads/EDHILFBO_UAD_0000000000_WINDS30000.gif" alt="Image no longer available, please regenerate the flightplan." width="600px"></a><div id="ofp-wind-2" class="ofp-section-anchor" data-vis="0"></div><h2> </h2>UAD 2 of 3
+<a class="ofpmaplink" href="https://www.simbrief.com/ofp/uads/EDHILFBO_UAD_0000000000_WINDS34000.gif" target="_blank"><img src="https://www.simbrief.com/ofp/uads/EDHILFBO_UAD_0000000000_WINDS34000.gif" alt="Image no longer available, please regenerate the flightplan." width="600px"></a><div id="ofp-wind-3" class="ofp-section-anchor" data-vis="0"></div><h2> </h2>UAD 3 of 3
+<a class="ofpmaplink" href="https://www.simbrief.com/ofp/uads/EDHILFBO_UAD_0000000000_WINDS39000.gif" target="_blank"><img src="https://www.simbrief.com/ofp/uads/EDHILFBO_UAD_0000000000_WINDS39000.gif" alt="Image no longer available, please regenerate the flightplan." width="600px"></a><div id="ofp-category-vertical-profile" class="ofp-section-anchor" data-vis="0"></div><div id="ofp-profile" class="ofp-section-anchor" data-vis="0"></div><h2> </h2>Vertical profile
+<a class="ofpmaplink" href="https://www.simbrief.com/ofp/uads/EDHILFBO_UAD_0000000000_PROFILE.gif" target="_blank" data-vis="0"><img src="https://www.simbrief.com/ofp/uads/EDHILFBO_UAD_0000000000_PROFILE.gif" alt="Image no longer available, please regenerate the flightplan." width="600px" data-vis="0"></a></pre></div></div><div class="flt-folder__empty hidden" data-vis="0">Not Available</div><div class="flt-folder__loader hidden" data-vis="0"></div></div></div></div><div class="flt-folder__footer"><button type="button" class="flysmart-btn">TEXT -</button><button type="button" class="flysmart-btn">TEXT +</button><div class="flex--spacer" data-vis="0"></div><div class="flt-folder__flight">EDHI - LFBO   DLH350</div><button type="button" class="flysmart-btn">RELOAD OFP</button></div></div><div class="page enroute-page page--hide" data-vis="0"><div class="enroute-page__strip" data-vis="0"><div class="enroute-page__plan hidden" data-vis="0"><span data-vis="0"> </span><span data-vis="0"> </span></div></div><div class="navigraph-map is-night" data-vis="0"><div class="navigraph-map__canvas" data-vis="0"><div class="navigraph-map__map leaflet-container leaflet-touch" data-vis="0"></div></div><div class="ois-sidebar" data-vis="0"><button type="button" class="active" data-vis="0"><div class="icon icon-plane-outline" data-vis="0"></div></button><button type="button" data-vis="0"><img src="/Pages/VCockpit/Instruments/ini-efb-a350/images/Icons/zoomin.png" data-vis="0"></button><button type="button" data-vis="0"><img src="/Pages/VCockpit/Instruments/ini-efb-a350/images/Icons/zoomout.png" data-vis="0"></button><button type="button" class="active" data-vis="0"></button><button type="button" class="hidden" data-vis="0">WPT</button><button type="button" class="" data-vis="0">STANDARD</button><button type="button" class="active" data-vis="0">IFR HIGH</button><button type="button" class="" data-vis="0">IFR LOW</button><button type="button" class="" data-vis="0">VFR</button><button type="button" class="" data-vis="0">WORLD</button></div></div></div><div class="page ois-options page--hide" data-vis="0"></div><div class="page charts-page page--hide" data-vis="0"></div><div class="perf-page page--hide" data-vis="0"></div><div class="perf-page page--hide" data-vis="0"></div><div class="flt-ops-sts page--hide" data-vis="0"></div><div class="page aoc page--hide" data-vis="0"></div></div><div class="virtual-keyboard" data-vis="0"></div><div class="active-indicator" data-active="true"><div class="active-indicator__item tl"><div class="icon icon-corner-triangle"></div></div><div class="active-indicator__item tr"><div class="icon icon-corner-triangle"></div></div><div class="active-indicator__item bl"><div class="icon icon-corner-triangle"></div></div><div class="active-indicator__item br"><div class="icon icon-corner-triangle"></div></div></div><div class="display-cursor cpt visible" data-vis="0"><div class="icon icon-pilot-cursor"></div></div><div class="display-level-bars" data-vis="0"><div class="display-level-bars__bar brightness" data-visible="false" data-vis="0"><div class="display-level-bars__fill" data-vis="0"></div><img src="coui://html_ui/Pages/VCockpit/Instruments/ini-efb-a350/images/brightness.png" data-vis="0"></div><div class="display-level-bars__bar contrast" data-visible="false" data-vis="0"><div class="display-level-bars__fill" data-vis="0"></div><img src="coui://html_ui/Pages/VCockpit/Instruments/ini-efb-a350/images/contrast.png" data-vis="0"></div></div></div></div><div id="BootSafety" data-vis="0">
+    <div class="message" data-vis="0">SAFETY TEST IN PROGRESS<br data-vis="0">(MAX 30 SECONDS)</div>
+  </div><div id="BootOIS" data-vis="0">
+    <div class="message" data-vis="0">OIS NOT AVAIL</div>
+  </div></ini-efb-a350></vcockpit-panel>
+    <div id="vignettage" style="pointer-events:none; border:5px solid white; position:absolute; display:none; top:0; left:0; width:100%; height:100%; z-index:5" data-vis="0"></div>
+    <img id="virtualmouse" src="/Icons/Mouse.svg" data-vis="0">
+    <!--<div id="debugmouse" style="pointer-events:none; background-color:red; position:absolute; display:none; top:0; left:0; width:15px; height:15px; z-index:5"></div>-->
+

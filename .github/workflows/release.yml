@@ -80,6 +80,13 @@ jobs:
         run: dotnet run --project tools/LayoutBundle/LayoutBundle.csproj -c Release --property:Platform=x64 -- layout-store MSFSBlindAssist\bin\x64\Release\net10.0-windows\layouts
         shell: pwsh
 
+      # The A350's display component is closed (docs/inibuilds-a350.md); the layouts store holds
+      # it too. This loads it as the app does and fails the run when it is missing or does not
+      # load in this build (UPD-11).
+      - name: Bundle the A350 display component
+        run: dotnet run --project tools/LayoutBundle/LayoutBundle.csproj -c Release --property:Platform=x64 -- --a350-display layout-store MSFSBlindAssist\bin\x64\Release\net10.0-windows\a350-display
+        shell: pwsh
+
       - name: Create release zip
         run: |
           Compress-Archive -Path MSFSBlindAssist\bin\x64\Release\net10.0-windows\* -DestinationPath MSFSBA.zip

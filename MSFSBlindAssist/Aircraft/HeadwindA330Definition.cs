@@ -103,21 +103,22 @@ public class HeadwindA330Definition : FlyByWireA320Definition
     public override string FlightInfoMcduView => "A339X_MCDU";
 
     // Visual-guidance profile — A330-900neo (widebody). Heavier and faster on approach
-    // than the A320, but the same Airbus FBW law and ~3° standard glideslope. AoA / Vref
-    // bumped for the widebody; rate caps softened for the larger inertia. The glidepath
-    // and flare biases are ESTIMATES pending an in-sim coupled-ILS-autoland calibration
-    // (same status as the A320's — do not treat as measured). Flare initiation per the
-    // A330 FCTM (~40 ft RA, ~2° pitch increase from the ~3° approach attitude).
+    // than the A320, but the same Airbus FBW law and ~3° standard glideslope. The rate
+    // caps are the measured ones every airliner has (2.5 and 3; VisualGuidanceToneRateTests):
+    // the 2.0 and 2.5 that stood here, softened for the larger inertia, were never measured,
+    // and the bank one rolled every turn in more slowly (2026-11-09). The glidepath
+    // bias is an ESTIMATE pending an in-sim coupled-ILS-autoland calibration (same status
+    // as the A320's — do not treat as measured). The wheel offset (FlareAltitude) is read
+    // from the A330-900's flight_model.cfg by danielw97 (2026-11-09): 18.6 ft at 3° of
+    // pitch (16.9 level, 19.7 at 5°); it was an estimated 30, and is not yet checked
+    // against a recorded landing. Flare initiation per the A330 FCTM (~40 ft RA).
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
-        TypicalApproachAoaDeg     = 4.5,    // widebody approach AoA (lower than the A320's 6°)
-        ReferenceVrefKnots        = 145.0,  // typical A330neo Vref
-        MaxPitchRateDegPerSec     = 2.0,    // larger inertia → gentler pitch authority
-        MaxBankRateDegPerSec      = 2.5,
+        MaxPitchRateDegPerSec     = 2.5,
+        MaxBankRateDegPerSec      = 3.0,
         GlideslopeAltitudeBiasFt  = 70.0,   // estimate — calibrate vs a coupled ILS autoland
-        FlareAltitudeBiasFt       = 30.0,   // estimate
-        FlareTriggerWheelHeightFt = 40.0,   // A330 FCTM: flare initiation ~40 ft RA
-        FlareTargetPitchDeg       = 5.0     // ~2° increase from the ~3° widebody approach pitch
+        FlareAltitudeBiasFt       = 19.0,   // read from the file: 18.6 at 3°
+        FlareTriggerWheelHeightFt = 40.0    // A330 FCTM: flare initiation ~40 ft RA
     };
 
     // Slightly longer turn-rollout lead than the A320 (1.6 s): the A330's longer

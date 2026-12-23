@@ -488,6 +488,17 @@ public partial class MainForm
         fbwA380MonitorManagerForm.ShowForm();
     }
 
+    /// <summary>The iniBuilds A350's monitor manager (Ctrl+M). Guarded on the aircraft like the MD-11's: the definition
+    /// calls it, and a call that runs after a switch must not build an A350 list over another aircraft.</summary>
+    public void ShowA350MonitorManagerDialog()
+    {
+        if (currentAircraft is not IniBuildsA350Definition a350) return;
+        hotkeyManager.ExitOutputHotkeyMode();
+        if (a350MonitorManagerForm == null || a350MonitorManagerForm.IsDisposed)
+            a350MonitorManagerForm = new Forms.A350.A350MonitorManagerForm(a350.GetVariables());
+        a350MonitorManagerForm.ShowForm();
+    }
+
     public void ShowA320MonitorManagerDialog()
     {
         hotkeyManager.ExitOutputHotkeyMode();
@@ -722,6 +733,113 @@ public partial class MainForm
             coherentPmdgEfbCaptain.SetActive(true);
             pmdgCoherentEfbCaptainForm.ShowForm();
         }
+    }
+
+    // The iniBuilds A350's OIS (input Alt+T the captain's, Alt+Shift+T the first officer's, and the A350's window list). It rides the
+    // same pair of fields as the PMDG tablets: one window per crew side, its own agent (coherent-a350-ois-agent.js). The aircraft swap
+    // disposes both, so the fields never mix aircraft.
+    public void ShowA350OisDialog(bool firstOfficer)
+    {
+        hotkeyManager.ExitInputHotkeyMode();
+        string title = "A350 OIS" + (firstOfficer ? " (First Officer)" : "");
+        // The OIS is no tablet: its window names it while not connected.
+        string hint = Forms.FBWA380.FbwEfbForm.DeviceNotConnectedHint("OIS");
+        // The window follows the side's display unit (plan v2-07 Task 10): while no screen shows that OIS it withholds the page and
+        // says why, with the cockpit's key to bring it back; on the center lower screen the page's first line says so.
+        CoherentPmdgEfbClient NewOisClient()
+        {
+            var client = CoherentPmdgEfbClient.ForA350Ois(firstOfficer);
+            if (currentAircraft is IniBuildsA350Definition a350)
+            {
+                client.Gate = a350.EfbOisGate(firstOfficer, simConnectManager, announcer);
+                client.Where = a350.EfbOisWhere(firstOfficer, simConnectManager);
+            }
+            client.Start();
+            return client;
+        }
+
+        if (firstOfficer)
+        {
+            coherentPmdgEfbFirstOfficer ??= NewOisClient();
+            if (pmdgCoherentEfbFirstOfficerForm == null || pmdgCoherentEfbFirstOfficerForm.IsDisposed)
+            {
+                pmdgCoherentEfbFirstOfficerForm = new Forms.FBWA380.FbwEfbForm(coherentPmdgEfbFirstOfficer, announcer, title, "OIS", "OIS",
+                    notConnectedHint: hint) { FocusFollowsPress = true, RefusesStalePress = true };
+                // Idle-gate the scrape to the window's visibility: the inspector socket and the installed agent stay warm.
+                var foForm = pmdgCoherentEfbFirstOfficerForm;
+                foForm.VisibleChanged += (_, _) => coherentPmdgEfbFirstOfficer?.SetActive(!foForm.IsDisposed && foForm.Visible);
+            }
+            coherentPmdgEfbFirstOfficer.SetActive(true);   // covers the already-visible re-Show path (no VisibleChanged)
+            pmdgCoherentEfbFirstOfficerForm.ShowForm();
+        }
+        else
+        {
+            coherentPmdgEfbCaptain ??= NewOisClient();
+            if (pmdgCoherentEfbCaptainForm == null || pmdgCoherentEfbCaptainForm.IsDisposed)
+            {
+                pmdgCoherentEfbCaptainForm = new Forms.FBWA380.FbwEfbForm(coherentPmdgEfbCaptain, announcer, title, "OIS", "OIS",
+                    notConnectedHint: hint) { FocusFollowsPress = true, RefusesStalePress = true };
+                var caForm = pmdgCoherentEfbCaptainForm;
+                caForm.VisibleChanged += (_, _) => coherentPmdgEfbCaptain?.SetActive(!caForm.IsDisposed && caForm.Visible);
+            }
+            coherentPmdgEfbCaptain.SetActive(true);
+            pmdgCoherentEfbCaptainForm.ShowForm();
+        }
+    }
+
+    /// <summary>The A350's FAP, from its window list (Ctrl+Shift+F): the shared EFB window over the Coherent debugger.</summary>
+    public void ShowA350FapDialog()
+    {
+        hotkeyManager.ExitInputHotkeyMode();
+        if (coherentA350Fap == null) { coherentA350Fap = CoherentPmdgEfbClient.ForA350Fap(); coherentA350Fap.Start(); }
+        if (a350FapForm == null || a350FapForm.IsDisposed)
+        {
+            a350FapForm = new Forms.FBWA380.FbwEfbForm(coherentA350Fap, announcer, "A350 FAP", "FAP", "FAP",
+                notConnectedHint: Forms.FBWA380.FbwEfbForm.DeviceNotConnectedHint("FAP"))
+                { FocusFollowsPress = true, RefusesStalePress = true };
+            // Idle-gate the scrape to the window's visibility, as the OIS's: the socket and the agent stay warm.
+            var form = a350FapForm;
+            form.VisibleChanged += (_, _) => coherentA350Fap?.SetActive(!form.IsDisposed && form.Visible);
+        }
+        coherentA350Fap.SetActive(true);   // covers a re-Show of an already-visible window
+        a350FapForm.ShowForm();
+    }
+
+    /// <summary>
+    /// The iniBuilds A350's EFB tablet (2.0.0): input Shift+T the captain's, Ctrl+Shift+T the first officer's, and the window list.
+    /// One client and window per side, their own (the OIS's two are other pages: four windows can be open at once, each on its own
+    /// inspector socket). The window withholds a tablet nobody can see: hidden in the cockpit, or switched off (its gate,
+    /// <see cref="IniBuildsA350Definition.EfbTabletGate"/>). The agent numbers its items again on each full scrape, so a press or a set
+    /// on an item the page no longer holds is refused, as on the OIS and the FAP.
+    /// </summary>
+    public void ShowA350EfbDialog(bool firstOfficer)
+    {
+        hotkeyManager.ExitInputHotkeyMode();
+        string title = "A350 EFB" + (firstOfficer ? " (First Officer)" : "");
+        string hint = Forms.FBWA380.FbwEfbForm.DeviceNotConnectedHint("tablet");
+        var client = firstOfficer ? coherentA350EfbFirstOfficer : coherentA350EfbCaptain;
+        if (client == null)
+        {
+            client = CoherentPmdgEfbClient.ForA350Efb(firstOfficer);
+            var tablet = client;
+            if (currentAircraft is IniBuildsA350Definition a350)
+                client.Gate = a350.EfbTabletGate(firstOfficer, () => tablet.PageOff, tablet.PressPowerCover, simConnectManager, announcer);
+            client.Start();
+            if (firstOfficer) coherentA350EfbFirstOfficer = client; else coherentA350EfbCaptain = client;
+        }
+        var form = firstOfficer ? a350EfbFirstOfficerForm : a350EfbCaptainForm;
+        if (form == null || form.IsDisposed)
+        {
+            form = new Forms.FBWA380.FbwEfbForm(client, announcer, title, "tablet", "EFB", notConnectedHint: hint)
+                { FocusFollowsPress = true, RefusesStalePress = true };
+            // Idle-gate the scrape to the window's visibility, as the OIS's: the socket and the agent stay warm.
+            var shown = form;
+            var polled = client;
+            shown.VisibleChanged += (_, _) => polled.SetActive(!shown.IsDisposed && shown.Visible);
+            if (firstOfficer) a350EfbFirstOfficerForm = form; else a350EfbCaptainForm = form;
+        }
+        client.SetActive(true);   // covers a re-Show of an already-visible window
+        form.ShowForm();
     }
 
     /// <summary>

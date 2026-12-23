@@ -35,7 +35,60 @@ public class CoherentPmdgEfbClientSignatureTests
     public void AChangedKey_ChangesTheSignature() =>
         Assert.NotEqual(Sig(Runway("step-next:Runway")), Sig(Runway("step-next:Arrival Runway")));
 
+    // The shell renders on both flags: a field turning secret becomes a password field (the A350 OIS's IDs under STREAMER
+    // MODE), a choice committed on Enter takes other handlers (review 2026-10-29, OIS I6 and I1).
+    [Fact]
+    public void AFieldTurningSecret_ChangesTheSignature()
+    {
+        var plain = Runway(null);
+        var secret = Runway(null);
+        secret.secret = true;
+        Assert.NotEqual(Sig(plain), Sig(secret));
+    }
+
+    [Fact]
+    public void AChoiceCommittedOnEnter_ChangesTheSignature()
+    {
+        var onChange = Runway(null, "RW06L", "RW06R");
+        var onEnter = Runway(null, "RW06L", "RW06R");
+        onEnter.commit = "enter";
+        Assert.NotEqual(Sig(onChange), Sig(onEnter));
+    }
+
     [Fact]
     public void AKeyAppearing_ChangesTheSignature() =>
         Assert.NotEqual(Sig(Runway(null)), Sig(Runway("step-value:Runway")));
+
+    // The three fields only the A350 tablet's reader sets (2026-12-20). The shell renders on each: a box turning sensitive sends
+    // its sets flagged, a control's press text is what the window says around a press, a list's value note is said after its value
+    // (a failure turning "armed" or "active" changes nothing else of its line).
+    [Fact]
+    public void ABoxTurningSensitive_ChangesTheSignature()
+    {
+        var sensitive = Runway(null);
+        sensitive.sensitive = true;
+        Assert.NotEqual(Sig(Runway(null)), Sig(sensitive));
+    }
+
+    [Fact]
+    public void APressText_ChangesTheSignature()
+    {
+        var a = Runway(null);
+        a.pressText = "Cabin Lights Persistence, on";
+        var b = Runway(null);
+        b.pressText = "Cabin Lights Persistence, off";
+        Assert.NotEqual(Sig(Runway(null)), Sig(a));
+        Assert.NotEqual(Sig(a), Sig(b));
+    }
+
+    [Fact]
+    public void AValueNote_ChangesTheSignature()
+    {
+        var armed = Runway(null, "RW06L", "RW06R");
+        armed.valueNote = "armed";
+        var active = Runway(null, "RW06L", "RW06R");
+        active.valueNote = "active";
+        Assert.NotEqual(Sig(Runway(null, "RW06L", "RW06R")), Sig(armed));
+        Assert.NotEqual(Sig(armed), Sig(active));
+    }
 }
