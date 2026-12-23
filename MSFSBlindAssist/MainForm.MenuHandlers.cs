@@ -558,6 +558,11 @@ public partial class MainForm
         SwitchAircraft(new HeadwindA330Definition());
     }
 
+    private void IniBuildsA350MenuItem_Click(object? sender, EventArgs e)
+    {
+        SwitchAircraft(new IniBuildsA350Definition());
+    }
+
     /// <summary>
     /// Guards against the startup check and the menu item running at once — either would
     /// otherwise open its own update dialog.

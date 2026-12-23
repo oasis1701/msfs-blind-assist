@@ -226,6 +226,16 @@ public class PMDG737Definition : BaseAircraftDefinition, IPMDGAircraft
     // their own anticipation may relax as they learn to trust it.
     public override double TaxiTurnLeadSeconds => 0.4;
 
+    // Visual guidance and the landing flare assist: the defaults, with the 737's own wheel
+    // offset. Read from the flight_model.cfg of the -800 and the -900, the same in every
+    // variant of each (2026-11-09): the main wheels hang 9.9 ft below the datum at 3° of
+    // pitch (9.4 level, 10.3 at 5°). The -600 and -700 were not read. Until then the 737
+    // used the A320's estimated 12. Not yet checked against a recorded landing.
+    public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
+    {
+        FlareAltitudeBiasFt = 10.0
+    };
+
     // =========================================================================
     // Panel Structure
     // =========================================================================

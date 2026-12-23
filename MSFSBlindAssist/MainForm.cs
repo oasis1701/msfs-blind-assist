@@ -136,9 +136,26 @@ public partial class MainForm : Form
 
     private CoherentPmdgEfbClient? coherentPmdgEfbFirstOfficer;
 
+    // The iniBuilds A350's FAP (the cabin's flight attendant panel) over the same transport: one client and window, created
+    // lazily from the aircraft's window list (Ctrl+Shift+F) and disposed on aircraft swap.
+    private CoherentPmdgEfbClient? coherentA350Fap;
+
+    private Forms.FBWA380.FbwEfbForm? a350FapForm;
+
     private Forms.FBWA380.FbwEfbForm? pmdgCoherentEfbCaptainForm;
 
     private Forms.FBWA380.FbwEfbForm? pmdgCoherentEfbFirstOfficerForm;
+
+    // The iniBuilds A350's EFB tablet (2.0.0), one client and window per crew side, their own: the A350's OIS rides the PMDG pair
+    // above, and the two products are four windows that can be open at once. Created lazily on input Shift+T (captain) and
+    // Ctrl+Shift+T (first officer) or from the window list; disposed on aircraft swap.
+    private CoherentPmdgEfbClient? coherentA350EfbCaptain;
+
+    private CoherentPmdgEfbClient? coherentA350EfbFirstOfficer;
+
+    private Forms.FBWA380.FbwEfbForm? a350EfbCaptainForm;
+
+    private Forms.FBWA380.FbwEfbForm? a350EfbFirstOfficerForm;
 
     // No-injection A380X ND OANS transport (BTV exit selection / airport map),
     // resolved to the Captain ND view ("A380X_ND_1"). Reuses FbwEfbForm.
@@ -154,6 +171,19 @@ public partial class MainForm : Form
     // doesn't render (e.g. ENG 3/4 FAIL). Owns failure call-outs; the E/WD scrape keeps
     // memos/PFD/status (coherentEWDClient.AnnounceWarnings set false to avoid double-speak).
     private CoherentFwsFailureClient? coherentFwsFailureClient;
+
+    // The iniBuilds A350's display reader: asks the A350 display component what the displays show, on one
+    // worker thread. Runs whenever the A350 is active; the definition reads it.
+    private Aircraft.A350.Display.A350DisplayService? a350DisplayService;
+    private Action<IReadOnlyList<string>>? a350UnitsChanged;       // its relabel of the power keys, to unsubscribe
+    private Aircraft.A350.Display.A350UnitStates? a350UnitsNoted;   // the cache the service's UnitsRead feeds, to unsubscribe
+    private Action<IReadOnlyList<Aircraft.A350.Display.A350UnitFacts>, DateTime>? a350UnitChangeFed;   // the reconfiguration call-out's feed, to unsubscribe
+    private Aircraft.A350.Display.A350EcamMonitor? a350EcamMonitor;
+    private Aircraft.A350.Display.A350PfdMonitor? a350PfdMonitor;
+    // The aircraft's own crash window, asked every few seconds over the Coherent debugger while the display reader runs.
+    private Aircraft.A350.Display.A350CrashPoll? a350CrashPoll;
+    // The NAV and ADF idents the A350's EFIS asks through calculator code, read every 2 s on the UI thread.
+    private System.Windows.Forms.Timer? a350IdentTimer;
 
     private Forms.FBWA380.FBWA380OansForm? fbwA380OansForm;
 
@@ -210,6 +240,9 @@ public partial class MainForm : Form
     // MD-11 monitor manager (Ctrl+M) — the aircraft announces 532 annunciator lamps, so muting
     // them individually is not a nicety here.
     private Forms.MD11.Md11MonitorManagerForm? md11MonitorManagerForm;
+
+    // iniBuilds A350 monitor manager (Ctrl+M): its switches and lights.
+    private Forms.A350.A350MonitorManagerForm? a350MonitorManagerForm;
 
     private Forms.IFly737.IFly737MonitorManagerForm? iflyMonitorManagerForm;
 
@@ -560,6 +593,9 @@ public partial class MainForm : Form
             StartA380EWDMonitor();
         }
 
+        if (currentAircraft?.AircraftCode == IniBuildsA350Definition.Code)
+            StartA350DisplayService();
+
         // FBW flyPad: the EFB form owns its CDP client; nothing to pre-start here.
 
         // The HS787 CDU + EFB open their own Coherent connections on demand (from their forms).
@@ -730,6 +766,7 @@ public partial class MainForm : Form
         // to happen here as well — otherwise every panel row opens without a state, and nothing
         // is described until the pilot's first press. Idempotent: a later switch re-attaches.
         if (currentAircraft is TFDiMD11Definition startupMd11) startupMd11.Attach(simConnectManager);
+        if (currentAircraft is IniBuildsA350Definition startupA350) startupA350.Attach(simConnectManager);
         // Likewise the 757's, for the engine type its first section list follows.
         if (currentAircraft is BBS757Definition startupBbs757) startupBbs757.Attach(simConnectManager);
         simConnectManager.ConnectionStatusChanged += OnConnectionStatusChanged;
@@ -1419,7 +1456,7 @@ public partial class MainForm : Form
     /// True for the quick-access readout hotkeys (the H/V/Q/S/D/B/P/A/F set)
     /// — single keypresses whose whole purpose is to speak a value. When
     /// one of these fires during an active visual-guidance session, VG opens a grace window
-    /// so its per-second bank/centerline callouts don't talk over the readout.
+    /// so its bank callouts don't talk over the readout.
     /// </summary>
     private static bool IsManualReadoutAction(HotkeyAction action) => action switch
     {
@@ -1516,6 +1553,12 @@ public partial class MainForm : Form
         coherentEFBClient?.Dispose();
         coherentNDClient?.Dispose();
         coherentEWDClient?.Dispose();
+        a350IdentTimer?.Dispose();
+        a350CrashPoll?.Dispose();
+        a350CrashPoll = null;
+        a350EcamMonitor?.Dispose();
+        a350PfdMonitor?.Dispose();
+        a350DisplayService?.Dispose();
         coherentFwsFailureClient?.Dispose();
 
         // FlyByWire A32NX / Headwind A330 MCDU: its Coherent socket and poll loop, and the
@@ -1534,6 +1577,9 @@ public partial class MainForm : Form
         // a user who opens the EFB then quits without switching aircraft leaks the socket + poll loop).
         coherentPmdgEfbCaptain?.Dispose();
         coherentPmdgEfbFirstOfficer?.Dispose();
+        coherentA350Fap?.Dispose();
+        coherentA350EfbCaptain?.Dispose();
+        coherentA350EfbFirstOfficer?.Dispose();
 
         // Same for the MD-11's windows + EFB client (same leak class, same swap-only teardown in
         // MainForm.AircraftSwitch.cs): the MCDU form's 250 ms poll timer would otherwise tick
@@ -1546,6 +1592,8 @@ public partial class MainForm : Form
         if (md11MonitorManagerForm != null && !md11MonitorManagerForm.IsDisposed) md11MonitorManagerForm.Dispose();
         md11MonitorManagerForm = null;
         coherentMd11Efb?.Dispose();
+        if (a350MonitorManagerForm != null && !a350MonitorManagerForm.IsDisposed) a350MonitorManagerForm.Dispose();
+        a350MonitorManagerForm = null;
 
         // The in-sim tablet's window and client: no aircraft swap closes them (the view is the
         // sim's), so exit is their one teardown. The window first, then the client, as above.
@@ -1614,6 +1662,10 @@ public partial class MainForm : Form
             md11ExitDef.Dispose();
             Log.Debug("MD11", "App exit: definition disposed.");
         }
+
+        // The A350 too, before Disconnect(): a hold button or a spring switch still held owes its release,
+        // which Dispose sends while the sim is connected.
+        if (currentAircraft is IniBuildsA350Definition a350ExitDef) a350ExitDef.Dispose();
 
         // Stop listening BEFORE Disconnect(). Disconnect ends by raising ConnectionLost, whose
         // handler calls currentAircraft.OnSimContextReset() — so on this path it re-entered the

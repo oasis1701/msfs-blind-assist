@@ -1,0 +1,111 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using MSFSBlindAssist.Aircraft.A350.Display;
+
+namespace MSFSBlindAssist.Tests.A350;
+
+// The A350's airport map (ANF) on the ND, at a zoom range. Its names draw as text once the aircraft's PLANE LATITUDE/LONGITUDE are
+// answered: taxiways grey, runway idents white, buildings and stands cyan, the aircraft's position box yellow, the airport's name top
+// right, the zoom range cyan. Fixtures (plan v2-04 Task 5, 2.0.0, each ND read from its own capture): the captain's ND on the stand at
+// EDHI, ARC at the 1 NM zoom (v2_nd_cpt_arc_anf_1) and PLAN at the 0.1 NM zoom (v2_nd_cpt_plan_zoom_airport).
+public class A350NdMapTests
+{
+    private static A350DrawCapture Nd(string name) => A350Fixtures.OwnOf(name + ".json", "ND")!;
+
+    private static string Line(IReadOnlyList<string> lines, string label) => Assert.Single(lines, l => l.StartsWith(label + ": "));
+
+    [Fact]
+    public void At_the_stand_the_map_reads_by_kind()
+    {
+        var lines = A350GroundDisplays.ReadNd(Nd("v2_nd_cpt_arc_anf_1"));
+        Assert.Equal("Airport: FINKENWERDER EDHI XFW", Line(lines, "Airport"));
+        Assert.Equal("Map range: 1 NM, cyan", Line(lines, "Map range"));
+        Assert.Equal("Runways: 05, 23, white", Line(lines, "Runways"));
+        Assert.Equal("Taxiways: D North, B, grey", Line(lines, "Taxiways"));   // D North drawn twice along the taxiway: named once
+    }
+
+    [Fact(Skip = "needs a 2.0.0 capture: stopped on a runway with the airport map at 2 NM, the aircraft's position box")]
+    public void Stopped_on_a_runway_the_map_reads_by_kind()
+    {
+        var lines = A350GroundDisplays.ReadNd(Nd("v2_nd_cpt_arc_anf_2_on_runway"));
+        Assert.Equal("Airport: DUBAI INTL OMDB DXB", Line(lines, "Airport"));
+        Assert.Equal("Position: 12L-30R, yellow", Line(lines, "Position"));
+        Assert.Equal("Map range: 2 NM, cyan", Line(lines, "Map range"));
+        Assert.Equal("Runways: 30R, 30L, white", Line(lines, "Runways"));   // 12L and 12R are drawn below the screen
+        var taxiways = Line(lines, "Taxiways");
+        Assert.EndsWith(", grey", taxiways);
+        Assert.Single(Regex.Matches(taxiways, @"\bM13\b"));   // drawn several times along the taxiway: named once
+    }
+
+    // Nearest first: on the stand at EDHI, taxiway D North (825 m) before B (925 m); runway 05-23's name (890 m) before ident 23 (1.3 km).
+    [Fact]
+    public void Names_are_nearest_the_aircraft_first()
+    {
+        var lines = A350GroundDisplays.ReadNd(Nd("v2_nd_cpt_arc_anf_1"));
+        var taxiways = Line(lines, "Taxiways");
+        Assert.True(taxiways.IndexOf("D North", StringComparison.Ordinal) < taxiways.IndexOf("B,", StringComparison.Ordinal), taxiways);
+        var map = A350NdPage.Read(Nd("v2_nd_cpt_arc_anf_1")).Where(l => l.Kind == "map").Select(l => l.Spoken).ToList();
+        Assert.True(map.FindIndex(l => l.StartsWith("Runway 05-23,", StringComparison.Ordinal)) < map.FindIndex(l => l.StartsWith("Runway 23,", StringComparison.Ordinal)));
+    }
+
+    // Review 2026-10-29: the ND is 1024 px tall, and the ND puts names below it too (the screen clips them): the map listed 12L
+    // (y 1299) and 12R (1055). On 2.0.0 at ARC 20 NM the ETP's "(ETP)" is drawn at y 78572: never read.
+    [Fact]
+    public void Names_drawn_below_the_screen_are_not_read()
+    {
+        var nd = Nd("v2_nd_cpt_arc_20");
+        Assert.Contains(nd.Texts, t => t.Text.Contains("ETP", StringComparison.Ordinal) && t.Y > 1024);
+        Assert.DoesNotContain(A350GroundDisplays.ReadNd(nd), l => l.Contains("ETP", StringComparison.Ordinal));
+        Assert.DoesNotContain(A350NdPage.Read(nd), l => l.Spoken.Contains("ETP", StringComparison.Ordinal));
+    }
+
+    [Fact(Skip = "needs a 2.0.0 capture: the climb with a flight plan, the route's next names drawn below the screen")]
+    public void A_routes_names_drawn_below_the_screen_are_not_read()
+    {
+        var climb = A350GroundDisplays.ReadNd(Nd("v2_nd_cpt_climb_to_waypoint"));
+        Assert.DoesNotContain(climb, l => l.Contains("BI613") || l.Contains("-5000") || l.Contains("KAT"));
+        Assert.Single(climb, l => l == "BI614, white");
+    }
+
+    // The compass labels around the aircraft are a scale, never text; the messages under the map still read.
+    [Theory]
+    [InlineData("v2_nd_cpt_arc_anf_1")]
+    [InlineData("v2_nd_cpt_arc_20")]
+    [InlineData("v2_nd_cpt_nav_10")]
+    public void The_compass_labels_are_not_read_as_text(string fixture)
+    {
+        var lines = A350GroundDisplays.ReadNd(Nd(fixture));
+        Assert.DoesNotContain(lines, l => Regex.IsMatch(l, @"^(\d+(, white)?\s*)+$") || l.StartsWith("7 8 9") || l.Contains("10 11 12"));
+        Assert.Contains("NAV ACCUR DOWNGRADED, amber", lines);
+    }
+
+    // At the PLAN zoom on the stand (0.1 NM): the stands about the aircraft, cyan, and the map's range.
+    [Fact]
+    public void At_the_stand_the_map_reads_the_stands()
+    {
+        var lines = A350GroundDisplays.ReadNd(Nd("v2_nd_cpt_plan_zoom_airport"));
+        Assert.Equal("Stands and buildings: 120, 121, 122, cyan", Line(lines, "Stands and buildings"));
+        Assert.Equal("Map range: 0.1 NM, cyan", Line(lines, "Map range"));
+        Assert.Contains("Ground speed: 0, green", lines);
+    }
+
+    [Fact(Skip = "needs a 2.0.0 capture: the first officer's ND at the stand with the airport map, the position box and a concourse")]
+    public void At_the_stand_the_first_officer_reads_the_stand_and_the_buildings()
+    {
+        var lines = A350GroundDisplays.ReadNd(Nd("v2_nd_fo_arc_anf_0_5"));
+        Assert.Equal("Position: A5, yellow", Line(lines, "Position"));
+        Assert.Equal("Stands and buildings: CONCOURSE A, cyan", Line(lines, "Stands and buildings"));
+        Assert.Equal("Map range: 0.5 NM, cyan", Line(lines, "Map range"));
+    }
+
+    // Without the map (no airport map names drawn), the ND reads as before: no map lines.
+    [Theory]
+    [InlineData("v2_nd_cpt_arc_20")]
+    [InlineData("v2_nd_fo_arc_20")]
+    [InlineData("v2_nd_cpt_ls_10")]
+    public void Without_the_map_there_are_no_map_lines(string fixture)
+    {
+        var lines = A350GroundDisplays.ReadNd(Nd(fixture));
+        Assert.DoesNotContain(lines, l => l.StartsWith("Airport: ") || l.StartsWith("Taxiways: ") || l.StartsWith("Map range: "));
+    }
+}
