@@ -170,7 +170,6 @@ public sealed class C680BaseVariablesTests : IDisposable
         var profile = new SkywardC680Definition().GetVisualGuidanceProfile();
         Assert.Equal(4.5, profile.FlareAltitudeBiasFt);
         Assert.Equal(50.0, profile.GlideslopeAltitudeBiasFt);
-        Assert.Equal(110.0, profile.ReferenceVrefKnots);
     }
 
     [Fact]

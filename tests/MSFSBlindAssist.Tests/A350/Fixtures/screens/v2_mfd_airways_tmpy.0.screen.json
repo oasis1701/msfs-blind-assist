@@ -1,0 +1,1272 @@
+{
+  "side": 0,
+  "pageClass": "",
+  "bodyDescribed": true,
+  "texts": [
+    {
+      "text": "NAV ACCURACY UPGRADED",
+      "x": 146,
+      "y": 979,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": -1,
+      "background": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      }
+    },
+    {
+      "text": "AIRWAYS FROM",
+      "x": 41,
+      "y": 176,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "",
+      "x": 242,
+      "y": 177,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "VIA",
+      "x": 130,
+      "y": 236,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 0
+    },
+    {
+      "text": "---",
+      "x": 202,
+      "y": 240,
+      "colour": {
+        "R": 0.4,
+        "G": 0.85882354,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 0
+    },
+    {
+      "text": "TO",
+      "x": 545,
+      "y": 236,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 32
+    },
+    {
+      "text": "-------",
+      "x": 636,
+      "y": 240,
+      "colour": {
+        "R": 0.4,
+        "G": 0.85882354,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 32
+    },
+    {
+      "text": "DLH350",
+      "x": 613,
+      "y": 36,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 67
+    },
+    {
+      "text": "ACTIVE/F-PLN/AIRWAYS",
+      "x": 34,
+      "y": 137,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": 67,
+      "background": {
+        "R": 0.7019608,
+        "G": 0.7647059,
+        "B": 0.76862746,
+        "A": 1
+      }
+    },
+    {
+      "text": "TMPY",
+      "x": 701,
+      "y": 137,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": 67,
+      "background": {
+        "R": 0.9372549,
+        "G": 0.8627451,
+        "B": 0.3372549,
+        "A": 1
+      }
+    },
+    {
+      "text": "CLEAR",
+      "x": 74.5,
+      "y": 978.80286,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 68
+    },
+    {
+      "text": "INFO",
+      "x": 74.5,
+      "y": 1002.2885,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 68
+    },
+    {
+      "text": "ACTIVE",
+      "x": 115.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 70
+    },
+    {
+      "text": "POSITION",
+      "x": 307.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 71
+    },
+    {
+      "text": "SEC INDEX",
+      "x": 499.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 72
+    },
+    {
+      "text": "DATA",
+      "x": 691.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 73
+    },
+    {
+      "text": "",
+      "x": 12,
+      "y": 35.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 77
+    },
+    {
+      "text": "FMS 1",
+      "x": 27,
+      "y": 37,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.7411765,
+        "B": 0.8392157,
+        "A": 1
+      },
+      "owner": 77
+    }
+  ],
+  "elements": [
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 207,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 266,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 325,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 384,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 443,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 502,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 561,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 620,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 679,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 738,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 797,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 856,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 915,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 974,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1033,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1092,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1151,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1210,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1269,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1328,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1387,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1446,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1505,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1564,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1623,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1682,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1741,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1800,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1859,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1918,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 1977,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 142,
+      "y": 2036,
+      "w": 120,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 207,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 266,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 325,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 384,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 443,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 502,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 561,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 620,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 679,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 738,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 797,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 856,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 915,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 974,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1033,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1092,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1151,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1210,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1269,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1328,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1387,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1446,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1505,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1564,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1623,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1682,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1741,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1800,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1859,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1918,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 1977,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 557,
+      "y": 2036,
+      "w": 158,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 629,
+      "y": 904,
+      "w": 153,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 629,
+      "y": 904,
+      "w": 153,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 333,
+      "y": 856,
+      "w": 64,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 405,
+      "y": 856,
+      "w": 64,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MessageListButton",
+      "x": 25,
+      "y": 951,
+      "w": 99,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "list",
+      "class": "DropdownMenuContainer",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 21,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 213,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 405,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 597,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "NotepadTextbox",
+      "x": 129,
+      "y": 960,
+      "w": 597,
+      "h": 39,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 735,
+      "y": 955,
+      "w": 48,
+      "h": 48,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "popup",
+      "class": "EULADialog",
+      "x": 114,
+      "y": 212,
+      "w": 600,
+      "h": 600,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "menu",
+      "class": "MainHeaderDropdownMenu",
+      "x": 21,
+      "y": 6,
+      "w": 190,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    }
+  ]
+}

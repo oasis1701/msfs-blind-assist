@@ -103,6 +103,8 @@
     <!-- TFDi MD-11 control map. EmbeddedResource, not a copied file: the aircraft has zero
          controls without it, so it must not be able to go missing from the output folder. -->
     <EmbeddedResource Include="Resources\md11_control_map.json" />
+    <!-- iniBuilds A350 control map (tools/a350-gen): embedded, like the MD-11's, so a missing file cannot leave the aircraft with no controls. -->
+    <EmbeddedResource Include="Resources\a350_control_map.json" />
   </ItemGroup>
 
   <ItemGroup>
@@ -168,6 +170,9 @@
     <None Update="HotkeyGuides\TFDi_MD11_Hotkeys.txt">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
+    <None Update="HotkeyGuides\iniBuilds_A350_Hotkeys.txt">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
     <None Update="HotkeyGuides\BBS757_Hotkeys.txt">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
@@ -230,6 +235,18 @@
     <None Update="Resources\coherent-md11-efb-agent.js">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Update="Resources\coherent-a350-ois-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-a350-efb-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-a350-fap-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-a350-crash-window.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Update="Resources\coherent-sim-tablet-agent.js">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
@@ -290,7 +307,18 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MSFSBlindAssist.DisplayLayouts\MSFSBlindAssist.DisplayLayouts.csproj" />
+    <ProjectReference Include="..\MSFSBlindAssist.A350Display\MSFSBlindAssist.A350Display.csproj" />
   </ItemGroup>
+
+  <!-- The A350's display component is closed (docs/inibuilds-a350.md): the release and preview workflows bundle it. A copy in a
+       a350-display folder at the repository's root (ignored by git) goes into a local build too; without one the build works and
+       the A350 says its displays are not available. -->
+  <Target Name="CopyA350Display" AfterTargets="Build" Condition="Exists('$(MSBuildProjectDirectory)\..\a350-display\A350DisplayEngine.dll')">
+    <ItemGroup>
+      <A350DisplayFile Include="$(MSBuildProjectDirectory)\..\a350-display\*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(A350DisplayFile)" DestinationFolder="$(OutDir)a350-display" SkipUnchangedFiles="true" />
+  </Target>
 
   <ItemGroup>
     <!-- Build-order only. ReferenceOutputAssembly=false because a net10 project cannot

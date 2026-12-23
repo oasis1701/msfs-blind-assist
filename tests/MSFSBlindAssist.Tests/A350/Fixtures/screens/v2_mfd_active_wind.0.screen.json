@@ -1,0 +1,937 @@
+{
+  "side": 0,
+  "pageClass": "",
+  "bodyDescribed": true,
+  "texts": [
+    {
+      "text": "NAV ACCURACY UPGRADED",
+      "x": 146,
+      "y": 979,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": -1,
+      "background": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      }
+    },
+    {
+      "text": "RETURN",
+      "x": 89,
+      "y": 933.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 0
+    },
+    {
+      "text": "DES",
+      "x": 673,
+      "y": 182.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "CRZ",
+      "x": 493,
+      "y": 182.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 3
+    },
+    {
+      "text": "CLB",
+      "x": 313,
+      "y": 182.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 4
+    },
+    {
+      "text": "HISTORY",
+      "x": 136,
+      "y": 182.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "CLB WIND",
+      "x": 176,
+      "y": 257,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "ALT",
+      "x": 225,
+      "y": 330,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "T.WIND",
+      "x": 473,
+      "y": 330,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "CRZ",
+      "x": 190,
+      "y": 413,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "FL",
+      "x": 203,
+      "y": 413,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "d",
+      "x": 470,
+      "y": 413,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "/",
+      "x": 507,
+      "y": 416,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "KT",
+      "x": 584,
+      "y": 414,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "410",
+      "x": 240,
+      "y": 415,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "212",
+      "x": 457,
+      "y": 415,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "016",
+      "x": 574,
+      "y": 416,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "FL",
+      "x": 203,
+      "y": 491,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "d",
+      "x": 470,
+      "y": 491,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "/",
+      "x": 507,
+      "y": 494,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "KT",
+      "x": 584,
+      "y": 492,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "250",
+      "x": 240,
+      "y": 493,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "077",
+      "x": 457,
+      "y": 493,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "018",
+      "x": 574,
+      "y": 494,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "FL",
+      "x": 203,
+      "y": 570,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "d",
+      "x": 470,
+      "y": 570,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "/",
+      "x": 507,
+      "y": 573,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "KT",
+      "x": 584,
+      "y": 571,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "150",
+      "x": 240,
+      "y": 572,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "094",
+      "x": 457,
+      "y": 572,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "015",
+      "x": 574,
+      "y": 573,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "FL",
+      "x": 203,
+      "y": 648,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "d",
+      "x": 470,
+      "y": 648,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "/",
+      "x": 507,
+      "y": 651,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "KT",
+      "x": 584,
+      "y": 649,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.4117647,
+        "B": 0.827451,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "050",
+      "x": 240,
+      "y": 650,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "000",
+      "x": 457,
+      "y": 650,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "003",
+      "x": 574,
+      "y": 651,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "INSERT",
+      "x": 667,
+      "y": 833.75,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 6
+    },
+    {
+      "text": "HISTORY WIND",
+      "x": 667,
+      "y": 859.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 6
+    },
+    {
+      "text": "*",
+      "x": 768,
+      "y": 845,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 6
+    },
+    {
+      "text": "RECEIVED",
+      "x": 309.5,
+      "y": 910.75,
+      "colour": {
+        "R": 0.39607844,
+        "G": 0.39607844,
+        "B": 0.4392157,
+        "A": 1
+      },
+      "owner": 7
+    },
+    {
+      "text": "CPNY WIND",
+      "x": 309.5,
+      "y": 936.5,
+      "colour": {
+        "R": 0.39607844,
+        "G": 0.39607844,
+        "B": 0.4392157,
+        "A": 1
+      },
+      "owner": 7
+    },
+    {
+      "text": "DLH350",
+      "x": 613,
+      "y": 36,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 9
+    },
+    {
+      "text": "ACTIVE/WIND",
+      "x": 34,
+      "y": 137,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": 9,
+      "background": {
+        "R": 0.7019608,
+        "G": 0.7647059,
+        "B": 0.76862746,
+        "A": 1
+      }
+    },
+    {
+      "text": "CLEAR",
+      "x": 74.5,
+      "y": 978.80286,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 10
+    },
+    {
+      "text": "INFO",
+      "x": 74.5,
+      "y": 1002.2885,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 10
+    },
+    {
+      "text": "ACTIVE",
+      "x": 115.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 12
+    },
+    {
+      "text": "POSITION",
+      "x": 307.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 13
+    },
+    {
+      "text": "SEC INDEX",
+      "x": 499.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 14
+    },
+    {
+      "text": "DATA",
+      "x": 691.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 15
+    },
+    {
+      "text": "",
+      "x": 12,
+      "y": 35.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 19
+    },
+    {
+      "text": "FMS 1",
+      "x": 27,
+      "y": 37,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.7411765,
+        "B": 0.8392157,
+        "A": 1
+      },
+      "owner": 19
+    }
+  ],
+  "elements": [
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 25,
+      "y": 905,
+      "w": 128,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "WidgetSwitcherUI",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "tab",
+      "class": "WidgetSwitcherTab",
+      "x": 567,
+      "y": 152,
+      "w": 212,
+      "h": 44,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "tab",
+      "class": "WidgetSwitcherTab",
+      "x": 387,
+      "y": 152,
+      "w": 212,
+      "h": 44,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "tab",
+      "class": "WidgetSwitcherTab",
+      "x": 207,
+      "y": 152,
+      "w": 212,
+      "h": 44,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "tab",
+      "class": "WidgetSwitcherTab",
+      "x": 30,
+      "y": 152,
+      "w": 212,
+      "h": 44,
+      "state": [
+        "shown",
+        "enabled",
+        "selected"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "DualTextButton",
+      "x": 558,
+      "y": 807,
+      "w": 218,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "DualTextButton",
+      "x": 219,
+      "y": 884,
+      "w": 181,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "DualTextButton",
+      "x": 655,
+      "y": 884,
+      "w": 128,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "DualTextButton",
+      "x": 25,
+      "y": 884,
+      "w": 128,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MessageListButton",
+      "x": 25,
+      "y": 951,
+      "w": 99,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "list",
+      "class": "DropdownMenuContainer",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 21,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 213,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 405,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 597,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "NotepadTextbox",
+      "x": 129,
+      "y": 960,
+      "w": 597,
+      "h": 39,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 735,
+      "y": 955,
+      "w": 48,
+      "h": 48,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "popup",
+      "class": "EULADialog",
+      "x": 114,
+      "y": 212,
+      "w": 600,
+      "h": 600,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "menu",
+      "class": "MainHeaderDropdownMenu",
+      "x": 21,
+      "y": 6,
+      "w": 190,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    }
+  ]
+}

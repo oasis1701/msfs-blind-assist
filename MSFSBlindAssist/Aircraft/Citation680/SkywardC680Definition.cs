@@ -76,7 +76,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     public override FCUControlType GetVerticalSpeedControlType() => FCUControlType.SetValue;
 
     /// <summary>
-    /// Super-mid bizjet: Vref 110 from the vendor's landing V-speed group, Vapp 117. The two heights are the
+    /// Super-mid bizjet (Vref 110 in the vendor's landing V-speed group, Vapp 117). The two heights are the
     /// airframe's, not an airliner's (2026-12-07, C680-FINDINGS/takeoff-trim-and-vg-profile.md):
     /// <list type="bullet">
     /// <item>FlareAltitudeBiasFt 4.5: the datum sits 3.0 ft above the ground parked (PLANE ALT ABOVE GROUND 3.01, live
@@ -95,7 +95,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     /// </summary>
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
-        TypicalApproachAoaDeg = 4.0, ReferenceVrefKnots = 110.0, MaxPitchRateDegPerSec = 2.5, MaxBankRateDegPerSec = 4.0,
+        MaxPitchRateDegPerSec = 2.5, MaxBankRateDegPerSec = 4.0,
         GlideslopeAltitudeBiasFt = 50.0, FlareAltitudeBiasFt = 4.5, FlareTriggerWheelHeightFt = 30.0,
         TonePitchRangeDeg = 10.0,
     };

@@ -24,6 +24,7 @@
         private System.Windows.Forms.ToolStripMenuItem headwindA330MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem ifly737MaxMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem tfdiMd11MenuItem = null!;
+        private System.Windows.Forms.ToolStripMenuItem iniBuildsA350MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem bbs757MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem c680MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem extrasMenuItem = null!;
@@ -70,6 +71,7 @@
             this.headwindA330MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.ifly737MaxMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.tfdiMd11MenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.iniBuildsA350MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.bbs757MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.c680MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.extrasMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -224,6 +226,7 @@
             this.ifly737MaxMenuItem,
             this.tfdiMd11MenuItem,
             this.bbs757MenuItem,
+            this.iniBuildsA350MenuItem,
             this.c680MenuItem});
             this.aircraftMenuItem.Name = "aircraftMenuItem";
             this.aircraftMenuItem.Size = new System.Drawing.Size(75, 24);
@@ -318,6 +321,16 @@
             this.tfdiMd11MenuItem.Text = "TFDi Design &MD-11";
             this.tfdiMd11MenuItem.Checked = false;
             this.tfdiMd11MenuItem.Click += new System.EventHandler(this.TFDiMD11MenuItem_Click);
+            //
+            // iniBuildsA350MenuItem
+            //
+            this.iniBuildsA350MenuItem.AccessibleName = "iniBuilds Airbus A350";
+            this.iniBuildsA350MenuItem.AccessibleDescription = "Switch to the iniBuilds Airbus A350";
+            this.iniBuildsA350MenuItem.Name = "iniBuildsA350MenuItem";
+            this.iniBuildsA350MenuItem.Size = new System.Drawing.Size(240, 26);
+            this.iniBuildsA350MenuItem.Text = "iniBuilds Airbus A3&50";
+            this.iniBuildsA350MenuItem.Checked = false;
+            this.iniBuildsA350MenuItem.Click += new System.EventHandler(this.IniBuildsA350MenuItem_Click);
             //
             // bbs757MenuItem
             //

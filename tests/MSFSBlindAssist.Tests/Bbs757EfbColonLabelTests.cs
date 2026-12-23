@@ -76,4 +76,12 @@ public class Bbs757EfbColonLabelTests
         Assert.Equal("Ground A/C", Bbs757EfbVocabulary.Pretty("GROUND A/C"));
         Assert.Equal("Approach / minimums", Bbs757EfbVocabulary.Pretty("APPROACH / MINIMUMS"));
     }
+
+    [Fact]
+    public void The_barometer_sync_buttons_words_read_as_the_settings_window_says_them()
+    {
+        // The 757-200's v1.2 made the switch a button that shows its choice; both windows say the same three words.
+        var words = Bbs757EfbSettings.ByPath("baro_sync")!.Choices.Select(c => c.Word);
+        Assert.Equal(words, new[] { "OFF", "CA / FO", "ALL THREE" }.Select(Bbs757EfbVocabulary.Pretty));
+    }
 }

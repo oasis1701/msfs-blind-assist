@@ -100,7 +100,14 @@ layout, or a file does not load in that build, so no ZIP ships without its layou
 no `layouts` branch, and fails saying `layouts` was not found: that error means the secret is
 missing.
 
-Five things there are load-bearing:
+A third step, "Bundle the A350 display component", takes the iniBuilds A350's closed display
+component ([inibuilds-a350.md](inibuilds-a350.md#the-display-component)) from the same store,
+folder `a350-display/<contract version>/`, loads it as the app does and copies it into the
+`a350-display` folder beside the exe. A missing component, or one that does not load in that
+build, fails the run (UPD-11). When the contract version rises, put the new component into the
+store before merging that change.
+
+Six things there are load-bearing:
 
 - **The preview tag must never start with `v`.** `release.yml` triggers on `tags: ['v*']`
   and would publish a duplicate full release.
@@ -116,6 +123,7 @@ Five things there are load-bearing:
   preview channel silently stops offering anything.
 - **The display layouts are bundled into every ZIP, and a missing one fails the run.** See
   the two steps above.
+- **So is the A350's display component.** See the third step above.
 
 Force-moving the tag means a local clone that has fetched it will report *"would clobber
 existing tag"*; `git fetch --tags --force` clears that.

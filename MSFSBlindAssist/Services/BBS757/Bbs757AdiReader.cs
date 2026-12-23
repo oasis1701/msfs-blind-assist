@@ -377,9 +377,11 @@ public sealed class Bbs757AdiReader : IDisplaySampler<Bbs757AdiReading>
     /// <item>Dark: nothing but the FMC's reference speeds, which are read whatever the power.</item>
     /// <item>Out of range (<see cref="CorruptCause"/>): corrupt, with nothing else.</item>
     /// <item>The attitude is valid while the irs is in NAV, its attitude byte is set and its state is the valid one; else
-    /// the ATT flag, or nothing while it aligns. The pitch is held at <see cref="MaxPitchUp"/> nose up, as the horizon.</item>
-    /// <item>The ground speed, the flight director, a TCAS advisory, the rising runway and the decision height are drawn
-    /// only while the attitude is valid; with no attitude part, none is known to be drawn.</item>
+    /// the ATT flag, or nothing while it aligns. The pitch is held at <see cref="MaxPitchUp"/> nose up, as the horizon.
+    /// From BlueBird 1.2 it is valid in the irs's ATT mode too (<see cref="Bbs757AdiAttitude.IrsStateAttitudeOnly"/>).</item>
+    /// <item>A TCAS advisory, the rising runway and the decision height are drawn only while the attitude is valid, the
+    /// ground speed and the flight director only while it is valid in NAV; with no attitude part, none is known to be
+    /// drawn.</item>
     /// <item>The adc failed or unpowered: the SPD flag and nothing else of the tape. The ra failed or unpowered: the RA
     /// flag in the number's place.</item>
     /// </list>
@@ -396,12 +398,13 @@ public sealed class Bbs757AdiReader : IDisplaySampler<Bbs757AdiReading>
         // The simulator's own signs: pitch positive nose down, bank positive left.
         double? pitch = sim.Pitch * DegreesPerRadian, bank = sim.Bank * DegreesPerRadian;
 
-        bool? attitudeValid = null;
+        bool drawnWithAttitude = false, drawnWithNavigation = false;
         Bbs757AdiAttitudeReading? attitude = null;
         if (layout.Attitude is { } ap && raw.Attitude is { } ar)
         {
-            bool valid = ar.IrsMode == ap.IrsModeNav && ar.IrsAttitude && ar.IrsState == ap.IrsStateValid;
-            attitudeValid = valid;
+            drawnWithNavigation = ar.IrsMode == ap.IrsModeNav && ar.IrsAttitude && ar.IrsState == ap.IrsStateValid;
+            bool valid = drawnWithNavigation || (ar.IrsAttitude && ap.IrsStateAttitudeOnly is int only && ar.IrsState == only);
+            drawnWithAttitude = valid;
             var state = valid ? Bbs757AdiAttitudeState.Valid
                 : ar.IrsState == ap.IrsStateAligning ? Bbs757AdiAttitudeState.Blank
                 : Bbs757AdiAttitudeState.Flag;
@@ -410,7 +413,6 @@ public sealed class Bbs757AdiReader : IDisplaySampler<Bbs757AdiReading>
                 valid ? bank : null,
                 ap.AttWord);
         }
-        bool drawnWithAttitude = attitudeValid == true;
 
         double? radioAltitude = layout.RadioAltitude is { } rp && raw.RadioAltitude is { } rr ? RadioAltitude(rp, rr) : null;
         bool raFailed = raw.RadioAltitude?.RaFailed ?? false;
@@ -449,7 +451,7 @@ public sealed class Bbs757AdiReader : IDisplaySampler<Bbs757AdiReading>
                     Vr: vrShown ? sr.Vr : null,
                     FlapSpeed: flapBug ? sr.FlapSpeed : null,
                     Mach: machShown ? sim.Mach : null,
-                    GroundSpeed: drawnWithAttitude ? sim.GroundSpeed : null,
+                    GroundSpeed: drawnWithNavigation ? sim.GroundSpeed : null,
                     sp.SpdWord, sp.V1Word, sp.InopWord);
             }
         }
@@ -495,7 +497,7 @@ public sealed class Bbs757AdiReader : IDisplaySampler<Bbs757AdiReading>
         {
             // The pitch bar sits the command less the nose-up pitch above the symbol; the roll bar the bank less the
             // command (both positive left) right of center.
-            director = drawnWithAttitude && fr.FdCaptain && pitch is double p && bank is double b
+            director = drawnWithNavigation && fr.FdCaptain && pitch is double p && bank is double b
                 ? new Bbs757AdiFlightDirectorReading(true, fr.Pitch + p, b - fr.Roll)
                 : new Bbs757AdiFlightDirectorReading(false, 0, 0);
         }

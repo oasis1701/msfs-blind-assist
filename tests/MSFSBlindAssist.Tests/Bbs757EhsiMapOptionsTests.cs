@@ -221,6 +221,59 @@ public class Bbs757EhsiMapOptionsTests
         Assert.Empty(Bbs757EhsiText.Changes(reading, empty, true));
     }
 
+    // BlueBird 1.2 keeps the names as string objects in the records: the same rows, and a torn name is corrupt.
+    [Theory]
+    [InlineData(20)]
+    [InlineData(80)]
+    public void Names_kept_as_string_objects_read_the_same(double range)
+    {
+        const int navaidIdent = 56;
+        var layout = P with { MapOptions = O with { NavaidIdent = navaidIdent, NavaidIdentLength = 0, NavaidIdentIsString = true, PlaceIdentIsString = true } };
+        Options Scene() => new()
+        {
+            NavAid = true, Waypoint = true, NavaidList = new Nav?[] { Pae with { Nm = 12, Class = O.HighClass } },
+            WaypointList = new Place?[] { new Place("HAVHO", 3, 30) }, NdbList = new Place?[] { new Place("BFI", 5, 10) },
+        };
+        void Strings(byte[] b)
+        {
+            PutString(b, NavaidAt(0) + navaidIdent, LongNames, "PAE");
+            PutString(b, Waypoints + (uint)O.WaypointIdent, LongNames + 0x40, "HAVHO");
+            PutString(b, Ndbs + (uint)O.NdbIdent, LongNames + 0x80, "BFI");
+        }
+        var strings = Scene();
+        strings.Tweak = Strings;
+        var reading = Read(strings, range: range, layout: layout);
+
+        Assert.False(reading.Corrupt);
+        Assert.Equal(2, OptionRows(reading).Length);
+        Assert.Equal(OptionRows(Read(Scene(), range: range)), OptionRows(reading));
+
+        foreach (uint text in new[] { LongNames, LongNames + (range > 40 ? 0x80u : 0x40u) })
+        {
+            var torn = Scene();
+            torn.Tweak = b => { Strings(b); I32(b, text, 0xD800); };
+            Assert.True(Read(torn, range: range, layout: layout).Corrupt);
+        }
+    }
+
+    /// <summary>A std::u32string in the libc++ alternate layout: up to two characters inline, else long at
+    /// <paramref name="text"/>.</summary>
+    internal static void PutString(byte[] b, uint at, uint text, string s)
+    {
+        bool isLong = s.Length > 2;
+        uint chars = isLong ? text : at;
+        for (int i = 0; i < 3; i++) I32(b, at + 4 * i, 0);
+        for (int i = 0; i < s.Length; i++) I32(b, chars + 4 * i, s[i]);
+        if (isLong)
+        {
+            I32(b, text + 4 * s.Length, 0);
+            I32(b, at, text);
+            I32(b, at + 4, s.Length);
+            I32(b, at + 8, unchecked((int)(0x80000000u | (uint)(s.Length + 1))));
+        }
+        else b[at + 11] = (byte)s.Length;
+    }
+
     [Fact]
     public void A_navaid_of_another_kind_reads_navaid()
     {

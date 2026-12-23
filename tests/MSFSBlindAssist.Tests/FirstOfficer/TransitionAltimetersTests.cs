@@ -65,7 +65,7 @@ public class TransitionAltimetersTests
             TransitionAltimeters.ReminderInstead(X.DescendToQnh, autoAltimetersEnabled: false));
 
     /// <summary>Every First Officer phase monitor reads the setting (beyond declaring it) and
-    /// speaks the no-plan reminder through the shared helper, so the setting reaches all nine
+    /// speaks the no-plan reminder through the shared helper, so the setting reaches all ten
     /// aircraft and any new one. Fails when a monitor declares the property but never reads it.</summary>
     [Fact]
     public void EveryPhaseMonitor_GatesItsAltimeterWritesOnTheSetting()
