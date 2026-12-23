@@ -212,7 +212,8 @@ knots, or Mach 0.20 to 0.80: the G5000 selector's own range, which clamps a set 
 measured 2026-12-10; not Vmo/Mmo, which are `C680Speeds`'): a value in the other units, or
 outside the range, is refused with a spoken reason and
 never sent, so the units change only by the Speed Units button (Autopilot panel, Ctrl+S Alt+U),
-whose change the Speed Units row says. The aircraft takes it on the ground and in flight
+whose change the Speed Units row says. The button switches the source to Manual first, as the typed target
+does: in FMS mode the press changed nothing (live 2026-12-23, MSFS 2024, FL380). The aircraft takes it on the ground and in flight
 (measured 2026-12-10); a press that changes nothing says "Speed units did not change".
 
 **SimBrief flight plans.** Log in once on the EFB (Shift+T → Settings → 3rd Party Options: the

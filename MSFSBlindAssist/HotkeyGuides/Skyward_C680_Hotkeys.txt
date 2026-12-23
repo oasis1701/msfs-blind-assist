@@ -261,7 +261,8 @@ INPUT MODE - Press left bracket to activate
              Speed Units first. Switches the G3000's speed source from FMS to Manual first -
              in FMS mode the aircraft ignores typed targets
              Mode buttons: FLC Alt+L, Speed Source Alt+M, Speed Units Alt+U
-             Speed Units changes knots to Mach and back (also on the Autopilot panel); the
+             Speed Units changes knots to Mach and back (also on the Autopilot panel) and,
+             like a typed target, switches the speed source to Manual first; the
              Speed Units row says the change, on the ground and in flight. A press the
              aircraft does not take says "Speed units did not change". Alt+U leaves a
              typed value in the box, so Alt+U, then Enter sets it in the new units

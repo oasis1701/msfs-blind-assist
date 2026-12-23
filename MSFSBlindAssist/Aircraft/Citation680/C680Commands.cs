@@ -314,8 +314,15 @@ public static class C680Commands
             // state it reads. AP_MANAGED_SPEED_IN_MACH_OFF took in flight (live 2026-12-10, FL370), and both took on the
             // ground (MSFS 2020 at ESSA, 2026-12-10, engines on and off, the PFD in the new units); the 2026-09 "inert on
             // the ground" reading was wrong. A press that does not take is said after it ([C680-15]).
+            // In FMS speed mode the press changed nothing (live 2026-12-23, MSFS 2024, FL380: five presses, "did not
+            // change", then it took once the pilot had switched to Manual), so it switches to Manual first, as the typed
+            // target does ([C680-5]), in the same two writes.
             case "C680_AP_SPD_UNITS":
-                return One("(A:AUTOPILOT MANAGED SPEED IN MACH, Bool) if{ (>K:AP_MANAGED_SPEED_IN_MACH_OFF) } els{ (>K:AP_MANAGED_SPEED_IN_MACH_ON) }");
+                return new[]
+                {
+                    new C680Command("1 (>L:XMLVAR_SpeedIsManuallySet)"),
+                    new C680Command("(A:AUTOPILOT MANAGED SPEED IN MACH, Bool) if{ (>K:AP_MANAGED_SPEED_IN_MACH_OFF) } els{ (>K:AP_MANAGED_SPEED_IN_MACH_ON) }", SpeedSetAfterManualMs),
+                };
             case "C680_TOGA": return One("(>K:AUTO_THROTTLE_TO_GA)");
             // [C680-27]: the vendor plugin owns the yoke disconnect through its _Pressed L:var; the stock AUTOPILOT_OFF too.
             case "C680_AP_DISC":

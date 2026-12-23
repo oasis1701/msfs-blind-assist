@@ -18,7 +18,21 @@ public class C680SpeedUnitsTests
     {
         foreach (var sim in new[] { C680Sim.Fs2020, C680Sim.Fs2024 })
             Assert.Equal("(A:AUTOPILOT MANAGED SPEED IN MACH, Bool) if{ (>K:AP_MANAGED_SPEED_IN_MACH_OFF) } els{ (>K:AP_MANAGED_SPEED_IN_MACH_ON) }",
-                C680Commands.For(SkywardC680Definition.SpeedUnitsKey, 1, sim).Single().Code);
+                C680Commands.For(SkywardC680Definition.SpeedUnitsKey, 1, sim).Last().Code);
+    }
+
+    // In FMS speed mode the press changed nothing (live 2026-12-23): Manual first, then the flip, as the typed target.
+    [Fact]
+    public void TheButtonSwitchesTheSpeedSourceToManualBeforeItFlipsTheUnits()
+    {
+        foreach (var sim in new[] { C680Sim.Fs2020, C680Sim.Fs2024 })
+        {
+            var press = C680Commands.For(SkywardC680Definition.SpeedUnitsKey, 1, sim);
+            var typed = C680Commands.For("C680_AP_SPD_SET", 250, sim);
+            Assert.Equal(2, press.Count);
+            Assert.Equal(typed[0].Code, press[0].Code);          // the same Manual write the typed target sends first
+            Assert.Equal(typed[1].AfterMs, press[1].AfterMs);    // and the same wait before the second
+        }
     }
 
     [Fact]

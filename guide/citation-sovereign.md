@@ -207,7 +207,7 @@ Input **Ctrl+A**, **Ctrl+H**, **Ctrl+S** and **Ctrl+V** open a window for the al
 
 The G5000 has two speed sources. With **FMS**, the aircraft works out its own speed and ignores a typed target. So setting a speed, from Ctrl+S or the panel, switches the source to **Manual** first, as pressing the speed knob does in the aircraft.
 
-The target is taken only in the speed units in use. A Mach number while the units are knots, or the other way round, is refused and you hear why; press **Speed Units** (Alt+U in the Ctrl+S window, or on the Autopilot panel) to change them. The value stays in the box, so Alt+U, then Enter, sets it in the new units.
+The target is taken only in the speed units in use. A Mach number while the units are knots, or the other way round, is refused and you hear why; press **Speed Units** (Alt+U in the Ctrl+S window, or on the Autopilot panel) to change them. Like a typed target, Speed Units switches the speed source to Manual first. The value stays in the box, so Alt+U, then Enter, sets it in the new units.
 
 ### Reading the targets {#c680-ap-reading}
 
