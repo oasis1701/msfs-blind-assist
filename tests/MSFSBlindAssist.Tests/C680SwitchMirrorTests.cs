@@ -101,6 +101,18 @@ public class C680SwitchMirrorTests
         Assert.Equal(C680SwitchMirror.ExtAvail, vars["C680_EXT_PWR_AVAIL"].Name);
     }
 
+    // MSFS 2024's G3000 v2 never writes L:WT_LNavData_Waypoint_Distance (its LNav figures are bus topics), so the First
+    // Officer's "is there a plan to follow" read 0 with a plan loaded; its stock GPS frame read 7008 m (2026-12-23).
+    // MSFS 2020 is the other way round, so the row is the larger of the two in both.
+    [Theory]
+    [InlineData(C680Sim.Fs2020)]
+    [InlineData(C680Sim.Fs2024)]
+    public void TheActiveLegDistanceIsTheLargerOfTheAvionicsAndTheStockFigure(C680Sim sim)
+    {
+        Assert.Contains("(L:WT_LNavData_Waypoint_Distance, number) (A:GPS WP DISTANCE, meters) max (>L:MSFSBA_C680_LEG_DIST)", C680SwitchMirror.CodeFor(sim));
+        Assert.Equal(C680SwitchMirror.LegDistance, new SkywardC680Definition().GetVariables()[SkywardC680Definition.FmsLegDistanceKey].Name);
+    }
+
     // A control or a speaking row streams; a read-only status row (the anti-skid circuit) is read when its panel shows.
     [Fact]
     public void EveryMirrorLVarIsAContinuousVariable()

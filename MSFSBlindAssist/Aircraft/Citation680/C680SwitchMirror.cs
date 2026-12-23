@@ -37,8 +37,15 @@ public static class C680SwitchMirror
     /// connected flag, <see cref="C680ElectricalSources.ExtPowerConnectedLVar"/>) and AVAIL, lit only while not connected.</summary>
     public const string ExtConnected = "MSFSBA_C680_EXT_CONN";
     public const string ExtAvail = "MSFSBA_C680_EXT_AVAIL";
+    /// <summary>
+    /// The distance to the active leg's end, metres, above 0 while the FMS has an active leg: the larger of the WT
+    /// G3000's own <c>L:WT_LNavData_Waypoint_Distance</c> and the stock <c>GPS WP DISTANCE</c>. MSFS 2020's G3000 writes
+    /// the L:var and its stock frame reads 0 on the ground; MSFS 2024's G3000 v2 keeps the LNav figures on its event bus
+    /// and never writes the L:var, while its stock frame read 7008 m at the stand with a plan loaded (2026-12-23).
+    /// </summary>
+    public const string LegDistance = "MSFSBA_C680_LEG_DIST";
 
-    public static IReadOnlyList<string> Targets { get; } = new[] { GenLeft, GenRight, ApuGen, CabinInternet, DumpCover, MasterWarn, MasterCaut, RollDisconnect, PitchDisconnect, Course1, Course2, NavSource1, NavSource2, AuxHydPump, AntiSkid, ExtConnected, ExtAvail };
+    public static IReadOnlyList<string> Targets { get; } = new[] { GenLeft, GenRight, ApuGen, CabinInternet, DumpCover, MasterWarn, MasterCaut, RollDisconnect, PitchDisconnect, Course1, Course2, NavSource1, NavSource2, AuxHydPump, AntiSkid, ExtConnected, ExtAvail, LegDistance };
 
     /// <summary>
     /// The string run each cycle in <paramref name="sim"/>: <see cref="Code"/>, the two PFD courses and nav sources (whose
@@ -75,7 +82,8 @@ public static class C680SwitchMirror
     private static string ExtPowerOf(C680Sim sim)
     {
         string connected = $"(L:{C680ElectricalSources.ExtPowerConnectedLVar(sim)}, Bool)";
-        return $"{connected} (>L:{ExtConnected}) (L:SW_SOV_EXT_GEN_AVAIL, Bool) {connected} ! and (>L:{ExtAvail})";
+        return $"{connected} (>L:{ExtConnected}) (L:SW_SOV_EXT_GEN_AVAIL, Bool) {connected} ! and (>L:{ExtAvail}) " +
+               $"(L:WT_LNavData_Waypoint_Distance, number) (A:GPS WP DISTANCE, meters) max (>L:{LegDistance})";
     }
 
     public static string Code { get; } =

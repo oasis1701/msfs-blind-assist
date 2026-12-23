@@ -13,7 +13,7 @@ const AGENT = fs.readFileSync(path.join(__dirname, '..', '..', 'MSFSBlindAssist'
 
 // Every element is 10 px square at its data-rect "left,top" (0,0 without one); hidden ones (display:none or the
 // vendor's "hidden" class, on it or an ancestor) have no box, as on the page.
-function load(html, { simvars = {}, weightUnit, fms } = {}) {
+function load(html, { simvars = {}, weightUnit, fms, bus = {} } = {}) {
   const dom = new JSDOM('<!DOCTYPE html><html><body>' + html + '</body></html>');
   const { window } = dom;
   const hidden = e => { for (let n = e; n && n.nodeType === 1; n = n.parentElement) if ((n.style && n.style.display === 'none') || (n.classList && n.classList.contains('hidden'))) return true; return false; };
@@ -26,7 +26,7 @@ function load(html, { simvars = {}, weightUnit, fms } = {}) {
   window.SimVar = { GetSimVarValue: name => (name in simvars ? simvars[name] : 0) };
   if (weightUnit !== undefined || fms) {
     const el = window.document.createElement('wtg3000-mfd');
-    el.fsInstrument = { bus: {}, fms };
+    el.fsInstrument = { bus: { _eventCache: new Map(Object.entries(bus).map(([k, v]) => [k, { data: v }])) }, fms };
     window.document.body.appendChild(el);
     window.garminsdk = { UnitsUserSettings: { getManager: () => ({ getSetting: n => ({ value: n === 'unitsWeight' ? weightUnit : '' }) }) } };
   }
@@ -58,6 +58,24 @@ test('a leg with a calculated end point reads the great-circle distance from the
   const north = along(35, -106, 36, -106);   // one degree along a meridian
   assert.ok(Math.abs(north.legNm - DEGREE_NM) < 1e-6, String(north.legNm));
   assert.strictEqual(north.remainingNm, 42.5);
+});
+
+// The WT G3000 v2 (MSFS 2024) publishes the LNav figures on the event bus only: live 2026-12-23 the bus held
+// destination 177.5 NM, waypoint 3.78 NM and bearing 204.5 while the three L:vars read 0 and Output D said "0 miles".
+test('the LNav figures come from the event bus when it holds them, the L:vars otherwise', () => {
+  const bus = { lnavdata_destination_distance: 177.5, lnavdata_waypoint_distance: 3.78, lnavdata_waypoint_bearing_mag: 204.5 };
+  const v2 = JSON.parse(load('', { fms: planWith(null, null), bus, simvars: { 'PLANE LATITUDE': 57, 'PLANE LONGITUDE': 12 } }).dest());
+  assert.strictEqual(v2.remainingNm, 177.5);
+  assert.strictEqual(v2.legNm, 3.78);
+  assert.strictEqual(v2.legBearing, 204.5);
+  // A second FMS's figures carry its index in the topic (LNavUtils.getEventBusTopicSuffix).
+  const second = Object.assign(planWith(null, null), { lnavIndex: 1 });
+  const r = JSON.parse(load('', { fms: second, bus: { lnavdata_destination_distance_1: 90, lnavdata_destination_distance: 5 } }).dest());
+  assert.strictEqual(r.remainingNm, 90);
+  // MSFS 2020: nothing on the bus, the L:vars answer.
+  const v1 = JSON.parse(load('', { fms: planWith(null, null), simvars: LNAV }).dest());
+  assert.strictEqual(v1.remainingNm, 42.5);
+  assert.strictEqual(v1.legNm, 7.5);
 });
 
 test('a leg with no calculated end point falls back to the avionics\' LNav distance, never latitude 0, longitude 0', () => {

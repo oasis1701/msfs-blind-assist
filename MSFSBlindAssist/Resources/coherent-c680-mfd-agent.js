@@ -408,6 +408,15 @@
   // destination with the missed approach left out. The leg sum this read before counted the missed approach and its
   // hold (2026-12-13: 1292 NM with an approach loaded against about 1021 to the runway). The plan itself still says
   // whether there is a plan, the destination's name and the active leg (Ctrl+W).
+  // One LNav figure. The WT G3000 v2 (the avionics MSFS 2024 loads) publishes it on the event bus only, topic
+  // lnavdata_<name> with LNavUtils.getEventBusTopicSuffix(fms.lnavIndex), "" for index 0: live 2026-12-23 the bus
+  // held destination 177.5 NM, waypoint 3.78 NM and bearing 204.5 with a plan loaded at the stand, while all three
+  // L:WT_LNavData vars read 0 (Output D said "0 miles"). MSFS 2020's G3000 writes the L:var, the fallback.
+  function lnav(inst, fms, topic, lvar, unit) {
+    var i = fms && typeof fms.lnavIndex === "number" ? fms.lnavIndex : 0;
+    var v = cached(inst.bus, topic + (i > 0 ? "_" + i : ""));
+    return typeof v === "number" && isFinite(v) ? v : SimVar.GetSimVarValue(lvar, unit);
+  }
   A.dest = function () {
     try {
       var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument), fms = inst && inst.fms;
@@ -424,13 +433,13 @@
         : plan.destinationAirportIcao === undefined || !(sdk && sdk.ICAO) ? "" : sdk.ICAO.tryValueToStringV2(plan.destinationAirportIcao);
       var destIcao = String(destRaw || "").trim().split(/\s+/).pop() || "";
       var act = plan.tryGetLeg(plan.activeLateralLeg);
-      var dtg = SimVar.GetSimVarValue("L:WT_LNavData_Destination_Distance", "nautical miles");
+      var dtg = lnav(inst, fms, "lnavdata_destination_distance", "L:WT_LNavData_Destination_Distance", "nautical miles");
       var remainingNm = typeof dtg === "number" && isFinite(dtg) && dtg >= 0 ? dtg : null;
       // The active leg's distance and magnetic bearing, the avionics' own (WT SDK LNavDataVars.WaypointDistance and
       // WaypointBearingMag; in flight 2026-12-17 they read 5.6 NM and 107 against the stock GPS frame's 5.5 and 107).
       // The stock frame reads 0 on the ground with the plan loaded; null here when the avionics have none either.
-      var wd = SimVar.GetSimVarValue("L:WT_LNavData_Waypoint_Distance", "nautical miles");
-      var wb = SimVar.GetSimVarValue("L:WT_LNavData_Waypoint_Bearing_Mag", "degrees");
+      var wd = lnav(inst, fms, "lnavdata_waypoint_distance", "L:WT_LNavData_Waypoint_Distance", "nautical miles");
+      var wb = lnav(inst, fms, "lnavdata_waypoint_bearing_mag", "L:WT_LNavData_Waypoint_Bearing_Mag", "degrees");
       var legOk = typeof wd === "number" && isFinite(wd) && wd > 0 && typeof wb === "number" && isFinite(wb);
       // The distance itself is measured from the aircraft to the active leg's own end point (the plan's calculated
       // endLat/endLon), great circle: the LNav distance var still holds the passed fix's distance for a moment after
