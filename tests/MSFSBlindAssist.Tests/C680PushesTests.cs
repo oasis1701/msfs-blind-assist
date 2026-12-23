@@ -164,7 +164,7 @@ public class C680PushesTests
     [InlineData("C680_BATT_L_PUSH", 0, "Off")]
     [InlineData("C680_ELEC_L_PUSH", 0, "Emer")]
     [InlineData("C680_BOOST_R_PUSH", 1, "ON")]
-    [InlineData("C680_RUN_L_PUSH", 100, "Run")]      // the mixture lever, in percent
+    [InlineData("C680_RUN_L_PUSH", 1, "Run")]
     [InlineData("C680_RUN_L_PUSH", 0, "Stop")]
     [InlineData("C680_AP_MASTER_PUSH", 1, "On")]     // "AP: on"
     [InlineData("C680_AP_YD_PUSH", 0, "Off")]
@@ -183,7 +183,7 @@ public class C680PushesTests
     {
         var def = new SkywardC680Definition();
         def.AttachSimVersion(() => "FS2020");
-        def.SetLiveForTest("C680_RUN_L", 100);              // 2020's mixture stays 100 at Stop
+        def.SetLiveForTest("C680_RUN_L", 1);                // the 2024 row is not the one 2020 shows
         def.SetLiveForTest("C680_RUN_L_FS2020", 0);
         Assert.True(def.TryDescribeControlState("C680_RUN_L_PUSH", out var text));
         Assert.Equal("Stop", text);
@@ -194,8 +194,8 @@ public class C680PushesTests
     [InlineData("C680_BATT_L_PUSH", "C680_BATT_L", 1, 0)]
     [InlineData("C680_BATT_L_PUSH", "C680_BATT_L", 0, 1)]
     [InlineData("C680_AP_HDG_PUSH", "C680_AP_HDG", 0, 1)]
-    [InlineData("C680_RUN_R_PUSH", "C680_RUN_R", 100, 0)]
-    [InlineData("C680_RUN_R_PUSH", "C680_RUN_R", 0, 100)]
+    [InlineData("C680_RUN_R_PUSH", "C680_RUN_R", 1, 0)]
+    [InlineData("C680_RUN_R_PUSH", "C680_RUN_R", 0, 1)]
     public void APressMarksItsRowSoTheReaderIsTheOneVoice(string key, string row, double now, double after)
     {
         var def = new SkywardC680Definition();

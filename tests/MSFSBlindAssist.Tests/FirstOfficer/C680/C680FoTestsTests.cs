@@ -326,7 +326,33 @@ public class C680FoTestsTests
     public async Task An_unpowered_touchscreen_runs_nothing()
     {
         var said = new List<string>();
-        Assert.False(await C680SystemTests.RunAsync(_ => Task.FromResult("{\"ok\":true,\"rows\":[\"Screen: off\"]}"), said.Add, CancellationToken.None));
+        var now = DateTime.UtcNow;
+        var start = now;
+        Assert.False(await C680SystemTests.RunAsync(_ => Task.FromResult("{\"ok\":true,\"rows\":[\"Screen: off\"]}"), said.Add, CancellationToken.None,
+            (ms, _) => { now = now.AddMilliseconds(ms); return Task.CompletedTask; }, () => now));
         Assert.Empty(said);
+        Assert.True((now - start).TotalSeconds >= C680SystemTests.ScreenUpSeconds);   // it waited for the screen first
+    }
+
+    [Fact]
+    public async Task A_touchscreen_that_comes_up_late_is_waited_for()
+    {
+        // APU Start asks 2 s after it pressed the AVN buttons. Measured: dark for about 2.5 s, then the page title with
+        // no button on it for about 2.5 s more, then the buttons.
+        var page = new FakePage();
+        page.Buttons["Stall Warn"] = "blank"; page.Runs["Stall Warn"] = (4, "Done", "button");
+        var start = page.Now;
+        var said = new List<string>();
+        Assert.True(await C680SystemTests.RunAsync(
+            expr =>
+            {
+                double s = (page.Now - start).TotalSeconds;
+                if (s >= 5) return page.Invoke(expr);
+                if (!expr.Contains("scrape")) return Task.FromResult("none");   // no button to press yet
+                return Task.FromResult(s < 2.5 ? "{\"ok\":true,\"rows\":[\"Screen: off\"]}" : "{\"ok\":true,\"rows\":[\"Page: Initialization\"]}");
+            },
+            said.Add, CancellationToken.None, page.Delay, () => page.Now));
+        Assert.Equal(new[] { "Stall Warn test: passed." }, said);
+        Assert.Equal(1, page.Presses["Stall Warn"]);
     }
 }

@@ -102,7 +102,7 @@ public static class C680ElectricalSources
     /// The panel CONTROLS whose state differs by simulator. Both keys of each pair sit in the panel's control
     /// list; the definition shows the running simulator's one (<c>IsPanelControlVisible</c>) and keeps the other
     /// silent. On MSFS 2020 (measured 2026-12-05, package 1.0.7):
-    /// RUN/STOP reads the plugin's own run input <c>L:SW_SOV_ENGINE_RUN:n</c> (2024 reads the mixture lever);
+    /// RUN/STOP reads the plugin's own run input <c>L:SW_SOV_ENGINE_RUN:n</c> on its own subscription (2024 reads the same input in the batch);
     /// no GEN or APU GEN switch position is readable at all (the plugin keeps it in a JS subject, and
     /// <c>B:</c> reads answer nothing from MobiFlight), so the 2020 control shows the generator's line
     /// connection, in words that say so ("On line" / "Off line"), never a switch position the sim does not have.

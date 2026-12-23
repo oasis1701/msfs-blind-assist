@@ -182,7 +182,7 @@ public partial class SkywardC680Definition
 
     /// <summary>
     /// The value one push leaves a latching push's two-state row at, from its value now: the other state. A row read
-    /// through a classifier (RUN/STOP's mixture lever, 0 or 100 percent, <see cref="SimVarDefinition.ValueToDescriptionKey"/>)
+    /// through a classifier (a lever in percent, <see cref="SimVarDefinition.ValueToDescriptionKey"/>)
     /// lands at the other end of the lever. Null for a row of more than two states. Pure.
     /// </summary>
     internal static double? PushLeaves(SimVarDefinition row, double now)

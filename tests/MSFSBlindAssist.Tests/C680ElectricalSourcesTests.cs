@@ -180,8 +180,8 @@ public class C680ElectricalSourcesTests
     [Fact]
     public void Msfs2024ControlsKeepTheirSources()
     {
-        Assert.Equal("GENERAL ENG MIXTURE LEVER POSITION:1", Vars["C680_RUN_L"].Name);
-        Assert.Equal("GENERAL ENG MIXTURE LEVER POSITION:2", Vars["C680_RUN_R"].Name);
+        Assert.Equal("SW_SOV_ENGINE_RUN:1", Vars["C680_RUN_L"].Name);
+        Assert.Equal("SW_SOV_ENGINE_RUN:2", Vars["C680_RUN_R"].Name);
         Assert.Equal(C680SwitchMirror.GenLeft, Vars["C680_GEN_L"].Name);
         Assert.Equal(C680SwitchMirror.GenRight, Vars["C680_GEN_R"].Name);
         Assert.Equal(C680SwitchMirror.ApuGen, Vars["C680_APU_GEN"].Name);

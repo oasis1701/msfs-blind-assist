@@ -22,13 +22,13 @@ public class C680CommandsTests
     }
 
     [Fact]
-    public void RunTogglesOnlyWhenTheMixtureSaysStopped()
-        => Assert.Equal("(A:GENERAL ENG MIXTURE LEVER POSITION:1, percent) 50 < if{ (>B:FUEL_RunStop_1_Toggle) }",
+    public void RunTogglesOnlyWhenTheRunInputSaysStopped()
+        => Assert.Equal("(L:SW_SOV_ENGINE_RUN:1, Bool) ! if{ (>B:FUEL_RunStop_1_Toggle) }",
                         C680Commands.For("C680_RUN_L", 1, Fs2024).Single().Code);
 
     [Fact]
-    public void StopTogglesOnlyWhenTheMixtureSaysRunning()
-        => Assert.Equal("(A:GENERAL ENG MIXTURE LEVER POSITION:2, percent) 50 >= if{ (>B:FUEL_RunStop_2_Toggle) }",
+    public void StopTogglesOnlyWhenTheRunInputSaysRunning()
+        => Assert.Equal("(L:SW_SOV_ENGINE_RUN:2, Bool) if{ (>B:FUEL_RunStop_2_Toggle) }",
                         C680Commands.For("C680_RUN_R", 0, Fs2024).Single().Code);
 
     [Fact]
@@ -148,9 +148,9 @@ public class C680CommandsTests
     [Theory]
     [InlineData("C680_STARTER_L", 1, "(>B:ENGINE_Starter_1_On)")]
     [InlineData("C680_STARTER_R", 1, "(>B:ENGINE_Starter_2_On)")]
-    [InlineData("C680_RUN_L", 1, "(A:GENERAL ENG MIXTURE LEVER POSITION:1, percent) 50 < if{ (>B:FUEL_RunStop_1_Toggle) }")]
-    [InlineData("C680_RUN_L", 0, "(A:GENERAL ENG MIXTURE LEVER POSITION:1, percent) 50 >= if{ (>B:FUEL_RunStop_1_Toggle) }")]
-    [InlineData("C680_RUN_R", 1, "(A:GENERAL ENG MIXTURE LEVER POSITION:2, percent) 50 < if{ (>B:FUEL_RunStop_2_Toggle) }")]
+    [InlineData("C680_RUN_L", 1, "(L:SW_SOV_ENGINE_RUN:1, Bool) ! if{ (>B:FUEL_RunStop_1_Toggle) }")]
+    [InlineData("C680_RUN_L", 0, "(L:SW_SOV_ENGINE_RUN:1, Bool) if{ (>B:FUEL_RunStop_1_Toggle) }")]
+    [InlineData("C680_RUN_R", 1, "(L:SW_SOV_ENGINE_RUN:2, Bool) ! if{ (>B:FUEL_RunStop_2_Toggle) }")]
     [InlineData("C680_STBY_PWR", 2, "2 (>B:ELECTRICAL_Battery_STBY_3_Set)")]
     [InlineData("C680_GEN_R", 1, "(>B:ELECTRICAL_Alternator_2_Off)")]
     [InlineData("C680_APU_GEN", 1, "1 (>B:ELECTRICAL_APU_Generator_1_Set)")]

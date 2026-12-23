@@ -63,8 +63,10 @@ never decides, gates or auto-completes a pilot action.
   the switch so the combo shows the truth. A newer pick stops an older loop or hold.
 - **Some controls read a different variable on each simulator** (`C680ElectricalSources.Switches`,
   shown like the status rows: the running simulator's one, Unknown as 2024). On 2020 RUN/STOP is
-  "Left/Right RUN/STOP" and reads the plugin's run input `L:SW_SOV_ENGINE_RUN:n` (the mixture,
-  which 2024 reads, stays 100 at Stop there). No GEN or APU GEN switch position is readable on
+  "Left/Right RUN/STOP" and reads the plugin's run input `L:SW_SOV_ENGINE_RUN:n` on its own
+  subscription. 2024 reads the same input in the batch, never the mixture lever: after a cold and
+  dark load it read 100 with the run input at 0, so a start skipped the RUN press and the engine
+  cranked without lighting (measured 2026-12-23). No GEN or APU GEN switch position is readable on
   2020 (the plugin keeps it privately; `B:` reads answer nothing from MobiFlight), so those
   controls are "Left GEN Switch, line state" and so on: they show "On line" / "Off line" from the
   bus-connection mirrors, a pick switches the generator on or off, and the control is read again

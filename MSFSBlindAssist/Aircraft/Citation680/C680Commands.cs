@@ -671,12 +671,13 @@ public static class C680Commands
         => leverPercent > -5 ? 0 : leverPercent > -20 ? 1 : 2;
 
     /// <summary>
-    /// MSFS 2024: RUN/STOP state is the mixture lever (0 Stop / 100 Run), the model's own RunStop state.
-    /// GENERAL ENG FUEL VALVE reads 1 at rest, so gating on it made the Run press a no-op. MSFS 2020
-    /// never gates (<see cref="RunStopFs2020"/>): there the mixture stays 100 at Stop.
+    /// MSFS 2024: RUN/STOP state is the plugin's run input <c>L:SW_SOV_ENGINE_RUN:n</c>, which the toggle flips.
+    /// Never the mixture lever, which read 100 with the run input at 0 after a cold and dark load (2026-12-23), nor
+    /// GENERAL ENG FUEL VALVE, which reads 1 at rest: gating on either made the Run press a no-op. MSFS 2020
+    /// never gates (<see cref="RunStopFs2020"/>).
     /// </summary>
     private static string RunStop(int engine, bool run)
-        => $"(A:GENERAL ENG MIXTURE LEVER POSITION:{engine}, percent) 50 {(run ? "<" : ">=")} if{{ (>B:FUEL_RunStop_{engine}_Toggle) }}";
+        => $"(L:SW_SOV_ENGINE_RUN:{engine}, Bool) {(run ? "! " : "")}if{{ (>B:FUEL_RunStop_{engine}_Toggle) }}";
 
     private static int ReverseSet(double detent) => (int)Math.Round(detent) switch
     {

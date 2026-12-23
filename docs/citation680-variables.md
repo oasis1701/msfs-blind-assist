@@ -239,7 +239,7 @@ Every row below was measured on the live aircraft and is what `C680Commands` now
 
 | Control | Measured |
 |---|---|
-| RUN/STOP | State is `GENERAL ENG MIXTURE LEVER POSITION:n` (0 stop, 100 run); `GENERAL ENG FUEL VALVE` reads 1 at rest, so it cannot gate the press. Write `(>B:FUEL_RunStop_n_Toggle)` when the mixture disagrees. |
+| RUN/STOP | State is the plugin's run input `L:SW_SOV_ENGINE_RUN:n` (0 stop, 1 run), which the toggle flips. `GENERAL ENG MIXTURE LEVER POSITION:n` follows it (0 / 100) except after a cold and dark load, where it read 100 with the run input at 0 (2026-12-23); `GENERAL ENG FUEL VALVE` reads 1 at rest. Neither can gate the press. Write `(>B:FUEL_RunStop_n_Toggle)` when the run input disagrees. |
 | Thrust reversers | A negative `THROTTLEn_SET` deploys the nozzle (-2000 gave a -20 % lever); the lever stops at -30 %. `THROTTLEn_DECR` is forward thrust (it moved the lever to +22 %). Detents: 0 stowed, -1638 idle reverse, -4915 maximum reverse. |
 | STARTER DISENG | `(>B:ENGINE_Starter_Disengage_Push)` plus `1 (>L:SW_SOV_STARTER_DISENGAGE, bool)`, the variable the plugin reads. |
 | STBY PWR | `L:XMLVAR_BatterySTBY_SwitchState` 0 ON / 1 OFF / 2 TEST; write `N (>B:ELECTRICAL_Battery_STBY_3_Set)`. TEST must be held (repeat every 50 ms); the green LED lights on a good test. |

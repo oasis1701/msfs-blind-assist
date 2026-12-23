@@ -120,14 +120,12 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_STARTER_L", "Left ENGINE STARTER", "Cranks the left engine; at 9 percent N2 press the left RUN/STOP to Run. The starter drops out itself.");
         AddButton(v, "C680_STARTER_R", "Right ENGINE STARTER", "Cranks the right engine; at 9 percent N2 press the right RUN/STOP to Run. The starter drops out itself.");
         AddButton(v, "C680_STARTER_DISENG", "STARTER DISENG");
-        // MSFS 2024: the model's RunStop state is the mixture lever (0 Stop / 100 Run); the fuel valve reads 1 at rest.
-        // MSFS 2020 reads the plugin's run input instead (C680_RUN_L_FS2020, below): there the mixture stays 100 at Stop.
-        AddSimState(v, "C680_RUN_L", "GENERAL ENG MIXTURE LEVER POSITION:1", "Left RUN/STOP",
-            new() { [0] = "Stop", [1] = "Run" }, "percent");
-        AddSimState(v, "C680_RUN_R", "GENERAL ENG MIXTURE LEVER POSITION:2", "Right RUN/STOP",
-            new() { [0] = "Stop", [1] = "Run" }, "percent");
-        v["C680_RUN_L"].ValueToDescriptionKey = RunStopKey;
-        v["C680_RUN_R"].ValueToDescriptionKey = RunStopKey;
+        // RUN/STOP is the plugin's run input (its getEngineSimVars 'run'), in both simulators. Never the mixture lever:
+        // on MSFS 2024 a cold and dark load left it at 100 with the run input at 0, so a start that trusted it skipped
+        // the RUN press and the engine cranked without lighting (measured 2026-12-23, package 1.0.7). MSFS 2020 reads
+        // the same input on its own subscription (C680_RUN_L_FS2020, below).
+        AddSelector(v, "C680_RUN_L", "SW_SOV_ENGINE_RUN:1", "Left RUN/STOP", new[] { "Stop", "Run" });
+        AddSelector(v, "C680_RUN_R", "SW_SOV_ENGINE_RUN:2", "Right RUN/STOP", new[] { "Stop", "Run" });
         AddButton(v, "C680_FADEC_RESET_L", "Left FADEC RESET");
         AddButton(v, "C680_FADEC_RESET_R", "Right FADEC RESET");
         // The FADEC RESET fault lights (SOV_Logic.xml FADEC_RESET_L/R SEQ1 emissive), which the plugin sets when a
@@ -344,5 +342,4 @@ public partial class SkywardC680Definition
 
     // The panel's writes, the plain switches' among them (C680Commands.PlainLVarKeys), are built in C680Commands ([C680-1]).
 
-    private static double RunStopKey(double mixturePercent) => mixturePercent >= 50 ? 1 : 0;
 }

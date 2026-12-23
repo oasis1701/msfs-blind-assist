@@ -28,6 +28,13 @@ internal static class C680SystemTests
     public const int PollMs = 500, PressSettleMs = 700;
     /// <summary>How long a pressed test may take to show it runs.</summary>
     public const int StartSeconds = 3;
+    /// <summary>How long the touchscreen may take to show its buttons before the tests are a skip. Measured 2026-12-23
+    /// (MSFS 2024): after both AVN buttons go on, the other seat's MFD touchscreen is dark for about 2.5 s, then shows
+    /// its page title alone for about 2.5 s more, then its buttons (about 5 s in all).</summary>
+    public const int ScreenUpSeconds = 10;
+
+    /// <summary>Whether a scrape shows a lit, connected touchscreen. Pure.</summary>
+    public static bool ScreenIsUp(IReadOnlyList<string> rows) => rows.Count > 0 && !rows.Contains("Screen: off");
 
     /// <summary>The vendor's test outputs (SovereignMfdPlugins.js, read 2026-12-16): 1 while its test runs, set by the
     /// avionics only, never written here. Not every test has one (Traffic, HF1, HF2 do not); those end by the page.</summary>
@@ -134,17 +141,27 @@ internal static class C680SystemTests
         async Task<IReadOnlyList<string>> Scrape() => RowsOf(await invoke("__MSFSBA_GTC.scrape()"));
         async Task<bool> Press(string label) => await invoke($"__MSFSBA_GTC.press({JsonSerializer.Serialize(label)})") == "ok";
 
-        var rows = await Scrape();
-        if (rows.Count == 0 || rows.Contains("Screen: off")) return false;
-        if (TitleOf(rows) != PageTitle)
+        async Task<bool> Navigate()
         {
             foreach (string button in PathToPage)
             {
                 if (!await Press(button) && button != PathToPage[0]) return false;
                 await delay(PressSettleMs, stop);
             }
+            return true;
+        }
+
+        // After the AVN buttons go on the touchscreen is dark, then shows its page title with no button on it (see
+        // ScreenUpSeconds), and APU Start asks 2 s after it pressed them: the way to the page is tried until it is there.
+        var asked = utcNow();
+        IReadOnlyList<string> rows;
+        while (true)
+        {
             rows = await Scrape();
-            if (TitleOf(rows) != PageTitle) return false;
+            if (ScreenIsUp(rows) && TitleOf(rows) != PageTitle && await Navigate()) rows = await Scrape();
+            if (ScreenIsUp(rows) && TitleOf(rows) == PageTitle) break;
+            if ((utcNow() - asked).TotalSeconds >= ScreenUpSeconds) return false;
+            await delay(PollMs, stop);
         }
 
         foreach (var test in TestsOf(rows))
