@@ -15,7 +15,7 @@ using MSFSBlindAssist.Settings;
 // entered with no hold short, route changes while following the tone, and so on.
 //
 //   dotnet run --project tools/VirtualPilot -p:Platform=x64 -c Release -- <mode> [options]
-//     mode: landings | taxi | all | wrongturn | missturn | departures | traffic | turnpicks | legends | crossthenhold | fetchosm
+//     mode: landings | taxi | all | wrongturn | missturn | departures | traffic | turnpicks | legends | crossthenhold | outback | outbackfly | fetchosm
 //           | approach (visual guidance; --selftest, --scenario NAME, --trace NAME, --record FILE,
 //           --capture-gain K, --vertical name=value[,name=value...])
 //     --airports N          busiest N airports by taxi-path count (default 100)
@@ -46,6 +46,7 @@ var simNow = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 MSFSBlindAssist.Utils.SimClock.Override = () => simNow;
 TaxiSteeringTone.Headless = true;
 #if !MAINAPP
+if (Environment.GetEnvironmentVariable("VP_LEGACY_OUTBACK") == "1") TaxiRouter.LegacyOutAndBackForHarness = true;
 if (Environment.GetEnvironmentVariable("VP_LEGACY_ANCHOR") == "1") TaxiGuidanceManager.LegacyExitAnchorForHarness = true;
 if (Environment.GetEnvironmentVariable("VP_LEGACY_REVENTRY") == "1") TaxiGuidanceManager.LegacyReversedEntryForHarness = true;
 if (Environment.GetEnvironmentVariable("VP_LEGACY_RWYSTART") == "1") TaxiGuidanceManager.LegacyRunwayStartForHarness = true;
@@ -171,6 +172,12 @@ foreach (var icao in airports)
         if (opt.Mode is "departures" or "taxi2") RunDepartures(w);
 #if !OLDAPP
         if (opt.Mode is "traffic") RunTraffic(w);
+        if (opt.Mode is "outback" or "outbackfly")
+        {
+            OutbackSweep.Fly = opt.Mode is "outback" ? null
+                : (plan, set) => { Codes(set, w.Icao, plan.Describe, FlyTaxi(w, plan, withClearance: false, trace: false)); taxis++; };
+            OutbackSweep.Run(w, opt.TaxiPerAirport, outFile);
+        }
         if (opt.Mode is "turnpicks") RunTurnPicks(w);
         if (opt.Mode is "legends") RunLegEnds(w);
         if (opt.Mode is "crossthenhold") RunCrossThenHold(w);
@@ -186,6 +193,9 @@ outFile.WriteLine();
 #if !OLDAPP
 if (opt.Mode == "legends") { LegendSummary(outFile); legendCsv?.Dispose(); }
 if (opt.Mode == "crossthenhold") { CrossSummary(outFile); legendCsv?.Dispose(); }
+#endif
+#if !OLDAPP
+if (opt.Mode is "outback" or "outbackfly") Console.WriteLine($"outback: {OutbackSweep.Tried} clearances, {OutbackSweep.Changed} routes changed, {OutbackSweep.Worse} to look at");
 #endif
 outFile.WriteLine($"# landings={landings} taxis={taxis}");
 foreach (var kv in counts) outFile.WriteLine($"# {kv.Key,-28} {kv.Value}");
