@@ -85,8 +85,11 @@ public class TaxiRouter
     /// destination — there the route must continue ONTO the gate via the final connector leg. So the
     /// terminus skip is gated on this flag; gate and progressive-taxi destinations route normally.
     /// </param>
+    /// <param name="intermediateLeg">True for a leg the caller joins another one to (up to a painted hold line, a
+    /// Turn pick's junction, an uncharted crossing): its end is no stand, so a last taxiway met only beyond the
+    /// turn-off is still driven out to ([RTE-43]).</param>
     public TaxiRoute? FindConstrainedPath(int startNodeId, int endNodeId, List<string> taxiwaySequence,
-        bool destinationIsRunway = false)
+        bool destinationIsRunway = false, bool intermediateLeg = false)
     {
         // A clearance that returns to a taxiway it just left ("A, C, A") can be honoured two ways: let
         // the short leg shrink to nothing at the junction it was entered by (the historical router), or
@@ -99,9 +102,9 @@ public class TaxiRouter
         if (taxiwaySequence != null)
             for (int i = 0; i + 2 < taxiwaySequence.Count && !hasRepeat; i++)
                 hasRepeat = string.Equals(taxiwaySequence[i], taxiwaySequence[i + 2], StringComparison.OrdinalIgnoreCase);
-        var plain = BuildConstrainedPath(startNodeId, endNodeId, taxiwaySequence!, destinationIsRunway, honourRepeats: false);
+        var plain = BuildConstrainedPath(startNodeId, endNodeId, taxiwaySequence!, destinationIsRunway, honourRepeats: false, intermediateLeg);
         if (!hasRepeat) return plain;
-        var honoured = BuildConstrainedPath(startNodeId, endNodeId, taxiwaySequence!, destinationIsRunway, honourRepeats: true);
+        var honoured = BuildConstrainedPath(startNodeId, endNodeId, taxiwaySequence!, destinationIsRunway, honourRepeats: true, intermediateLeg);
         if (honoured == null) return plain;
         if (plain == null) return honoured;
         bool plainFellBack = plain.ConstrainedFallbackReason != null, honouredFellBack = honoured.ConstrainedFallbackReason != null;
@@ -130,13 +133,13 @@ public class TaxiRouter
     /// it was joined at (KABQ "R, Q, P, M, B": Q no longer driven, 35 m longer, over E).
     /// </summary>
     private TaxiRoute? BuildConstrainedPath(int startNodeId, int endNodeId, List<string> taxiwaySequence,
-        bool destinationIsRunway, bool honourRepeats)
+        bool destinationIsRunway, bool honourRepeats, bool intermediateLeg)
     {
         var route = FindConstrainedPathCore(startNodeId, endNodeId, taxiwaySequence, destinationIsRunway, honourRepeats,
-            refineBridgeLegs: true, out int refined);
+            refineBridgeLegs: true, intermediateLeg, out int refined);
         if (refined == 0 || route == null) return route;
         var asScored = FindConstrainedPathCore(startNodeId, endNodeId, taxiwaySequence, destinationIsRunway, honourRepeats,
-            refineBridgeLegs: false, out _);
+            refineBridgeLegs: false, intermediateLeg, out _);
         if (asScored == null) return route;
         bool keep = KeepAsScored(route, asScored, taxiwaySequence, endNodeId);
         Log($"Bridge legs refined: {route.TotalDistanceMeters:F0} m{(route.ConstrainedFallbackReason != null ? " (fell back)" : "")}, " +
@@ -180,7 +183,7 @@ public class TaxiRouter
     }
 
     private TaxiRoute? FindConstrainedPathCore(int startNodeId, int endNodeId, List<string> taxiwaySequence,
-        bool destinationIsRunway, bool honourRepeats, bool refineBridgeLegs, out int bridgeLegsRefined)
+        bool destinationIsRunway, bool honourRepeats, bool refineBridgeLegs, bool intermediateLeg, out int bridgeLegsRefined)
     {
         bridgeLegsRefined = 0;
         // The last leg joined to the route was a bridge: the next leg's seam is a bridge's too.
@@ -251,6 +254,8 @@ public class TaxiRouter
                 : -1;
             if (firstTarget == -1)
                 firstTarget = FindBestIntersection(startNodeId, endNodeId, distFromFinalDest, taxiwaySequence[0], secondTaxiway);
+            if (firstTarget != -1)
+                firstTarget = JunctionWithoutAGap(startNodeId, firstTarget, taxiwaySequence, 0, endNodeId, distFromFinalDest);
             if (firstTarget == -1)
             {
                 // Same fallback as the inner loop: try a runway bridge before
@@ -507,6 +512,12 @@ public class TaxiRouter
             Log($"Step 1 bridge OK: {bridge.Count} nodes across runway");
         }
 
+        // Where the leg driven last begins, and whether the LAST cleared taxiway was only met at the
+        // junction the route already stood on (see the final leg below).
+        int lastDrivenLegStart = bridgeFloor;
+        string lastDrivenTaxiway = taxiwaySequence[0];
+        bool lastTaxiwayOnlyMet = false;
+
         // Step 2: For remaining taxiways in sequence
         for (int i = 1; i < taxiwaySequence.Count; i++)
         {
@@ -535,6 +546,8 @@ public class TaxiRouter
                         : -1;
                 if (targetNode == -1)
                     targetNode = FindBestIntersection(currentNode, endNodeId, distFromFinalDest, currentTaxiway, nextTaxiway);
+                if (targetNode != -1)
+                    targetNode = JunctionWithoutAGap(currentNode, targetNode, taxiwaySequence, i, endNodeId, distFromFinalDest);
                 if (targetNode == -1)
                 {
                     // No shared node. Common cause: an ATC clearance like
@@ -603,7 +616,11 @@ public class TaxiRouter
                 }
             }
 
-            if (currentNode == targetNode && !bridgedAcrossRunway) continue;
+            if (currentNode == targetNode && !bridgedAcrossRunway)
+            {
+                lastTaxiwayOnlyMet = nextTaxiway == null;
+                continue;
+            }
 
             if (currentNode != targetNode)
             {
@@ -632,6 +649,8 @@ public class TaxiRouter
                         fullPath.Add(segment[j]);
                 }
                 afterBridge = false;
+                lastDrivenLegStart = legStart;
+                lastDrivenTaxiway = currentTaxiway;
 
                 currentNode = targetNode;
             }
@@ -712,6 +731,22 @@ public class TaxiRouter
 
             if (afterBridge)
                 AppendBridgeLeg(fullPath, finalLeg, refineBridgeLegs, bridgeFloor, "Final leg", ref bridgeLegsRefined);
+            else if (lastTaxiwayOnlyMet && !destinationIsRunway && !intermediateLeg && !LegacyOutAndBackForHarness
+                     && finalLeg.Count > 1 && fullPath.Count > 1 && fullPath[^2] == finalLeg[1])
+            {
+                // The last cleared taxiway is met only at the junction the route stands on, and the way to
+                // the stand goes straight back over the leg just driven: the pilot was sent past the stand
+                // to touch a taxiway the route never drives, and turned round 180 degrees there (CYVR, 53
+                // via "M5, M, J, INNER, JB", 2026-12-24: 160 m out to JB and back). The route turns off
+                // where the two part. The taxiway driven last stays on the route: where the stand is on its
+                // other side the whole leg goes, since the way to the stand drives it, and otherwise its
+                // first edge stays. Only for a stand: for a runway the last taxiway says where to hold ([RTE-17]).
+                int joined = finalLeg.IndexOf(fullPath[lastDrivenLegStart]);
+                bool drivenOnward = joined >= 0 && DrivesTaxiway(finalLeg, joined, lastDrivenTaxiway);
+                int notRefined = 0;
+                AppendBridgeLeg(fullPath, finalLeg, unwind: true, drivenOnward ? lastDrivenLegStart : lastDrivenLegStart + 1,
+                    $"Final leg ('{taxiwaySequence[^1]}' only met at {currentNode}, not driven)", ref notRefined);
+            }
             else
             {
                 int si = (fullPath.Count > 0 && finalLeg.Count > 0 && fullPath[^1] == finalLeg[0]) ? 1 : 0;
@@ -1851,6 +1886,79 @@ public class TaxiRouter
         return k == clearance.Count;
     }
 
+    /// <summary>A/B hook for tools/VirtualPilot: true restores the out-and-back a clearance could make
+    /// before 2026-12-24. Inert in the app.</summary>
+    internal static bool LegacyOutAndBackForHarness;
+
+    /// <summary>
+    /// The junction of taxiway <paramref name="i"/> and the next one, <paramref name="junction"/> unless the
+    /// next taxiway's leg from there has to chain over a gap and another junction of the same two taxiways
+    /// makes the same drive without one, shorter. Sceneries give one name to pieces of pavement that do not
+    /// meet (CYVR's every apron lane is "INNER"): FindBestIntersection scores a junction by distance over ANY
+    /// taxiway, so it took the first piece it came to, and the gap chain drove out along it, turned round
+    /// 160 degrees and came back over the first taxiway to the piece that leads on (J to INNER, 2026-12-24).
+    /// The other junction is taken only when both its legs run along their own taxiway throughout, end at the
+    /// same node, are shorter in all, enter no more runways and turn no sharper than the legs they replace (or
+    /// than 120 degrees), so nothing after them changes.
+    /// </summary>
+    private int JunctionWithoutAGap(int from, int junction, List<string> clearance, int i, int endNodeId,
+        Dictionary<int, double> distFromFinalDest)
+    {
+        if (LegacyOutAndBackForHarness || junction == from) return junction;
+        string here = clearance[i], next = clearance[i + 1];
+        // "A, C, A" has its own junction rules (FindBestDetourEntry, excludeNodeId).
+        if (string.Equals(here, next, StringComparison.OrdinalIgnoreCase)
+            || i > 0 && string.Equals(clearance[i - 1], next, StringComparison.OrdinalIgnoreCase)
+            || i + 2 < clearance.Count && string.Equals(clearance[i + 2], here, StringComparison.OrdinalIgnoreCase)) return junction;
+        int LeavesNextAt(int j) => i + 2 < clearance.Count
+            ? FindBestIntersection(j, endNodeId, distFromFinalDest, next, clearance[i + 2])
+            : FindNearestNodeOnTaxiwayToTarget(endNodeId, next, distFromFinalDest);
+        int goal = LeavesNextAt(junction);
+        if (goal == -1 || goal == junction || AStarSearchStrict(junction, goal, next) != null) return junction;
+        var leg1 = AStarSearchStrict(from, junction, here);
+        var leg2 = leg1 == null ? null : AStarSearchWithGapChaining(junction, goal, next);
+        if (leg1 == null || leg2 == null) return junction;
+        var driven = leg1.Concat(leg2.Skip(1)).ToList();
+        double best = PathMeters(driven);
+        double sharpest = Math.Max(120.0, SharpestTurn(driven));
+        int entries = RunwayEntries(driven);
+        int pick = junction;
+        foreach (int other in IntersectionNodes(here, next))
+        {
+            if (other == junction || other == from || other == goal) continue;
+            var a = AStarSearchStrict(from, other, here);
+            var b = a == null ? null : AStarSearchStrict(other, goal, next);
+            if (a == null || b == null) continue;
+            var path = a.Concat(b.Skip(1)).ToList();
+            double metres = PathMeters(path);
+            if (metres >= best - 1.0 || SharpestTurn(path) > sharpest || PassesANodeTwice(path)
+                || RunwayEntries(path) > entries || LeavesNextAt(other) != goal) continue;
+            best = metres;
+            pick = other;
+        }
+        if (pick != junction)
+            Log($"'{here}' to '{next}': joined at {pick}, not {junction}, from where '{next}' reaches {goal} only over a gap " +
+                $"({PathMeters(driven):F0} m, now {best:F0} m)");
+        return pick;
+    }
+
+    /// <summary>Whether <paramref name="path"/> has an edge of the taxiway from index <paramref name="from"/> on.</summary>
+    private bool DrivesTaxiway(IReadOnlyList<int> path, int from, string taxiway)
+    {
+        for (int k = from; k + 1 < path.Count; k++)
+            if (_graph.Adjacency.TryGetValue(path[k], out var edges)
+                && edges.Any(e => e.ToNodeId == path[k + 1] && string.Equals(e.TaxiwayName, taxiway, StringComparison.OrdinalIgnoreCase)))
+                return true;
+        return false;
+    }
+
+    private double SharpestTurn(IReadOnlyList<int> path)
+    {
+        double sharpest = 0.0;
+        for (int k = 1; k + 1 < path.Count; k++) sharpest = Math.Max(sharpest, TurnDegrees(path[k - 1], path[k], path[k + 1]));
+        return sharpest;
+    }
+
     private const double REPEAT_HONOUR_MAX_RATIO = 1.25;
     private const double REPEAT_HONOUR_MAX_PAD_M = 100.0;
 
@@ -2693,7 +2801,7 @@ public class TaxiRouter
         {
             leg1 = leg1Seq is { Count: > 0 }
                 ? FindConstrainedPath(startNodeId, crossing.ExitNodeId, leg1Seq,
-                    destinationIsRunway: false)
+                    destinationIsRunway: false, intermediateLeg: true)
                 : FindShortestPath(startNodeId, crossing.ExitNodeId);
             if (leg1 == null || leg1.Segments.Count == 0)
             {
