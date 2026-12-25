@@ -72,7 +72,9 @@ Split from HLD-4 on 2026-10-09: one mechanism per ID.
 
 ## HLD-12
 
-- **A runway-destination hold node found ON runway pavement is moved back** (`TruncateToHoldShort` Pass 1.25): to the latest route node clear of every runway (half-width + `RunwayShape.RunwayClearMarginM`) within 200 m; none → unchanged. EFHK 22R's WD hold is 22 m from the centreline of a 60 m runway and the pilot was told "Hold short" standing on it (KSLC 14, ZSSS 18L too). Only ever EARLIER. A navdata HS/IHS pick moves only when ON the pavement; the SYNTHETIC 60 m back-off must be `RunwayClearMarginM` clear of every runway edge (VIDP 27 via D6: a shallow entry left the back-off node on the edge and the aircraft stopped on the runway). → [virtual-pilot.md](../virtual-pilot.md)
+- **A runway-destination hold node found ON runway pavement is moved back** (`TruncateToHoldShort` Pass 1.25): to the latest route node clear of every runway (half-width + `RunwayShape.RunwayClearMarginM`) within 400 m (`LatestClearStop`; 200 m until 2026-12-25); none → unchanged. EFHK 22R's WD hold is 22 m from the centreline of a 60 m runway and the pilot was told "Hold short" standing on it (KSLC 14, ZSSS 18L too). Only ever EARLIER. A navdata HS/IHS pick moves only when ON the pavement; the SYNTHETIC 60 m back-off must be `RunwayClearMarginM` clear of every runway edge (VIDP 27 via D6: a shallow entry left the back-off node on the edge and the aircraft stopped on the runway). → [virtual-pilot.md](../virtual-pilot.md)
+
+200 m was too short for a shallow entry, which runs beside the pavement a long way: KPDX 28R at A5 needs 355 m, RPLL 24 and 06 at R4 288 m, and EIDW 16 from N4, reached over 10L/28R, 242 m. All were told "Hold short" standing on the runway (VirtualPilot, 2026-12-25). Every node walked back over is, by construction, still inside some runway's clear margin, so the longer walk never passes a usable stop. The entry stub then reaches back that far, so which way "Continue onto the runway, then turn …" says comes from the turns along the stub (`TurnAlongStub`), not from the two headings: EIDW 16 from N4 is a near-reversal that reads as a right turn by 1° and goes left.
 
 ## HLD-13
 

@@ -1,0 +1,1 @@
+When the first taxiway of your clearance never meets the next one in your scenery, BA leaves that one out, tells you, and follows the rest of the clearance from where you are. It used to ignore the whole clearance and could start the route hundreds of metres away.

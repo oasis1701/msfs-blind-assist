@@ -156,6 +156,65 @@ public class UndrivenClearanceStartTests
         Assert.NotSame(built, route);
     }
 
+    // --- a first taxiway that never meets the second -------------------------------
+
+    // CYVR stand 12 to 08R, 2026-12-25: cleared E, L. The lane from the stand (INNER) leads north to L; E is
+    // 440 m east, reached over M, and never meets L. L runs west to M2.
+    private static TaxiGraph UnjoinedStart() => TaxiGraph.Build(new List<TaxiPath>
+    {
+        P(0, 0, 0.002, 0, "INNER"),
+        P(0.002, 0, 0.002, -0.006, "L"), P(0.002, -0.006, 0.002, -0.010, "M2"),
+        P(0, 0, 0, 0.004, "M"), P(0, 0.004, 0, 0.008, "E"),
+    }, new List<ParkingSpot>(), new List<StartPosition>());
+
+    private static (int Count, TaxiRoute? Route) Unjoined(params string[] clearance)
+    {
+        var g = UnjoinedStart();
+        var router = new TaxiRouter(g);
+        int start = NodeAt(g, 0, 0), end = NodeAt(g, 0.002, -0.010);
+        var full = router.FindConstrainedPath(start, end, clearance.ToList());
+        return (UndrivenClearanceStart.CountUnjoined(router, g, start, end, clearance, false, full, out var route), route);
+    }
+
+    [Fact]
+    public void A_first_taxiway_that_never_meets_the_second_is_left_out()
+    {
+        var (count, route) = Unjoined("E", "L");
+        Assert.Equal(1, count);
+        Assert.Null(route!.ConstrainedFallbackReason);
+        Assert.Equal(new[] { "INNER", "L", "M2" }, route.Segments.Select(s => s.TaxiwayName).Distinct());
+    }
+
+    [Theory]
+    [InlineData("L", "M2")]        // honoured as cleared
+    [InlineData("M", "E")]         // honoured as cleared
+    [InlineData("L", "E")]         // never meets, and what is left (E) leads away and back
+    [InlineData("L", "M2", "E")]   // the gap is further on, so the first taxiway is not to blame
+    public void Nothing_is_left_out_of_any_other_clearance(params string[] clearance)
+        => Assert.Equal(0, Unjoined(clearance).Count);
+
+    [Fact]
+    public void UnjoinedNote_names_what_was_left_out_and_what_it_does_not_meet()
+    {
+        Assert.Equal("Taxiway E does not join L in this scenery and was left out.",
+            UndrivenClearanceStart.UnjoinedNote(new[] { "E" }, "L"));
+        Assert.Equal("Taxiways D and E do not join L in this scenery and were left out.",
+            UndrivenClearanceStart.UnjoinedNote(new[] { "D", "E" }, "L"));
+    }
+
+    // Neither start follows anything cleared, so the route from the aircraft stands; the other began 430 m away.
+    [Fact]
+    public void Both_starts_unjoined_keep_the_route_from_the_aircraft()
+    {
+        var g = UnjoinedStart();
+        var route = new TaxiRouter(g).FindConstrainedPath(NodeAt(g, 0, 0), NodeAt(g, 0.002, -0.010), new List<string> { "E", "L" })!;
+        Assert.NotNull(route.ConstrainedFallbackReason);
+        Assert.True(TaxiLeadIn.KeepAircraftStart(route.ConstrainedFallbackReason, route.ConstrainedFallbackReason));
+        Assert.False(TaxiLeadIn.KeepAircraftStart(route.ConstrainedFallbackReason, null));
+        // A gap further on in the clearance is not the first taxiway's.
+        Assert.False(TaxiLeadIn.KeepAircraftStart("Step 2: No intersection between 'L' and 'E'", route.ConstrainedFallbackReason));
+    }
+
     // --- note ----------------------------------------------------------------------
 
     // A first cleared taxiway the route turns straight back at, but that could not be left out (a pick

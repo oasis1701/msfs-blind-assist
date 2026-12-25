@@ -161,6 +161,9 @@ which aircraft flew a lineup is read by hand from `registration.log`.
 Three environment variables set up the A/B:
 
 - `VP_LEGACY_LINEUPLEAD=1`: the runway lineup tone without its yaw-rate lead, as before STR-25.
+- `VP_LEGACY_SHALLOWSTOP=1`: a destination stop on the pavement moves back at most 200 m, as before HLD-12's 400 m.
+- `VP_LEGACY_NOTICEHEADING=1`: the advance turn notice always worded from the heading, as before STR-16's 40 m.
+- `VP_LEGACY_UNJOINEDSTART=1`: a first cleared taxiway that never meets the next one drops the whole clearance, as before RTE-44.
 - `VP_LINEUP_REACTION=<seconds>`: the delayed lineup pilot (below). Unset flies the standing pilot.
 - `VP_TURN_LEADS=<gentle>,<sharp>,<ceiling>`: the aircraft's taxi-turn leads for the flight's
   manager, which the app wires from the aircraft definition (the Fenix A320: `1.3,1.7,45`). Unset
@@ -2228,3 +2231,23 @@ A harness lesson: isolate a new check before reading an A/B with it. The same ha
 Three builds, the six modes above, 10 shards each: the PR as authored, the same app under the new harness, and the fixed app under the new harness. The harness now takes an end pass only where the graph has a hold line of that runway on each side of it, within 200 m of where the track changes side (`DepartureRig.HoldLineOnEachSide`): before, any change of side up to 150 m beyond an end answered a stop or a "Crossing" call naming that runway. The app holds an end crossing at its near line or not at all, keeps an entry of the runway from the far line as a passage of its own, and the briefing runs its hold pass without end crossings ([HLD-27](invariants/runway-end-crossings.md#hld-27), [HLD-28](invariants/runway-end-crossings.md#hld-28)).
 
 All three builds give the same 8,835 finding lines, line for line, over 20,614 `CODES` lines and 10,115 routes, none changed. `HOLD_FOR_RUNWAY_END` is 34 on each (the 32 above and the two KABQ Turn-pick flights), so the stricter check takes every end crossing flown. No flight of the sweep has a recalculated route that starts at a near line, or an entry of the runway from a far line: those two fixes are pinned by unit tests alone (`RunwayEndCrossingHoldTests`). The KBOS trace above is the same 715 lines on the PR as authored and on the fixed app.
+
+## Fifteenth round — stops on shallow entries, turn notices that agree, unjoined first taxiways (2026-12-25, 100 busiest fs2024 airports, plain navdata)
+
+The modes `taxi` and `departures`, 5,446 scenarios, one build flown twice: with `VP_LEGACY_SHALLOWSTOP`, `VP_LEGACY_NOTICEHEADING` and `VP_LEGACY_UNJOINEDSTART` set, and without ([HLD-12](invariants/runway-holds.md#hld-12), [STR-16](invariants/taxi-steering.md#str-16), [RTE-44](invariants/route-runway-start.md#rte-44)).
+
+| Code | Flights fixed | New |
+| --- | --- | --- |
+| `TURN_ADVANCE_OTHER_WAY` | 222 | 12 |
+| `HOLD_STOP_ON_RUNWAY_PAVEMENT` | 6 | 0 |
+| `DEST_RUNWAY_ENTERED_UNHELD` | 4 | 0 |
+| `HOLD_WITHOUT_RUNWAY` | 5 | 0 |
+| `TAXI_OFF_PAVEMENT` | 7 | 0 |
+| `LINEUP_LEAVES_MAPPED_PAVEMENT` | 3 | 0 |
+| `LINEUP_WRONG_PLACE` | 0 | 2 |
+| `TAXI_RECALC_WHILE_FOLLOWING` | 0 | 1 |
+
+- 17 of 4,730 routes changed. The runway ones stop earlier (KPDX 28R at A5, RPLL 06 and 24 at R4, KSDF 17L at B, ZGGG 19L at F3, RJTT 22 at T8). The longer ones now start at the aircraft instead of across an unrouted gap.
+- Most of the 12 new turn findings are reversals the route itself calls 180 degrees, where the side of the turn is a coin toss.
+- The two new lineup findings are entries where the pilot used to be stopped on the runway: from the clear stop the shallow entry leads farther along before "Lined up".
+- Still on the pavement after this: a stop between two runways too close together for any clear node (KMEM, ZSSS, KLSV, KPHX), a taxiway drawn along a runway (KLAX H8/H9), KPDX 28L at B4, and KABQ's crossing runways.

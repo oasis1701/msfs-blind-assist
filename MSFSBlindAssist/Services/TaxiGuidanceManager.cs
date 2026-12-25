@@ -482,6 +482,7 @@ public partial class TaxiGuidanceManager : IDisposable
     private const double APPROACH_ANNOUNCE_SEC_LEAD = 10.0;      // desired lead time at current ground speed
     private const double SHARP_TURN_APPROACH_FACTOR = 1.5;       // a sharp turn's advance notice comes this much earlier
     private const double TURN_WORD_APPROACH_M = RouteAhead.DirectionMetres;   // route taken for its direction into and out of a junction (RouteAhead)
+    private const double NOTICE_ROUTE_DIRECTION_MIN_M = 40.0;    // an advance notice this far out takes its word from the route, not the heading
     private const double ADVANCE_NOTICE_AHEAD_MIN_KTS = 1.0;     // a junction beyond the current segment is announced only once moving
     private const double TURN_IMMINENT_MIN_M = 20.0;             // floor: ~65ft (slow taxi, stopped)
     private const double TURN_IMMINENT_MAX_M = 75.0;             // ceiling: ~245ft (fast jet taxi)
@@ -4628,6 +4629,25 @@ public partial class TaxiGuidanceManager : IDisposable
            || RouteReachesRunwayAfter(_route.Segments, _currentSegmentIndex, holdNodeId, _graph.RunwayCenterlines);
 
     /// <summary>
+    /// How far the aircraft turns, right positive, following the entry stub from <paramref name="headingTrue"/> onto the
+    /// runway heading: the turns added up leg by leg, so a near-reversal keeps the side the stub takes it. The two
+    /// headings alone cannot tell (EIDW 16 from N4: 337 to 158 degrees read as a right turn by 1 degree, and the
+    /// stub, with the tone, goes left). Pure, <c>DestinationHoldOffPavementTests</c>.
+    /// </summary>
+    internal static double TurnAlongStub(IReadOnlyList<(double Lat, double Lon)> stub, double headingTrue, double runwayHeadingTrue)
+    {
+        double total = 0, heading = headingTrue;
+        for (int i = 1; i < stub.Count; i++)
+        {
+            if (TaxiGraph.FastDistanceMeters(stub[i - 1].Lat, stub[i - 1].Lon, stub[i].Lat, stub[i].Lon) < 1.0) continue;
+            double bearing = NavigationCalculator.CalculateBearing(stub[i - 1].Lat, stub[i - 1].Lon, stub[i].Lat, stub[i].Lon);
+            total += NormalizeAngle(bearing - heading);
+            heading = bearing;
+        }
+        return total + NormalizeAngle(runwayHeadingTrue - heading);
+    }
+
+    /// <summary>
     /// <see cref="RouteReachesRunwayAfter(int)"/> on a given route, for the segment being flown. The
     /// node is looked for from <see cref="ON_ROUTE_TRACKING_SEGMENTS_BACK"/> segments behind it onward,
     /// so the occurrence ahead wins on a route through a node twice, and only then back toward the
@@ -5115,7 +5135,7 @@ public partial class TaxiGuidanceManager : IDisposable
             if (turnDir.Length > 0 && _lineupStubActive && _route?.RunwayEntryStub is { Count: >= 2 } st
                 && Math.Abs(NormalizeAngle(NavigationCalculator.CalculateBearing(
                        st[0].Lat, st[0].Lon, st[^1].Lat, st[^1].Lon) - _lastHeading)) < 45)
-                turnDir = headingError > 0 ? " Continue onto the runway, then turn right." : " Continue onto the runway, then turn left.";
+                turnDir = TurnAlongStub(st, _lastHeading, _lineupHeadingTrue) > 0 ? " Continue onto the runway, then turn right." : " Continue onto the runway, then turn left.";
 
             // Terse — pilot already knows what they were cleared for when they pressed Continue.
             // The TONE does the actual lineup work; verbal info is just an event marker. We

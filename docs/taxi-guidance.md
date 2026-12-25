@@ -135,6 +135,15 @@ below). Until stage 4 of the Taxi UI Redesign (2026-11) it had a list of its own
 mirroring the intersection block), with a spoken fallback and an auto-untick when the runway had
 none; with nothing to offer, the one list now simply holds Full length and the intersections.
 
+**Start-of-runway entries and unjoined first taxiways (2026-12-25, CYVR 08R; [ENT-8](invariants/runway-start-entries.md#ent-8), [RTE-44](invariants/route-runway-start.md#rte-44)).** `TaxiGraph.GetEntriesBehindLineup`
+offers the taxiways that join more than 100 m nearer the runway's start than the start-row lineup point (CYVR L6, LFPG
+27L Q6), named by the online name of that piece when it has exactly one: "L6 (L in this scenery), 12,200 feet
+remaining, start of runway". A SayIntentions taxi_route that ends with one selects it
+(`RunwayEntryList.IndexOfClearedStart`). `UndrivenClearanceStart.CountUnjoined` leaves out a leading taxiway that never
+meets the next one when the aircraft is not on it and the rest can be honoured from the aircraft, and says so; before,
+the whole clearance was dropped and the route began on that taxiway, 430 m away. Measured on 85 airports: 319 ordinary
+clearances unchanged, 315 with a stray first taxiway fell back 231 -> 43, all 79 start entries held off the pavement.
+
 - **Data:** `OsmTaxiSource` fetches `holding_position` nodes (ref, name-tag fallback) into
   `AirportTaxiData.HoldingPoints`; `AugmentingAirportDataProvider.GetHoldingPoints(icao)` serves
   them from the per-ICAO cache (no fetch of its own; empty when augmentation is off/uncached —
