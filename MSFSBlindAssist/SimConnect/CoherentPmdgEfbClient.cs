@@ -245,6 +245,13 @@ namespace MSFSBlindAssist.SimConnect
             => new("TFDi_MD11_efb", "coherent-md11-efb-agent.js", "__MSFSBA_MD11_EFB", side: null);
 
         /// <summary>
+        /// The iniBuilds A300 tablet. One view ("VCockpit18 - iniEfbA300"), so no side probe. A
+        /// Bootstrap-styled page with a real DOM (docs/a300.md).
+        /// </summary>
+        public static CoherentPmdgEfbClient ForA300()
+            => new("iniEfbA300", "coherent-a300-efb-agent.js", "__MSFSBA_A300_EFB", side: null);
+
+        /// <summary>
         /// MSFS 2024's own tablet: ONE view, "Electronic Flight Bag"
         /// (coui://html_ui/efb_ui/efb_os/efb_ui.html), part of the sim's UI rather than any aircraft,
         /// so it is the same view on every MSFS 2024 aircraft. MSFS 2020 has none, and the client

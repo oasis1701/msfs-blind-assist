@@ -422,6 +422,16 @@ public class UserSettings
         [JsonIgnore]
         public HashSet<string> Md11DisabledMonitorVariablesSet { get; private set; } = new HashSet<string>();
 
+        // Monitor Manager (Ctrl+M, A300MonitorManagerForm). Consulted in MainForm.OnSimVarUpdated
+        // when AircraftCode == "INI_A300" — at the generic gate AND via the Suppressed wrap
+        // (DefAnnounceMuteSets), because the A300 speaks its master lights and levers from INSIDE
+        // ProcessSimVarUpdate, where the generic gate never runs. Persisted across sessions.
+        public List<string> A300DisabledMonitorVariables { get; set; } = new List<string>();
+
+        /// <summary>Runtime-only HashSet sidecar of <see cref="A300DisabledMonitorVariables"/>. See <see cref="FenixDisabledMonitorVariablesSet"/>.</summary>
+        [JsonIgnore]
+        public HashSet<string> A300DisabledMonitorVariablesSet { get; private set; } = new HashSet<string>();
+
         // iniBuilds A350 Monitor Manager (Ctrl+M, A350MonitorManagerForm). Consulted when AircraftCode ==
         // "INI_A350" at the generic gate (its switch combos) AND via the Suppressed wrap (its lights, which the
         // definition speaks from inside ProcessSimVarUpdate). Persisted across sessions.
@@ -674,8 +684,8 @@ public class UserSettings
         }
 
     /// <summary>
-    /// Rebuilds the nine *DisabledMonitorVariables HashSet sidecars from their backing Lists.
-    /// Every known mutation of those lists (the Fenix/PMDG/A380/HS787/A32NX/iFly/MD-11/757/A350 monitor-manager
+    /// Rebuilds the ten *DisabledMonitorVariables HashSet sidecars from their backing Lists.
+    /// Every known mutation of those lists (the Fenix/PMDG/A380/HS787/A32NX/iFly/MD-11/757/A350/A300 monitor-manager
     /// forms' ItemCheck handlers, FlyByWireA380Definition's ToggleECAMMonitoring hotkey, and
     /// SettingsManager.SeedFenixMonitorDefaults) is immediately followed by SettingsManager.Save,
     /// which calls this — so a mutation is never visible to the List without also being visible
@@ -691,6 +701,7 @@ public class UserSettings
         A32NXDisabledMonitorVariablesSet = new HashSet<string>(A32NXDisabledMonitorVariables);
         IFlyDisabledMonitorVariablesSet = new HashSet<string>(IFlyDisabledMonitorVariables);
         Md11DisabledMonitorVariablesSet = new HashSet<string>(Md11DisabledMonitorVariables);
+        A300DisabledMonitorVariablesSet = new HashSet<string>(A300DisabledMonitorVariables);
         A350DisabledMonitorVariablesSet = new HashSet<string>(A350DisabledMonitorVariables);
         BBS757DisabledMonitorVariablesSet = new HashSet<string>(BBS757DisabledMonitorVariables);
     }

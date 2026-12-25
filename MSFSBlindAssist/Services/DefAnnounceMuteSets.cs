@@ -54,6 +54,7 @@ public static class DefAnnounceMuteSets
         "TFDI_MD11" => settings.Md11DisabledMonitorVariablesSet,
         "INI_A350" => settings.A350DisabledMonitorVariablesSet,
         "FBW_A380" => settings.A380DisabledMonitorVariablesSet,
+        "INI_A300" => settings.A300DisabledMonitorVariablesSet,
         "BBS_757" => settings.BBS757DisabledMonitorVariablesSet,
         _ when aircraftCode.StartsWith("PMDG_", StringComparison.Ordinal) => settings.PMDGDisabledMonitorVariablesSet,
         _ => null,

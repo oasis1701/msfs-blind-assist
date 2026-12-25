@@ -248,6 +248,11 @@ public partial class MainForm
                     // MD-11 — all three MCDUs as text from the MD11MCDU client data area.
                     ShowMd11McduDialog();
                 }
+                else if (currentAircraft is IniA300Definition)
+                {
+                    // Both MCDUs as text from the aircraft's MCDU export.
+                    ShowA300McduDialog();
+                }
                 else if (currentAircraft?.AircraftCode == "BBS_757")
                 {
                     // BlueBird 757 — both CDUs as text from the aircraft's Comm Bus, over Coherent.
@@ -289,6 +294,10 @@ public partial class MainForm
                 else if (currentAircraft?.AircraftCode == "HS_787")
                 {
                     announcer.AnnounceImmediate("787 E F B not available.");
+                }
+                else if (currentAircraft is IniA300Definition)
+                {
+                    ShowA300EfbDialog();
                 }
                 else if (currentAircraft?.AircraftCode == "TFDI_MD11")
                 {

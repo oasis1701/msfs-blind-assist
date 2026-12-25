@@ -560,9 +560,9 @@ public partial class MainForm : Form
         // Set window title
         this.Text = "MSFS Blind Assist";
 
-        // Initial menu visibility for aircraft-conditional items (e.g., the
-        // PMDG-only FMC Settings entry). Subsequent aircraft swaps re-call
-        // UpdateAircraftSpecificMenuItems via SwitchAircraft.
+        // Initial menu visibility for aircraft-conditional items (e.g., the FMC
+        // Settings entry, shown only for the aircraft UpdateAircraftSpecificMenuItems
+        // names). Subsequent aircraft swaps re-call it via SwitchAircraft.
         UpdateAircraftSpecificMenuItems();
 
         // Start the PROG-page monitor if the current aircraft is PMDG and
@@ -763,6 +763,8 @@ public partial class MainForm : Form
         // to happen here as well — otherwise every panel row opens without a state, and nothing
         // is described until the pilot's first press. Idempotent: a later switch re-attaches.
         if (currentAircraft is TFDiMD11Definition startupMd11) startupMd11.Attach(simConnectManager);
+        // The A300 likewise: its writes need the manager before the first panel opens.
+        if (currentAircraft is IniA300Definition startupA300) startupA300.Attach(simConnectManager);
         if (currentAircraft is IniBuildsA350Definition startupA350) startupA350.Attach(simConnectManager);
         // Likewise the 757's, for the engine type its first section list follows.
         if (currentAircraft is BBS757Definition startupBbs757) startupBbs757.Attach(simConnectManager);
@@ -1655,6 +1657,11 @@ public partial class MainForm : Form
             md11ExitDef.Dispose();
             Log.Debug("MD11", "App exit: definition disposed.");
         }
+
+        // The A300's windows, then its definition, also before Disconnect(): a hold button or a
+        // spring switch still held owes its release, which Dispose sends while the sim is connected.
+        DisposeA300Windows();
+        if (currentAircraft is IniA300Definition a300ExitDef) a300ExitDef.Dispose();
 
         // The A350 too, before Disconnect(): a hold button or a spring switch still held owes its release,
         // which Dispose sends while the sim is connected.
