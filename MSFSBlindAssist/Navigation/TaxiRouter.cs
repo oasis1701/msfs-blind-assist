@@ -74,6 +74,13 @@ public class TaxiRouter
         return ids;
     }
 
+    private const string FirstLegUnconnectedReason = "No intersection between";
+
+    /// <summary>True when the clearance was given up at its first hop: the first cleared taxiway never meets the second.
+    /// A later hop's reason starts with its step number.</summary>
+    public static bool FirstTaxiwayMeetsNoSecond(string? fallbackReason)
+        => fallbackReason?.StartsWith(FirstLegUnconnectedReason, StringComparison.Ordinal) == true;
+
     /// <summary>
     /// Finds a path that follows the specified taxiway sequence.
     /// Falls back to shortest path if the constrained route fails, with reason stored in route.
@@ -268,7 +275,7 @@ public class TaxiRouter
                 }
                 else
                 {
-                    string reason = $"No intersection between '{taxiwaySequence[0]}' and '{secondTaxiway}'";
+                    string reason = $"{FirstLegUnconnectedReason} '{taxiwaySequence[0]}' and '{secondTaxiway}'";
                     Log($"FALLBACK: {reason}");
                     return FallbackShortest(startNodeId, endNodeId, reason);
                 }

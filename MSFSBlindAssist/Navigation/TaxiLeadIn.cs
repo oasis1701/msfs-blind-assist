@@ -117,6 +117,17 @@ public static class TaxiLeadIn
     }
 
     /// <summary>
+    /// Whether to keep the route from the aircraft when the router could not honour the clearance because its
+    /// first taxiway never meets the second, and the route rebuilt from that taxiway falls back for the same
+    /// reason: the rebuilt one follows nothing cleared either, and starts across an unrouted gap (CYVR 08R,
+    /// 2026-12-25: 430 m away on E).
+    /// </summary>
+    public static bool KeepAircraftStart(string? aircraftStartFallbackReason, string? onTaxiwayFallbackReason)
+        => !UndrivenClearanceStart.LegacyUnjoinedStartForHarness
+           && TaxiRouter.FirstTaxiwayMeetsNoSecond(aircraftStartFallbackReason)
+           && TaxiRouter.FirstTaxiwayMeetsNoSecond(onTaxiwayFallbackReason);
+
+    /// <summary>
     /// Spoken/boxed clause inserted after the "via ..." list when a lead-in was
     /// added. Leads with a space so it appends cleanly. Empty when no lead-in.
     /// </summary>

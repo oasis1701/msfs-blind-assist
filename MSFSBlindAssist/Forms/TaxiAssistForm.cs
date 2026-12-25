@@ -1173,7 +1173,8 @@ public class TaxiAssistForm : Form
         IReadOnlyList<string> AppliedTaxiways,
         IReadOnlyList<string> SkippedTaxiways,
         IReadOnlyList<AppliedHoldShort> AppliedHoldShorts,
-        IReadOnlyList<string> SkippedHoldShortRunways);
+        IReadOnlyList<string> SkippedHoldShortRunways,
+        string? RunwayEntry = null);
 
     /// <summary>A hold-short that became a step: the runway designator spelled the way
     /// the airport's runway list (and therefore the router) spells it, and the taxiway
@@ -1829,7 +1830,7 @@ public class TaxiAssistForm : Form
     /// tactical callout discards.</summary>
     public ExternalRouteOutcome ApplyExternalRoute(
         bool isRunway, string destinationLabel, IReadOnlyList<string> taxiways,
-        IReadOnlyList<ExternalHoldShort> holdShorts)
+        IReadOnlyList<ExternalHoldShort> holdShorts, string? lastTaxiwayAsCleared = null)
     {
         ResetRouteShapingControls();
 
@@ -1853,8 +1854,21 @@ public class TaxiAssistForm : Form
                      applied, skipped, appliedHoldShorts, skippedHoldShorts))
             AppendStep(step, speak: false);
 
+        // A clearance that ends with an entry at the start of the runway ("…, L6" to 08R) picks it.
+        string? runwayEntry = null;
+        if (isRunway && destinationApplied)
+        {
+            PopulateRunwayEntries(keepSelection: false);
+            int entry = RunwayEntryList.IndexOfClearedStart(_runwayEntries, lastTaxiwayAsCleared);
+            if (entry >= 0)
+            {
+                cmbRunwayEntry.SelectedIndex = entry;
+                runwayEntry = _runwayEntries[entry].Label;
+            }
+        }
+
         return new ExternalRouteOutcome(
-            destinationApplied, applied, skipped, appliedHoldShorts, skippedHoldShorts);
+            destinationApplied, applied, skipped, appliedHoldShorts, skippedHoldShorts, runwayEntry);
     }
 
     /// <summary>
@@ -3349,6 +3363,9 @@ public class TaxiAssistForm : Form
             rwy.StartLat, rwy.StartLon, rwy.EndLat, rwy.EndLon, halfWidthM,
             lineupLat, lineupLon,
             haveOwnPos ? _aircraftLat : null, haveOwnPos ? _aircraftLon : null);
+        if (lineupLat is { } usualLat && lineupLon is { } usualLon)
+            intersections.InsertRange(0, _graph.GetEntriesBehindLineup(
+                rwy.StartLat, rwy.StartLon, rwy.EndLat, rwy.EndLon, halfWidthM, usualLat, usualLon));
 
         // A set-back hold keeps its kind in its label ("A3 (holding point, ILS hold)"), so a pair
         // at one entrance (EGKK 26L A1/A3, the same entrance and distances) stays tellable apart.
