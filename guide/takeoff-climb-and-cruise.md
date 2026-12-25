@@ -98,7 +98,7 @@ If you learnt the older Takeoff Assist where you steered away from the tone, you
 
 - **Centreline position**, as the distance from the centreline changes by about 10 feet, at most twice a second. The number is in steps of 10 feet and the word is the side you are on: *"2 left"* means you are about 20 feet left of the centreline, so steer right. *"center"* means you are within 25 feet of it. You can mute these and keep just the tone.
 - **Pitch**, whenever it changes by one degree, at most twice a second: *"level"*, *"+5"*, *"+14"*, or *"-1"* for nose down.
-- **Speeds**: *"80 knots"* and *"100 knots"*, on every aircraft. The V-speed calls come from the aircraft itself or from BA's own V-speed callouts, whether or not Takeoff Assist is on (see [Takeoff Speed Callouts](#takeoff-vspeed-callouts)).
+- **Speeds**: *"80 knots"* and *"100 knots"*. On the BlueBird 757-200, which plays its own *"80 knots"*, only *"100 knots"* (see [BlueBird 757-200](boeing-aircraft-and-the-md-11.md#boeing-757-hotkeys)). The V-speed calls come from the aircraft itself or from BA's own V-speed callouts, whether or not Takeoff Assist is on (see [Takeoff Speed Callouts](#takeoff-vspeed-callouts)).
 - **Ground speed**, if you have turned it on (see Settings below), for example *"60 knots."*.
 
 ### The handover to Hand Fly at liftoff {#takeoff-assist-handover}
@@ -153,6 +153,7 @@ Several aircraft get spoken *"V1"*, *"Rotate"* and *"V2"* calls on the takeoff r
 |---|---|---|
 | FlyByWire A320 and Headwind A330 | BA | The MCDU PERF TAKE OFF page |
 | FlyByWire A380 | BA | The PERF page |
+| iniBuilds A350 | BA | The MFD PERF page (the OIS T.O PERF can send them there) |
 | iFly 737 MAX 8 | BA | The FMC |
 | TFDi MD-11 | BA, plus *"N1 70 percent"* | The FMS |
 | Fenix A320 | BA (the Fenix also calls *"V1"* itself, so you hear it twice) | The MCDU PERF TAKE OFF page |
@@ -167,7 +168,7 @@ How they work:
 - On the MD-11, *"N1 70 percent"* is called once when the first engine reaches 70 percent N1, where the autothrottle takes over.
 - Each call can be muted in the Monitor Manager (Output Ctrl+M) with its speed's row (V1, VR, V2). See [The Monitor Manager](core-concepts.md#monitor-manager).
 
-Takeoff Assist's *"80 knots"* and *"100 knots"* come on top of these on every aircraft. Details for each aircraft are in [Airbus Aircraft](airbus-aircraft.md) and [Boeing Aircraft and the MD-11](boeing-aircraft-and-the-md-11.md).
+Takeoff Assist's *"80 knots"* and *"100 knots"* come on top of these on every aircraft. The BlueBird 757-200 plays its own *"80 knots"*, so Takeoff Assist calls only *"100 knots"* there (see [BlueBird 757-200](boeing-aircraft-and-the-md-11.md#boeing-757-hotkeys)). Details for each aircraft are in [Airbus Aircraft](airbus-aircraft.md) and [Boeing Aircraft and the MD-11](boeing-aircraft-and-the-md-11.md).
 
 ## Autopilot Windows {#autopilot-windows}
 
@@ -234,7 +235,7 @@ The TFDi MD-11 has the first three pairs (heading, altitude and speed); its vert
 
 ### Autopilot shortcut keys (FlyByWire Airbuses) {#autopilot-windows-toggles}
 
-On the FlyByWire A320, Headwind A330 and FlyByWire A380, these keys work the engage buttons directly:
+On the FlyByWire A320, Headwind A330, FlyByWire A380 and iniBuilds A350, these keys work the engage buttons directly:
 
 <div class="table-wrap" markdown="1">
 
@@ -366,7 +367,7 @@ To keep things quiet in the cruise, BA never repeats the thousand it just called
 
 Nothing is called on the ground, and nothing is called when you first connect in mid-air: BA notes where you are silently and calls the next crossing.
 
-On the FlyByWire A380 with the metric altitude (MTRS) button on, the calls are every 300 metres instead and say the unit: *"3000 meters"*.
+On the FlyByWire A380 with the metric altitude (MTRS) button on, and on the iniBuilds A350 with METRIC ALT on, the calls are every 300 metres instead and say the unit: *"3000 meters"*.
 
 Turn these calls on or off with **Announce 1,000-foot altitude crossings** on the **Announcements** tab of Settings. They are on by default.
 
@@ -391,7 +392,7 @@ You can also move the lever on those aircraft from the Control Stand panel. Turn
 
 BA announces stabiliser trim as it changes. On most aircraft it is spoken in degrees with a direction, in steps of a tenth of a degree, for example *"Trim up 1.4"*. It stays quiet while the trim only wobbles on the ground. Some aircraft use their own trim units, to match the number the FMC asks for and the trim indicator shows:
 
-- PMDG 737 and iFly 737 MAX 8: *"Trim 5.3"*.
+- PMDG 737, iFly 737 MAX 8 and BlueBird 757-200: *"Trim 5.3"*.
 - PMDG 777: *"Trim 5.25 units"*.
 
 On the Fenix A320 family the degrees are the Fenix's own stabiliser, the same number as the MCDU's take-off trim and the ECAM, so you can trim until BA says the value on your MCDU.
@@ -400,13 +401,13 @@ On every aircraft, press Output Shift+T to turn trim announcements on or off; yo
 
 ### Thrust lever detents {#flying-thrust-detents}
 
-On the FlyByWire A380, BA tells you when the thrust levers reach a detent: Idle, Climb, Flex MCT, TOGA or Reverse. This is a background announcement: if you pick a detent from the Thrust Levers control yourself, your screen reader reads your choice and BA then tells you once the levers actually arrive. On the FlyByWire A320 and Headwind A330, picking a detent from the Thrust Levers control is not repeated back, because your screen reader has already read it.
+On the FlyByWire A380 and the iniBuilds A350, BA tells you when the thrust levers reach a detent: Idle, Climb, Flex MCT, TOGA or Reverse. This is a background announcement: if you pick a detent from the Thrust Levers control yourself, your screen reader reads your choice and BA then tells you once the levers actually arrive. On the FlyByWire A320 and Headwind A330, picking a detent from the Thrust Levers control is not repeated back, because your screen reader has already read it.
 
 ### Cockpit warnings: ECAM and EICAS {#flying-ecam}
 
 Airliners show warnings, cautions and status messages on a central display: ECAM on Airbus aircraft, EICAS on Boeings. BA reads these to you so you know when something needs attention.
 
-On the FlyByWire A320, Headwind A330 and FlyByWire A380, BA speaks ECAM warnings, cautions and memos as they appear. Press Output Ctrl+E to turn these call-outs off or on; you hear *"E W D monitoring disabled"* or *"E W D monitoring enabled"*. Master Warning and Master Caution are always announced. To read the whole display at any time, press Output Alt+E to open the E/WD window.
+On the FlyByWire A320, Headwind A330, FlyByWire A380 and iniBuilds A350, BA speaks ECAM warnings, cautions and memos as they appear. Press Output Ctrl+E to turn these call-outs off or on; you hear *"E W D monitoring disabled"* or *"E W D monitoring enabled"*. Master Warning and Master Caution are always announced. To read the whole display at any time, press Output Alt+E to open the E/WD window.
 
 Other aircraft work in a similar way: the PMDG aircraft announce Master Warning and Master Caution and their annunciator lights, and the HorizonSim 787 announces Master Warning and Master Caution and lists the full EICAS alerts in its Alt+E window. Each aircraft's guide in Part 8 gives the details, and every one of these announcements can be muted in the Monitor Manager.
 
@@ -435,6 +436,8 @@ The lists show the traffic at the moment the window opened. While the window is 
 4. Later, from anywhere, press Output R. BA takes a fresh look and reads each tracked aircraft, for example *"UAL123, 4.2nm, 2,000ft above, 2 o'clock, 310kts"*.
 
 If a tracked aircraft has gone out of range, R reads its last known position followed by *"last known"*. If it has not been seen yet, you hear *"UAL123, not yet in range"*. With nothing tracked, R says *"No tracked aircraft. Add aircraft to track list from the TCAS window."* To stop tracking, choose **Remove from track list** from the same menu.
+
+For an aircraft in the On Ground list the same menu has **Tell me when it has passed**: BA then tells you when that aircraft has gone by, for a clearance that waits for it. See [Waiting for an Aircraft to Pass, and Pushback](ground-traffic.md#traffic-passed).
 
 This is useful for following a friend on a network, or keeping track of the aircraft ahead of you in an approach sequence.
 

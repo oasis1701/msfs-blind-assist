@@ -11,6 +11,8 @@ using B737 = MSFSBlindAssist.FirstOfficer.PMDG737;
 using IFly737 = MSFSBlindAssist.FirstOfficer.IFly737;
 using Md11 = MSFSBlindAssist.FirstOfficer.MD11;
 using A300Fo = MSFSBlindAssist.FirstOfficer.A300;
+using B757 = MSFSBlindAssist.FirstOfficer.BBS757;
+using IniA350 = MSFSBlindAssist.FirstOfficer.A350;
 
 namespace MSFSBlindAssist.Tests.FirstOfficer;
 
@@ -30,6 +32,7 @@ public class BeforeStartAcarsReadbackTests
         new object[] { "FBW A32NX", "BSC_ACARS" }, new object[] { "Headwind A330", "BSC_ACARS" },
         new object[] { "FBW A380", "BSC_ACARS" }, new object[] { "TFDi MD-11", "BSC_ACARS" },
         new object[] { "iniBuilds A300", "BSC_ACARS" },
+        new object[] { "BlueBird 757", "BSC_ACARS" }, new object[] { "iniBuilds A350", "BSC_ACARS" },
     };
 
     private static (string Id, string Label, ChecklistItemType Type, bool HasAction)[] BeforeStartCl(string profile) =>
@@ -44,6 +47,8 @@ public class BeforeStartAcarsReadbackTests
             "FBW A380" => Project(A380.FbwA380ChecklistDefinitions.Build()),
             "TFDi MD-11" => Project(Md11.Md11FoChecklistDefinitions.Build()),
             "iniBuilds A300" => Project(A300Fo.A300FoChecklistDefinitions.Build()),
+            "BlueBird 757" => Project(B757.Bbs757FoChecklistDefinitions.Build()),
+            "iniBuilds A350" => Project(IniA350.A350ChecklistDefinitions.Build()),
             _ => throw new System.ArgumentException(profile),
         };
 

@@ -201,7 +201,7 @@ These are the words you will hear most often on the ground, and what they mean.
 - **"Cleared for takeoff runway 27L"** — you may take off. This is the only phrase that means that.
 - **"Expedite"** — please be quick.
 
-BA's [Taxi Planner](taxi-guidance.md#taxi-planner) is built around these clearances: you enter the taxiways in the order ATC gave them and tell it which runways to hold short of. [Entering an ATC Clearance](taxi-guidance.md#taxi-clearances) has worked examples. If you fly with SayIntentions, BA can even fill the planner in from the controller's last taxi instruction — see [SayIntentions](networks-and-integrations.md#sayintentions).
+BA's [Taxi Planner](taxi-guidance.md#taxi-planner) is built around these clearances: you enter the clearance as a list of steps, in the order ATC gave them: the taxiways (and the direction of a turn when ATC names one), any runway you are cleared to cross, and where to hold short. [Entering an ATC Clearance](taxi-guidance.md#taxi-clearances) has worked examples. If you fly with SayIntentions, BA can even fill the planner in from the controller's last taxi instruction — see [SayIntentions](networks-and-integrations.md#sayintentions).
 
 ### The altimeter setting {#the-altimeter-setting}
 

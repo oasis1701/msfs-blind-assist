@@ -1,0 +1,557 @@
+{
+  "side": 0,
+  "pageClass": "",
+  "bodyDescribed": true,
+  "texts": [
+    {
+      "text": "CHECK FMS MESSAGE",
+      "x": 219,
+      "y": 36,
+      "colour": {
+        "R": 1,
+        "G": 0.55,
+        "B": 0,
+        "A": 1
+      },
+      "owner": -1
+    },
+    {
+      "text": "NAV ACCURACY UPGRADED",
+      "x": 146,
+      "y": 979,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": -1,
+      "background": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      }
+    },
+    {
+      "text": "CONNECT",
+      "x": 86.5,
+      "y": 86.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 1
+    },
+    {
+      "text": "REQUEST",
+      "x": 216,
+      "y": 86.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "REPORT",
+      "x": 363,
+      "y": 74.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 3
+    },
+    {
+      "text": "& MODIFY",
+      "x": 363,
+      "y": 97.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 3
+    },
+    {
+      "text": "MSG",
+      "x": 507.5,
+      "y": 74.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 4
+    },
+    {
+      "text": "RECORD",
+      "x": 507.5,
+      "y": 97.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 4
+    },
+    {
+      "text": "ALL MSG",
+      "x": 186,
+      "y": 308,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "MONITORED MSG",
+      "x": 186,
+      "y": 420,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 6
+    },
+    {
+      "text": "D-ATIS",
+      "x": 626.5,
+      "y": 86.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 19
+    },
+    {
+      "text": "EMER",
+      "x": 734.5,
+      "y": 86.5,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": 20,
+      "background": {
+        "R": 1,
+        "G": 0.55,
+        "B": 0,
+        "A": 1
+      }
+    },
+    {
+      "text": "DLH350",
+      "x": 613,
+      "y": 36,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 20
+    },
+    {
+      "text": "MSG RECORD",
+      "x": 34,
+      "y": 137,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": 20,
+      "background": {
+        "R": 0.7019608,
+        "G": 0.7647059,
+        "B": 0.76862746,
+        "A": 1
+      }
+    },
+    {
+      "text": "CLEAR",
+      "x": 74.5,
+      "y": 978.80286,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 21
+    },
+    {
+      "text": "INFO",
+      "x": 74.5,
+      "y": 1002.2885,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 21
+    },
+    {
+      "text": "",
+      "x": 12,
+      "y": 35.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 22
+    },
+    {
+      "text": "ATC COM",
+      "x": 27,
+      "y": 37,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.7411765,
+        "B": 0.8392157,
+        "A": 1
+      },
+      "owner": 22
+    }
+  ],
+  "elements": [
+    {
+      "kind": "other",
+      "class": "WidgetSwitcherUI",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "WidgetSwitcherTabButton",
+      "x": 25,
+      "y": 48,
+      "w": 123,
+      "h": 57,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "WidgetSwitcherTabButton",
+      "x": 154,
+      "y": 48,
+      "w": 124,
+      "h": 57,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "WidgetSwitcherTabButton",
+      "x": 284,
+      "y": 48,
+      "w": 158,
+      "h": 57,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "WidgetSwitcherTabButton",
+      "x": 449,
+      "y": 48,
+      "w": 117,
+      "h": 57,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 82,
+      "y": 269,
+      "w": 208,
+      "h": 61,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 82,
+      "y": 381,
+      "w": 208,
+      "h": 61,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 24,
+      "y": 888,
+      "w": 184,
+      "h": 61,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 596,
+      "y": 888,
+      "w": 184,
+      "h": 61,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 730,
+      "y": 171,
+      "w": 42,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 730,
+      "y": 213,
+      "w": 42,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 730,
+      "y": 257,
+      "w": 42,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 730,
+      "y": 301,
+      "w": 42,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "DualTextButton",
+      "x": 24,
+      "y": 886,
+      "w": 184,
+      "h": 60,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 596,
+      "y": 886,
+      "w": 184,
+      "h": 60,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 730,
+      "y": 171,
+      "w": 42,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 730,
+      "y": 213,
+      "w": 42,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 730,
+      "y": 257,
+      "w": 42,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 730,
+      "y": 301,
+      "w": 42,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "WidgetSwitcherTabButton",
+      "x": 572,
+      "y": 48,
+      "w": 109,
+      "h": 57,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "WidgetSwitcherTabButton",
+      "x": 689,
+      "y": 48,
+      "w": 91,
+      "h": 57,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MessageListButton",
+      "x": 25,
+      "y": 951,
+      "w": 99,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "menu",
+      "class": "MainHeaderDropdownMenu",
+      "x": 21,
+      "y": 6,
+      "w": 190,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    }
+  ]
+}

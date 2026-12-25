@@ -309,6 +309,16 @@ public partial class HorizonSim787Definition : BaseAircraftDefinition
     public override FCUControlType GetSpeedControlType()          => FCUControlType.SetValue;
     public override FCUControlType GetVerticalSpeedControlType()  => FCUControlType.SetValue;
 
+    // Visual guidance and the landing flare assist: the defaults, with the 787-9's own wheel
+    // offset. Read from its flight_model.cfg by danielw97 (2026-11-09): the main wheels hang
+    // 17.9 ft below the datum at 3° of pitch (17.3 level, 18.2 at 5°). Until then the 787
+    // used the A320's estimated 12, which started its flare about half a second late. Not yet
+    // checked against a recorded landing.
+    public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
+    {
+        FlareAltitudeBiasFt = 18.0
+    };
+
     // No button state mapping needed — 787 uses standard toggle logic
     public override Dictionary<string, string> GetButtonStateMapping() =>
         new Dictionary<string, string>();
@@ -546,18 +556,18 @@ public partial class HorizonSim787Definition : BaseAircraftDefinition
         if (varKey == "HS787_BaroSetting")
         {
             int hpa = (int)Math.Round(value * 33.8639);
-            text = $"{hpa} hPa ({value:0.00} inHg)";
+            text = FormattableString.Invariant($"{hpa} hPa ({value:0.00} inHg)");
             return true;
         }
         // EICAS N1/N2 are 0..1 ratios -> percent; gross weight kg -> tonnes.
         if (varKey is "HS787_EicasN1_1" or "HS787_EicasN1_2" or "HS787_EicasN2_1" or "HS787_EicasN2_2")
         {
-            text = $"{value * 100:0.0} percent";
+            text = FormattableString.Invariant($"{value * 100:0.0} percent");
             return true;
         }
         if (varKey == "HS787_EicasGwKg")
         {
-            text = $"{value / 1000.0:0.0} tonnes";
+            text = FormattableString.Invariant($"{value / 1000.0:0.0} tonnes");
             return true;
         }
         text = "";

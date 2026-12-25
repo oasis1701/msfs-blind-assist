@@ -17,7 +17,7 @@ public class RunwayEventDescriptionTests
         FromNode = new TaxiNode(), ToNode = new TaxiNode(), IsHoldShortPoint = hold, HoldShortRunway = label,
     };
 
-    // --- ExtractRunwayDesignators / LabelNamesOnlyRunway --------------------------------
+    // --- ExtractRunwayDesignators --------------------------------------------------------
 
     [Fact]
     public void Every_runway_a_label_names_is_extracted_in_order()
@@ -28,16 +28,6 @@ public class RunwayEventDescriptionTests
         Assert.Equal(new[] { "09" }, RouteRunwayCrossings.ExtractRunwayDesignators("runway 9 at Q"));
         Assert.Empty(RouteRunwayCrossings.ExtractRunwayDesignators("end of taxiway B"));
         Assert.Empty(RouteRunwayCrossings.ExtractRunwayDesignators(null));
-    }
-
-    [Fact]
-    public void A_label_names_only_a_runway_when_every_runway_it_names_is_that_pavement()
-    {
-        Assert.True(RouteRunwayCrossings.LabelNamesOnlyRunway("runway 06 at D5", "24"));
-        Assert.True(RouteRunwayCrossings.LabelNamesOnlyRunway("runway 06", "6"));
-        Assert.False(RouteRunwayCrossings.LabelNamesOnlyRunway("runway 06 and runway 29", "06"));
-        Assert.False(RouteRunwayCrossings.LabelNamesOnlyRunway("A5", "06"));
-        Assert.False(RouteRunwayCrossings.LabelNamesOnlyRunway(null, "06"));
     }
 
     // --- ComposeSharedLabel ---------------------------------------------------------
@@ -51,10 +41,9 @@ public class RunwayEventDescriptionTests
     }
 
     [Fact]
-    public void A_shared_stop_already_naming_this_pavement_or_a_user_terminator_is_kept()
+    public void A_shared_stop_already_naming_this_pavement_is_kept()
     {
         Assert.Null(RouteRunwayCrossings.ComposeSharedLabel("runway 06", "24"));
-        Assert.Null(RouteRunwayCrossings.ComposeSharedLabel("end of taxiway B", "29"));
     }
 
     // --- ComposeHoldShortInstruction ------------------------------------------------
@@ -206,17 +195,34 @@ public class RunwayEventDescriptionTests
         => Assert.Null(RouteRunwayCrossings.ComposeCrossingLabel("runway N at A", "N"));
 
     [Fact]
-    public void A_compass_point_runway_can_be_cleared_and_has_a_reciprocal()
+    public void A_compass_point_runway_has_a_reciprocal()
     {
-        Assert.True(RouteRunwayCrossings.LabelNamesOnlyRunway("runway NE at A5", "NE"));
-        // Cleared across "S" must clear a stop labelled for its own other end, "N".
-        Assert.True(RouteRunwayCrossings.LabelNamesOnlyRunway("runway N at A", "S"));
-        Assert.False(RouteRunwayCrossings.LabelNamesOnlyRunway("runway N at A", "E"));
+        // Cleared across "S" clears a stop labelled for its own other end, "N": ClearedCrossingHoldsTests.
         Assert.Equal("S", RouteRunwayCrossings.Reciprocal("N"));
         Assert.Equal("N", RouteRunwayCrossings.Reciprocal("S"));
         Assert.Equal("W", RouteRunwayCrossings.Reciprocal("E"));
         Assert.Equal("SW", RouteRunwayCrossings.Reciprocal("NE"));
         Assert.Equal("NW", RouteRunwayCrossings.Reciprocal("SE"));
+    }
+
+    // --- a crossing the pilot is cleared across ----------------------------------------------
+
+    private static TaxiRouteRunwayEvent Cleared(string d, string? at = null)
+        => new() { Kind = RunwayEventKind.Crossing, Designator = d, Held = true, Cleared = true, Location = at };
+
+    [Fact]
+    public void A_cleared_crossing_is_named_as_cleared_and_not_as_a_stop()
+        => Assert.Equal("cleared across runway 24L at P, crossing runway 27",
+            RouteRunwayCrossings.DescribeRunwayEvents(new[] { Cross("27"), Cleared("24L", "P") }));
+
+    [Fact]
+    public void A_cleared_crossing_never_reads_as_having_no_hold_short_point()
+    {
+        Assert.Equal("cleared across runway 24L at P",
+            RouteRunwayCrossings.DescribeRunwayEvents(new[] { Cleared("24L", "P") }));
+        var unheld = Cleared("24L", "P");
+        unheld.Held = false;
+        Assert.Equal("cleared across runway 24L at P", RouteRunwayCrossings.DescribeRunwayEvents(new[] { unheld }));
     }
 
     [Fact]

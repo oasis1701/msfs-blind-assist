@@ -1,0 +1,1 @@
+A SayIntentions taxi import (Input Ctrl+Shift+Y) now unticks the "Full-length departure (requires backtrack)" box. Before, if you had ticked it yourself, it stayed ticked after an import to a runway, so the route included a backtrack the clearance never gave, without telling you. If an import cannot find its destination, it now leaves the box as you had it.

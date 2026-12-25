@@ -178,7 +178,7 @@ public class NavRadiosForm : Form
             var radio = _radios[i];
             if (ParseFrequency(_freqBoxes[i].Text, radio.MinMHz, radio.MaxMHz) is not double freq)
             {
-                Reject(_freqBoxes[i], $"{radio.Name} frequency must be between {radio.MinMHz.ToString("0.00", Inv)} and {radio.MaxMHz.ToString("0.00", Inv)} megahertz");
+                Reject(_freqBoxes[i], FrequencyRefusal(_freqBoxes[i].Text, $"{radio.Name} frequency", radio.MinMHz, radio.MaxMHz));
                 return;
             }
             if (ParseCourse(_courseBoxes[i].Text) is not int course)
@@ -196,6 +196,21 @@ public class NavRadiosForm : Form
         Close();
         RestoreFocus();
     }
+
+    /// <summary>Which of the two refusals a frequency <see cref="ParseFrequency"/> turned down gets.</summary>
+    internal static string FrequencyRefusal(string text, string fieldName, double minMHz, double maxMHz) =>
+        double.TryParse(text.Trim().Replace(',', '.'), NumberStyles.Float, Inv, out double v) && double.IsFinite(v)
+            ? FrequencyOutOfRangeMessage(fieldName, minMHz, maxMHz)
+            : FrequencyNotANumberMessage(fieldName, minMHz, maxMHz);
+
+    /// <summary>What a frequency field says when what was typed is no number. The band's limits are spoken with a
+    /// decimal point whatever the PC's regional settings, as the fields show them.</summary>
+    internal static string FrequencyNotANumberMessage(string fieldName, double minMHz = 108.00, double maxMHz = 117.95) =>
+        FormattableString.Invariant($"{fieldName} must be a number between {minMHz:0.00} and {maxMHz:0.00} megahertz");
+
+    /// <summary>What a frequency field says when the number typed is outside the radio's band.</summary>
+    internal static string FrequencyOutOfRangeMessage(string fieldName, double minMHz = 108.00, double maxMHz = 117.95) =>
+        FormattableString.Invariant($"{fieldName} must be between {minMHz:0.00} and {maxMHz:0.00} megahertz");
 
     private void Reject(TextBox box, string message)
     {

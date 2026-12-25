@@ -35,34 +35,35 @@ public partial class PMDG777Definition : BaseAircraftDefinition, IPMDGAircraft
     public override FCUControlType GetSpeedControlType() => FCUControlType.SetValue;
     public override FCUControlType GetVerticalSpeedControlType() => FCUControlType.SetValue;
 
-    // Heavy widebody — lower approach AoA, slightly higher Vref, slower pitch authority than
-    // A320. All values measured against the PMDG 777's coupled ILS autoland:
+    // Heavy widebody. The rate caps are the measured ones every airliner has (2.5 and 3;
+    // VisualGuidanceToneRateTests): the pitch 2.0 that stood here, for a slower pitch
+    // authority, was never measured and changed nothing to hear (2026-11-09). The glideslope bias and the flare height were measured against the PMDG 777's
+    // coupled ILS autoland; the wheel offset is read from its file:
     // - GlideslopeAltitudeBiasFt = 80: a correctly-flown glideslope reads near-zero on VG (the
     //   first uncorrected run measured ~80 ft high; corrected residual is ±10 ft, acceptable).
-    // - FlareAltitudeBiasFt = 40: in flare attitude the SimConnect datum sits ~40 ft above the
-    //   wheels. Each in-sim test bumped the value by 10 ft to chase the actual fire-point:
-    //   run 1 (bias=0, trigger=30) → fired at RA 10. run 2 (bias=20, trigger=30) → fired at
-    //   RA 20. run 3 (bias=30, trigger=40) → fired at RA 30. The pattern is linear: each +10
-    //   of bias moves the fire-point up by +10. Real offset = 40, locking the cue at RA 40.
+    // - FlareAltitudeBiasFt = 16: read from the 777-300ER's flight_model.cfg (2026-11-09): the
+    //   main wheels hang 15.8 ft below the datum at 3° of pitch (15.1 level, 16.3 at 5°). The
+    //   -200 variants and the freighter were not read, and no recorded landing has confirmed
+    //   it yet (the recording's last height before the stop is this number). It was 40, chased
+    //   over three in-sim runs that do not agree: bias 0 with the cue at 30 ft fired at RA 10
+    //   (an offset of 20), bias 20 at 30 ft fired at RA 20 (30), bias 30 at 40 ft fired at
+    //   RA 30 (40). With 40 the flare and its calls came about 2 s early at 700 fpm, and the
+    //   flare reached its touchdown rate with the wheels 24 ft up.
     // - FlareTriggerWheelHeightFt = 40: the PMDG 777 autoland begins its flare at ~40 ft RA;
-    //   timing VG's cue to match lets a hand-flying pilot mirror the autoland.
-    // - FlareTargetPitchDeg = 4.5: Boeing FCTM specifies a 2–3° pitch increase from approach
-    //   attitude during flare. Approach pitch on the 777 is ~+1.5°, so flare ≈ +4–4.5°. The
-    //   shared default of 6° was tuned for Airbus and overshoots the 777 by ~1.5°.
-    // - TonePitchRangeDeg = 10: the default 6° gave 50 Hz/° of beat (too dissonant at the
-    //   ±0.1° pitch errors a stabilized approach produces). 10° = 30 Hz/° — gentler at small
-    //   errors, still clearly audible when off.
+    //   timing VG's cue to match lets a hand-flying pilot mirror the autoland. Since visual
+    //   guidance stage 6 it is the backstop: the flare starts about 4.3 s before touchdown or
+    //   here, whichever comes first, and eases the descent rate instead of asking a fixed pitch.
+    // - The pitch tone covers the default 6° (50 Hz/°), as on every aircraft
+    //   (VisualGuidanceToneSoundTests; the owner, 2026-11-09, until the tones themselves are
+    //   redesigned). It was 10° here (30 Hz/°) from May 2026: 6° was found too dissonant at the
+    //   ±0.1° pitch errors a stabilized approach produces. Worth weighing in that redesign.
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
-        TypicalApproachAoaDeg     = 4.5,
-        ReferenceVrefKnots        = 145.0,
-        MaxPitchRateDegPerSec     = 2.0,
+        MaxPitchRateDegPerSec     = 2.5,
         MaxBankRateDegPerSec      = 3.0,
         GlideslopeAltitudeBiasFt  = 80.0,
-        FlareAltitudeBiasFt       = 40.0,
-        FlareTriggerWheelHeightFt = 40.0,
-        FlareTargetPitchDeg       = 4.5,
-        TonePitchRangeDeg         = 10.0
+        FlareAltitudeBiasFt       = 16.0,
+        FlareTriggerWheelHeightFt = 40.0
     };
 
     // MEASURED 2026-06-11 (KSFO, B77W, 6 turns): the 1.0 s prior over-led —
@@ -6877,7 +6878,7 @@ public partial class PMDG777Definition : BaseAircraftDefinition, IPMDGAircraft
         if (varName == "MCP_IASMach")
         {
             if (value < 10)
-                announcer.Announce($"MCP Mach {value:F2}");
+                announcer.Announce(FormattableString.Invariant($"MCP Mach {value:F2}"));
             else
                 announcer.Announce($"MCP speed {(int)Math.Round(value)} knots");
             return true;
@@ -6916,7 +6917,7 @@ public partial class PMDG777Definition : BaseAircraftDefinition, IPMDGAircraft
         if (varName == "MCP_FPA")
         {
             float fpa = (float)value;
-            announcer.Announce($"FPA {fpa:F1} degrees");
+            announcer.Announce(FormattableString.Invariant($"FPA {fpa:F1} degrees"));
             return true;
         }
 
@@ -7052,28 +7053,28 @@ public partial class PMDG777Definition : BaseAircraftDefinition, IPMDGAircraft
         if (varName == "COM1_ActiveFreq")
         {
             if (_lastComActiveFreq1 > 0 && Math.Abs(value - _lastComActiveFreq1) > 0.001)
-                announcer.Announce($"COM1 active {value:F3}");
+                announcer.Announce(FormattableString.Invariant($"COM1 active {value:F3}"));
             _lastComActiveFreq1 = value;
             return true;
         }
         if (varName == "COM_STANDBY_FREQUENCY_SET:1")
         {
             if (_lastComStandbyFreq1 > 0 && Math.Abs(value - _lastComStandbyFreq1) > 0.001)
-                announcer.Announce($"COM1 standby {value:F3}");
+                announcer.Announce(FormattableString.Invariant($"COM1 standby {value:F3}"));
             _lastComStandbyFreq1 = value;
             return true;
         }
         if (varName == "COM2_ActiveFreq")
         {
             if (_lastComActiveFreq2 > 0 && Math.Abs(value - _lastComActiveFreq2) > 0.001)
-                announcer.Announce($"COM2 active {value:F3}");
+                announcer.Announce(FormattableString.Invariant($"COM2 active {value:F3}"));
             _lastComActiveFreq2 = value;
             return true;
         }
         if (varName == "COM_STANDBY_FREQUENCY_SET:2")
         {
             if (_lastComStandbyFreq2 > 0 && Math.Abs(value - _lastComStandbyFreq2) > 0.001)
-                announcer.Announce($"COM2 standby {value:F3}");
+                announcer.Announce(FormattableString.Invariant($"COM2 standby {value:F3}"));
             _lastComStandbyFreq2 = value;
             return true;
         }
@@ -7159,7 +7160,7 @@ public partial class PMDG777Definition : BaseAircraftDefinition, IPMDGAircraft
                 {
                     float speed = (float)dm.GetFieldValue("MCP_IASMach");
                     string speedText = speed < 10f
-                        ? $"Mach {speed:F2}"
+                        ? FormattableString.Invariant($"Mach {speed:F2}")
                         : $"Speed {(int)Math.Round(speed)} knots";
                     string speedMode = "";
                     if ((int)dm.GetFieldValue("MCP_annunFLCH") > 0) speedMode = ", FLCH";
@@ -7190,7 +7191,7 @@ public partial class PMDG777Definition : BaseAircraftDefinition, IPMDGAircraft
                 if (vsMode == 1)
                 {
                     float fpa = (float)dm.GetFieldValue("MCP_FPA");
-                    announcer.AnnounceImmediate($"FPA {fpa:+0.0;-0.0;0.0} degrees{vsEngaged}");
+                    announcer.AnnounceImmediate(FormattableString.Invariant($"FPA {fpa:+0.0;-0.0;0.0} degrees{vsEngaged}"));
                 }
                 else
                 {
@@ -7367,7 +7368,7 @@ public partial class PMDG777Definition : BaseAircraftDefinition, IPMDGAircraft
                                         .ToString(System.Globalization.CultureInfo.InvariantCulture);
                                     string etaStr = !string.IsNullOrEmpty(prog.ETAToDest) ? $" {prog.ETAToDest}" : "";
                                     string fuelStr = prog.LandingFuel >= 0
-                                        ? $", landing fuel {prog.LandingFuel:F1}"
+                                        ? FormattableString.Invariant($", landing fuel {prog.LandingFuel:F1}")
                                         : "";
                                     announcer.AnnounceImmediate(
                                         $"Distance to destination: {distStr}{etaStr}{fuelStr}");
@@ -7520,7 +7521,7 @@ public partial class PMDG777Definition : BaseAircraftDefinition, IPMDGAircraft
         if (dm == null) return;
         float speed = (float)dm.GetFieldValue("MCP_IASMach");
         string speedText = speed < 10f
-            ? $"Mach {speed:F2}"
+            ? FormattableString.Invariant($"Mach {speed:F2}")
             : $"Speed {(int)Math.Round(speed)} knots";
         announcer.AnnounceImmediate(speedText);
     }
@@ -7541,7 +7542,7 @@ public partial class PMDG777Definition : BaseAircraftDefinition, IPMDGAircraft
         if (vsMode == 1)
         {
             float fpa = (float)dm.GetFieldValue("MCP_FPA");
-            announcer.AnnounceImmediate($"FPA {fpa:+0.0;-0.0;0.0} degrees");
+            announcer.AnnounceImmediate(FormattableString.Invariant($"FPA {fpa:+0.0;-0.0;0.0} degrees"));
         }
         else
         {

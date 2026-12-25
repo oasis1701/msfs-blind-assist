@@ -366,6 +366,13 @@ public partial class MainForm
                     return; // Skip announcement for disabled variable
                 }
 
+                // Check if disabled in the iniBuilds A350 Monitor Manager (its switch combos speak here).
+                if (currentAircraft.AircraftCode == IniBuildsA350Definition.Code &&
+                    Settings.SettingsManager.Current.A350DisabledMonitorVariablesSet.Contains(e.VarName))
+                {
+                    return; // Skip announcement for disabled variable
+                }
+
                 // Check if disabled in the A380 Monitor Manager.
                 if (currentAircraft.AircraftCode == "FBW_A380" &&
                     Settings.SettingsManager.Current.A380DisabledMonitorVariablesSet.Contains(e.VarName))
@@ -400,6 +407,14 @@ public partial class MainForm
                     return; // Skip announcement for disabled variable
                 }
 
+                // Check if disabled in the BlueBird 757 Monitor Manager (its status rows speak here;
+                // the base call-outs it speaks from ProcessSimVarUpdate take the Step-2.5 wrap).
+                if (currentAircraft.AircraftCode == "BBS_757" &&
+                    Settings.SettingsManager.Current.BBS757DisabledMonitorVariablesSet.Contains(e.VarName))
+                {
+                    return; // Skip announcement for disabled variable
+                }
+
                 // Suppress the generic announce for a var the iFly autopilot window
                 // JUST wrote: the focused button's label rename is the screen-reader
                 // feedback (NVDA reads the name change), so the Step-6 announce would
@@ -411,6 +426,13 @@ public partial class MainForm
                     // Update the baseline silently, same as the _uiSetEcho gate below —
                     // otherwise a later genuine change BACK to the pre-click value is
                     // swallowed because the monitor still holds the stale pre-echo baseline.
+                    simVarMonitor.SetBaseline(e.VarName, e.Value);
+                    return;
+                }
+
+                // The same for a row the A350's ND window just set from its own mode or range box.
+                if (currentAircraft is IniBuildsA350Definition a350EchoDef && a350EchoDef.WindowEchoActive(e.VarName))
+                {
                     simVarMonitor.SetBaseline(e.VarName, e.Value);
                     return;
                 }
@@ -436,11 +458,11 @@ public partial class MainForm
                     if (varDef.ValueDescriptions.TryGetValue(e.Value, out string? desc))
                         description = $"{varDef.DisplayName}: {desc}";
                     else if (!varDef.OnlyAnnounceValueDescriptionMatches)
-                        description = $"{varDef.DisplayName}: {e.Value}";
+                        description = FormattableString.Invariant($"{varDef.DisplayName}: {e.Value}");
                 }
                 else if (string.IsNullOrEmpty(description))
                 {
-                    description = $"{varDef.DisplayName}: {e.Value}";
+                    description = FormattableString.Invariant($"{varDef.DisplayName}: {e.Value}");
                 }
 
                 // Generic ARINC429 auto-decode for the announce path (only reached for vars
@@ -528,9 +550,9 @@ public partial class MainForm
         // below returns for INDICATED_ALTITUDE before speaking, so only these callouts speak.
         if (e.VarName == "INDICATED_ALTITUDE")
         {
-            // Metres under the A380's metric altitude (FCU MTRS), as the A / Q read-outs below.
-            altitudeCalloutAnnouncer.ProcessAltitude(e.Value, _lastOnGround,
-                metric: currentAircraft is Aircraft.FlyByWireA380Definition a380Callouts && a380Callouts.MetricAlt);
+            // Metres under the aircraft's metric altitude (the A380's FCU MTRS, the A350's METRIC ALT), as the A / Q
+            // read-outs below.
+            altitudeCalloutAnnouncer.ProcessAltitude(e.Value, _lastOnGround, metric: currentAircraft?.MetricAltitude == true);
             // 1 Hz gate for the manual-landing flare assist: starts/stops its dedicated
             // SIM_FRAME feed when armed + within the approach altitude window. No-op
             // (single flag compare) when the assist isn't armed.
@@ -647,10 +669,13 @@ public partial class MainForm
             takeoffAssistManager.ProcessPitchUpdate(e.Value);
         }
 
-        // Handle takeoff assist IAS updates (for speed callouts)
+        // Handle takeoff assist IAS updates (for speed callouts). An aircraft that plays its own
+        // speed callouts (the BlueBird 757) hears takeoff assist's "100 knots" but not its "80 knots";
+        // read per sample, so it follows the aircraft loaded now.
         if (e.VarName == "TAKEOFF_ASSIST_IAS" && takeoffAssistManager.IsActive)
         {
-            takeoffAssistManager.ProcessSpeedUpdate(e.Value);
+            takeoffAssistManager.ProcessSpeedUpdate(e.Value,
+                aircraftCallsOwnSpeeds: currentAircraft.PlaysOwnTakeoffSpeedCallouts);
         }
 
         // Handle taxi guidance position updates (active during Taxiing, LiningUp,
@@ -767,6 +792,10 @@ public partial class MainForm
             // etc.) that have a SimConnectManager reference can read the latest
             // air/ground state without a separate MainForm dependency.
             simConnectManager.LastKnownOnGround = onGround;
+            // Visual guidance takes "on the ground" from this flag alone, never from a height.
+            // Passed on here, whether or not it is active, so it never disagrees with the
+            // touchdown edge that switches it off below (VG-11).
+            visualGuidanceManager.UpdateOnGround(onGround);
 
             // Turnaround re-baseline for the route-advisory proximity announcements:
             // a liftoff after landing + ≥5 min on the ground is a NEW flight — reset so
@@ -976,7 +1005,7 @@ public partial class MainForm
         {
             // SimConnect pitch is positive=nose down (Euler convention); negate to
             // standard right-handed convention (positive=nose up).
-            double pitchDegrees = -(e.Value * (180.0 / Math.PI));
+            double pitchDegrees = VisualGuidanceManager.PitchDegreesFromSimConnect(e.Value);
             visualGuidanceManager.UpdatePitch(pitchDegrees);
             return true;
         }
@@ -985,32 +1014,45 @@ public partial class MainForm
             // SimConnect bank is left-positive; VisualGuidanceManager.StandardBank() applies
             // the sign conversion at the consumer side, so we pass the raw SimConnect value
             // (just converted from radians to degrees).
-            double bankDegrees = e.Value * (180.0 / Math.PI);
+            double bankDegrees = VisualGuidanceManager.BankDegreesFromSimConnect(e.Value);
             visualGuidanceManager.UpdateBank(bankDegrees);
+            return true;
+        }
+        // The sim's own glideslope needle, one NAV radio at a time, for visual guidance's flight
+        // recording only. Consumed here whether or not guidance is active: it is never a variable
+        // to announce.
+        if (e.VarName == "VISUAL_GUIDANCE_GLIDESLOPE")
+        {
+            if (visualGuidanceManager.IsActive && e.GlideslopeNeedle is { } needle)
+                visualGuidanceManager.UpdateGlideslopeNeedle(needle.Nav, needle.HasGlideslope, needle.ErrorDeg, needle.AngleDeg);
+            return true;
+        }
+        // Airspeed, flaps, gear and wind, for the same recording and consumed for the same reason.
+        if (e.VarName == "VISUAL_GUIDANCE_STATE")
+        {
+            if (visualGuidanceManager.IsActive && e.VisualGuidanceState is { } state)
+                visualGuidanceManager.RecordAircraftState(state.AirspeedKnots, state.FlapsHandleIndex, state.FlapsAngleDegrees,
+                    state.GearPercent, state.WindKnots, state.WindFromTrueDegrees);
             return true;
         }
         if (e.VarName == "VISUAL_GUIDANCE_AOA" && visualGuidanceManager.IsActive)
         {
             // INCIDENCE ALPHA from SimConnect arrives in radians. VG smooths and sanity-gates
             // it consumer-side; we just convert and forward.
-            double aoaDegrees = e.Value * (180.0 / Math.PI);
+            double aoaDegrees = VisualGuidanceManager.AoaDegreesFromSimConnect(e.Value);
             visualGuidanceManager.UpdateAoA(aoaDegrees);
             return true;
         }
 
         // Handle aircraft variable hotkey announcements
-        // A380 metric-altitude mode (FCU MTRS — PRIM FG word 5 bit 14, A380MetricAltitude): when active, the
-        // current-altitude readouts (A = MSL, Q = AGL) speak metres instead of feet. Gated to
-        // the A380 by both the aircraft-type check and the MetricAlt flag — no other aircraft
-        // and no non-metric A380 state reach this branch, so feet behaviour is unchanged.
+        // Metric altitude (IAircraftDefinition.MetricAltitude: the A380's FCU MTRS, PRIM FG word 5 bit 14,
+        // A380MetricAltitude; the A350's METRIC ALT): an aircraft with the mode names the unit of the
+        // current-altitude read-outs (A = MSL, Q = AGL), metres while it is on, feet otherwise. An aircraft
+        // without it (null) falls through to the bare number below, unchanged.
         if ((e.VarName == "ALTITUDE_MSL" || e.VarName == "ALTITUDE_AGL")
-            && currentAircraft is Aircraft.FlyByWireA380Definition a380Alt)
+            && currentAircraft?.MetricAltitude is bool metricAltitude)
         {
-            // Metric on -> "X meters"; metric off -> "X feet". Previously the off case fell
-            // through and spoke just the number with no unit — now it says "feet" for
-            // consistency with the "meters" suffix.
-            if (a380Alt.MetricAlt) announcer.AnnounceImmediate($"{e.Value * 0.3048:0} meters");
-            else announcer.AnnounceImmediate($"{e.Value:0} feet");
+            announcer.AnnounceImmediate(AltitudeReadout.Text(e.Value, metricAltitude));
             return true;
         }
 
@@ -1229,7 +1271,7 @@ public partial class MainForm
             else
             {
                 // Fallback to display name + value if no descriptions
-                announcer.AnnounceImmediate($"{varDef.DisplayName}: {value}");
+                announcer.AnnounceImmediate(FormattableString.Invariant($"{varDef.DisplayName}: {value}"));
             }
         }
     }
@@ -1286,7 +1328,9 @@ public partial class MainForm
                 {
                     var varDef = currentAircraft.GetVariables()[varName];
                     double key = varDef.DescriptionKeyFor(value);
-                    if (varDef.ValueDescriptions.ContainsKey(key))
+                    // A run-time combo (SimVarDefinition.RunTimeComboItems) holds what its aircraft gave it: no delivered
+                    // value moves it, only RefreshRunTimeCombo.
+                    if (varDef.RunTimeComboItems == null && varDef.ValueDescriptions.ContainsKey(key))
                     {
                         string description = varDef.ValueDescriptions[key];
                         int index = combo.Items.IndexOf(description);
@@ -1347,7 +1391,7 @@ public partial class MainForm
                 if (currentAircraft.TryDescribeControlState(varName, out string describedState) &&
                     currentAircraft.GetVariables().TryGetValue(varName, out var describedDef))
                 {
-                    string newLabel = $"{describedDef.DisplayName}: {describedState}";
+                    string newLabel = $"{describedDef.LabelInPanel}: {describedState}";
                     if (btn.Text != newLabel) { btn.Text = newLabel; btn.AccessibleName = newLabel; }
                 }
                 else if (currentAircraft.GetVariables().ContainsKey(varName))
@@ -1373,8 +1417,8 @@ public partial class MainForm
                         // keys on the var name/events, never the label, so this is cosmetic.
                         string newLabel = ((value != 0 || !varDef.SuppressRestingButtonState)
                                            && varDef.ValueDescriptions.TryGetValue(value, out string? stateText))
-                            ? $"{varDef.DisplayName}: {stateText}"
-                            : varDef.DisplayName;
+                            ? $"{varDef.LabelInPanel}: {stateText}"
+                            : varDef.LabelInPanel;
                         if (btn.Text != newLabel)
                         {
                             btn.Text = newLabel;
@@ -1405,7 +1449,7 @@ public partial class MainForm
                 var btnVarDef = currentAircraft.GetVariables()[kvp.Key];
                 if (btnVarDef.StateVariable == varName)
                 {
-                    string stateLabel = $"{btnVarDef.DisplayName}: {btnVarDef.DescribeStateLight(value)}";
+                    string stateLabel = $"{btnVarDef.LabelInPanel}: {btnVarDef.DescribeStateLight(value)}";
                     stateBtn.Text = stateLabel;
                     stateBtn.AccessibleName = stateLabel;
                 }
@@ -1537,21 +1581,21 @@ public partial class MainForm
                             switch (varDef.Units)
                             {
                                 case "volts":
-                                    formattedValue = $"{value:F1}";
+                                    formattedValue = FormattableString.Invariant($"{value:F1}");
                                     unit = "V";
                                     break;
                                 case "millibars":
-                                    formattedValue = $"{value:F2}";
+                                    formattedValue = FormattableString.Invariant($"{value:F2}");
                                     unit = " hPa";
                                     break;
                                 case "inHg":
-                                    formattedValue = $"{value:F2}";
+                                    formattedValue = FormattableString.Invariant($"{value:F2}");
                                     unit = " inHg";
                                     break;
                                 case "kHz":
                                     // Convert kHz to MHz for display (better precision)
                                     double freqMHz = value / 1000.0;
-                                    formattedValue = $"{freqMHz:F3}";
+                                    formattedValue = FormattableString.Invariant($"{freqMHz:F3}");
                                     unit = " MHz";
                                     break;
                                 default:
@@ -1562,11 +1606,11 @@ public partial class MainForm
                             displayValue = $"{formattedValue}{unit}";
                         }
 
-                        values.Add($"{varDef.DisplayName}: {displayValue}");
+                        values.Add($"{varDef.LabelInPanel}: {displayValue}");
                     }
                     else
                     {
-                        values.Add($"{varDef.DisplayName}: --");
+                        values.Add($"{varDef.LabelInPanel}: --");
                     }
                 }
             }
@@ -2077,34 +2121,43 @@ public partial class MainForm
     /// Enter (standby) or Shift+Enter (active) on a row of the surroundings window's Frequencies list:
     /// tunes COM 1 with the stock events (<see cref="MSFSBlindAssist.Services.Com1Tuning"/>), then
     /// reads COM 1 back and speaks what it holds — the pilot's only confirmation. An aircraft that
-    /// ignores the stock events says so instead (IAircraftDefinition.StockComTuningRefusal). On the UI
+    /// tunes its own way does (IAircraftDefinition.TuneCom1Own), or says why it cannot just now
+    /// (IAircraftDefinition.OwnComTuningRefusal); one that only ignores the stock events
+    /// says so instead (IAircraftDefinition.StockComTuningRefusal). On the UI
     /// thread throughout, waits included: SendEvent's event map is not thread-safe.
     /// </summary>
     private async void TuneCom1FromSurroundings(int frequencyHz, bool active)
     {
-        int ticket = ++_com1TuneSeq;
         try
         {
             var sim = simConnectManager;
             if (sim == null || !sim.IsConnected) { announcer.AnnounceImmediate("Not connected to the simulator."); return; }
-            if (currentAircraft?.StockComTuningRefusal is { } refusal) { announcer.AnnounceImmediate(refusal); return; }
-
-            NoteA300OwnCom1Tune();   // the read-back below says it: the A300's outside-change call-out stays quiet ([A300-29])
-            sim.SendEvent(MSFSBlindAssist.Services.Com1Tuning.StandbySetEvent, (uint)frequencyHz);
-            if (active)
-            {
-                await Task.Delay(MSFSBlindAssist.Services.Com1Tuning.SwapGapMs);
-                NoteA300OwnCom1Tune();
-                sim.SendEvent(MSFSBlindAssist.Services.Com1Tuning.SwapEvent);
-            }
-
+            // Refused before it takes a ticket: a refused press sends nothing, so a tune still running keeps its read-back.
+            if (currentAircraft?.OwnComTuningRefusal(sim) is { } ownRefusal) { announcer.AnnounceImmediate(ownRefusal); return; }
+            int ticket = ++_com1TuneSeq;
             double? read = null;
-            for (int attempt = 0; attempt < MSFSBlindAssist.Services.Com1Tuning.ReadAttempts
-                                  && !MSFSBlindAssist.Services.Com1Tuning.Holds(read, frequencyHz); attempt++)
+            if (currentAircraft?.TuneCom1Own(sim, frequencyHz, active) is { } own)
+                read = await own;
+            else
             {
-                await Task.Delay(MSFSBlindAssist.Services.Com1Tuning.SettleMs);
-                if (await sim.ReadCom1RadioAsync(MSFSBlindAssist.Services.Com1Tuning.ReadTimeout) is { } radio)
-                    read = active ? radio.ActiveHz : radio.StandbyHz;
+                if (currentAircraft?.StockComTuningRefusal is { } refusal) { announcer.AnnounceImmediate(refusal); return; }
+
+                NoteA300OwnCom1Tune();   // the read-back below says it: the A300's outside-change call-out stays quiet ([A300-29])
+                sim.SendEvent(MSFSBlindAssist.Services.Com1Tuning.StandbySetEvent, (uint)frequencyHz);
+                if (active)
+                {
+                    await Task.Delay(MSFSBlindAssist.Services.Com1Tuning.SwapGapMs);
+                    NoteA300OwnCom1Tune();
+                    sim.SendEvent(MSFSBlindAssist.Services.Com1Tuning.SwapEvent);
+                }
+
+                for (int attempt = 0; attempt < MSFSBlindAssist.Services.Com1Tuning.ReadAttempts
+                                      && !MSFSBlindAssist.Services.Com1Tuning.Holds(read, frequencyHz); attempt++)
+                {
+                    await Task.Delay(MSFSBlindAssist.Services.Com1Tuning.SettleMs);
+                    if (await sim.ReadCom1RadioAsync(MSFSBlindAssist.Services.Com1Tuning.ReadTimeout) is { } radio)
+                        read = active ? radio.ActiveHz : radio.StandbyHz;
+                }
             }
 
             // A newer press speaks for itself.
@@ -2340,45 +2393,15 @@ public partial class MainForm
     {
         var parts = new List<string>();
 
-        parts.Add(FormatSingleNav("Nav 1", data.Nav1Freq, data.Nav1HasNav, data.Nav1HasLocalizer,
+        parts.Add(MSFSBlindAssist.Services.NavRadioFormat.Single("Nav 1", data.Nav1Freq, data.Nav1HasNav, data.Nav1HasLocalizer,
             data.Nav1HasGlideSlope, data.Nav1HasDME, data.Nav1DME, data.Nav1Localizer,
             data.Nav1GlideSlope, data.Nav1Ident, data.Nav1Name));
 
-        parts.Add(FormatSingleNav("Nav 2", data.Nav2Freq, data.Nav2HasNav, data.Nav2HasLocalizer,
+        parts.Add(MSFSBlindAssist.Services.NavRadioFormat.Single("Nav 2", data.Nav2Freq, data.Nav2HasNav, data.Nav2HasLocalizer,
             data.Nav2HasGlideSlope, data.Nav2HasDME, data.Nav2DME, data.Nav2Localizer,
             data.Nav2GlideSlope, data.Nav2Ident, data.Nav2Name));
 
         return string.Join(". ", parts);
-    }
-
-    private string FormatSingleNav(string label, double freq, double hasNav, double hasLoc,
-        double hasGS, double hasDME, double dme, double locCourse, double gsAngle,
-        string ident, string name)
-    {
-        string freqStr = freq.ToString("F2");
-        var info = new List<string> { $"{label}: {freqStr}" };
-
-        if (hasNav <= 0)
-        {
-            info.Add("no signal");
-            return string.Join(", ", info);
-        }
-
-        if (!string.IsNullOrWhiteSpace(ident))
-            info.Add(ident);
-        if (!string.IsNullOrWhiteSpace(name))
-            info.Add(name);
-
-        if (hasLoc > 0)
-            info.Add($"localizer course {(int)locCourse}");
-
-        if (hasGS > 0)
-            info.Add($"glideslope {gsAngle:F1} degrees");
-
-        if (hasDME > 0)
-            info.Add($"DME {dme:F1} nautical miles");
-
-        return string.Join(", ", info);
     }
 
     private async void RequestWindInfo()
@@ -2738,9 +2761,9 @@ public partial class MainForm
         {
             bool isLow = vis < 1500;
             if (isLow && !_prevVisLow)
-                announcer.Announce($"Visibility low: {vis / 1000.0:F1} km");
+                announcer.Announce(FormattableString.Invariant($"Visibility low: {vis / 1000.0:F1} km"));
             else if (!isLow && _prevVisLow)
-                announcer.Announce($"Visibility improving: {vis / 1000.0:F1} km");
+                announcer.Announce(FormattableString.Invariant($"Visibility improving: {vis / 1000.0:F1} km"));
         }
         _prevVisibility = vis;
         _prevVisLow = vis < 1500;

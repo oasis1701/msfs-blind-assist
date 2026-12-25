@@ -21,6 +21,17 @@ public class SimVarDefinition
 {
     public string Name { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
+
+    /// <summary>The shorter label this row carries INSIDE the main window's panel that holds it, when that panel
+    /// already names what the full <see cref="DisplayName"/> adds (the A350's "ND mode" on "EFIS Captain" for
+    /// "Captain ND mode"). Null, the default and every aircraft but the A350, means the panel shows
+    /// <see cref="DisplayName"/>. Only the panel's own words use it: announcements, Ctrl+M, logs and hotkeys keep
+    /// <see cref="DisplayName"/>.</summary>
+    public string? PanelLabel { get; set; }
+
+    /// <summary>The label a pilot meets inside the panel: <see cref="PanelLabel"/> when set, else <see cref="DisplayName"/>.</summary>
+    public string LabelInPanel => PanelLabel ?? DisplayName;
+
     public SimVarType Type { get; set; }
     public string Units { get; set; } = "number";
     public UpdateFrequency UpdateFrequency { get; set; } = UpdateFrequency.OnRequest;
@@ -28,6 +39,11 @@ public class SimVarDefinition
     public bool AnnounceValueOnly { get; set; }  // True to announce only value (e.g., "On ground") instead of "DisplayName: value" (e.g., "Ground State: On ground")
     public bool ReverseDisplayOrder { get; set; }  // True to display combo box items in reverse order
     public Dictionary<double, string> ValueDescriptions { get; set; } = new Dictionary<double, string>();
+
+    /// <summary>Values said by name but never offered as a pick: a state the aircraft reaches by itself with no control that
+    /// selects it (the A350 SD's CRUISE page, which no ECP key calls). Consulted after <see cref="ValueDescriptions"/>
+    /// when a value is spoken; the panel's combo lists only <see cref="ValueDescriptions"/>.</summary>
+    public Dictionary<double, string>? SpokenOnlyDescriptions { get; set; }
     public bool OnlyAnnounceValueDescriptionMatches { get; set; }  // True to only announce when value matches a ValueDescriptions key (within tolerance), skip intermediate values
 
     /// <summary>
@@ -99,6 +115,14 @@ public class SimVarDefinition
 
     // UI customization properties (aircraft-specific)
     public bool RenderAsButton { get; set; }  // True to render as button instead of combo box (e.g., APU Start)
+
+    /// <summary>
+    /// A panel button a held Enter presses ONCE: the key's auto-repeats (WM_KEYDOWN bit 30, the key
+    /// was already down) are swallowed by MainForm's ProcessCmdKey, as a held F5 refreshes once.
+    /// Opt-in, set by the TFDi MD-11's trim buttons, where each press is one step of the trim and
+    /// key repeat ran the aileron trim on to its stop (review of #346). Every other button is unchanged.
+    /// </summary>
+    public bool PressOncePerKey { get; set; }
     /// <summary>
     /// When true (opt-in, set by the momentary-button definitions of the FBW A320/A380, the
     /// iFly 737 and the TFDi MD-11), the panel label
@@ -233,6 +257,18 @@ public class SimVarDefinition
     /// <summary>Whether MainForm's def-handled branch refreshes this control for <paramref name="value"/>
     /// (<see cref="RefreshControlWhenDefHandled"/>; never when that is unset).</summary>
     public bool RefreshesControlWhenDefHandled(double value) => RefreshControlWhenDefHandled?.Invoke(value) == true;
+
+    /// <summary>
+    /// Opt-in: a panel combo whose items the aircraft gives at RUN TIME instead of the fixed
+    /// <see cref="ValueDescriptions"/>: the items in display order (each a value and its words; none is an
+    /// empty combo) and the value the combo stands on (null: on no item). MainForm builds the row as a combo
+    /// from it whatever ValueDescriptions holds, asks again whenever the definition says the list changed
+    /// (<c>MainForm.RefreshRunTimeCombo</c>), hands a pick to <c>HandleUIVariableSet</c> as the picked item's
+    /// value, and never moves the combo from a delivered value. Null (the default, every other row) leaves
+    /// the row as it was built before. First user: the A350's runway condition, whose items exist only while
+    /// the cockpit knob's menu is open.
+    /// </summary>
+    public Func<(IReadOnlyList<KeyValuePair<double, string>> Items, double? Selected)>? RunTimeComboItems { get; set; }
 
     // ----- ARINC429 auto-decode -----
     // When true, the raw double is a FlyByWire ARINC429 word (numeric-truncate to u64; low

@@ -43,6 +43,7 @@ public class FenixCabinLayoutTests
     [InlineData(FenixCabinNames.CargoFwdMoving, "fenix.doors.cargo.fwd.movement")]
     [InlineData(FenixCabinNames.CargoAftMoving, "fenix.doors.cargo.aft.movement")]
     [InlineData(FenixCabinNames.AltitudeAboveGround, "aircraft.altitude.aboveGround")]
+    [InlineData(FenixCabinNames.OnGround, "aircraft.ground")]
     public void Fixed_names_are_the_ones_the_FAP_and_EFB_use(string actual, string expected)
         => Assert.Equal(expected, actual);
 
@@ -68,8 +69,8 @@ public class FenixCabinLayoutTests
     [Fact]
     public void All_holds_every_name_once()
     {
-        Assert.Equal(80, FenixCabinNames.All.Count);
-        Assert.Equal(80, FenixCabinNames.All.Distinct().Count());
+        Assert.Equal(81, FenixCabinNames.All.Count);
+        Assert.Equal(81, FenixCabinNames.All.Distinct().Count());
         Assert.Contains(FenixCabinNames.CabinReady, FenixCabinNames.All);
         Assert.Contains(FenixCabinNames.CargoBulk, FenixCabinNames.All);
         Assert.Contains(FenixCabinNames.FapSpeakerVolume, FenixCabinNames.All);
@@ -77,6 +78,10 @@ public class FenixCabinLayoutTests
         Assert.Contains(FenixCabinNames.DoorControl("d4r"), FenixCabinNames.All);
         // The height the EFB guards its door and cargo toggles on.
         Assert.Contains(FenixCabinNames.AltitudeAboveGround, FenixCabinNames.All);
+        // The flag the FAP shows its waste-level caution on.
+        Assert.Contains(FenixCabinNames.OnGround, FenixCabinNames.All);
+        // The cabin monitor takes the last name as the end of one read: it stays a lavatory's.
+        Assert.Equal(FenixCabinNames.LavatoryFlush("M"), FenixCabinNames.All[^1]);
     }
 
     [Fact]

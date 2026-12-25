@@ -59,6 +59,7 @@ public class FoEngineAndGroundGuardTests
         AssertGuardFirst(PMDG777FlowDefinitions.Build(), "COCKPIT_PREP", "CP_ENGINES_STOPPED", Pmdg777State.EnginesStoppedField);
         AssertGuardFirst(Md11FoFlowDefinitions.Build(), "POWER_UP", "PU_ENGINES_STOPPED", "FO_ENGINES_STOPPED");
         AssertGuardFirst(A300Flows.Build(), "POWER_UP", "PU_ENGINES_STOPPED", A300Keys.EnginesStopped);
+        AssertGuardFirst(MSFSBlindAssist.FirstOfficer.BBS757.Bbs757FoFlowDefinitions.Build(), "POWER_UP", "PU_ENGINES_STOPPED", "FO_ENGINES_STOPPED");
     }
 
     [Fact]
@@ -80,6 +81,8 @@ public class FoEngineAndGroundGuardTests
         AssertGuardFirst(IFly737FlowDefinitions.Build(), "SECURE", "SE_ON_GROUND", IFly737StateEvaluator.OnGroundField);
         AssertGuardFirst(A300Flows.Build(), "PARKING", "PK_ON_GROUND", A300Keys.OnGround);
         AssertGuardFirst(A300Flows.Build(), "SECURING", "SC_ON_GROUND", A300Keys.OnGround);
+        AssertGuardFirst(MSFSBlindAssist.FirstOfficer.BBS757.Bbs757FoFlowDefinitions.Build(), "SHUTDOWN", "SD_ON_GROUND", "SIM_ON_GROUND");
+        AssertGuardFirst(MSFSBlindAssist.FirstOfficer.BBS757.Bbs757FoFlowDefinitions.Build(), "SECURE", "SC_ON_GROUND", "SIM_ON_GROUND");
     }
 
     private static void AssertPowerWaitBefore<T>(IEnumerable<FlowDefinition<T>> flows, string flowId, string waitId,
@@ -203,6 +206,10 @@ public class FoEngineAndGroundGuardTests
         var a300 = new A300State();
         foreach (var id in new[] { "PU_FUEL_LEVERS", "PK_FUEL_LEVERS", "PK_FUEL_PUMPS", "SC_IRS", "SC_BATTERIES" })
             Assert.True(GuardOf(A300Checklists.Build(), id)(a300), id);
+
+        var b757 = new MSFSBlindAssist.FirstOfficer.BBS757.Bbs757FoStateEvaluator();
+        foreach (var id in new[] { "PU_FUEL_CUTOFF", "SD_FUEL_CUTOFF", "SC_IRS", "SC_BATTERY" })
+            Assert.True(GuardOf(MSFSBlindAssist.FirstOfficer.BBS757.Bbs757FoChecklistDefinitions.Build(), id)(b757), id);
     }
 
     [Fact]

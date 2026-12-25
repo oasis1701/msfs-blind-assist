@@ -74,6 +74,8 @@ public class ComboLabelCollapseTests
         yield return new object[] { new PMDG777Definition() };
         yield return new object[] { new TFDiMD11Definition() };
         yield return new object[] { new IniA300Definition() };
+        yield return new object[] { new IniBuildsA350Definition() };
+        yield return new object[] { new BBS757Definition() };
     }
 
     [Theory]

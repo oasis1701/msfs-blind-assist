@@ -94,13 +94,16 @@ The general speech options live on the **Announcements** tab of the Settings win
 
 The first group asks you to *"Choose how announcements are delivered"*:
 
-- **Screen Reader (NVDA, JAWS, etc.) - Recommended.** BA sends its announcements to your screen reader, so they come out in your normal voice, at your normal speed, and on your braille display if you use one. This is the right choice for almost everyone.
-- **SAPI (Windows Speech) - Fallback.** BA speaks with the built-in Windows voice instead. Use this only if you have no screen reader running, or if your screen reader is not working with BA.
+- **Screen Reader (NVDA, JAWS, ZDSR, etc.) - Recommended.** BA sends its announcements to your screen reader, so they come out in your normal voice, at your normal speed, and on your braille display if you use one. This is the right choice for almost everyone.
+- **SAPI (Windows Speech) - Fallback.** BA speaks with the built-in Windows voice instead, even while a screen reader is running. Use this only if you have no screen reader running, or if your screen reader is not working with BA. If the Windows voice itself cannot start on your PC, BA uses your screen reader anyway, so it is never silent.
 
-Below the two choices is a status line that tells you whether BA found a screen reader, for example *"Screen reader detected: NVDA"*. If it says no screen reader was detected, BA recommends SAPI mode so that you still hear speech.
+Below the two choices is a read-only status box, which you can reach with Tab, that tells you whether BA found a screen reader, for example *"Screen reader detected: NVDA"* or *"Screen reader detected: ZDSR"*. Its second line says which voice you hear: *"BA speaks through NVDA."*, or, with SAPI chosen, that BA speaks with Windows speech and how to use the screen reader instead. If it says no screen reader was detected, BA speaks with Windows speech until one starts. Keep **Screen Reader** chosen even then: with SAPI chosen, BA keeps the Windows voice after your screen reader starts.
+
+BA reaches every screen reader through one library, Prism. It looks for a screen reader in this order: NVDA; then PC-Talker, ZDSR (Zhengdu Screen Reader) and Boy PC Reader; then JAWS, ZoomText, Sense Reader, System Access and Window-Eyes. It uses the first one that is running. Every announcement is also shown on your braille display for a moment, through the screen readers that support it, NVDA and JAWS among them; Boy PC Reader, ZoomText and Sense Reader get speech only. You can turn this off (see [Other announcement options](#other-announcement-options)). If your screen reader closes while you fly, the next announcement goes to another running screen reader, or to Windows speech, and BA goes back to your screen reader within a few seconds of it starting again. If no screen reader has been running for two minutes, BA looks for one every half minute instead; opening the Announcements tab makes it look at once. If you restart your screen reader, BA carries on through it. A screen reader higher in the list that you start later, such as NVDA while ZDSR is running, takes over as soon as it is ready to speak, or within half a minute if none higher in the list had been running for two minutes; until then the one you were using keeps speaking.
 
 ### Other announcement options {#other-announcement-options}
 
+- **Show announcements on the braille display.** On by default. Untick it to keep your braille display for what you are reading, such as the MCDU: an announcement that arrives would otherwise replace the line for a moment. Your screen reader still speaks every announcement.
 - **Announce nearest city automatically.** A combo box with the choices Off, Every 1 minute, Every 2 minutes, Every 5 minutes, Every 10 minutes, Every 15 minutes and Every 20 minutes. When it is on, BA speaks the same sentence as Output C (see [Location Info and Nearest City](#location-info)) at that interval while you fly. It is Off by default. It stays silent if you have not downloaded the location data.
 - **Include seconds in time announcements (Output Z / Shift+Z).** When ticked, the local-time and Zulu-time readouts include seconds. Off by default, so you hear hours and minutes only.
 - **Announce GSX tooltips when Access GSX window is closed.** When ticked, GSX's progress messages (boarding, fuelling, pushback and so on) are read aloud even when the Access GSX window is hidden. Off by default. See [Gates, GSX and Docking](gates-gsx-and-docking.md).
@@ -125,7 +128,7 @@ Nothing is spoken while a flight is loading, and BA does not announce the state 
 
 As you fly, BA watches hundreds of cockpit values and announces them when they change: lights, switches, flight modes, warnings, autopilot states and more. Most pilots want most of these, but nobody wants all of them all the time. The Monitor Manager is a checklist of every automatic announcement for the aircraft you are flying, where you can silence any one of them.
 
-Every aircraft has its own Monitor Manager, because every aircraft announces different things. Its title names the aircraft, for example "A320 Monitor Manager", "A380 Monitor Manager", "Fenix Monitor Manager", "PMDG Announcement Monitor", "787 Monitor Manager", "iFly 737 Monitor Manager" or "MD-11 Monitor Manager". The Headwind A330 uses the A320 one.
+Every aircraft has its own Monitor Manager, because every aircraft announces different things. Its title names the aircraft, for example "A320 Monitor Manager", "A380 Monitor Manager", "Fenix Monitor Manager", "PMDG Announcement Monitor", "787 Monitor Manager", "iFly 737 Monitor Manager", "757 Monitor Manager" or "MD-11 Monitor Manager". The Headwind A330 uses the A320 one.
 
 ### When to use it {#when-to-use-it}
 
@@ -198,7 +201,7 @@ The common set below works on most aircraft. Each aircraft adds its own keys, an
 
 | Key | What it reads |
 |---|---|
-| Output F | Fuel on board in pounds (on the PMDG Boeings, the 787 and the MD-11, tank by tank) |
+| Output F | Fuel on board in pounds (on the PMDG Boeings, the 787, the BlueBird 757 and the MD-11, tank by tank) |
 | Output Shift+F | Fuel in kilograms |
 | Output W | Gross weight in pounds (on the FlyByWire aircraft, with centre of gravity) |
 | Output Shift+W | Gross weight in kilograms |
@@ -245,11 +248,12 @@ Top of descent is spoken like *"145 miles to top of descent: 00:16:58"*. Once yo
 The Shift+number keys read the speeds your aircraft cares about. What they mean depends on the aircraft:
 
 - **Airbus (FlyByWire A320, A330, A380):** Shift+1 Green Dot, Shift+2 S speed, Shift+3 F speed, Shift+4 VLS, Shift+5 VS (stall), Shift+6 VFE Next.
+- **iniBuilds A350:** the same keys, except that Shift+5 reads the alpha protection and alpha max speeds, because the A350 shows no stall speed. Green Dot, S and F are read off its speed tape.
 - **Fenix A320:** the same keys, from its PFD's speed tape, with Shift+5 alpha prot, or VSW while the tape draws one.
 - **PMDG 737, PMDG 777 and iFly 737 MAX:** the flap manoeuvring speeds, from flaps up on Shift+1 upward. The exact flap settings differ between types.
 - **MD-11:** Shift+1 slat retraction speed, Shift+2 flap retraction speed.
 
-Output Ctrl+0 reads the approach capability (the CAT rating for an autoland) on the FlyByWire A320neo, Headwind A330-900neo and FlyByWire A380X; see [Approach capability](approach-and-landing.md#land-ctrl-0).
+Output Ctrl+0 reads the approach capability (the CAT rating for an autoland) on the FlyByWire A320neo, Headwind A330-900neo, FlyByWire A380X and iniBuilds A350; see [Approach capability](approach-and-landing.md#land-ctrl-0).
 
 ### Landing and trim {#landing-and-trim}
 
@@ -336,13 +340,13 @@ You choose between two AI services: **Google Gemini** or **Anthropic Claude**. Y
 ### What it can read {#what-it-can-read}
 
 - **Alt+D, scene description:** on every aircraft, Output Alt+D describes the outside scene: what the simulator window is showing.
-- **Cockpit displays:** on the aircraft whose screens cannot be read as text, Output Alt+P, Alt+N, Alt+E, Alt+S and Alt+I read the PFD, the navigation display, the engine/warning display, the lower or system display, and the standby instruments. Which keys exist depends on the aircraft: the PMDG 737 and 777, iFly 737 MAX, HorizonSim 787 and TFDi MD-11 have AI display reads. The Fenix A320 opens live windows of its displays and uses the AI read only when it cannot read a display directly. The FlyByWire aircraft read their displays as text instead, from the Panels list, and need no AI. See your aircraft's chapter for exactly what each key reads.
+- **Cockpit displays:** on the aircraft whose screens cannot be read as text, Output Alt+P, Alt+N, Alt+E, Alt+S and Alt+I read the PFD, the navigation display, the engine/warning display, the lower or system display, and the standby instruments. Which keys exist depends on the aircraft: the PMDG 737 and 777, iFly 737 MAX, HorizonSim 787, BlueBird 757 and TFDi MD-11 have AI display reads. The Fenix A320 opens live windows of its displays and uses the AI read only when it cannot read a display directly. The FlyByWire aircraft read their displays as text instead, from the Panels list, and need no AI. See your aircraft's chapter for exactly what each key reads.
 
 The AI is also used for the route briefing in the flight planning window; see [The Flight Planning Window](planning-your-flight.md#flight-planning-efb).
 
 ### You do not need to look at the display first {#you-do-not-need-to-look-at-the-display-first}
 
-On the Fenix A320, the PMDG 737 and 777, the iFly 737 MAX and the TFDi MD-11, BA moves the simulator's camera to the cockpit view that shows the display, takes the picture, and puts your own view straight back, including a saved custom view such as a cabin or wing view. The camera is away for well under a second, and your view is back before the AI is even asked. On the HorizonSim 787 the camera is not moved for you, so switch to a cockpit view that shows the display first.
+On the Fenix A320, the PMDG 737 and 777, the iFly 737 MAX, the BlueBird 757 and the TFDi MD-11, BA moves the simulator's camera to the cockpit view that shows the display, takes the picture, and puts your own view straight back, including a saved custom view such as a cabin or wing view. The camera is away for well under a second, and your view is back before the AI is even asked. On the HorizonSim 787 the camera is not moved for you, so switch to a cockpit view that shows the display first.
 
 You may hear:
 

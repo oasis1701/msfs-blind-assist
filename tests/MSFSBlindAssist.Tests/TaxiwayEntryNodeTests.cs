@@ -175,6 +175,80 @@ public class TaxiwayEntryNodeTests
         Assert.NotEqual(westDeadEnd, entry);
     }
 
+    // The KBOS shape (2026-11-28, progressive "via K, hold short of A" from the pushback):
+    // the leg ends ON the cleared taxiway, and another taxiway reaches that end by a SHORTER
+    // way than going along the cleared one. Scored over the whole taxiway, the end itself won
+    // (its onward cost is zero: 806 + 0 against 100 + 800 here), so the route ran the bypass
+    // and never touched L. The entry is where the aircraft JOINS L — its nearest node — and
+    // the route then runs along L to the end.
+    //
+    //   X (100 N, 0 E) --100 m unnamed--> L west end (0, 0) --L, 800 m--> D (0, 800)
+    //   X --E, 402 m--> (60, 400) --E, 404 m--> D
+    private static TaxiGraph BuildBypassGraph()
+    {
+        var paths = new List<TaxiPath>
+        {
+            Path("", 100, 0, 0, 0),
+            Path("L", 0, 0, 0, 400),
+            Path("L", 0, 400, 0, 800),
+            Path("E", 100, 0, 60, 400),
+            Path("E", 60, 400, 0, 800),
+        };
+        return TaxiGraph.Build(paths, new List<ParkingSpot>(), new List<StartPosition>());
+    }
+
+    [Fact]
+    public void Entry_is_where_the_aircraft_joins_the_taxiway_not_a_destination_on_it_reached_by_a_bypass()
+    {
+        var g = BuildBypassGraph();
+        int aircraft = NodeAt(g, 100, 0);
+        int westEnd = NodeAt(g, 0, 0);
+        int destination = NodeAt(g, 0, 800);
+
+        int entry = new TaxiRouter(g).FindBestEntryNodeOnTaxiway(aircraft, "L", destination);
+
+        Assert.Equal(westEnd, entry);
+    }
+
+    [Fact]
+    public void Constrained_route_to_a_destination_on_the_cleared_taxiway_runs_along_it()
+    {
+        var g = BuildBypassGraph();
+        int aircraft = NodeAt(g, 100, 0);
+        int destination = NodeAt(g, 0, 800);
+
+        var route = new TaxiRouter(g)
+            .FindConstrainedPath(aircraft, destination, new List<string> { "L" });
+
+        Assert.NotNull(route);
+        Assert.Null(route!.ConstrainedFallbackReason);
+        Assert.DoesNotContain(route.Segments, s => s.TaxiwayName == "E");
+        Assert.Equal(800.0, route.Segments.Where(s => s.TaxiwayName == "L").Sum(s => s.DistanceMeters), 1.0);
+    }
+
+    // The destination ranks last only while another node of the taxiway is reached WITHOUT going
+    // through it. When every other node lies beyond it, entering there runs out past the destination
+    // and back, so the destination is the entry: the route's start anchor can be the destination
+    // itself (the next node ahead on the taxiway), or the start can join the taxiway only there.
+    [Fact]
+    public void Entry_is_the_destination_when_every_other_node_lies_beyond_it()
+    {
+        var g = BuildBypassGraph();
+        int destination = NodeAt(g, 0, 800);
+        Assert.Equal(destination, new TaxiRouter(g).FindBestEntryNodeOnTaxiway(destination, "L", destination));
+
+        // Y joins L only at its east end, the destination; L runs on west from there.
+        var paths = new List<TaxiPath>
+        {
+            Path("L", 0, 0, 0, 100),
+            Path("L", 0, 100, 0, 200),
+            Path("", 100, 200, 0, 200),
+        };
+        var spur = TaxiGraph.Build(paths, new List<ParkingSpot>(), new List<StartPosition>());
+        int end = NodeAt(spur, 0, 200);
+        Assert.Equal(end, new TaxiRouter(spur).FindBestEntryNodeOnTaxiway(NodeAt(spur, 100, 200), "L", end));
+    }
+
     [Fact]
     public void Missing_nodes_or_unknown_taxiway_report_no_entry_rather_than_throwing()
     {

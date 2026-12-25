@@ -35,7 +35,7 @@ You do not need GSX to use stands or docking guidance. Without GSX, BA still lis
 
 ### What it is {#what-it-is-20}
 
-In the [taxi planner](taxi-guidance.md#taxi-planner) (Input Shift+Y), set **Destination type** to **Gate / Parking** and the **Destination** list fills with the airport's stands. This section explains that list and the controls beside it.
+In the [taxi planner](taxi-guidance.md#taxi-planner) (Input Shift+Y), set **Destination type** to **Gate, stand or parking** and the **Destination** list fills with the airport's stands. This section explains that list and the controls beside it.
 
 ### How the stands are listed {#how-the-stands-are-listed}
 
@@ -53,7 +53,7 @@ In order, that is:
 - **Online names**, at the end, when the real-world name differs from your scenery's. For example *"B 6 - Gate Medium, also B04 (online)"* means your scenery calls it B 6 but real-world charts and ATC call it B04. These come from OpenStreetMap and the X-Plane Scenery Gateway; your scenery's own name always stays first.
 - **(no taxi route)** at the very end means the stand exists but BA cannot find a taxiway that reaches it. It stays in the list so you know it is there, but you cannot be guided to it.
 
-When BA knows where your aircraft is, the list is sorted **nearest first**, measured in a straight line, so the stands you are most likely to want are at the top. Before BA has your position, the list is sorted by type (small gates first, then larger gates, then ramps) and then by number.
+When BA knows where your aircraft is, the list is sorted **nearest first**, so the stands you are most likely to want are at the top. Nearest means by taxi distance where BA can measure it, not in a straight line: a stand just across a runway, close as it looks, is listed behind the ones you can reach without going all the way round. Stands you cannot taxi to from where you are, those marked "(no taxi route)" among them, come last. Before BA has your position, the list is sorted by type (small gates first, then larger gates, then ramps) and then by number.
 
 ### Finding a stand quickly {#finding-a-stand-quickly}
 
@@ -143,6 +143,44 @@ Press **Output Ctrl+G** from anywhere to hear GSX's latest message. If GSX has n
 
 When GSX is running two or more services at the same time — boarding and refuelling, say — an **Active services** list appears above the tooltip. Choosing a service decides which service's message is shown in the Tooltip field. It does not change what is announced: you still hear every service's own progress, whichever one you pick here. The list is hidden when zero or one service is running, so it stays out of your way.
 
+### Dialogs from an airport or aircraft profile {#gsx-profile-dialogs}
+
+Some GSX profiles ask you something before a service starts. A profile is the file that tells GSX how an airport or an aircraft is set up, and its author can make GSX show a dialog: a message with buttons such as OK and Cancel or Yes and No, a list to choose from, or one or more text boxes to fill in. For example, some airport profiles ask once whether they should pick the ground handling, catering and fueling companies for you or show you a list each time. GSX draws these dialogs inside the simulator, where a screen reader cannot see them, and it waits: until the question is answered, the service you asked for does not start.
+
+BA shows the same dialog as an ordinary window. It opens by itself, in front of whatever you are doing, and its title is the one the profile gave the dialog. Your screen reader says the title and the control you land on, and BA reads the message. When you land on the message itself, your screen reader reads its first line and BA reads the rest. The window has:
+
+- **Message** — the question, in a read-only box.
+- **Choices** — a list, when the dialog offers one. Use the Up and Down arrow keys to pick. The choice GSX had selected is selected when the window opens.
+- **Text boxes** — one for each thing the dialog asks you to type, named as GSX names them. A box may already hold a suggested value.
+- **Buttons** — the dialog's own buttons, with GSX's wording.
+
+To answer, press Tab until you reach the button you want, then press Space or Enter on it. When GSX has taken your answer the window closes and you are back where you were. This usually takes less than a second. Until BA knows what became of your answer, the buttons do not take a second press, so a dialog is never answered twice.
+
+<div class="callout tip" role="note" markdown="1">
+
+**Tip:** In this window Enter only works on a button you have tabbed to, and Escape never answers. That is on purpose. The window can appear while you are pressing a key meant for the simulator, and some profiles remember your answer for good, so no single key may answer for you. You always land on the list, a text box or the message, never on a button.
+
+</div>
+
+If you are not ready to answer, press **Alt+F4**. The window goes away without answering and GSX keeps waiting. Press **Input Alt+G** to get it back: the dialog window opens on top of the Access GSX window. While GSX waits, the GSX status line in the Access GSX window ends with *"Waiting for an answer to a GSX dialog."*
+
+<div class="callout note" role="note" markdown="1">
+
+**Note:** A dialog with text boxes also has a text box of its own inside the simulator, and GSX puts the cursor in it. While the cursor is there, keys you press in the simulator go into that box instead of the simulator, and Enter or Escape there would answer the dialog. BA takes the cursor out of GSX's box as soon as it has read the dialog, which can take up to about a second, so this can only happen in that first moment. After that, keys you press in the simulator no longer go into GSX's box. Anyone who wants to type in GSX's own box inside the simulator clicks it first.
+
+</div>
+
+Sometimes Windows keeps the simulator in front and will not let another window take over. BA then reads the whole dialog to you instead, starting with *"GSX dialog:"* — the title, the message, the choices, the names of the text boxes and the buttons — and ends with *"Open Access GSX to answer."* Press Input Alt+G and answer in the window.
+
+A profile can also show a **progress bar** while it works on something. Nothing waits for you then, so no window opens. BA says *"GSX:"* followed by the bar's title, if it has one, and its message, when the bar appears and whenever the message changes; it does not read the percentage. Like other GSX messages, this is spoken while the Access GSX window is open, or with the window closed if you have turned on **Announce GSX tooltips when Access GSX window is closed** (see [Hearing GSX with the window closed](#hearing-gsx-with-the-window-closed)). If you want to see the percentage, or use the bar's Cancel button when it has one, press Input Alt+G while it runs. Escape puts that window away again.
+
+You may also hear:
+
+- *"GSX no longer shows this dialog."* — GSX moved on before your answer arrived. If another dialog took its place, the window shows that one.
+- *"Could not answer the GSX dialog."* — the answer did not get through to GSX. Press the button again. If it keeps failing, restart GSX with **D** in the Access GSX window and request the service again.
+- *"GSX has not acted on your answer yet."* — a few seconds after your answer, GSX still shows the same dialog. GSX may only be busy, and a progress bar's Cancel can take a while to work. Give it a moment. If nothing happens, press the button again; if GSX stays stuck, restart it with **D** in the Access GSX window and request the service again.
+- *"GSX is showing a dialog in the simulator that MSFS Blind Assist cannot answer. It says:"* followed by its text, or *"... that MSFS Blind Assist cannot read."* — GSX is showing something BA does not recognize. BA never answers it for you. BA says this once; for as long as GSX shows that dialog, the GSX status line in the Access GSX window ends with *"GSX is showing a dialog that MSFS Blind Assist cannot answer."* If GSX stays stuck, restart it with **D** in the Access GSX window. Please send in gsx.log (see [Logs and Getting Help](getting-started.md#logs-and-help)) so support for it can be added.
+
 ### If GSX cannot be reached {#if-gsx-cannot-be-reached}
 
 If GSX is not running, is too old, or has just restarted, the window still opens and the status line says why. Pressing F5 speaks the same reason. You will hear one of these:
@@ -205,7 +243,7 @@ Normally you tell GSX which stand you are parking at by working through its menu
 
 ### How to use it {#how-to-use-it-12}
 
-There is nothing extra to do. The setting **Auto-select arrival gate in GSX on route calculation** is on the **Taxi Guidance** tab of Settings, and it is on by default. With it on, every time you press Calculate Route with a **Gate / Parking** destination (or a **Place** destination that is a GSX stand), BA sends the stand to GSX in the background. Your route loads straight away; it does not wait for GSX.
+There is nothing extra to do. The setting **Auto-select arrival gate in GSX on route calculation** is on the **Taxi Guidance** tab of Settings, and it is on by default. With it on, every time you press Calculate Route with a **Gate, stand or parking** destination (or a **Place** destination that is a GSX stand), BA sends the stand to GSX in the background. Your route loads straight away; it does not wait for GSX.
 
 ### What you will hear {#what-you-will-hear-3}
 
@@ -239,7 +277,7 @@ Docking guidance gets you from the end of the taxi route onto the stand, square 
 
 ### When it is used {#when-it-is-used}
 
-Docking guidance starts by itself. You only need to have taxi guidance running to a stand: choose a **Gate / Parking** (or **Deice Area**) destination in the taxi planner and start guidance. It works with or without GSX. It never starts for a runway destination.
+Docking guidance starts by itself. You only need to have taxi guidance running to a stand: choose a **Gate, stand or parking** (or **De-icing area**) destination in the taxi planner and start guidance. It works with or without GSX. It never starts for a runway destination.
 
 With GSX, the stop is GSX's own stop position for your aircraft type at that gate, which is where the jet bridge expects your door. Without GSX, the stop is the centre of the parking spot in your scenery, which is usually close but less exact.
 
@@ -259,7 +297,7 @@ With GSX, the stop is GSX's own stop position for your aircraft type at that gat
 
 ### Docking at a deicing pad {#docking-at-a-deicing-pad}
 
-If your taxi destination is a Deice Area, docking works the same way but the wording changes. The opening call is *"Deicing guidance."* with the distance and steering, there is no jet bridge or door call, and the closing phrase is *"Stop. Parking brake."* — without any claim about being aligned with a gate, because a deicing pad is wide and BA does not check your alignment there.
+If your taxi destination is a de-icing area, docking works the same way but the wording changes. The opening call is *"Deicing guidance."* with the distance and steering, there is no jet bridge or door call, and the closing phrase is *"Stop. Parking brake."* — without any claim about being aligned with a gate, because a deicing pad is wide and BA does not check your alignment there.
 
 ### When the park goes wrong: "Back up and try again" {#when-the-park-goes-wrong-back-up-and-try-again}
 
@@ -318,7 +356,7 @@ Distances follow **Use feet for distances (default: metres)**, also on the Taxi 
 
 ### Worked example: arriving at a GSX gate {#worked-example-arriving-at-a-gsx-gate}
 
-You have landed and vacated the runway. You open the taxi planner, set Gate / Parking, type "A12" in the Gate search box, choose *"A 12 - Gate Medium (Jetway) \[SafeDock\]"*, enter your taxi clearance and press Calculate Route. A moment later you hear *"GSX prepared Gate A 12."* — the jet bridge will be waiting.
+You have landed and vacated the runway. You open the taxi planner, set Gate, stand or parking, type "A12" in the Gate search box, choose *"A 12 - Gate Medium (Jetway) \[SafeDock\]"*, enter your taxi clearance and press Calculate Route. A moment later you hear *"GSX prepared Gate A 12."* — the jet bridge will be waiting.
 
 You taxi in on the tone. On the turn onto the stand you hear *"Align with Gate A 12, heading 270. Then continue ahead for docking guidance."* Rolling slowly forward, you hear *"Docking guidance. SafeDock display. 40 metres to stop. Slight right, 5 degrees. Jetway on your left."* and the slow beeping starts. You ease right until the tone falls silent. *"30 metres to stop."* ... *"20 metres to stop."* ... *"5 knots."* ... *"10 metres to stop."* The beeps get faster. *"3 knots."* ... *"5 metres to stop."* ... *"2 knots."* ... *"1 knot."* The beeps blur into a solid tone, you stop, and you hear *"GSX docking complete. Aligned with gate. Parking brake."* You set the parking brake, open the Access GSX window with Input Alt+G, press F5, and request deboarding.
 

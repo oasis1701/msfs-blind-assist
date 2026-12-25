@@ -105,6 +105,13 @@
     <EmbeddedResource Include="Resources\md11_control_map.json" />
     <!-- iniBuilds A300 control map, embedded for the same reason. -->
     <EmbeddedResource Include="Resources\a300_control_map.json" />
+    <!-- iniBuilds A350 control map (tools/a350-gen): embedded, like the MD-11's, so a missing file cannot leave the aircraft with no controls. -->
+    <EmbeddedResource Include="Resources\a350_control_map.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- BlueBird 757-200 control map. EmbeddedResource for the same reason as the MD-11's. -->
+    <EmbeddedResource Include="Resources\bbs757_control_map.json" />
   </ItemGroup>
 
   <ItemGroup>
@@ -115,6 +122,9 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4022.49" />
     <PackageReference Include="NAudio" Version="2.3.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <!-- Prism (prismatoid): every screen reader's speech and braille (ScreenReaderOutput). Its native prism.dll
+         comes from the package's runtimes\win-x64 folder. -->
+    <PackageReference Include="Prismatoid" Version="0.4.0" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
     <PackageReference Include="System.Speech" Version="10.0.9" />
     <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.9" />
@@ -126,9 +136,6 @@
   <ItemGroup>
     <!-- Content Files -->
     <None Update="SimConnect.cfg">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
-    <None Update="Libraries\Tolk.dll">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
     <None Update="appsettings.json">
@@ -163,6 +170,12 @@
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
     <None Update="HotkeyGuides\iniBuilds_A300_Hotkeys.txt">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+    <None Update="HotkeyGuides\iniBuilds_A350_Hotkeys.txt">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+    <None Update="HotkeyGuides\BBS757_Hotkeys.txt">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
     <!-- User-facing guides/manuals. Shipped in full (whole folder) so the in-app
@@ -200,6 +213,9 @@
     <None Update="Resources\coherent-flypad-agent.js">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Update="Resources\coherent-gsx-dialog-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Update="Resources\coherent-pmdg-efb-agent.js">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
@@ -207,6 +223,27 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="Resources\coherent-a300-efb-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-a350-ois-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-a350-efb-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-a350-fap-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-a350-crash-window.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-sim-tablet-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-sim-toolbar-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-sim-panel-agent.js">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="Resources\coherent-oans-agent.js">
@@ -222,6 +259,12 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="Resources\coherent-ecl-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-bbs757-tablet-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-bbs757-efb-agent.js">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <!-- Fenix EFB accessibility layer (read by FenixEFBForm and injected into the EFB page) -->
@@ -249,12 +292,23 @@
   </ItemGroup>
 
   <Target Name="PostBuild" AfterTargets="PostBuildEvent">
-    <Exec Command="REM Copy both versioned SimConnect DLLs to output directory&#xD;&#xA;xcopy /Y &quot;$(ProjectDir)..\SimConnect_msfs_2020.dll&quot; &quot;$(TargetDir)&quot;&#xD;&#xA;xcopy /Y &quot;$(ProjectDir)..\SimConnect_msfs_2024.dll&quot; &quot;$(TargetDir)&quot;&#xD;&#xA;xcopy /Y &quot;$(ProjectDir)Libraries\Tolk.dll&quot; &quot;$(TargetDir)&quot;&#xD;&#xA;xcopy /Y &quot;$(ProjectDir)..\nvda_controllerClient\x64\nvdaControllerClient.dll&quot; &quot;$(TargetDir)&quot;&#xD;&#xA;&#xD;&#xA;REM Copy navdatareader and all its dependencies to output directory (skip if not present)&#xD;&#xA;if exist &quot;$(ProjectDir)..\Navdatareader-win-1.2.4\&quot; (&#xD;&#xA;  if not exist &quot;$(TargetDir)navdatareader\&quot; mkdir &quot;$(TargetDir)navdatareader\&quot;&#xD;&#xA;  xcopy /Y /E /I &quot;$(ProjectDir)..\Navdatareader-win-1.2.4\*&quot; &quot;$(TargetDir)navdatareader\&quot;&#xD;&#xA;  REM Copy SimConnect.cfg to navdatareader directory for FS2024 SimConnect support&#xD;&#xA;  xcopy /Y &quot;$(ProjectDir)SimConnect.cfg&quot; &quot;$(TargetDir)navdatareader\&quot;&#xD;&#xA;)" />
+    <Exec Command="REM Copy both versioned SimConnect DLLs to output directory&#xD;&#xA;xcopy /Y &quot;$(ProjectDir)..\SimConnect_msfs_2020.dll&quot; &quot;$(TargetDir)&quot;&#xD;&#xA;xcopy /Y &quot;$(ProjectDir)..\SimConnect_msfs_2024.dll&quot; &quot;$(TargetDir)&quot;&#xD;&#xA;&#xD;&#xA;REM Copy navdatareader and all its dependencies to output directory (skip if not present)&#xD;&#xA;if exist &quot;$(ProjectDir)..\Navdatareader-win-1.2.4\&quot; (&#xD;&#xA;  if not exist &quot;$(TargetDir)navdatareader\&quot; mkdir &quot;$(TargetDir)navdatareader\&quot;&#xD;&#xA;  xcopy /Y /E /I &quot;$(ProjectDir)..\Navdatareader-win-1.2.4\*&quot; &quot;$(TargetDir)navdatareader\&quot;&#xD;&#xA;  REM Copy SimConnect.cfg to navdatareader directory for FS2024 SimConnect support&#xD;&#xA;  xcopy /Y &quot;$(ProjectDir)SimConnect.cfg&quot; &quot;$(TargetDir)navdatareader\&quot;&#xD;&#xA;)" />
   </Target>
 
   <ItemGroup>
     <ProjectReference Include="..\MSFSBlindAssist.DisplayLayouts\MSFSBlindAssist.DisplayLayouts.csproj" />
+    <ProjectReference Include="..\MSFSBlindAssist.A350Display\MSFSBlindAssist.A350Display.csproj" />
   </ItemGroup>
+
+  <!-- The A350's display component is closed (docs/inibuilds-a350.md): the release and preview workflows bundle it. A copy in a
+       a350-display folder at the repository's root (ignored by git) goes into a local build too; without one the build works and
+       the A350 says its displays are not available. -->
+  <Target Name="CopyA350Display" AfterTargets="Build" Condition="Exists('$(MSBuildProjectDirectory)\..\a350-display\A350DisplayEngine.dll')">
+    <ItemGroup>
+      <A350DisplayFile Include="$(MSBuildProjectDirectory)\..\a350-display\*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(A350DisplayFile)" DestinationFolder="$(OutDir)a350-display" SkipUnchangedFiles="true" />
+  </Target>
 
   <ItemGroup>
     <!-- Build-order only. ReferenceOutputAssembly=false because a net10 project cannot

@@ -610,8 +610,10 @@ public class FenixCabinLinesTests
         Assert.Contains("Check lavatory power supply: LAV M, LAV E",
             Of((FenixCabinNames.LavatoryFlush("M"), false), (FenixCabinNames.LavatoryFlush("E"), false)));
         Assert.Contains("Vacuum system disabled: waste tank full", Of((FenixCabinNames.WasteTankFull, true)));
-        Assert.Contains("Waste tank not empty, check level: ground service required", Of((FenixCabinNames.WasteTank, 31)));
-        Assert.DoesNotContain("Waste tank not empty, check level: ground service required", Of((FenixCabinNames.WasteTank, 30)));
+        Assert.Contains("Waste tank not empty, check level: ground service required",
+            Of((FenixCabinNames.WasteTank, 31), (FenixCabinNames.OnGround, true)));
+        Assert.DoesNotContain("Waste tank not empty, check level: ground service required",
+            Of((FenixCabinNames.WasteTank, 30), (FenixCabinNames.OnGround, true)));
 
         // Every one at once, in the FAP's order.
         Assert.Equal(
@@ -630,7 +632,51 @@ public class FenixCabinLinesTests
                 (FenixCabinNames.WasteServicePanelOpen, true),
                 (FenixCabinNames.LavatoryFlush("A"), false),
                 (FenixCabinNames.WasteTankFull, true),
-                (FenixCabinNames.WasteTank, 31)));
+                (FenixCabinNames.WasteTank, 31), (FenixCabinNames.OnGround, true)));
+    }
+
+    // Fenix 3.0.0.8283's FAP shows the waste-level caution on the ground only: showIf(ie,B>30&&V), where V
+    // is its onGround value ("aircraft.ground") through null!=B&&B. Before that build it was B>30 alone.
+    [Fact]
+    public void The_waste_level_caution_holds_only_on_the_ground()
+    {
+        const string Waste = "Waste tank not empty, check level: ground service required";
+        IReadOnlyList<string> Of(params (string, JToken)[] values) => FenixCabinLines.Cautions(Data(values), A321);
+
+        Assert.Equal(new[] { Waste }, Of((FenixCabinNames.WasteTank, 31), (FenixCabinNames.OnGround, true)));
+
+        // In flight: none, however full the tank is.
+        Assert.Empty(Of((FenixCabinNames.WasteTank, 31), (FenixCabinNames.OnGround, false)));
+        Assert.Empty(Of((FenixCabinNames.WasteTank, 100), (FenixCabinNames.OnGround, false)));
+
+        // A ground state that is not known true proves nothing (FNX-1): no value, "", JSON null, a number.
+        Assert.Empty(Of((FenixCabinNames.WasteTank, 31)));
+        Assert.Empty(Of((FenixCabinNames.WasteTank, 31), (FenixCabinNames.OnGround, "")));
+        Assert.Empty(Of((FenixCabinNames.WasteTank, 31), (FenixCabinNames.OnGround, JValue.CreateNull())));
+        Assert.Empty(Of((FenixCabinNames.WasteTank, 31), (FenixCabinNames.OnGround, 1)));
+
+        // On the ground with the level unknown: none either.
+        Assert.Empty(Of((FenixCabinNames.OnGround, true)));
+        Assert.Empty(Of((FenixCabinNames.WasteTank, ""), (FenixCabinNames.OnGround, true)));
+    }
+
+    [Fact]
+    public void The_waste_level_caution_shows_in_the_water_tab_and_the_status_summary_on_the_ground()
+    {
+        const string Waste = "Waste tank not empty, check level: ground service required";
+
+        var onGround = FenixCabinLines.Build(
+            Live((FenixCabinNames.WasteTank, 45), (FenixCabinNames.OnGround, true)), LivePram, A321);
+        Assert.Equal("Caution: " + Waste, Line(onGround, "water.caution.1"));
+        Assert.Equal("Cautions: " + Waste, Line(onGround, "status.cautions"));
+        Assert.Equal("Waste: 45 percent", Line(onGround, "water.waste"));
+
+        // In flight the level still reads; only the caution is gone.
+        var inFlight = FenixCabinLines.Build(
+            Live((FenixCabinNames.WasteTank, 45), (FenixCabinNames.OnGround, false)), LivePram, A321);
+        Assert.DoesNotContain(inFlight, l => l.Key == "water.caution.1");
+        Assert.Equal("Cautions: none", Line(inFlight, "status.cautions"));
+        Assert.Equal("Waste: 45 percent", Line(inFlight, "water.waste"));
     }
 
     [Fact]
@@ -807,8 +853,11 @@ public class FenixCabinLinesTests
 
         var a319 = FenixCabinLayout.Resolve(FenixAircraftType.A319, null, null, null);
 
-        // Values that are known but feed no caution of this airframe.
+        // Values that are known but feed no caution of this airframe. The ground flag alone proves none:
+        // it only says where the waste-level caution may show.
         Assert.Equal("Cautions: no data", Summary(A321, (FenixCabinNames.CabinReady, false)));
+        Assert.Equal("Cautions: no data", Summary(A321, (FenixCabinNames.OnGround, true)));
+        Assert.Equal("Cautions: no data", Summary(A321, (FenixCabinNames.OnGround, false)));
         Assert.Equal("Cautions: no data", Summary(a319, (FenixCabinNames.LavatoryFlush("E"), true)));
         Assert.Equal("Cautions: no data", Summary(A320InPark, (FenixCabinNames.DoorPressure("d2l"), 2000)));
         Assert.Equal("Cautions: no data", Summary(A320InPark, (FenixCabinNames.SlidePressure("owl"), 3500)));

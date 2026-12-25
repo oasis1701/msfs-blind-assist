@@ -372,7 +372,7 @@ public partial class SimConnectManager
                 {
                     VarName = "MACH_SPEED",
                     Value = machData.value,
-                    Description = $"{machData.value:0.00}"
+                    Description = FormattableString.Invariant($"{machData.value:0.00}")
                 });
                 break;
 
@@ -380,8 +380,8 @@ public partial class SimConnectManager
                 SingleValue bankData = (SingleValue)data.dwData[0];
                 double bankInDegrees = -bankData.value * (180.0 / Math.PI); // Convert radians to degrees, negated so right bank = positive
                 string bankFormatted = bankInDegrees >= 0
-                    ? (bankInDegrees == 0 ? "0" : $"+{bankInDegrees:F1}")
-                    : $"{bankInDegrees:F1}";
+                    ? (bankInDegrees == 0 ? "0" : FormattableString.Invariant($"+{bankInDegrees:F1}"))
+                    : FormattableString.Invariant($"{bankInDegrees:F1}");
                 SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
                 {
                     VarName = "BANK_ANGLE",
@@ -394,8 +394,8 @@ public partial class SimConnectManager
                 SingleValue pitchData = (SingleValue)data.dwData[0];
                 double pitchInDegrees = -(pitchData.value * (180.0 / Math.PI)); // Convert radians to degrees and negate (SimConnect: negative = nose up)
                 string pitchFormatted = pitchInDegrees >= 0
-                    ? $"+{pitchInDegrees:F1}"
-                    : $"{pitchInDegrees:F1}";
+                    ? FormattableString.Invariant($"+{pitchInDegrees:F1}")
+                    : FormattableString.Invariant($"{pitchInDegrees:F1}");
                 SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
                 {
                     VarName = "PITCH_ANGLE",
@@ -640,7 +640,7 @@ public partial class SimConnectManager
                     // Normalize to 0-360 range
                     if (bearingDegrees < 0) bearingDegrees += 360;
 
-                    description = $"{waypointName}, {waypointData.distance:0.0} NM, {bearingDegrees:0} degrees";
+                    description = FormattableString.Invariant($"{waypointName}, {waypointData.distance:0.0} NM, {bearingDegrees:0} degrees");
                 }
 
                 SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
@@ -669,7 +669,7 @@ public partial class SimConnectManager
                     // Normalize to 0-360 range
                     if (bearingDegrees370 < 0) bearingDegrees370 += 360;
 
-                    description370 = $"{waypointName370}, {waypointData370.distance:0.0} NM, {bearingDegrees370:0} degrees";
+                    description370 = FormattableString.Invariant($"{waypointName370}, {waypointData370.distance:0.0} NM, {bearingDegrees370:0} degrees");
                 }
 
                 SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
@@ -835,6 +835,41 @@ public partial class SimConnectManager
                     Description = ""
                 });
                 break;
+
+            case DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_1:
+            case DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_2:
+            case DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_3:
+            case DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_4:
+            {
+                // One NAV radio's glideslope needle, about once a second while visual guidance
+                // runs: for its flight recording only (VisualGuidanceManager.UpdateGlideslopeNeedle).
+                var needleData = (GlideslopeNeedleData)data.dwData[0];
+                int needleNav = (int)data.dwRequestID - (int)DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_1 + 1;
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_GLIDESLOPE",
+                    Value = needleData.ErrorDegrees,
+                    Description = "",
+                    GlideslopeNeedle = new GlideslopeNeedleSample(needleNav, needleData.HasGlideSlope >= 0.5,
+                        needleData.ErrorDegrees, needleData.AngleDegrees)
+                });
+                break;
+            }
+
+            case DATA_REQUESTS.REQUEST_VISUAL_GUIDANCE_STATE:
+            {
+                // Airspeed, flaps, gear and wind, about once a second while visual guidance runs:
+                // for its flight recording only (VisualGuidanceManager.RecordAircraftState).
+                var stateData = (VisualGuidanceStateData)data.dwData[0];
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_STATE",
+                    Value = stateData.AirspeedKnots,
+                    Description = "",
+                    VisualGuidanceState = stateData
+                });
+                break;
+            }
 
             case (DATA_REQUESTS)508: // Manual-landing flare/rollout assist — consolidated frame
                 FlareAssistData faData = (FlareAssistData)data.dwData[0];
@@ -1121,7 +1156,7 @@ public partial class SimConnectManager
             {
                 // On centerline - just track it
                 double localizerMagneticHeading = (ilsData.LocalizerHeading - data.MagneticVariation + 360) % 360;
-                announcement = $"{rangeWarning}{distanceToThreshold:F1} nautical miles from threshold, on centerline.{glideslopeInfo} " +
+                announcement = FormattableString.Invariant($"{rangeWarning}{distanceToThreshold:F1} nautical miles from threshold, on centerline.{glideslopeInfo} ") +
                               $"Runway heading {localizerMagneticHeading:000}.";
             }
             else
@@ -1142,8 +1177,8 @@ public partial class SimConnectManager
                 double angularDeviationDeg = NavigationCalculator.AngularDeviationFromCenterlineDeg(
                     distanceToLocalizer, distanceToThreshold);
 
-                announcement = $"{rangeWarning}{distanceToThreshold:F1} nautical miles from threshold, " +
-                              $"{distanceToLocalizer:F1} nautical miles {direction} of centerline, " +
+                announcement = FormattableString.Invariant($"{rangeWarning}{distanceToThreshold:F1} nautical miles from threshold, ") +
+                              FormattableString.Invariant($"{distanceToLocalizer:F1} nautical miles {direction} of centerline, ") +
                               $"{angularDeviationDeg:F0} degrees {direction} of centerline.{glideslopeInfo} " +
                               $"Fly heading {directHeading:000} for 60 degree intercept, " +
                               $"{mediumHeading:000} for 45 degree intercept, " +
@@ -1534,10 +1569,13 @@ public partial class SimConnectManager
             GroundSpeedKnots = raw.GroundSpeedKnots,
             OnGround         = raw.SimOnGround >= 0.5,
             Callsign         = raw.AtcId?.Trim() ?? "",
-            AircraftType     = ResolveAiAircraftType(raw.AtcType, raw.AtcModel),
+            AircraftType     = ResolveAiAircraftType(raw.AtcType, raw.AtcModel, raw.Title),
             FromAirport      = raw.FromAirport?.Trim() ?? "",
             ToAirport        = raw.ToAirport?.Trim() ?? "",
             Airline          = raw.AtcAirline?.Trim() ?? "",
+            AtcModel         = raw.AtcModel?.Trim() ?? "",
+            Title            = raw.Title?.Trim() ?? "",
+            WingSpanFt       = raw.WingSpanFt,
         };
         AiTrafficReceived?.Invoke(this, eventArgs);
     }
@@ -1547,11 +1585,18 @@ public partial class SimConnectManager
     /// vPilot/FSLTL-injected VATSIM traffic often has ATC TYPE = "ATCCONN" (a
     /// multiplayer placeholder); in that case ATC MODEL is a better source since
     /// FSLTL names its models with the ICAO designator (e.g. "B77W", "A20N").
+    /// <para>First of all, though, the ICAO type the model's TITLE names
+    /// (<see cref="MSFSBlindAssist.Services.GroundTrafficAircraftSizes.ResolveIcao"/>): AIG's ATC type and model are a maker
+    /// and a family ("$$:Boeing", "$$:Triple 7"), which the TCAS window and the ground-traffic
+    /// callouts both showed as they came, while its title says "Boeing 777-300ER".</para>
     /// </summary>
-    private static string ResolveAiAircraftType(string? atcType, string? atcModel)
+    internal static string ResolveAiAircraftType(string? atcType, string? atcModel, string? title)
     {
-        string type  = atcType?.Trim()  ?? "";
-        string model = atcModel?.Trim() ?? "";
+        string icao = MSFSBlindAssist.Services.GroundTrafficAircraftSizes.ResolveIcao(atcType, atcModel, title);
+        if (icao.Length > 0) return icao;
+
+        string type  = StripAigMarker(atcType);
+        string model = StripAigMarker(atcModel);
 
         // If type is meaningful and not a known placeholder or file-path, use it.
         if (!string.IsNullOrEmpty(type) &&
@@ -1569,6 +1614,13 @@ public partial class SimConnectManager
         // Fall back to the model name — the TcasForm.ShortenAircraftType parser
         // handles FSLTL-style names like "B77W FSLTL" or "Airbus A320 Neo".
         return model;
+    }
+
+    // AIG prefixes its ATC strings with "$$:" (the sim's "do not localise" marker): never part of a name.
+    private static string StripAigMarker(string? value)
+    {
+        string s = value?.Trim() ?? "";
+        return s.StartsWith("$$:", StringComparison.Ordinal) ? s[3..].Trim() : s;
     }
 
     private void SimConnect_OnRecvException(Microsoft.FlightSimulator.SimConnect.SimConnect sender, SIMCONNECT_RECV_EXCEPTION data)

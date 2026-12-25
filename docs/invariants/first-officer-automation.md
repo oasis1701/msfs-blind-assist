@@ -5,13 +5,15 @@ These rules moved here, with their IDs and texts, from `first-officer.md` on 202
 
 ## FO-15
 
-- PMDG auto-flaps was REMOVED (2026-07-08, user decision) — never reintroduce a 737/777 flap schedule; the "Auto-manage flaps" setting acts on the FBW A380 and A32NX and the Headwind A330 only (Fenix stores-but-ignores it, the PMDG managers now do the same). The Headwind A330's manager duplicates the A32NX's schedule ([FOA-3]) and always acted on it; the settings text and this rule named only the two FlyByWire jets until 2026-10-18. → [first-officer.md](../first-officer.md)
+- PMDG auto-flaps was REMOVED (2026-07-08, user decision) — never reintroduce a 737/777 flap schedule; the "Auto-manage flaps" setting acts on the FBW A380 and A32NX, the Headwind A330 and the iniBuilds A350 only (Fenix stores-but-ignores it, the PMDG managers now do the same). The Headwind A330's manager duplicates the A32NX's schedule ([FOA-3]) and always acted on it; the settings text and this rule named only the two FlyByWire jets until 2026-10-18. → [first-officer.md](../first-officer.md)
 
 ## FO-16
 
 - The FO AP engagement height is the user setting `FOAutoApEngageAltitudeAgl` (default 350 ft AGL, one global value) — never hardcode an engagement altitude in a `FOAutoManager`; the 737's LNAV/VNAV push height (400 ft AGL) is deliberately FIXED and each push is annunciator-guarded (NaN = skip). → [first-officer.md](../first-officer.md)
 
   **Only on a climb through 400 ft the manager watched (2026-10-18).** The push used to fire on the first climbing sample above 400 ft wherever it came, so a window first opened mid-climb (Shift+C builds the manager then), an app restart or the setting switched on at FL150 pressed LNAV and VNAV there and said "400 feet. LNAV and VNAV engaged.", an unrequested mode change. Both 737 managers (the PMDG's `FOAutoManager` and the iFly's port) now arm the one-shot on the ground and carry it through `LnavVnavPushHeight.Armed`: a sample below 400 ft arms it, passing above 400 ft with the setting off disarms it, and an unread height changes nothing. The PMDG 737 also burns the one-shot only by [FOB-21]'s rule (`LnavVnavPushHeight.ShouldBurnLatch`, which the iFly's `ShouldBurnLnavVnavLatch` now calls): a sample with an annunciator unread and nothing pushed decides nothing. Pinned by `LnavVnavPushHeightTests`; the managers themselves need a `ScreenReaderAnnouncer` ([CORE-5]).
+
+  **The BlueBird 757 too (2026-11-08).** Its `Bbs757FoAutoManager` makes the same push under the same setting and reuses `LnavVnavPushHeight` from the PMDG 737's namespace: the fixed 400 ft (`Feet`), the arming on the ground (`Armed`) and the latch (`ShouldBurnLatch`). Its guard is the MCP button's light, read out before a press, and what it says afterwards is its own rule ([B757-63]: "400 feet. LNAV and VNAV on.").
 
 ## FO-17
 

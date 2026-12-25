@@ -1,0 +1,1 @@
+Taxi guidance: on a PC that runs the simulator at 100 frames a second or more, the steering tone again comes back to the centre a little early in a turn, as it does on other PCs. Before, it could lose that early warning, or keep it after you had stopped turning.
