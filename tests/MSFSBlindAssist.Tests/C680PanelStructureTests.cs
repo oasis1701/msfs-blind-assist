@@ -37,8 +37,8 @@ public class C680PanelStructureTests
         Assert.Equal(expected, Def().GetPanelStructure().Keys.ToArray());
     }
 
-    /// <summary>The yoke after the standby instrument, oxygen right after pressurization, and the cabin, then the
-    /// options, then the seat in the last section.</summary>
+    /// <summary>The yoke after the standby instrument, oxygen right after pressurization, and the cockpit's movable
+    /// items, the cabin, then the options, then the seat in the last section.</summary>
     [Fact]
     public void MovedPanelsSitInTheirOrder()
     {
@@ -47,7 +47,7 @@ public class C680PanelStructureTests
         Assert.Equal(new[] { "Electrical", "Audio and Dimming", "Landing Gear", "Anti-Ice" }, s["Tilt Panels"]);
         var pedestal = s["Pedestal"];
         Assert.Equal(pedestal.IndexOf("Pressurization and Bleed") + 1, pedestal.IndexOf("Oxygen"));
-        Assert.Equal(new[] { "Cabin Lights and Music", "Aircraft Options", "Crew Seat" }, s["Cabin and Options"]);
+        Assert.Equal(new[] { "Cockpit Furniture", "Cabin Lights and Music", "Aircraft Options", "Crew Seat" }, s["Cabin and Options"]);
     }
 
     /// <summary>Where a control sits in the cockpit (C680-FINDINGS/panel-layout-2026-12-14.md, approved 2026-12-14).</summary>
@@ -94,7 +94,9 @@ public class C680PanelStructureTests
     [InlineData("C680_IDENT", "Instrument Panel", "Yoke")]
     [InlineData("C680_OXY_TEST_L", "Pedestal", "Oxygen")]
     [InlineData("C680_MASK_L", "Pedestal", "Oxygen")]
-    [InlineData("C680_CABIN_OVERHEAD", "Cabin and Options", "Cabin Lights and Music")]
+    [InlineData("C680_WINDOW_L", "Cabin and Options", "Cockpit Furniture")]
+    [InlineData("C680_CURTAIN", "Cabin and Options", "Cockpit Furniture")]
+    [InlineData("C680_CABIN_OVERHEAD","Cabin and Options", "Cabin Lights and Music")]
     [InlineData("C680_LIGHT_ENTRY", "Cabin and Options", "Cabin Lights and Music")]
     [InlineData("C680_LIGHT_VANITY", "Cabin and Options", "Cabin Lights and Music")]
     [InlineData("C680_SEAT", "Cabin and Options", "Crew Seat")]

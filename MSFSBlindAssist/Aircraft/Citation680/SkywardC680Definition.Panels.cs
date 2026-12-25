@@ -4,8 +4,8 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// The panel tree: which section and panel each control and status row sits on. Sections are the cockpit's
 /// areas in the order a pilot's eye takes them (overhead, glareshield, instrument panel, both tilt panels as one
 /// section with the handles below them, the pedestal forward to aft; the yoke sits with the instrument panel and the
-/// side consoles' oxygen with pressurization), then the breakers on the sidewalls, then the cabin and the options
-/// (the EFB's aircraft options, BA's Crew Seat). Within a panel, rows follow
+/// side consoles' oxygen with pressurization), then the breakers on the sidewalls, then the cockpit's movable items,
+/// the cabin and the options (the EFB's aircraft options, BA's Crew Seat). Within a panel, rows follow
 /// the cockpit from left to right, then forward to aft. Each control's place was measured on the model
 /// (C680-FINDINGS/panel-layout-2026-12-14.md, approved 2026-12-14). The partials build the variables; this file
 /// only places them.
@@ -35,7 +35,7 @@ public partial class SkywardC680Definition
         // names no side, is on the left panel); C680PanelStructureTests pins it.
         var breakerPanels = C680BreakerBuses.Panels().Where(p => p.Keys.Any(k => C680ElectricalSources.IsShownIn(k, Sim))).Select(p => p.Title).ToList();
         if (breakerPanels.Count > 0) structure[BreakersSection] = breakerPanels;
-        structure[CabinOptionsSection] = new() { CabinPanel, OptionsPanel, SeatPanel };
+        structure[CabinOptionsSection] = new() { FurniturePanel, CabinPanel, OptionsPanel, SeatPanel };
         return structure;
     }
 
@@ -52,7 +52,7 @@ public partial class SkywardC680Definition
         ApuBaggageFirePanel = "APU and Baggage Fire", PressPanel = "Pressurization and Bleed", CvrPanel = "Cockpit Voice Recorder",
         TemperaturePanel = "Temperature", AftPedestalPanel = "Control Lock and Trim",
         YokePanel = "Yoke", OxygenPanel = "Oxygen", CabinPanel = "Cabin Lights and Music",
-        SeatPanel = "Crew Seat", OptionsPanel = "Aircraft Options";
+        FurniturePanel = "Cockpit Furniture", SeatPanel = "Crew Seat", OptionsPanel = "Aircraft Options";
 
     // ==================================================================================
     // Panel controls. EVERY panel gets an entry even while empty — MainForm's panel build
@@ -119,6 +119,11 @@ public partial class SkywardC680Definition
         // ---- The yoke (Instrument Panel), oxygen (Pedestal), then Cabin and Options
         (YokePanel, new[] { "C680_AP_DISC", "C680_CWS", "C680_IDENT" }),
         (OxygenPanel, new[] { "C680_OXY_TEST_L", "C680_MASK_L", "C680_OXY_TEST_R", "C680_MASK_R" }),
+        // The movable items: each window after the handles that free it, the visors, each seat with its armrests, then
+        // the cabinets and the curtain behind the seats.
+        (FurniturePanel, new[] { "C680_WINDOW_L_UPPER", "C680_WINDOW_L_LOWER", "C680_WINDOW_L", "C680_WINDOW_R_UPPER", "C680_WINDOW_R_LOWER", "C680_WINDOW_R",
+            "C680_VISOR_L", "C680_VISOR_R", "C680_SEAT_L_POS", "C680_SEAT_L_ARM_L", "C680_SEAT_L_ARM_R", "C680_SEAT_R_POS", "C680_SEAT_R_ARM_L", "C680_SEAT_R_ARM_R",
+            "C680_CABINET_L", "C680_CABINET_R", "C680_CURTAIN" }),
         // The cabin page's own (the touchscreen's cabin page sets the first four), then the vanity and baggage bay switches.
         (CabinPanel, new[] { "C680_CABIN_OVERHEAD", "C680_CABIN_OVERHEAD_BRT", "C680_LIGHT_ENTRY", "C680_MUSIC_VOL", "C680_LIGHT_VANITY", "C680_LIGHT_BAG" }),
         // ---- Crew Seat, and the EFB's aircraft options (no cockpit switch)

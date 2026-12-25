@@ -103,6 +103,8 @@ public static class C680Commands
         if (Common(key, value, sim) is { } common) return common;
         if (BreakerByKey.TryGetValue(key, out var breaker))
             return One($"(L:{breaker.LVar}, bool) {(value > 0.5 ? 0 : 1)} == if{{ {Num(value)} (>L:{breaker.LVar}) '{breaker.Line}'_n (>K:ELECTRICAL_LINE_BREAKER_TOGGLE) }}");
+        if (WindowHandles.TryGetValue(key, out var handles) && lvarOf?.Invoke(key) is { Length: > 0 } window)
+            return One($"(A:SIM ON GROUND, Bool) {string.Join(" ", handles.Select(h => $"(L:{lvarOf(h)}, Bool) and"))} if{{ {OnOff(value)} (>L:{window}) }}");
         if (PlainLVarKeys.Contains(key) && lvarOf?.Invoke(key) is { Length: > 0 } lvar)
             return One($"{Num(value)} (>L:{lvar})");
         return Array.Empty<C680Command>();
@@ -141,7 +143,21 @@ public static class C680Commands
         "C680_CSF_DISC", "C680_MIC_L", "C680_MIC_R", "C680_TILLER", "C680_SEAT_BELTS", "C680_PAX_SAFETY", "C680_CABIN_OVERHEAD",
         "C680_CABIN_OVERHEAD_BRT", "C680_LIGHT_VANITY", "C680_LIGHT_BAG", "C680_MUSIC_VOL",
         // Cabin and Options: the EFB's own settings
-        "C680_SOUND_ANC"
+        "C680_SOUND_ANC",
+        // Cabin and Options: the cockpit furniture (the side windows themselves are gated: WindowHandles)
+        "C680_WINDOW_L_UPPER", "C680_WINDOW_L_LOWER", "C680_WINDOW_R_UPPER", "C680_WINDOW_R_LOWER", "C680_VISOR_L", "C680_VISOR_R",
+        "C680_SEAT_L_POS", "C680_SEAT_L_ARM_L", "C680_SEAT_L_ARM_R", "C680_SEAT_R_POS", "C680_SEAT_R_ARM_L", "C680_SEAT_R_ARM_R",
+        "C680_CABINET_L", "C680_CABINET_R", "C680_CURTAIN"
+    };
+
+    /// <summary>
+    /// The side windows and the handles each needs unlocked: the model's click code (SOV_Animations.xml, Window_Frame_L
+    /// and _R) moves a window, either way, only on the ground with both of its handles turned ([C680-28]).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string[]> WindowHandles = new Dictionary<string, string[]>(StringComparer.Ordinal)
+    {
+        ["C680_WINDOW_L"] = new[] { "C680_WINDOW_L_UPPER", "C680_WINDOW_L_LOWER" },
+        ["C680_WINDOW_R"] = new[] { "C680_WINDOW_R_UPPER", "C680_WINDOW_R_LOWER" },
     };
 
     /// <summary>

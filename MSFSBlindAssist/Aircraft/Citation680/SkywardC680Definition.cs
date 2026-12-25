@@ -43,6 +43,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         Add(BuildAvionicsVariables());
         Add(BuildBreakerVariables());
         Add(BuildCabinVariables());
+        Add(BuildFurnitureVariables());
         Add(BuildSimulationVariables());
         Add(BuildCasVariables());
         Add(BuildFmaVariables());
@@ -147,9 +148,9 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
             simConnect.RequestVariable("C680_GEAR", forceUpdate: true);
             return true;
         }
-        if (CoverClosedLine(varKey, value, simConnect) is { } covered)
+        if ((CoverClosedLine(varKey, value, simConnect) ?? WindowStaysLine(varKey, value, simConnect)) is { } covered)
         {
-            // A guarded switch picked with its cover closed: the write goes out (the model's own cover check refuses it,
+            // A guarded switch picked with its cover closed, or a side window that is locked: the write goes out (the model's own check refuses it,
             // [C680-28]), and BA says why nothing moved, with the switch's real position (CORE-7: the reader said only the pick).
             RunCommands(varKey, value, simConnect);
             announcer.AnnounceImmediate(covered);

@@ -92,7 +92,7 @@ whole tree, controls and status rows, is one table in `SkywardC680Definition.Pan
 | Tilt Panels | Electrical (left tilt panel), Audio and Dimming (both tilt panels' audio and dimming panels as one, merged by the owner's choice of 2026-12-14 so COM 1 and COM 2 121.5 sit together: the left side's PASS OXY, COM 1 121.5, the left MIC, the left PFD, GTC and map dimmers, then the MFD and centre GTC dimmers, which sit on the forward pedestal but go with the other dimmers; then the right side's ELT, COM 2 121.5, the right MIC, the right dimmers), Landing Gear (the gear handle, and the handles below the tilt panels: both gravity gear handles, the main one though it is on the cabin floor, nitrogen blowdown, emergency brake), Anti-Ice (right tilt panel) |
 | Pedestal | Fuel, Pitch Trim and Rudder Bias (the pitch trim rows, typed trim, SEC TRIM; only here, not on the Yoke panel), Thrust and Autothrottle (levers, reversers, AT, AT DISC, TOGA), Flaps and Speedbrake, Hydraulics, Engine Start, APU, APU and Baggage Fire (with BAG HEAT), Pressurization and Bleed (DUMP under its cover; on MSFS 2020 no cover row), Oxygen (both OXY TEST buttons, both crew masks, from the side consoles: their node is absent from the 2020 model; placed after pressurization by the owner's choice), Cockpit Voice Recorder, Temperature (status rows only), Control Lock and Trim (control lock, aileron and rudder trim, CSF DISCONNECT, PARK BRAKE) |
 | Circuit Breakers | One panel per bus (Left ELEC Bus 3, Left EMER Bus 2, STBY EQUIP Bus, and so on), the left sidewall's buses, then the right's (the model's own order; `C680PanelStructureTests` pins it): all 111 breakers, generated from the model by `tools/c680-gen/gen-breakers.js` and grouped by `C680BreakerBuses`. MSFS 2024 only: the section is left out on 2020 |
-| Cabin and Options | Cabin Lights and Music (the GTC cabin page's overhead lights, brightness, entry light and music volume; the vanity and baggage bay lights), Aircraft Options (the EFB's Lock Throttle On Autothrottle, Separate Tiller Axis, Second Oxygen Bottle and Active Noise Cancellation, the Audio Settings headset simulation `L:SW_SOV_CONFIG_SOUND_ANC` Off / When Seated / Always, which the aircraft resets to Off each session: no cockpit node), Crew Seat |
+| Cabin and Options | Cockpit Furniture (both side windows with their handles, sun visors, crew seats and armrests, cabinet drawers, the divider curtain: "Cockpit furniture" below), Cabin Lights and Music (the GTC cabin page's overhead lights, brightness, entry light and music volume; the vanity and baggage bay lights), Aircraft Options (the EFB's Lock Throttle On Autothrottle, Separate Tiller Axis, Second Oxygen Bottle and Active Noise Cancellation, the Audio Settings headset simulation `L:SW_SOV_CONFIG_SOUND_ANC` Off / When Seated / Always, which the aircraft resets to Off each session: no cockpit node), Crew Seat |
 
 Rules that hold everywhere: a combo shows the aircraft's live switch position (on MSFS 2020 the
 GEN and APU GEN controls, having none to read, show the line and are named for it); a spring-loaded
@@ -104,6 +104,30 @@ Hydraulic Pump stays ON" (`CoverClosedLine`, any row with a `_COVER` sibling); a
 release the model itself makes. MSFSBA sends the pilot's input and lets the model decide: when
 the model keeps the gear handle down (the anti-retraction solenoid is not energised), MSFSBA
 says so.
+
+### Cockpit furniture
+
+The Cockpit Furniture panel (`SkywardC680Definition.Furniture.cs`, added 2026-12-25 at the owner's request) holds every
+movable item of the cockpit in `SOV_Animations.xml`, template `Cabin`. Each is a plain L:var the click flips. What each
+value looks like was read from the animations and node positions in `C680_Int_LOD00.gltf` (MSFS 2024 package, 1.0.7):
+
+- **Side windows** (`L:Window_Frame_L` / `_R`, 1 open: the pane swings inward). The click moves a window, open or shut,
+  only on the ground with both of its handles turned, and so does BA's write ([C680-28]). BA never turns a handle: a pick the model refuses says why, "Left Side
+  Window Upper Handle locked, Left Side Window stays Closed" (`WindowStaysLine`). Handle 2 is the upper one, handle 1
+  the lower. Airborne, the model's `Close_in_air` code closes both windows and leaves the handles as they are. A handle
+  locked with its window open draws the window shut, but the L:var, and the outside noise the model takes from it, stay
+  open; the row reads the L:var.
+- **Sun visors** (`L:Sunvisor_L` / `_R`): 0 folded against the ceiling, 1 down in front of the windshield.
+- **Crew seats** (`L:Cockpit_Seat_L_Base` / `_R_Base`): 0 aft, 100 forward, about 11 cm in all. The cockpit's lever steps
+  the value by 0.5 while held and stops at 0 and 100; the panel's slider sets it.
+- **Armrests** (`L:Cockpit_Seat_L_Armrest_L_2` and so on): 0 upright beside the seat back, 1 swung down forward.
+- **Cabinet drawers** (`L:Cockpit_Cabinet_L` / `_R`), behind the seats, holding the binders: 1 slid out toward the aisle.
+- **Divider curtain** (`L:Curtain`), on a rail just behind the crew seats, between cockpit and cabin. It is two meshes
+  of which one shows at a time: at 0 (as the aircraft loads) `Curtain_2`, bunched at the right end of the rail, at 1
+  `Curtain_1`, drawn across the doorway. So 0 is open and 1 closed. The sound events are named the other way round
+  (`curtainopen` first), so the picture decided, not the names.
+
+Every variable took a write and read it back on MSFS 2024 (2026-12-25). The 2020 package was not at hand to compare.
 
 PARK BRAKE ([C680-23]) writes the handle only, as the cockpit click. In the vendor's realistic mode
 (the EFB's parking-brake option, on by default) the brakes hold only when the pilot holds both toe
@@ -557,9 +581,9 @@ altimeters, both PFDs and the standby, from one entry, or standard from its Stan
 
 ## Deliberate omissions (each a named decision, not an oversight)
 
-- Cabin animation toys (seat swivels, armrests, tables, galley and lavatory drawers, window
-  shades, sunvisors, curtains, storage doors, the novelty clickspots): plain L:var toggles no
-  pilot needs.
+- The cabin's own moving parts (passenger seat swivels and armrests, tables, galley and lavatory
+  drawers and doors, the storage door, the cabin window shades) and the novelty clickspots: plain
+  L:var toggles no pilot needs. The cockpit's are on the Cockpit Furniture panel since 2026-12-25.
 - Pictures: the navigation and traffic maps, weather radar, charts, the PFD tapes and rose.
 - The PAX cabin display; the stock MSFS 2024 EFB (the aircraft's own EFB is in scope).
 - Copilot duplicates of yoke buttons that share one variable; camera and view clickspots.

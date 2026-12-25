@@ -740,6 +740,26 @@
 ## C680_BUS_TIE on Fs2024
 1:
   (>H:SW_SOV_ELEC_BUS_TIE)
+## C680_CABINET_L on Fs2020
+0:
+  0 (>L:Cockpit_Cabinet_L)
+1:
+  1 (>L:Cockpit_Cabinet_L)
+## C680_CABINET_L on Fs2024
+0:
+  0 (>L:Cockpit_Cabinet_L)
+1:
+  1 (>L:Cockpit_Cabinet_L)
+## C680_CABINET_R on Fs2020
+0:
+  0 (>L:Cockpit_Cabinet_R)
+1:
+  1 (>L:Cockpit_Cabinet_R)
+## C680_CABINET_R on Fs2024
+0:
+  0 (>L:Cockpit_Cabinet_R)
+1:
+  1 (>L:Cockpit_Cabinet_R)
 ## C680_CABIN_ALT_SW on Fs2020
 -1:
   -1 (>L:SW_SOV_CABIN_ALT_SWITCH_POS)
@@ -1769,6 +1789,16 @@
   2 (>L:SW_SOV_CSF_Disconnect)
 3:
   3 (>L:SW_SOV_CSF_Disconnect)
+## C680_CURTAIN on Fs2020
+0:
+  0 (>L:Curtain)
+1:
+  1 (>L:Curtain)
+## C680_CURTAIN on Fs2024
+0:
+  0 (>L:Curtain)
+1:
+  1 (>L:Curtain)
 ## C680_CVR_ERASE on Fs2020
 1:
   1 (>L:SW_SOV_CVR_erase_button)
@@ -2873,6 +2903,74 @@
 ## C680_SEAT_BELTS_PUSH on Fs2024
 1:
   (L:SW_SOV_PASSENGER_SEAT_BELT, Bool) ! (>L:SW_SOV_PASSENGER_SEAT_BELT, Bool)
+## C680_SEAT_L_ARM_L on Fs2020
+0:
+  0 (>L:Cockpit_Seat_L_Armrest_L_2)
+1:
+  1 (>L:Cockpit_Seat_L_Armrest_L_2)
+## C680_SEAT_L_ARM_L on Fs2024
+0:
+  0 (>L:Cockpit_Seat_L_Armrest_L_2)
+1:
+  1 (>L:Cockpit_Seat_L_Armrest_L_2)
+## C680_SEAT_L_ARM_R on Fs2020
+0:
+  0 (>L:Cockpit_Seat_L_Armrest_R_2)
+1:
+  1 (>L:Cockpit_Seat_L_Armrest_R_2)
+## C680_SEAT_L_ARM_R on Fs2024
+0:
+  0 (>L:Cockpit_Seat_L_Armrest_R_2)
+1:
+  1 (>L:Cockpit_Seat_L_Armrest_R_2)
+## C680_SEAT_L_POS on Fs2020
+0:
+  0 (>L:Cockpit_Seat_L_Base)
+33.3333:
+  33.333 (>L:Cockpit_Seat_L_Base)
+100:
+  100 (>L:Cockpit_Seat_L_Base)
+## C680_SEAT_L_POS on Fs2024
+0:
+  0 (>L:Cockpit_Seat_L_Base)
+33.3333:
+  33.333 (>L:Cockpit_Seat_L_Base)
+100:
+  100 (>L:Cockpit_Seat_L_Base)
+## C680_SEAT_R_ARM_L on Fs2020
+0:
+  0 (>L:Cockpit_Seat_R_Armrest_L_2)
+1:
+  1 (>L:Cockpit_Seat_R_Armrest_L_2)
+## C680_SEAT_R_ARM_L on Fs2024
+0:
+  0 (>L:Cockpit_Seat_R_Armrest_L_2)
+1:
+  1 (>L:Cockpit_Seat_R_Armrest_L_2)
+## C680_SEAT_R_ARM_R on Fs2020
+0:
+  0 (>L:Cockpit_Seat_R_Armrest_R_2)
+1:
+  1 (>L:Cockpit_Seat_R_Armrest_R_2)
+## C680_SEAT_R_ARM_R on Fs2024
+0:
+  0 (>L:Cockpit_Seat_R_Armrest_R_2)
+1:
+  1 (>L:Cockpit_Seat_R_Armrest_R_2)
+## C680_SEAT_R_POS on Fs2020
+0:
+  0 (>L:Cockpit_Seat_R_Base)
+33.3333:
+  33.333 (>L:Cockpit_Seat_R_Base)
+100:
+  100 (>L:Cockpit_Seat_R_Base)
+## C680_SEAT_R_POS on Fs2024
+0:
+  0 (>L:Cockpit_Seat_R_Base)
+33.3333:
+  33.333 (>L:Cockpit_Seat_R_Base)
+100:
+  100 (>L:Cockpit_Seat_R_Base)
 ## C680_SEC_TRIM on Fs2020
 0:
   0 (>L:SW_SOV_HANDLING_Push_ElevatorTrim_Secondary)
@@ -3318,6 +3416,86 @@
 ## C680_TR_STOW_R_PUSH on Fs2024
 1:
   (L:SW_SOV_TR_EMER_STOW_R, Bool) ! (>L:SW_SOV_TR_EMER_STOW_R, Bool)
+## C680_VISOR_L on Fs2020
+0:
+  0 (>L:Sunvisor_L)
+1:
+  1 (>L:Sunvisor_L)
+## C680_VISOR_L on Fs2024
+0:
+  0 (>L:Sunvisor_L)
+1:
+  1 (>L:Sunvisor_L)
+## C680_VISOR_R on Fs2020
+0:
+  0 (>L:Sunvisor_R)
+1:
+  1 (>L:Sunvisor_R)
+## C680_VISOR_R on Fs2024
+0:
+  0 (>L:Sunvisor_R)
+1:
+  1 (>L:Sunvisor_R)
+## C680_WINDOW_L on Fs2020
+0:
+  (A:SIM ON GROUND, Bool) (L:Window_Frame_Handle_2_L, Bool) and (L:Window_Frame_Handle_1_L, Bool) and if{ 0 (>L:Window_Frame_L) }
+1:
+  (A:SIM ON GROUND, Bool) (L:Window_Frame_Handle_2_L, Bool) and (L:Window_Frame_Handle_1_L, Bool) and if{ 1 (>L:Window_Frame_L) }
+## C680_WINDOW_L on Fs2024
+0:
+  (A:SIM ON GROUND, Bool) (L:Window_Frame_Handle_2_L, Bool) and (L:Window_Frame_Handle_1_L, Bool) and if{ 0 (>L:Window_Frame_L) }
+1:
+  (A:SIM ON GROUND, Bool) (L:Window_Frame_Handle_2_L, Bool) and (L:Window_Frame_Handle_1_L, Bool) and if{ 1 (>L:Window_Frame_L) }
+## C680_WINDOW_L_LOWER on Fs2020
+0:
+  0 (>L:Window_Frame_Handle_1_L)
+1:
+  1 (>L:Window_Frame_Handle_1_L)
+## C680_WINDOW_L_LOWER on Fs2024
+0:
+  0 (>L:Window_Frame_Handle_1_L)
+1:
+  1 (>L:Window_Frame_Handle_1_L)
+## C680_WINDOW_L_UPPER on Fs2020
+0:
+  0 (>L:Window_Frame_Handle_2_L)
+1:
+  1 (>L:Window_Frame_Handle_2_L)
+## C680_WINDOW_L_UPPER on Fs2024
+0:
+  0 (>L:Window_Frame_Handle_2_L)
+1:
+  1 (>L:Window_Frame_Handle_2_L)
+## C680_WINDOW_R on Fs2020
+0:
+  (A:SIM ON GROUND, Bool) (L:Window_Frame_Handle_2_R, Bool) and (L:Window_Frame_Handle_1_R, Bool) and if{ 0 (>L:Window_Frame_R) }
+1:
+  (A:SIM ON GROUND, Bool) (L:Window_Frame_Handle_2_R, Bool) and (L:Window_Frame_Handle_1_R, Bool) and if{ 1 (>L:Window_Frame_R) }
+## C680_WINDOW_R on Fs2024
+0:
+  (A:SIM ON GROUND, Bool) (L:Window_Frame_Handle_2_R, Bool) and (L:Window_Frame_Handle_1_R, Bool) and if{ 0 (>L:Window_Frame_R) }
+1:
+  (A:SIM ON GROUND, Bool) (L:Window_Frame_Handle_2_R, Bool) and (L:Window_Frame_Handle_1_R, Bool) and if{ 1 (>L:Window_Frame_R) }
+## C680_WINDOW_R_LOWER on Fs2020
+0:
+  0 (>L:Window_Frame_Handle_1_R)
+1:
+  1 (>L:Window_Frame_Handle_1_R)
+## C680_WINDOW_R_LOWER on Fs2024
+0:
+  0 (>L:Window_Frame_Handle_1_R)
+1:
+  1 (>L:Window_Frame_Handle_1_R)
+## C680_WINDOW_R_UPPER on Fs2020
+0:
+  0 (>L:Window_Frame_Handle_2_R)
+1:
+  1 (>L:Window_Frame_Handle_2_R)
+## C680_WINDOW_R_UPPER on Fs2024
+0:
+  0 (>L:Window_Frame_Handle_2_R)
+1:
+  1 (>L:Window_Frame_Handle_2_R)
 ## C680_WING_LT on Fs2020
 0:
   0 (>L:SW_SOV_LIGHTS_WING)

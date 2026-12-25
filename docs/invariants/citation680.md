@@ -34,7 +34,7 @@ Each section is the complete text of one rule. Its one-line form, under the same
 
 ## C680-15
 
-- Cabin animation toys (seat swivels, armrests, tables, galley and lavatory drawers, window shades, sunvisors, curtains, storage doors, the novelty clickspots): plain L:var toggles no pilot needs.
+- The cabin's own moving parts (passenger seat swivels and armrests, tables, galley and lavatory drawers and doors, the storage door, the cabin window shades) and the novelty clickspots: plain L:var toggles no pilot needs. No longer an omission since 2026-12-25, at the owner's request: the cockpit's own (side windows and handles, sun visors, crew seats and armrests, cabinet drawers, the divider curtain), on the Cockpit Furniture panel.
 - Pictures: the navigation and traffic maps, weather radar, charts, the PFD tapes and rose.
 - The PAX cabin display; the stock MSFS 2024 EFB (the aircraft's own EFB is in scope).
 - Copilot duplicates of yoke buttons that share one variable; camera and view clickspots.
@@ -130,6 +130,7 @@ Each section is the complete text of one rule. Its one-line form, under the same
 ## C680-28
 
 - **Guard covers are the model's check, inside the write.** A guarded control acts only with its cover open, as in the cockpit: DUMP, the hydraulic switches, rudder bias, the engine fire buttons and the covered fire pushes (APU FIRE, BAGGAGE FIRE, Second Bag Bottle). The check is part of the calculator string (`C680Commands.For`, `Covered`: `(L:<name>_Cover) 1 == if{ … }`), the cockpit's own click code; BA adds no check and no refusal of its own, so a pick with the cover closed does what the cockpit does: nothing (the hotkey guide's PANEL NOTES tells the pilot to open the cover row first). Split from C680-1 on 2026-12-06.
+- **The side windows are held the same way by their handles.** The model's click moves `L:Window_Frame_L` / `_R` only on the ground with both of that window's handles turned (SOV_Animations.xml), so the write carries that condition (`C680Commands.WindowHandles`). BA never turns a handle for the pilot; a pick the model refuses says which handle is locked, or that the aircraft is in the air (`WindowStaysLine`). Added 2026-12-25.
 - **DUMP on MSFS 2020: no cover to check.** The 2020 DUMP cover's whole state is its input event `B:PRESSURIZATION_Dump_Cover` and the component-local `O:PRESSURIZATION_Dump_Cover_Position` (Asobo `PushButton.xml`, `ASOBO_GT_Push_Button_Airliner_SubTemplate`): no L:var or SimVar carries it, an `O:` var is unreachable from outside, and a `B:` read or write from MobiFlight does nothing there ([C680-21]). The model's check therefore cannot be part of a 2020 write, and the cover gates only the 3D click: the event the push sends, `K:PRESSURIZATION_PRESSURE_DUMP_SWITCH`, has no cover condition. So on 2020 the cover row is hidden (`C680ElectricalSources.Fs2024OnlyControls`, [C680-37]), its mirror copy runs on 2024 only, and DUMP sends the template's own `(A:PRESSURIZATION DUMP SWITCH, Bool) 0|1 != if{ (>K:PRESSURIZATION_PRESSURE_DUMP_SWITCH) }`. A cover state kept by BA was rejected (2026-12-06): it would be a check of BA's own and would say Open while the 3D cover stays closed. Recheck on every Skyward update (docs/citation680.md, "MSFS 2020 package gaps"). → [citation680.md](../citation680.md)
 
 ## C680-24

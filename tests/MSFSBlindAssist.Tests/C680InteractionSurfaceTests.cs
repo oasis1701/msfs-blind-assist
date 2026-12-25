@@ -90,12 +90,21 @@ public class C680InteractionSurfaceTests
         ["NAVCOM_Push_COM_1_Tune"] = "C680_COM1_121", ["NAVCOM_Push_COM_2_Tune"] = "C680_COM2_121",
         // Cabin and ground
                                                                                                         ["ELECTRICAL_Switch_Cabin_Internet"] = "C680_CABIN_INTERNET",
+        // Cockpit furniture
+        ["Window_Frame_Handle_1_L"] = "C680_WINDOW_L_LOWER", ["Window_Frame_Handle_2_L"] = "C680_WINDOW_L_UPPER", ["Window_Frame_L"] = "C680_WINDOW_L",
+        ["Window_Frame_Handle_1_R"] = "C680_WINDOW_R_LOWER", ["Window_Frame_Handle_2_R"] = "C680_WINDOW_R_UPPER", ["Window_Frame_R"] = "C680_WINDOW_R",
+        ["Sunvisor_L"] = "C680_VISOR_L", ["Sunvisor_R"] = "C680_VISOR_R",
+        ["Cockpit_Seat_L_Move"] = "C680_SEAT_L_POS", ["Cockpit_Seat_R_Move"] = "C680_SEAT_R_POS",
+        ["Cockpit_Seat_L_Armrest_L_2"] = "C680_SEAT_L_ARM_L", ["Cockpit_Seat_L_Armrest_R_2"] = "C680_SEAT_L_ARM_R",
+        ["Cockpit_Seat_R_Armrest_L_2"] = "C680_SEAT_R_ARM_L", ["Cockpit_Seat_R_Armrest_R_2"] = "C680_SEAT_R_ARM_R",
+        ["Cockpit_Cabinet_L"] = "C680_CABINET_L", ["Cockpit_Cabinet_R"] = "C680_CABINET_R",
+        ["Curtain_1"] = "C680_CURTAIN", ["Curtain_2"] = "C680_CURTAIN",
     };
 
     /// <summary>Nodes deliberately left out, by pattern, with the reason a pilot would be given.</summary>
     public static readonly (Regex pattern, string reason)[] Omitted =
     {
-        (new Regex(@"^(Armrest_|SeatSwivel|table_|galley_|Curtain_|Sunvisor_|Window_|Cockpit_Seat_|storage_door|loo_lid|toilet_door|Flush_loo|swith_sink|Lav_Light|business|Bruce_|Cow_|Model_IDK|Valcro|Orange_Thing)"), "cabin animation toy: a plain L:var toggle no pilot needs"),
+        (new Regex(@"^(Armrest_|SeatSwivel|table_|galley_|Window_shade_|storage_door|loo_lid|toilet_door|Flush_loo|swith_sink|Lav_Light|business|Bruce_|Cow_|Model_IDK|Valcro|Orange_Thing)"), "a cabin-only moving part or a novelty: a plain L:var toggle no pilot needs"),
         (new Regex(@"^(Ipad|Text_Station_|View_)"), "camera, view or tablet placement"),
         (new Regex(@"^HANDLING_(Yoke_Hider|Throttle_Hider)"), "model visibility toggles; the EFB Settings page covers them"),
         (new Regex(@"^(door_|Baggage_|Avionics_door_|BAT_DISC_|Bat_Disc_|External_Power_Door|Hydraulic_Door|Oxygen_Door|Loo_drain|Singlepoint_refuel|Fuel_Switch_|Water_tank_sink|Fuel_Connector|Oxy_fill_|PLUG_)"), "a door, service panel or ground cart; the vendor EFB's Access and Services tabs operate it (EFB window)"),

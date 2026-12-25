@@ -56,7 +56,7 @@ Coming from an airliner: the Citation's overhead holds only lights and signs. Th
 - **Tilt Panels**, left to right: Electrical (BATT, STBY PWR, AVN, ELEC, TRU, GEN, EXT PWR, APU GEN, BUS TIE, INTERIOR); Audio and Dimming (both sides in one panel: first the left side's PASS OXY, COM 1 121.5, the left MIC button and the display dimmers, left PFD, left touchscreen and left map, then the MFD and its touchscreens; then the right side's ELT, COM 2 121.5, the right MIC button, the right PFD, touchscreen and map dimmers); Landing Gear (the gear handle, then the handles below the tilt panels: both gravity gear handles, the nitrogen blowdown and the emergency brake); Anti-Ice (PITOT/STATIC, the engine and wing anti-ice, WING XFLOW, the windshield fan).
 - **Pedestal**, front to back: Fuel (the boost pumps and crossfeed); Pitch Trim and Rudder Bias (the pitch trim, the secondary trim, rudder bias); Thrust and Autothrottle (the thrust and reverser levers, and AT, AT Disconnect and TO/GA on the levers); Flaps and Speedbrake; Hydraulics; Engine Start (the starters, RUN/STOP, STARTER DISENG, FADEC RESET, T/R EMER STOW); APU (the APU knob, APU BLEED AIR, MAX COOL); APU and Baggage Fire (APU FIRE, BAGGAGE FIRE, Second Bag Bottle, BAG HEAT); Pressurization and Bleed; Oxygen (the oxygen test buttons and the crew masks, from the side consoles); Cockpit Voice Recorder; Temperature (the cockpit and cabin temperatures); Control Lock and Trim (the control lock, aileron and rudder trim, the control disconnect handle, the parking brake).
 - **Circuit Breakers** (MSFS 2024 only): one panel per bus, with every breaker on it, the left sidewall's buses first, then the right's.
-- **Cabin and Options**: Cabin Lights and Music (the cabin overhead lights and their brightness, the entry light and the music volume, as on the touchscreen's cabin page, then the vanity and baggage bay lights); Aircraft Options (options the aircraft sets on its EFB, with no cockpit switch: Lock Throttle On Autothrottle, Separate Tiller Axis, Second Oxygen Bottle, and Active Noise Cancellation, the headset simulation: Off, When Seated or Always; the aircraft starts each session without it, so set it here); Crew Seat.
+- **Cabin and Options**: Cockpit Furniture (the side windows and their handles, sun visors, crew seats and armrests, cabinet drawers and the curtain to the cabin: see [Cockpit furniture](#c680-panels-furniture)); Cabin Lights and Music (the cabin overhead lights and their brightness, the entry light and the music volume, as on the touchscreen's cabin page, then the vanity and baggage bay lights); Aircraft Options (options the aircraft sets on its EFB, with no cockpit switch: Lock Throttle On Autothrottle, Separate Tiller Axis, Second Oxygen Bottle, and Active Noise Cancellation, the headset simulation: Off, When Seated or Always; the aircraft starts each session without it, so set it here); Crew Seat.
 
 Each panel has a Status Display: press Ctrl+3 to move to it and read it with the arrow keys.
 
@@ -72,6 +72,16 @@ What the aircraft operates on a touchscreen or on its EFB, you operate there too
 - **When a press changes that state**, your screen reader reads the button's new name, for example *"Speed Units (knots or Mach): Mach"*, and that is the one confirmation. VNAV is the exception: you hear the armed vertical mode from the flight mode annunciator (FMA). **When a press changes nothing**, you hear *"<name> pressed"* after about three seconds, for example *"AT pressed"* when the autothrottle cannot arm with the engines off.
 - **Typed fields** take a number and Enter. The units and range of each are in the hotkey list's PANEL NOTES (File, Hotkey List).
 - **BA sends what the cockpit control sends and lets the aircraft decide.** If the aircraft keeps the gear handle down on the ground, BA says so.
+
+### Cockpit furniture {#c680-panels-furniture}
+
+The Cockpit Furniture panel, in the Cabin and Options section, moves what sits around you. Each item says where it is now.
+
+- **Side windows**, left and right: Open or Closed. A window moves only on the ground with its Upper Handle and Lower Handle both Unlocked. Unlock both handles, then open the window; to shut it, close the window, then lock the handles. If you pick a window while a handle is locked, you hear which one, for example *"Left Side Window Upper Handle locked, Left Side Window stays Closed"*. After takeoff the aircraft closes an open window itself.
+- **Sun visors**, left and right: Stowed or Deployed.
+- **Crew seats**: a slider for each, from 0 (fully aft) to 100 (fully forward), and each seat's left and right armrest, Stowed or Deployed.
+- **Cabinet drawers**, left and right, behind the seats: Closed or Open.
+- **Cockpit Divider Curtain**, between the cockpit and the cabin: Open or Closed. It is open when the aircraft loads.
 
 ### Cold and dark to the APU {#c680-panels-cold-dark}
 
@@ -383,7 +393,7 @@ BA works on both simulators and picks the right controls for the one you run. Th
 - **Speedbrakes** need hydraulic pressure to move; with none, they stay where they are.
 - **A thrust reverser lever** at Stowed puts its thrust lever back to idle.
 - **CABIN ALT** on the Pressurization and Bleed panel is spring-loaded: Up or Down drives the cabin for as long as it is selected. Select Center to let go.
-- **Not offered, on purpose**: the maps, weather radar, charts and tapes as pictures (their labels and data are read), the passenger cabin display, and the cabin's decorative moving parts.
+- **Not offered, on purpose**: the maps, weather radar, charts and tapes as pictures (their labels and data are read), the passenger cabin display, and the cabin's decorative moving parts (passenger seats, tables, drawers and window shades).
 
 <nav class="guide-nav" aria-label="Guide chapters" markdown="1">
 

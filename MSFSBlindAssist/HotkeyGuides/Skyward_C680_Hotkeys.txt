@@ -380,6 +380,9 @@ PANEL NOTES - what a control does that its name and positions do not say
                     the crossfeed valve opens.
   Audio and Dimming (Tilt Panels)   ELT: On transmits; the aircraft reports only whether it
                     transmits.
+  Cockpit Furniture (Cabin and Options)   A side window moves only on the ground with both its
+                    handles Unlocked; otherwise BA says why it stays. Seat sliders: 0 is fully
+                    aft, 100 fully forward.
   Crew Seat (Cabin and Options)   Which touchscreens the windows open on and which altimeter
                     the readouts use. Saved between sessions.
   Aircraft Options (Cabin and Options)   Four of the EFB's options, with no cockpit switch:
