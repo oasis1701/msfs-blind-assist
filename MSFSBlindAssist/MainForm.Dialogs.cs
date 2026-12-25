@@ -510,6 +510,18 @@ public partial class MainForm
         fbwA320MonitorManagerForm.ShowForm();
     }
 
+    public void ShowC680MonitorManagerDialog()
+    {
+        hotkeyManager.ExitOutputHotkeyMode();
+        if (c680MonitorManagerForm == null || c680MonitorManagerForm.IsDisposed)
+        {
+            // The running simulator's rows only: a few C680 controls have one variable per simulator ([C680-37]).
+            c680MonitorManagerForm = new Forms.Citation680.C680MonitorManagerForm(
+                (currentAircraft as Aircraft.Citation680.SkywardC680Definition)?.MonitorVariables() ?? currentAircraft.GetVariables());
+        }
+        c680MonitorManagerForm.ShowForm();
+    }
+
     public void ShowHS787MonitorManagerDialog()
     {
         hotkeyManager.ExitOutputHotkeyMode();

@@ -118,6 +118,23 @@ public partial class SimConnectManager
     public event EventHandler<WindData>? WindReceived;
     public event EventHandler<AmbientWeatherData>? WeatherDataReceived;
     public event EventHandler<NavRadioData>? NavRadioReceived;
+    /// <summary>
+    /// The active flight plan's TO-waypoint, once a second, for every aircraft whose GPS
+    /// drives the stock GPS SimVars. Raised on each delivery, changed or not; the SEQUENCING
+    /// decision is made by <see cref="Services.GpsWaypointSequencer"/>, never here.
+    /// </summary>
+    public event EventHandler<GpsWaypointData>? GpsWaypointReceived;
+
+    /// <summary>
+    /// The last GPS waypoint frame delivered, or null before the first one. Read by the
+    /// on-demand readout hotkey — NEVER re-requested: this def carries a standing
+    /// PERIOD.SECOND subscription, and re-issuing its id with PERIOD.ONCE would REPLACE that
+    /// subscription with nothing to re-arm it (the same trap that froze the A380's
+    /// A32NX_FCU_ALT_MANAGED derivation the moment its panel was opened).
+    /// </summary>
+    public GpsWaypointData? LastGpsWaypoint { get; private set; }
+
+    internal void SetLastGpsWaypoint(GpsWaypointData data) => LastGpsWaypoint = data;
     public event EventHandler<Com1RadioData>? Com1RadioReceived;
     public event EventHandler<TakeoffRunwayReferenceEventArgs>? TakeoffRunwayReferenceSet;
     // High-rate (SIM_FRAME) consolidated frame for the manual-landing flare/rollout
@@ -524,6 +541,7 @@ public partial class SimConnectManager
         // Airspeed, flaps, gear and wind, every second while visual guidance runs, for its flight
         // recording only (RequestVisualGuidanceAircraftState).
         REQUEST_VISUAL_GUIDANCE_STATE = 356,
+        REQUEST_GPS_WAYPOINT = 357,   // NOT 341-356: 341-348 are the camera read's rotating ids, 349 is COM 1, 350/351 the sim state, 352-356 visual guidance's recording
         // FO background data requests — NOT announced by HandleSpecialAnnouncements
         REQUEST_FO_ALTITUDE_AGL  = 380,
         REQUEST_FO_AIRSPEED_IAS  = 381,
@@ -628,6 +646,7 @@ public partial class SimConnectManager
         DEF_GLIDESLOPE_NEEDLE_4 = 355,
         // Airspeed, flaps, gear and wind for visual guidance's flight recording (see REQUEST_VISUAL_GUIDANCE_STATE).
         DEF_VISUAL_GUIDANCE_STATE = 356,
+        DEF_GPS_WAYPOINT = 357,   // NOT 341-356: 341-348 are the camera read's rotating ids, 349 is COM 1, 350/351 the sim state, 352-356 visual guidance's recording
         // FO background data definitions — paired with REQUEST_FO_* IDs, NOT announced
         DEF_FO_ALTITUDE_AGL = 380,
         DEF_FO_AIRSPEED_IAS = 381,
@@ -888,6 +907,48 @@ public partial class SimConnectManager
         public double WindDirection;   // AMBIENT WIND DIRECTION, degrees
         public double WindSpeed;       // AMBIENT WIND VELOCITY, knots
         public double StructuralIcePct; // STRUCTURAL ICE PCT, ratio 0..1 ("percent over 100")
+    }
+
+    /// <summary>
+    /// The active flight plan's TO-waypoint, straight off the stock GPS SimVars.
+    ///
+    /// ⚠️ These are not "the SDK's GPS variables" in the abstract — they are what the aircraft's
+    /// own navigator WRITES. Read live out of the Working Title G1000's `GpsSynchronizer` on the
+    /// DA40: `onWaypointIndexChanged` sets GPS WP NEXT ID to the ACTIVE LATERAL LEG's name,
+    /// `onIsPrevLegChanged` sets GPS WP PREV ID to the leg BEFORE it, and `onLnavDistanceChanged`
+    /// sets distance and ETE. So PREV ID is precisely "the waypoint just passed" — the aeroplane
+    /// answering the question rather than this app inferring it from a value that changed.
+    ///
+    /// ⚠️ GPS WP BEARING is written in RADIANS; the request below asks for degrees and lets
+    /// SimConnect convert. ⚠️ GPS FLIGHT PLAN WP COUNT is deliberately absent: the G1000's write
+    /// of it is COMMENTED OUT in the shipping build, so it reads 0 with a plan loaded and would
+    /// look like "no flight plan" to anything trusting it.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi, Pack = 1)]
+    public struct GpsWaypointData
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string NextId;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string PrevId;
+        public double DistanceMeters;
+        public double BearingDegrees;
+        public double EteSeconds;
+        public double IsActiveFlightPlan;
+        public double IsDirectTo;
+        public double PrevValid;
+        /// <summary>
+        /// Time to the DESTINATION (the whole route), not to the next waypoint - the plain
+        /// `GPS ETE`, distinct from `GPS WP ETE` above.
+        ///
+        /// ⚠️ ROUTE DISTANCE TO THE DESTINATION IS NEVER PUBLISHED AS A SIMVAR AT ALL. The
+        /// G1000's `onLnavDistanceToDestinationChanged` RECEIVES the distance and writes only
+        /// ETE and ETA from it — read out of the running instrument. But its formula is
+        /// `ete = 3600 * distance / groundSpeed`, so the distance is recoverable exactly by
+        /// inverting it, which is why ground speed rides along in this struct.
+        /// </summary>
+        public double RouteEteSeconds;
+        public double GroundSpeedKnots;
     }
 
     /// <summary>COM 1 as the sim holds it, in Hz (DEF_COM1_RADIO; order is the contract).</summary>

@@ -449,6 +449,7 @@ public class FbwEfbForm : Form
                 case "valueNote": el.ValueNote = kv.Value; break;
                 case "quietPress": el.QuietPress = kv.Value == "true"; break;
                 case "commitHint": el.CommitHint = kv.Value; break;
+                case "masked":    el.Masked = kv.Value == "true"; break;
                 case "options":   el.Options = string.IsNullOrEmpty(kv.Value) ? null : kv.Value.Split(OptionSeparator); break;
                 case "min":       el.Min = ParseInv(kv.Value); break;
                 case "max":       el.Max = ParseInv(kv.Value); break;
@@ -677,6 +678,7 @@ public class FbwEfbForm : Form
             valueNote = e.ValueNote,
             quietPress = e.QuietPress,
             commitHint = e.CommitHint,
+            masked = e.Masked,
             options = e.Options,
             min = e.Min,
             max = e.Max,
@@ -1101,7 +1103,7 @@ public class FbwEfbForm : Form
         (string.IsNullOrEmpty(el.Text) ? "(unnamed field)" : el.Text) + (string.IsNullOrEmpty(el.ValueNote) ? "" : ", " + el.ValueNote);
     // An available box's accessible name: the element's own text as it always was (empty for an unnamed one), with a list's note.
     private static string FieldName(EFBElement el) => string.IsNullOrEmpty(el.ValueNote) ? el.Text : FieldLabel(el);
-    private static string FieldCaption(EFBElement el) => FieldLabel(el) + (el.ControlType == "select" ? " (choice — type a value)" : "");
+    private static string FieldCaption(EFBElement el) => FieldLabel(el) + (el.ControlType is "select" or "radiogroup" ? " (choice — type a value)" : "");
     private static string ButtonLabel(EFBElement el) => string.IsNullOrEmpty(el.Text) ? "(unnamed button)" : el.Text;
 
     private int InnerWidth()
@@ -1335,7 +1337,9 @@ public class FbwEfbForm : Form
             return cb;
         }
 
-        if (el.ControlType is "text" or "select")
+        // A radio group falls back to a choice field here, as a select does: typing a choice and
+        // Enter posts one set, so this list mode needs no settle of its own.
+        if (el.ControlType is "text" or "select" or "radiogroup")
         {
             var container = new Panel { Size = new Size(width, 46), AccessibleRole = AccessibleRole.Grouping };
             string fieldText = FieldLabel(el);
@@ -1356,7 +1360,7 @@ public class FbwEfbForm : Form
                 // Read-only, never Enabled = false: a disabled TextBox leaves the tab order, so the pilot
                 // could not reach the field to hear its value, or that it is greyed out.
                 ReadOnly = fieldDisabled,
-                UseSystemPasswordChar = el.Secret
+                UseSystemPasswordChar = el.Secret || el.Masked
             };
             // r.AgentIdx: the stamped agent idx click/set look up, read LIVE (UpdateControlsInPlace keeps it current).
             string controlType = el.ControlType!;
@@ -1528,6 +1532,7 @@ public class FbwEfbForm : Form
         public string Key = "";       // agent-stamped reconcile key for a control whose LABEL carries changing state; "" = key by label
         public string Commit = "";    // agent opt-in: "enter" applies a choice on Enter only, never at each arrow step (no reader sets it for a choice now; kept for any reader that asks), and makes a text box post its set only on Enter (the 757 tablet); "" = on change, as before
         public string CommitHint = ""; // agent opt-in: an Enter-only box's spoken hint ("" = the tablet's "Press Enter to type it on the tablet.")
+        public bool Masked;           // agent opt-in: the device shows this box's value masked, so the window masks it too
         public string Jump = "";      // agent opt-in: the item key a press moves focus to (the A350 OIS, acted on by the shell); "" = none
         public bool Secret;           // agent opt-in: a field never shown or read out (the A350 OIS's IDs under STREAMER MODE, a password)
         public bool Sensitive;        // agent opt-in: an account box read in plain (the A350 tablet's, its Streamer Mode off): shown, but its sets and their confirmations stay value-free ([A350-12]); never set with Secret
@@ -1589,6 +1594,9 @@ public class FbwEfbForm : Form
   input.in, select.sel { display: block; width: 92%; padding: 6px 8px; margin-top: 2px; border: 1px solid #555; border-radius: 4px; background: #1a1a30; color: #eee; font-size: 14px; font-family: inherit; }
   label.chk { display: block; margin: 8px 0; color: #ddd; font-size: 14px; cursor: pointer; }
   label.chk input { width: 18px; height: 18px; margin-right: 8px; vertical-align: middle; }
+  fieldset.rg { margin: 8px 0; padding: 4px 10px; border: 1px solid #445; border-radius: 6px; color: #cfe3ff; font-size: 14px; }
+  fieldset.rg label { display: block; margin: 4px 0; color: #ddd; cursor: pointer; }
+  fieldset.rg input { width: 18px; height: 18px; margin-right: 8px; vertical-align: middle; }
   #live { position: absolute; left: -9999px; }
 </style>
 </head>
@@ -1631,6 +1639,7 @@ public class FbwEfbForm : Form
     if (ct === 'pre') return 'pre';
     if (ct === 'range') return 'rng';
     if (ct === 'checkbox') return 'cb';
+    if (ct === 'radiogroup' && it.options && it.options.length) return 'rg';
     if (ct === 'select' && it.options && it.options.length) return 'sel';
     if (ct === 'text' || ct === 'select') return 'in';
     if (it.level >= 1 && it.level <= 6) return 'h' + it.level;
@@ -1749,9 +1758,47 @@ public class FbwEfbForm : Form
     sel.addEventListener('blur', function () { var a = sel.getAttribute('data-applied'); if (sel.value !== a) sel.value = a; });
   }
 
+  // A radio group (controlType 'radiogroup', opt-in: only the agents that stamp it get one): one
+  // fieldset, one radio per option. A browser moves the checked radio with the arrow keys in focus
+  // mode and fires 'change' on every step, so the set is posted only once the pilot has stopped on a
+  // choice for RG_SETTLE_MS, and not at all when they come back to the value the device already
+  // holds (fs._val). Without that, arrowing past 'Imperial' would switch the device's units on the way.
+  var RG_SETTLE_MS = 400, rgSeq = 0;
+  function rgChanged(fs, value) {
+    if (fs._timer) clearTimeout(fs._timer);
+    fs._pending = value;
+    fs._timer = setTimeout(function () {
+      fs._timer = null;
+      var v = fs._pending; fs._pending = null;
+      if (v === null || v === fs._val) return;
+      post({ type: 'set', idx: fs.getAttribute('data-idx'), value: v, controlType: 'radiogroup' });
+    }, RG_SETTLE_MS);
+  }
+  function fillRadios(fs, it) {
+    var old = fs.querySelectorAll('label');
+    for (var i = 0; i < old.length; i++) fs.removeChild(old[i]);
+    var name = 'rg' + (++rgSeq), opts = it.options || [];
+    for (var o = 0; o < opts.length; o++) {
+      var lab = document.createElement('label');
+      var r = document.createElement('input'); r.type = 'radio'; r.name = name; r.value = opts[o];
+      r.checked = opts[o] === (it.value || ''); if (it.disabled) r.disabled = true;
+      r.addEventListener('change', function () { if (this.checked) rgChanged(fs, this.value); });
+      lab.appendChild(r); lab.appendChild(document.createTextNode(' ' + opts[o]));
+      fs.appendChild(lab);
+    }
+  }
+
   // Build a fresh node for an element.
   function buildEl(it) {
     var type = rk(it), text = it.text || '';
+    if (type === 'rg') {
+      var fs = document.createElement('fieldset'); fs.className = 'rg';
+      var lg = document.createElement('legend'); lg.textContent = text || 'Choice'; fs.appendChild(lg);
+      fs.setAttribute('data-idx', String(it.idx));
+      fs._val = it.value || ''; fs._timer = null; fs._pending = null;
+      fillRadios(fs, it);
+      return fs;
+    }
     if (type === 'cb') {
       var lab = document.createElement('label'); lab.className = 'chk';
       var cb = document.createElement('input'); cb.type = 'checkbox';
@@ -1790,7 +1837,8 @@ public class FbwEfbForm : Form
       var fl = document.createElement('label'); fl.className = 'fld';
       var sp2 = document.createElement('span'); sp2.textContent = (text || 'Field') + ': '; fl.appendChild(sp2);
       // A secret (the A350 OIS's IDs under STREAMER MODE, a password) is a password field: never shown, never read out.
-      var inp = document.createElement('input'); inp.type = it.secret ? 'password' : 'text'; inp.className = 'in';
+      // masked (opt-in): the device shows this value only masked (the C680 SimBrief ID, ACARS keys).
+      var inp = document.createElement('input'); inp.type = (it.secret || it.masked === true) ? 'password' : 'text'; inp.className = 'in';
       if (it.secret || it.sensitive) inp.setAttribute('autocomplete', 'off');
       inp.value = it.value || ''; if (it.disabled) inp.disabled = true;
       inp.setAttribute('data-idx', String(it.idx)); inp.setAttribute('aria-label', text || 'Field');
@@ -1917,6 +1965,21 @@ public class FbwEfbForm : Form
     if (!c) { setText(node, text); return; }
     if (c.dataset) c.dataset.idx = it.idx;            // keep the click/set handle current
     if (type.charAt(0) === 'h' && type.length === 2) { setText(c, text); return; }
+    if (type === 'rg') {
+      var lgd = c.querySelector('legend'); if (lgd) setText(lgd, text || 'Choice');
+      var radios = c.querySelectorAll('input'), ropts = it.options || [];
+      var rsame = radios.length === ropts.length;
+      for (var q = 0; rsame && q < ropts.length; q++) if (radios[q].value !== ropts[q]) rsame = false;
+      c._val = it.value || '';
+      // New choices are rebuilt only while the pilot is not in the group; a choice still settling is
+      // never overwritten by the device's older value.
+      if (!rsame && !c.contains(document.activeElement)) { fillRadios(c, it); return; }
+      for (var w = 0; w < radios.length; w++) {
+        radios[w].disabled = !!it.disabled;
+        if (!c._timer && radios[w].checked !== (radios[w].value === c._val)) radios[w].checked = radios[w].value === c._val;
+      }
+      return;
+    }
     if (type === 'cb') {
       var want = it.value === 'true';
       if (document.activeElement !== c && c.checked !== want) c.checked = want;
@@ -1957,7 +2020,9 @@ public class FbwEfbForm : Form
     }
     if (type === 'in') {
       c.disabled = !!it.disabled;
-      var asType = it.secret ? 'password' : 'text'; if (c.type !== asType) c.type = asType;
+      // A secret box changes type at once; a box that is only masked (the C680's) never under the pilot's cursor.
+      var asType = (it.secret || it.masked === true) ? 'password' : 'text';
+      if (c.type !== asType && (it.secret || c._secret || document.activeElement !== c)) c.type = asType;
       c._secret = !!it.secret; c._sensitive = !!it.sensitive;
       if ((it.secret || it.sensitive) && c.getAttribute('autocomplete') !== 'off') c.setAttribute('autocomplete', 'off');
       if (it.commit === 'enter' && c._val !== undefined) {

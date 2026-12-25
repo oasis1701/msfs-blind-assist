@@ -59,6 +59,26 @@ public class CoherentPmdgEfbClientSignatureTests
     public void AKeyAppearing_ChangesTheSignature() =>
         Assert.NotEqual(Sig(Runway(null)), Sig(Runway("step-value:Runway")));
 
+    // The C680 keypad entry renders as an Enter-only box only when the push carries commit "enter".
+    [Fact]
+    public void ACommitAppearing_ChangesTheSignature()
+    {
+        var plain = Runway(null);
+        var enterOnly = Runway(null);
+        enterOnly.commit = "enter";
+        Assert.NotEqual(Sig(plain), Sig(enterOnly));
+    }
+
+    // The C680 SimBrief ID and ACARS keys render as a password box only when the push carries masked.
+    [Fact]
+    public void AMaskAppearing_ChangesTheSignature()
+    {
+        var plain = Runway(null);
+        var masked = Runway(null);
+        masked.masked = true;
+        Assert.NotEqual(Sig(plain), Sig(masked));
+    }
+
     // The three fields only the A350 tablet's reader sets (2026-12-20). The shell renders on each: a box turning sensitive sends
     // its sets flagged, a control's press text is what the window says around a press, a list's value note is said after its value
     // (a failure turning "armed" or "active" changes nothing else of its line).
