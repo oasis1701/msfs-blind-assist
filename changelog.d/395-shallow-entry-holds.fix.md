@@ -1,0 +1,1 @@
+On runway entries that run beside the runway for a long way, such as A5 for runway 28R at Portland, taxi guidance now holds you short before the runway instead of telling you to stop while you are already on it.

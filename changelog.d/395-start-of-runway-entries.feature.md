@@ -1,0 +1,1 @@
+The Runway entry list now offers taxiways that join at the very start of the runway, before the usual full-length point, such as L6 for runway 08R at Vancouver: "L6 (L in this scenery), 12223 feet remaining, start of runway". A SayIntentions route that ends with one chooses it for you.
