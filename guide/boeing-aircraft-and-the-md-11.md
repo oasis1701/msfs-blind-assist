@@ -561,7 +561,7 @@ BA supports the BlueBird Simulations 757-200, with either engine type, with one 
 
 ### Before you fly {#boeing-757-before}
 
-This version of BA is made for BlueBird's **version 1.2** of the 757. Update the aircraft and BA together: with an older 757 some controls, such as the A/T arm switch, do not work correctly.
+This version of BA is made for BlueBird's **versions 1.2 and 1.3** of the 757. Update the aircraft and BA together: with an older 757 some controls, such as the A/T arm switch, do not work correctly, and with an older BA the tablet and the display windows cannot read version 1.3.
 
 The 757 needs two things running besides the simulator:
 
