@@ -295,7 +295,7 @@ Input **Shift+T** opens the aircraft's own tablet in BA's tablet window, the sam
 
 1. Once only: on the EFB (Shift+T), open Settings, 3rd Party Options, type your SimBrief User ID in its text box and press Enter.
 2. Generate your plan on SimBrief as usual.
-3. On the MFD touchscreen (Alt+M), go to Home, Services, ACARS, **Flight Plan Request**. Each of your plans is one row, for example *"BVI4MF, EGNX-EKCH, Ready for Request, Request"*.
+3. On the MFD touchscreen (Alt+M), go to Home, Services, ACARS, **Flight Plan Request**. Each of your plans is one row, for example *"BVI4MF, EGNX-EKCH, Ready for Request, Request"*. If the page is **Link Navigraph Account** instead, the aircraft is not signed in to Navigraph: open navigraph.com/code in a browser, sign in, and type the code the page shows.
 4. Press **Request** on your plan. When its row reads *"Ready for Import"*, press **Import** to load it into the FMS.
 
 **Refresh List** reads your account again. The EFB's Flight page also has a **Fetch SimBrief OFP** button, which shows the briefing to read.
