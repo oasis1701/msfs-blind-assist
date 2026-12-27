@@ -671,6 +671,8 @@ public partial class MainForm
         }
         else
         {
+            _handFlyAutoEnd.Stopped();   // turned on again, it is the pilot's own
+
             // Stop monitoring
             simConnectManager.StopHandFlyMonitoring();
 

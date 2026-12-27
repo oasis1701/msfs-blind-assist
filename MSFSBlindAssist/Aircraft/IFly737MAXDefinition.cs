@@ -1957,6 +1957,14 @@ public partial class IFly737MAXDefinition : BaseAircraftDefinition
     internal static bool? AutopilotEngagedIn(IFlySdkSnapshot? snap)
         => snap is null ? null : AutopilotEngageOffsets.Any(offset => snap.ByteAt(offset) % 3 > 0);
 
+    /// <summary>CMD A or CMD B: in CWS the pilot steers.</summary>
+    public override bool? IsAutopilotFlying(SimConnect.SimConnectManager simConnect)
+        => AutopilotFlyingIn(Sdk.IsReady ? Sdk.Snapshot : null);
+
+    internal static bool? AutopilotFlyingIn(IFlySdkSnapshot? snap)
+        => snap is null ? null : snap.ByteAt(IFlySdkOffsets.CMD_A_Switch_Status) % 3 > 0
+            || snap.ByteAt(IFlySdkOffsets.CMD_B_Switch_Status) % 3 > 0;
+
     /// <summary>Universal auto-AP-engage entry point. No-ops if an autopilot (CMD or CWS) is
     /// already engaged, or not read yet, so a toggle-style press can't disconnect it.</summary>
     public override void EngageAutopilot(SimConnect.SimConnectManager simConnect)

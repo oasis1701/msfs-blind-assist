@@ -39,6 +39,14 @@ Visual guidance **does not require HandFly mode to be active**. It monitors its 
 - If HandFly mode is *also* active, **HandFly's single tone is automatically muted** via `HandFlyManager.SuppressAudio()`. Reason: HandFly's tone uses the same Hz/pan mapping as VG's tones (it shares `AudioToneGenerator`'s native defaults), so all three tones playing simultaneously gives pilots no way to tell which tone they should be following. Muting HandFly while VG is active leaves a clean two-tone matching exercise. HandFly's announcements (if its feedback mode includes them) continue to fire — only the audio is suppressed.
 - When VG deactivates, HandFly's tone is automatically resumed (`HandFlyManager.ResumeAudio()`) if HandFly is still active and its feedback mode wants tones.
 
+### Hand fly ends with the autopilot
+
+The hand fly mode takeoff assist starts at liftoff ends by itself once the autopilot flies; one the pilot turned on is never ended. `Services/HandFlyAutoEnd` decides it, asked once a second by the timer in `MainForm.UniversalAutomation.cs`: two readings in a row must say the autopilot flies, so it ends one to two seconds after the engagement. `OnHandFlyModeActiveChanged` tells it at once when the mode goes off, so a mode the pilot turns off and on again is theirs.
+
+- It reads `IAircraftDefinition.IsAutopilotFlying`, not `IsAutopilotEngaged`. The two differ only on the PMDG 737 and the iFly 737, where CWS is an engaged autopilot the auto-engage must not press over (FO-18) while the pilot still steers: only CMD ends the mode.
+- An aircraft that reads null never ends it. The BlueBird 757 is the only one without a reading (`HandFlyAutopilotEndTests` pins that), and the pilot's guide names it.
+- `HandFlyManager.EndForAutopilot` says "Hand fly mode off" with the queued `Announce`: the engagement ("Autopilot 1 on", then "350 feet. Autopilot engaged.") is still being spoken, and an interrupting call cut it off. The key press (`Toggle`) still interrupts.
+
 ### Quick-access hotkeys (H, V, Q, S, D, B, P, A, F)
 
 The single-letter no-modifier hotkeys are **shared** between HandFly and visual guidance — VG is hand-flying with extra audio guidance, so the same in-flight readouts apply:

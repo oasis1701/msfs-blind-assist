@@ -155,6 +155,20 @@ public class HandFlyManager : IDisposable
     }
 
     /// <summary>
+    /// Ends the mode because the autopilot flies (<see cref="HandFlyAutoEnd"/>). Said in its turn, never
+    /// interrupting: the engagement ("Autopilot 1 on", then "350 feet. Autopilot engaged.") is still being spoken.
+    /// </summary>
+    public void EndForAutopilot()
+    {
+        if (!isActive) return;
+        isActive = false;
+        StopAudio();
+        announcer.Announce("Hand fly mode off");
+        Log.Debug("Services", "Deactivated by the autopilot");
+        HandFlyModeActiveChanged?.Invoke(this, false);
+    }
+
+    /// <summary>
     /// Mutes the spoken callouts (pitch/bank/heading/VS) for the given window;
     /// the audio tone keeps updating throughout. Used by the liftoff auto-handoff
     /// so its breadcrumb announcement can finish before the callout stream starts

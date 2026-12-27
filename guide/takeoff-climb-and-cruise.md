@@ -113,6 +113,11 @@ When it switches you hear one short phrase:
 
 The Hand Fly tone starts immediately.
 
+A Hand Fly mode that BA started this way ends by itself a second or two after you engage the autopilot, and you hear *"Hand fly mode off"*. Its tone, its spoken calls and its single-letter keys stop then (the keys keep working while Visual Guidance is on). A Hand Fly mode you turned on yourself, before or after takeoff, stays on until you turn it off.
+
+- **On the BlueBird 757-200** BA cannot tell whether the autopilot is engaged, so turn Hand Fly off yourself with Output Ctrl+H.
+- **On the PMDG 737 and the iFly 737 MAX8** only CMD ends it. In CWS you are still steering, so Hand Fly stays on.
+
 ### Legacy mode {#takeoff-assist-legacy}
 
 Legacy mode is the original Takeoff Assist. It plays no tone. Instead it speaks how far your heading is from the runway heading, in whole degrees, whenever that changes by a degree: *"3 right"* means you are pointing 3 degrees right of the runway heading, so steer left; *"center"* means within 1 degree. It knows nothing about your distance from the centreline, so a small heading error can still let you drift sideways. Use it only if you prefer speech to tones. When it switches on you hear *"Takeoff assist active legacy mode, runway 27L at EGLL"* or *"Takeoff assist active legacy mode, reference heading 272"*.
@@ -130,7 +135,7 @@ These are on the **Hand Fly** tab of the Settings window (see [The Settings Wind
 - **Legacy takeoff assist mode (heading-based, no tone)**: see above. Off by default.
 - **Enable takeoff assistant call outs**: the 80 knots and 100 knots calls. On by default.
 - **Auto-activate Takeoff Assist on lineup**: on by default. Takeoff Assist switches on when taxi guidance lines you up on your departure runway. This happens once per taxi route: if you switch Takeoff Assist off after it came on, it stays off until your next taxi route.
-- **Auto-activate Hand Fly on takeoff (deactivates Takeoff Assist)**: on by default. This is the liftoff handover described above.
+- **Auto-activate Hand Fly on takeoff (deactivates Takeoff Assist)**: on by default. This is the liftoff handover described above. A Hand Fly mode it turns on ends by itself once the autopilot is engaged, on every aircraft except the BlueBird 757-200.
 
 Ground speed calls during the roll are set on the Taxi Guidance tab; see [Ground speed](knowing-where-you-are.md#where-ground-speed).
 
@@ -276,7 +281,7 @@ Hand Fly mode helps you fly the aircraft by hand without the autopilot. It gives
 
 ### When to use it {#hand-fly-when}
 
-Use it whenever you are flying by hand: after takeoff until the autopilot is engaged, during manual climbs and turns, and any time you want to keep an ear on your attitude. It comes on automatically at liftoff when Takeoff Assist is active (see [The handover to Hand Fly at liftoff](#takeoff-assist-handover)). You can also turn it on or off at any time with Output Ctrl+H. You hear *"Hand fly mode active"* or *"Hand fly mode off"*.
+Use it whenever you are flying by hand: after takeoff until the autopilot is engaged, during manual climbs and turns, and any time you want to keep an ear on your attitude. It comes on automatically at liftoff when Takeoff Assist is active, and then ends by itself a second or two after the autopilot is engaged (see [The handover to Hand Fly at liftoff](#takeoff-assist-handover)). You can also turn it on or off at any time with Output Ctrl+H. You hear *"Hand fly mode active"* or *"Hand fly mode off"*.
 
 ### The Hand Fly tone {#hand-fly-tone}
 
@@ -338,7 +343,7 @@ Pressing F when Visual Guidance is off says *"Visual guidance not active"*. D ne
 2. Hold your takeoff pitch by keeping the note steady at the right height. Listen to the pitch calls to confirm the number.
 3. To turn, roll until the tone moves to the side you are turning and the bank call says the angle you want, for example *"right 15"*. Roll back toward the centre to level the wings.
 4. Press the quick keys for anything else: S for speed, A for altitude, V for climb rate.
-5. When the autopilot is engaged, press Output Ctrl+H to turn Hand Fly off.
+5. Engage the autopilot. If BA turned Hand Fly on at liftoff, it ends by itself: wait for *"Hand fly mode off"*, and do not press Output Ctrl+H after it, which would turn Hand Fly back on. If you turned it on yourself, or you fly the BlueBird 757-200, press Output Ctrl+H to turn it off.
 
 ### Settings {#hand-fly-settings}
 
@@ -349,7 +354,7 @@ On the **Hand Fly** tab of the Settings window:
 - **Volume**: 0 to 100 percent, default 5 percent. The **Test Tone** button plays a sample with your settings so you can hear the note move; press it again to stop. The sample sweeps only part of the nose-up range, so it does not play the very highest note.
 - **Monitor Heading (announce heading changes at 1-second intervals)**: on by default.
 - **Monitor Vertical Speed (announce VS changes at 1-second intervals)**: off by default.
-- **Auto-activate Hand Fly on takeoff (deactivates Takeoff Assist)**: on by default.
+- **Auto-activate Hand Fly on takeoff (deactivates Takeoff Assist)**: on by default. See [The handover to Hand Fly at liftoff](#takeoff-assist-handover), also for when the mode ends by itself.
 
 The same tab holds the Visual Guidance and Takeoff Assist tone settings; those are covered in their own sections.
 
