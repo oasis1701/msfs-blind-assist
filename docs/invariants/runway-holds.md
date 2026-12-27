@@ -82,6 +82,7 @@ Split from HLD-4 on 2026-10-09: one mechanism per ID.
 
 - **A hold line the route passes WITHOUT then going onto runway pavement (within 150 m) is announced "Passing the runway 09L hold line at F.", never "Crossing runway 09L"** (`RouteReachesRunwayAfter`) — an approach or ILS-area line (KDTW F): "Crossing" told a blind pilot they were crossing an active runway they never touch. → [virtual-pilot.md](../virtual-pilot.md)
 - The one exception is the stop of a runway the route passes round the END of between that runway's two hold lines: the hold pass treats it as a crossing and holds the pilot there, so the guard says "Crossing runway X." at that line ([HLD-29](runway-end-crossings.md#hld-29)). The far line of that crossing, and every line passed on one side only, keep "Passing the … hold line."
+- Where two hold lines of one name are painted one behind the other (a CAT I and a CAT II/III line), the sentence is said at the first only: `IsTwinOfPassedLine`, the same name within 100 m of the line last said as passed. OTHH, 2026-12-25: rolling off 34L through L7 "Passing the runway 16R at L7 hold line." came twice, ten seconds apart, the second as the guard's cooldown ran out. "Crossing" and the off-route warning never ask it.
 
 ## HLD-15
 
