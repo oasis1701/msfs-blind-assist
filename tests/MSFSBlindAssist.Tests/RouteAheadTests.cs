@@ -479,6 +479,92 @@ public class RouteAheadTests
 
     // ---- TurnsWithin: "Slow for turn" ----
 
+    // OTHH 2026-12-24, an A350 at 17 kt: "Slow for sharp turn." 0.6 s before "Sharp right now.". The advice needs
+    // the time to act on it, and must leave the turn's advance notice (15 s out) its own 3 to 4 s.
+    [Theory]
+    [InlineData(12.0)]
+    [InlineData(17.0)]
+    [InlineData(20.0)]
+    [InlineData(25.0)]
+    public void Slow_for_sharp_turn_comes_well_before_the_turn_is_called(double knots)
+    {
+        double metresPerSecond = knots * 0.5144;
+        double warn = MSFSBlindAssist.Services.TaxiGuidanceManager.TurnSpeedWarnMetres(knots, sharpTurn: true) / metresPerSecond;
+        double now = MSFSBlindAssist.Services.TaxiGuidanceManager.TurnNowMetres(knots, sharpTurn: true) / metresPerSecond;
+
+        Assert.True(warn - now >= 4.0, $"{warn - now:F1} s before the turn");
+        Assert.True(warn <= 11.0, $"{warn:F1} s out talks over the advance notice");
+    }
+
+    /// <summary>
+    /// A pilot who brakes from <paramref name="knots"/> as soon as told, down to <paramref name="downTo"/> knots: how many seconds
+    /// before "Sharp right now." each "Slow for sharp turn." came, with the advice's own window and its 8 s cooldown.
+    /// </summary>
+    private static List<double> AdviceBeforeNow(double knots, double brakingMps2, double downTo)
+    {
+        const double Step = 0.1, Reaction = 0.5, Cooldown = 8.0;
+        double toTurn = 250.0, speed = knots * 0.5144;
+        var said = new List<double>();
+        for (double t = 0.0; ; t += Step)
+        {
+            double now = speed / 0.5144;
+            if (toTurn < MSFSBlindAssist.Services.TaxiGuidanceManager.TurnNowMetres(now, sharpTurn: true)) return said.Select(s => t - s).ToList();
+            if (now > 8.0 && toTurn < MSFSBlindAssist.Services.TaxiGuidanceManager.TurnSpeedWarnMetres(now, sharpTurn: true)
+                && (said.Count == 0 || t - said[^1] >= Cooldown && MSFSBlindAssist.Services.TaxiGuidanceManager.SharpAdviceAgain(now, toTurn)))
+                said.Add(t);
+            if (said.Count > 0 && t >= said[0] + Reaction) speed = Math.Max(Math.Min(speed, downTo * 0.5144), speed - brakingMps2 * Step);
+            toTurn -= speed * Step;
+        }
+    }
+
+    // Braking as told, the pilot is still above 8 kt when the cooldown ends, and the "now" is a second or two away.
+    [Theory]
+    [InlineData(15.0, 0.7)]
+    [InlineData(15.0, 0.8)]
+    [InlineData(15.0, 0.9)]
+    [InlineData(17.0, 0.7)]
+    [InlineData(17.0, 0.8)]
+    [InlineData(17.0, 0.9)]
+    [InlineData(20.0, 0.7)]
+    [InlineData(20.0, 0.8)]
+    [InlineData(20.0, 0.9)]
+    [InlineData(25.0, 0.7)]
+    [InlineData(25.0, 0.8)]
+    [InlineData(25.0, 0.9)]
+    [InlineData(28.0, 0.7)]
+    [InlineData(28.0, 0.8)]
+    [InlineData(28.0, 0.9)]
+    public void A_pilot_braking_as_told_hears_slow_for_sharp_turn_once(double knots, double brakingMps2)
+        => Assert.Single(AdviceBeforeNow(knots, brakingMps2, downTo: 7.0));
+
+    // Slowed a little and then holding 13 kt: far too fast for a sharp turn, and the turn is not called for a while yet.
+    [Fact]
+    public void A_pilot_who_stays_far_too_fast_hears_it_again_while_there_is_time()
+    {
+        var advice = AdviceBeforeNow(25.0, brakingMps2: 2.0, downTo: 13.0);
+        Assert.Equal(2, advice.Count);
+        Assert.True(advice[1] > 3.0, $"{advice[1]:F1} s before the turn is called");
+    }
+
+    [Theory]
+    [InlineData(11.0, 100.0, false)]   // not far too fast
+    [InlineData(14.0, 100.0, true)]
+    [InlineData(14.0, 58.0, false)]    // 2.9 s before "now", which comes 37 m out
+    [InlineData(14.0, 60.0, true)]
+    [InlineData(14.0, 30.0, false)]    // "now" already said
+    public void Slow_for_sharp_turn_is_repeated_only_far_too_fast_and_in_time(double knots, double toTurnMetres, bool again)
+        => Assert.Equal(again, MSFSBlindAssist.Services.TaxiGuidanceManager.SharpAdviceAgain(knots, toTurnMetres));
+
+    [Fact]
+    public void Two_points_of_one_junction_are_the_same_turn_for_the_advice()
+    {
+        var route = new List<TaxiRouteSegment> { Seg("A", 50.0), Seg("A", 5.0, turnDeg: 45.0), Seg("B", 40.0, turnDeg: 45.0), Seg("C", 40.0, turnDeg: 90.0) };
+        Assert.True(RouteAhead.IsSameJunction(route, 0, 0));
+        Assert.True(RouteAhead.IsSameJunction(route, 0, 1));
+        Assert.False(RouteAhead.IsSameJunction(route, 0, 2));
+        Assert.False(RouteAhead.IsSameJunction(route, 2, 1));
+    }
+
     [Fact]
     public void A_sharp_turn_after_short_pieces_is_within_the_slow_for_turn_window()
     {

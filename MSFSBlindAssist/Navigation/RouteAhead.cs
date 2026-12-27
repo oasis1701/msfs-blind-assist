@@ -122,14 +122,17 @@ public static class RouteAhead
     /// Whether a turn, and a sharp one (<paramref name="sharpAngleDegrees"/> or more), starts within
     /// <paramref name="windowMetres"/> along the route: any junction in the window, not only the next
     /// segment's, each judged by <see cref="TurnAngleAt"/>. The turn at the end of a hold-short segment
-    /// counts (the speed warning has always looked there); none beyond it does.
+    /// counts (the speed warning has always looked there); none beyond it does. SharpIndex is the segment
+    /// ending at the first sharp one, -1 with none, and SharpMetres the way to it along the route.
     /// </summary>
-    public static (bool Turn, bool Sharp) TurnsWithin(
+    public static (bool Turn, bool Sharp, int SharpIndex, double SharpMetres) TurnsWithin(
         IReadOnlyList<TaxiRouteSegment> segments, int currentIndex, double toCurrentEndMetres,
         double windowMetres, double sharpAngleDegrees, double directionMetres = DirectionMetres)
     {
-        bool turn = false, sharp = false;
-        if (currentIndex < 0) return (false, false);
+        bool turn = false;
+        int sharpIndex = -1;
+        double sharpMetres = 0.0;
+        if (currentIndex < 0) return (false, false, -1, 0.0);
         double along = toCurrentEndMetres;
         for (int i = currentIndex; i + 1 < segments.Count; i++)
         {
@@ -141,12 +144,12 @@ public static class RouteAhead
                 if (angle >= StraightDegrees)
                 {
                     turn = true;
-                    if (angle >= sharpAngleDegrees) sharp = true;
+                    if (angle >= sharpAngleDegrees && sharpIndex < 0) (sharpIndex, sharpMetres) = (i, along);
                 }
             }
             if (segments[i].IsHoldShortPoint) break;
         }
-        return (turn, sharp);
+        return (turn, sharpIndex >= 0, sharpIndex, sharpMetres);
     }
 
     /// <summary>
@@ -276,6 +279,10 @@ public static class RouteAhead
         }
         return end;
     }
+
+    /// <summary>Whether the junction point at <paramref name="index"/> belongs to the junction whose point <paramref name="earlier"/> is.</summary>
+    public static bool IsSameJunction(IReadOnlyList<TaxiRouteSegment> segments, int earlier, int index)
+        => index >= earlier && index <= RunEnd(segments, earlier);
 
     /// <summary>
     /// Whether the junction point at the end of segment <paramref name="index"/> is part of an earlier

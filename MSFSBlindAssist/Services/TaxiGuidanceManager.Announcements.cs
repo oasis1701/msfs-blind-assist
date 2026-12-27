@@ -328,13 +328,10 @@ public partial class TaxiGuidanceManager
         // Imminent turn at speed-scaled distance (~4 seconds lead at current ground speed).
         // At 10 kts → 21m; at 20 kts → 41m; at 30 kts → 62m. Clamped to [20, 75]m.
         // 1 knot = 0.5144 m/s (StartWarningChatterGate.MetersPerSecondPerKnot); 4 sec * m/s = meters of lead.
-        double turnImminentDistance = Math.Clamp(
-            _lastGroundSpeedKts * StartWarningChatterGate.MetersPerSecondPerKnot * TURN_IMMINENT_SEC_LEAD,
-            TURN_IMMINENT_MIN_M, TURN_IMMINENT_MAX_M);
-        // Sharp turns: push "turn now" further out so the pilot begins the turn
-        // slightly early, giving a wider radius on the outside of the corner.
+        // Sharp turns: push "turn now" further out (SHARP_TURN_IMMINENT_FACTOR) so the pilot begins the
+        // turn slightly early, giving a wider radius on the outside of the corner.
         // Keeps the wheels on pavement — no lawn mowing.
-        if (sharpTurn) turnImminentDistance *= 1.3;
+        double turnImminentDistance = TurnNowMetres(_lastGroundSpeedKts, sharpTurn);
 
         bool nowSaid = ReferenceEquals(_turnImminentJunctionRoute, _route) && _turnImminentJunctionIndex == junction.Index;
         if (turnHasTurn && toJunctionM < turnImminentDistance && !nowSaid && advanceSaid)
@@ -348,6 +345,7 @@ public partial class TaxiGuidanceManager
             if (turnStr != "continue")
             {
                 AnnounceInstruction($"{sharpStr}{turnStr} now{taxiStr}.");
+                (_turnNowSaidTime, _turnNowFrame) = (MSFSBlindAssist.Utils.SimClock.UtcNow, _frameSpeech);
                 // ComposeFrameUtterance leaves such a notice out beside a "now": the bend was not said, and its later corners speak.
                 if (saidAsATurn) _saidBend = null;
             }

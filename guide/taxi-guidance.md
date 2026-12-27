@@ -1040,7 +1040,7 @@ If you start the route already inside a runway's hold line, and the off-chart le
 BA reminds you if you are going too fast:
 
 - *"Slow for turn."* above about 10 knots approaching a turn.
-- *"Slow for sharp turn."* above about 8 knots approaching a turn of 60 degrees or more.
+- *"Slow for sharp turn."* above about 8 knots approaching a turn of 60 degrees or more. It comes about five seconds before *"Sharp left now"* or *"Sharp right now"* if you keep your speed, and about eight seconds or more before it if you brake as told. You hear it once for each turn, and a second time only if you are still above about 12 knots and the turn is not about to be called, or if you have slowed to a crawl or stopped and speed up again before it.
 - *"Taxi speed, 32 knots."* above 30 knots on a straight taxiway.
 
 These repeat at most every eight seconds. If you would like to hear your speed regularly, turn on **Announce ground speed every** on the Taxi Guidance settings tab.
