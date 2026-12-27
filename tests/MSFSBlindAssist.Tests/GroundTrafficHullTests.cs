@@ -60,6 +60,92 @@ public class GroundTrafficAircraftSizesTests
     public void The_type_is_read_from_the_title_then_the_ATC_type_and_model(string type, string model, string title, string expected)
         => Assert.Equal(expected, GroundTrafficAircraftSizes.ResolveIcao(type, model, title));
 
+    // MSFS 2024's own passive aircraft ("Asobo PassiveAircraft <name>"), as the traffic logs of 2026-12-23 to
+    // 26 have them, with the ATC strings the simulator sends for them: keys, cut at 31 characters.
+    [Theory]
+    [InlineData("Asobo PassiveAircraft Praetor 500", "E545", "Legacy 450")]              // one ICAO designator for both
+    [InlineData("Asobo PassiveAircraft Praetor 600", "E550", "Legacy 500")]
+    [InlineData("Asobo PassiveAircraft Legacy 500", "E550", "Legacy 500")]
+    [InlineData("Asobo PassiveAircraft Model 18", "BE18", "Beech 18")]
+    [InlineData("Asobo PassiveAircraft Model 45", "T34P", "T-34 Mentor")]
+    [InlineData("Asobo PassiveAircraft Model 50", "BE50", "Twin Bonanza")]
+    [InlineData("Asobo PassiveAircraft Model 76", "BE76", "Duchess")]
+    [InlineData("Asobo PassiveAircraft Model 77", "BE77", "Skipper")]
+    [InlineData("Asobo PassiveAircraft Model 80", "BE80", "Queen Air")]
+    [InlineData("Asobo PassiveAircraft Model 95", "BE95", "Travel Air")]
+    [InlineData("Asobo PassiveAircraft Model 99", "BE99", "Beech 99")]
+    [InlineData("Asobo PassiveAircraft Beechcraft 23 Musketeer", "BE23", "Musketeer")]
+    [InlineData("Asobo PassiveAircraft Beechcraft 23-24 Musketeer Super III", "BE23", "Musketeer")]
+    [InlineData("Asobo PassiveAircraft Beechcraft 24 Sierra", "BE24", "Beech Sierra")]
+    [InlineData("Asobo PassiveAircraft Baron 55", "BE55", "Baron")]
+    [InlineData("Asobo PassiveAircraft Baron 56TC", "BE56", "Baron")]
+    [InlineData("Asobo PassiveAircraft Bonanza 33", "BE33", "Bonanza")]
+    [InlineData("Asobo PassiveAircraft Bonanza Debonair", "BE33", "Bonanza")]
+    [InlineData("Asobo PassiveAircraft C120", "C120", "Cessna 120")]
+    [InlineData("Asobo PassiveAircraft C150", "C150", "Cessna 150")]
+    [InlineData("Asobo PassiveAircraft C162", "C162", "Cessna 162")]
+    [InlineData("Asobo PassiveAircraft C175", "C175", "Cessna 175")]
+    [InlineData("Asobo PassiveAircraft TR182", "C82R", "Cessna 182")]
+    [InlineData("Microsoft PassiveAircraft C188 Agtruck", "C188", "Cessna 188")]
+    [InlineData("Asobo PassiveAircraft C205", "C205", "Cessna 205")]
+    [InlineData("Asobo PassiveAircraft C206 Turbo StationAir", "C206", "Cessna 206")]
+    [InlineData("Asobo PassiveAircraft C303", "C303", "Cessna 303")]
+    [InlineData("Asobo PassiveAircraft C310", "C310", "Cessna 310")]
+    [InlineData("Asobo PassiveAircraft C336", "C336", "Cessna 336")]
+    [InlineData("Asobo PassiveAircraft C337", "C337", "Cessna 337")]
+    [InlineData("Asobo PassiveAircraft C401", "C402", "Cessna 402")]                     // ICAO has the 401 under the 402
+    [InlineData("Asobo PassiveAircraft C411", "C411", "Cessna 411")]
+    [InlineData("Asobo PassiveAircraft C425", "C425", "Cessna 425")]
+    [InlineData("Asobo PassiveAircraft P92", "ECHO", "Tecnam P92")]
+    [InlineData("Asobo PassiveAircraft P2004", "BRAV", "Tecnam P2004")]
+    [InlineData("Asobo PassiveAircraft P2006", "P06T", "Tecnam P2006")]
+    [InlineData("Asobo PassiveAircraft P2010", "TWEN", "Tecnam P2010")]
+    [InlineData("Asobo PassiveAircraft P2012", "P212", "Tecnam P2012")]
+    [InlineData("Asobo PassiveAircraft AA1", "AA1", "Grumman AA-1")]
+    [InlineData("Asobo PassiveAircraft PC6", "PC6T", "Porter")]
+    [InlineData("Asobo PassiveAircraft Husky", "HUSK", "Husky")]
+    [InlineData("Asobo PassiveAircraft SR20", "SR20", "Cirrus SR20")]
+    [InlineData("Asobo PassiveAircraft SR22T", "S22T", "Cirrus SR22")]
+    [InlineData("Asobo PassiveAircraft Citation I", "C500", "Citation 1")]
+    [InlineData("Asobo PassiveAircraft Citation III", "C650", "Citation 3")]
+    [InlineData("Asobo PassiveAircraft Citation CJ1 Plus", "C525", "Citation Jet")]
+    [InlineData("Asobo PassiveAircraft Citation M2", "C525", "Citation Jet")]
+    [InlineData("Asobo PassiveAircraft Citation CJ2 Plus", "C25A", "Citation CJ2")]
+    [InlineData("Asobo PassiveAircraft Citation XLS Plus", "C56X", "Citation Excel")]
+    [InlineData("Asobo PassiveAircraft Citation Sovereign", "C680", "Citation Sovereign")]
+    [InlineData("Asobo PassiveAircraft Citation Sovereign Plus", "C680", "Citation Sovereign")]
+    [InlineData("Asobo PassiveAircraft Citation Latitude", "C68A", "Citation Latitude")]
+    [InlineData("Asobo PassiveAircraft Citation Longitude", "C700", "Citation Longitude")]
+    [InlineData("Asobo PassiveAircraft Phenom 100", "E50P", "Phenom 100")]
+    [InlineData("Asobo PassiveAircraft E175", "E175", "Embraer 175")]
+    [InlineData("Asobo PassiveAircraft E190-E2", "E290", "Embraer 190")]
+    [InlineData("Asobo PassiveAircraft A320 CEO", "A320", "A320")]
+    [InlineData("Asobo PassiveAircraft B737-400", "B734", "737")]
+    [InlineData("Asobo PassiveAircraft B777-200LR", "B77L", "777")]
+    [InlineData("Asobo PassiveAircraft B787-09", "B789", "787")]
+    public void The_simulator_s_own_passive_aircraft_are_known_by_their_titles(string title, string icao, string spoken)
+    {
+        // The span reported is a light aircraft's: the size must come from the type all the same.
+        var size = GroundTrafficAircraftSizes.Resolve("ATCCOM.ATC_NAME BEECHCRAFT.0.te", "ATCCOM.AC_MODEL_SOMETHING_ELSE_", title, 10.0);
+        Assert.Equal((icao, AircraftSizeSource.Table), (size.Icao, size.Source));
+        Assert.Equal(spoken, GroundTrafficLogic.SpokenType(icao));
+        Assert.Equal(spoken, GroundTrafficLogic.SpokenType(GroundTrafficLogic.NamingType("Beechcraft", "", title, "GENERIC")));
+    }
+
+    [Theory]
+    [InlineData("Acme Model 45", "")]                                                    // a bare "Model NN" is nobody's Beechcraft
+    [InlineData("AIGAIM_Lear Charter Model 80 Airlines Boeing 737-800", "B738")]
+    [InlineData("AIGAIM_Husky Air Airbus A320-200", "A320")]
+    [InlineData("FSLTL_FAIB_B738_Musketeer_Fictional", "B738")]                          // an installed livery
+    [InlineData("AIGAIM_ABS Jets Cessna 560XL Citation XLS+", "C56X")]
+    [InlineData("AIGAIM_CI Jets Cessna 525B Citation Jet CJ3+", "C25B")]
+    [InlineData("AIGAIM_Private Cessna Citation II", "C550")]
+    [InlineData("AIGAIM_Private Cessna Citation V", "C560")]
+    [InlineData("AIGAIM_Aero Embraer Legacy 600", "E35L")]
+    [InlineData("AIGAIM_Generic Beechcraft Baron 58", "BE58")]
+    public void The_passive_aircraft_s_short_names_claim_no_other_title(string title, string icao)
+        => Assert.Equal(icao, GroundTrafficAircraftSizes.ResolveIcao("", "", title));
+
     [Fact]
     public void A_known_type_takes_its_published_size_whatever_wing_span_the_simulator_reports()
     {
@@ -500,6 +586,39 @@ public class AiTrafficTypeTests
     [InlineData("$$:Generic", "$$:", "Generic Airliner Twin Engines Asobo 00", "Generic")]
     public void A_traffic_aircraft_s_type_is_the_one_its_title_names(string atcType, string atcModel, string title, string expected)
         => Assert.Equal(expected, SimConnect.SimConnectManager.ResolveAiAircraftType(atcType, atcModel, title));
+
+    // The simulator's localisation keys, whole and cut (SimConnect delivers 31 characters), round a type no
+    // table knows and round none: "ATCCOM" was spoken as the aircraft's type (2026-12-26).
+    [Theory]
+    [InlineData("ATCCOM.ATC_NAME ACME.0.text", "ATCCOM.AC_MODEL SKY9.0.text", "SKY9")]              // a designator nobody has named
+    [InlineData("TT:ATCCOM.ATC_NAME_ACME.0.text", "TT:ATCCOM.AC_MODEL_SKY9.0.text", "SKY9")]
+    [InlineData("ATCCOM.ATC_NAME ACME.0.text", "ATCCOM.AC_MODEL PA-44.0.text", "PA-44")]            // one with a spoken name
+    [InlineData("ATCCOM.ATC_NAME BEECHCRAFT.0.te", "ATCCOM.AC_MODEL_QUEENIE_AIR_THE", "")]
+    [InlineData("ATCCOM.ATC_NAME BEECHCRAFT.0.te", "ATCCOM.AC_MODEL QUEENIE AIR.0.t", "")]
+    [InlineData("ATCCOM.ATC_NAME ACME.0.text", "", "")]
+    [InlineData("ATCCOM.ATC_NAME ACME.0.text", "ATCCOM.AC_MODEL.0.text", "")]
+    [InlineData("", "ATCCOM", "")]
+    [InlineData("", "ATCCOM.AC", "")]
+    [InlineData("ATCCOM", "", "")]
+    [InlineData("ATCCOM.AC_MODEL SKY9.0.text", "", "SKY9")]
+    [InlineData("ATCCOM", "Skyliner", "Skyliner")]                                                  // a plain model name: as ever
+    [InlineData("$$:ATCCOM.ATC_NAME ACME.0.text", "$$:ATCCOM.AC_MODEL", "")]
+    [InlineData("Acme", "ATCCOM.AC_MODEL_SKYLINER_900_LO", "Acme")]                                 // the ATC type is plain text: as ever
+    public void A_localisation_key_is_never_an_aircraft_s_type(string atcType, string atcModel, string expected)
+    {
+        const string title = "Acme PassiveAircraft Skyliner";
+        string type = SimConnect.SimConnectManager.ResolveAiAircraftType(atcType, atcModel, title);
+        Assert.Equal(expected, type);
+
+        // Nor when a key reaches the wording itself: a call-out, and the traffic window's list.
+        foreach (string raw in new[] { atcType, atcModel })
+        {
+            Assert.DoesNotContain("ATC", GroundTrafficLogic.SpokenType(raw), StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("ATC", GroundTrafficLogic.ListedType(raw), StringComparison.OrdinalIgnoreCase);
+        }
+        string named = GroundTrafficLogic.NamingType(type, atcModel, title, "");
+        if (expected.Length == 0) Assert.Equal("A7-VKL", GroundTrafficLogic.SpokenName("", "A7-VKL", named));
+    }
 }
 
 public class MeasuredOutlineGuardTests
@@ -547,7 +666,8 @@ public class MeasuredOutlineGuardTests
         // The disc reaches past the nose and the tail: about 1.2 rotor diameters end to end for a single
         // main rotor. Listed by fuselage length (until 2026-11-27) every one of these was shorter than its rotor.
         foreach (string icao in new[] { "A109", "AS50", "AS32", "AS65", "B06", "B407", "B214", "B222", "EC35", "EC45", "EC25", "EC75",
-                     "H160", "H60", "H53", "H64", "R22", "R44", "MD52", "MI8", "UH1", "S64", "G2CA" })
+                     "H160", "H60", "H53", "H64", "R22", "R44", "R66", "MD52", "MI8", "UH1", "S64", "G2CA",
+                     "B212", "B230", "B412", "B427", "B429", "B430", "B505" })
         {
             var (length, rotor) = GroundTrafficAircraftSizes.Lookup(icao)!.Value;
             Assert.True(length >= 1.10 * rotor && length <= 1.30 * rotor, $"{icao}: {length} m long, rotor {rotor} m");

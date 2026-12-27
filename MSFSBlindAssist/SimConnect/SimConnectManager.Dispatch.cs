@@ -1593,14 +1593,22 @@ public partial class SimConnectManager
         string type  = StripAigMarker(atcType);
         string model = StripAigMarker(atcModel);
 
-        // If type is meaningful and not a known placeholder or file-path, use it.
-        if (!string.IsNullOrEmpty(type) &&
+        // A localisation key ("ATCCOM.AC_MODEL C172.0.text", often cut short) gives the type inside it or none.
+        // Until 2026-12-26 a cut model key lost its "extension" below and came out as the type "ATCCOM".
+        string? typeInKey  = MSFSBlindAssist.Services.GroundTrafficLogic.TypeInLocKey(type);
+        string? modelInKey = MSFSBlindAssist.Services.GroundTrafficLogic.TypeInLocKey(model);
+
+        // If type is meaningful and not a known placeholder, a key or a file-path, use it.
+        if (!string.IsNullOrEmpty(type) && typeInKey == null &&
             !type.Equals("ATCCONN",     StringComparison.OrdinalIgnoreCase) &&
             !type.Equals("ATC",         StringComparison.OrdinalIgnoreCase) &&
             !type.Contains('.',         StringComparison.Ordinal) &&   // e.g. "atcconn.atc" is a model filename
             !type.Contains('\\',        StringComparison.Ordinal) &&
             !type.Contains('/',         StringComparison.Ordinal))
             return type;
+
+        if (modelInKey is { Length: > 0 }) return modelInKey;
+        if (modelInKey != null || model.Length == 0) return typeInKey ?? "";
 
         // Strip any file extension from the model name (e.g. "B77W.mdl" → "B77W").
         if (model.Contains('.', StringComparison.Ordinal))

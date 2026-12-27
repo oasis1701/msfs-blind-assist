@@ -96,7 +96,7 @@ public static class GroundTrafficAircraftSizes
         ["E45X"] = (29.87, 21.00), ["E35L"] = (26.33, 21.17), ["E170"] = (29.90, 26.00), ["E175"] = (31.68, 28.65),
         ["E75S"] = (31.68, 26.00), ["E75L"] = (31.68, 28.65), ["E190"] = (36.24, 28.72), ["E195"] = (38.65, 28.72),
         ["E290"] = (36.25, 33.72), ["E295"] = (41.50, 35.12), ["E50P"] = (12.82, 12.30), ["E55P"] = (15.64, 15.91),
-        ["E545"] = (20.74, 21.50), ["E550"] = (20.74, 21.50),
+        ["E545"] = (19.69, 21.50), ["E550"] = (20.74, 21.50),
         // Bombardier, De Havilland Canada
         ["CRJ1"] = (26.77, 21.21), ["CRJ2"] = (26.77, 21.21), ["CRJ7"] = (32.51, 23.24), ["CRJ9"] = (36.40, 24.85),
         ["CRJX"] = (39.13, 26.18), ["CL30"] = (20.92, 19.46), ["CL35"] = (20.92, 21.00), ["CL60"] = (20.85, 19.61),
@@ -125,7 +125,7 @@ public static class GroundTrafficAircraftSizes
         ["C510"] = (12.37, 13.16), ["C525"] = (12.98, 14.30), ["C25A"] = (14.53, 15.19), ["C25B"] = (15.59, 16.26),
         ["C25C"] = (16.26, 15.49), ["C550"] = (14.39, 15.90), ["C560"] = (16.00, 17.17), ["C56X"] = (16.00, 17.17),
         ["C680"] = (19.35, 22.04), ["C68A"] = (19.02, 22.04), ["C700"] = (22.30, 20.98), ["C750"] = (22.43, 21.10),
-        ["PC24"] = (16.85, 17.00), ["SF50"] = (9.42, 11.79),
+        ["PC24"] = (16.85, 17.00), ["SF50"] = (9.42, 11.79), ["C500"] = (13.26, 14.35), ["C650"] = (16.90, 16.31),
         // Turboprops and piston twins
         ["B190"] = (17.63, 17.67), ["B350"] = (14.22, 17.65), ["BE20"] = (13.36, 16.61), ["BE9L"] = (10.82, 15.32),
         ["BE99"] = (13.58, 13.98), ["BE10"] = (12.17, 13.98), ["BE12"] = (30.11, 29.84), ["BE58"] = (9.09, 11.53),
@@ -136,6 +136,13 @@ public static class GroundTrafficAircraftSizes
         ["MU2"] = (12.01, 11.94), ["SW3"] = (12.85, 14.10), ["SW4"] = (18.09, 17.37), ["BN2P"] = (10.86, 14.94),
         ["P180"] = (14.41, 14.03), ["PA31"] = (9.94, 12.40), ["PA46"] = (8.81, 13.11), ["AEST"] = (10.61, 11.18),
         ["C337"] = (9.07, 11.63), ["DA42"] = (8.56, 13.55), ["DA62"] = (9.19, 14.55), ["JU52"] = (18.90, 29.25),
+        // MSFS 2024's own passive aircraft (sources: docs/invariants/ground-traffic.md, [TRF-21]).
+        ["BE18"] = (10.74, 15.14), ["BE50"] = (9.61, 13.90), ["BE55"] = (8.84, 11.53), ["BE56"] = (8.84, 11.53),
+        ["BE70"] = (10.82, 15.32), ["BE76"] = (8.85, 11.58), ["BE80"] = (10.82, 15.32), ["BE95"] = (7.90, 11.53),
+        ["C303"] = (9.27, 11.90), ["C310"] = (9.75, 11.25), ["C320"] = (8.99, 11.20), ["C336"] = (9.00, 11.60),
+        ["C340"] = (10.46, 11.61), ["C411"] = (10.20, 12.15), ["C425"] = (10.93, 13.45), ["P06T"] = (8.70, 11.40),
+        ["P212"] = (11.80, 14.00), ["PC6T"] = (10.90, 15.87),
+        ["BE65"] = (10.82, 15.32), ["BE88"] = (10.82, 15.32), ["T50"] = (9.98, 12.78), ["DJET"] = (10.70, 11.50),
         // Light singles
         ["C140"] = (6.55, 10.16), ["C152"] = (7.34, 10.16), ["C170"] = (7.61, 10.97), ["C172"] = (8.28, 11.00),
         ["C72R"] = (8.28, 11.00), ["C177"] = (8.28, 10.82), ["C77R"] = (8.28, 10.82), ["C182"] = (8.84, 10.97),
@@ -144,9 +151,19 @@ public static class GroundTrafficAircraftSizes
         ["P28S"] = (7.52, 10.80), ["P28U"] = (7.52, 10.80), ["PA24"] = (7.59, 10.97), ["J3"] = (6.83, 10.74),
         ["DA40"] = (8.06, 11.94), ["DR40"] = (6.96, 8.72), ["SR20"] = (7.92, 11.68), ["SR22"] = (7.92, 11.68),
         ["BE35"] = (8.13, 10.21), ["BE36"] = (8.38, 10.21), ["AA5"] = (6.71, 9.60), ["M20P"] = (8.15, 11.00),
-        ["M20T"] = (8.15, 11.00), ["BRAV"] = (8.15, 11.00), ["G115"] = (7.79, 10.00), ["VL3"] = (6.24, 8.44),
+        ["M20T"] = (8.15, 11.00), ["G115"] = (7.79, 10.00), ["VL3"] = (6.24, 8.44),
         ["F260"] = (7.10, 8.35), ["S205"] = (8.00, 10.86), ["S208"] = (8.00, 10.86), ["SPIT"] = (9.12, 11.23),
         ["SV4"] = (6.80, 8.38),
+        // MSFS 2024's own passive aircraft (sources: docs/invariants/ground-traffic.md, [TRF-21]). BRAV is the
+        // Tecnam P2004 Bravo, not a Mooney, whose figures it held until 2026-12-26.
+        ["AA1"] = (5.87, 7.46), ["BE17"] = (8.18, 9.75), ["BE23"] = (7.85, 9.98), ["BE24"] = (7.85, 9.98),
+        ["BE33"] = (8.13, 10.21), ["BE77"] = (7.32, 9.14), ["T34P"] = (7.90, 10.01), ["C120"] = (6.55, 10.16),
+        ["C150"] = (7.29, 10.11), ["C162"] = (6.95, 9.14), ["C175"] = (8.08, 11.02), ["C188"] = (8.00, 12.70),
+        ["C195"] = (8.33, 11.02), ["C205"] = (8.46, 11.15), ["HUSK"] = (6.88, 10.82), ["S22T"] = (7.92, 11.68),
+        ["BRAV"] = (6.61, 8.60), ["ECHO"] = (6.40, 8.70), ["P208"] = (6.93, 8.80), ["SIRA"] = (6.61, 8.60),
+        ["TWEN"] = (7.97, 10.30), ["BE19"] = (7.85, 9.98), ["DV20"] = (7.16, 10.87), ["E300"] = (7.10, 8.00),
+        ["BL8"] = (7.00, 9.80), ["CH7B"] = (6.91, 10.19), ["M7"] = (7.21, 10.03), ["COL4"] = (7.67, 11.00),
+        ["EAGL"] = (5.46, 6.07), ["DG1T"] = (8.57, 20.00),
         // Military jets and trainers
         ["F16"] = (15.03, 9.96), ["F22"] = (18.90, 13.56), ["F35"] = (15.70, 10.70), ["F35A"] = (15.70, 10.70),
         ["F35B"] = (15.60, 10.70), ["F35C"] = (15.70, 13.10), ["F18H"] = (17.07, 11.43), ["F18S"] = (18.31, 13.62),
@@ -160,7 +177,10 @@ public static class GroundTrafficAircraftSizes
         // Helicopters (overall length with the rotors turning, rotor diameter). Until 2026-11-27 these were
         // FUSELAGE lengths, 2 to 15 m short of the aircraft as it stands with its rotor turning (the CH-47's
         // two discs span 30 m, its fuselage 15.5), and EC75 held the EC155's figures. The Bell 214 has no
-        // published overall length: it is given the Bell 205's, whose airframe it is.
+        // published overall length: it is given the Bell 205's, whose airframe it is; so the R66 (the R44's)
+        // and the Bell 230 (the 222's). For the Bell 427 and 429 none was found: 1.2 rotor diameters.
+        ["B212"] = (17.46, 14.69), ["B230"] = (15.32, 12.80), ["B412"] = (17.07, 14.02), ["B427"] = (13.54, 11.28),
+        ["B429"] = (13.20, 11.00), ["B430"] = (15.32, 12.80), ["B505"] = (12.93, 11.28), ["R66"] = (11.66, 10.06),
         ["A109"] = (13.04, 11.00), ["AS50"] = (12.94, 10.69), ["AS32"] = (19.50, 16.20), ["AS65"] = (13.73, 11.94),
         ["B06"] = (11.91, 10.16), ["B407"] = (12.70, 10.67), ["B214"] = (17.40, 15.24), ["B222"] = (15.32, 12.80),
         ["EC35"] = (12.16, 10.20), ["EC45"] = (13.03, 11.00), ["EC25"] = (19.50, 16.20), ["EC75"] = (18.06, 14.80),
@@ -206,7 +226,8 @@ public static class GroundTrafficAircraftSizes
         (@"SUPERJET|SSJ", "SU95"),
         // Embraer
         (@"(ERJ|EMB)[\s-]?145\s?XR", "E45X"), (@"(ERJ|EMB)[\s-]?14[05]", "E145"), (@"(ERJ|EMB)[\s-]?135", "E135"),
-        (@"LEGACY\s?6\d\d", "E35L"), (@"(EMB|E|ERJ)[\s-]?195[\s-]?E2", "E295"), (@"(EMB|E|ERJ)[\s-]?190[\s-]?E2", "E290"),
+        (@"LEGACY\s?6\d\d", "E35L"), (@"LEGACY\s?450|PRAETOR\s?500", "E545"), (@"LEGACY\s?500|PRAETOR\s?600", "E550"),
+        (@"(EMB|E|ERJ)[\s-]?195[\s-]?E2", "E295"), (@"(EMB|E|ERJ)[\s-]?190[\s-]?E2", "E290"),
         (@"(EMB|ERJ|EMBRAER)[\s-]?195", "E195"), (@"(EMB|ERJ|EMBRAER)[\s-]?190", "E190"),
         (@"(EMB|ERJ|EMBRAER)[\s-]?175", "E75L"), (@"(EMB|ERJ|EMBRAER)[\s-]?170", "E170"),
         (@"EMB[\s-]?120|BRASILIA", "E120"), (@"EMB[\s-]?110|BANDEIRANTE", "E110"),
@@ -234,6 +255,8 @@ public static class GroundTrafficAircraftSizes
         (@"CITATION\s?(JET\s?)?CJ3|525B", "C25B"), (@"CITATION\s?(JET\s?)?CJ4|525C", "C25C"),
         (@"CITATION\s?(JET\s?)?CJ2|525A", "C25A"), (@"CITATION\s?(XLS?|EXCEL)|560XL", "C56X"),
         (@"CITATION\s?LONGITUDE", "C700"), (@"CITATION\s?X\b", "C750"), (@"CITATION\s?MUSTANG", "C510"),
+        (@"CITATION\s?(JET\s?)?CJ1|CITATION\s?M2", "C525"), (@"CITATION\s?LATITUDE", "C68A"), (@"CITATION\s?SOVEREIGN", "C680"),
+        (@"CITATION\s?(III|VII?)\b", "C650"), (@"CITATION\s?II\b", "C550"), (@"CITATION\s?I\b", "C500"),
         (@"CITATION", "C560"),
         // Turboprops, twins and singles
         (@"1900[CD]?\b", "B190"), (@"KING\s?AIR\s?3[56]0", "B350"), (@"KING\s?AIR\s?[A-F]?90", "BE9L"),
@@ -252,12 +275,47 @@ public static class GroundTrafficAircraftSizes
         (@"SR[\s-]?2[02]|CIRRUS", "SR22"), (@"DR[\s-]?400", "DR40"), (@"DA[\s-]?40", "DA40"), (@"DA[\s-]?42", "DA42"), (@"DA[\s-]?62", "DA62"),
         (@"TBM", "TBM9"));
 
+    // MSFS 2024's own passive aircraft: "Asobo PassiveAircraft Model 45", "Microsoft PassiveAircraft C188 Agtruck".
+    private static readonly Regex RxPassive = new(@"^(?:ASOBO|MICROSOFT) PASSIVEAIRCRAFT (.+)$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    // A Boeing as those titles write it, "B737-400": its first word would read as the designator B737, the -700.
+    private static readonly Regex RxPassiveBoeing = new(@"^B(7\d7.*)$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    // What stands after that prefix, where it is neither a designator nor among the Names: names too short to
+    // look for in any other title ("Model NN" is a Beechcraft here alone). GroundTrafficPassiveTitlesTests holds
+    // every such title of the simulator (1.9.37, read from it on 2026-12-27) with its type. Three name none: "CO1",
+    // "Helicopter" and "Hot Air Balloon".
+    private static readonly (Regex Pattern, string Icao)[] PassiveNames = BuildNames(
+        (@"^D17\b", "BE17"), (@"^MODEL 18\b", "BE18"), (@"^MODEL 45\b", "T34P"), (@"^MODEL 50\b", "BE50"),
+        (@"^MODEL 60\b", "BE60"), (@"^MODEL 65\b", "BE65"), (@"^MODEL 70\b", "BE70"), (@"^MODEL 76\b", "BE76"),
+        (@"^MODEL 77\b", "BE77"), (@"^MODEL 80\b", "BE80"), (@"^MODEL 88\b", "BE88"), (@"^MODEL 95\b", "BE95"),
+        (@"^MODEL 99\b", "BE99"), (@"^MODEL 390\b", "PRM1"), (@"^MODEL 400\b", "BE40"),
+        (@"^BEECHCRAFT 19\b", "BE19"), (@"^BEECHCRAFT 23\b", "BE23"), (@"^BEECHCRAFT 24\b", "BE24"),
+        (@"^BEECHCRAFT A?T-6\b", "TEX2"),
+        (@"^BARON 55", "BE55"), (@"^BARON 56", "BE56"), (@"^BONANZA (33|DEBONAIR)\b", "BE33"), (@"^BONANZA 35\b", "BE35"),
+        (@"^C90", "BE9L"), (@"^T?R182\b", "C82R"), (@"^T182\b", "C182"), (@"^C400\b", "COL4"), (@"^C401\b", "C402"),
+        (@"^T50\b", "T50"), (@"^CITATION CJ$", "C525"), (@"^SR22T\b", "S22T"),
+        (@"^E140\b", "E145"), (@"^E190-E2\b", "E290"), (@"^E195-E2\b", "E295"), (@"^E2$", "E2"),
+        (@"^MD10\b", "DC10"), (@"^B787-08\b", "B788"),
+        (@"^DHC-8 100\b", "DH8A"), (@"^DHC-8 200\b", "DH8B"), (@"^DHC-8 300\b", "DH8C"), (@"^DHC-8 400\b", "DH8D"),
+        (@"^S340", "SF34"), (@"^S2000\b", "SB20"), (@"^DJET\b", "DJET"), (@"^FA18E\b", "F18S"), (@"^T38\b", "T38"),
+        (@"^P92\b", "ECHO"), (@"^P2002\b", "SIRA"), (@"^P2004\b", "BRAV"), (@"^P2006", "P06T"), (@"^P2008\b", "P208"),
+        (@"^P2010\b", "TWEN"), (@"^P2012\b", "P212"), (@"^AA1\b", "AA1"), (@"^AA5\b", "AA5"), (@"^PC6\b", "PC6T"),
+        (@"^HUSKY\b", "HUSK"), (@"^KODIAK\b", "KODI"), (@"^DA20\b", "DV20"), (@"^BL8\b", "BL8"), (@"^CH7B\b", "CH7B"),
+        (@"^MT?[79]\b", "M7"), (@"^E330\b", "E300"), (@"^EAGLE\b", "EAGL"),
+        // The generic gliders have 15 to 20 m of span: the longest wing for all.
+        (@"^(DG1001|GENERIC GLIDER)", "DG1T"),
+        (@"^B20[45]\b", "UH1"), (@"^B212\b", "B212"), (@"^B230\b", "B230"), (@"^B412\b", "B412"), (@"^B427\b", "B427"),
+        (@"^B429\b", "B429"), (@"^B430\b", "B430"), (@"^B505\b", "B505"),
+        (@"^R22\b", "R22"), (@"^R44\b", "R44"), (@"^R66\b", "R66"));
+
     private static (Regex, string)[] BuildNames(params (string Pattern, string Icao)[] names)
         => names.Select(n => (new Regex(n.Pattern, RegexOptions.Compiled | RegexOptions.CultureInvariant), n.Icao)).ToArray();
 
     private static readonly Regex RxToken = new(@"[A-Z0-9]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-    // "TT:ATCCOM.AC_MODEL A320.0.text" → "A320": the sim's localisation key around an ATC type or model.
-    private static readonly Regex RxLocKey = new(@"^(?:TT:)?ATCCOM\.(?:ATC_NAME|AC_MODEL)[ _](.+?)\.0\.TEXT$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    // The sim's localisation key round an ATC type or model, and what it holds: "TT:ATCCOM.AC_MODEL A320.0.text"
+    // → "A320". SimConnect delivers 31 characters, so a long one arrives cut anywhere ("ATCCOM.AC_MODEL_SOMETHING_LO").
+    private static readonly Regex RxLocKey = new(@"^(?:\$\$:)?\s*(?:TT:|ATCCOM(?:\.|$))", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex RxLocKeyText = new(@"\.(?:ATC_NAME|AC_MODEL)[ _](.+?)(?:\.(?:\d.*)?)?$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly ConcurrentDictionary<(string, string, string), string> IcaoCache = new();
 
@@ -285,6 +343,8 @@ public static class GroundTrafficAircraftSizes
     private static string ResolveIcaoUncached(string type, string model, string title)
     {
         string t = Clean(title), ty = Clean(type), mo = Clean(model);
+        // 0. One of the simulator's own passive aircraft, by the short name its title gives it.
+        if (PassiveIn(t) is { } passive) return passive;
         // 1. A designator written out: a word of the title (FSLTL's ATC model says "A320" for its A20N), or
         //    the whole ATC type or model.
         if (DesignatorIn(t, isTitle: true) is { } fromTitle) return fromTitle;
@@ -295,6 +355,17 @@ public static class GroundTrafficAircraftSizes
             if (NamedIn(s) is { } named) return named;
         // 3. A designator inside the ATC model or type ("A320 NEO CFML", "B78X GE").
         return DesignatorIn(mo, isTitle: false) ?? DesignatorIn(ty, isTitle: false) ?? "";
+    }
+
+    private static string? PassiveIn(string title)
+    {
+        var m = RxPassive.Match(title);
+        if (!m.Success) return null;
+        string name = m.Groups[1].Value;
+        foreach (var (pattern, icao) in PassiveNames)
+            if (pattern.IsMatch(name)) return icao;
+        var boeing = RxPassiveBoeing.Match(name);
+        return boeing.Success ? NamedIn(boeing.Groups[1].Value) : null;
     }
 
     // AIG titles end in livery notes after " - " ("... Beechcraft 1900D - Gulfstream Intl N231YV",
@@ -402,10 +473,21 @@ public static class GroundTrafficAircraftSizes
     // Upper-cased, without AIG's "$$:" marker or the sim's localisation key.
     private static string Clean(string s)
     {
+        if (LocKeyText(s) is { } text) return text;
         s = s.Trim().ToUpperInvariant();
-        if (s.StartsWith("$$:", StringComparison.Ordinal)) s = s[3..].Trim();
-        var m = RxLocKey.Match(s);
-        return m.Success ? m.Groups[1].Value.Trim() : s;
+        return s.StartsWith("$$:", StringComparison.Ordinal) ? s[3..].Trim() : s;
+    }
+
+    /// <summary>
+    /// What the simulator's localisation key holds, upper-cased ("ATCCOM.AC_MODEL A320.0.text" → "A320"):
+    /// "" for a key that holds nothing readable, whole or cut, and null for a string that is no key.
+    /// </summary>
+    internal static string? LocKeyText(string? s)
+    {
+        string key = (s ?? "").Trim().ToUpperInvariant();
+        if (!RxLocKey.IsMatch(key)) return null;
+        var m = RxLocKeyText.Match(key);
+        return m.Success ? m.Groups[1].Value.Replace('_', ' ').Trim() : "";
     }
 
     // The first word that is a designator. Only one holding a digit counts: a designator of letters alone
