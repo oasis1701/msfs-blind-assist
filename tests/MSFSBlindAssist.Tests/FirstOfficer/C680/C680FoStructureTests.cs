@@ -217,6 +217,17 @@ public class C680FoStructureTests
     }
 
     [Fact]
+    public void Engine_start_reminds_the_speeds_and_the_fms_schedules_right_before_acars_and_taxi_does_not()
+    {
+        var phases = C680FoTestData.Phases();
+        var steps = phases.Single(p => p.Id == C680FoProcedures.BeforeEngineStart).Steps;
+        int at = steps.FindIndex(s => s.Id == "BS_GUIDANCE");
+        Assert.Equal(steps.FindIndex(s => s.Id == "BS_ACARS") - 1, at);
+        Assert.Equal(FlowStepActionType.CaptainReminder, steps[at].ActionType);
+        Assert.DoesNotContain(phases.Single(p => p.Id == C680FoProcedures.Taxi).Steps, s => s.ReminderText?.Contains("schedules") == true);
+    }
+
+    [Fact]
     public void Approach_reminds_the_minimums_before_the_altimeters_until_the_pfd_reads_them_set()
     {
         var steps = C680FoTestData.Phases().Single(p => p.Id == C680FoProcedures.Approach).Steps;

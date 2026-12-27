@@ -206,6 +206,9 @@ internal static class C680FoProcedures
             .Captain("BS_PAX", "Passenger briefing, seats and seat belts, cockpit windows: done.", null)
             .Captain("BS_EICAS", "EICAS, fuel quantity and balance: check.", null)
             .Captain("BS_ATIS", "ATIS and FMS: as required.", null)
+            // Where the Boeings' "Set MCP" line is, right before ACARS. With no schedule chosen the FMS speed target is 80 knots
+            // (the MSFS 2024 default, 2026-12-26); once chosen, the avionics gave a target only after a flight reload (2026-12-27).
+            .Captain("BS_GUIDANCE", "Speed, heading and initial altitude: set. For FMS speed: climb, cruise and descent schedules chosen on the MFD touchscreen's VNAV page, and the flight reloaded after the first time.", null)
             .Captain("BS_ACARS", "Start ACARS.")
             .Captain("BS_EXT_PWR", "External power: disconnected. Chocks: removed, on the EFB.", s => s.IsOn(E.ExternalPowerOffField))
             .Captain("BS_CLEARANCE", "Obtain pushback and start clearance.")

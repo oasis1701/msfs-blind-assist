@@ -345,7 +345,11 @@ A line the First Officer can read ticks itself when the aircraft is set that way
 
 It sets the switches each phase needs, one at a time: the standby power test, the batteries and emergency lights, the APU start with its generator and bleed, avionics and interior power, the signs, both engine starts, the generators, bleeds and crossfeed, the lights at each phase, pitot heat, the gear after takeoff and before landing, the speedbrakes in before takeoff and before and after landing, the flaps and trims after landing, the transponder and the radar. Each engine start is shown step by step: the starter, the wait for N2, RUN, and the wait for idle.
 
-Engine Start begins with *"Parking brake: as required."*: set it or leave it released as your departure needs, for example released for a pushback. The starts go ahead either way. In Parking it stops the engines after two minutes at idle. In Shutdown the batteries go off 30 seconds after everything else.
+Engine Start begins with *"Parking brake: as required."*: set it or leave it released as your departure needs, for example released for a pushback. The starts go ahead either way.
+
+Before ACARS it reminds you to set the speed, heading and initial altitude, and to choose the climb, cruise and descent schedules if you fly in FMS speed. On the MFD touchscreen, press Home, Flight Plan, VNAV, then choose one on each of the Climb, Cruise and Descent tabs. On MSFS 2024 none is chosen to begin with, and the FMS then holds only 80 knots. After choosing them the first time, reload the flight: until then the FMS speed can stay wrong. The aircraft remembers your choice, so you only do this once.
+
+In Parking it stops the engines after two minutes at idle. In Shutdown the batteries go off 30 seconds after everything else.
 
 At line-up it presses NAV for you when the flight plan can be followed: the FMS is your PFD's nav source and has an active leg. You hear *"Flight director: NAV"*, and you can change the mode after. With another nav source, or no flight plan, the line stays yours: *"Flight director: HDG, NAV or LNAV."*
 
