@@ -44,8 +44,10 @@ public class TaxiRoute
 
     /// <summary>
     /// A runway route's tail that the hold-short truncation cut off: the hold node, then every
-    /// node on to the runway entry. After Continue the lineup tone follows it onto the pavement
-    /// before the centreline intercept takes over. Null when nothing was cut.
+    /// node on to the runway entry, continued along the entry's own taxiway where the route ends
+    /// short of the pavement (<see cref="Navigation.EntryStubOnward"/>). After Continue the lineup
+    /// tone follows it onto the pavement before the centreline intercept takes over. Null when no way
+    /// from the hold comes onto the destination runway.
     /// </summary>
     public List<(double Lat, double Lon)>? RunwayEntryStub { get; set; }
 

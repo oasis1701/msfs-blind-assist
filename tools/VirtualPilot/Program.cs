@@ -2928,7 +2928,10 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
             double len = 0;
             for (int k = 1; k < stubL.Count; k++) stubLenM += TaxiGraph.CalculateDistanceMeters(stubL[k - 1].Lat, stubL[k - 1].Lon, stubL[k].Lat, stubL[k].Lon);
             for (int k = 1; k < stubL.Count; k++) len += TaxiGraph.CalculateDistanceMeters(stubL[k - 1].Lat, stubL[k - 1].Lon, stubL[k].Lat, stubL[k].Lon);
-            if (Environment.GetEnvironmentVariable("VP_STUBSTATS") == "1") Console.WriteLine($"STUB {len:F0} |{route.Segments[^1].HoldShortRunway}| dest {plan.DestRunway} {w.Icao} {plan.Describe}");
+            // "at" is where the stub ends along the runway, "want" where the lineup is expected.
+            string stubEnd = plan.Rwy == null ? "" : FormattableString.Invariant(
+                $" at {new LandingGeometry(plan.Rwy).Along(stubL[^1].Lat, stubL[^1].Lon):F0} want {plan.ExpectLineupAlongM:F0}");
+            if (Environment.GetEnvironmentVariable("VP_STUBSTATS") == "1") Console.WriteLine($"STUB {len:F0}{stubEnd} |{route.Segments[^1].HoldShortRunway}| dest {plan.DestRunway} {w.Icao} {plan.Describe}");
             if (len > 600) found.Add(new Finding(w.Icao, "DEST_HOLD_FAR_FROM_ENTRY", where, $"the destination hold is {len:F0} m of taxiing before the runway entry"));
         }
         if (trace && route.RunwayEntryStub is { } stubT && plan.Rwy != null)
@@ -3063,6 +3066,8 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
             {
                 if (a.Contains("Hold short", StringComparison.OrdinalIgnoreCase) || a.Contains("Hold position", StringComparison.OrdinalIgnoreCase)) lastHoldSpeech = a;
                 if (trace) Console.WriteLine($"  {t,6:F1}s SPEAK {a}");
+                if (a.StartsWith("Entering Runway", StringComparison.Ordinal) && Environment.GetEnvironmentVariable("VP_STUBSTATS") == "1")
+                    Console.WriteLine($"ENTER hdg {hdg:F0} |{a}| {w.Icao} {plan.Describe}");
                 if (a.Contains("Route changed", StringComparison.OrdinalIgnoreCase) || a.Contains("Off route.", StringComparison.Ordinal)) recalcs++;
 #if !OLDAPP
                 if (a.Contains("Route changed", StringComparison.OrdinalIgnoreCase)) routeChangedSaid = true;

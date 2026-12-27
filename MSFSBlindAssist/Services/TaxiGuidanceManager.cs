@@ -998,7 +998,7 @@ public partial class TaxiGuidanceManager : IDisposable
     private double _lineupHeadingTrue, _lineupHeadingMag;
     private bool _lineupAnnouncedAligned = false;
     // Runway lineup from a hold line set back from the runway: after Continue the tone first
-    // follows the route's cut-off entry stub (TaxiRoute.RunwayEntryStub) onto the pavement, and only
+    // follows the way on from it, the entry stub (TaxiRoute.RunwayEntryStub), onto the pavement, and only
     // then flies the centreline intercept. Straight from the hold, the intercept turned the pilot
     // onto the grass: KORD Y4 -> 04R, hold 95 m out, "Turn left" at the line, 137 degrees, and
     // "Lined up" 500 m down the runway from the intersection picked (VirtualPilot 2026-09-18).
