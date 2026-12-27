@@ -32,6 +32,10 @@ public sealed class GsxGate
     /// </summary>
     public double? GateDistanceThreshold { get; set; }
 
+    /// <summary>"rectlength" and "rectwidth" (metres): the rectangle in which GSX counts an aircraft as parked, used only when both are set ([DCK-18]).</summary>
+    public double? RectLength { get; set; }
+    public double? RectWidth { get; set; }
+
     /// <summary>
     /// The group a GSX <c>.py</c> profile lists this section's stand in: "GATE_E" for [gate e 4],
     /// "E_PARKING" for [e parking 200], "PARKING" for [parking 12]. <see cref="Concourse"/> alone does

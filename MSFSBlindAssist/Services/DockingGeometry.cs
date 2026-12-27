@@ -331,8 +331,11 @@ public static class DockingGeometry
     /// <para>
     /// Behind the parking position the same circle holds: a datum more than the threshold behind it (a long
     /// aircraft at a stand whose profile gives it no offset) is brought forward to the same 2 m inside, never
-    /// past the parking position. That the circle reaches behind is measured (KBOS E13, 10 m); a stop placed
-    /// by this side of the clamp has not been checked in the simulator yet.
+    /// past the parking position. GSX takes an aircraft placed like this as parked (LOWW F 55, 2026-12-27).
+    /// </para>
+    /// <para>
+    /// A stand with a rectangle (<see cref="Database.Models.ParkingSpot.GsxRectLength"/>) reaches half its length instead, both
+    /// ways: the caller passes that as <paramref name="gateDistanceThreshold"/> (<see cref="DockingStopResolver.OccupancyReachMetres"/>).
     /// </para>
     /// <para>
     /// Verified live (KBOS E13, B772, 2026-06-13): datum 31.5 m → 23 m → GSX arrival services

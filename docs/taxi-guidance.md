@@ -4153,7 +4153,8 @@ GSX's stop position, moved by the airport's `.py` offset, is where the
 position (`this_parking_pos`, navdata) is a datum position already: a stand without
 a GSX stop position gets no shift, and one within 1 m of the parking position, with no
 offset, is taken as that position. A datum that would end up further behind the parking
-position than the gate's `gatedistancethreshold` is brought inside it (DCK-18). The "Stop" threshold is **0.3 m**
+position than GSX counts as parked there (half the stand's rectangle where it has one, else
+its `gatedistancethreshold`) is brought inside it (DCK-18). The "Stop" threshold is **0.3 m**
 (`StopToleranceMetres`, see *Docking precision & GSX stop* below).
 
 Measured on 2026-12-24 on the Safedock display at OTHH A7 (A350-900): the datum

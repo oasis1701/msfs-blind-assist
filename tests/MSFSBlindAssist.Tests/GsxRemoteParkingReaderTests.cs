@@ -319,6 +319,33 @@ public class GsxRemoteParkingReaderTests
         Assert.Equal(15.0, spots.Single(s => s.GsxIdentifier == "Stand H6").GateDistanceThreshold);
     }
 
+    // LOWW F 45 publishes 41 by 6 m. GSX's manual: a rectangle counts only with both of its sides ([DCK-18]).
+    [Theory]
+    [InlineData("41", "6", 41.0)]
+    [InlineData("41", "null", null)]
+    [InlineData("0", "6", null)]
+    [InlineData("41", "0", null)]
+    public void A_rectangle_is_read_only_with_both_sides(string length, string width, double? expected)
+    {
+        string json = $$"""
+            {"parkings":[{"uiGateName":"Gate 1","uiTerminalName":"T1","uiType":"Gate Small","type":8,"GATE_SMALL":8,
+                          "lat":1.0,"lon":2.0,"heading":3.0,"rectLength":{{length}},"rectWidth":{{width}}}]}
+            """;
+        Assert.Equal(expected, Assert.Single(GsxRemoteParkingReader.Read(Parse(json), Kjfk)).GsxRectLength);
+        Assert.All(GsxRemoteParkingReader.Read(KjfkFixture(), Kjfk), s => Assert.True(s.GsxRectLength is null or > 0));
+    }
+
+    [Theory]
+    [InlineData("rectlength = 41\nrectwidth = 6.0", 41.0)]
+    [InlineData("rectlength = 41", null)]
+    [InlineData("rectlength = 0\nrectwidth = 6", null)]
+    [InlineData("rectlength = x\nrectwidth = 6", null)]
+    public void The_profile_gives_the_same_rectangle(string keys, double? expected)
+    {
+        var gate = Assert.Single(GsxProfileParser.ParseLines(("[gate f 45]\nthis_parking_pos = 48.0 16.0 26.0\n" + keys).Split('\n')));
+        Assert.Equal(expected, GsxGateMapper.ToParkingSpot(gate, "LOWW").GsxRectLength);
+    }
+
     [Fact]
     public void Stop_position_fields_are_always_null_here()
     {

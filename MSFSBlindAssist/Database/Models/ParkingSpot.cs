@@ -55,6 +55,12 @@ public class ParkingSpot
     public double? GateDistanceThreshold { get; set; }
 
     /// <summary>
+    /// Length (metres) of the rectangle, centred on the parking position, in which GSX counts an aircraft as parked at this
+    /// stand; it replaces the circle of <see cref="GateDistanceThreshold"/> ([DCK-18]). Null without one: it needs a width too.
+    /// </summary>
+    public double? GsxRectLength { get; set; }
+
+    /// <summary>
     /// The group a GSX <c>.py</c> profile lists this stand in ("GATE_E", "E_PARKING", "PARKING"), from the
     /// <c>.ini</c> section <see cref="StopLatitude"/> came from ([DCK-47]). Null without such a section.
     /// </summary>

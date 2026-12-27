@@ -276,6 +276,7 @@ public static class GsxRemoteParkingReader
             Source = GateSource.Gsx,
             VdgsType = string.IsNullOrWhiteSpace(vdgs) ? null : vdgs,
             GateDistanceThreshold = Double(p, "gateDistanceThreshold"),
+            GsxRectLength = GsxGateMapper.RectangleLength(Double(p, "rectLength"), Double(p, "rectWidth")),
 
             // GSX's own identifier, verbatim and UNCHANGED by any of the parsing above.
             // Never rebuild it from Name/Number/Suffix or Describe(): that round-trip is

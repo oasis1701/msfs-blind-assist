@@ -34,6 +34,13 @@ public static class DockingStopResolver
     /// <summary>A stop position no further than this from the parking position is that same point.</summary>
     private const double SamePointMetres = 1.0;
 
+    /// <summary>
+    /// How far before or past the parking position GSX still counts the aircraft as parked ([DCK-18]): half the stand's
+    /// rectangle where it has one, else the distance threshold. LOWW F 45 (threshold 12 m, rectangle 41 m): 20.5 m.
+    /// </summary>
+    public static double OccupancyReachMetres(ParkingSpot gate)
+        => gate.GsxRectLength / 2 ?? gate.GateDistanceThreshold ?? DockingGeometry.UnsetOccupancyMetres;
+
     /// <param name="offset">Null: the profile moves the stop, and by how much cannot be read ([DCK-48]).</param>
     public static DockingStop Resolve(ParkingSpot gate, GsxOffset? offset, double? nosewheelMetres)
     {
@@ -73,11 +80,9 @@ public static class DockingStopResolver
         // The circle below is about the parking position: an estimate of it must not move a stop that is known.
         if (gate.PositionEstimated) return new DockingStop(lat, lon, heading, false, false, false, 0, 0, 0) { AtGsxStop = true };
 
-        double threshold = gate.GateDistanceThreshold ?? DockingGeometry.UnsetOccupancyMetres;
-
-        // Keep the datum inside the circle in which GSX counts the aircraft as parked ([DCK-18]).
+        // Keep the datum where GSX counts the aircraft as parked ([DCK-18]).
         bool clamped = DockingGeometry.ClampStopToOccupancy(
-            gate.Latitude, gate.Longitude, baseLat, baseLon, heading, threshold, ref lat, ref lon,
+            gate.Latitude, gate.Longitude, baseLat, baseLon, heading, OccupancyReachMetres(gate), ref lat, ref lon,
             out double baseAlong, out double desiredAlong, out double clampedAlong);
         return new DockingStop(lat, lon, heading, false, false, clamped, baseAlong, desiredAlong, clampedAlong)
         {

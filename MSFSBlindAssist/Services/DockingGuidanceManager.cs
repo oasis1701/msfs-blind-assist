@@ -365,8 +365,7 @@ public sealed class DockingGuidanceManager : IDisposable
                 if (stop.Clamped && !_occupancyClampLogged)
                 {
                     _occupancyClampLogged = true;
-                    LogOccupancyClamp(_gate.GateDistanceThreshold ?? DockingGeometry.UnsetOccupancyMetres,
-                        stop.BaseStopAlong, stop.DesiredAlong, stop.ClampedAlong, sLat, sLon);
+                    LogOccupancyClamp(DockingStopResolver.OccupancyReachMetres(_gate), stop.BaseStopAlong, stop.DesiredAlong, stop.ClampedAlong, sLat, sLon);
                 }
 
                 double distM = NavigationCalculator.CalculateDistance(lat, lon, sLat, sLon) * DockingGeometry.MetresPerNm;
@@ -939,7 +938,7 @@ public sealed class DockingGuidanceManager : IDisposable
     /// One-shot diagnostic written the first frame the occupancy clamp moves the stop for a
     /// gate (latched by <c>_occupancyClampLogged</c>, reset per gate in ResetLocked). Lands in
     /// docking-aircraft.log next to the STOPOFFSET line so a "GSX still says reposition" report
-    /// can be checked at a glance: thr = gatedistancethreshold, gap = base-stop along-track,
+    /// can be checked at a glance: thr = OccupancyReachMetres (half the rectangle, else gatedistancethreshold), gap = base-stop along-track,
     /// desired = the .py-shifted along-track, clamped = the new along-track. Never throws.
     /// </summary>
     private void LogOccupancyClamp(double threshold, double baseStopAlong,

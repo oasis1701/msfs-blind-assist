@@ -108,6 +108,23 @@ public class DockingNosewheelStopTests
     public void The_occupancy_clamp_holds_behind_the_parking_position_too(double gap, double offset, double threshold, double expected)
         => Assert.Equal(expected, DatumAlong(Stand(gap, threshold), new GsxOffset(offset, 0), 26.7), 0.05);
 
+    // A stand with a rectangle: GSX counts the aircraft as parked within half its length, whatever the threshold says.
+    // Measured at LOWW on 2026-12-27 with the A350-1000 (nosewheel 28.09 m): parked at GSX's own stop at F 45, F 47 and
+    // B 58, the edge 20.5 m behind the parking position at F 45 and F 47; not parked at GSX's own stop at F 55.
+    [Theory]
+    [InlineData(8.29, 12.0, 41.0, -19.8, true)]     // F 45
+    [InlineData(8.29, 5.0, 41.0, -19.8, true)]      // F 47
+    [InlineData(8.99, 15.0, 60.0, -19.1, true)]     // B 58
+    [InlineData(2.69, 8.0, 41.0, -18.5, false)]     // F 55: 25.4 m behind, brought to 2 m inside
+    [InlineData(8.29, 25.0, 20.0, -8.0, false)]     // a rectangle shorter than the circle
+    public void A_rectangle_replaces_the_threshold(double gap, double threshold, double rectLength, double expected, bool atStop)
+    {
+        ParkingSpot stand = Stand(gap, threshold);
+        stand.GsxRectLength = rectLength;
+        Assert.Equal(expected, DatumAlong(stand, GsxOffset.Zero, 28.09), 0.05);
+        Assert.Equal(atStop, DockingStopResolver.Resolve(stand, GsxOffset.Zero, 28.09).AtGsxStop);
+    }
+
     // A profile that sets no threshold leaves GSX's own 25 m (RJAA's unset stands, read from its Remote API).
     [Theory]
     [InlineData(8.4, -18.3)]    // RJAA 18, a 777-300ER: inside

@@ -275,6 +275,12 @@ public static class GsxProfileParser
                     && gdt > 0)
                     g.GateDistanceThreshold = gdt;
                 break;
+            case "rectlength":
+                if (double.TryParse(val.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double rl)) g.RectLength = rl;
+                break;
+            case "rectwidth":
+                if (double.TryParse(val.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double rw)) g.RectWidth = rw;
+                break;
             case "is_deicearea":
                 if (val.Trim() == "1") g.IsDeiceArea = true;
                 break;
