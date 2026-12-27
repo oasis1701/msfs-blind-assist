@@ -18,22 +18,23 @@ Pinned by `A350PanelLayoutTests` (`The_overhead_panels_follow_the_first_officers
 
 A control that serves no function in the sim has no row. The owner on 2026-12-21: remove "controls that do exist in the panel definitions, but don't actually serve any function in the sim", and not the cosmetic ones: "Some of them, like opening and stowing tables, moving seats etc. actually make sounds and do modify the cockpit look."
 
-The test for "no function", applied to all 740 map controls on 2.0.0 (81 candidates, each then checked by hand): does anything in the aircraft read what the control's input event writes, other than the control's own click sound, lamp or animation? Nothing does: `A350PanelLayout.NoFunctionControls`, 38 controls:
+The test for "no function", applied to all 740 map controls on 2.0.0 (81 candidates, each then checked by hand): does anything in the aircraft read what the control's input event writes, other than the control's own click sound, lamp or animation? Nothing does: `A350PanelLayout.NoFunctionControls`, 40 controls:
 
 - Windshield defog; both rain repellent buttons; EMER call; ACMS trigger, DFDR event, CVR test, CVR erase;
 - APU economy mode, COM ground connection, Ground HF datalink, Oxygen reset, Service interphone override;
 - the weather radar knobs' twelve push and pull rows (`INI_WXR_*_PUSH`, `_PULL`; the turns do something and stay);
 - the pedestal's Cockpit door switch (`INI_CKPT_DOOR`; the flows work the door by its handle and lock);
 - both OIS switches (`INI_OIS_AVNCS_EFB_*`, a click sound only); the six Individual Panel knobs (both panels are gone);
-- the four masks' N/100% selectors.
+- the four masks' N/100% selectors;
+- the refuel panel's APU EMERGENCY SHUTDOWN button and its guard (2026-12-24, when the panel got its rows): the button writes `INI_APU_EMER_SHUTDOWN_COMMAND`, a name no file of the package but `Fuel_Panel.behavior.xml` holds, the module included; the module's own emergency shutdown follows the APU fire push button and a fire on the ground.
 
 A control whose whole purpose is the cockpit object it moves is not one of these, even with no system behind it: the seats, armrests, tables, keyboard covers, footrests, sun shades, the HUD's cover and visor, the tablets and their cables, the avionics bay hatch, the pen, the printer's paper and every Exterior row keep their rows.
 
 The lights of a removed control go with it. Six read only that control's own variable. Three read a variable of their own that nothing in the package writes, so they never light: the EMER call light (`INI_CALLS_EMER_CALL`) and the oxygen reset's FAULT and ON lights (`INI_OXYGEN_RESET_FAULT`, `INI_OXYGEN_RESET_ON`). The pedestal door panel's OPEN light reads the door itself (`INI_COCKPIT_DOOR`), so it and FAULT stay as indicator lights on Doors and Hatches (`A350PanelLamps.Indicators`).
 
-A removed control's name and position words stay in `NameOverrides` and `PositionOverrides`: a row returns by taking its id out of the set. The two OIS switches were the map's only spring switches, so no row is a spring now; the spring's write path stays in the definition for the day one returns. The 45 other candidates are no such controls: cockpit objects, which keep their rows (four guards and covers, the two tablets and their two cables, the two HUD visors, the center sun shade, a mask hatch, the jumpseat); controls with no panel row anyway (the display units' 24 brightness and contrast keys, the three RMP period keys the RMP window presses, the two thrust levers, the refuel panel's two); and DU master, which twelve cockpit code strings read. After an aircraft update, check the set again before trusting it: a control iniBuilds wires up later must come back.
+A removed control's name and position words stay in `NameOverrides` and `PositionOverrides`: a row returns by taking its id out of the set. The two OIS switches were the map's only spring switches, so no row is a spring now; the spring's write path stays in the definition for the day one returns. The other candidates are no such controls: cockpit objects, which keep their rows (four guards and covers, the two tablets and their two cables, the two HUD visors, the center sun shade, a mask hatch, the jumpseat); controls with no panel row anyway (the display units' 24 brightness and contrast keys, the three RMP period keys the RMP window presses, the two thrust levers); and DU master, which twelve cockpit code strings read. After an aircraft update, check the set again before trusting it: a control iniBuilds wires up later must come back.
 
-Pinned by `A350PanelLayoutTests` (`A_control_that_serves_no_function_has_no_row`: the 38 ids are in the map and none has a row; `A_control_that_only_moves_a_cockpit_object_keeps_its_row`), `A350PanelLampsTests.A_control_with_no_row_shows_no_light` and `A350AnnouncementTests.No_spring_switch_has_a_row`.
+Pinned by `A350PanelLayoutTests` (`A_control_that_serves_no_function_has_no_row`: the 40 ids are in the map and none has a row; `A_control_that_only_moves_a_cockpit_object_keeps_its_row`), `A350PanelLampsTests.A_control_with_no_row_shows_no_light` and `A350AnnouncementTests.No_spring_switch_has_a_row`.
 
 ## A350-46
 

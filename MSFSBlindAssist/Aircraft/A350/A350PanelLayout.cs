@@ -52,7 +52,6 @@ public static partial class A350PanelLayout
     /// does nothing in the sim (<see cref="NoFunctionControls"/>).</summary>
     public static bool IsPlaced(A350Control control) =>
         control.Kind is not (A350Kinds.Cover or A350Kinds.None) && !DeferredPanels.Contains(control.Panel)
-        && !DeferredAreas.Contains(control.Area)
         && !HiddenControls.Contains(Short(control.Id))
         && !NoFunctionControls.Contains(Short(control.Id))
         && !(control.Panel == RmpGroup && IsRmpScreenKey(Short(control.Id)));
@@ -263,6 +262,10 @@ public static partial class A350PanelLayout
         StandAsWorked(placement, A350RunwayCondition.PullKey, A350RunwayCondition.Key, A350RunwayCondition.PushKey);
         // The Air panel's four bleeds together at its head: the map lists the crossbleed first and the others last.
         StandAsWorked(placement, "A350_AIR_APU_BLEED", "A350_AIR_ENG_BLEED_1", "A350_AIR_ENG_BLEED_2", "A350_AIR_X_BLEED");
+        // The refuel panel: its power, the mode, the quantity, the valves, then its test (the map lists them by name).
+        StandAsWorked(placement, "A350_FUEL_PANEL_POWER_SUPPLY_GUARD", "A350_FUEL_PANEL_POWER_SUPPLY", "A350_FUEL_PANEL_MODE_SELECT",
+            "A350_REFUEL_PRESELECT_INCREASE", "A350_REFUEL_PRESELECT_DECREASE", "A350_FUEL_PANEL_L", "A350_FUEL_PANEL_CTR", "A350_FUEL_PANEL_R",
+            "A350_FUEL_PANEL_SHUTOFF_TEST_GUARD", "A350_FUEL_PANEL_SHUTOFF_TEST");
 
         foreach (var (section, panels) in placement.Structure)
         {

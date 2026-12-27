@@ -73,20 +73,32 @@ public static class A350WritePlan
         ["AIRLINER_CALLS_MECH"] = "INI_CALLS_MECH",
         ["AIRLINER_RMP_PA_CALL_1"] = "INI_RMP1_PA_CHANNEL", ["AIRLINER_RMP_PA_CALL_2"] = "INI_RMP2_PA_CHANNEL",
         ["AIRLINER_RMP_PA_CALL_3"] = "INI_RMP3_PA_CHANNEL",
+        // The refuel panel (2.0.0): its test, and the two sides of its PRESELECT spring switch (one variable, its position).
+        ["AIRLINER_FUEL_PANEL_SHUTOFF_TEST"] = "INI_REFUEL_PANEL_SHUTOFF_TEST",
+        ["MSFSBA_REFUEL_PRESELECT_INCREASE"] = "INI_REFUEL_PANEL_PRESELECT_SW", ["MSFSBA_REFUEL_PRESELECT_DECREASE"] = "INI_REFUEL_PANEL_PRESELECT_SW",
     };
 
     /// <summary>Whether a hold button is held by the pilot until pressed again (<see cref="Latched"/>).</summary>
     public static bool IsLatched(A350Control control) => control.Kind == A350Kinds.Hold && Latched.ContainsKey(control.Id);
 
     /// <summary>The L:var a latched button's Set holds at 1 while it is held down (its label reads it, and a press lets
-    /// go when it reads held); null for any other control.</summary>
+    /// go when it reads held), or a spring switch's position (<see cref="HeldValue"/>); null for any other control.</summary>
     public static string? HeldVarFor(A350Control control) => IsLatched(control) ? Latched[control.Id] : null;
+
+    /// <summary>What a latched button's variable reads held down and let go: 1 and 0, or for one side of a spring switch (a
+    /// <see cref="A350Control.Rest"/>) that side's position and the rest's.</summary>
+    public static double HeldValue(A350Control control, bool down) =>
+        control.Rest is double rest ? down ? control.Press ?? 2 : rest : down ? 1 : 0;
+
+    /// <summary>Whether <paramref name="value"/>, a latched button's variable, says it is held down: on a spring switch its own side only.</summary>
+    public static bool IsHeldDown(A350Control control, double value) =>
+        control.Rest is null ? value >= 0.5 : Math.Abs(value - HeldValue(control, down: true)) < 0.5;
 
     /// <summary>A latched button pressed down, and kept down.</summary>
     public static A350Plan ForHoldDown(A350Control control) => Steps(Set(control, control.Press ?? 2));
 
     /// <summary>A latched button let go.</summary>
-    public static A350Plan ForHoldUp(A350Control control) => Steps(Set(control, 0));
+    public static A350Plan ForHoldUp(A350Control control) => Steps(Set(control, control.Rest ?? 0));
 
     /// <summary>
     /// Switches whose input event only animates the key while the click code flips the state: the app writes what the

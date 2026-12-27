@@ -4,7 +4,14 @@ namespace MSFSBlindAssist.Aircraft.A350;
 
 /// <summary>A status line on the panel of the row <see cref="Beside"/>: a variable read as the A380 reads it.</summary>
 /// <param name="Unit">A stock sim variable's unit; null for an L:var.</param>
-public sealed record A350StatusLine(string Key, string Beside, string Var, string Name, Func<double, string> Format, string? Unit = null);
+public sealed record A350StatusLine(string Key, string Beside, string Var, string Name, Func<double, string> Format, string? Unit = null)
+{
+    /// <summary>The other L:vars the line is made of, streamed silently; <see cref="Compose"/> gets their values, in this order.</summary>
+    public IReadOnlyList<string> With { get; init; } = Array.Empty<string>();
+
+    /// <summary>The line from its own value and <see cref="With"/>'s, instead of <see cref="Format"/>.</summary>
+    public Func<double, IReadOnlyList<double>, string>? Compose { get; init; }
+}
 
 /// <summary>
 /// What a nudge or a lever did, as the A380 reads it, shown beside the control on its panel and never spoken (a sighted
@@ -49,6 +56,47 @@ public static class A350StatusLines
         // The sight gauge under each cowling (the model's ENG1_OIL_INDICATOR animation reads it).
         new A350StatusLine("A350_STAT_ENG1_OIL", "A350_EXT_COWL_LEFT", "INI_ENG1_OIL_QUANTITY", "Left engine oil level", Quarts),
         new A350StatusLine("A350_STAT_ENG2_OIL", "A350_EXT_COWL_RIGHT", "INI_ENG2_OIL_QUANTITY", "Right engine oil level", Quarts),
+        // The refuel panel (2.0.0): the mode the module runs, a second after the selector rests on a position, and the tanks, the two center
+        // ones together. The preselected quantity is in no variable: read from the panel's own display (IniBuildsA350Definition.Refuel.cs).
+        new A350StatusLine("A350_STAT_REFUEL_DOOR", RefuelMode, "INI_Refuel_Door", "Door of the refuel panel", v => v >= 0.5 ? "Open" : "Closed"),
+        new A350StatusLine("A350_STAT_REFUEL_MODE", RefuelMode, "INI_CURRENT_REFUEL_MODE", "Refueling mode in force", RefuelOperation),
+        new A350StatusLine("A350_STAT_REFUEL_IN_PROGRESS", RefuelMode, "INI_REFUEL_IN_PROGRESS", "Refueling",
+            v => v >= 0.5 ? "In progress" : "Not in progress"),
+        new A350StatusLine("A350_STAT_REFUEL_PRESELECTED", RefuelMode, "INI_REFUEL_PANEL_PRESELECT_SW", "Preselected quantity",
+            _ => Display.A350DisplayStatus.NotAvailableYet),
+        Fuel("A350_STAT_REFUEL_LEFT", "INI_FUEL_WEIGHT_LEFT_INNER", "Left wing fuel"),
+        Fuel("A350_STAT_REFUEL_CENTER", "INI_FUEL_WEIGHT_CENTER", "Center fuel", andTank: "INI_FUEL_WEIGHT_CENTER2"),
+        Fuel("A350_STAT_REFUEL_RIGHT", "INI_FUEL_WEIGHT_RIGHT_INNER", "Right wing fuel"),
+        Fuel("A350_STAT_REFUEL_TOTAL", "FUEL TOTAL QUANTITY WEIGHT", "Total fuel", unit: "kilograms"),
+    };
+
+    /// <summary>The refuel panel's mode selector, the row its lines stand beside.</summary>
+    private const string RefuelMode = "A350_FUEL_PANEL_MODE_SELECT";
+
+    /// <summary>The aircraft's unit setting: 1 kilograms, else pounds (the module asks it before each weight its displays draw).</summary>
+    public const string MetricVar = "INI_IS_METRIC";
+
+    /// <summary>A fuel weight, kilograms in its variables, with any other tank counted with it, in the aircraft's unit.</summary>
+    private static A350StatusLine Fuel(string key, string var, string name, string? andTank = null, string? unit = null) =>
+        new(key, RefuelMode, var, name, kg => Weight(kg, metric: true), unit)
+        {
+            With = andTank is null ? new[] { MetricVar } : new[] { MetricVar, andTank },
+            Compose = (kg, with) => Weight(kg + with.Skip(1).Sum(), metric: Math.Abs(with[0] - 1) < 0.5),
+        };
+
+    /// <summary>A weight in the aircraft's unit, whole: "12346 kilograms", "2205 pounds".</summary>
+    public static string Weight(double kilograms, bool metric) =>
+        Math.Round(metric ? kilograms : kilograms * A350Hotkeys.PoundsPerKilogram, MidpointRounding.AwayFromZero)
+            .ToString("0", CultureInfo.InvariantCulture) + (metric ? " kilograms" : " pounds");
+
+    /// <summary>The refueling the module runs (<c>RefuelManager</c>'s operation), in the refuel panel's own placard words.</summary>
+    public static string RefuelOperation(double operation) => Math.Round(operation) switch
+    {
+        0 => "Off",
+        1 => "Auto refuel",
+        2 => "Manual refuel",
+        3 => "Defuel",
+        var other => "Mode " + other.ToString("0", CultureInfo.InvariantCulture),
     };
 
     /// <summary>A chrono's seconds in the A380's words, whole seconds as the ND shows them: "Reset", "29 seconds", "1 minute 3

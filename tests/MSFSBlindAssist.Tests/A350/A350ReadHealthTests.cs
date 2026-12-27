@@ -132,6 +132,7 @@ public class A350ReadHealthTests
     [InlineData("SFD", 0, "standby flight display")]
     [InlineData("SND", 0, "standby navigation display")]
     [InlineData("BAT", 0, "BAT display")]
+    [InlineData("REFUEL_PANEL", 0, "refuel panel display")]
     public void Each_display_is_named_as_the_pilot_knows_it(string gauge, int index, string name)
     {
         Assert.Equal($"A350 {name} cannot be read at the moment", A350DisplayStatus.Unreadable(gauge, index));

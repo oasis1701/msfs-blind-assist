@@ -19,7 +19,7 @@ public class A350ExteriorPanelTests
     public void The_exterior_panels_follow_the_cockpit()
     {
         Assert.Equal(new[] { "Overhead", "Glareshield", "Instrument", "Pedestal", "Cockpit", "Exterior" }, Placement.Structure.Keys);
-        Assert.Equal(new[] { "Ground Services", "Service Hatches", "Gear Bays", "Engine Cowlings and Covers" }, Placement.Structure["Exterior"]);
+        Assert.Equal(new[] { "Ground Services", "Service Hatches", "Gear Bays", "Engine Cowlings and Covers", "Refuel" }, Placement.Structure["Exterior"]);
     }
 
     [Fact]

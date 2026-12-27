@@ -582,7 +582,7 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
                 string? lights = lit ? Legends(row, sim) : null;
                 if (Cached(sim, KeyForInput(heldVar)) is double held && (!lit || lights != null))
                 {
-                    stateText = A350ButtonStates.HeldState(held >= 0.5, lights);
+                    stateText = A350ButtonStates.HeldState(A350WritePlan.IsHeldDown(row.Control!, held), lights);
                     return true;
                 }
             }
@@ -656,6 +656,11 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             displayText = DisplayText(display);
             return true;
         }
+        if (varKey == RefuelPreselectedKey)
+        {
+            displayText = PreselectedLine(value);
+            return true;
+        }
         if (_lamps.TryGetValue(varKey, out var lamp) && _sim is { } sim && lamp.IsLit(key => Cached(sim, key)) is bool lit)
         {
             displayText = lit ? "On" : "Off";
@@ -688,7 +693,10 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
         }
         if (_statusLines.TryGetValue(varKey, out var line))
         {
-            displayText = line.Format(value);
+            // A line made of more than its own variable (a quantity and the aircraft's unit): "--" while one is unread, never a number alone.
+            var more = line.With.Select(name => _sim is { } lineSim ? Cached(lineSim, KeyForInput(name)) : null).ToList();
+            displayText = line.Compose is not { } compose ? line.Format(value)
+                : more.All(v => v.HasValue) ? compose(value, more.Select(v => v!.Value).ToList()) : "--";
             return true;
         }
         if (_doors.TryGetValue(varKey, out var door))
@@ -789,6 +797,11 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
         {
             Register(line.Key, line.Var, line.Name, Array.Empty<string>(), line.Unit);
             vars[line.Key].ValueDescriptions = new Dictionary<double, string>();
+        }
+        foreach (var name in _statusLines.Values.SelectMany(l => l.With).Distinct().Where(v => !_keyByName.ContainsKey(v)).ToList())
+        {
+            Register(A350PanelLamps.InputKey(name), name, name, null);
+            _lampInputKeys.Add(A350PanelLamps.InputKey(name));   // consumed silently
         }
         // The lines that sum up a group of lights ([A350-48], [A350-49]): each carried by its first light's variable (any streamed
         // one would do) and composed from its lights (TryGetDisplayOverride), so it has no words of its own for a value.

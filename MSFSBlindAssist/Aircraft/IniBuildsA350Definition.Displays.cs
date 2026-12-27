@@ -74,6 +74,8 @@ public partial class IniBuildsA350Definition
         A350DisplayPanel.OfGauge("Standby navigation display", SndDisplayKey, "SND", 0, A350GroundDisplays.ReadSnd),
         // Its blank screen keeps its own words ("Battery voltage display: blank"), never "Dark".
         A350DisplayPanel.OfGauge("BAT display", BatDisplayKey, "BAT", 0, A350GroundDisplays.ReadBat),
+        // Under the fuselage: blank until a refueling has been started, in its own words too.
+        A350DisplayPanel.OfGauge("Refuel panel display", RefuelDisplayKey, "REFUEL_PANEL", 0, A350RefuelDisplay.Read),
         // Dark while stowed (INI_HUD_LEFT_STATE 0, 2.0.0: it draws one black fill over the whole gauge, nothing else; the HUD fitted,
         // INI_IS_HUD 1, the tablet's Settings page, Aircraft tab, live 2026-12-19). Named "display", as the FCU's: panels are
         // found by name, and "Captain HUD" was the glareshield's HUD key panel (one "HUD" panel since 2026-12-21), whose rows a
@@ -108,9 +110,9 @@ public partial class IniBuildsA350Definition
     /// <summary>Whether a gauge's draw shows a dark screen: it drew nothing (A350UnitSplit.DrewNothing: the standby navigation display
     /// not fitted), on 2.0.0 its background alone (<see cref="A350GroundDisplays.DrewBackgroundOnly"/>: the HUD stowed, the ISIS after
     /// its MODE key), or a draw closed by an opaque black overlay (<see cref="A350GroundDisplays.DrewDarkOverlay"/>: an RMP switched off
-    /// with its knob; a dimmed one reads normally). The BAT display's blank screen keeps its own words.</summary>
+    /// with its knob; a dimmed one reads normally). The BAT display's and the refuel panel's blank screens keep their own words.</summary>
     internal static bool DrewDark(A350DisplayPanel d, A350DrawCapture capture) =>
-        d.Key != BatDisplayKey && (A350UnitSplit.DrewNothing(capture) || A350GroundDisplays.DrewBackgroundOnly(capture)
+        d.Key is not (BatDisplayKey or RefuelDisplayKey) && (A350UnitSplit.DrewNothing(capture) || A350GroundDisplays.DrewBackgroundOnly(capture)
             || A350GroundDisplays.DrewDarkOverlay(capture));
 
     /// <summary>The standby navigation display's not-fitted sentence (<see cref="A350.A350Options.StandbyNavigationDisplayNotFitted"/>)

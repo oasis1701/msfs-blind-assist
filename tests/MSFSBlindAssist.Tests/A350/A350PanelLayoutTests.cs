@@ -43,7 +43,7 @@ public class A350PanelLayoutTests
     [Fact]
     public void The_exterior_panels_stand_in_their_order()
     {
-        Assert.Equal(new[] { "Ground Services", "Service Hatches", "Gear Bays", "Engine Cowlings and Covers" }, Placement.Structure["Exterior"]);
+        Assert.Equal(new[] { "Ground Services", "Service Hatches", "Gear Bays", "Engine Cowlings and Covers", "Refuel" }, Placement.Structure["Exterior"]);
     }
 
     private static bool HoldsBothPilots(IEnumerable<A350PlacedRow> rows) =>
@@ -253,7 +253,7 @@ public class A350PanelLayoutTests
     }
 
     /// <summary>A 2.0.x update that adds a control nobody placed fails here and names it. A control is in one of five states:
-    /// placed (a panel row), hidden (<c>HiddenControls</c>), deferred (<c>DeferredPanels</c> or <c>DeferredAreas</c>), without a
+    /// placed (a panel row), hidden (<c>HiddenControls</c>), deferred (<c>DeferredPanels</c>), without a
     /// function in the sim (<c>NoFunctionControls</c>, [A350-45]), or not a row by its kind (a cover, a control the map cannot
     /// drive, an RMP's screen key, which the RMP window presses). A placed control is in none of the others.</summary>
     [Fact]
@@ -272,7 +272,7 @@ public class A350PanelLayoutTests
             bool notARow = kind is A350Kinds.Cover or A350Kinds.None
                 || (control.Panel == "RMPS" && A350PanelLayout.IsRmpScreenKey(id));
             bool hidden = A350PanelLayout.HiddenControls.Contains(id);
-            bool deferred = A350PanelLayout.DeferredPanels.Contains(control.Panel) || A350PanelLayout.DeferredAreas.Contains(control.Area);
+            bool deferred = A350PanelLayout.DeferredPanels.Contains(control.Panel);
             bool noFunction = A350PanelLayout.NoFunctionControls.Contains(id);
             if (!placed.Contains(control.Id) && !hidden && !deferred && !noFunction && !notARow)
                 nowhere.Add($"{id} ({control.Area}/{control.Panel}, {control.Kind})");
@@ -284,7 +284,8 @@ public class A350PanelLayoutTests
     }
 
     /// <summary>[A350-45] (the owner, 2026-12-21: "controls that do exist in the panel definitions, but don't actually serve any
-    /// function in the sim"): the 38 controls whose variables nothing else in the package reads have no row. Each is a control of
+    /// function in the sim"): the 40 controls whose variables nothing else in the package reads have no row (the last two, 2026-12-24: the refuel panel's APU
+    /// EMERGENCY SHUTDOWN button, whose INI_APU_EMER_SHUTDOWN_COMMAND only the panel's own behavior file names, and its guard). Each is a control of
     /// the map (a renamed or removed one fails here), a row by its kind (so it is this set that keeps it off its panel), and on no
     /// panel; no panel is left for the two Individual Panels, whose six controls are all of them.</summary>
     [Fact]
@@ -293,6 +294,7 @@ public class A350PanelLayoutTests
         Assert.Equal(new[]
         {
             "AIR_WINDSHIELD_DEFOG", "CALLS_EMER", "CKPT_DOOR", "CVR_ERASE", "CVR_TEST",
+            "FUEL_PANEL_APU_EMER", "FUEL_PANEL_APU_EMER_GUARD",
             "INDIV_FOOT_VENT_LEFT", "INDIV_FOOT_VENT_RIGHT", "INDIV_HEATER_LEFT", "INDIV_HEATER_RIGHT",
             "INDIV_LAT_VENT_DEFOG_LEFT", "INDIV_LAT_VENT_DEFOG_RIGHT",
             "MAINT_APU_ECON_MODE", "MAINT_COM_GND_CONNECTION", "MAINT_GROUND_HF_DATALINK", "MAINT_OXYGEN_RESET", "MAINT_SVCE_INT_OVRD",
@@ -373,11 +375,9 @@ public class A350PanelLayoutTests
         Known(nameof(A350PanelLayout.MomentaryToggles), A350PanelLayout.MomentaryToggles);
         Known(nameof(A350PanelLayout.NoFunctionControls), A350PanelLayout.NoFunctionControls);
         Known(nameof(A350PanelLayout.TemperatureSelectors), A350PanelLayout.TemperatureSelectors.Keys);
-        // The deferred tables are keyed by panel and by area.
+        // The deferred table is keyed by panel.
         var panels = controls.Select(c => c.Panel).ToHashSet(StringComparer.Ordinal);
-        var areas = controls.Select(c => c.Area).ToHashSet(StringComparer.Ordinal);
         Assert.Empty(A350PanelLayout.DeferredPanels.Except(panels));
-        Assert.Empty(A350PanelLayout.DeferredAreas.Except(areas));
         // The ND's and the OIS switch's words are tables of position words: each is used by a control that exists.
         foreach (var words in new[] { A350PanelLayout.NdModes, A350PanelLayout.NdRanges, A350PanelLayout.OisSwitch })
             Assert.Contains(A350PanelLayout.PositionOverrides, e => ReferenceEquals(e.Value, words) && shorts.Contains(e.Key));
@@ -468,11 +468,11 @@ public class A350PanelLayoutTests
     }
 
     [Fact]
-    public void The_refuel_panel_is_deferred_by_its_area()
+    public void The_refuel_panels_eleven_controls_all_belong_to_the_Refuel_panel()
     {
         var refuel = A350ControlMap.Load().Controls.Where(c => c.Area == "A350_REFUEL_PANEL").ToList();
         Assert.Equal(11, refuel.Count);
-        Assert.All(refuel, c => Assert.False(A350PanelLayout.IsPlaced(c)));
+        Assert.All(refuel, c => Assert.Equal("Refuel", A350PanelLayout.PanelFor(c)));
     }
 
     [Fact]

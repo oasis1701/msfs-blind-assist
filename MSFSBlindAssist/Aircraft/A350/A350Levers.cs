@@ -91,6 +91,9 @@ internal static class A350Levers
             Array.Empty<(double, string)>(), null),
         ["AIRLINER_PITCH_TRIM_RIGHT"] = Lever("AIRLINER_PITCH_TRIM_RIGHT", "Right pitch trim", A350Kinds.None, null,
             Array.Empty<(double, string)>(), null),
+        // The refuel panel's spring switch is no row either: two held buttons are (Extras), never a combo left running.
+        ["AIRLINER_FUEL_PANEL_PRESELECT"] = Lever("AIRLINER_FUEL_PANEL_PRESELECT", "Preselected quantity", A350Kinds.None, null,
+            Array.Empty<(double, string)>(), null),
         // The sidestick takeover buttons' Set fires 'INI.AUTOPILOT_OFF' (>F:KeyEvent), which the map cannot read as a state.
         ["AIRLINER_SIDE_STICK_DISCO_CPT"] = Lever("AIRLINER_SIDE_STICK_DISCO_CPT", "Captain sidestick takeover", A350Kinds.Button,
             null, Array.Empty<(double, string)>(), null),
@@ -113,6 +116,10 @@ internal static class A350Levers
             "AIRLINER_PITCH_TRIM_LEFT_Set", "AIRLINER_PITCH_TRIM_RIGHT_Set")),
         ("AIRLINER_PITCH_TRIM_RIGHT", false, Nudge("PITCH_TRIM_DOWN", "Pitch trim nose down (nudge)", 2, PitchNudgeMs,
             "AIRLINER_PITCH_TRIM_LEFT_Set", "AIRLINER_PITCH_TRIM_RIGHT_Set")),
+        // PRESELECT: the upper placard INCREASE at 2, DECREASE at 0; every 0.1 s held moves the quantity 100 kg, 1000 kg once the hold has
+        // moved it 1000 (the module, 2.0.0).
+        ("AIRLINER_FUEL_PANEL_PRESELECT", false, HeldSwitch("REFUEL_PRESELECT_INCREASE", "Preselected quantity increase", 2, 1, "AIRLINER_FUEL_PANEL_PRESELECT_Set")),
+        ("AIRLINER_FUEL_PANEL_PRESELECT", false, HeldSwitch("REFUEL_PRESELECT_DECREASE", "Preselected quantity decrease", 0, 1, "AIRLINER_FUEL_PANEL_PRESELECT_Set")),
     };
 
     /// <summary>The speed brake lever and the ground spoilers' arming: 2.0.0's lever is a drag area with no input event (its drag code
@@ -346,6 +353,17 @@ internal static class A350Levers
         {
             Press = () => new A350Step[] { new A350CalcStep(Write(side)), new A350DelayStep(holdMs), new A350CalcStep(Write(1)) },
         };
+    }
+
+    /// <summary>One side of a spring switch as a button the pilot holds and lets go (<see cref="A350WritePlan.IsLatched"/>): held at
+    /// <paramref name="side"/>, let go to <paramref name="rest"/>.</summary>
+    private static A350Lever HeldSwitch(string name, string title, double side, double rest, string set)
+    {
+        var lever = Lever($"MSFSBA_{name}", title, A350Kinds.Hold, null, Array.Empty<(double, string)>(), null, key: $"A350_{name}");
+        lever.Control.Event = set;
+        lever.Control.Press = side;
+        lever.Control.Rest = rest;
+        return lever;
     }
 
     private static A350Lever ThrustLever(int n) =>

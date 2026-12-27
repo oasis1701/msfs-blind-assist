@@ -279,6 +279,7 @@ public class A350FoStructureTests
         ["A350_SPOILERS_ARM"] = "the ground spoilers' arming, the app's own lever row (A350Levers)",
         ["A350_STAT_RUDDER_TRIM"] = "the status line over L:INI_RUDDER_TRIM_POSITION",
         ["A350_STAT_SPEED_BRAKE"] = "the status line over L:INI_SPOILERS_HANDLE_POSITION",
+        ["A350_STAT_REFUEL_TOTAL"] = "the status line over FUEL TOTAL QUANTITY WEIGHT, in kilograms as the First Officer asks it",
         ["A350_FCU_CAPTAIN_BARO"] = "the FCU's baro window value (A350Readouts)",
     };
 

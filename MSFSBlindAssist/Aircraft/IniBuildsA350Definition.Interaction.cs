@@ -278,11 +278,11 @@ public partial class IniBuildsA350Definition
             return A350WriteOutcome.Unavailable;
         }
         string heldKey = KeyForInput(A350WritePlan.HeldVarFor(control)!);
-        bool down = hold ?? _commanded.Resolve(heldKey, Cached(sim, heldKey), Clock()) is not >= 0.5;
+        bool down = hold ?? !(_commanded.Resolve(heldKey, Cached(sim, heldKey), Clock()) is double now && A350WritePlan.IsHeldDown(control, now));
         foreach (var step in (down ? A350WritePlan.ForHoldDown(control) : A350WritePlan.ForHoldUp(control)).Steps)
             if (step is A350CalcStep calc)
                 Send(sim, calc.Rpn);
-        _commanded.Record(heldKey, down ? 1 : 0, Clock());   // a second press before the record arrives lets go
+        _commanded.Record(heldKey, A350WritePlan.HeldValue(control, down), Clock());   // a second press before the record arrives lets go
         if (_heldRows.Remove(row.Key, out int earlier))
             _owed.Remove(earlier);   // one release owed per button at most
         if (down)
@@ -290,6 +290,11 @@ public partial class IniBuildsA350Definition
             int run = ++_nextRunId;
             _heldRows[row.Key] = run;
             _owed[run] = A350WritePlan.ForHoldUp(control).Steps;
+        }
+        if (control.Id.StartsWith("MSFSBA_REFUEL_PRESELECT_", StringComparison.Ordinal))
+        {
+            _preselectMoves++;
+            if (!down) _ = SayPreselectedAsync(announcer);
         }
         NoteClearPress(row.Key);
         NoteOwnLamps(control);

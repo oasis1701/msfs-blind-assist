@@ -160,7 +160,7 @@ public static class A350Hotkeys
         return "Gross weight " + weight + cg;
     }
 
-    private const double PoundsPerKilogram = 2.204625;
+    internal const double PoundsPerKilogram = 2.204625;
 
     /// <summary>A permanent data figure ("Label: 199400 KG, green") as its number and unit, or null when it shows dashes.</summary>
     private static (double Value, string Unit)? Figure(List<string> lines, string label)

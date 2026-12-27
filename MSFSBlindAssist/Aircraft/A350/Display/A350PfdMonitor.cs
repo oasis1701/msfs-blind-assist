@@ -50,6 +50,7 @@ public sealed class A350PfdMonitor : IDisposable
     /// read or not).</summary>
     public static readonly IReadOnlyList<(string Gauge, int Index)> Quiet = new[]
     {
+        ("REFUEL_PANEL", 0),
         ("FCU", 0), ("RMP", 1), ("RMP", 2), ("SND", 0), ("BAT", 0), ("HUD", 0), ("HUD", 1),
     };
 

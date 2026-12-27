@@ -214,11 +214,29 @@ public static class A350PanelLamps
     /// their 1.2.7 nodes, and so their keys.</summary>
     private static readonly (string Node, string Panel, string Name, string State)[] OwnIndicators =
     {
+        // The refuel panel (2.0.0). HI LVL by its placard; the aircraft lights each while its tank receives fuel (the module's
+        // IsTankRecievingFuel, live 2026-12-24) and all with the shutoff test, and the model only behind the open door, on AC light power.
+        ("REFUEL_PANEL_L", "Refuel", "Left wing HI LVL light", "(L:INI_REFUEL_PANEL_L_LT) (L:INI_Refuel_Door) and"),
+        ("REFUEL_PANEL_CTR", "Refuel", "Center HI LVL light", "(L:INI_REFUEL_PANEL_CTR_LT) (L:INI_Refuel_Door) and"),
+        ("REFUEL_PANEL_R", "Refuel", "Right wing HI LVL light", "(L:INI_REFUEL_PANEL_R_LT) (L:INI_Refuel_Door) and"),
+        // OVERFLOW and FAULT light with the shutoff test alone; no model file reads them, so they have the module's variable only.
+        ("REFUEL_PANEL_OVERFLOW", "Refuel", "Refuel overflow light", "(L:INI_REFUEL_PANEL_OVERFLOW_LT) 0.5 >"),
+        ("REFUEL_PANEL_FAULT", "Refuel", "Refuel fault light", "(L:INI_REFUEL_PANEL_FAULT_LT) 0.5 >"),
         ("OXYTEST_BLINKER_CPT", "Captain Oxygen Mask", "Captain oxygen flow blinker", "(L:INI_OXY_BLINKER_CPT) 0.5 >"),
         ("OXYTEST_BLINKER_FO", "First Officer Oxygen Mask", "First officer oxygen flow blinker", "(L:INI_OXY_BLINKER_FO) 0.5 >"),
         ("OXYTEST_BLINKER_TO", "Observer Oxygen Masks", "Third occupant oxygen flow blinker", "(L:INI_OXY_BLINKER_1) 0.5 >"),
         ("OXYTEST_BLINKER_4TH", "Observer Oxygen Masks", "Fourth occupant oxygen flow blinker", "(L:INI_OXY_BLINKER_2) 0.5 >"),
     };
+
+    /// <summary>The button an own indicator answers, whose label says it: the refuel panel's shutoff test.</summary>
+    private static readonly Dictionary<string, string> OwnControls = new(StringComparer.Ordinal)
+    {
+        ["REFUEL_PANEL_OVERFLOW"] = "AIRLINER_FUEL_PANEL_SHUTOFF_TEST", ["REFUEL_PANEL_FAULT"] = "AIRLINER_FUEL_PANEL_SHUTOFF_TEST",
+    };
+
+    /// <summary>An own indicator's light power: the refuel panel's HI LVL lights AC, the mechanical ones none.</summary>
+    private static A350LightPower OwnPower(string node) =>
+        node is "REFUEL_PANEL_L" or "REFUEL_PANEL_CTR" or "REFUEL_PANEL_R" ? A350LightPower.Ac : A350LightPower.None;
 
     public static string? PowerKeyFor(A350LightPower power) => power switch
     {
@@ -289,7 +307,8 @@ public static class A350PanelLamps
                         lamps.Add(new A350Lamp(node, name, panel, A350LampRule.Parse(indicator.State), indicator.Power));
                 foreach (var (node, onPanel, name, state) in OwnIndicators)
                     if (onPanel == panel)
-                        lamps.Add(new A350Lamp(node, name, panel, A350LampRule.Parse(state), A350LightPower.None, annunciatorTest: false));
+                        lamps.Add(new A350Lamp(node, name, panel, A350LampRule.Parse(state), OwnPower(node),
+                            OwnControls.GetValueOrDefault(node), annunciatorTest: false));
             }
         return lamps;
     }
