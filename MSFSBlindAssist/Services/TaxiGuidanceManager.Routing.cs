@@ -1398,9 +1398,10 @@ public partial class TaxiGuidanceManager
             // "left"/"right" can contradict the pan and a blind pilot has nothing to break
             // the tie. That is enforced structurally, not by similarity: this calls the very
             // method the per-frame tone site calls (ComputeSteeringHeadingError), against
-            // the route and segment cursor just assigned above (AdoptRoute,
-            // _currentSegmentIndex = 0) — so it reads the look-ahead walk target the tone
-            // will read on its first frame, degenerate-segment guard and all. Do not
+            // the route just adopted (AdoptRoute) and the segment the first frames will settle
+            // on from the cursor assigned above (SegmentAtStandstill, which can lie past
+            // segment 0) — so it reads the look-ahead walk target the tone will steer by once
+            // they have, degenerate-segment guard and all. Do not
             // "simplify" this back to route.Segments[0].BearingDegrees: that is a different
             // number (35° apart on the live KATL route) and the walk exists precisely
             // because raw navdata segment bearings are unrepresentative.
@@ -1814,37 +1815,35 @@ public partial class TaxiGuidanceManager
     }
 
     /// <summary>
-    /// Advances _currentSegmentIndex to the segment closest to the aircraft's current position.
-    /// Only moves forward (never backward). Handles segment skipping when updates are sparse.
+    /// The segment nearest the aircraft among <paramref name="from"/> and the five after it, by the distance to its
+    /// nearer end: <see cref="AdvanceToNearestSegment"/>'s scan, shared with <see cref="SegmentAtStandstill"/>.
     /// </summary>
-    private void AdvanceToNearestSegment(double lat, double lon, double headingTrue)
+    internal static int NearestSegmentAhead(IReadOnlyList<TaxiRouteSegment> segments, int from,
+        double lat, double lon, double headingTrue, out double distanceM)
     {
-        if (_route == null) return;
-
-        int bestIdx = _currentSegmentIndex;
-        double bestDist = double.MaxValue;
+        int bestIdx = from;
+        distanceM = double.MaxValue;
 
         // Hairpin guard — see ADVANCE_TRACKING_CROSS_M.
         bool trackingShortOfEnd = false;
-        if (_currentSegmentIndex < _route.Segments.Count)
+        if (from < segments.Count)
         {
-            AlongTrackToSegmentEnd(lat, lon, _route.Segments[_currentSegmentIndex],
-                out double alongRemM, out double crossM);
+            AlongTrackToSegmentEnd(lat, lon, segments[from], out double alongRemM, out double crossM);
             trackingShortOfEnd = alongRemM > ADVANCE_GUARD_MIN_REMAINING_M
                                  && Math.Abs(crossM) <= ADVANCE_TRACKING_CROSS_M;
         }
         bool sharpJunctionAhead = trackingShortOfEnd
-            && _currentSegmentIndex + 1 < _route.Segments.Count
-            && Math.Abs(_route.Segments[_currentSegmentIndex + 1].TurnAngleDegrees) >= ADVANCE_MAX_HEADING_OFF_DEG
-            && Math.Abs(_route.Segments[_currentSegmentIndex + 1].TurnAngleDegrees) < ADVANCE_GUARD_MAX_TURN_DEG;
+            && from + 1 < segments.Count
+            && Math.Abs(segments[from + 1].TurnAngleDegrees) >= ADVANCE_MAX_HEADING_OFF_DEG
+            && Math.Abs(segments[from + 1].TurnAngleDegrees) < ADVANCE_GUARD_MAX_TURN_DEG;
 
         // Look at current segment and up to 5 segments ahead
-        int lookAhead = Math.Min(_currentSegmentIndex + 6, _route.Segments.Count);
-        for (int i = _currentSegmentIndex; i < lookAhead; i++)
+        int lookAhead = Math.Min(from + 6, segments.Count);
+        for (int i = from; i < lookAhead; i++)
         {
-            var seg = _route.Segments[i];
+            var seg = segments[i];
 
-            if (i > _currentSegmentIndex && sharpJunctionAhead
+            if (i > from && sharpJunctionAhead
                 && Math.Abs(NormalizeAngle(seg.BearingDegrees - headingTrue)) > ADVANCE_MAX_HEADING_OFF_DEG)
                 continue;
 
@@ -1854,12 +1853,62 @@ public partial class TaxiGuidanceManager
                 lat, lon, seg.FromNode.Latitude, seg.FromNode.Longitude);
             double dist = Math.Min(distToEnd, distToStart);
 
-            if (dist < bestDist)
+            if (dist < distanceM)
             {
-                bestDist = dist;
+                distanceM = dist;
                 bestIdx = i;
             }
         }
+        return bestIdx;
+    }
+
+    /// <summary>
+    /// The segment the next position frames move the cursor to from <paramref name="from"/> while the aircraft stands still:
+    /// the scan of <see cref="AdvanceToNearestSegment"/>, its pin breaker and the capture radius, repeated until nothing
+    /// moves. It starts at the cursor as the frames do: 0 on a fresh route, the segment just anchored at a landing-exit
+    /// handoff, which a walk from 0 would not reach past a hold short or a far stretch already behind. For the route-start turn cue, which must speak of the segment the tone will steer by: a route can begin
+    /// beside the aircraft and come past it (OMDB M11, 2026-12-26: words from segment 0, tone from segment 6). It never
+    /// steps past a hold short.
+    /// </summary>
+    internal static int SegmentAtStandstill(IReadOnlyList<TaxiRouteSegment> segments, int from,
+        double lat, double lon, double headingTrue)
+    {
+        if (segments.Count == 0) return 0;
+        double[] lats = [.. segments.Select(s => s.FromNode.Latitude), segments[^1].ToNode.Latitude];
+        double[] lons = [.. segments.Select(s => s.FromNode.Longitude), segments[^1].ToNode.Longitude];
+
+        int at = from;
+        while (at < segments.Count - 1)
+        {
+            if (segments[at].IsHoldShortPoint) return at;
+
+            int next = NearestSegmentAhead(segments, at, lat, lon, headingTrue, out double distanceM);
+            if (distanceM > SEGMENT_ADVANCE_MAX_DIST_M) next = at;
+            if (next == at)
+            {
+                bool captured = TaxiGraph.FastDistanceMeters(lat, lon,
+                    segments[at].ToNode.Latitude, segments[at].ToNode.Longitude) < WAYPOINT_CAPTURE_RADIUS_M;
+                if (!captured && !GuidanceGeometry.HasPassedOntoNextSegment(lats, lons, at, lat, lon, SEGMENT_PASS_ADVANCE_MAX_CROSS_M))
+                    return at;
+                next = at + 1;
+            }
+
+            for (int i = at; i < next; i++)
+                if (segments[i].IsHoldShortPoint) return i;
+            at = next;
+        }
+        return at;
+    }
+
+    /// <summary>
+    /// Advances _currentSegmentIndex to the segment closest to the aircraft's current position.
+    /// Only moves forward (never backward). Handles segment skipping when updates are sparse.
+    /// </summary>
+    private void AdvanceToNearestSegment(double lat, double lon, double headingTrue)
+    {
+        if (_route == null) return;
+
+        int bestIdx = NearestSegmentAhead(_route.Segments, _currentSegmentIndex, lat, lon, headingTrue, out double bestDist);
 
         // Endpoint-tie pin breaker (KLAS 26R, 2026-08-20). The scan above measures
         // ENDPOINT distance, and the current segment shares its end node with the

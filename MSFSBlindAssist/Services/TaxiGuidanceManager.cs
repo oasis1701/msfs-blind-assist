@@ -3834,9 +3834,10 @@ public partial class TaxiGuidanceManager : IDisposable
         => ComputeSteeringHeadingError(lat, lon, headingTrue, out _, out _);
 
     /// <summary>
-    /// Composes (or clears) <see cref="LastRouteInitialTurnCue"/> for the route and segment
-    /// cursor CURRENTLY set, from the aircraft's live position and TRUE heading. The one
-    /// composer, so the cue is always the tone's own quantity and one wording.
+    /// Composes (or clears) <see cref="LastRouteInitialTurnCue"/> for the route CURRENTLY set and
+    /// the segment the aircraft stands at (<see cref="SegmentAtStandstill"/>, never before the
+    /// cursor), from the aircraft's live position and TRUE heading. The one composer, so the cue
+    /// is always the tone's own quantity and one wording.
     ///
     /// <para>Called by <c>LoadRoute</c> with the cursor at 0, and again by the landing-exit
     /// handoff's re-anchor. That second call is not tidiness: when the handoff re-route
@@ -3848,22 +3849,28 @@ public partial class TaxiGuidanceManager : IDisposable
     /// design computed this cue fresh on the first taxiing frame and this one does not.
     /// Recomposing restores that, without giving the cue a second wording.</para>
     ///
-    /// <para>The taxiway is the first NAMED leg at or after the cursor — the first leg
-    /// actually ahead, which for a re-anchored cursor is not <c>Segments[0]</c>.</para>
+    /// <para>The taxiway is the first NAMED leg at or after that segment — the first leg
+    /// actually ahead, which is not always <c>Segments[0]</c>.</para>
     /// </summary>
     private void ComposeInitialTurnCue(double lat, double lon, double headingTrue, bool preferRampSide = false)
     {
         LastRouteInitialTurnCue = null;
         if (_route == null || _route.Segments.Count == 0) return;
 
+        // Composed for the segment the first frames settle on, or the words speak of the route's first segment and the tone
+        // steers by one further on (SegmentAtStandstill). Only read here: moving the cursor stays the frames' own work.
+        int cursor = _currentSegmentIndex;
+        _currentSegmentIndex = SegmentAtStandstill(_route.Segments, cursor, lat, lon, headingTrue);
+        int settled = _currentSegmentIndex;
         double initialErr = ComputeSteeringHeadingError(lat, lon, headingTrue);
+        _currentSegmentIndex = cursor;
         if (preferRampSide && _graph != null)
             initialErr = Navigation.RouteStartTurnCue.PreferRampSide(initialErr, lat, lon, headingTrue,
                 _graph.Nodes.Values
                     .Where(n => n.Type == Database.Models.TaxiNodeType.Parking)
                     .Select(n => (n.Latitude, n.Longitude)));
         string? firstNamed = null;
-        for (int i = Math.Max(0, _currentSegmentIndex); i < _route.Segments.Count; i++)
+        for (int i = settled; i < _route.Segments.Count; i++)
         {
             if (string.IsNullOrEmpty(_route.Segments[i].TaxiwayName)) continue;
             firstNamed = _route.Segments[i].TaxiwayName;
