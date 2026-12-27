@@ -1,0 +1,1 @@
+The BlueBird 757-200 now works with BlueBird's version 1.3. Update MSFS Blind Assist before the aircraft, or together with it: older versions of MSFS Blind Assist cannot read the tablet, the flight modes or the display windows on 757 version 1.3. Version 1.2 still works.
