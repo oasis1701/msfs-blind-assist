@@ -134,6 +134,20 @@ public static class RunwayRouteClassifier
     }
 
     /// <summary>
+    /// Whether <paramref name="route"/> enters or crosses any one runway more often than <paramref name="other"/>
+    /// does. Passages are counted, not nodes: a longer stretch of the same crossing is no second one.
+    /// </summary>
+    public static bool MeetsMoreRunways(
+        IReadOnlyList<TaxiNode?> route, IReadOnlyList<TaxiNode?> other, IEnumerable<TaxiGraph.RunwayCenterline> runways)
+    {
+        var all = runways.ToList();
+        var met = ClassifyAll(route, all);
+        if (met.Count == 0) return false;
+        var before = ClassifyAll(other, all);
+        return met.Any(p => met.Count(q => SameRunway(q.Runway, p.Runway)) > before.Count(q => SameRunway(q.Runway, p.Runway)));
+    }
+
+    /// <summary>
     /// One passage per physical runway meeting. An airport whose navdata carries two sets of
     /// `start` rows (KBOS: two scenery layers, two rows per runway end) builds TWO centerlines for
     /// every runway, so each crossing was classified twice and the summary said "crossing runways

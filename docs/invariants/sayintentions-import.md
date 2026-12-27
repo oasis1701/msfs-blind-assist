@@ -37,7 +37,7 @@ The text is verbatim from CLAUDE.md as of `1f37801a`; a trailing "→ doc" point
 
 ## SI-16
 
-- The CLEARANCE always owns the hold-shorts, and the destination unless `taxi_route` ends in a runway, whichever source wins the taxiway sequence — geometry carries neither. A trailing runway token of `taxi_route` is the first destination candidate off a known arrival, ahead of the clearance's own runway ([SITR-2]); on the taxi-route path the clearance supplies the hold-shorts only ([SITR-6]). On the geometry path the hold-short anchors therefore cross sources: an anchor naming a taxiway the track lacks maps to -1 and is announced as unsettable, never hung on whatever Via step is last. → [sayintentions.md](../sayintentions.md)
+- The CLEARANCE always owns the hold-shorts, and the destination unless `taxi_route` ends in a runway, whichever source wins the taxiway sequence — geometry carries neither. A trailing runway token of `taxi_route` is the first destination candidate off a known arrival, ahead of the clearance's own runway ([SITR-2]); on the taxi-route path the clearance supplies the hold-shorts only ([SITR-6]). On the geometry path the hold-short anchors therefore cross sources: an anchor naming a taxiway the track lacks maps to -1 and is announced as unsettable, never hung on whatever Via step is last. The one exception is the destination runway's own hold short (`TaxiAssistForm.DropDestinationHold`): guidance always stops short of the destination runway, so reporting it was untrue (OMDB 30R, flown 2026-12-23). → [sayintentions.md](../sayintentions.md)
 
 ## SI-17
 

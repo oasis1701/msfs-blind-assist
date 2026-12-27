@@ -139,7 +139,7 @@ The list of places you can go, which depends on the destination type.
 - For stands, each item names the stand, its type and its equipment, for example *"Gate A 25 - Gate Medium (Jetway)"*. The stands nearest to you by taxi distance come first, so a stand just across a runway, close as it looks, is listed behind the ones you can reach without going all the way round. If the stand is also known by another name online, the item ends with something like *", also 25 (online)"*. A stand the taxiway network does not reach is still listed, with *"(no taxi route)"* on the end, so you know it exists; BA will tell you it cannot route there if you choose it.
 - For places, each item names the place, its kind and the stand it ends at.
 
-When you pick a runway, or go back to Full length in the Runway entry list, and BA has online data for that airport's painted holding points, it may also tell you which painted line the normal full-length departure uses, for example *"Full length holding point A1."* Without that data it names the taxiway the full-length departure enters by, for example *"Full length entry via N9."* Either helps you check the default matches your clearance before you calculate.
+When you pick a runway, or go back to Full length in the Runway entry list, and BA has online data for that airport's painted holding points, it may also tell you which painted line the normal full-length departure uses, for example *"Full length holding point A1."* Without that data it names the taxiway the full-length departure enters by, for example *"Full length entry via N9."* Either helps you check the default matches your clearance before you calculate. Once the Clearance list holds a taxiway, entered by you or imported from SayIntentions, BA names an entry only when it is on the last taxiway cleared, and otherwise says nothing here, so what you hear never goes against the clearance.
 
 ### Runway entry {#intersection-departure}
 
@@ -166,7 +166,7 @@ Runway only. A checkbox (Alt+3); your screen reader calls it "CAT three, low vis
 
 What you hear:
 
-- When you choose a runway with this box ticked, or tick it while the Runway entry list is on Full length, BA names the CAT II/III line if online data names it: *"CAT three hold A3."* If it does not, you hear *"CAT three hold not named in online data. Full length holding point A1."*, or, at an airport with no painted holding point names online, *"CAT three hold not named in online data. Full length entry via N9."*
+- When you choose a runway with this box ticked, or tick it while the Runway entry list is on Full length, BA names the CAT II/III line if online data names it: *"CAT three hold A3."* If it does not, you hear *"CAT three hold not named in online data. Full length holding point A1."*, or, at an airport with no painted holding point names online, *"CAT three hold not named in online data. Full length entry via N9."* With a clearance entered that ends on another taxiway, the entry is left out; where the painted names belong to other entries than the one you are cleared to, you hear *"CAT three hold on N9 not named in online data."*, with the taxiway your clearance ends on.
 - With another entry chosen in the Runway entry list, BA says nothing, because that entry is where you are going.
 - After you calculate, the route summary tells you what it actually found: *"Holding at the CAT three ILS hold."*, *"No CAT three ILS hold found at this holding point. Holding at the full-length line."*, or *"No CAT three ILS hold found before the runway."*
 

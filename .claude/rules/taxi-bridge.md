@@ -4,6 +4,7 @@ paths:
   - "MSFSBlindAssist/Navigation/RouteTaxiwaySequence.cs"
   - "tests/MSFSBlindAssist.Tests/TaxiRouterBridgeJoinTests.cs"
   - "tests/MSFSBlindAssist.Tests/TaxiRouterCrossingClearanceTests.cs"
+  - "tests/MSFSBlindAssist.Tests/TaxiRouterParallelLaneTests.cs"
 ---
 # Taxi router: junctions and bridges between cleared taxiways
 
@@ -12,3 +13,4 @@ Loaded when Claude reads matching code. Background: docs/taxi-guidance.md. Full 
 - [RTE-42] A bridge between cleared taxiways sharing no node joins the next where its leg first meets it (`JoinWhereTheBridgeFirstReaches`, only if `AStarSearchStrict` leads on), never goes out and back or loops at a seam (`AppendBridgeLeg`), and yields to the route as scored where it needs neither (`KeepAsScored`); a named link is said (`LinkClause`). Full: docs/invariants/taxi-bridge.md#rte-42
 - [RTE-46] The junction of two cleared taxiways is scored by the rest of the CLEARANCE, along its taxiways (`DistancesByTheClearance`), from the node the route joins the first at; never by the shortest way to the destination alone, and never one that drops a cleared taxiway the plain pick kept (`FindJunctionByTheClearance`). Full: docs/invariants/taxi-bridge.md#rte-46
 - [RTE-47] A last (or only) cleared taxiway that runs on past the way on's junction and meets the DESTINATION runway itself at its START ends the route at its own hold line (`OwnEntryPastTheJunction`), but only where that way on crosses that runway, and never over a runway entry the pilot picked (`EntryPicked`). Full: docs/invariants/taxi-bridge.md#rte-47
+- [RTE-48] The last cleared taxiway's leg to a stand is left before it changes over another taxiway to a lane of the same name BESIDE the first (`RunsBesideTheLaneLeft`), only with the stand within 300 m of there, 50 m and a third of the way saved, and no more uncleared metres or runways: the taxiway named is driven. Never at the leg's first node. Full: docs/invariants/taxi-bridge.md#rte-48

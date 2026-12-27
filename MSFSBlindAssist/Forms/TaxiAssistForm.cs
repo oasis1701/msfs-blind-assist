@@ -1219,7 +1219,13 @@ public class TaxiAssistForm : Form
 
     /// <summary>Loads the airport for an external route and returns the taxiway
     /// names its graph knows. The caller resolves its clearance against THIS list
-    /// so no second TaxiGraph is ever built.</summary>
+    /// so no second TaxiGraph is ever built.
+    ///
+    /// Silent about the runway entrance: the load leaves the runway list on its first
+    /// runway, which is nobody's choice, and the import seats its own next. At OMDB an
+    /// import to 30R via M15A said "Full length entry via N1C.", runway 12L's (2026-12-24).
+    /// The flag stands over the whole wait, so a load the pilot started just before, which
+    /// this one waits for, says nothing either.</summary>
     public async Task<IReadOnlyList<string>> LoadAirportForExternalRouteAsync(
         double lat, double lon, double heading, string icao)
     {
@@ -1227,15 +1233,21 @@ public class TaxiAssistForm : Form
         _aircraftLon = lon;
         _aircraftHeading = heading;
         txtAirport.Text = icao.ToUpperInvariant();
-        await LoadAirportDataAsync(icao);
-        // Same-ICAO reload early-returns, so an import landing after GSX published
-        // this airport (the descent pre-plan case) would otherwise resolve its
-        // destination against the identifier-less fallback list and only discover
-        // that at Calculate time. Refresh here, before TryResolveExternalDestination
-        // reads the combo; the lost-selection result is irrelevant — the import
-        // seats its own destination next.
-        try { RefreshDestinationsIfGateSourceChanged(); }
-        catch (Exception ex) { _taxiFormLog.Error($"Gate-list refresh before import failed: {ex}"); }
+        bool priorSuppressAnnounce = _suppressHoldingPointAnnounce;
+        _suppressHoldingPointAnnounce = true;
+        try
+        {
+            await LoadAirportDataAsync(icao);
+            // Same-ICAO reload early-returns, so an import landing after GSX published
+            // this airport (the descent pre-plan case) would otherwise resolve its
+            // destination against the identifier-less fallback list and only discover
+            // that at Calculate time. Refresh here, before TryResolveExternalDestination
+            // reads the combo; the lost-selection result is irrelevant — the import
+            // seats its own destination next.
+            try { RefreshDestinationsIfGateSourceChanged(); }
+            catch (Exception ex) { _taxiFormLog.Error($"Gate-list refresh before import failed: {ex}"); }
+        }
+        finally { _suppressHoldingPointAnnounce = priorSuppressAnnounce; }
         return _graph?.GetAllTaxiwayNames() ?? new List<string>();
     }
 
@@ -1853,8 +1865,19 @@ public class TaxiAssistForm : Form
                      applied, skipped, appliedHoldShorts, skippedHoldShorts))
             AppendStep(step, speak: false);
 
+        if (isRunway && destinationApplied) DropDestinationHold(skippedHoldShorts, destinationLabel);
+
         return new ExternalRouteOutcome(
             destinationApplied, applied, skipped, appliedHoldShorts, skippedHoldShorts);
+    }
+
+    /// <summary>Takes the destination runway's own hold short out of those reported as not set: guidance always stops
+    /// short of the destination runway, so "Could not set hold short of runway 30R" was untrue on a route to 30R.</summary>
+    internal static void DropDestinationHold(List<string> skippedHoldShortRunways, string destinationLabel)
+    {
+        string name = StripBacktrackSuffix(destinationLabel);
+        if (name.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase)) name = name["Runway ".Length..];
+        skippedHoldShortRunways.RemoveAll(runway => FindRunwayItemIndex(new[] { name }, runway) == 0);
     }
 
     /// <summary>
@@ -3549,6 +3572,11 @@ public class TaxiAssistForm : Form
     /// (TruncateToHoldShort). Silent when the airport has no online holding-point data,
     /// when an entry other than Full length is chosen (D14), and on the repeat of an
     /// already-spoken answer (the combo re-selects itself on every list rebuild).
+    ///
+    /// Never against the clearance [ENT-5]: with a taxiway in the step list, imported or
+    /// entered by hand, only an entrance on the LAST one is named (IsClearedEntrance);
+    /// another is left unsaid, and the answer is not counted as spoken. A ticked CAT III box is
+    /// always answered, then without naming the other entrance.
     /// </summary>
     /// <param name="statusPrefix">When given, the status line keeps this text and the
     /// holding point is appended to it — used by the airport-load path, whose own
@@ -3568,6 +3596,8 @@ public class TaxiAssistForm : Form
         string key = $"{_currentIcao}|{destName}|{(lvp ? "lvp" : "full")}";
         if (key == _lastHoldingPointAnnounceKey) return;
         _lastHoldingPointAnnounceKey = key;
+        string? clearedAs = _steps.LastOrDefault(s => s.IsVia)?.Name;
+        string? cleared = clearedAs == null ? null : ResolveTaxiwayAlias(clearedAs);   // "B (HAWKER)" is the graph's HAWKER
 
         // Full-length entries only: a partway entry is an intersection departure, which
         // this (Full length) route never takes.
@@ -3583,13 +3613,19 @@ public class TaxiAssistForm : Form
             // N9, 30L via K16). Navdata-only, so it works with augmentation off as well.
             string? entrance = ResolveFullLengthEntranceName(destName);
             if (entrance == null) return;
+            bool named = IsClearedEntrance(entrance, Array.Empty<string>(), cleared);
+            if (!named && !lvp)
+            {
+                _lastHoldingPointAnnounceKey = "";
+                return;
+            }
 
             // The LVP tick can't be honoured without painted names — say so rather than
             // letting the pilot hear a full-length entrance as if it answered their
             // CAT III question.
-            string entryMsg = lvp
-                ? $"CAT three hold not named in online data. Full length entry via {entrance}."
-                : $"Full length entry via {entrance}.";
+            string entryMsg = !lvp ? $"Full length entry via {entrance}."
+                : named ? $"CAT three hold not named in online data. Full length entry via {entrance}."
+                : "CAT three hold not named in online data.";
 
             lblStatus.Text = statusPrefix == null
                 ? $"{destName}: {entryMsg}"
@@ -3598,14 +3634,35 @@ public class TaxiAssistForm : Form
             return;
         }
 
+        if (cleared != null)
+        {
+            // By entrance, not by line: M3, the CAT III line of M1's entrance, stays with it.
+            var clearedNodes = fullLength
+                .Where(r => IsClearedEntrance(r.Entry.TaxiwayName, TaxiwaysAt(r.Entry.NodeId), cleared))
+                .Select(r => r.Entry.NodeId)
+                .ToHashSet();
+            fullLength.RemoveAll(r => !clearedNodes.Contains(r.Entry.NodeId));
+            if (fullLength.Count == 0 && !lvp)
+            {
+                _lastHoldingPointAnnounceKey = "";
+                return;
+            }
+        }
+
         // Default (no LVP): the line closest to the runway — the normal clearance, and
         // the one OSM tags holding_position:type=runway (EGKK M1 of the M1/M3 pair).
         var normal = fullLength.FirstOrDefault(
             r => string.Equals(r.Kind.Trim(), "runway", StringComparison.OrdinalIgnoreCase));
-        if (normal.Entry == null) normal = fullLength[0];
+        if (normal.Entry == null && fullLength.Count > 0) normal = fullLength[0];
 
         string message;
-        if (!lvp)
+        if (normal.Entry == null)
+        {
+            // Only with the CAT III box ticked: the painted names are another entrance's, which is not named, but a
+            // tick nothing answers would read as one that found its line.
+            message = $"CAT three hold on {clearedAs} not named in online data.";
+        }
+        else if (!lvp)
         {
             message = $"Full length holding point {normal.Entry.TaxiwayName}.";
         }
@@ -3633,6 +3690,19 @@ public class TaxiAssistForm : Form
         // across it.
         _announcer.Announce(message);
     }
+
+    /// <summary>Whether an entrance may be named beside the clearance: nothing cleared yet, or it is the last cleared
+    /// taxiway's, by its own name or as a painted point ("M1") where that taxiway ("M") meets the runway.</summary>
+    internal static bool IsClearedEntrance(string point, IEnumerable<string> taxiwaysThere, string? cleared) =>
+        cleared == null
+        || point.Equals(cleared, StringComparison.OrdinalIgnoreCase)
+        || taxiwaysThere.Contains(cleared, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The names of the taxiways meeting at a graph node.</summary>
+    private IEnumerable<string> TaxiwaysAt(int nodeId) =>
+        _graph != null && _graph.Adjacency.TryGetValue(nodeId, out var edges)
+            ? edges.Select(e => e.TaxiwayName)
+            : Array.Empty<string>();
 
     // ---- The step block -------------------------------------------------------------------
 
