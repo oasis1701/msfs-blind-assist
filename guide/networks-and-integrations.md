@@ -133,7 +133,7 @@ You can also start the import from inside the taxi planner. The **Fill from SayI
 
 ### What it fills in {#si-taxi-fills}
 
-- **The destination** — the runway or gate the controller cleared you to. A runway you are told to hold short of, or to cross, is never taken as your destination.
+- **The destination** — the runway or gate the controller cleared you to. A runway you are told to hold short of, or to cross, is never taken as your destination. If you depart again and SayIntentions still holds the gate of your last landing, BA goes by the runway you were cleared to, not by that old gate, when SayIntentions' own route ends at that runway too. Should you still hear the old gate as your destination, choose the runway in the Taxi Guidance window yourself.
 - **The taxiways** — the taxiways of your route, in order, each as a Via step in the planner's Clearance list. When there is no route list and BA uses the words of the clearance (see [When SayIntentions publishes no route list](#si-taxi-source-fallback)), a taxiway the clearance comes back to after a hold short, as in "N, hold short of runway 15R, N", gets a Via step each time.
 - **The hold-shorts** — each hold-short becomes a Hold short of runway step, straight after the taxiway it comes after in the clearance, so the stop is placed at the right crossing. There can be any number after one taxiway: "hold short of runways 4L and 4R" gives two.
 
