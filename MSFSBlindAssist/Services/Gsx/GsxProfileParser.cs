@@ -189,6 +189,15 @@ public static class GsxProfileParser
         else if (category == "gate" || category == "none") gate.Concourse = "";                // -> "Spot N - …"
         else                                               gate.Concourse = category.ToUpperInvariant();
 
+        // GSX's own name for the group, as a .py profile's "parkings" lists it.
+        string letters = concourse.Replace(" ", "").ToString();
+        gate.ParkingGroup = category switch
+        {
+            "gate" => letters.Length > 0 ? "GATE_" + letters : "GATE",
+            "none" => "0",
+            _ when directionPrefix.Length > 0 => directionPrefix.Replace(' ', '_') + "_" + category.ToUpperInvariant(),
+            _ => category.ToUpperInvariant(),
+        };
         gate.Category = category;
         gate.Number = number;
         gate.Suffix = suffix;

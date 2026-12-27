@@ -41,6 +41,10 @@ public class ParkingSpot
     public double? StopLatitude { get; set; }          // GSX parkingsystem_stopposition lat
     public double? StopLongitude { get; set; }         // GSX parkingsystem_stopposition lon
     public double? StopHeading { get; set; }           // GSX stop-position nose heading (deg true); null for navdata-only
+    /// <summary>The profile has a stop position for this stand, or may have one, and which cannot be told ([DCK-48]): docking says so.</summary>
+    public bool GsxStopUnknown { get; set; }
+    /// <summary>Latitude and longitude are only estimated from the stop position: nothing else says where the stand is ([DCK-3]).</summary>
+    public bool PositionEstimated { get; set; }
     public bool IsDeiceArea { get; set; }              // true when parsed from a GSX is_deicearea = 1 section
     /// <summary>
     /// GSX "gatedistancethreshold" (metres) — the distance at which GSX activates the VDGS
@@ -49,6 +53,12 @@ public class ParkingSpot
     /// the fixed 50 m default when non-null.
     /// </summary>
     public double? GateDistanceThreshold { get; set; }
+
+    /// <summary>
+    /// The group a GSX <c>.py</c> profile lists this stand in ("GATE_E", "E_PARKING", "PARKING"), from the
+    /// <c>.ini</c> section <see cref="StopLatitude"/> came from ([DCK-47]). Null without such a section.
+    /// </summary>
+    public string? GsxParkingGroup { get; set; }
 
     /// <summary>
     /// GSX's own identifier for this stand — the raw <c>uiGateName</c> value from

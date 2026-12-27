@@ -45,6 +45,7 @@ public partial class SimConnectManager
             // A load can hand the user aircraft a new object id: forget the old one so the callsign
             // guard applies until the next answer re-learns it (OwnAircraftFilter).
             _ownAircraft.Reset();
+            SetLoadedAircraftFile(data.szFileName);
             AircraftLoaded?.Invoke(this, data.szFileName ?? string.Empty);
             // Re-read ATC MODEL so AircraftIcaoTypeDetected fires for the newly loaded aircraft.
             RequestAircraftInfo();
@@ -1468,7 +1469,8 @@ public partial class SimConnectManager
 
                 if (!aircraftCfgCatalog.TryGetIcaoByTitle(titleSnapshot, out var catIcao))
                     return;
-                if (!IsValidIcaoShape(catIcao))
+                catIcao = DesignatorOf(catIcao);
+                if (catIcao.Length == 0)
                     return;
 
                 // Guard against a race: if the aircraft changed while we scanned, the live
@@ -1490,6 +1492,13 @@ public partial class SimConnectManager
             }
             catch { /* fallback is best-effort — never propagate */ }
         });
+    }
+
+    /// <summary>The designator in an aircraft.cfg's icao_type_designator, its first word ("A359 ULR" is an A359); empty when that is none.</summary>
+    internal static string DesignatorOf(string? catalog)
+    {
+        string first = (catalog ?? string.Empty).Trim().Split(' ')[0];
+        return IsValidIcaoShape(first) ? first : string.Empty;
     }
 
     /// <summary>True if <paramref name="s"/> looks like an ICAO type designator: 2–4 alphanumerics.</summary>

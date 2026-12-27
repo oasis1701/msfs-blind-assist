@@ -31,4 +31,11 @@ public sealed class GsxGate
     /// Used by docking guidance as the engage range instead of the fixed 50 m default.
     /// </summary>
     public double? GateDistanceThreshold { get; set; }
+
+    /// <summary>
+    /// The group a GSX <c>.py</c> profile lists this section's stand in: "GATE_E" for [gate e 4],
+    /// "E_PARKING" for [e parking 200], "PARKING" for [parking 12]. <see cref="Concourse"/> alone does
+    /// not tell them apart ([DCK-47]).
+    /// </summary>
+    public string ParkingGroup { get; set; } = string.Empty;
 }

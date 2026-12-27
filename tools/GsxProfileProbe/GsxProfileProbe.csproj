@@ -15,6 +15,8 @@
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxProfileParser.cs" Link="Linked\GsxProfileParser.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxGateMapper.cs" Link="Linked\GsxGateMapper.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxNavdataMerger.cs" Link="Linked\GsxNavdataMerger.cs" />
+    <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxStopPlausibility.cs" Link="Linked\GsxStopPlausibility.cs" />
+    <Compile Include="..\..\MSFSBlindAssist\Services\DockingGeometry.cs" Link="Linked\DockingGeometry.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxProfileLocator.cs" Link="Linked\GsxProfileLocator.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\GateSearchFilter.cs" Link="Linked\GateSearchFilter.cs" />
   </ItemGroup>

@@ -197,5 +197,14 @@ Check("OccupancyClampMarginMetres == 2.0", DockingGeometry.OccupancyClampMarginM
         Near(sLat, ppLat, 1e-7) && Near(sLon, ppLon, 1e-7));
 }
 
+{
+    // Behind the parking position the circle holds too: datum -20 m, T 15 -> 2 m inside, at -13 m.
+    double ppLat = 48.0, ppLon = 11.0, H = 90.0;
+    DockingGeometry.ShiftStopMetres(ppLat, ppLon, H, -20.0, 0.0, out double sLat, out double sLon);
+    bool moved = DockingGeometry.ClampStopToOccupancy(ppLat, ppLon, sLat, sLon, H, 15.0,
+        ref sLat, ref sLon, out _, out _, out double clamped);
+    Check("clamp behind: fires, 2 m inside the circle", moved && Near(clamped, -13.0, 1e-3));
+}
+
 Console.WriteLine(failures == 0 ? "ALL PASS" : $"{failures} FAILURE(S)");
 return failures == 0 ? 0 : 1;

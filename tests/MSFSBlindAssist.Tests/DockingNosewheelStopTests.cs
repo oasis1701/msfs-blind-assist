@@ -1,0 +1,167 @@
+using MSFSBlindAssist.Database.Models;
+using MSFSBlindAssist.Services;
+using MSFSBlindAssist.Services.Gsx;
+
+namespace MSFSBlindAssist.Tests;
+
+/// <summary>
+/// Where the aircraft DATUM belongs at a stand whose stop position comes from GSX. GSX's stop position is where the
+/// NOSEWHEEL stops, so the datum belongs the nose gear distance short of it ([DCK-16]). Measured in the simulator on
+/// 2026-12-24 with the iniBuilds A350-900 (nose gear 24.22 m ahead of the datum):
+/// OTHH A7, the Safedock display read "OK 0.1" with the datum 2.80 m past the parking position and "TOO FAR 20.2 mt"
+/// with it 22.98 m past; OMDB B1, GSX itself placed the aircraft 8.51 m past the parking position.
+/// </summary>
+public class DockingNosewheelStopTests
+{
+    private const double A359Nosewheel = 24.22;
+
+    internal static ParkingSpot OthhA7() => new()
+    {
+        AirportICAO = "OTHH", Name = "A", Number = 7, HasJetway = true, VdgsType = "SafedockT42",
+        Latitude = 25.2606884869133, Longitude = 51.6090421985269, Heading = 148.206,
+        StopLatitude = 25.260555392135, StopLongitude = 51.6091334205103, StopHeading = 148.206,
+        GateDistanceThreshold = 25.0,
+    };
+
+    /// <summary>How far past the parking position the resolved datum stop lies, along the stand's axis.</summary>
+    private static double DatumAlong(ParkingSpot gate, GsxOffset offset, double? nosewheel)
+    {
+        DockingStop stop = DockingStopResolver.Resolve(gate, offset, nosewheel);
+        return DockingGeometry.AlongTrackFrom(gate.Latitude, gate.Longitude, stop.Latitude, stop.Longitude, stop.HeadingTrue);
+    }
+
+    /// <summary>A stand on the equator facing north, its GSX stop <paramref name="gap"/> metres past the parking position.</summary>
+    private static ParkingSpot Stand(double gap, double threshold = 25.0) => new()
+    {
+        Latitude = 0, Longitude = 0, Heading = 0,
+        StopLatitude = gap / DockingGeometry.MetresPerDegLat, StopLongitude = 0, StopHeading = 0,
+        GateDistanceThreshold = threshold,
+    };
+
+    [Fact]
+    public void Othh_a7_puts_the_a350_datum_where_the_safedock_display_said_ok()
+        => Assert.Equal(2.80, DatumAlong(OthhA7(), new GsxOffset(9.62, 0), A359Nosewheel), 0.05);
+
+    [Theory]
+    [InlineData(21.41, 11.35, A359Nosewheel, 8.5)]  // OMDB B1, where GSX placed the A350-900: 8.51 m
+    [InlineData(27.65, 0.0, 26.70, 0.95)]           // PHNL parking 151, where the 777-300ER stood: 0.76 m
+    [InlineData(25.1, 5.3, 26.70, 3.7)]             // EDDF A66 with a 777-300ER: well inside its 15 m threshold
+    [InlineData(17.4, 0.0, 8.44, 8.96)]             // OTHH A7 with an A320: the function gives it no offset
+    public void The_datum_stops_the_nosewheel_distance_short_of_the_gsx_stop(double gap, double offset, double nosewheel, double expected)
+        => Assert.Equal(expected, DatumAlong(Stand(gap, 15.0 + gap), new GsxOffset(offset, 0), nosewheel), 0.05);
+
+    [Fact]
+    public void A_lateral_offset_still_moves_the_stop_sideways()
+    {
+        DockingStop stop = DockingStopResolver.Resolve(Stand(20), new GsxOffset(0, 3.0), 10.0);
+        Assert.Equal(3.0, stop.Longitude * DockingGeometry.MetresPerDegLat, 0.01);
+        Assert.Equal(10.0, stop.Latitude * DockingGeometry.MetresPerDegLat, 0.01);
+    }
+
+    [Fact]
+    public void A_navdata_stand_stops_the_datum_on_its_parking_position()
+    {
+        var gate = new ParkingSpot { Latitude = 50.0, Longitude = 8.5, Heading = 70.0 };
+        DockingStop stop = DockingStopResolver.Resolve(gate, new GsxOffset(9.0, 1.0), A359Nosewheel);
+        Assert.Equal((50.0, 8.5, 70.0, false), (stop.Latitude, stop.Longitude, stop.HeadingTrue, stop.NosewheelUnknown));
+    }
+
+    [Fact]
+    public void A_deice_pad_is_unchanged()
+    {
+        ParkingSpot pad = Stand(20);
+        pad.IsDeiceArea = true;
+        DockingStop stop = DockingStopResolver.Resolve(pad, GsxOffset.Zero, A359Nosewheel);
+        Assert.Equal((pad.StopLatitude!.Value, 0.0, false), (stop.Latitude, stop.Longitude, stop.Clamped));
+    }
+
+    [Theory]
+    [InlineData(17.4, 9.62, 0.0)]    // the stop is ahead of the parking position: held back to it
+    [InlineData(-5.0, 2.0, -3.0)]    // already short of it: left alone
+    public void An_unknown_nosewheel_never_takes_the_datum_past_the_parking_position(double gap, double offset, double expected)
+    {
+        DockingStop stop = DockingStopResolver.Resolve(Stand(gap), new GsxOffset(offset, 0), null);
+        Assert.True(stop.NosewheelUnknown);
+        Assert.Equal(expected, stop.Latitude * DockingGeometry.MetresPerDegLat, 0.01);
+    }
+
+    [Fact]
+    public void The_occupancy_clamp_measures_the_datum_and_not_the_nosewheel()
+    {
+        // KBOS E13 with a 777-200: 31.5 m for the nosewheel, 7.6 m for the datum, inside the 25 m circle.
+        DockingStop kbos = DockingStopResolver.Resolve(Stand(25.0), new GsxOffset(6.5, 0), 23.9);
+        Assert.False(kbos.Clamped);
+        Assert.Equal(7.6, kbos.Latitude * DockingGeometry.MetresPerDegLat, 0.01);
+
+        // A datum the offset really pushes out of the circle is still pulled to 2 m inside it.
+        DockingStop far = DockingStopResolver.Resolve(Stand(25.0), new GsxOffset(12.0, 0), 8.0);
+        Assert.True(far.Clamped);
+        Assert.Equal(23.0, far.Latitude * DockingGeometry.MetresPerDegLat, 0.01);
+    }
+
+    // The circle has a back as well: outside it GSX offers to reposition, and "docking complete" would be wrong.
+    [Theory]
+    [InlineData(4.0, 0.0, 15.0, -13.0)]     // 22.7 m behind: brought to 2 m inside
+    [InlineData(12.0, 0.0, 15.0, -14.7)]    // inside, however little: left where the profile puts it
+    [InlineData(6.2, 14.0, 7.0, -6.5)]      // EDDM 155 with its handler's 14 m: inside its 7 m
+    [InlineData(4.0, 0.0, 1.0, 0.0)]        // a threshold smaller than the margin
+    public void The_occupancy_clamp_holds_behind_the_parking_position_too(double gap, double offset, double threshold, double expected)
+        => Assert.Equal(expected, DatumAlong(Stand(gap, threshold), new GsxOffset(offset, 0), 26.7), 0.05);
+
+    // A profile that sets no threshold leaves GSX's own 25 m (RJAA's unset stands, read from its Remote API).
+    [Theory]
+    [InlineData(8.4, -18.3)]    // RJAA 18, a 777-300ER: inside
+    [InlineData(-5.0, -23.0)]   // 31.7 m behind: brought to 2 m inside
+    public void A_stand_without_a_threshold_has_the_one_gsx_gives_it(double gap, double expected)
+    {
+        ParkingSpot stand = Stand(gap);
+        stand.GateDistanceThreshold = null;
+        Assert.Equal(expected, DatumAlong(stand, GsxOffset.Zero, 26.7), 0.05);
+    }
+
+    // 104 stands (VCBI, WSSL, KATL ...) have their "stop position" on the parking position: nobody measured a
+    // nosewheel there, and a 777-300ER would stop 26.7 m behind the stand.
+    [Theory]
+    [InlineData(0.0, 25.0)]
+    [InlineData(0.9, 25.0)]
+    [InlineData(-0.9, 60.0)]
+    public void A_stop_on_the_parking_position_is_a_datum_position(double gap, double threshold)
+    {
+        Assert.Equal(0.0, DatumAlong(Stand(gap, threshold), GsxOffset.Zero, 26.7), 0.01);
+        Assert.Equal(0.0, DatumAlong(Stand(gap, threshold), GsxOffset.Zero, null), 0.01);
+    }
+
+    // PHNL C5: the author left the stop on the parking position and counts the nosewheel from it.
+    [Fact]
+    public void An_offset_from_a_stop_on_the_parking_position_still_counts_from_it()
+        => Assert.Equal(2.1, DatumAlong(Stand(0), new GsxOffset(28.8, 0), 26.7), 0.05);
+
+    // "GSX docking complete." is said only where the nosewheel stands on GSX's stop.
+    [Theory]
+    [InlineData(17.4, 9.62, 24.22, 25.0, true)]     // OTHH A7
+    [InlineData(25.0, 12.0, 8.0, 25.0, true)]       // held back ahead: GSX took an aircraft placed like this (KBOS E13)
+    [InlineData(4.0, 0.0, 26.7, 15.0, false)]       // brought forward to the circle: the nosewheel is 9.7 m past the stop
+    [InlineData(0.0, 0.0, 26.7, 25.0, false)]       // a stop on the parking position, where the datum is put
+    [InlineData(17.4, 9.62, null, 25.0, false)]
+    public void Only_a_nosewheel_on_the_gsx_stop_is_at_it(double gap, double offset, double? nosewheel, double threshold, bool atStop)
+        => Assert.Equal(atStop, DockingStopResolver.Resolve(Stand(gap, threshold), new GsxOffset(offset, 0), nosewheel).AtGsxStop);
+
+    [Fact]
+    public void A_stand_without_a_stop_or_with_an_unreadable_offset_is_not_at_the_gsx_stop()
+    {
+        Assert.False(DockingStopResolver.Resolve(new ParkingSpot { Latitude = 50, Longitude = 8 }, GsxOffset.Zero, 24.22).AtGsxStop);
+        Assert.False(DockingStopResolver.Resolve(Stand(20), null, 24.22).AtGsxStop);
+    }
+
+    // The profile moves the stop by an amount nobody can read: not zero, so not the stop position.
+    [Theory]
+    [InlineData(26.7)]
+    [InlineData(null)]
+    public void An_unreadable_offset_guides_to_the_parking_position_and_says_so(double? nosewheel)
+    {
+        DockingStop stop = DockingStopResolver.Resolve(Stand(20), null, nosewheel);
+        Assert.True(stop.OffsetUnknown);
+        Assert.Equal((0.0, 0.0), (stop.Latitude, stop.Longitude));
+        Assert.False(DockingStopResolver.Resolve(Stand(20), GsxOffset.Zero, nosewheel).OffsetUnknown);
+    }
+}

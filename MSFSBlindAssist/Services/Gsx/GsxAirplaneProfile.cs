@@ -5,11 +5,10 @@ namespace MSFSBlindAssist.Services.Gsx;
 /// <summary>
 /// Reads GSX per-aircraft gsx.cfg files (package folders + %APPDATA%\Virtuali\Airplanes)
 /// and exposes the preferred passenger door's geometry (lateral side + longitudinal
-/// position) and wingspan, keyed by ICAO type — nothing hardcoded. Docking consumes
-/// ONLY the door SIDE (the spoken "jetway on your left/right" cue): the stop math
-/// aligns the aircraft DATUM to the stop position, NOT the door — subtracting the
-/// door's longitudinal offset parked a B777 ~26 m short (see DockingGuidanceManager).
-/// The longitudinal value is still parsed for diagnostics/wingspan fallback only.
+/// position) and wingspan, keyed by ICAO type — nothing hardcoded. Docking consumes the
+/// door SIDE (the spoken "jetway on your left/right" cue) and the nosewheel distance
+/// (<see cref="GetNosewheel"/>), which places the aircraft datum short of GSX's stop
+/// position ([DCK-16]). The door's longitudinal value is parsed for diagnostics only.
 /// </summary>
 
 public enum DoorSide { Unknown, Left, Right }
@@ -38,63 +37,131 @@ public sealed class GsxAirplaneProfile
     // multi-second gsx.cfg scan runs EXACTLY ONCE even when two callers race (e.g. MainForm's
     // startup warm task and the first AircraftIcaoTypeDetected handler) — the loser BLOCKS on
     // and reuses the winner's result rather than launching a second concurrent scan. Refresh()
-    // swaps in a fresh Lazy under the lock so a later rescan picks up new profiles.
-    private Lazy<Dictionary<string, GsxAircraftGeometry>> _lazyMap;
+    // swaps in a fresh Lazy under the lock so a later rescan picks up new profiles, and Current one for
+    // the other simulator's packages once that is the one that runs.
+    private Lazy<ScanResult>? _lazyMap;
+    private string? _scannedRoot;
 
-    public GsxAirplaneProfile()
+    private readonly string? _gsxAirplanes;
+    private readonly Func<string?> _packages;
+
+    /// <param name="packages">The packages root of the simulator that runs, asked for on every use: with both
+    /// simulators installed it is known only once one is connected.</param>
+    public GsxAirplaneProfile(string? gsxAirplanes = null, Func<string?>? packages = null)
     {
-        _lazyMap = NewLazyMap();
+        _gsxAirplanes = gsxAirplanes;
+        _packages = packages ?? AircraftCfgCatalog.FindInstalledPackagesPath;
     }
 
-    private Lazy<Dictionary<string, GsxAircraftGeometry>> NewLazyMap()
-        => new Lazy<Dictionary<string, GsxAircraftGeometry>>(
-            BuildMap, System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+    /// <summary>What one scan of the gsx.cfg files found, by ICAO type.</summary>
+    private sealed record ScanResult(
+        Dictionary<string, GsxAircraftGeometry> Geometry, Dictionary<string, double> Nosewheel);
 
-    private Dictionary<string, GsxAircraftGeometry> Map
+    private Lazy<ScanResult> NewLazyMap()
+        => new Lazy<ScanResult>(
+            Scan, System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private ScanResult Current
     {
-        get { Lazy<Dictionary<string, GsxAircraftGeometry>> lazy; lock (_lock) { lazy = _lazyMap; } return lazy.Value; }
+        get
+        {
+            string? root = _packages();
+            Lazy<ScanResult> lazy;
+            lock (_lock)
+            {
+                if (_lazyMap == null || root != _scannedRoot) (_lazyMap, _scannedRoot) = (NewLazyMap(), root);
+                lazy = _lazyMap;
+            }
+            return lazy.Value;
+        }
     }
+
+    private Dictionary<string, GsxAircraftGeometry> Map => Current.Geometry;
+
+    /// <summary>
+    /// How far the nosewheel stands ahead of the datum, with the source it came from for the log. The loaded
+    /// aircraft's own files go first (<paramref name="loadedAircraftFile"/>, the aircraft.cfg the simulator
+    /// names): its gsx.cfg, GSX's copy for the pilot before the package's, since GSX itself uses that, then the
+    /// nosewheel contact point of its flight_model.cfg. Another aircraft of the same type answers only after
+    /// them: its gsx.cfg, then the type table. The type is the one the aircraft's files name, else
+    /// <paramref name="icaoType"/>: PMDG's 737-700 reports B738. Null when none knows it. Reads the disk, and
+    /// with <paramref name="scan"/> may wait for the scan of every package: call it off the UI thread.
+    /// </summary>
+    public (double? Metres, string Source) GetNosewheel(string? loadedAircraftFile, string? icaoType, bool scan = true)
+    {
+        var aircraft = new LoadedAircraftFiles(loadedAircraftFile, PackageDirs);
+        string icao = aircraft.Icao.Length > 0 ? aircraft.Icao : GsxNosewheel.CanonicalIcao(icaoType);
+
+        // GSX keeps every variant below one aircraft folder (a350\900, a350\1000), so there the type must match.
+        var pilotCopies = aircraft.Names.SelectMany(name => EnumerateCfgBounded(Path.Combine(GsxAirplanes, name), "gsx.cfg", MaxScanDepth - 1))
+            .Select(ReadLines).Where(lines => GsxNosewheel.GsxCfgIcao(lines) == icao);
+        foreach (string[] lines in pilotCopies.Concat(aircraft.Copies("gsx.cfg")))
+            if (GsxNosewheel.ParseGsxCfg(lines) is { } own) return (own, "gsx.cfg");
+        foreach (string[] lines in aircraft.Merged("flight_model.cfg"))
+            if (GsxNosewheel.ParseFlightModel(lines) is { } wheel) return (wheel, "flight_model.cfg");
+
+        if (icao.Length == 0) return (null, "none");
+        if (scan && Current.Nosewheel.TryGetValue(icao, out double cfg)) return (cfg, "gsx.cfg of the type");
+        return GsxNosewheel.TypeFallback(icao) is { } estimate ? (estimate, "type table") : (null, "none");
+    }
+
+    private string GsxAirplanes => _gsxAirplanes ?? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Virtuali", "Airplanes");
+
+    private IEnumerable<string> PackageDirs()
+        => _packages() is { } root
+            ? Database.MsfsPackageLayout.PackageFolders(root).SelectMany(SafeDirs)
+            : Array.Empty<string>();
+
+    private static string[] ReadLines(string path)
+    { try { return File.ReadAllLines(path); } catch { return Array.Empty<string>(); } }
 
     /// <summary>Door longitudinal offset (metres, forward-positive) for the given ICAO type, or null if unknown.</summary>
     public double? GetDoorOffsetMetres(string? icaoType)
     {
         if (string.IsNullOrWhiteSpace(icaoType)) return null;
-        return Map.TryGetValue(icaoType.Trim().ToUpperInvariant(), out var v) ? v.DoorLongitudinalMetres : (double?)null;
+        return Map.TryGetValue(GsxNosewheel.CanonicalIcao(icaoType), out var v) ? v.DoorLongitudinalMetres : (double?)null;
     }
 
     /// <summary>Full geometry struct for the given ICAO type, or null if unknown.</summary>
     public GsxAircraftGeometry? GetGeometry(string? icaoType)
     {
         if (string.IsNullOrWhiteSpace(icaoType)) return null;
-        return Map.TryGetValue(icaoType.Trim().ToUpperInvariant(), out var v) ? v : (GsxAircraftGeometry?)null;
+        return Map.TryGetValue(GsxNosewheel.CanonicalIcao(icaoType), out var v) ? v : (GsxAircraftGeometry?)null;
     }
 
     /// <summary>Force a rescan (e.g. after a new aircraft profile is created).</summary>
     public void Refresh()
     {
-        Lazy<Dictionary<string, GsxAircraftGeometry>> fresh = NewLazyMap();
+        Lazy<ScanResult> fresh = NewLazyMap();
         lock (_lock) { _lazyMap = fresh; }
         _ = fresh.Value; // trigger the single rebuild now (still single-flight via the Lazy)
     }
 
     /// <summary>Build the ICAO->geometry map by scanning all known gsx.cfg locations. Public for the probe.</summary>
-    public Dictionary<string, GsxAircraftGeometry> BuildMap()
+    public Dictionary<string, GsxAircraftGeometry> BuildMap() => Scan().Geometry;
+
+    private ScanResult Scan()
     {
         var map = new Dictionary<string, GsxAircraftGeometry>(StringComparer.OrdinalIgnoreCase);
+        var nosewheel = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         foreach (var cfg in EnumerateGsxCfgFiles())
         {
             try
             {
-                var (icao, geom) = ParseGeometry(System.IO.File.ReadAllLines(cfg));
+                string[] lines = System.IO.File.ReadAllLines(cfg);
+                var (icao, geom) = ParseGeometry(lines);
+                if (!string.IsNullOrWhiteSpace(icao) && GsxNosewheel.ParseGsxCfg(lines) is { } metres)
+                    nosewheel.TryAdd(GsxNosewheel.CanonicalIcao(icao), metres); // first found wins, as below
                 if (!string.IsNullOrWhiteSpace(icao) && geom.HasValue)
                 {
-                    var key = icao.Trim().ToUpperInvariant();
+                    var key = GsxNosewheel.CanonicalIcao(icao); // as GetGeometry asks
                     if (!map.ContainsKey(key)) map[key] = geom.Value; // first found wins
                 }
             }
             catch { /* skip unreadable/garbage cfg */ }
         }
-        return map;
+        return new ScanResult(map, nosewheel);
     }
 
     // Parse icaotype + the preferred exit's lateral (1st) and longitudinal (2nd) values,
@@ -160,24 +227,20 @@ public sealed class GsxAirplaneProfile
         return (icao, geom?.DoorLongitudinalMetres);
     }
 
-    private static IEnumerable<string> EnumerateGsxCfgFiles()
+    private IEnumerable<string> EnumerateGsxCfgFiles()
     {
-        // 1) %APPDATA%\Virtuali\Airplanes\*\gsx.cfg
-        string appdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        string virt = System.IO.Path.Combine(appdata, "Virtuali", "Airplanes");
+        // 1) %APPDATA%\Virtuali\Airplanes\*\gsx.cfg, or one folder deeper (GSX writes a350\900\ too)
+        string virt = GsxAirplanes;
         if (System.IO.Directory.Exists(virt))
             foreach (var d in SafeDirs(virt))
-                foreach (var f in SafeFiles(d, "gsx.cfg"))
+                foreach (var f in EnumerateCfgBounded(d, "gsx.cfg", MaxScanDepth - 1))
                     yield return f;
         // 2) MSFS package folders
-        string? pkgRoot = FindInstalledPackagesPath();
-        if (pkgRoot != null)
         {
             // Community, Community2024 and each child of Official / Official2020 / Official2024 —
             // the same package folders AircraftCfgCatalog walks, from the one dependency-free
             // MsfsPackageLayout (tools/GsxAirplaneProbe links this file and that one, nothing else).
-            foreach (var root in Database.MsfsPackageLayout.PackageFolders(pkgRoot))
-                foreach (var pkg in SafeDirs(root))
+            foreach (var pkg in PackageDirs())
                 {
                     string simobj = System.IO.Path.Combine(pkg, "SimObjects");
                     if (!System.IO.Directory.Exists(simobj)) continue; // only aircraft packages have SimObjects
@@ -189,42 +252,6 @@ public sealed class GsxAirplaneProfile
                         yield return f;
                 }
         }
-    }
-
-    private static string? FindInstalledPackagesPath()
-    {
-        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        string appdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        string[] candidates = {
-            System.IO.Path.Combine(local, "Packages", "Microsoft.Limitless_8wekyb3d8bbwe", "LocalCache", "UserCfg.opt"),
-            System.IO.Path.Combine(appdata, "Microsoft Flight Simulator 2024", "UserCfg.opt"),
-            System.IO.Path.Combine(local, "Packages", "Microsoft.FlightSimulator_8wekyb3d8bbwe", "LocalCache", "UserCfg.opt"),
-            System.IO.Path.Combine(appdata, "Microsoft Flight Simulator", "UserCfg.opt"),
-        };
-        foreach (var c in candidates)
-        {
-            try
-            {
-                if (!System.IO.File.Exists(c)) continue;
-                foreach (var l in System.IO.File.ReadAllLines(c))
-                {
-                    var t = l.Trim();
-                    // Match the ACTIVE packages path only. "InstalledPackagesPathNextBoot" also
-                    // StartsWith "InstalledPackagesPath" but points at a NOT-YET-ACTIVE location
-                    // (set after a user relocates packages) — resolving it would scan the wrong
-                    // tree. Mirror AircraftCfgCatalog's two-check pattern: accept the prefix, then
-                    // explicitly reject the NextBoot variant.
-                    if (!t.StartsWith("InstalledPackagesPath", StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    if (t.StartsWith("InstalledPackagesPathNextBoot", StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    int q1 = t.IndexOf('"'); int q2 = t.LastIndexOf('"');
-                    if (q2 > q1 && q1 >= 0) { var p = t.Substring(q1 + 1, q2 - q1 - 1); if (System.IO.Directory.Exists(p)) return p; }
-                }
-            }
-            catch { }
-        }
-        return null;
     }
 
     /// <summary>

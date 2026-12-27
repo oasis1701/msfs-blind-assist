@@ -51,6 +51,17 @@ namespace MSFSBlindAssist.Services.Gsx.Remote;
 /// </para>
 ///
 /// <para>
+/// <b>A section without <c>this_parking_pos</c> is joined by what it is called.</b> 2,308 of 13,374
+/// installed stands with a stop have none (all of WSSS, most of KMIA and WMKK): GSX then takes the
+/// position from the scenery, and there is no coordinate to compare. <see cref="JoinByName"/> asks for the
+/// same number and suffix and a stop that lies in front of the stand (<see cref="GsxStopPlausibility"/>),
+/// one section for one stand. The concourse letter cannot decide: 54 KJFK stands GSX publishes in
+/// "Concourse B" or "C" are [gate a] and [gate b] in the profile. Where that does not settle it, and where
+/// coordinates are ambiguous, <see cref="ParkingSpot.GsxStopUnknown"/> is set and docking says that the
+/// stop is unknown, never a guess and never silence ([DCK-48]).
+/// </para>
+///
+/// <para>
 /// <b>Heading recovery.</b> <c>this_parking_pos</c> is <c>lat lon heading</c>. GSX's own
 /// <c>handlerData</c> omits <c>heading</c> on at least one real, otherwise-selectable stand
 /// (KJFK "Gate 1A", Terminal 8 - Concourse B, Gate Heavy) — <see cref="GsxRemoteParkingReader"/>
@@ -123,6 +134,8 @@ public static class GsxStopPositionJoiner
 
         List<GsxGate> candidates = BuildCandidates(iniGates);
         int attempted = 0, matched = 0;
+        var claimed = new HashSet<GsxGate>();
+        var unjoined = new List<ParkingSpot>();
 
         foreach (var spot in apiSpots)
         {
@@ -130,7 +143,8 @@ public static class GsxStopPositionJoiner
             attempted++;
             try
             {
-                if (JoinOne(spot, candidates)) matched++;
+                if (JoinOne(spot, candidates) is { } section) { matched++; claimed.Add(section); }
+                else unjoined.Add(spot);
             }
             catch (Exception ex)
             {
@@ -148,8 +162,51 @@ public static class GsxStopPositionJoiner
         }
 
         LogSummary(attempted, candidates.Count, matched);
+        if (iniGates != null) JoinByName(result, unjoined, iniGates.Where(g => g is { IsDeiceArea: false } && !claimed.Contains(g)));
         return result;
     }
+
+    /// <summary>
+    /// The stands no coordinate joined, against the sections with a stop that no coordinate claimed. A section WITH a
+    /// parking position is never joined here (its coordinate disagreed), but it still makes the stand's stop unknown.
+    /// </summary>
+    private static void JoinByName(List<ParkingSpot> spots, List<ParkingSpot> unjoined, IEnumerable<GsxGate> unclaimed)
+    {
+        var sections = unclaimed.Where(g => g.StopLatitude.HasValue && g.StopLongitude.HasValue)
+            .ToLookup(g => (g.Number, Suffix(g.Suffix)));
+        if (sections.Count == 0 || unjoined.Count == 0) return;
+
+        var joins = new List<(ParkingSpot Spot, GsxGate Section)>();
+        foreach (var spot in unjoined)
+        {
+            var near = sections[(spot.Number, Suffix(spot.Suffix))].Where(g => Fits(spot, g)).ToList();
+            if (near.Count == 1 && spot.Number > 0 && !near[0].HasParkingPos
+                && spots.Count(s => s.Number == spot.Number && Suffix(s.Suffix) == Suffix(spot.Suffix) && Fits(s, near[0])) == 1)
+                joins.Add((spot, near[0]));
+        }
+        foreach (var (spot, section) in joins) ApplyStop(spot, section);
+
+        var taken = joins.Select(j => j.Section).ToHashSet();
+        int unknown = 0;
+        foreach (var spot in unjoined.Except(joins.Select(j => j.Spot)))
+        {
+            // Unnumbered stands all share one name: only a stop in front of one says anything about it.
+            if (!sections[(spot.Number, Suffix(spot.Suffix))].Any(g => !taken.Contains(g)
+                    && (Fits(spot, g) || (spot.Number > 0 && !OtherLetter(spot, g))))) continue;
+            spot.GsxStopUnknown = true;
+            unknown++;
+        }
+        Log.Debug("Gsx", $"stop-position join: {joins.Count} more by name, {unknown} stand(s) whose stop is unknown.");
+    }
+
+    private static string Suffix(string? suffix) => (suffix ?? string.Empty).Trim().ToUpperInvariant();
+
+    private static bool Fits(ParkingSpot spot, GsxGate section) => GsxStopPlausibility.InFrontOf(spot, section);
+
+    /// <summary>Both name a gate letter, and not the same one. GSX often publishes none; "[n parking 3]" and "[parking 3]" have none.</summary>
+    private static bool OtherLetter(ParkingSpot spot, GsxGate section)
+        => section.ParkingGroup.StartsWith("GATE_", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(spot.Name)
+           && !string.Equals(section.ParkingGroup[5..], spot.Name.Replace(" ", "").Trim(), StringComparison.OrdinalIgnoreCase);
 
     private static List<GsxGate> BuildCandidates(IReadOnlyList<GsxGate>? iniGates)
     {
@@ -160,25 +217,25 @@ public static class GsxStopPositionJoiner
             // A .ini section with no this_parking_pos line leaves GsxGate.Latitude/Longitude at
             // their default 0/0 (HasParkingPos=false) -- that is NOT a real coordinate, and
             // treating it as one risks a spurious match against any API spot that itself sits
-            // near (0,0). Only gates with a REAL this_parking_pos are ever join candidates.
+            // near (0,0). The rest are joined by name (JoinByName).
             if (g != null && g.HasParkingPos) candidates.Add(g);
         }
         return candidates;
     }
 
     /// <returns>
-    /// true when an UNAMBIGUOUS coordinate match (a single exact hit, or a tolerance hit) was
+    /// The section when an UNAMBIGUOUS coordinate match (a single exact hit, or a tolerance hit) was
     /// found for this spot — regardless of whether that matched gate actually had a usable stop
-    /// position. Used only to build <see cref="Join"/>'s per-call summary; an ambiguous exact
-    /// match counts as NOT matched, since nothing was actually applied for it.
+    /// position. An ambiguous exact match counts as NOT matched, since nothing was actually applied for it.
     /// </returns>
-    private static bool JoinOne(ParkingSpot spot, List<GsxGate> candidates)
+    private static GsxGate? JoinOne(ParkingSpot spot, List<GsxGate> candidates)
     {
         List<GsxGate> exact = FindAllExact(spot, candidates);
         if (exact.Count > 1)
         {
             LogAmbiguousExactMatch(spot, exact);
-            return false; // same degrade as no match: stop and heading both left untouched
+            spot.GsxStopUnknown = exact.Any(g => g.StopLatitude.HasValue);
+            return null; // same degrade as no match: stop and heading both left untouched
         }
 
         GsxGate? match;
@@ -192,13 +249,24 @@ public static class GsxStopPositionJoiner
             if (match != null) LogToleranceHit(spot, match);
         }
 
-        if (match == null) return false; // no .ini, no match -> stop (and any NaN heading) stays exactly as it was
+        if (match == null) return null; // no .ini, no match -> stop (and any NaN heading) stays exactly as it was
 
         ApplyMatch(spot, match);
-        return true;
+        return match;
     }
 
     private static void ApplyMatch(ParkingSpot spot, GsxGate match)
+    {
+        ApplyStop(spot, match);
+
+        // Heading recovery: only ever fills a gap GsxRemoteParkingReader left as NaN. A heading
+        // the API DID publish is real data and must never be replaced by the .ini's -- this is
+        // recovery for the one field the API omitted, not a second opinion on a field it gave.
+        if (!GsxRemoteParkingReader.HasUsableHeading(spot))
+            spot.Heading = match.Heading;
+    }
+
+    private static void ApplyStop(ParkingSpot spot, GsxGate match)
     {
         // Stop position: ONLY from parkingsystem_stopposition, ONLY when the matched gate
         // actually has one, and NEVER from spot.Latitude/Longitude or match.Latitude/Longitude.
@@ -211,13 +279,9 @@ public static class GsxStopPositionJoiner
             spot.StopLatitude = match.StopLatitude;
             spot.StopLongitude = match.StopLongitude;
             spot.StopHeading = match.StopHeading;
+            // The .py function that shifts this stop is listed under the same section's group ([DCK-47]).
+            spot.GsxParkingGroup = match.ParkingGroup.Length > 0 ? match.ParkingGroup : null;
         }
-
-        // Heading recovery: only ever fills a gap GsxRemoteParkingReader left as NaN. A heading
-        // the API DID publish is real data and must never be replaced by the .ini's -- this is
-        // recovery for the one field the API omitted, not a second opinion on a field it gave.
-        if (!GsxRemoteParkingReader.HasUsableHeading(spot))
-            spot.Heading = match.Heading;
     }
 
     /// <summary>Every candidate whose this_parking_pos is IEEE754-equal to the spot's lat/lon —

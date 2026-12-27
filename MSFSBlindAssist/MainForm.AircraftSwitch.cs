@@ -482,12 +482,15 @@ public partial class MainForm
     /// </summary>
     private void OnAircraftIcaoTypeDetected(object? sender, string icaoType)
     {
+        UpdateNosewheelDistance();
+
         // Run on a background thread so neither the UI thread nor the SimConnect
         // thread is blocked by the GsxAirplaneProfile disk scan (~12 s on first call).
         System.Threading.Tasks.Task.Run(() =>
         {
             try
             {
+                dockingGuidanceManager.RefreshStopOffset();   // each airframe has its own at the same stand
                 var geom = _gsxAirplaneProfile.GetGeometry(icaoType);
                 bool shouldRefresh;
                 if (geom == null && GsxLikelyInstalled())
@@ -530,6 +533,48 @@ public partial class MainForm
             }
             catch { }
         });
+    }
+
+    /// <summary>The simulator named the loaded aircraft's file: its own nosewheel distance can be read.</summary>
+    private void OnLoadedAircraftFileChanged(object? sender, EventArgs e) => UpdateNosewheelDistance();
+
+    private int _nosewheelRequest;
+
+    /// <summary>
+    /// Gives docking the loaded aircraft's nosewheel distance, which places its datum short of GSX's stop
+    /// position ([DCK-16]). Runs when the simulator names the aircraft's file and again when it names the type;
+    /// only the newest run may answer, so an earlier aircraft's never outlives it.
+    /// </summary>
+    private void UpdateNosewheelDistance()
+    {
+        int request = System.Threading.Interlocked.Increment(ref _nosewheelRequest);
+        if (!GsxLikelyInstalled()) return;   // no GSX, no GSX stop position
+        string? file = simConnectManager.LoadedAircraftFile;
+        string? icaoType = simConnectManager.CurrentAircraftIcaoType;
+
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            bool said = false;
+            try
+            {
+                // The aircraft's own files, or the type's estimate, at once; the scan of every package only when it has none.
+                var found = _gsxAirplaneProfile.GetNosewheel(file, icaoType, scan: false);
+                said = Publish(found);
+                if (!said || found.Source is not ("type table" or "none")) return;
+                var scanned = _gsxAirplaneProfile.GetNosewheel(file, icaoType);
+                if (scanned != found) Publish(scanned);
+            }
+            catch { if (!said) Publish((null, "failed")); /* never the last aircraft's: docking then says it is unknown */ }
+        });
+
+        bool Publish((double? Metres, string Source) nosewheel)
+        {
+            if (request != System.Threading.Volatile.Read(ref _nosewheelRequest)) return false;
+            dockingGuidanceManager?.SetNosewheelDistance(nosewheel.Metres);
+            _dockingAircraftLog.Info(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "nosewheel={0:F2} ({1})  ICAO=\"{2}\"  file=\"{3}\"", nosewheel.Metres, nosewheel.Source, icaoType, file));
+            return true;
+        }
     }
 
     /// <summary>

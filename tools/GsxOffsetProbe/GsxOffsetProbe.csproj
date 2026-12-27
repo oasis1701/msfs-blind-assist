@@ -8,8 +8,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxAircraftId.cs" Link="Linked\GsxAircraftId.cs" />
+    <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxNosewheel.cs" Link="Linked\GsxNosewheel.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxOffset.cs" Link="Linked\GsxOffset.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxPyProfileReader.cs" Link="Linked\GsxPyProfileReader.cs" />
+    <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxPython.cs" Link="Linked\GsxPython.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxPyOffsetEvaluator.cs" Link="Linked\GsxPyOffsetEvaluator.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxProfileLocator.cs" Link="Linked\GsxProfileLocator.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxStopOffsetResolver.cs" Link="Linked\GsxStopOffsetResolver.cs" />

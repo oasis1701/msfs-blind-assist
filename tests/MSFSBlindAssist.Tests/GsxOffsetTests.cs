@@ -43,13 +43,46 @@ public class GsxOffsetTests
         Assert.Equal(300, id.IdMinor);
     }
 
-    [Fact]
-    public void A359_resolves_via_the_exception_table_to_idMinor_1000()
+    [Theory]
+    // GSX's own log for the iniBuilds A350-900: "Airplane major/minor version 350/900", "Aircraft group is ARC-E".
+    [InlineData("A359", 350, 900)]
+    [InlineData("A35K", 350, 1000)]
+    // The ids GSX's manual lists for the designators whose digits do not spell the family.
+    [InlineData("A306", 300, 600)]
+    [InlineData("A30B", 300, 0)]
+    [InlineData("A310", 310, 0)]
+    [InlineData("B712", 717, 200)]
+    [InlineData("MD11", 11, 0)]
+    [InlineData("MD11F", 11, 0)]
+    [InlineData("DC10", 10, 0)]
+    [InlineData("MD82", 82, 0)]
+    [InlineData("MD90", 90, 0)]
+    [InlineData("BCS1", 221, 0)]
+    [InlineData("BCS3", 223, 0)]
+    [InlineData("E75L", 175, 0)]
+    [InlineData("E75S", 175, 0)]
+    [InlineData("CRJ7", 700, 0)]
+    [InlineData("CRJ9", 900, 0)]
+    [InlineData("CRJX", 1000, 0)]
+    [InlineData("AT76", 72, 0)]
+    [InlineData("AT46", 42, 0)]
+    [InlineData("DH8D", 1008, 0)]
+    // Most profiles key the 747-8 on 8, not 800, as they key the 787 on 8, 9 and 10.
+    [InlineData("B748", 747, 8)]
+    [InlineData("B744", 747, 400)]
+    [InlineData("A380", 380, 800)]
+    [InlineData("A388", 380, 800)]
+    public void Ids_follow_gsx_s_own(string icao, int major, int minor)
     {
-        GsxAircraftIdMap.TryResolve("A359", 64.75, out var id);
+        Assert.True(GsxAircraftIdMap.TryResolve(icao, 0, out var id));
+        Assert.Equal((major, minor), (id.IdMajor, id.IdMinor));
+    }
 
-        Assert.Equal(350, id.IdMajor);
-        Assert.Equal(1000, id.IdMinor);
+    [Fact]
+    public void The_a350_1000_is_in_group_e_like_the_900()
+    {
+        GsxAircraftIdMap.TryResolve("A35K", 0, out var id);
+        Assert.Equal("ARC-E", id.ArcCode);
     }
 
     [Fact]

@@ -60,7 +60,8 @@ public static class GsxGateMapper
         StopLongitude = g.StopLongitude,
         StopHeading = g.StopHeading,
         IsDeiceArea = g.IsDeiceArea,
-        GateDistanceThreshold = g.GateDistanceThreshold
+        GateDistanceThreshold = g.GateDistanceThreshold,
+        GsxParkingGroup = g.ParkingGroup.Length > 0 ? g.ParkingGroup : null
     };
 
     // Size/heavy from maxwingspan (ICAO wingspan code) + section category. This is the
