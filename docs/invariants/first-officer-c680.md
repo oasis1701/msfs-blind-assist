@@ -40,7 +40,7 @@ Pinned by `C680FoStructureTests`.
 
 Added 2026-12-07, reworked 2026-12-09 with the owner. The First Officer is there to lower the pilot's workload in the busy phases (line-up, takeoff, approach, landing, taxi), not to copy a two-crew workflow. The pilot runs a flow and keeps working while it runs, so anything the First Officer can do realistically and without slowing the pilot is its own. What it leaves to the Captain, and why:
 
-- The throttles and the reverser levers; the takeoff and landing flap settings (speed-limited, and no SimBrief flap setting is read for this aircraft); the parking brake handle, set and released (the aircraft rolls).
+- The throttles and the reverser levers; the takeoff and landing flap settings (speed-limited, and no SimBrief flap setting is read for this aircraft; in the air "Auto-manage flaps" can take them, [FOC-11], since 2026-12-26); the parking brake handle, set and released (the aircraft rolls).
 - The touchscreen entries the pilot programs: the FMS, V speeds, landing elevation, minimums (FO-2), and the transponder mode in Taxi ("as required").
 - External power: the EXT PWR button is a toggle that needs the cart placed. On a GPU start the Captain disconnects it in Engine Start, before the starts (`BS_EXT_PWR`); on MSFS 2020 the GPU breaks the electrical system, and the Preparation line says so.
 - The fuel boost pumps: the list says NORM and the panel names only Off and On; which is NORM is not measured.
@@ -123,3 +123,19 @@ Measured parked at TJSJ on 2026-12-17 (MSFS 2020, a plan just imported, engines 
 `FmsNavReadyField` is the gate: the crew seat's PFD nav source (`SkywardC680Definition.NavSourceKey`, the switch mirror's copy: 2 or 3 is GPS/FMS) and the avionics' own distance to the active leg's end above 0 (`FmsLegDistanceKey`, `L:WT_LNavData_Waypoint_Distance`, published on the ground too). Either unread reads as not ready. Not ready, nothing is sent and the Captain's line is spoken as before, "Flight director: HDG, NAV or LNAV." The First Officer never changes the nav source: that is a touchscreen choice ([FOC-4]).
 
 Not measured: MSFS 2024; the FMS with no plan at all (the gate keeps the press away from it).
+
+## FOC-11
+
+Added 2026-12-26 at the owner's request: the flaps had been the Captain's by the owner's own earlier choice ([FOC-4]), and "Auto-manage flaps" (off by default) now covers the Sovereign+ too. The owner's condition: the aircraft's numbers, never made-up ones.
+
+Where they come from, read live over the MFD socket every 5 s while the setting is on (`SkywardC680Definition.FlapNumbersNow`, the agent's `speeds()`), 30 s old at most:
+
+- each setting's speed: the touchscreen's Flap Speeds page (MFD Home, PERF), the G3000's FMS speed settings `fmsSpeedConfigurationLimit_<n>`; read on MSFS 2024 as Flaps 1 190, Flaps 2 160, Flaps Full 120 (the panel's defaults; the pilot can change them there);
+- each setting's limit: the avionics' Configuration V-speeds f1 250, f2 200, ff 175;
+- V2: only as the pilot or the accepted Takeoff Data set it, never the panel's default. The avionics can have dropped it by the climb (ESGG, 2026-12-26: 112 before the taxi, "not set" after the flight, and "Flaps up" never came), so the last one read on the ground is kept until touchdown.
+
+A number that is not read holds the flaps. The approach: a setting comes out when the airspeed is down to its speed (within 3 knots, since a held speed hunts) and 5 knots under its limit; full only with the gear down and locked, as full flaps with the gear up sound the gear warning. Those speeds are also the FMS's own ceiling with each setting out, so with the speed source on FMS the aircraft holds 190 with flaps 1 and never reaches 160: below 1,500 ft above the ground on an established descent (300 fpm for 5 s) the next setting waits only for its limit and the gear, as the A350's does. After a takeoff the manager watched, the flaps go straight up at V2 plus 10 above 400 ft, the aircraft's own line; with V2 not set, and after a go-around, they stay the Captain's. The approach context (a descent of 300 ft from the leg's highest altitude, below 5,000 ft above the ground), the 4 s between movements and the one-way commands (a setting the pilot moved is not fought) are the FlyByWire jets'.
+
+Known limit: that approach context takes a sink in the climb-out for an approach. On the first flight (ESGG to ESGT, 2026-12-26) one at 1,400 ft put flaps 1, 2 and full out; the FMS speed target was 80 knots, because no climb, cruise or descent speed schedule was chosen, the MSFS 2024 default. A check that the destination is near was written and taken out the same day.
+
+Pinned by `C680FlapScheduleTests` and `C680SpeedsTests`. Flown on MSFS 2024 at KSAF, 2026-12-27, a takeoff and an ILS with the speed source Manual: up at about 400 ft, flaps 1 at 190, 2 at 160, full below 1,500 ft at 160 with the gear down. Not flown: a V2 the avionics dropped after takeoff, full at 120 above 1,500 ft, and MSFS 2020.

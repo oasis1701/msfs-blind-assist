@@ -176,6 +176,41 @@ public partial class SkywardC680Definition
         finally { Interlocked.Exchange(ref _busReading, 0); }
     }
 
+    /// <summary>How often the flap schedule's numbers are read again, and how old they may be before they count as unread.</summary>
+    internal const int FlapNumbersRefreshMs = 5000, FlapNumbersStaleMs = 30000;
+
+    private sealed record ReadFlapNumbers(C680FlapNumbers Numbers, long At);
+    private volatile ReadFlapNumbers? _flapNumbers;
+    private long _flapNumbersAskedAt = long.MinValue / 2;
+    private int _flapNumbersReading;
+
+    /// <summary>
+    /// The aircraft's own flap speeds, limits and V2 ([FOC-11]), read over the one MFD socket ([C680-4]) and refreshed as they
+    /// are asked for, so a change on the touchscreen counts at once; null until read, or when the MFD stopped answering.
+    /// </summary>
+    internal C680FlapNumbers? FlapNumbersNow()
+    {
+        long now = Environment.TickCount64;
+        if (_mirrorTarget != null && now - Interlocked.Read(ref _flapNumbersAskedAt) >= FlapNumbersRefreshMs && Interlocked.Exchange(ref _flapNumbersReading, 1) == 0)
+        {
+            Interlocked.Exchange(ref _flapNumbersAskedAt, now);
+            _ = RefreshFlapNumbersAsync();
+        }
+        return _flapNumbers is { } read && now - read.At <= FlapNumbersStaleMs ? read.Numbers : null;
+    }
+
+    private async Task RefreshFlapNumbersAsync()
+    {
+        try
+        {
+            string raw = await MfdClient.InvokeAsync(SpeedsCall);
+            if (C680FlapNumbers.From(C680SpeedsReading.Parse(raw), GetVariables()[FlapsKey].ValueDescriptions) is { } numbers)
+                _flapNumbers = new ReadFlapNumbers(numbers, Environment.TickCount64);
+        }
+        catch (Exception ex) { Utils.Logging.Log.Debug("C680", $"flap speeds read: {ex.Message}"); }
+        finally { Interlocked.Exchange(ref _flapNumbersReading, 0); }
+    }
+
     /// <summary>The agent's <c>bus()</c> answer as topic and text pairs; none for an error or an empty answer. Pure.</summary>
     internal static IReadOnlyList<(string Topic, string Value)> ParseBusValues(string raw)
     {

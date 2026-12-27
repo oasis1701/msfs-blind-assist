@@ -102,6 +102,9 @@ public sealed record C680VSpeedGroup(string Type, IReadOnlyList<C680VSpeed> Spee
 /// <summary>The MFD agent's <c>speeds()</c> reply: the weight unit (null when not read) and the V-speed groups.</summary>
 public sealed record C680SpeedsReading(C680WeightUnit? Unit, IReadOnlyList<C680VSpeedGroup> Groups)
 {
+    /// <summary>The touchscreen's Flap Speeds page (MFD Home, PERF): each flap setting's name ("Flaps 1") and speed as set now.</summary>
+    public IReadOnlyList<(string Name, double Knots)> FlapSpeeds { get; init; } = Array.Empty<(string, double)>();
+
     /// <summary>The reply → the reading, or null when the MFD gave none or no instrument. Pure.</summary>
     public static C680SpeedsReading? Parse(string? json)
     {
@@ -127,13 +130,46 @@ public sealed record C680SpeedsReading(C680WeightUnit? Unit, IReadOnlyList<C680V
                             speeds.Add(new C680VSpeed(Str(s, "name"), Str(s, "label"), Num(s, "def"), Num(s, "user"), Num(s, "fms")));
                     groups.Add(new C680VSpeedGroup(Str(g, "type"), speeds));
                 }
-            return new C680SpeedsReading(unit, groups);
+            var flaps = new List<(string, double)>();
+            if (root.TryGetProperty("flaps", out var fs) && fs.ValueKind == JsonValueKind.Array)
+                foreach (var f in fs.EnumerateArray()) flaps.Add((Str(f, "name"), Num(f, "value")));
+            return new C680SpeedsReading(unit, groups) { FlapSpeeds = flaps };
         }
         catch (JsonException) { return null; }
     }
 
     private static string Str(JsonElement e, string key) => e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
     private static double Num(JsonElement e, string key) => e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : -1;
+}
+
+/// <summary>One flap setting's own speed (the Flap Speeds page) and its limit (the avionics' Configuration speeds), in knots.</summary>
+public readonly record struct C680FlapStep(double SpeedKts, double LimitKts);
+
+/// <summary>The aircraft's numbers the flap schedule works from ([FOC-11]), by flap selector position; never BA's own.</summary>
+public sealed record C680FlapNumbers(IReadOnlyDictionary<int, C680FlapStep> Steps, int Last, double? V2Kts)
+{
+    public C680FlapStep? For(int position) => Steps.TryGetValue(position, out var s) ? s : null;
+
+    /// <summary>
+    /// The numbers from a reading, for the selector positions as the Flap Selector row names them ("Up", "1", "2", "Full").
+    /// The page names a setting "Flaps " and the position's word; the Configuration speed is "f" and the word's first
+    /// letter (f1, f2, ff). A position with either missing has no step, so it is never selected. V2 only as set. Pure.
+    /// </summary>
+    public static C680FlapNumbers? From(C680SpeedsReading? reading, IReadOnlyDictionary<double, string> positions)
+    {
+        if (reading == null || positions.Count == 0) return null;
+        var limits = reading.Groups.FirstOrDefault(g => g.Type == "Configuration")?.Speeds;
+        var steps = new Dictionary<int, C680FlapStep>();
+        foreach (var (position, word) in positions)
+        {
+            if (position < 0.5 || word.Length == 0) continue;
+            double speed = reading.FlapSpeeds.FirstOrDefault(f => string.Equals(f.Name, "Flaps " + word, StringComparison.OrdinalIgnoreCase)).Knots;
+            var limit = limits?.FirstOrDefault(l => string.Equals(l.Name, "f" + word[0], StringComparison.OrdinalIgnoreCase));
+            if (speed > 0 && limit is { } v && (v.Active ?? v.Default) is > 0 and var knots) steps[(int)Math.Round(position)] = new C680FlapStep(speed, knots);
+        }
+        double? v2 = reading.Groups.FirstOrDefault(g => g.Type == C680Speeds.TakeoffGroup)?.Speeds.FirstOrDefault(s => s.Name == "2")?.Active;
+        return new C680FlapNumbers(steps, (int)Math.Round(positions.Keys.Max()), v2);
+    }
 }
 
 /// <summary>

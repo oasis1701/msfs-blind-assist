@@ -1043,6 +1043,16 @@
         }
         res.groups.push({ type: String(group.type), speeds: speeds });
       });
+      // The touchscreen's Flap Speeds page (GtcFlapSpeedsPage): the FMS speed settings' configuration speeds, by index;
+      // the gear's is among them. Read live 2026-12-26 on MSFS 2024: Flaps 1 190, Gear 190, Flaps 2 160, Flaps Full 120.
+      var fm = inst.fmsSpeedsSettingManager, defs = fm && fm.configurationSpeedDefinitions;
+      if (defs) {
+        res.flaps = [];
+        for (var f = 0; f < defs.length; f++) {
+          var fs = defs[f].type === "flaps" ? fm.tryGetSetting("fmsSpeedConfigurationLimit_" + f) : null;
+          if (fs) res.flaps.push({ name: String(defs[f].name), value: Number(fs.value) });
+        }
+      }
       return JSON.stringify(res);
     } catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
   };

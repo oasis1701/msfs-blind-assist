@@ -132,6 +132,9 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
     /// <summary>The CAS texts shown now; null while the CAS is not read.</summary>
     public IReadOnlyList<string>? CasTexts => CasOverride != null ? CasOverride() : _def?.CasTextsNow;
 
+    /// <summary>The aircraft's own flap speeds, limits and V2 ([FOC-11]); null while not read.</summary>
+    public C680FlapNumbers? FlapNumbers => _def?.FlapNumbersNow();
+
     /// <summary>An avionics bus value as text; null until read.</summary>
     public string? Bus(string topic) => BusOverride != null ? BusOverride(topic) : _def?.AvionicsBusValue(topic);
 

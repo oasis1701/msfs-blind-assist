@@ -62,6 +62,16 @@ test('speeds() gives each group\'s speeds with default, user and FMS values, and
   assert.strictEqual(r.groups[0].speeds[0].user, 98);
 });
 
+test('speeds() gives the Flap Speeds page\'s settings as they stand, without the gear\'s', () => {
+  // The FMS speed settings as read live on MSFS 2024 (2026-12-26), flaps 2 changed by the pilot.
+  const defs = [['flaps', 'Flaps 1'], ['gear', 'Gear'], ['flaps', 'Flaps 2'], ['flaps', 'Flaps Full']].map(([type, name]) => ({ type, name }));
+  const values = [190, 190, 150, 120];
+  const inst = { bus: {}, vSpeedSettingManager: vSpeedManager(GROUPS),
+    fmsSpeedsSettingManager: { configurationSpeedDefinitions: defs, tryGetSetting: n => ({ value: values[+n.split('_')[1]] }) } };
+  const r = JSON.parse(run(MFD, 'wtg3000-mfd', inst).__MSFSBA_C680_EIS.speeds());
+  assert.deepStrictEqual(r.flaps, [{ name: 'Flaps 1', value: 190 }, { name: 'Flaps 2', value: 150 }, { name: 'Flaps Full', value: 120 }]);
+});
+
 test('speeds() without the units manager leaves the unit empty and still reads the speeds', () => {
   const inst = { bus: {}, vSpeedSettingManager: vSpeedManager(GROUPS) };
   const r = JSON.parse(run(MFD, 'wtg3000-mfd', inst).__MSFSBA_C680_EIS.speeds());

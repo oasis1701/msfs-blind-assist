@@ -315,10 +315,12 @@ public partial class SkywardC680Definition
             : GpsWaypointSequencer.ComposeReadout(C680Destination.WithFms(GpsWaypointSequencer.Read(last.Value, null, leg), json)));
     }
 
+    private const string SpeedsCall = "__MSFSBA_C680_EIS && __MSFSBA_C680_EIS.speeds ? __MSFSBA_C680_EIS.speeds() : ''";
+
     private async Task SpeakSpeedsAsync(SimConnectManager sc, ScreenReaderAnnouncer ann, Func<C680SpeedsReading?, double?, string> compose)
     {
         string raw;
-        try { raw = await MfdClient.InvokeAsync("__MSFSBA_C680_EIS && __MSFSBA_C680_EIS.speeds ? __MSFSBA_C680_EIS.speeds() : ''"); }
+        try { raw = await MfdClient.InvokeAsync(SpeedsCall); }
         catch (Exception) { raw = ""; }
         ann.AnnounceImmediate(compose(C680SpeedsReading.Parse(raw), ReadNow(sc, "C680_GROSS_WEIGHT")));
     }

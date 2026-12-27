@@ -99,9 +99,9 @@ public sealed class C680IdleTimer
 
 /// <summary>
 /// The Citation Sovereign+ First Officer's automation layer: the "Manage yaw damper" setting's landing part
-/// (<see cref="C680YawDamperLanding"/>). The flaps are the Captain's (FO-15: the flap schedule acts on the
-/// FlyByWire jets only; AutoFlapsEnabled is stored and never acted on), and the gear and the autopilot
-/// engagement are the universal automation's, floored at the aircraft's own 400 ft (FO-17).
+/// (<see cref="C680YawDamperLanding"/>) and, with "Auto-manage flaps" on, the flap schedule on the aircraft's own
+/// speeds (<see cref="C680FlapSchedule"/>, [FOC-11]). The gear and the autopilot engagement are the universal
+/// automation's, floored at the aircraft's own 400 ft (FO-17).
 /// </summary>
 public sealed class C680FoAutoManager : IFoAutoManager
 {
@@ -120,11 +120,23 @@ public sealed class C680FoAutoManager : IFoAutoManager
         _manageYawDamper = manageYawDamper;
     }
 
-    public bool AutoFlapsEnabled { get; set; }   // stored, never acted on
+    private readonly C680FlapSchedule _flaps = new();
+    private bool _autoFlaps;
+
+    public bool AutoFlapsEnabled
+    {
+        get => _autoFlaps;
+        set
+        {
+            if (value && !_autoFlaps) _flaps.SwitchedOn();
+            _autoFlaps = value;
+        }
+    }
 
     public void Reset()
     {
         _landing.Reset();
+        _flaps.Reset();
         _state.IdleTimer.Reset();
     }
 
@@ -136,6 +148,15 @@ public sealed class C680FoAutoManager : IFoAutoManager
         _state.IdleTimer.Feed(double.IsNaN(idle) || double.IsNaN(running) ? null : idle > 0.5 && running > 0.5, Environment.TickCount64);
 
         if (!_executor.IsAvailable) return;
+        // The schedule keeps tracking with the setting off; the aircraft's speeds are only read while it is on.
+        double flaps = _state.GetValue(C680FlapsKey);
+        if (_flaps.Feed(new C680FlapSchedule.Sample(DateTime.UtcNow, onGround, altitudeMsl, altitudeAgl, verticalSpeedFpm, airspeedKts, flaps,
+                _state.IsOn(C680FoStateEvaluator.GearDownLockedField), _autoFlaps ? _state.FlapNumbers : null), _autoFlaps) is { } position)
+        {
+            _ = _executor.Set(C680FlapsKey, position);
+            string words = _state.Describe(C680FlapsKey, position)?.ToLowerInvariant() ?? position.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            _announcer.Announce($"Speed checked. Flaps {words}.");
+        }
         // The detector keeps tracking with the setting off, so switching it on mid-approach starts clean.
         bool act = _landing.Feed(onGround, altitudeAgl, verticalSpeedFpm, _state.IsOn("C680_GEAR"),
             Flag(_state.GetValue("C680_AP_YD")), Flag(_state.GetValue("C680_AP_MASTER")));
@@ -143,6 +164,8 @@ public sealed class C680FoAutoManager : IFoAutoManager
         _ = _executor.Set("C680_AP_YD", 0);
         _announcer.Announce("Yaw damper off.");
     }
+
+    private const string C680FlapsKey = MSFSBlindAssist.Aircraft.Citation680.SkywardC680Definition.FlapsKey;
 
     private static bool? Flag(double v) => double.IsNaN(v) ? null : v > 0.5;
 }

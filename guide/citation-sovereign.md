@@ -364,7 +364,7 @@ The tests that stay yours: the crew oxygen masks, the APU oil level, the lights 
 
 ### What stays yours {#c680-fo-yours}
 
-Throttles, flap settings, the parking brake handle, payload and fuel on the EFB, the takeoff trims, the FMS, V-speeds and minimums, external power, ACARS and the clearances, and anything "as required". These are spoken as Captain items in their place in the flow. The APU after start is yours too; the Climb flow switches it off before flight level 300.
+Throttles, flap settings (unless you turn on automatic flaps, below), the parking brake handle, payload and fuel on the EFB, the takeoff trims, the FMS, V-speeds and minimums, external power, ACARS and the clearances, and anything "as required". These are spoken as Captain items in their place in the flow. The APU after start is yours too; the Climb flow switches it off before flight level 300.
 
 APU Start and Engine Start stop unless the batteries are on, After Takeoff unless you are airborne, and After Landing, Parking and Shutdown unless you are on the ground.
 
@@ -372,6 +372,11 @@ APU Start and Engine Start stop unless the batteries are on, After Takeoff unles
 
 - The automatic autopilot engagement (Settings, First Officer) waits for at least 400 feet above the ground on the Sovereign+, whatever height you set.
 - At 10,000 feet it switches the recognition and taxi lights. At the transition altitude from your SimBrief plan it sets all three altimeters to standard, *"Transition altitude. All three altimeters set to standard."* At the transition level it takes them out of standard again, *"Transition level. Altimeters set to local QNH. Set local pressure now."*; if you set standard yourself, it only reminds you to set the local pressure.
+- **Auto-manage flaps** (Settings, First Officer, off by default) moves the flaps in the air, on the aircraft's own numbers. You hear, for example, *"Speed checked. Flaps 1."*
+  - **After takeoff:** up at V2 plus 10 knots and above 400 feet. This needs V2 set, by accepting the Takeoff Data or on the Speed Bugs page; without it, raise them yourself.
+  - **On the approach:** each setting comes out once you have slowed to its speed on the touchscreen's **Flap Speeds** page (MFD Home, PERF): 190 knots for flaps 1, 160 for flaps 2 and 120 for full, unless you change them there. Full flaps also wait for the gear to be down and locked.
+  - **Below 1,500 feet, coming down steadily,** the next setting no longer waits for its speed, only for its limit and the gear. In FMS speed the autothrottle holds 190 knots with flaps 1 out, so set a manual speed if you want flaps 2 earlier.
+  - It starts once you have come down at least 300 feet and are below 5,000 feet above the ground. Takeoff flaps and a go-around are yours, and it does not undo a setting you change yourself.
 - **Manage yaw damper** (Settings, First Officer, on by default) is this aircraft's own setting. The flows switch the yaw damper off for taxi and takeoff. On an approach it is switched off once you have disengaged the autopilot, and at touchdown if it is still on; you hear *"Yaw damper off."*. In the air it stays on while the autopilot is engaged. Turn the setting off to leave the yaw damper to yourself.
 
 ## MSFS 2020 and MSFS 2024 {#c680-sims}

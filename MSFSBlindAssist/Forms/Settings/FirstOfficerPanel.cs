@@ -69,11 +69,11 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
 
         autoFlapsCheck = new CheckBox
         {
-            Text = "Auto-manage flaps (FBW A380, A32NX, Headwind A330, iniBuilds A350)",
+            Text = "Auto-manage flaps (FBW A380, A32NX, Headwind A330, iniBuilds A350, Citation Sovereign+)",
             Location = new Point(20, 125),
             AutoSize = true,
             AccessibleName = "Auto-manage flaps",
-            AccessibleDescription = "Automatically extend and retract flaps on the FlyByWire A380 and A32NX, the Headwind A330 and the iniBuilds A350 using the speed-tape values. Has no effect on other aircraft."
+            AccessibleDescription = "Automatically extend and retract flaps on the FlyByWire A380 and A32NX, the Headwind A330 and the iniBuilds A350 using the speed-tape values, and on the Citation Sovereign+ using its own Flap Speeds page. Has no effect on other aircraft."
         };
 
         autoApCheck = new CheckBox
