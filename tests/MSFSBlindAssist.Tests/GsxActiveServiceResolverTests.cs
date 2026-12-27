@@ -216,6 +216,35 @@ public class GsxActiveServiceResolverTests
                      GsxActiveServiceResolver.ComposeTooltip(s));
     }
 
+    // Speech said words while the tooltip box and Ctrl+G still read GSX's object name (OMDB, 2026-12-24).
+    [Fact]
+    public void ComposeTooltip_says_GSXs_object_names_as_words_like_the_speech()
+    {
+        var s = new GsxServiceState
+        {
+            Id = "Boarding", DisplayName = "Board", State = "performing",
+            StateText = "Boarding service is being performed",
+            StatusText = "waiting for BaggageTrainEmptyRear to clear the way\npax 0/93",
+        };
+
+        Assert.Equal("Boarding service is being performed (waiting for baggage train empty rear to clear the way, pax 0/93)",
+                     GsxActiveServiceResolver.ComposeTooltip(s));
+    }
+
+    // GSX writes the row's id into its own sentence, and two ids are no words. Every other id stays as GSX has it.
+    [Theory]
+    [InlineData("OperateJetways", "Jetway", "OperateJetways service has been requested", "Jetway service has been requested")]
+    [InlineData("OperateStairs", "Stairs", "OperateStairs service is being performed", "Stairs service is being performed")]
+    [InlineData("Deboarding", "Deboard", "Deboarding service has been requested", "Deboarding service has been requested")]
+    [InlineData("OperateJetways", "", "OperateJetways service has been bypassed", "OperateJetways service has been bypassed")]
+    public void GSXs_state_sentence_names_the_service_as_its_row_does(string id, string display, string gsx, string read)
+    {
+        var s = new GsxServiceState { Id = id, DisplayName = display, State = "requested", StateText = gsx };
+
+        Assert.Equal(read, GsxActiveServiceResolver.StateSentence(s));
+        Assert.Equal(read, GsxActiveServiceResolver.ComposeTooltip(s));
+    }
+
     // ── MessageText (GSX's idle tooltip slot) ────────────────────────────
 
     [Fact]

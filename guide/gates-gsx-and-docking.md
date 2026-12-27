@@ -110,6 +110,7 @@ If no GSX menu is open, the menu field reads *"GSX Menu hidden. Press F5 to open
 |---|---|
 | F5 | Open, or reopen, the GSX menu |
 | 1 to 9, and 0 | Choose that menu option (the same layout as the in-sim GSX menu) |
+| Up and Down, then Enter | Move through the menu options and choose the one you are on, exactly as its own key does. On the menu title, Enter does nothing. On *"GSX Menu hidden. Press F5 to open it."*, Enter opens the menu, as F5 does |
 | A | Customize Airport positions |
 | B | Customize Airplane |
 | C | Open the accessible GSX Settings window (while a GSX menu is open) |
@@ -127,7 +128,7 @@ When you pick an option, BA does not announce the key press itself — your scre
 
 <div class="callout tip" role="note" markdown="1">
 
-**Tip:** Long menus, such as a list of stands, are split by GSX into pages of up to ten options. The last option on a full page is "Next Page". Choose it with its number key to hear the next page.
+**Tip:** Long menus, such as a list of stands, are split by GSX into pages of up to ten options. The last option on a full page is "Next Page". Choose it with its number key, or with Enter, to hear the next page.
 
 </div>
 
@@ -219,10 +220,11 @@ While services run, BA reads out the meaningful changes GSX reports, so you can 
 ### What you will hear {#what-you-will-hear-2}
 
 - **Services starting and finishing**, for every GSX service. The start names the handling company when GSX has one, for example *"Refuel in progress by United Ground Express."* or *"Deboard in progress by OneJet."*. When a service ends you hear it named followed by "complete". When a finished service becomes requestable again, nothing is said — the invoice tells you it is done.
-- **Passengers and bags**, at milestones rather than for every passenger: *"pax 0 of 155."*, *"pax 1 of 155."*, then every ten passengers, and *"bags 40 percent."* every ten percent. A changed passenger total is always announced.
+- **Passengers and bags**, at milestones rather than for every passenger: *"pax 0 of 155."*, *"pax 1 of 155."*, then every ten passengers, and *"bags 40 percent."* every ten percent. A changed passenger total is always announced. GSX has a sentence of its own for some counts, *"100/286 passengers deboarded"*: you hear whichever of the two comes first, not both.
 - **Fuel**, at most once every 30 seconds while fuel is flowing: *"fuel 2221 kg loaded, aircraft 5252 kg."*
 - **The bus**, once per phase — approaching, on the way, in position, leaving. The countdown in GSX's text ("ETA 15 secs") is not read every second.
 - **The ground crew and vehicles.** GSX narrates what each vehicle is doing — the front loader raising its belt, the rear stairs in position, the trains on their way, the operator walking to the fuel pump, the boarding platform going down, and every "waiting for your action" prompt. This works for pushback, refuelling, boarding and deboarding. Only what has actually changed is spoken, so moving one vehicle does not read the whole ramp out again.
+- **Services bypassed.** When you ask for pushback, GSX marks the other services as bypassed. You hear them in one line: *"Services bypassed: Deboard, Catering, Refuel, Board, Jetway, Stairs, GPU, Cleaning."*
 - **GSX's own banners** when no service is running — the follow-me car, the marshaller and the positioning messages — whenever their wording changes.
 - **Ground connection timers.** GSX bills for metered connections such as the jet bridge, ground power and stairs. When one starts you hear its name followed by "timer running", for example *"Jetway operations timer running."* Every 15 minutes you get a reminder with the time so far and the amount, for example *"... still running, 30 minutes, amount 75.50."*, and when it stops, *"... timer stopped, 1 hour 6 minutes, amount 116.97."* Anything under a minute is read as "under a minute".
 - **Invoices**, once each: *"Invoice available from"* the handling company, followed by the total, for example *"Invoice available from OneJet. Total 1761.42."* If GSX has not published an amount yet, the invoice is announced without one rather than with a made-up figure.
