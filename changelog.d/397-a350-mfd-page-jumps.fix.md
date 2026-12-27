@@ -1,0 +1,1 @@
+On the iniBuilds A350, the MFD window no longer jumps back to the top of the page and repeats the title while you work on a long page such as STEP ALTs. When an entry makes the flight plan temporary you stay on your line, and paging a long list says that it is moving.
