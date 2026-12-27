@@ -1239,6 +1239,9 @@ public partial class MainForm
         taxiAssistForm.FocusForOpening();
     }
 
+    /// <summary>The Landing Exit Planner is on its way, waiting for the A350's FMS. UI thread.</summary>
+    private bool _landingExitFormOpening;
+
     /// <summary>
     /// Opens the Landing Exit Planner form. Pre-fills the airport + runway from the
     /// pilot's existing ILS destination selection (SimConnectManager.GetDestinationRunway),
@@ -1246,7 +1249,7 @@ public partial class MainForm
     /// there's no duplicate UI for picking the destination — the pilot only picks the
     /// exit taxiway here.
     /// </summary>
-    private void ShowLandingExitForm()
+    private async void ShowLandingExitForm()
     {
         if (airportDataProvider == null)
         {
@@ -1265,11 +1268,27 @@ public partial class MainForm
         // flightPlanManager can be null after an aircraft switch.
         bool hasIlsDestination = simConnectManager.HasDestinationRunway();
         var arrivalPlan = flightPlanManager?.CurrentFlightPlan;
+        // The A350's FMS names its landing runway; its display service answers within a second or two, or not at all.
+        AircraftLanding fms = default;
+        if (!hasIlsDestination && currentAircraft is Aircraft.IniBuildsA350Definition a350)
+        {
+            // Said for the seconds in which nothing else happens. A second press meanwhile is told the same and opens no second
+            // window: that one replaced the first, with whatever the pilot had begun in it.
+            const string waiting = "Reading the FMS landing runway.";
+            if (_landingExitFormOpening) { announcer.Announce(waiting); return; }
+            var asked = a350.LandingRunwayAsync(TimeSpan.FromSeconds(2.5));
+            if (!asked.IsCompleted) announcer.Announce(waiting);
+            _landingExitFormOpening = true;
+            try { fms = await asked; }
+            finally { _landingExitFormOpening = false; }
+        }
+        if (IsDisposed || airportDataProvider == null) return;
         var preset = LandingExitPlannerPreset.Resolve(
             hasIlsDestination ? simConnectManager.GetDestinationAirport()?.ICAO : null,
             hasIlsDestination ? simConnectManager.GetDestinationRunway()?.RunwayID : null,
             arrivalPlan?.ArrivalICAO,
-            arrivalPlan?.ArrivalRunway);
+            arrivalPlan?.ArrivalRunway,
+            fms.Airport, fms.Runway);
         // Task 1 — Destination prefetch (silent, fire-and-forget; claimed only while online data is on)
         if (!string.IsNullOrEmpty(preset.Icao) && _augmentingProvider?.Enabled == true && _augmentPrefetched.Add(preset.Icao))
             _ = _augmentingProvider?.PrefetchAsync(preset.Icao, force: true);
@@ -1286,7 +1305,7 @@ public partial class MainForm
 
         landingExitForm = new LandingExitForm(
             airportDataProvider, announcer, landingExitPlanner, preset.Icao, preset.RunwayId,
-            simConnectManager, BuildGateDataSource());
+            simConnectManager, BuildGateDataSource(), openingNotice: fms.Missing);
 
         landingExitForm.Show();
         landingExitForm.BringToFront();

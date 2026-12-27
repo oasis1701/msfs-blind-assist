@@ -359,6 +359,10 @@ title.
     received ATIS (OMDB and OTHH, 2026-12-24) each also took the ATIS's text left of it, already read as its own line.
   - The four FCU value windows are tracked apart (`ShowTrackedWindow`'s key). With the altitude window left open, the heading key
     brought that one forward and a heading typed there, 175, became an altitude of 200 ft.
+  - The Landing Exit Planner opens with the FMS's own destination and landing runway (`LandingRunwayAsync`, the source of the ND
+    window's Landing runway box); it opened empty with OEJN 34L in the FMS. The wait of up to 2.5 s is said ("Reading the FMS
+    landing runway."), and a press meanwhile opens no second window. With no runway to be had the window says why as it opens
+    (`AircraftLanding.Missing`); an arrival without a runway still gives its airport.
 - **Letters typed at an open list** ([A350-61]) search its entries alone (`A350MfdListSearch`), past the rows on screen too. OTHH
   34L has 22 arrivals under nine rows (live 2026-12-24); the scroll bar's thumb gives the count and the place, and the edge rows
   say "more above" and "more below".

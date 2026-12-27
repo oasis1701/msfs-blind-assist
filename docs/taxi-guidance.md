@@ -2956,7 +2956,7 @@ ICAO Annex 5 and most non-US airspace use metric for all ground-distance callout
 
 Before touchdown (during cruise or descent), the pilot picks a runway-exit taxiway. When the aircraft lands, taxi guidance **auto-activates** from the touchdown point to that exit — no scrambling to open a form while decelerating on the rollout.
 
-**Opened via:** Input > `Shift+X`. If an ILS destination runway is already set (from the existing ILS destination selection UI), both the ICAO and runway are pre-filled — the pilot only has to pick the exit. With no ILS destination, the loaded flight plan's arrival airport and runway are pre-filled when it names both (`LandingExitPlannerPreset`); before that the runway box fell back to the airport's first runway, the default issue #234's wrong-runway plan came from. No duplicate runway selection UI.
+**Opened via:** Input > `Shift+X`. If an ILS destination runway is already set (from the existing ILS destination selection UI), both the ICAO and runway are pre-filled — the pilot only has to pick the exit. With no ILS destination, the A350's own FMS is asked (`LandingRunwayAsync`), and otherwise the loaded flight plan's arrival airport and runway are pre-filled when it names both (`LandingExitPlannerPreset`); before that the runway box fell back to the airport's first runway, the default issue #234's wrong-runway plan came from. No duplicate runway selection UI.
 
 ### Flow
 
