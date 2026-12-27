@@ -73,6 +73,13 @@ public partial class SimConnectManager
     {
         if (IsConnected && simConnect != null)
         {
+            // Another aircraft's title and ATC model are taken as a pair ([SIM-23]): half an answer left from a load is no half of
+            // this one. Not while the connection is still detecting, whose retries count on the half that came.
+            if (IsFullyConnected)
+            {
+                pendingAircraftInfo = null;
+                atcDataReceived = false;
+            }
             simConnect.RequestDataOnSimObject(DATA_REQUESTS.REQUEST_AIRCRAFT_INFO,
                 DATA_DEFINITIONS.AIRCRAFT_INFO, SIMCONNECT_OBJECT_ID_USER,
                 SIMCONNECT_PERIOD.ONCE, SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);

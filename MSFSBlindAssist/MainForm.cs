@@ -769,6 +769,7 @@ public partial class MainForm : Form
         // Likewise the 757's, for the engine type its first section list follows.
         if (currentAircraft is BBS757Definition startupBbs757) startupBbs757.Attach(simConnectManager);
         simConnectManager.ConnectionStatusChanged += OnConnectionStatusChanged;
+        simConnectManager.ConnectedLineChanged += (_, line) => statusLabel.Text = line; // on the UI thread, as every SimConnect answer
         // A calc path that never came up is a DEGRADED session on FBW aircraft — overhead
         // switches can silently revert and the FCU can ignore commands. Say so once, rather
         // than let the pilot find it one dead control at a time (which is what happened for

@@ -89,7 +89,9 @@ public partial class SimConnectManager
         {
             case SYSTEM_EVENT_ID.Sim:
                 Log.Debug("SimConnect", $"Sim system event: {(data.dwData != 0 ? "running" : "stopped")}");
+                bool ran = _simState.FlightRunning;
                 _simState.OnSimRunning(data.dwData != 0);
+                AskAsFlightBegins(ran);
                 break;
             case SYSTEM_EVENT_ID.PauseEx1:
                 // Raw flags logged: the FS2020 values are unmeasured (SimStateTracker).
@@ -107,6 +109,15 @@ public partial class SimConnectManager
         _simState.OnCameraState(state);
         if (_simState.FlightRunning != was)
             Log.Debug("SimConnect", $"Camera state {state}: a flight {(was ? "no longer runs" : "runs")}");
+        AskAsFlightBegins(was);
+    }
+
+    /// <summary>AircraftLoaded can come before the new aircraft's title does: asks once more as its flight begins, after the later
+    /// of the camera and "Sim", whose order at a load is not fixed.</summary>
+    private void AskAsFlightBegins(bool ranBefore)
+    {
+        if (!ranBefore && _simState.FlightRunning)
+            RequestAircraftInfo();
     }
 
     private void ProcessSimRate(double rate)

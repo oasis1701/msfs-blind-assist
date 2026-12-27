@@ -67,11 +67,13 @@ public class TaxiAssistForm : Form
     // the destination-list occupancy filter and the Calculate-time warning measure with
     // it; two copies could drift and make the list and the warning disagree.
     private const double GATE_OCCUPIED_NM = 0.030;
-    // Refreshed at the top of LoadAirportData from _simConnectManager?.AircraftWingSpan
-    // so a mid-session aircraft swap (multi-aircraft architecture) is honored on the
-    // next form open. Constructor parameter is preserved as a fallback for callers
-    // that don't pass a SimConnectManager.
+    // Refreshed by TakeAircraftSpan (an airport load, each opening, Calculate) from
+    // _simConnectManager?.AircraftWingSpan, so another aircraft loaded in the running sim is
+    // honored on the next form open. Constructor parameter is preserved as a fallback for
+    // callers that don't pass a SimConnectManager.
     private double _aircraftWingspan;
+    // The span the destination list was last built for (PopulateDestinations).
+    private double _listedWingspan;
 
     // Form controls
     private Label lblAirport = null!;
@@ -2119,19 +2121,7 @@ public class TaxiAssistForm : Form
       {
         if (string.IsNullOrWhiteSpace(icao)) return;
 
-        // Refresh wingspan from the live SimConnectManager. This form persists
-        // across opens (hide-on-close), so the constructor-time wingspan can be
-        // stale after a mid-session aircraft swap or after SimConnect connected.
-        // _simConnectManager is null only when the form was constructed without
-        // one (test/standalone) — fall back to the constructor value in that case.
-        if (_simConnectManager != null && _simConnectManager.AircraftWingSpan > 0)
-            _aircraftWingspan = _simConnectManager.AircraftWingSpan;
-
-        // Re-enable the "fitting only" checkbox if wingspan data has become
-        // available since the form was constructed. The Visible state is
-        // refreshed by OnDestTypeChanged when the user selects a parking
-        // destination type; the Enabled state needs its own refresh here.
-        chkFitFilter.Enabled = _aircraftWingspan > 0;
+        TakeAircraftSpan();
 
         // Same airport AND the same gate-list source the graph's stand names were built from.
         // The token half is what lets a graph built before GSX published this airport be
@@ -2202,6 +2192,10 @@ public class TaxiAssistForm : Form
         _namedHoldingPointsResolved = false;
         if (sameAirport) RefreshStepNameList();
         else ClearSteps();
+        // So does the destination, put back once the list is filled again.
+        int chosenType = sameAirport && cmbDestination.Items.Count > 0 ? cmbDestType.SelectedIndex : -1;
+        string? chosen = cmbDestination.SelectedItem?.ToString();
+        double chosenForSpan = _listedWingspan;
 
         cmbDestination.Items.Clear();
         // The old graph's runway entries go with it: Full length, until the runway the list
@@ -2300,6 +2294,10 @@ public class TaxiAssistForm : Form
 
         // Populate destinations
         PopulateDestinations();
+        if (chosenType == cmbDestType.SelectedIndex
+            && SeatAgain(chosen, sourceChanged: chosenForSpan == _listedWingspan) is { } lost
+            && !_suppressHoldingPointAnnounce)   // an import seats its own destination next
+            _announcer.Announce(lost);
 
         // Name the default full-length holding point for the runway the list just
         // auto-selected. Without this the ONE case that never gets the call-out is the
@@ -2421,8 +2419,27 @@ public class TaxiAssistForm : Form
         bool fitFilterChecked, bool suppressedForExternalDestination, double aircraftWingspanFeet)
         => fitFilterChecked && !suppressedForExternalDestination && aircraftWingspanFeet > 0;
 
+    /// <summary>
+    /// Refreshes the wingspan from the live SimConnectManager. This form persists across opens
+    /// (hide-on-close), so the constructor-time wingspan can be stale after another aircraft
+    /// was loaded or after SimConnect connected. _simConnectManager is null only when the form
+    /// was constructed without one (test/standalone): the constructor value stays then.
+    /// </summary>
+    private void TakeAircraftSpan()
+    {
+        if (_simConnectManager != null && _simConnectManager.AircraftWingSpan > 0)
+            _aircraftWingspan = _simConnectManager.AircraftWingSpan;
+
+        // Re-enable the "fitting only" checkbox if wingspan data has become
+        // available since the form was constructed. The Visible state is
+        // refreshed by OnDestTypeChanged when the user selects a parking
+        // destination type; the Enabled state needs its own refresh here.
+        chkFitFilter.Enabled = _aircraftWingspan > 0;
+    }
+
     private void PopulateDestinations()
     {
+        _listedWingspan = _aircraftWingspan;
         cmbDestination.Items.Clear();
         _destinationNodeMap.Clear();
         _destinationHeadingMap.Clear();
@@ -2987,7 +3004,7 @@ public class TaxiAssistForm : Form
     /// serving the identifier-less list. This closes those two gaps and is called from
     /// <see cref="OnVisibleChanged"/> and the top of <see cref="OnCalculateClicked"/>.
     /// <para>
-    /// A no-op (one string compare) unless the token differs AND the destination type is
+    /// A no-op (two compares) unless the token or the aircraft's span differs AND the destination type is
     /// "Gate, stand or parking" AND a graph is loaded — the only combination in which the cache is even
     /// consulted. When it does rebuild, the pilot's current selection is put back by label
     /// where the new list still carries it; the return value says whether it could NOT be —
@@ -2996,34 +3013,57 @@ public class TaxiAssistForm : Form
     /// "route to item 0"; on the show path it means a queued announcement. Neither is a
     /// UI-interaction echo: the list changed under the pilot because of a background GSX event.
     /// </para>
+    /// <para>
+    /// The list is rebuilt the same way when another aircraft has been loaded since and "Show
+    /// fitting only" filters it ([SIM-23]): the airport and the gate source are the same then, so
+    /// nothing else would rebuild it, and it kept the stands of the aircraft before.
+    /// </para>
     /// </summary>
-    /// <returns>True when a destination was selected before the rebuild and could not be
-    /// restored afterwards (the selection is now cleared — never item 0). False when nothing
+    /// <returns>What to say when a destination was selected before the rebuild and could not be
+    /// restored afterwards (the selection is now cleared — never item 0). Null when nothing
     /// was rebuilt, the selection survived, or nothing was selected to begin with.</returns>
-    private bool RefreshDestinationsIfGateSourceChanged()
+    private string? RefreshDestinationsIfGateSourceChanged()
     {
+        TakeAircraftSpan();
+
         // Place is here for the same reason Gate is: its list is built from EnsureGateSpotCache,
         // so a Place list bound before GSX published the airport carries the same identifier-less
         // stands, and is rebuilt on the same token move.
-        if (_graph == null || cmbDestType.SelectedIndex is not (1 or 4)) return false;
+        if (_graph == null || cmbDestType.SelectedIndex is not (1 or 4)) return null;
 
         string token = CurrentGateSourceToken();
         // Upgrade/refresh only — a transient drop downgrades the token and must NOT
         // rebuild (see GateDataSource.ShouldRebuildGateList); the check inside
         // PopulateDestinations applies the same rule, so both agree.
-        if (_cachedGateSpots == null
-            || !Services.GateDataSource.ShouldRebuildGateList(_cachedGateSpotsSourceToken, token))
-            return false;
+        if (_cachedGateSpots == null) return null;
+        bool sourceChanged = Services.GateDataSource.ShouldRebuildGateList(_cachedGateSpotsSourceToken, token);
+        bool aircraftChanged = _listedWingspan != _aircraftWingspan
+            && ShouldApplyFitFilter(chkFitFilter.Checked, _suppressFitFilter, _aircraftWingspan);
+        if (!sourceChanged && !aircraftChanged) return null;
 
         string? previous = cmbDestination.SelectedItem?.ToString();
         PopulateDestinations();
+        return SeatAgain(previous, sourceChanged);
+    }
+
+    /// <summary>Puts the destination chosen before a rebuild back into the rebuilt list, by its label. Returns what to say
+    /// when it is no longer listed, null otherwise.</summary>
+    private string? SeatAgain(string? previous, bool sourceChanged)
+    {
+        // A runway or a de-icing area that is not found again leaves the list's own first pick, as on opening.
+        if (cmbDestType.SelectedIndex is not (1 or 4))
+        {
+            int again = previous == null ? -1 : cmbDestination.Items.IndexOf(previous);
+            if (again >= 0) SelectDestinationSilently(again);
+            return null;
+        }
 
         // A Place list still loading is filled later: hand the label to that load, which puts it
         // back or reports it gone.
         if (cmbDestType.SelectedIndex == 4 && _placesLoading && cmbDestination.Items.Count == 0)
         {
             if (!string.IsNullOrEmpty(previous)) _placeToReselect = previous;
-            return false;
+            return null;
         }
 
         if (string.IsNullOrEmpty(previous))
@@ -3037,27 +3077,30 @@ public class TaxiAssistForm : Form
             // told to choose again; nothing new to say.
             if (cmbDestination.Items.Count > 0)
                 cmbDestination.SelectedIndex = -1;
-            return false;
+            return null;
         }
         int idx = cmbDestination.Items.IndexOf(previous);
         if (idx >= 0)
         {
             cmbDestination.SelectedIndex = idx;
-            return false;
+            return null;
         }
         // The pilot's stand is gone from the rebuilt list. LEAVE NOTHING SELECTED:
         // PopulateDestinations lands the combo on item 0, and a later Calculate on
         // that would route (and gate.select) to a stand the pilot never chose —
         // with -1 it aborts with "Please select a destination." instead.
         cmbDestination.SelectedIndex = -1;
-        _taxiFormLog.Info($"Gate list for {_currentIcao} rebuilt from a new source ({token}); previous destination '{previous}' is no longer listed.");
-        return true;
+        _taxiFormLog.Info($"Gate list for {_currentIcao} rebuilt ({(sourceChanged ? "from a new source" : "for another aircraft")}, {_cachedGateSpotsSourceToken}); previous destination '{previous}' is no longer listed.");
+        return sourceChanged ? GateListUpdatedMessage : StandsForAircraftMessage;
     }
 
     /// <summary>Spoken when the gate list was rebuilt from a new source and the pilot's chosen
     /// destination is no longer in it. Shared by the show path (queued) and the Calculate path
     /// (immediate abort) so the pilot hears the same words for the same event.</summary>
     internal const string GateListUpdatedMessage = "Gate list updated from GSX. Please choose the destination again.";
+
+    /// <summary>The same, when the list was rebuilt because another aircraft is loaded.</summary>
+    internal const string StandsForAircraftMessage = "The stands listed now fit the aircraft now loaded. Please choose the destination again.";
 
     /// <summary>The Place list's words when a refresh dropped the pilot's chosen place (usually a
     /// rename: a late OSM name absorbing a synthesized one).</summary>
@@ -3095,10 +3138,15 @@ public class TaxiAssistForm : Form
         }
         _followTimer.Start();
 
+        RefreshDestinationsForShow();
+    }
+
+    private void RefreshDestinationsForShow()
+    {
         try
         {
-            if (RefreshDestinationsIfGateSourceChanged())
-                _announcer.Announce(GateListUpdatedMessage);
+            if (RefreshDestinationsIfGateSourceChanged() is { } lost)
+                _announcer.Announce(lost);
         }
         catch (Exception ex)
         {
@@ -4317,6 +4365,7 @@ public class TaxiAssistForm : Form
     /// </summary>
     public void PrepareForOpening()
     {
+        if (Visible) RefreshDestinationsForShow();   // a window already open does not become visible again
         bool routeLive = _guidanceManager.HasLiveRoute;
         // This opening's number: a hidden window is counted when Show() makes it visible (OnVisibleChanged).
         int opening = Visible ? _timesShown : _timesShown + 1;
@@ -5046,12 +5095,12 @@ public class TaxiAssistForm : Form
         // destination is no longer in the rebuilt list, ABORT rather than route to whatever
         // item 0 now is -- a stand they never chose. Immediate, not queued: this is the answer
         // to the Calculate press, and AnnounceCalculateAbort carries any import summary too.
-        if (RefreshDestinationsIfGateSourceChanged())
+        if (RefreshDestinationsIfGateSourceChanged() is { } lost)
         {
-            AnnounceCalculateAbort(GateListUpdatedMessage);
+            AnnounceCalculateAbort(lost);
             // Important 4, same class as the _graph == null guard above: a rebuilt gate
             // list can abort Calculate while an EARLIER Calculate's route is still live.
-            ShowRouteFailure(GateListUpdatedMessage, keepSummary: _guidanceManager.HasLiveRoute);
+            ShowRouteFailure(lost, keepSummary: _guidanceManager.HasLiveRoute);
             return;
         }
 

@@ -716,8 +716,7 @@ public partial class MainForm
         // the only one the announcer speaks from (off it a line is lost unheard, [A380C-22]).
         a350DisplayService.Spoken += line => SafeBeginInvoke(() => announcer.Announce(line));
         // Why nothing can be read is said only in an A350 flight (the menu or another aircraft finds no A350).
-        a350DisplayService.A350Flight = () => simConnectManager is { IsConnected: true } sim && sim.FlightRunning
-            && sim.CurrentAircraftTitle.Contains("A350", StringComparison.OrdinalIgnoreCase);
+        a350DisplayService.A350Flight = () => simConnectManager is { IsConnected: true } sim && Aircraft.IniBuildsA350Definition.InA350Flight(sim);
         // What the displays show straight from the sim (engine N2, baro settings): answered from the streamed cache.
         var avars = new Aircraft.A350.Display.A350AVarAnswers(key => simConnectManager?.GetCachedVariableValue(key),
             ask => Log.Info("A350Display", "the displays asked an A: var MSFSBA does not stream: " + ask));

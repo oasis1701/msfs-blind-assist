@@ -69,3 +69,17 @@ The ground state is a flight's own too (`GroundStateGate`): "Airborne" was heard
 State changes the simulator itself sends at the menu and during a load (parking brake, trim, altimeters, radios) are still said: there is no silence around loading.
 
 The pause, slew and sim-rate speech stays gated by "Sim" only ([SIM-21]): the camera changes and the "Sim" events of a flight load do not arrive in a fixed order. `CAMERA STATE` is requested on change under its own id (`REQUEST_CAMERA_STATE`), apart from the one-shot camera read's rotating range 341-348.
+
+## SIM-23
+
+- The aircraft's title, ATC model and wing span are taken again when another aircraft loads (`SimConnectManager.TryAnnounceConnection`, `TakeIdentity`), silently and without the connect pipeline, and asked for once more as its flight begins (`AskAsFlightBegins`, after the later of the camera and "Sim").
+
+`AircraftLoaded` has always asked for them again. Since the duplicate-answer guard of the connect pipeline (the stalled-load fix), the answers were dropped once the connection was complete, so everything that goes by the aircraft kept the first one's for the whole session: the stand list's fit and the teleport list (wing span), docking's door side (type), the ground-traffic hull (title, type, span), the BlueBird 757's variant (title). The main window's status line ("Connected to …") follows by `ConnectedLineChanged`, unspoken: it still named the A350-1000 with an A350-900 loaded (2026-12-28).
+
+Found on 2026-12-24: MSFS 2024's World Photographer loads its own aircraft (an X Cub) while the A350's profile stays. The title still said A350, so the pilot heard "A350 module stopped responding" and "A350 displays cannot be read". The A350's watchdog and its display words now ask `IniBuildsA350Definition.InA350Flight`: a flight runs AND the title names the A350 or the type is A359 or A35K (a livery's title need not name it).
+
+`InA350Flight` also asks `IsFullyConnected`: a simulator that starts takes the connection minutes before it names an aircraft or delivers `CAMERA STATE`, so `FlightRunning` is still at its default (true) and the title is the last session's; "A350 displays cannot be read: the A350 is not found in the simulator" was said over the loading screen (2026-12-25). The identity itself stays over a drop: the taxi window's GSX stop and the 757's panels go by it until the next one arrives.
+
+The taxi window stays alive between openings, and its stand list is only rebuilt for another airport or gate source: opened again after a change of aircraft it kept the stands of the one before. `TaxiAssistForm.RefreshDestinationsIfGateSourceChanged` (on every opening and on Calculate) now takes the span and rebuilds the list when "Show fitting only" filters it for another one, keeping the chosen stand, or saying that it is gone. The same (`SeatAgain`) holds when the airport is loaded again as a whole, which GSX's list for the next flight brings about: at LOWW a 777 followed an A320 parked at A 44, and the choice was gone without a word (2026-12-28).
+
+The title and the ATC model are two answers taken as a pair: once connected, `RequestAircraftInfo` forgets a half pair a load left, or the old title could go with the new model.

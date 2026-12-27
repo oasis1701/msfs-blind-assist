@@ -932,6 +932,7 @@ If Calculate fails, BA tells you why and puts the same reason in the summary box
 - *"No taxi route to Gate C 9. It isn't connected to the taxiway network you're on."*
 - *"No taxi route from here. You aren't on the connected taxiway network, and the way onto it crosses runway 13."* BA refuses to steer you across a runway on ground its data does not map.
 - *"Gate list updated from GSX. Please choose the destination again."* GSX finished loading and the stand list changed. Choose your stand again and recalculate.
+- *"The stands listed now fit the aircraft now loaded. Please choose the destination again."* You changed aircraft since you chose the stand, and with Show fitting only ticked it is not in the list for the new one. You can hear this as the window opens, too.
 - *"No taxi path data available for this airport."*, *"Could not find a nearby taxiway node."* or *"Could not calculate a route to the destination."* Usually missing or broken taxiway data in the scenery.
 
 ## Starting Guidance {#taxi-starting}

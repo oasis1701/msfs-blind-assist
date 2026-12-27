@@ -820,8 +820,18 @@ public partial class IniBuildsA350Definition
     private readonly A350ModuleWatchdog _watchdog = new();
     private ScreenReaderAnnouncer? _watchdogAnnouncer;
 
-    /// <summary>Whether a flight runs (tests set it).</summary>
-    internal Func<SimConnect.SimConnectManager, bool> FlightRunning { get; set; } = sim => sim.FlightRunning;
+    /// <summary>Whether a flight in the A350 runs (tests set it).</summary>
+    internal Func<SimConnect.SimConnectManager, bool> FlightRunning { get; set; } = InA350Flight;
+
+    /// <summary>A flight in the A350, by its title or its type (a livery's title need not name the A350): not with another aircraft loaded while this profile stays (MSFS 2024's World
+    /// Photographer brings its own, and the pilot heard that the A350's module had stopped, 2026-12-24).</summary>
+    /// <remarks>Only once this connection has named an aircraft: a simulator that starts takes the connection minutes before that, and
+    /// the title is still the last session's (the pilot heard over the loading screen that the A350 is not found, 2026-12-25).</remarks>
+    internal static bool InA350Flight(SimConnect.SimConnectManager sim) =>
+        InA350Flight(sim.IsFullyConnected, sim.FlightRunning, sim.CurrentAircraftTitle, sim.CurrentAircraftIcaoType);
+
+    internal static bool InA350Flight(bool aircraftNamed, bool flightRunning, string title, string icao) => aircraftNamed &&
+        flightRunning && (title.Contains("A350", StringComparison.OrdinalIgnoreCase) || icao is "A359" or "A35K");
 
     /// <summary>The module watchdog (<see cref="A350ModuleWatchdog"/>) at a batch end, on what the cache holds: an unchanged
     /// heartbeat is not delivered again, the sim's clock is each batch.</summary>

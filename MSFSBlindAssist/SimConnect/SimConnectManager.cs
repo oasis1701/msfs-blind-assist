@@ -45,6 +45,8 @@ public partial class SimConnectManager
 
     // Events
     public event EventHandler<string>? ConnectionStatusChanged;
+    /// <summary>The status line for the aircraft loaded now, on a connection that is already complete: shown, never spoken.</summary>
+    public event EventHandler<string>? ConnectedLineChanged;
     public event EventHandler<string>? SimulatorVersionDetected;
     public event EventHandler<SimVarUpdateEventArgs>? SimVarUpdated;
 
@@ -193,7 +195,7 @@ public partial class SimConnectManager
     // Connection state
     public bool IsConnected { get; private set; }
     public bool IsFullyConnected { get; private set; } // Set to true after aircraft detection completes
-    public double AircraftWingSpan { get; private set; } // Wing span in feet, populated on connect
+    public double AircraftWingSpan { get; private set; } // Wing span in feet, taken on connect and as another aircraft loads
 
     /// <summary>
     /// GSX's own <c>L:FSDT_GSX_COUATL_STARTED</c>, read over the main SimConnect
@@ -448,6 +450,7 @@ public partial class SimConnectManager
     // Aircraft connection announcement - wait for both aircraft info and ATC data
     private AircraftInfo? pendingAircraftInfo = null;
     private bool atcDataReceived = false;
+    private string _identityAtcModel = "";   // the ATC MODEL the identity was last taken with (TakeIdentity)
 
     // Simulator version detection
     public string DetectedSimulatorVersion { get; private set; } = "Unknown";
@@ -1448,6 +1451,11 @@ public partial class SimConnectManager
         reconnectTimer.Stop();
         _detectRetryTimer.Stop();
         Log.Debug("SimConnect", "Reconnect timer stopped");
+
+        // Half an answer (a title without its ATC model) goes with its connection: the next one's retries would complete it with the last
+        // session's aircraft while the simulator still starts ([SIM-23]). The identity itself stays.
+        pendingAircraftInfo = null;
+        atcDataReceived = false;
 
         // Disconnect MobiFlight WASM module
         if (mobiFlightWasm != null)

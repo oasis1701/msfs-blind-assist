@@ -122,6 +122,7 @@ public class A350ModuleWatchdogCalloutTests
             ReadFresh = (_, _, _) => Task.FromResult<double?>(null),
             Cached = (_, key) => _cache.TryGetValue(key, out var v) ? v : null,
             IsMuted = key => _muted.Contains(key),
+            FlightRunning = _ => true,   // a flight in the A350
             ActiveBatches = _ => new[] { 0 },
         };
         _def.Attach(new MSFSBlindAssist.SimConnect.SimConnectManager(IntPtr.Zero));

@@ -267,7 +267,8 @@ ID, the reporting lines. It has no key; the tablet's Load Save did not bring the
 
 - `A350ModuleWatchdog` says "A350 module stopped responding: its displays and controls no longer work" once
   `INI_UPDATELOOP_HEARTBEAT` has stood still 10 s of sim time and of wall time, and "A350 module responding again". With
-  no flight running ([SIM-22]: the main menu, the world map, a load) it watches nothing and starts afresh.
+  no flight running ([SIM-22]: the main menu, the world map, a load) or another aircraft loaded ([SIM-23]: neither the
+  title names the A350 nor the type is A359 or A35K) it watches nothing and starts afresh.
 - `A350CrashWindow` (with `Resources/coherent-a350-crash-window.js`) reads the window's lines into one sentence and
   `A350CrashWatch` says it once. They are wired ([A350-35]): `A350CrashPoll` asks the window through `A350CrashView` every
   3 s, in the center upper unit's view, on a loop of its own and only in a free turn of `A350UnitViews.Gate`, only while
