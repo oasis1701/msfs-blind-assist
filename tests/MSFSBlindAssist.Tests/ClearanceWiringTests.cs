@@ -120,7 +120,7 @@ public class ClearanceWiringTests
     {
         string load = Member(RoutingSource(), "public string? LoadRoute(");
 
-        int gateStart = load.IndexOf("bool leaveOut = undriven > 0", StringComparison.Ordinal);
+        int gateStart = load.IndexOf("leaveOut = undriven > 0", StringComparison.Ordinal);
         Assert.True(gateStart >= 0, "the leave-out gate not found");
         string gate = load[gateStart..load.IndexOf(';', gateStart)];
         Assert.Contains("UndrivenClearanceStart.TurnPicksAllow(undriven, turnPicks?.Keys)", gate);

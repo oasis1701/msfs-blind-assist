@@ -514,6 +514,8 @@ public partial class TaxiGuidanceManager
                     crossStart ??= aircraftNearestNode;
 
                     var crossRouter = new TaxiRouter(_graph) { EntryPicked = _runwayEntryPicked };
+                    if (string.IsNullOrEmpty(startTaxiwayName) && !landingRolloutRoute)
+                        crossRouter.Aircraft = StraightOnFrom(aircraftLat, aircraftLon, aircraftHeading + aircraftHeadingMagVar);
                     crossingRoute = crossRouter.FindCrossComponentPath(
                         crossStart.NodeId, destinationNodeId, taxiwaySequence,
                         isRunwayDestination, TaxiRouter.UNCHARTED_CROSSING_MAX_M,
@@ -584,6 +586,12 @@ public partial class TaxiGuidanceManager
                 settledStartNodeId = runwayStart.NodeId;
             }
 
+            // From here on every cleared route is built from the aircraft: one that would open by turning it round goes
+            // on ahead instead where that reaches the clearance too [RTE-49], never from runway pavement. A runway start has
+            // its own order (ahead before behind), and a landing-exit route its own retry below.
+            if (runwayStart == null && string.IsNullOrEmpty(startTaxiwayName) && !landingRolloutRoute)
+                router.Aircraft = StraightOnFrom(aircraftLat, aircraftLon, headingTrue);
+
             firstTwNode = runwayStart == null && firstCleared != null
                 ? SelectFirstTaxiwayEntry(aircraftLat, aircraftLon, headingTrue, firstCleared, destComponentId, destinationNodeId)
                 : null;
@@ -602,25 +610,61 @@ public partial class TaxiGuidanceManager
                 clearanceEntry = leadInEntry;
             if (clearanceEntry != null && taxiwaySequence is { Count: > 1 })
             {
-                // From a runway start the full clearance's route was built just above: Count starts from it.
-                int undriven = UndrivenClearanceStart.Count(
-                    router, clearanceEntry.NodeId, destinationNodeId, taxiwaySequence, isRunwayDestination, out var settled,
-                    fullClearanceRoute: runwayStart != null ? runwayStartRoute : null);
-                // Only a Turn pick keeps a first taxiway in: a stop a step entered keyed to one is kept with no row
-                // below, looked for along the whole route. The step list keeps a finished Via step in front of a stop
-                // still ahead, and a stop keyed to it once kept that taxiway, so the route went back along it behind
-                // the aircraft.
-                bool leaveOut = undriven > 0
-                    // A Turn pick on the first taxiway that stays names the turn from one that would go.
-                    && UndrivenClearanceStart.TurnPicksAllow(undriven, turnPicks?.Keys)
-                    // A runway start keeps its own rule: the route taken must not come back onto the runway.
-                    && (runwayStart == null || !RouteRunwayStart.RouteReturnsToRunway(
-                            runwayShapes!, settled!.Segments, aircraftLat, aircraftLon, headingTrue));
-                // The route just built is the one the start from this node builds below.
-                if (undriven == 0 || leaveOut)
+                TaxiNode entry = clearanceEntry;
+                List<string> cleared = taxiwaySequence;
+                int undriven = 0;
+                bool leaveOut = false;
+                JudgeStart();
+                // The way straight on [RTE-49] can be too long a lead-in where the route that turns round is not: a turn-round on
+                // the pavement is still better than a straight line over the grass. Judged here, before anything is left out: the
+                // route the pilot then gets can turn back at a taxiway the way straight on drove, or drive one it did not.
+                if (router.Aircraft != null
+                    && LeadInRefused(settledRoute, cleared[leaveOut ? undriven : 0]))
                 {
-                    settledRoute = settled;
-                    settledStartNodeId = clearanceEntry.NodeId;
+                    router.Aircraft = null;
+                    JudgeStart();
+                }
+
+                void JudgeStart()
+                {
+                    // From a runway start the full clearance's route was built just above: Count starts from it.
+                    undriven = UndrivenClearanceStart.Count(
+                        router, entry.NodeId, destinationNodeId, cleared, isRunwayDestination, out var settled,
+                        fullClearanceRoute: runwayStart != null ? runwayStartRoute : null);
+                    // Only a Turn pick keeps a first taxiway in: a stop a step entered keyed to one is kept with no row
+                    // below, looked for along the whole route. The step list keeps a finished Via step in front of a stop
+                    // still ahead, and a stop keyed to it once kept that taxiway, so the route went back along it behind
+                    // the aircraft.
+                    leaveOut = undriven > 0
+                        // A Turn pick on the first taxiway that stays names the turn from one that would go.
+                        && UndrivenClearanceStart.TurnPicksAllow(undriven, turnPicks?.Keys)
+                        // A runway start keeps its own rule: the route taken must not come back onto the runway.
+                        && (runwayStart == null || !RouteRunwayStart.RouteReturnsToRunway(
+                                runwayShapes!, settled!.Segments, aircraftLat, aircraftLon, headingTrue));
+                    // The route just built is the one the start from this node builds below; a taxiway kept for a Turn
+                    // pick needs the full clearance's.
+                    if (undriven == 0 || leaveOut)
+                    {
+                        settledRoute = settled;
+                        settledStartNodeId = entry.NodeId;
+                    }
+                    else if (runwayStart == null)
+                    {
+                        settledRoute = router.FindConstrainedPath(entry.NodeId, destinationNodeId, cleared,
+                            destinationIsRunway: isRunwayDestination);
+                        settledStartNodeId = entry.NodeId;
+                    }
+                }
+
+                // Whether the start below would refuse this route as a lead-in onto the first taxiway that stays.
+                bool LeadInRefused(TaxiRoute? judged, string firstStaying)
+                {
+                    if (judged is not { Segments.Count: > 0 }) return true;
+                    if (SelectFirstTaxiwayEntry(aircraftLat, aircraftLon, headingTrue, firstStaying, destComponentId, destinationNodeId)
+                        is not { } onFirst || onFirst.NodeId == entry.NodeId) return false;
+                    double gap = TaxiGraph.FastDistanceMeters(aircraftLat, aircraftLon, onFirst.Latitude, onFirst.Longitude);
+                    return gap > TaxiLeadIn.TriggerMeters && !TaxiLeadIn.IsAcceptable(
+                        TaxiLeadIn.Extract(judged, firstStaying).DistanceMeters, gap, judged.ConstrainedFallbackReason);
                 }
                 if (leaveOut)
                 {
@@ -879,6 +923,20 @@ public partial class TaxiGuidanceManager
                     leadIn = TaxiLeadIn.Extract(route, firstCleared!);
                     accepted = TaxiLeadIn.IsAcceptable(
                         leadIn.DistanceMeters, leadInGap, route.ConstrainedFallbackReason);
+                }
+                // The way straight on [RTE-49] too long a lead-in onto a lone cleared taxiway: the route that turns round
+                // is judged instead. (With more than one it was, where the taxiways to leave out were counted.)
+                if (!accepted && router.Aircraft != null)
+                {
+                    router.Aircraft = null;
+                    if (router.FindConstrainedPath(startNode!.NodeId, destinationNodeId, taxiwaySequence!,
+                            destinationIsRunway: isRunwayDestination) is { Segments.Count: > 0 } turning)
+                    {
+                        route = turning;
+                        leadIn = TaxiLeadIn.Extract(route, firstCleared!);
+                        accepted = TaxiLeadIn.IsAcceptable(
+                            leadIn.DistanceMeters, leadInGap, route.ConstrainedFallbackReason);
+                    }
                 }
                 if (!accepted)
                 {
@@ -2080,9 +2138,7 @@ public partial class TaxiGuidanceManager
         double offNose = Math.Abs(TaxiGraph.NormalizeAngle(
             NavigationCalculator.CalculateBearing(aircraftLat, aircraftLon, nearest.Latitude, nearest.Longitude) - headingTrue));
         if (!RouteStartAnchorLaw.NearestIsBehind(nearestM, offNose)) return nearest;
-        bool atStand = _graph.Nodes.Values.Any(n => n.Type == TaxiNodeType.Parking
-            && TaxiGraph.FastDistanceMeters(aircraftLat, aircraftLon, n.Latitude, n.Longitude) <= RouteStartAnchorLaw.StandRadiusMetres);
-        if (atStand) return nearest;
+        if (IsAtStand(aircraftLat, aircraftLon)) return nearest;
         var ahead = _graph.FindNearestNodeInDirection(
             aircraftLat, aircraftLon, headingTrue, requiredComponentId: destComponentId, excludeBridgeOnlyStandStubs: true);
         if (ahead == null || ahead.NodeId == nearest.NodeId) return nearest;
@@ -2092,6 +2148,18 @@ public partial class TaxiGuidanceManager
                           $"behind ({nearestM:F0} m, {offNose:F0} deg off the nose)");
         return ahead;
     }
+
+    private bool IsAtStand(double lat, double lon)
+        => _graph!.Nodes.Values.Any(n => n.Type == TaxiNodeType.Parking
+            && TaxiGraph.FastDistanceMeters(lat, lon, n.Latitude, n.Longitude) <= RouteStartAnchorLaw.StandRadiusMetres);
+
+    /// <summary>The aircraft for <see cref="TaxiRouter.Aircraft"/>: null at a stand, where "ahead" is the terminal
+    /// and the pushback turns the aircraft, and on runway pavement, where it is a run along the runway. No runway gate
+    /// sees that one: a route that starts on the pavement does not enter it (KNZY "B2, G" to a runway, 255 m for 40).</summary>
+    private RouteAircraft? StraightOnFrom(double lat, double lon, double headingTrue)
+        => LegacyTurnRoundForHarness || IsAtStand(lat, lon)
+            || RunwayPavement.IsOnPavement(lat, lon, _graph!.RunwayCenterlines)
+            ? null : new RouteAircraft(lat, lon, headingTrue);
 
     /// <summary>
     /// Attempts to recalculate the route from the current position to the destination.
@@ -4301,6 +4369,9 @@ public partial class TaxiGuidanceManager
 
     /// <summary>Virtual-pilot harness only: keep the short way round on an opening near-reversal for A/B measurement. Never set in the app.</summary>
     internal static bool LegacyTurnSideForHarness;
+
+    /// <summary>Virtual-pilot harness only: keep a cleared route that opens by turning the aircraft round for A/B measurement. Never set in the app.</summary>
+    internal static bool LegacyTurnRoundForHarness;
 
     /// <summary>How far back along the route a destination hold found on runway pavement may move.</summary>
     private const double HOLD_OFF_PAVEMENT_LOOKBACK_M = 200.0;

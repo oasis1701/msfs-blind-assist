@@ -51,6 +51,7 @@ if (Environment.GetEnvironmentVariable("VP_LEGACY_REVENTRY") == "1") TaxiGuidanc
 if (Environment.GetEnvironmentVariable("VP_LEGACY_RWYSTART") == "1") TaxiGuidanceManager.LegacyRunwayStartForHarness = true;
 if (Environment.GetEnvironmentVariable("VP_LEGACY_TURNSIDE") == "1") TaxiGuidanceManager.LegacyTurnSideForHarness = true;
 if (Environment.GetEnvironmentVariable("VP_LEGACY_LINEUPLEAD") == "1") TaxiGuidanceManager.LegacyLineupNoLeadForHarness = true;
+if (Environment.GetEnvironmentVariable("VP_LEGACY_TURNROUND") == "1") TaxiGuidanceManager.LegacyTurnRoundForHarness = true;
 #endif
 var logSink = new List<string>();
 bool captureLog = false;
