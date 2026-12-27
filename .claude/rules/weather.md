@@ -19,7 +19,6 @@ paths:
   - "tests/MSFSBlindAssist.Tests/**/*Metar*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*WindReadout*.cs"
   - "MSFSBlindAssist/Forms/METARReportForm.cs"
-  - "MSFSBlindAssist/MainForm.Announcers.cs"
   - "MSFSBlindAssist/MainForm.AircraftSwitch.cs"
 ---
 # Weather and ActiveSky rules
@@ -41,3 +40,5 @@ Loaded when Claude reads matching code. Background: docs/weather.md. Full text o
 - [WX-13] The AS mode-change announcement is baseline-first (`ActiveSkyModeTracker`, silent at startup/connect) and its baseline SURVIVES unreachable gaps: `ActiveSkyWeatherMonitor` feeds it only successful reads and never re-seeds it where it resets the weather baseline, so AS returning in another mode is spoken. Full: docs/invariants/weather.md#wx-13
 - [WX-14] `RouteAdvisoryLocator.ComputeFactsAsync` position-matches ONLY the first block of the positional `GetActiveSigmetsAt` probe (later blocks are bundled, unrelated). A probe match only STRENGTHENS Inside, never derive outside or Leave from it going away; except `BuildFact` drops it beyond `ProbeTrustMarginNm` outside the advisory's own whole shape. Full: docs/invariants/weather.md#wx-14
 - [WX-15] The route-advisory tracker also resets on a turnaround liftoff: the `SIM_ON_GROUND` edge in `MainForm.Announcers.cs` calls `_routeAdvisoryProximity.Reset()` when `TurnaroundLiftoffDetector.ObserveEdge` fires (touchdown, ≥5 min dwell, liftoff), or flight 2 loses a surviving key's Approach; never on a touch-and-go or the first departure. Full: docs/invariants/weather.md#wx-15
+- [WX-16] `ActiveSkyWeatherMonitor` says a refreshed report only while `FlightRuns` (a menu may pass: see full) and only when its words differ from those last said for that station (`Take`; the last eight). The refresh is found by the METAR of the aircraft's own position, the sentence reads the nearest station's. Else `RefreshDue` keeps the OLD baseline. Full: docs/invariants/weather.md#wx-16
+- [WX-17] ActiveSky's own error sentence (`ActiveSkyFormatting.IsErrorAnswer`) is no route advisory: `CheckRouteAdvisoriesAsync` freezes that tick and says nothing, while the radar's route-advisory box still shows the sentence, never "No advisories on route". Full: docs/invariants/weather.md#wx-17

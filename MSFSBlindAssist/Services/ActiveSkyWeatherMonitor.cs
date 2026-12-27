@@ -94,6 +94,18 @@ public class ActiveSkyWeatherMonitor : IDisposable
     /// <summary>Stops further work after Dispose so a pending tick can't fire announcements late.</summary>
     private bool _disposed;
 
+    /// <summary>What was last read out for each of the last few stations, oldest first: a station's same words are never
+    /// said again ([WX-16]).</summary>
+    private readonly List<(string Station, string Spoken)> _lastSpoken = new();
+
+    /// <summary>How many stations <see cref="_lastSpoken"/> holds: the few an aircraft can sit between.</summary>
+    internal const int StationsRemembered = 8;
+
+    /// <summary>Whether a flight runs. While it says no, the nearest station is that of the menu's own position, so
+    /// nothing is said, and a refresh found then waits for the flight ([WX-16], also on how far the simulator's
+    /// "Sim" event alone tells a menu from a flight).</summary>
+    public Func<bool> FlightRuns { get; set; } = () => true;
+
     /// <summary>Wall-clock UTC of the last announcement fired by this monitor. Used by the user-configurable throttle.</summary>
     private DateTime _lastAnnouncedAt = DateTime.MinValue;
 
@@ -192,7 +204,7 @@ public class ActiveSkyWeatherMonitor : IDisposable
             // (weather.md §10a: the read happens right after the conditions fetch succeeds).
             if (conditions != null && Settings.SettingsManager.Current.AnnounceTurbulenceEnabled)
             {
-                string? turb = _turbulenceTracker.Observe(conditions.AmbientTurbulence);
+                string? turb = TurbulenceToSay(conditions.AmbientTurbulence);
                 if (turb != null && !_disposed)
                 {
                     Log.Debug("Services", $"turbulence: \"{turb}\"");
@@ -208,48 +220,7 @@ public class ActiveSkyWeatherMonitor : IDisposable
 
             // Decide whether this poll represents a real AS refresh.
             string normalized = NormalizeMetar(positionMetar);
-            bool isRefresh = DetectRefresh(conditions.TimeStamp, normalized);
-
-            if (!_hasBaseline)
-            {
-                _lastTimeStamp = conditions.TimeStamp;
-                _lastNormalizedMetar = normalized;
-                _hasBaseline = true;
-                Log.Debug("Services", 
-                    $"baseline: ts={_lastTimeStamp} normalized='{normalized}'");
-                return;
-            }
-
-            if (!isRefresh)
-            {
-                Log.Debug("Services", 
-                    $"tick: unchanged (ts={conditions.TimeStamp}, last={_lastTimeStamp})");
-                return;
-            }
-
-            Log.Debug("Services", 
-                $"tick: REFRESH detected ts {_lastTimeStamp}→{conditions.TimeStamp}");
-
-            // User-configurable hard floor on announcement rate. Applied on TOP
-            // of the smart change-detection so a positive setting strictly
-            // limits how often the user hears an update, regardless of how
-            // many genuine refreshes AS reports. Throttled poll keeps the
-            // OLD baseline so a still-pending change announces immediately
-            // once the throttle window passes (instead of being silently
-            // absorbed).
-            if (IntervalMinutes > 0
-                && _lastAnnouncedAt != DateTime.MinValue
-                && DateTime.UtcNow - _lastAnnouncedAt < TimeSpan.FromMinutes(IntervalMinutes))
-            {
-                Log.Debug("Services", 
-                    $"tick: refresh detected but throttled — last announce was {(DateTime.UtcNow - _lastAnnouncedAt).TotalMinutes:F1}m ago, interval={IntervalMinutes}m");
-                return;
-            }
-
-            _lastTimeStamp = conditions.TimeStamp;
-            _lastNormalizedMetar = normalized;
-
-            if (_disposed) return;
+            if (!RefreshDue(conditions.TimeStamp, normalized, DateTime.UtcNow) || _disposed) return;
 
             // For the announcement label we want a real airport ICAO. The
             // closest-station METAR provides that; if the endpoint isn't
@@ -258,11 +229,18 @@ public class ActiveSkyWeatherMonitor : IDisposable
             string? closestMetar = await _activeSky.GetClosestStationMetarAsync();
             string spoken = BuildAnnouncement(closestMetar, positionMetar, conditions);
 
-            if (!_disposed && !string.IsNullOrEmpty(spoken))
+            if (_disposed) return;
+
+            string station = DecodeMetar(string.IsNullOrWhiteSpace(closestMetar) ? positionMetar : closestMetar).Station;
+            if (Take(conditions.TimeStamp, normalized, station, spoken))
             {
                 Log.Debug("Services", $"announcing: \"{spoken}\"");
                 _announcer.Announce(spoken);
                 _lastAnnouncedAt = DateTime.UtcNow;
+            }
+            else
+            {
+                Log.Debug("Services", "refresh not said: no flight runs, or the station's report reads as it was last said");
             }
         }
         catch (Exception ex)
@@ -273,6 +251,73 @@ public class ActiveSkyWeatherMonitor : IDisposable
         {
             _polling = false;
         }
+    }
+
+    /// <summary>The turbulence change to say. While no flight runs none is, and the next flight starts with a silent
+    /// baseline ([WX-16]).</summary>
+    internal string? TurbulenceToSay(double turbulence)
+    {
+        string? change = _turbulenceTracker.Observe(turbulence);
+        if (FlightRuns()) return change;
+        _turbulenceTracker.Reset();
+        return null;
+    }
+
+    /// <summary>Whether this poll shows a refresh to read now. The first poll only sets the baseline. While no flight runs, and
+    /// inside the pilot's interval, the OLD baseline stays, so a refresh found then is read once it may be, not lost.</summary>
+    internal bool RefreshDue(long timeStamp, string normalized, DateTime nowUtc)
+    {
+        if (!_hasBaseline)
+        {
+            _lastTimeStamp = timeStamp;
+            _lastNormalizedMetar = normalized;
+            _hasBaseline = true;
+            Log.Debug("Services", $"baseline: ts={timeStamp} normalized='{normalized}'");
+            return false;
+        }
+
+        if (!DetectRefresh(timeStamp, normalized))
+        {
+            Log.Debug("Services", $"tick: unchanged (ts={timeStamp}, last={_lastTimeStamp})");
+            return false;
+        }
+
+        Log.Debug("Services", $"tick: REFRESH detected ts {_lastTimeStamp}→{timeStamp}");
+        if (!FlightRuns())
+        {
+            Log.Debug("Services", "tick: refresh kept for the flight, none runs");
+            return false;
+        }
+
+        // User-configurable hard floor on announcement rate, on TOP of the smart change-detection: a positive setting
+        // strictly limits how often the user hears an update, however many genuine refreshes AS reports.
+        if (IntervalMinutes > 0
+            && _lastAnnouncedAt != DateTime.MinValue
+            && nowUtc - _lastAnnouncedAt < TimeSpan.FromMinutes(IntervalMinutes))
+        {
+            Log.Debug("Services",
+                $"tick: refresh detected but throttled — last announce was {(nowUtc - _lastAnnouncedAt).TotalMinutes:F1}m ago, interval={IntervalMinutes}m");
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>Takes a due refresh in as the new baseline, and tells whether its sentence is said: only when it reads
+    /// differently from the one last said for that station. A refresh is found by the METAR of the aircraft's own POSITION,
+    /// which moves with the aircraft, while the sentence reads the nearest STATION's: at the stand and in the climb the same
+    /// words came every minute (2026-12-23). The flight can end while the station is asked for: then nothing is taken in.</summary>
+    internal bool Take(long timeStamp, string normalized, string station, string spoken)
+    {
+        if (!FlightRuns()) return false;
+
+        _lastTimeStamp = timeStamp;
+        _lastNormalizedMetar = normalized;
+
+        bool known = _lastSpoken.Contains((station, spoken));
+        _lastSpoken.RemoveAll(last => last.Station == station);
+        _lastSpoken.Add((station, spoken));
+        if (_lastSpoken.Count > StationsRemembered) _lastSpoken.RemoveAt(0);
+        return !known;
     }
 
     /// <summary>

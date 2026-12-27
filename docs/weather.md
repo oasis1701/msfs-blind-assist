@@ -219,6 +219,15 @@ gate change but never ticked "Auto-announce weather state changes" will go silen
 upgrading. That's the intended decoupling (the AS switch alone must never start the spoken
 weather updates), not a regression.
 
+**What it says, and when (WX-16):** a refreshed report is read only in a flight, and only when its
+words differ from those last said for that station; the last eight stations are remembered, so a
+nearest station alternating between two airports is not read at every change. While no flight runs
+(`FlightRuns`) the old baseline stays, so weather that arrives during the load is read in the
+flight; a change of turbulence is not said there either (`TurbulenceToSay`). That silence reaches as
+far as `SimConnectManager.FlightRunning` does: by MSFS 2024's "Sim" event alone a flight "runs" at
+the main menu and through most of a load. ActiveSky's own error sentence, which it sends with HTTP
+200, is no route advisory (WX-17). Both in full: [invariants/weather.md](invariants/weather.md#wx-16).
+
 That invariant is scoped to the `ActiveSkyWeatherMonitor`'s decoded-weather updates
 (`ShouldRun`, above) — it does not extend to every AS-gated announcer. The route-advisory
 announce (§12d) is DELIBERATELY independent of the "Auto-announce weather state changes" master

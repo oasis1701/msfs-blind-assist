@@ -7,6 +7,7 @@ public class MonitorFlightStateWiringTests
 {
     [Theory]
     [InlineData("groundTrafficMonitor.PausedCheck = () => simConnectManager.IsPaused;")]
+    [InlineData("FlightRuns = () => simConnectManager.FlightRunning")]
     public void MainForm_hands_the_monitors_the_simulators_own_state(string wiring)
         => Assert.Contains(wiring, File.ReadAllText(Path.Combine(ClaudeContextBudgetTests.RepoRoot(), "MSFSBlindAssist", "MainForm.cs")), StringComparison.Ordinal);
 }

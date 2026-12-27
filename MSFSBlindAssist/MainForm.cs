@@ -1169,7 +1169,7 @@ public partial class MainForm : Form
         // AS code may run at all, and even when it's on but AS isn't running, each
         // poll would be a ~1.2 s parallel-probe timeout.
         activeSkyWeatherMonitor = new MSFSBlindAssist.Services.ActiveSkyWeatherMonitor(
-            new MSFSBlindAssist.Services.ActiveSkyClient(), announcer);
+            new MSFSBlindAssist.Services.ActiveSkyClient(), announcer) { FlightRuns = () => simConnectManager.FlightRunning };
         activeSkyWeatherMonitor.IntervalMinutes =
             MSFSBlindAssist.Settings.SettingsManager.Current.WeatherAutoAnnounceIntervalMinutes;
         activeSkyWeatherMonitor.Enabled = MSFSBlindAssist.Services.ActiveSkyWeatherMonitor

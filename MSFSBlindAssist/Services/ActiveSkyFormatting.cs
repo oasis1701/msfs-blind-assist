@@ -282,6 +282,10 @@ public static class ActiveSkyFormatting
         @"^(\S{3,4}\s+(SIGMET|AIRMET)|CONVECTIVE\s+SIGMET)\s+\S+",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    /// <summary>True for ActiveSky's own error sentence ("Error: A flight plan is not loaded in Active sky …", its answer
+    /// until it has loaded a plan). The radar box shows it; it is no advisory to announce ([WX-17]).</summary>
+    internal static bool IsErrorAnswer(string raw) => raw.TrimStart().StartsWith("Error:", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// Parses the route-advisories response. The REAL hit format (live capture
     /// 2026-07-12) is consecutive 3-line advisories — header / "Valid until:" / body —

@@ -2879,7 +2879,8 @@ public partial class MainForm
             if (simConnectManager.IsConnected) simConnectManager.RequestAircraftPosition();
 
             string? raw = await weatherActiveSky.GetRouteAdvisoriesTextAsync();
-            if (raw == null) return;                              // failed fetch: tracker untouched (frozen tick)
+            // failed fetch, or ActiveSky's own error (no plan loaded yet, [WX-17]): tracker untouched (frozen tick)
+            if (raw == null || MSFSBlindAssist.Services.ActiveSkyFormatting.IsErrorAnswer(raw)) return;
 
             var advisories = MSFSBlindAssist.Services.ActiveSkyFormatting.ParseRouteAdvisories(raw);
 
