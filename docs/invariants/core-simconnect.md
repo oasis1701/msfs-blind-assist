@@ -45,3 +45,11 @@ Measured live on 2026-10-17 with a throwaway SimConnect probe on MSFS 2024 (buil
 - Each subscription (`Pause_EX1`, `Sim`, and the CHANGED slew and rate requests) delivers its current state at once, which is why the first delivery only seeds: connecting to an already-paused sim stays silent.
 
 Not measured: MSFS 2020, where a pause may report only bit 1 and so go unspoken; re-measure there before widening the bits spoken. Replay (MSFS 2024): no signal found yet; `Replay`, `ReplayStart`, `ReplayStop`, `REPLAY_PLAY`/`PAUSE`/`TOGGLE`, `TOGGLE_REPLAY` and the simvars `IS IN REPLAY`, `IS REPLAY ACTIVE`, `REPLAY STATE`, `IS REPLAY`, `SIM REPLAY`, `REPLAY` are all unrecognized, and replay could not be started on a parked aircraft with nothing recorded.
+
+## SIM-25
+
+- A `COMException` out of `ReceiveMessage` is never only logged: a crashed or killed simulator sends no quit message, and that one failed read is all that tells of it. `DropIfConnectionDead` asks the same connection again and disconnects if that fails too; one failure alone proves nothing.
+
+Measured on 2026-12-24: MSFS 2024 crashed (out of memory) at 15:04:33. At 15:04:44, when its process ended, one `WM_USER_SIMCONNECT` message came and its `ReceiveMessage` threw; no further message followed. The catch logged it as "expected during disconnect" and did nothing, so `IsConnected` stayed true: about 1,900 requests failed in the next five minutes, "Disconnected from simulator" was never said, and the reconnect timer, stopped since the connection, never started, so a restarted simulator would not have been found without restarting the app. A normal quit was never affected: it sends SIMCONNECT_RECV_QUIT, which reaches `OnRecvQuit`.
+
+The second call is there because the managed wrapper raises its events from inside `ReceiveMessage`, so a handler's own failed SimConnect call surfaces at the same place on a healthy connection. It goes through the same handle rather than a new connection: a new one tells whether a simulator runs, not whether this connection still lives. While `Connect` runs, the check waits until it is done, because `Connect` pumps messages with the handle in use. `Disconnect` pumps too, for 500 ms, so it refuses to run inside itself: a second failed read there would clear the handle the outer run still uses.

@@ -1242,7 +1242,7 @@ public partial class MainForm : Form
             // sweep stores the trio.
             Services.AudioOutputRouter.Shared.RequestBaselineSweep();
 
-            simConnectManager.Connect();
+            simConnectManager.StartConnecting();
         };
         connectTimer.Start();
     }
@@ -1672,7 +1672,7 @@ public partial class MainForm : Form
 
         // Clean up managers and resources
         hotkeyManager?.Cleanup();
-        simConnectManager?.Disconnect();
+        simConnectManager?.Shutdown();
         announcer?.Cleanup();
 
         // The router owns an IMMNotificationClient COM registration and a background worker;
