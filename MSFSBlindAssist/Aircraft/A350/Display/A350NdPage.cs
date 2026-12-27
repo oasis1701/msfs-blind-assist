@@ -319,6 +319,13 @@ public static class A350NdPage
                     reads = CourseSign.Replace(reads, "°");
                 }
             }
+            // With a temporary plan the DIR TO panel's course box stays on the screen, over the vertical display, though the panel is closed
+            // (EMER2F not inserted yet, OMDB, 2026-12-25: "244°").
+            else if (name == "Field" && c.X >= CourseBoxLeft && CourseSign.IsMatch(reads))
+            {
+                name = "DIR TO course";
+                reads = CourseSign.Replace(reads, "°");
+            }
             lines.Add((top, c.X, new MfdLine("field", $"{name}: {reads}, {value[0].ColourName}", c.Cx, c.Cy)));
             // A dropdown's box is wider than its text box: the part beyond it is the arrow, which opens the list a click in the
             // text box does not (live: it starts typing).
@@ -351,7 +358,7 @@ public static class A350NdPage
         // area. Red and amber are the ND's flags; a figure is a scale's. Each once, its nearest; the ANF's are its own (below).
         // On 2.0.0 a range map draws its compass as the airport map does (local -3,-517 and -3,-272): its range rings tell it apart.
         var rings = RangeRingLabels(nd);
-        bool anfDrawn = tabs.Count > 0 || rings.Count == 0 && A350NdMap.FrameOf(nd) != null;
+        bool anfDrawn = tabs.Count > 0 || rings.Count == 0 && (A350NdMap.FrameOf(nd) != null || A350NdMap.HasAirportTitle(nd));
         var names = new List<MfdLine>();
         var placedPath = new List<string>();
         if (!anfDrawn)
@@ -364,15 +371,20 @@ public static class A350NdPage
             {
                 taken.Add(t);
                 string place = rangeFrame is { } f ? A350NdMap.PlaceNm(f, t.X, A350NdMap.TrafficSymbolY(t)) : "";
-                var ident = A350NdMap.TrafficIdentOf(nd, t);
+                var ident = A350NdMap.TrafficIdentOf(capture.Texts, t);   // its speed can lie below the screen's edge
                 foreach (var part in ident.Texts) taken.Add(part);
                 if (A350GroundDisplays.TrafficHidden(nd, t)) continue;   // behind the vertical display: not on the screen
                 var (head, tail) = A350NdMap.TrafficWords(ident, capture.Shapes, t);
                 names.Add(new MfdLine("text", $"Traffic {head}{(place.Length > 0 ? ": " + place : "")}{tail}, {t.ColourName}", -1, -1));
             }
+            foreach (var (line, parts) in A350NdMap.TrafficAtEdge(capture.Texts))
+            {
+                foreach (var part in parts) taken.Add(part);
+                if (line != null) names.Add(new MfdLine("text", line, -1, -1));
+            }
             // The flight path's symbols with no name of their own, where each lies (ReadNd says what each is: said once, here).
             if (rangeFrame is { } pathFrame)
-                foreach (var p in A350NdMap.PathSymbolsOf(capture.Shapes))
+                foreach (var p in A350NdMap.PathSymbolsOf(capture.Shapes).Concat(A350NdMap.CircledOnMap(nd, capture.Shapes)))
                 {
                     names.Add(new MfdLine("text", $"{p.Name}, {p.Colour}: {A350NdMap.PlaceNm(pathFrame, p.X, p.Y)}", -1, -1));
                     placedPath.Add($"{p.Name}, {p.Colour}");
@@ -407,6 +419,9 @@ public static class A350NdPage
                 // POSITION/TIME's marker on the path, its time in brackets as a pseudo waypoint's name is: the rule below wants a letter.
                 if (A350NdMap.TimeMarker.Match(name) is { Success: true } marker)
                     name = "Time marker " + marker.Groups[1].Value;
+                // A plan's point named by digits alone ("460", the departure's first leg) is one by its symbol.
+                else if (name.All(char.IsDigit) && A350NdMap.HasWaypointSymbol(t.X, t.Y, t.ColourName, capture.Shapes, false))
+                    name = "Waypoint " + name;
                 else if (name.Length < 2 || name.Contains(' ') || !name.Any(char.IsLetter) || A350NdMap.IsRadarMode(name))
                     continue;
                 if (A350NdMap.IsNavaid(name, t.X, t.Y, t.ColourName, capture.Shapes)) name = "Navaid " + name;

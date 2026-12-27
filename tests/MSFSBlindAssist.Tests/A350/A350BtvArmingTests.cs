@@ -12,16 +12,18 @@ public class A350BtvArmingTests
     // The ND's own capture in a whole inner unit capture (plan v2-04 Task 5: the ND on its own screen, no side to place it).
     private static A350DrawCapture Cap(string fixture) => A350Fixtures.OwnOf(fixture + ".json", "ND")!;
 
-    private const string NeedsLandingRunway = "needs a 2.0.0 capture: the zoomed airport map with a landing runway set, its exits, the LANDING tab";
-
-    [Fact(Skip = NeedsLandingRunway)]
+    // TJSJ, 2.0.0 (2026-12-22): runway 10 set as the landing runway; each taxiway once, nearest the threshold first, the far end last.
+    [Fact]
     public void The_exits_of_the_landing_runway_are_listed()
     {
-        var read = ExitsOf(Cap("v2_nd_cpt_plan_zoom_landing_runway_exits"));
-        Assert.Equal("04", read.Runway);
-        Assert.Equal(new[] { ("E", 220), ("D", 900), ("C", 1420), ("B", 2430), ("A", 3120), ("END", 3140) },
-            read.Exits.Select(e => (e.Name, e.Metres)));
-        Assert.Equal("Runway 04 exits: E 220 meters, D 900, C 1420, B 2430, A 3120, END 3140.", ExitsSentence(read));
+        var read = ExitsOf(Cap("v2_nd_cpt_plan_zoom_landing_tab_10"));
+        Assert.Equal("10", read.Runway);
+        Assert.Equal(new[] { ("J1", 210), ("H1", 220), ("H2", 320) }, read.Exits.Take(3).Select(e => (e.Name, e.Metres)));
+        Assert.Contains(new Exit("H6", 1830), read.Exits);
+        Assert.Equal(new Exit("END", 2330), read.Exits[^1]);
+        Assert.Equal(read.Exits.Count, read.Exits.Select(e => e.Name).Distinct().Count());
+        Assert.StartsWith("Runway 10 exits: J1 210 meters, H1 220, H2 320, ", ExitsSentence(read));
+        Assert.EndsWith(", END 2330.", ExitsSentence(read));
     }
 
     [Fact]
@@ -392,11 +394,12 @@ public class A350BtvArmingTests
         Assert.Null(ExitSetOf(Cap("v2_nd_cpt_plan_zoom_landing_tab_10")));
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the airport map with a BTV exit set")]
+    // In flight, OTHH 34L with 2637 m set (2026-12-24); on its airport map in the approach none is set.
+    [Fact]
     public void The_exit_set_is_read_from_the_nd()
     {
-        Assert.Equal(2430, ExitSetOf(Cap("v2_nd_cpt_plan_zoom_btv_exit_set")));
-        Assert.Null(ExitSetOf(Cap("v2_nd_cpt_plan_zoom_landing_runway_exits")));
+        Assert.Equal(2637, ExitSetOf(Cap("v2_nd_box_landing_tab")));
+        Assert.Null(ExitSetOf(Cap("v2_nd_cpt_plan_zoom_landing_tab_none")));
     }
 
     [Fact]

@@ -31,7 +31,7 @@ public class A350UnlabelledLineTests
     [InlineData("1 2, white", true)]
     [InlineData("250 KT, green", true)]
     [InlineData("1150, green (blinking)", true)]
-    [InlineData("Circled 2, white", false)]
+    [InlineData("Flaps 2 point, white", false)]
     [InlineData("Ground speed: 0, green", false)]
     [InlineData("06R, white", false)]
     [InlineData("TEBGO, green", false)]

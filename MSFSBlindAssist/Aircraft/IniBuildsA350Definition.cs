@@ -279,8 +279,10 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
     }
 
     /// <summary>The colour the cockpit shows a pack in on COND (<see cref="A350.Display.A350CondPacks"/>).</summary>
-    private string? PackColour(int pack) =>
-        _sim is { } sim ? A350.Display.A350CondPacks.Colour(pack, name => Cached(sim, KeyForInput(name))) : null;
+    private string? PackColour(int pack) => A350.Display.A350CondPacks.Colour(pack, Streamed);
+
+    /// <summary>One of the aircraft's variables as the sim streams it, by its own name; null while it is not read.</summary>
+    private double? Streamed(string name) => _sim is { } sim ? Cached(sim, KeyForInput(name)) : null;
 
     /// <summary>The key a streamed variable is read under: the row, light, window or value line that streams it.</summary>
     internal string KeyForInput(string name)
@@ -681,7 +683,7 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             var capture = Ecam?.LatestCapture;
             string? instead = NoDisplayWords(Pfd?.Latest(A350.Display.A350Screen.EngineWarning))
                 ?? (capture is null ? DisplaysRefused() : null);
-            displayText = A350.Display.A350SdText.Build(capture, value, _statusDisplaySymbols, instead, PackColour);
+            displayText = A350.Display.A350SdText.Build(capture, value, _statusDisplaySymbols, instead, PackColour, Streamed);
             return true;
         }
         if (_statusLines.TryGetValue(varKey, out var line))
@@ -878,8 +880,9 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             _lampInputKeys.Add(A350PanelLamps.InputKey(name));   // consumed silently
         }
 
-        // What COND's packs are coloured by (A350CondPacks), where nothing above streams it, consumed silently.
-        foreach (var name in A350.Display.A350CondPacks.Inputs.Where(v => !_keyByName.ContainsKey(v)))
+        // What COND's packs are coloured by (A350CondPacks) and WHEEL's gears are told from (A350WheelGears), where nothing above streams
+        // it, consumed silently.
+        foreach (var name in A350.Display.A350CondPacks.Inputs.Concat(A350.Display.A350WheelGears.Inputs).Where(v => !_keyByName.ContainsKey(v)))
         {
             Register(A350PanelLamps.InputKey(name), name, name, null);
             _lampInputKeys.Add(A350PanelLamps.InputKey(name));

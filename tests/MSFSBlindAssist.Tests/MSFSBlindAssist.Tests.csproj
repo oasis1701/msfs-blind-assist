@@ -33,6 +33,11 @@
     <ProjectReference Include="..\..\tools\LayoutBundle\LayoutBundle.csproj" />
   </ItemGroup>
 
+  <!-- The A350 capture tool's pure half, compiled in: a project reference would build the tool with the solution (CORE-4). -->
+  <ItemGroup>
+    <Compile Include="..\..\tools\A350Capture\Logic\*.cs" LinkBase="Linked\A350Capture" />
+  </ItemGroup>
+
   <!-- Captured wire data the characterization tests read at run time. They resolve it
        relative to AppContext.BaseDirectory, so it has to be copied next to the test
        assembly; without this the fixtures are just loose files in the source tree and

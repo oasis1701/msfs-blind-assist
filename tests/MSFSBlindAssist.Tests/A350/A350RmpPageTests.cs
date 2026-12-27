@@ -16,6 +16,8 @@ public class A350RmpPageTests
 
     // On 2.0.0's stand the transponder is in AUTO: the line at the foot of the pages says no mode.
     private const string Squawk = "SQUAWK : 2000, white";
+    // At OMDB on 2026-12-24 it was in STBY.
+    private const string SquawkStby = "SQUAWK : 2441 - STBY, white";
 
     // Review 3 (M9): a page's rule reads what it knows; a line it does not know was lost on most pages, where the radio page reads the rest.
     [Theory]
@@ -104,11 +106,11 @@ public class A350RmpPageTests
         Assert.Equal("ADK3", Line("v2_rmp1_sqwk", "*IDENT, cyan").Key);
     }
 
-    // The transponder in AUTO, and after IDENT the RMP's message, held until MSG CLR (1.2.8, plan 10).
-    [Fact(Skip = "needs a 2.0.0 capture: the SQWK page after IDENT, its TRANSMITTING IDENT message shown")]
+    // After IDENT the RMP's message stands until MSG CLR (OMDB, 2026-12-25).
+    [Fact]
     public void The_squawk_page_says_the_ident_message()
     {
-        Assert.Equal(new[] { "AUTO, green", "SQWK: 2000, cyan", "*IDENT, cyan", "TRANSMITTING IDENT, white" }, Said("v2_rmp1_sqwk_ident"));
+        Assert.Equal(new[] { "STBY, white", "SQWK: 2000, cyan", "*IDENT, cyan", "TRANSMITTING IDENT, white" }, Said("v2_rmp1_sqwk_ident"));
         Assert.Equal("ADK3", Line("v2_rmp1_sqwk_ident", "*IDENT, cyan").Key);
     }
 
@@ -205,42 +207,42 @@ public class A350RmpPageTests
         Assert.Equal("LSK2", Line("v2_rmp1_menu", "DATALINK ROUTER >, white").Key);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the DATALINK ROUTER page (MENU, DATALINK ROUTER)")]
+    [Fact]
     public void The_router_is_a_list_of_keys()
     {
-        Assert.Equal(new[] { "DATALINK ROUTER, white", "INIT >, white", "COM STATUS >, white", "VHF PROVIDER >, white", "< RETURN, white", Squawk }, Said("v2_rmp1_router"));
-        Assert.Equal("LSK3", Line("v2_rmp1_router", "VHF PROVIDER >, white").Key);
-        Assert.Equal("ADK3", Line("v2_rmp1_router", "< RETURN, white").Key);
+        Assert.Equal(new[] { "DATALINK ROUTER, white", "INIT >, white", "COM STATUS >, white", "VHF PROVIDER >, white", "< RETURN, white", SquawkStby }, Said("v2_rmp1_datalink"));
+        Assert.Equal("LSK3", Line("v2_rmp1_datalink", "VHF PROVIDER >, white").Key);
+        Assert.Equal("ADK3", Line("v2_rmp1_datalink", "< RETURN, white").Key);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the DATALINK INIT page")]
+    [Fact]
     public void The_datalink_init_page_pairs_labels_and_values()
     {
-        var said = Said("v2_rmp1_datalink_init");
+        var said = Said("v2_rmp1_ground1_004");
         Assert.Contains("DATALINK INIT, white", said);
         Assert.Contains("A/C REGISTATION FIELD: N/A, green", said);   // the aircraft's spelling
         Assert.Contains("A/L IDENT: IN / INI, green", said);
-        Assert.Equal("ADK3", Line("v2_rmp1_datalink_init", "< RETURN, white").Key);
+        Assert.Equal("ADK3", Line("v2_rmp1_ground1_004", "< RETURN, white").Key);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the DATALINK COM STATUS page")]
+    [Fact]
     public void The_com_status_page_reads_as_a_table()
     {
-        var said = Said("v2_rmp1_com_status");
+        var said = Said("v2_rmp1_comstatus");
         Assert.Contains("DATALINK COM STATUS, white", said);
         Assert.Contains("VHF 3: EQPT STATUS DATA, DTLNK COM STATUS AVAIL, green", said);
         Assert.Contains("HF 1/2: EQPT STATUS DATA, DTLNK COM STATUS AVAIL, green", said);
         Assert.Contains("SAT: EQPT STATUS DATA, DTLNK COM STATUS AVAIL, green", said);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the VHF DATALINK PROVIDER page")]
+    [Fact]
     public void The_vhf_provider_page_pairs_labels_and_values()
     {
-        var said = Said("v2_rmp1_vhf_provider");
+        var said = Said("v2_rmp1_ground1_006");
         Assert.Contains("VHF DATALINK PROVIDER, white", said);
         Assert.Contains("SCAN MODE: AUTO, green", said);
         Assert.Contains("ACTIVE PROVIDER: CONNECTED, white", said);
-        Assert.Equal("ADK3", Line("v2_rmp1_vhf_provider", "MAN SCAN ACTIVATE, cyan").Key);
+        Assert.Equal("ADK3", Line("v2_rmp1_ground1_006", "MAN SCAN ACTIVATE, cyan").Key);
     }
 
     // RMP 1 switched off with its BRT/OFF knob (L:INI_RMP_BRT_1 0, live 2026-12-19): 2.0.0 still draws all 11 texts of its VHF page and

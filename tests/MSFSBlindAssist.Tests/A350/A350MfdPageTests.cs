@@ -643,15 +643,16 @@ public class A350MfdPageTests
         Assert.DoesNotContain(lines, l => l.StartsWith("Field:"));
     }
 
-    // A checklist (live, C/L MENU > COCKPIT PREPARATION): an item's dot leader reads as a colon, as on the E/WD,
-    // and the line to fill ("____") as blank; cyan is still to do.
+    // PARKING, recorded 2026-12-24 with the engines and the fuel pumps off: an open item's dot leader reads as a colon, as on the E/WD, and
+    // the two the aircraft sensed (drawn green, with no leader) read as checked.
     [Fact]
     public void A_checklist_item_reads_without_its_dot_leader()
     {
-        var lines = Page("v2_mfd_cl_cockpit_prep");
-        Assert.Contains("GEAR PINS & COVERS: REMOVED check box, not checked", lines);
-        Assert.Contains("FUEL QUANTITY: blank KG check box, not checked", lines);
-        Assert.Contains("BARO REF: blank (BOTH) check box, not checked", lines);
+        var lines = Page("v2_mfd_checklist_parking");
+        Assert.Contains("PARKING BRAKE OR CHOCKS: SET check box, not checked", lines);
+        Assert.Contains("WING LIGHTS: OFF check box, not checked", lines);
+        Assert.Contains("ENGINES OFF check box, checked", lines);
+        Assert.Contains("FUEL PUMPs OFF check box, checked", lines);
         Assert.Contains("C/L COMPLETE button", lines);
     }
 
@@ -694,15 +695,16 @@ public class A350MfdPageTests
         Assert.DoesNotContain(PageLines("v2_mfd_cl_menu"), l => l.Spoken.Contains("completed", StringComparison.Ordinal));
     }
 
-    // AFTER START with every item ticked (live 2026-10-28): a ticked item is drawn "PITCH TRIM : T.O", its leader
-    // replaced by a spaced colon; it reads as the unticked one does, "PITCH TRIM: T.O".
+    // COCKPIT PREPARATION with every item ticked, recorded 2026-12-24: a ticked item is drawn "GEAR PINS & COVERS : REMOVED", its leader
+    // replaced by a spaced colon; it reads as the unticked one does, and the line to fill ("____") as blank.
     [Fact]
     public void A_ticked_checklist_item_reads_its_colon_unspaced()
     {
-        var lines = Page("v2_mfd_cl_after_start_ticked");
-        Assert.Contains("ANTI ICE: blank check box, checked", lines);
-        Assert.Contains("PITCH TRIM: T.O check box, checked", lines);
-        Assert.Contains("RUDDER TRIM: NEUTRAL check box, checked", lines);
+        var lines = Page("v2_mfd_checklist_ticked");
+        Assert.Contains("GEAR PINS & COVERS: REMOVED check box, checked", lines);
+        Assert.Contains("FUEL QUANTITY: blank KG check box, checked", lines);
+        Assert.Contains("SIGNS ON/AUTO check box, checked", lines);
+        Assert.Contains("BARO REF: blank (BOTH) check box, checked", lines);
         Assert.DoesNotContain(lines, l => l.Contains(" : "));
     }
 
@@ -1229,30 +1231,33 @@ public class A350MfdPageTests
         Assert.DoesNotContain(lines, l => l.Contains("inop", StringComparison.Ordinal));
     }
 
-    // The temporary F-PLN with BASU1D (live 1.2.8): the MFD font draws symbols as lowercase letters (b right arrow, d degree, f the
-    // overfly triangle). An arrow after an ident is the procedure's turn, in words, after the row's colour. A row's colour is its
+    // The temporary F-PLN with EMER2F at OMDB (2026-12-25), the degree sign drawn as a lowercase d in the MFD's font. A row's colour is its
     // values'; an ident of another colour (the white TO waypoint in a yellow plan) says so once.
-    [Fact(Skip = NeedsCapture + "a temporary F-PLN with a SID inserted (an overfly runway end, a turn arrow, an altitude constraint)")]
+    [Fact]
     public void A_temporary_flight_plan_reads_its_symbols_and_colours()
     {
-        var lines = Page("v2_mfd_fpln_tmpy_sid");
-        Assert.Contains("DER22   BASU1D 218° 1, yellow, overfly, ident white", lines);
-        Assert.Contains("500     C220° 221° 0        500, yellow, ALT magenta", lines);
-        Assert.Contains("BI611   BASU1D 279° 5, yellow, right turn", lines);
-        Assert.Contains("END OF TMPY F-PLN, yellow", lines);
+        var lines = Page("v2_mfd_fpln_tmpy_emer2f");
+        Assert.Contains("ACTIVE/F-PLN; TMPY, yellow", lines);
+        Assert.Contains("460     C299° 299° 1        FL004, yellow, ident white, ALT magenta", lines);
+        Assert.Contains("DB586   EMER2F 242° 4   190  FL025, yellow, SPD magenta, ALT magenta", lines);
+        Assert.Contains("GINLA   EMER2F 245° 9, yellow", lines);
+        Assert.Contains("ERASE * TMPY button, amber", lines);
         Assert.Contains("INSERT * TMPY button, amber", lines);
     }
 
-    // The active F-PLN with predictions (live, BASU1D): an altitude column can hold a constraint's star and the predicted
+    // The active F-PLN with predictions (OMDB to OTHH, 2026-12-25): an altitude column can hold a constraint's star and the predicted
     // altitude, both read; a magenta star is a constraint predicted to be met, an amber one missed, said after the row's colour.
     // A ditto mark stays as drawn, as the A380 window's grid keeps it (question 13).
-    [Fact(Skip = NeedsCapture + "ACTIVE/F-PLN with predictions and a SID's altitude constraints (a constraint star, a ditto mark)")]
+    [Fact]
     public void A_flight_plans_constraint_star_and_ditto_read_as_drawn()
     {
         var lines = Page("v2_mfd_fpln_predictions");
-        Assert.Contains("BI613   BASU1D 295° 4   \"    *5000  00:05, green, ALT constraint met", lines);
-        Assert.Contains("BI453   BASU1D 309° 6   250  5000   00:04, green", lines);
-        Assert.Contains("BI611   BASU1D 279° 6   210  3290   00:02, green, right turn", lines);
+        Assert.Contains("DB586   NABI3F 242° 4   *220 *6060  00:02, green, SPD constraint met, ALT constraint met", lines);
+        Assert.Contains("NABIX   NABI3F 271° 12  \"    FL197  00:09, green", lines);
+        var arrival = Page("v2_mfd_fpln_final_predictions");
+        Assert.Contains("EGNUG   TOSN2V 206° 12  250  *8860  00:34, green, ALT constraint met", arrival);
+        Assert.Contains("MANUAL  TOSN2V 156° 0   *220 \"      00:38, green, SPD constraint met", arrival);
+        Assert.Contains("(FLAP1)            3   \"    \"      00:39, green", arrival);
     }
 
     // After the 1.2.7 hotfix (live 2026-10-28) both MFDs opened on the CRASH REPORTING consent dialog (EULADialog) over DATA/STATUS:
@@ -1284,14 +1289,14 @@ public class A350MfdPageTests
         Assert.Contains("POSITION button", lines);
     }
 
-    // The ILS 12L final at OMDB (live 2026-10-28): the final leg's flight path angle "-3.0" (white) is drawn beside its distance,
+    // The ILS 34L final at OTHH, read at the stand in Dubai (2026-12-25; first seen on 12L at OMDB, 2026-10-28): the final leg's flight path angle "-3.0" (white) is drawn beside its distance,
     // nearer the DIST header than the FPA one; it read "DIST -3.0 (white)". In the grid it is the A380's suffix after the time.
-    [Fact(Skip = NeedsCapture + "ACTIVE/F-PLN scrolled to an ILS final with predictions (its FPA beside the distance)")]
+    [Fact]
     public void A_final_legs_flight_path_angle_reads_as_its_fpa()
     {
         var lines = Page("v2_mfd_fpln_ils_final");
-        var final = Assert.Single(lines, l => l.StartsWith("OMDB12L ", StringComparison.Ordinal));
-        Assert.Equal("OMDB12L C119° 116° 5   144  *60    01:57 FPA -3.0, green, ALT constraint met, FPA white", final);
+        var final = Assert.Single(lines, l => l.StartsWith("OTHH34L ", StringComparison.Ordinal));
+        Assert.Equal("OTHH34L C336° 336° 7   137  *70    00:44 FPA -3.0, green, ALT constraint met, FPA white", final);
     }
 
     // FUEL&LOAD (2.0.0, ZFW and ZFWCG entered): a value then its unit (the unit sits 4 px higher); a second box on a row shares the

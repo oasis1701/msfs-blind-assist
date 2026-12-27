@@ -24,6 +24,21 @@ public class A350MfdListTests
         Assert.Null(ListOf("v2_mfd_active_init"));
     }
 
+    // The long lists of 2.0.0: OTHH 34L's 22 arrivals before and after Page Down's 17 presses (2026-12-24), DIRECT TO's ten waypoints.
+    [Fact]
+    public void A_recorded_long_list_reads_its_place()
+    {
+        var top = ListOf("v2_mfd_star_list_p1");
+        Assert.Equal(new MfdList(9, 0, 22, 0), top);
+        Assert.Equal(17, A350MfdPage.PageDownPresses(top!.Value));
+        Assert.Equal(new MfdList(9, 9, 22, 8), ListOf("v2_mfd_star_list_p2"));
+        Assert.Equal(new MfdList(9, 0, 10, 0), ListOf("v2_mfd_dir_list"));
+
+        var page2 = A350MfdWindow.PageLines(A350MfdFixtures.Own("v2_mfd_star_list_p2"), dark: false).Listed;
+        Assert.Equal("TOSN2J button", page2[A350MfdListSearch.Find(page2, -1, "TOSN")!.Value].Spoken);
+        Assert.Null(A350MfdListSearch.Find(page2, -1, "TRANS"));   // a key of the page, not of the list
+    }
+
     // ATC REQUEST's CLEARANCE list (GENERIC, DEPARTURE, OCEANIC, 40 px apart) has no scrollbar: the 179 px wide fill of the
     // "WHEN CAN WE EXPECT" key flush right of its rows is that key, not a thumb. Three rows, all of them, none scrolled.
     [Fact]

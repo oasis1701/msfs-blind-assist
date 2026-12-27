@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Saves what the iniBuilds A350's displays draw as test fixtures; not part of MSFSBlindAssist.sln.
+       Build: dotnet build tools/A350Capture -c Debug -p:Platform=x64   See README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>13</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MSFSBlindAssist.Tools.A350Capture</RootNamespace>
+    <!-- Same benign WebView2/WindowsBase reference conflict the tests project documents. -->
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\MSFSBlindAssist\MSFSBlindAssist.csproj" />
+    <ProjectReference Include="..\..\MSFSBlindAssist.A350Display\MSFSBlindAssist.A350Display.csproj" />
+    <Reference Include="Microsoft.FlightSimulator.SimConnect">
+      <HintPath Condition="Exists('$(MSFS_SDK)\SimConnect SDK\lib\managed\Microsoft.FlightSimulator.SimConnect.dll')">$(MSFS_SDK)\SimConnect SDK\lib\managed\Microsoft.FlightSimulator.SimConnect.dll</HintPath>
+      <HintPath Condition="!Exists('$(MSFS_SDK)\SimConnect SDK\lib\managed\Microsoft.FlightSimulator.SimConnect.dll')">$(ProjectDir)..\..\lib\managed\Microsoft.FlightSimulator.SimConnect.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <!-- The managed wrapper loads the native library under this name. -->
+    <None Include="..\..\SimConnect_msfs_2024.dll" Link="SimConnect.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The A350's closed display component, from the git-ignored a350-display folder at the repository's root, as the app's own
+       build takes it (CopyA350Display). Without one, give the folder of an installed MSFSBA with the option "component". -->
+  <Target Name="CopyA350DisplayToTool" AfterTargets="Build" Condition="Exists('$(MSBuildProjectDirectory)\..\..\a350-display\A350DisplayEngine.dll')">
+    <ItemGroup>
+      <A350ToolDisplayFile Include="$(MSBuildProjectDirectory)\..\..\a350-display\*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(A350ToolDisplayFile)" DestinationFolder="$(OutDir)a350-display" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

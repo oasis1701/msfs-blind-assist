@@ -32,12 +32,12 @@ public class A350FcuDisplayTests
         }, Read("v2_fcu_flight_selected"));
     }
 
-    // No capture shows a managed target: on the ground with no flight plan a managed push changes nothing.
-    [Fact(Skip = "needs a 2.0.0 capture: a managed speed with a flight plan")]
+    // In the climb out of OMDB with its flight plan (2026-12-24), the speed and the heading managed.
+    [Fact]
     public void Speed_managed_reads_its_dashes_and_dot()
     {
         // The drawn display shows no managed dot to read: a dashed window reads "Dashes" (the owner, 2026-11-25).
-        Assert.Contains("Speed: Dashes, white", Read("v2_fcu_flight_managed_speed"));
+        Assert.Equal(new[] { "Speed: Dashes, white", "Heading: Dashes, white", "Altitude: 4000, white" }, Read("v2_fcu_doh_managed_speed").Take(3));
     }
 
     // SPD/MACH pressed: MACH over the window, its figures "010" (on the stand) or "038" (in flight, the sim's Mach 0.380) with the

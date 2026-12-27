@@ -58,9 +58,11 @@ public static class A350SdText
     /// leaves that display out, which would read as "no power", review 2, Important 2), or the display reader's refusal while there is no
     /// draw (final review I1). With neither and no draw: not available yet.</summary>
     /// <param name="packs"><see cref="A350CondPacks.Colour"/> of each pack, COND's colours put right; none, they stay as drawn.</param>
-    public static string Build(A350DrawCapture? capture, double page, A350SymbolHold? hold, string? instead, Func<int, string?>? packs = null)
+    /// <param name="value">A variable as the sim streams it, for <see cref="A350WheelGears"/>; none, the gears stay as drawn.</param>
+    public static string Build(A350DrawCapture? capture, double page, A350SymbolHold? hold, string? instead, Func<int, string?>? packs = null,
+        Func<string, double?>? value = null)
     {
-        if (instead is null && capture != null) return Build(capture, A350Ewd.Read(capture), page, hold, packs);
+        if (instead is null && capture != null) return Build(capture, A350Ewd.Read(capture), page, hold, packs, value);
         hold?.Read(null, null);
         return PageName(page) + " page\r\n" + (instead ?? A350DisplayStatus.NotAvailableYet);
     }
@@ -68,7 +70,8 @@ public static class A350SdText
     /// <summary>The text from a draw already read (<paramref name="view"/> is <paramref name="capture"/>'s). The page and the permanent
     /// data are the engine and warning display's: with that display dark the SD is off, said in the one dark sentence
     /// (<see cref="IniBuildsA350Definition.DarkScreen"/>, fix wave item 10) under the page's name.</summary>
-    public static string Build(A350DrawCapture capture, A350EwdView view, double page, A350SymbolHold? hold = null, Func<int, string?>? packs = null)
+    public static string Build(A350DrawCapture capture, A350EwdView view, double page, A350SymbolHold? hold = null, Func<int, string?>? packs = null,
+        Func<string, double?>? value = null)
     {
         var head = PageName(page) + " page";
         if (!view.Powered || view.EngineDark)
@@ -80,6 +83,7 @@ public static class A350SdText
         var o = new List<string> { title };
         var own = OwnOf(capture);
         var symbols = Symbols(own, shown, hold);
+        if (value != null) symbols = A350WheelGears.Righted(symbols, value);   // only WHEEL draws gears
         // A text a symbol's line says (an actuator's letter, a computer's number: rule A350-38) is said there only, not again as drawn.
         var rows = shown == A350CondPacks.Page && packs != null ? A350CondPacks.Coloured(view.SystemDisplay, packs) : view.SystemDisplay;
         var lines = A350SdPage.Read(rows, shown, symbols.SelectMany(s => s.Covers).ToList());

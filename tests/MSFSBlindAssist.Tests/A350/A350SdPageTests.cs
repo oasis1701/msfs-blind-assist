@@ -215,8 +215,9 @@ public class A350SdPageTests
         // _hyd_both_failed, _hyd_wheel_on_line, _hyd_scrolled, _limitations_all_prims_failed), and the twenty of A350SdGaugesTests
         // (four WHEEL pages of the flight of 2026-12-24, the rest set at the gate on 2026-12-25), and of 2026-12-26 ENG with igniters
         // firing (_eng1relight2, a relight in the air; _eng_start2_b), STATUS with an engine shut down (_status_eng1off) and ELEC AC with
-        // the RAT out (_elac_rat_out), and the ash cloud's flight: a procedure opened from ABN PROC (_ashproc, _proc_deactivate).
-        Assert.Equal(150, files.Count);
+        // the RAT out (_elac_rat_out; turning in flight, _elac_rat_flight), and the ash cloud's flight: a procedure opened from ABN PROC
+        // (_ashproc, _proc_deactivate), and of 2026-12-28 WHEEL's two of the A350-1000's flight to Vienna (_1000_cruise, _1000_final).
+        Assert.Equal(153, files.Count);
         var bare = new List<string>();
         foreach (var file in files)
         {
@@ -572,14 +573,14 @@ public class A350SdPageTests
         Assert.Contains("Generator 1B load: 82 %, green", p);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: external power connected")]
+    [Fact]
     public void Ac_page_names_external_power()
     {
-        var p = Page("elac_ext", 4);
-        Assert.Contains("EXT 1 voltage: 115 V, green", p);
+        var p = Page("elac_ext_on", 4);
+        Assert.Contains("EXT 1 voltage: 114 V, green", p);
         Assert.Contains("EXT 1 frequency: 400 HZ, green", p);
-        Assert.Contains("EXT 2 voltage: 115 V, green", p);
-        Assert.Contains("EXT 2 frequency: 400 HZ, green", p);
+        Assert.Contains("EXT 2 voltage: 116 V, green", p);
+        Assert.Contains("EXT 2 frequency: 401 HZ, green", p);
     }
 
     [Fact]

@@ -175,17 +175,27 @@ public class A350StandbyDisplayTests
         Assert.Contains("Baro: 995, cyan", sfd);
     }
 
-    [Theory(Skip = "needs a 2.0.0 capture: the standby flight display climbing and descending in turns left and right (the sim's attitude beside each)")]
-    [InlineData("v2_sfd_flight_climb", "Pitch: 8.3 degrees up", "Bank: 2 degrees right")]
-    [InlineData("v2_sfd_flight_turn_left", "Pitch: 4.7 degrees up", "Bank: 28 degrees left")]
-    [InlineData("v2_sfd_flight_turn_right", "Pitch: 1.3 degrees up", "Bank: 25 degrees right")]
+    // The flight to OTHH, 2026-12-24. The PFD of the same moment (3880 ft, 177 kt, heading 290) has 11.8 up and 12 left; the climb is level.
+    [Theory]
+    [InlineData("v2_sfd_flight1_008", "Pitch: 7.5 degrees up", "Bank: wings level")]
+    [InlineData("v2_sfd_doh_turn_left", "Pitch: 11.8 degrees up", "Bank: 12 degrees left")]
+    [InlineData("v2_sfd_flight3_app_005", "Pitch: 2.1 degrees up", "Bank: 23 degrees right")]
     public void The_standby_flight_display_reads_pitch_and_bank_from_its_ladder(string fixture, string pitch, string bank) =>
         Assert.Equal(new[] { pitch, bank }, Sfd(fixture).Skip(2).Take(2));
 
+    // The Mach number, drawn bottom left where the LS block stands on an approach: 218 kt at 22200 ft.
+    [Fact]
+    public void The_standby_flight_display_names_its_mach_number()
+    {
+        var sfd = Sfd("v2_sfd_flight1_008");
+        Assert.Contains("Mach: 0.50, green", sfd);
+        Assert.DoesNotContain(sfd, l => l.StartsWith("LS:", StringComparison.Ordinal));
+    }
+
     // In a turn a ladder label crossing the heading scale's row is no heading label.
-    [Fact(Skip = "needs a 2.0.0 capture: the standby flight display in a right turn with a ladder label on the heading scale's row")]
-    public void A_ladder_label_on_the_heading_row_is_no_heading_label() =>
-        Assert.Contains("Heading: 326", Sfd("v2_sfd_flight_turn_right"));
+    [Fact]
+    public void In_a_right_turn_the_heading_reads_from_its_own_labels() =>
+        Assert.Contains("Heading: 331", Sfd("v2_sfd_flight3_app_005"));
 
     [Theory]
     [InlineData("de-DE")]
@@ -248,13 +258,14 @@ public class A350StandbyDisplayTests
     }
 
     // The SND: its ground speed, heading source, position and the heading read off its rose (labels every 30 degrees at radius 70).
-    [Fact(Skip = "needs a 2.0.0 capture: a livery that fits the standby navigation display")]
+    [Fact]
     public void The_standby_navigation_display_reads_its_heading_position_and_ground_speed()
     {
-        var snd = A350GroundDisplays.ReadSnd(Fixture("v2_snd_flight_plan"));
-        Assert.Contains("Ground speed: 0, green", snd);
-        Assert.Contains("Heading source: IR3, white", snd);
-        Assert.Contains(snd, l => l.StartsWith("Heading: ", StringComparison.Ordinal));
-        Assert.DoesNotContain(snd, l => l is "27, white" or "0, white");
+        var snd = A350GroundDisplays.ReadSnd(Fixture("v2_snd_cruise"));
+        Assert.Equal(new[]
+        {
+            "Ground speed: 426, green", "Heading source: IR3, white", "Heading: 246, white", "Position: N25 40.5 E054 55.4, green",
+            "Position source: GPIR3, white",
+        }, snd);
     }
 }

@@ -299,9 +299,17 @@ public class A350EwdTests
         }, Warning("v2_sd_limitations_all_prims_failed"));
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the FWS boot list at power-up")]
+    // While the flight warning computers start (OMDB, 2026-12-24) the warning display lists what is not available without them.
+    [Fact]
     public void The_fws_boot_list_reads_whole()
     {
+        Assert.Equal(new[]
+        {
+            "FWS FWS 1+2 & CPIOM FAULT, amber", "ECAM SD & OVHD PNL: MONITOR, cyan", "AVOID ICING CONDITIONS, cyan", "ATC COM VOICE ONLY, cyan",
+            "L / G GRVTY EXTN ONLY(MAX SPEED 220 KT), cyan", "FUNCTIONS NOT AVAIL :, white", "RNP AR CAPABILITY, amber", "WING A-ICE, amber",
+            "L/G CTL 1+2 / N/W STEER / AUTO BRK, amber", "ECAM WARNINGS & CAUTIONS / ABN PROCEDURES, amber",
+            "LIMITATIONS & STATUS / DISPATCH / DEFERRED, amber", "ALT ALERT & AUTO CALLOUT / NORM C/L & MEMOS, amber",
+        }, Warning("v2_unit_center_upper_powerup1_002"));
     }
 
     // A record belongs to the display it names: the left display's system page and permanent data are never the warning

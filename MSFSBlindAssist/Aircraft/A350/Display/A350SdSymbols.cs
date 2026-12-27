@@ -4,7 +4,7 @@ namespace MSFSBlindAssist.Aircraft.A350.Display;
 /// <summary>What a system page symbol is: the rule that reads its state from the shapes at its place (<see cref="A350SdSymbols"/>).</summary>
 public enum A350SymbolKind
 {
-    Valve, Pump, FlowLine, Generator, Contactor, Door, Brake, Marker, Surface, Supply, Computers, Outlet, Gear, Spoilers, Rudder, BrakePressure, Accumulator,
+    Valve, Pump, FlowLine, Contactor, Door, Brake, Marker, Surface, Supply, Computers, Outlet, Gear, Spoilers, Rudder, BrakePressure, Accumulator,
     Outflow, SpeedTarget, Reservoir,
 }
 
@@ -91,8 +91,9 @@ public sealed record A350SymbolPlace(A350SymbolKind Kind, string Name, float X, 
 /// <item>Computers: a group of flight control computers' boxes on F/CTL, each said as its number or X and its colour (A350-38).</item>
 /// <item>Brake: the arc the WHEEL page draws over the hottest brake's wheel, green or amber; a brake with no arc says nothing (its
 /// wheel is drawn one way, hot or cold).</item>
-/// <item>Generator: no rule yet, as no 2.0.0 capture shows one in two states: it reads nothing.</item>
 /// </list>
+/// A generator has no symbol: ELEC AC draws its name, its figures or OFF, and its line contactor's ring (v2_sd_elac_engines,
+/// v2_sd_elac_gen1a_fault; the same with an engine shut down in flight, 2026-12-26).
 /// A symbol the rule cannot name with certainty is never said as something else: it reads nothing (one debug line a symbol), or the read
 /// before's state where the caller gives that read. Shadows (the black outline under each stroke) are never read.
 /// </summary>

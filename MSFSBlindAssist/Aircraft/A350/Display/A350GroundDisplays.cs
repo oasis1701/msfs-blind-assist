@@ -166,6 +166,13 @@ public static class A350GroundDisplays
             var (head, tail) = A350NdMap.TrafficWords(ident, capture.Shapes, figure);
             trafficLines.Add($"Traffic {head}{tail}, {traffic.Colour}");
         }
+        foreach (var (line, parts) in A350NdMap.TrafficAtEdge(drawn))
+        {
+            var hers = cells.Where(c => !used.Contains(c) && parts.Any(p => c.Text == p.Text.Trim() && Math.Abs(c.X - p.X) <= 0.5f && Math.Abs(c.Y - p.Y) <= 0.5f)).ToList();
+            if (hers.Count == 0) continue;   // the ND window's, which says it itself
+            used.UnionWith(hers);
+            if (line != null) trafficLines.Add(line);
+        }
         // The figures at the top are drawn at whole pixels in their places; a waypoint's label passing there is not (MOBUL at 66.5, 33.4 stood in
         // the ground speed on the take-off run, 2026-12-24), as with the TO waypoint's block below.
         static bool Fixed(DrawnCell c) => A350NdMap.AtWholePixels(c.X, c.Y);
@@ -269,13 +276,14 @@ public static class A350GroundDisplays
             var receiver = top.FirstOrDefault(c => c.Colour == "white" && c.Text.Any(char.IsLetter));
             if (receiver != null) said.Add(receiver.Text);
             var frequency = top.Where(c => c != receiver).ToList();
-            if (frequency.Count > 0) said.Add(string.Concat(frequency.Select(c => c.Text)));
+            if (frequency.Count > 0) said.Add(A350PfdDeviation.BlockText(receiver?.Text ?? "", string.Concat(frequency.Select(c => c.Text))));
             if (course.Count > 0) said.Add($"course {string.Concat(course.Select(c => c.Text))}");
             said.AddRange(ident.Select(c => c.Text));
             o.Add($"Receiver: {string.Join(", ", said)}, {value.Concat(course).Concat(ident).FirstOrDefault()?.Colour ?? courseName.Colour}");
             // The bar belongs to the course pointer, which stands only with a course ("---" draws none).
             if (receiver != null && course.Any(c => c.Text.Any(char.IsDigit)) && beams?.BarLine(receiver.Text) is { } bar) o.Add(bar);
-            if (receiver != null && A350PfdDeviation.IsLsReceiver(receiver.Text) && A350PfdDeviation.NdGlideslope(capture) is { } glideslope) o.Add(glideslope);
+            if (receiver != null && (A350PfdDeviation.IsLsReceiver(receiver.Text) || A350PfdDeviation.IsFls(receiver.Text))
+                && A350PfdDeviation.NdGlideslope(capture) is { } glideslope) o.Add(glideslope);
         }
         // The TO waypoint block, top right (1.2.8's climb: the name "BI614" white at 654,36, the track to it "296" green at 759,36, the
         // distance a line under, "6." and a smaller "2" green then "NM" cyan at 732 to 751,69, the ETA "07:20" green at 780,100). One line,
@@ -322,7 +330,7 @@ public static class A350GroundDisplays
             && Math.Abs(t.X - t.LocalX) < 0.5f && Math.Abs(t.Y - t.LocalY) < 0.5f);
         // The selected altitude beyond the vertical display's altitude range: a cyan value at its top left (y 786) or bottom
         // left (y 1010), "FL 400" in STD (live 2026-10-28); it is neither a range nor an altitude label.
-        Field("Vertical display selected altitude", c => c.Colour == "cyan" && Math.Abs(c.X - 105) <= 12
+        Field("Vertical display selected altitude", c => c.Colour == "cyan" && Math.Abs(c.X - 105) <= 12 && c.Text[^1] is >= '0' and <= '9' && Untransformed(c)
             && (Math.Abs(c.Y - 786) <= 8 || Math.Abs(c.Y - 1010) <= 8));
         var distances = cells.Where(c => !used.Contains(c) && IsVerticalRangeLabel(c.Text, c.Colour, c.Y)).OrderBy(c => c.X).ToList();
         Field("Vertical display range", c => IsVerticalRangeLabel(c.Text, c.Colour, c.Y));
@@ -374,6 +382,16 @@ public static class A350GroundDisplays
                 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{name.Text}: {hundreds * 100} feet, {value[0].Colour}")
                 : $"{name.Text}, {name.Colour}");
         }
+        // The same figure at its place under the display (y 990, from x 190) with no name drawn: seen in ROSE LS on the ILS 29 at Vienna
+        // ("4" and "9", 2026-12-28; the screen shows "49" alone). It is said without naming which of the two altitudes it is.
+        var bare = cells.Where(c => !used.Contains(c) && distances.Count > 0 && c.Colour == "magenta" && c.Text.Length == 1 && char.IsAsciiDigit(c.Text[0])
+            && Math.Abs(c.Y - 990) <= 2 && c.X is >= 170 and <= 230 && Untransformed(c)).OrderBy(c => c.X).ToList();
+        if (bare.Count is 2 or 3)
+        {
+            used.UnionWith(bare);
+            int hundreds = int.Parse(string.Concat(bare.Select(c => c.Text)), System.Globalization.CultureInfo.InvariantCulture);
+            o.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"MSA or MORA: {hundreds * 100} feet, {bare[0].Colour}"));
+        }
         // A cell keeps neither its place in the draw order nor whether the clip hid it, so each is found again where it was drawn.
         int DrawnAt(DrawnCell c)
         {
@@ -384,12 +402,30 @@ public static class A350GroundDisplays
         // The vertical display's waypoints, each name beside its symbol, on the two scales. Its own texts are drawn after its range
         // labels: the range map's names drawn behind it, under the map, come before them (MCT and BASUR at FL300, MIN on the arrival, live
         // 2026-10-30). A text the clip hides is off the display (ODLAL past 40 NM on the arrival).
+        int labels = distances.Select(DrawnAt).Where(i => i >= 0).DefaultIfEmpty(int.MaxValue).Min();
         if (scales != null)
         {
-            int labels = distances.Select(DrawnAt).Where(i => i >= 0).DefaultIfEmpty(int.MaxValue).Min();
             bool Own(DrawnCell c) => DrawnAt(c) > labels;
             bool OnDisplay(DrawnCell c) => DrawnAt(c) is var i && i > labels && !drawn[i].Clipped;
-            foreach (var name in cells.Where(c => !used.Contains(c) && scales.HoldsName(c) && OnDisplay(c)).OrderBy(c => c.X).ToList())
+            // A point named by digits alone ("460", the departure's first leg) is one by the symbol beside it.
+            bool Point(DrawnCell c) => scales.HoldsName(c)
+                || scales.InPlot(c) && c.Text.All(char.IsDigit) && A350NdMap.HasWaypointSymbol(c.X, c.Y, c.Colour, capture.Shapes, true);
+            var points = new List<(float X, string Line)>();
+            // The path's symbols with no name: the speed change, the decelerate point (its D is its symbol's) and the circled figures.
+            foreach (var p in A350NdMap.VerticalDisplaySymbolsOf(capture.Shapes, VerticalScales.PlotTop, VerticalScales.PlotBottom)
+                         .Where(p => p.X >= scales.StartX && p.X <= scales.EndX))
+            {
+                used.UnionWith(cells.Where(c => c.Text == "D" && c.Colour == p.Colour && Own(c) && Math.Abs(c.X - p.X) <= 3 && Math.Abs(c.Y - p.Y - 8) <= 3));
+                points.Add((p.X, $"Vertical display: {p.Name}, {p.Colour}: {scales.NmAt(p.X)}, {scales.FeetAt(p.Y)} feet"));
+            }
+            foreach (var c in cells.Where(c => !used.Contains(c) && c.Text.Length > 0 && c.Text.All(char.IsDigit) && scales.InPlot(c) && OnDisplay(c)
+                         && A350NdMap.IsCircledFigure(c.X, c.Y, c.Colour, capture.Shapes)).ToList())
+            {
+                used.Add(c);
+                points.Add((c.X, $"Vertical display: {A350NdMap.CircledName(c.Text)}, {c.Colour}: {scales.NmAt(c.X + 1)}, {scales.FeetAt(c.Y - 8)} feet"));
+            }
+            var limits = scales.LimitsOf(capture.Shapes);
+            foreach (var name in cells.Where(c => !used.Contains(c) && Point(c) && OnDisplay(c)).OrderBy(c => c.X).ToList())
             {
                 used.Add(name);
                 // The runway: the airport's name over the runway's ident at one x (VCBI over 22 on the stand), above its two white lines;
@@ -398,22 +434,39 @@ public static class A350GroundDisplays
                         && IsRunwayUnderAirport(name, c, VerticalScales.IdentUnderName) && Own(c)) is { } ident)
                 {
                     used.Add(ident);
-                    o.Add($"Vertical display: {name.Text} runway {ident.Text}, {name.Colour}"
-                        + (VerticalScales.RunwayAt(name, ident, capture.Shapes) is { } at ? $": {scales.NmAt(at.X)}, {scales.FeetAt(at.Y)} feet" : ""));
+                    points.Add((name.X, $"Vertical display: {name.Text} runway {ident.Text}, {name.Colour}"
+                        + (VerticalScales.RunwayAt(name, ident, capture.Shapes) is { } at ? $": {scales.NmAt(at.X)}, {scales.FeetAt(at.Y)} feet" : "")));
                     continue;
                 }
                 string shown = A350NdMap.TimeMarker.Match(name.Text) is { Success: true } marker ? "Time marker " + marker.Groups[1].Value : name.Text;
-                o.Add($"Vertical display: {shown}, {name.Colour}: {scales.NmAt(name.X - VerticalScales.NameRightOfSymbol)}, {scales.FeetAt(name.Y - VerticalScales.NameUnderSymbol)} feet");
+                points.Add((name.X, $"Vertical display: {shown}, {name.Colour}: {scales.NmAt(name.X - VerticalScales.NameRightOfSymbol)}, {scales.FeetAt(name.Y - VerticalScales.NameUnderSymbol)} feet"
+                    + (limits.Remove(limits.Keys.FirstOrDefault(x => Math.Abs(x - name.X + VerticalScales.NameRightOfSymbol) <= 1, float.NaN), out var limit) ? "; " + limit : "")));
             }
+            points.AddRange(limits.Select(l => (l.Key, $"Vertical display: constraint {l.Value}: {scales.NmAt(l.Key)}")));
+            o.AddRange(points.OrderBy(p => p.X).Select(p => p.Line));
         }
         // The range map's names behind the vertical display, or behind the DIR TO panel in its place, are not on the screen (NameHidden).
         int cover = CoverOf(drawn);
         used.UnionWith(cells.Where(c => !used.Contains(c) && DrawnAt(c) is var i and >= 0 && NameHidden(drawn[i], i, cover)));
         // What the clip hides in the vertical display is not on the screen, so it is not spoken, as on the PFD; the map's own drawing of a
         // name still reads (ODLAL on the arrival, the plan's OMDB 12L).
-        used.UnionWith(cells.Where(c => !used.Contains(c) && c.Y is >= VerticalScales.PlotTop and < VerticalScales.PlotBottom && DrawnAt(c) is var i and >= 0 && drawn[i].Clipped));
+        // The display's own names run on under its foot and its altitude labels over its top (MUXED at y 1004 and "20000" at 755 in the flight
+        // to OTHH, "30000" at 744 in its emergency descent): those are the clipped ones drawn after its range labels.
+        used.UnionWith(cells.Where(c => !used.Contains(c) && DrawnAt(c) is var i and >= 0 && drawn[i].Clipped
+            && (c.Y is >= VerticalScales.PlotTop and < VerticalScales.PlotBottom || i > labels)));
         // The flight path's symbols with no name of their own (plan 24): what each is; the ND window says where.
-        o.AddRange(A350NdMap.PathSymbolsOf(capture.Shapes).Select(p => $"{p.Name}, {p.Colour}"));
+        var path = A350NdMap.PathSymbolsOf(capture.Shapes);
+        o.AddRange(path.Select(p => $"{p.Name}, {p.Colour}"));
+        // The decelerate point's letter is its symbol's; its circle is white while the speed is selected.
+        foreach (var d in cells.Where(c => c.Text == "D" && !used.Contains(c)).ToList())
+        {
+            if (path.Any(p => p.Name == "Decelerate point" && Math.Abs(p.X - d.X) <= 3 && Math.Abs(p.Y - d.Y + 8) <= 3)) used.Add(d);
+            else if (A350NdMap.IsInCircle(d.X, d.Y, d.Colour, capture.Shapes))
+            {
+                used.Add(d);
+                o.Add($"Decelerate point, {d.Colour}");
+            }
+        }
         // The selected heading, always with its name (fix round 1): the bug on ARC's compass, or the figure at the scale's end, taken here.
         if (A350NdMap.SelectedHeadingLine(capture, texts, trackSelected) is { } selected)
         {
@@ -421,6 +474,7 @@ public static class A350GroundDisplays
             used.UnionWith(cells.Where(c => texts.Any(t => A350NdMap.IsSelectedHeadingFigure(t) && t.Text.Trim() == c.Text
                 && Math.Abs(t.X - c.X) < 0.5f && Math.Abs(t.Y - c.Y) < 0.5f)));
         }
+        if (!o.Any(l => l.StartsWith("LS course", StringComparison.Ordinal)) && A350NdMap.LsCourseLine(capture, texts) is { } lsCourse) o.Add(lsCourse);
         o.AddRange(trafficLines);
         // A flight plan point named by digits (the departure's leg ending at 1150 ft, "1150", EDDB 06R; plan v2-04 Tasks F3 and F3b): alone
         // its label reads as a bare value. The waypoint symbol drawn beside it (A350NdMap.HasWaypointSymbol) proves what it is, TO
@@ -430,18 +484,21 @@ public static class A350GroundDisplays
         // digits are a plan point's name; a name with a letter already says what it is. A runway's ident under its airport's on the map
         // reads with its kind too: "Runway 05" after "EDHI" (IsRunwayUnderAirport). A figure drawn in a circle of its colour (the
         // approach's small figures beside the flight path, on the map and in the vertical display; A350NdMap.IsCircledFigure) reads as
-        // what is drawn, "Circled 2, white", on a line of its own: two of them in one row ("1" and "2" in the vertical display) are two
-        // figures, never "1 2". What it means is not said. A navaid's ident, its symbol beside it (A350NdMap.IsNavaid), says so and stands
+        // the flaps' point it is (A350NdMap.CircledName), on a line of its own: two of them in one row ("1" and "2" in the vertical
+        // display) are two figures, never "1 2". A navaid's ident, its symbol beside it (A350NdMap.IsNavaid), says so and stands
         // alone too: a bare "MIN" (a station near Dubai) reads as a label, or as part of the name beside it.
         var alone = new HashSet<DrawnCell>();
         DrawnCell Named(DrawnCell c)
         {
             if (used.Contains(c)) return c;
+            // The message boxes' lines, centered at whole pixels (x 404), the lower one at y 729 or, on the airport map, 942: a map name at the same height
+            // is no part of them ("DB587, green; TCAS STBY, white", 2026-12-25).
+            if (Math.Abs(c.X - 404.5f) <= 1 && A350NdMap.AtWholePixels(c.X, c.Y) && c.Text.Any(char.IsLetter) && c.Y is >= 640 and <= 731 or >= 860 and <= 943) alone.Add(c);
             if (VerticalScales.RunwayIdent.IsMatch(c.Text) && cells.Any(a => IsRunwayUnderAirport(a, c, MapIdentUnderAirport)))
                 return c with { Text = "Runway " + c.Text };
             if (c.Text.Length > 0 && c.Text.All(char.IsDigit) && A350NdMap.IsCircledFigure(c.X, c.Y, c.Colour, capture.Shapes))
             {
-                var named = c with { Text = "Circled " + c.Text };
+                var named = c with { Text = A350NdMap.CircledName(c.Text) };
                 alone.Add(named);
                 return named;
             }
@@ -456,8 +513,11 @@ public static class A350GroundDisplays
                 return named;
             }
             bool inVerticalDisplay = scales != null && c.Y is >= VerticalScales.PlotTop and < VerticalScales.PlotBottom;
-            return c.Text.Any(char.IsDigit) && !c.Text.Any(char.IsLetter)
-                && A350NdMap.HasWaypointSymbol(c.X, c.Y, c.Colour, capture.Shapes, inVerticalDisplay) ? c with { Text = "Waypoint " + c.Text } : c;
+            if (!c.Text.Any(char.IsDigit) || c.Text.Any(char.IsLetter)
+                || !A350NdMap.HasWaypointSymbol(c.X, c.Y, c.Colour, capture.Shapes, inVerticalDisplay)) return c;
+            var point = c with { Text = "Waypoint " + c.Text };   // alone too: it read "OMDB Waypoint 460" beside its runway, 2026-12-25
+            alone.Add(point);
+            return point;
         }
         var rest = cells.Select(Named).Where(c => !used.Contains(c)).ToList();
         // Rest's rows (12 px), a circled figure or a navaid alone in its own, beside its row's other texts in the order of their x.
@@ -496,9 +556,11 @@ public static class A350GroundDisplays
     }
 
     /// <summary>A name that is not on the screen because of what stands at <paramref name="cover"/>: a map's name drawn over by it (drawn
-    /// before it, at fractional pixels as the map places its names), or the vertical display's own name beyond its plot, drawn after it and
-    /// cut away (OMDB, 2026-12-25: DB586, the point after the last one shown, at 808,646 on every range; it read as a place on the map).</summary>
-    internal static bool NameHidden(DrawnText t, int at, int cover) => cover >= 0 && t.Text.Any(char.IsLetter) && !A350NdMap.AtWholePixels(t.X, t.Y)
+    /// before it, at fractional pixels as the map places its names, a flaps' point's figure too), or the vertical display's own name beyond
+    /// its plot, drawn after it and cut away (OMDB, 2026-12-25: DB586, the point after the last one shown, at 808,646 on every range; it read
+    /// as a place on the map).</summary>
+    internal static bool NameHidden(DrawnText t, int at, int cover) => cover >= 0 && !A350NdMap.AtWholePixels(t.X, t.Y)
+        && (t.Text.Any(char.IsLetter) || at < cover && t.Text.Trim() is { Length: 1 } figure && char.IsDigit(figure[0]))
         && (at < cover ? t.Y >= CoveredTop : t.Clipped);   // to the screen's foot: QTR829's name at y 1006 was not to be seen either
 
     /// <summary>A traffic of the range map that is not on the screen because the vertical display, or the DIR TO panel in its place, was drawn
@@ -513,10 +575,45 @@ public static class A350GroundDisplays
     }
 
     /// <summary>The vertical display's two scales, read from their labels (live 2026-10-30, 40 NM: "0" to "40" at x 175 to 707; "0" to "15000" at y 971
-    /// to 784, the tick about 10 px above its label's y). <see cref="EndX"/> is the last range label's.</summary>
-    private sealed record VerticalScales(float ZeroX, float PixelsPerNm, float ZeroTickY, float PixelsPerFoot, float EndX)
+    /// to 784, the tick about 10 px above its label's y). <see cref="StartX"/> and <see cref="EndX"/> are the first and last range labels'. In PLAN
+    /// the display's middle is the waypoint the map is centered on and its scale runs both ways, "80 40 0 40 80", the plan before that waypoint
+    /// on the left (OTHH's arrival from the stand at OMDB, 2026-12-25).</summary>
+    private sealed record VerticalScales(float ZeroX, float PixelsPerNm, float ZeroTickY, float PixelsPerFoot, float StartX, float EndX)
     {
-        internal const float NameRightOfSymbol = 6, NameUnderSymbol = 16, MinLinePixels = 100, IdentUnderName = 20;
+        /// <summary>The plan's altitude constraints by the x of their triangles, 18.9 px square strokes: one pointing up has its tip at the
+        /// altitude to be at or above, one pointing down at the altitude to be at or below, 3.35 px inside the stroke's box, to within 0.01 px
+        /// (OTHH's arrival, 2026-12-25: 6000 at MISOX, 2500 and 3500 at MUXED, both tips on 2500 at HH811). A box does not say which way its
+        /// triangle points, but only its tip lies on a round altitude: hundreds of feet, or tens ("460").</summary>
+        public Dictionary<float, string> LimitsOf(IReadOnlyList<DrawnShape>? shapes)
+        {
+            const float TipInside = 3.354f;
+            var found = new List<(float X, bool Above, int Feet, string Colour)>();
+            foreach (var s in shapes ?? Array.Empty<DrawnShape>())
+            {
+                float x = (s.X0 + s.X1) / 2;
+                if (s.Kind != "stroke" || s.Image != 0 || Math.Abs(s.X1 - s.X0 - 18.85f) > 0.15f || Math.Abs(s.Y1 - s.Y0 - 18.85f) > 0.15f
+                    || x < StartX || x > EndX || s.Y0 < PlotTop - 30) continue;
+                double up = Feet(s.Y0 + TipInside), down = Feet(s.Y1 - TipInside);
+                double near = Math.Max(2, 0.02 / PixelsPerFoot);
+                bool On(double feet, int step) => feet > 0 && Math.Abs(feet - Math.Round(feet / step) * step) <= near;
+                bool? above = On(up, 100) != On(down, 100) ? On(up, 100) : On(up, 100) || On(up, 10) == On(down, 10) ? null : On(up, 10);
+                if (above is not { } points || (points ? s.Y0 + TipInside : s.Y1 - TipInside) > PlotBottom) continue;   // a tip under the display's foot is not on the screen
+                found.Add((x, points, (int)Math.Round((points ? up : down) / 10) * 10, A350Rgba.NameOf(s.Colour)));
+            }
+            static string N(int feet) => feet.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return found.Distinct().GroupBy(l => MathF.Round(l.X)).ToDictionary(g => g.First().X, g =>
+            {
+                var low = g.Where(l => l.Above).ToList();
+                var high = g.Where(l => !l.Above).ToList();
+                if (low.Count == 1 && high.Count == 1 && low[0].Colour == high[0].Colour)
+                    return (low[0].Feet == high[0].Feet ? $"at {N(low[0].Feet)}" : $"between {N(low[0].Feet)} and {N(high[0].Feet)}") + $" feet, {low[0].Colour}";
+                return string.Join("; ", g.Select(l => $"at or {(l.Above ? "above" : "below")} {N(l.Feet)} feet, {l.Colour}"));
+            });
+        }
+
+        private double Feet(float y) => (ZeroTickY - y) / PixelsPerFoot;
+
+        internal const float NameRightOfSymbol = 7, NameUnderSymbol = 16, MinLinePixels = 100, IdentUnderName = 20;
 
         /// <summary>A line is a level stroke: every MSA line drawn is 4 px tall, and a step drawn as one path is no level.</summary>
         internal const float MaxLineHeight = 6;
@@ -549,26 +646,39 @@ public static class A350GroundDisplays
         public static VerticalScales? Of(IReadOnlyList<DrawnCell> distances, IReadOnlyList<DrawnCell> altitudes, bool flightLevels)
         {
             if (distances.Count < 2 || altitudes.Count < 2) return null;
-            var (d0, d1) = (distances[0], distances[^1]);
+            // PLAN's scale, both ways from the "0" in its middle: measured from there on.
+            var middle = distances.FirstOrDefault(d => d.Text == "0");
+            var (d0, d1) = (middle != null && middle != distances[^1] ? middle : distances[0], distances[^1]);
             var (a1, a0) = (altitudes[0], altitudes[^1]);   // top down: the highest first
             double feet = flightLevels ? 100 : 1;
             if (Value(d0, 1) is not { } nm0 || Value(d1, 1) is not { } nm1 || Value(a0, feet) is not { } ft0 || Value(a1, feet) is not { } ft1 || nm1 <= nm0 || ft1 <= ft0)
                 return null;
-            float perNm = (float)((d1.X - d0.X) / (nm1 - nm0)), perFoot = (float)((a0.Y - a1.Y) / (ft1 - ft0));
-            return new VerticalScales(d0.X - (float)(nm0 * perNm), perNm, a0.Y - TickOverLabel + (float)(ft0 * perFoot), perFoot, d1.X);
+            // The plot runs from x 175 to 705 with a label at each quarter, 440 its middle (the map's own center waypoint in PLAN); the
+            // labels stand 0 to 3 px right of their places (175, 309, 442, 575, 707).
+            static float Place(float x)
+            {
+                float quarter = 175 + 132.5f * MathF.Round((x - 175) / 132.5f);
+                return Math.Abs(x - quarter) <= 3 ? quarter : x;
+            }
+            float left = Place(distances[0].X), right = Place(d1.X), zeroAt = Place(d0.X);
+            float perNm = (float)((right - zeroAt) / (nm1 - nm0)), perFoot = (float)((a0.Y - a1.Y) / (ft1 - ft0));
+            return new VerticalScales(zeroAt - (float)(nm0 * perNm), perNm, a0.Y - TickOverLabel + (float)(ft0 * perFoot), perFoot, left, right);
         }
 
         /// <summary>A waypoint's or a pseudo waypoint's name inside the plot, its symbol within the range. A lone letter is a mark of its
         /// own, as on the range map (a magenta D in its circle on the arrival's path); a runway's ident reads with the airport's name over
         /// it; red and amber are the ND's flags.</summary>
-        public bool HoldsName(DrawnCell c) => c.Y is >= PlotTop and < PlotBottom && c.X >= ZeroX && c.X - NameRightOfSymbol <= EndX
-            && c.Colour is not ("red" or "amber") && !c.Text.Contains(' ') && !RunwayIdent.IsMatch(c.Text)
+        public bool HoldsName(DrawnCell c) => InPlot(c) && c.Colour is not ("red" or "amber") && !c.Text.Contains(' ') && !RunwayIdent.IsMatch(c.Text)
             && (c.Text.Length > 1 && c.Text.Any(char.IsLetter) || A350NdMap.TimeMarker.IsMatch(c.Text));
+
+        /// <summary>Whether a text's symbol lies inside the plot and the range.</summary>
+        public bool InPlot(DrawnCell c) => c.Y is >= PlotTop and < PlotBottom && c.X >= StartX && c.X - NameRightOfSymbol <= EndX;
 
         public string NmAt(float x)
         {
-            double nm = Math.Max(0, (x - ZeroX) / PixelsPerNm);
-            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(nm >= 10 ? Math.Round(nm) : Math.Round(nm, 1)):0.#} NM");
+            double from = (x - ZeroX) / PixelsPerNm, nm = StartX < ZeroX ? Math.Abs(from) : Math.Max(0, from);
+            string said = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(nm >= 10 ? Math.Round(nm) : Math.Round(nm, 1)):0.#} NM");
+            return StartX >= ZeroX ? said : said == "0 NM" ? "at the map's center" : $"{said} {(from < 0 ? "before" : "after")} the map's center";
         }
 
         public string FeetAt(float y) =>
@@ -820,8 +930,7 @@ public static class A350GroundDisplays
         string? pitchScale = ladder.Count == 0 ? null
             : $"Pitch scale: {string.Join(", ", ladder.OrderBy(t => t.LocalY).Select(t => t.Text.Trim()).Distinct())}, {ladder[0].ColourName}";
         // The horizon's heading labels: unturned (their local place) they stand on one row, 640 px apart, one after the other. The heading
-        // reads off that row at the boresight, the bank is the row's turn, or the ladder's where one label alone is left of the row. The
-        // pitch is not read: its zero on 2.0.0 is not measured (one stand capture fixes no scale), so no guess is said.
+        // reads off that row at the boresight, the bank is the row's turn, or the ladder's where one label alone is left of the row.
         List<string>? horizonLines = null;
         double? bank = null;
         if (HudHorizon(capture.Texts, ladder) is { } horizon)
@@ -859,17 +968,19 @@ public static class A350GroundDisplays
             minimum = $"Minimum: {reference.Text} {minimumValue.Text}, {minimumValue.Colour}";
         }
         Column("autothrust", 0, 520);
-        Column("vertical", 520, 760);
-        Column("lateral", 760, 1000);
+        // (LAND, FLARE and ROLL OUT stand at 746, between the two columns' middles, 623 and 870: said as the PFD's own, lateral.)
+        Column("vertical", 520, 740);
+        Column("lateral", 740, 1000);
         Column("approach", 1000, 1150);   // APPR1, LAND3 over SINGLE (x 1082): the PFD's own column
         Column("engagement", 1150, float.MaxValue);
         if (minimum != null) o.Add(minimum);
-        void Named(string name, Func<DrawnCell, bool> which, string separator = " ")
+        void Named(string name, Func<DrawnCell, bool> which, string separator = " ", bool once = false)
         {
             var found = cells.Where(c => !used.Contains(c) && which(c)).OrderBy(c => c.X).ToList();
             if (found.Count == 0) return;
             used.UnionWith(found);
-            o.Add($"{name}: {string.Join(separator, found.Select(c => c.Text))}, {found[0].Colour}");
+            var words = found.Select(c => c.Text);
+            o.Add($"{name}: {string.Join(separator, once ? words.Distinct() : words)}, {found[0].Colour}");
         }
         foreach (var gs in cells.Where(c => !used.Contains(c) && c.Text.StartsWith("GS ", StringComparison.Ordinal)).ToList())
         {
@@ -885,24 +996,20 @@ public static class A350GroundDisplays
             o.Add(knots <= 30 ? $"Speed: 30 knots or less, {speed.Colour}" : string.Create(CultureInfo.InvariantCulture, $"Speed: {knots:0} knots, {speed.Colour}"));
         }
         // The speed target off the tape's scale: its number black on a filled box, said in the box's colour, above the tape (y 410) when
-        // faster than the scale shows, under it (y 893) when slower (VAPP 123 at 210 kt on the approach, 2026-11-03).
-        foreach (var target in cells.Where(c => !used.Contains(c) && Math.Abs(c.X - 193) <= 4 && (Math.Abs(c.Y - 410) <= 8 || Math.Abs(c.Y - 893) <= 8) && Digits(c)).ToList())
+        // faster than the scale shows, under it (y 893) when slower (VAPP 123 at 210 kt on the approach, 2026-11-03). Black alone: a figure
+        // of the scale, 4 px beside it and green, passes both places as it moves (62 of 258 recordings: "Speed target: 180" beside the 136).
+        foreach (var target in cells.Where(c => !used.Contains(c) && c.Colour == "black" && Math.Abs(c.X - 193) <= 2
+                     && (Math.Abs(c.Y - 410) <= 8 || Math.Abs(c.Y - 893) <= 8) && Digits(c)).ToList())
         {
             used.Add(target);
             var box = capture.Shapes?.LastOrDefault(s => s.Image == 0 && s.Kind == "fill" && s.X1 - s.X0 < 200
                 && s.X0 <= target.X && s.X1 >= target.X && s.Y0 <= target.Y && s.Y1 >= target.Y);
-            o.Add($"Speed target: {target.Text}, {(target.Colour == "black" && box != null ? A350Rgba.NameOf(box.Colour) : target.Colour)}");
+            o.Add($"Speed target: {target.Text}, {(box != null ? A350Rgba.NameOf(box.Colour) : target.Colour)}");
         }
-        // The tape's symbols, HudElements.png sprites (plan 24): each read off its labels' line plus its own offset, only between the
-        // tape's ends (an off-scale symbol is parked at y 369.5 or 908).
+        // The tape's marks, drawn without a text.
         if (speedLabels.Count > 0)
-            foreach (var (name, atlasX, atlasY, offset) in HudTapeSymbols)
-                if (HudSprite(capture, atlasX, atlasY) is { } symbol && (symbol.Y0 + symbol.Y1) / 2 is var y && y > HudTapeTop && y < HudTapeBottom)
-                {
-                    var near = speedLabels.OrderBy(c => Math.Abs(c.Y - y)).First();
-                    double knots = int.Parse(near.Text, CultureInfo.InvariantCulture) + (near.Y - y) / HudSpeedPxPerKnot - offset;
-                    o.Add(string.Create(CultureInfo.InvariantCulture, $"{name}: {Math.Round(knots, MidpointRounding.AwayFromZero):0}, green"));
-                }
+            o.AddRange(A350HudSymbols.SpeedTape(capture, y => speedLabels.OrderBy(c => Math.Abs(c.Y - y)).First() is var near
+                ? int.Parse(near.Text, CultureInfo.InvariantCulture) + (near.Y - y) / HudSpeedPxPerKnot : 0));
         Named("V1", c => Math.Abs(c.X - 220) <= 4 && Digits(c) && c.Text.Length >= 2);
         foreach (var mach in cells.Where(c => !used.Contains(c) && c.Text.Length > 1 && c.Text[0] == '.' && c.Text[1..].All(char.IsDigit)).ToList())
         {
@@ -937,10 +1044,11 @@ public static class A350GroundDisplays
                      && (Math.Abs(c.Y - HudLinearDeviationTop) <= 3 || Math.Abs(c.Y - HudLinearDeviationBottom) <= 3)).Take(1).ToList())
         {
             used.Add(c);
-            o.Add($"Linear deviation: {c.Text}, {(Math.Abs(c.Y - HudLinearDeviationTop) <= 3 ? "below" : "above")} the profile, {c.Colour}");
+            o.Add(A350PfdSymbols.DeviationFigure(c.Text, Math.Abs(c.Y - HudLinearDeviationTop) <= 3 ? "below" : "above"));
         }
+        if (A350HudSymbols.LinearDeviation(capture, HudTapePxPerFoot) is { } deviation) o.Add(deviation);
         // The guidance cue, a ring 7 px under the flight path vector's box centre while the aircraft follows it.
-        var vector = HudFlightPathVectors.Select(a => HudSprite(capture, a.X, a.Y)).FirstOrDefault(v => v != null);
+        var vector = HudFlightPathVectors.Select(a => HudSprite(capture, a.X, a.Y, HudVectorWidth)).FirstOrDefault(v => v != null);
         if (vector != null && HudSprite(capture, HudCueAtlas.X, HudCueAtlas.Y) is { } cue)
         {
             float dx = (cue.X0 + cue.X1) / 2 - (vector.X0 + vector.X1) / 2, dy = (cue.Y0 + cue.Y1) / 2 - (vector.Y0 + vector.Y1) / 2 - HudCueUnderVector;
@@ -956,6 +1064,7 @@ public static class A350GroundDisplays
             o.Add(Math.Abs(drift) < 0.25 ? "Flight path vector: on the heading, green"
                 : string.Create(CultureInfo.InvariantCulture, $"Flight path vector: {Math.Abs(drift):0.0} degrees {(drift > 0 ? "right" : "left")}, green"));
         }
+        o.AddRange(A350HudSymbols.Attitude(capture, vector));
         // Low down the radio altitude, 70 px under the flight path vector at its x (every round of the approach of 2026-11-03).
         if (vector != null)
         {
@@ -993,22 +1102,26 @@ public static class A350GroundDisplays
             used.Add(metric);
             metricAltitude = $"Altitude in meters: {metric.Text}, {metric.Colour}";
         }
-        // The selected altitude: on the tape at its height (x 1325), or parked above or below it when off the scale (x 1409).
-        Named("Selected altitude", c => (c.X >= 1400 && c.Text.Length >= 3 || Math.Abs(c.X - 1325) <= 2 && c.Text.Length >= 3) && Digits(c));
+        // The selected altitude: on the tape at its height (x 1325), or parked above or below it when off the scale (x 1409); both at once
+        // as it comes onto the scale, said once ("3000" twice on the approach to OTHH, 2026-12-25).
+        Named("Selected altitude", c => (c.X >= 1400 && c.Text.Length >= 3 || Math.Abs(c.X - 1325) <= 2 && c.Text.Length >= 3) && Digits(c), once: true);
         foreach (var c in cells.Where(c => !used.Contains(c) && c.X >= 1300 && c.Text.Length > 1 && c.Text[^1] == 'M' && c.Text[..^1].All(char.IsDigit)).ToList())
         {
             used.Add(c);
             o.Add($"Selected altitude in meters: {c.Text[..^1]}, {c.Colour}");
         }
         if (metricAltitude != null) o.Add(metricAltitude);
+        o.AddRange(A350HudSymbols.LandingSystem(capture));
         // The LS block (x 142): its source, ident, frequency and distance top to bottom; an ident not decoded shows the frequency again.
         var ls = cells.Where(c => !used.Contains(c) && Math.Abs(c.X - 142) <= 4 && c.Y is >= 980 and < 1130).OrderBy(c => c.Y).ToList();
         if (ls.Count > 0)
         {
             used.UnionWith(ls);
-            var words = ls.Select(c => c.Text).Where((t, i) => i == 0 || t != ls[i - 1].Text).ToList();
+            var words = ls.Select(c => c.Text).Where((t, i) => i == 0 || t != ls[i - 1].Text).Select(t => A350PfdDeviation.BlockText(ls[0].Text, t)).ToList();
             o.Add($"LS: {string.Join(", ", words)}, {ls[0].Colour}");
         }
+        // On the ground the runway or taxiway the aircraft is on, as in the ND's box (800,1205: "16R-34L", then "L7", OTHH, 2026-12-25).
+        Named("Position", c => Math.Abs(c.X - 800) <= 1 && Math.Abs(c.Y - 1205) <= 1 && c.Text.Any(char.IsLetterOrDigit) && c.Text[0] != '-');
         if (cells.FirstOrDefault(c => c.Text == "QNH") is { } qnh)
         {
             used.Add(qnh);
@@ -1020,6 +1133,12 @@ public static class A350GroundDisplays
             Named("Wind", c => Math.Abs(c.Y - slash.Y) <= 2 && c.X < 700);
         Named("Speed scale", c => Math.Abs(c.X - HudSpeedLabelX) <= 2 && Digits(c) && c.Colour != "black", ", ");
         Named("Altitude scale", c => Math.Abs(c.X - 1303) <= 2 && c.Text.Length == 3 && c.Text.All(char.IsDigit), ", ");
+        // The pitch, off the ladder as it stands unturned: the PFD's own figure within 0.1 in eight moments of the flight to OTHH.
+        if (ladder.FirstOrDefault(t => int.TryParse(t.Text.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)) is { } rung)
+        {
+            double pitch = int.Parse(rung.Text.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture) + (rung.LocalY - HudPitchZeroY) / HudHeadingPxPerDegree;
+            o.Add(A350Pfd.Attitude(pitch, 0).First());
+        }
         if (horizonLines != null)
             o.AddRange(horizonLines);
         if (pitchScale != null)
@@ -1044,24 +1163,25 @@ public static class A350GroundDisplays
     /// <summary>The horizon's heading labels: tens of degrees, 640 px apart.</summary>
     private const float HudHeadingLabelSpacing = 640;
 
+    /// <summary>The height of the pitch ladder's zero, unturned, at a pitch of zero; a degree is as high as a heading degree is wide.</summary>
+    private const float HudPitchZeroY = 423.7f;
+
     /// <summary>How far over the heading labels' row the selected heading's figure stands, unturned (local x 1570, the right edge, in all 38
     /// recordings of 2026-12-24 that draw it: 250 and 300 with the PFD's selected heading the same).</summary>
     private const float HudTargetOverHeadingRow = 42;
 
-    /// <summary>The HUD's speed tape symbols in HudElements.png (2048 x 2048), each with the knots it reads above its labels' line (plan
-    /// 24, against the PFD on the second flight: the target triangle 220, 250, 335; VFE next 255), and where the tape parks one off its
-    /// scale.</summary>
-    private static readonly (string Name, float AtlasX, float AtlasY, double Offset)[] HudTapeSymbols =
-    {
-        ("Speed target", 284, 10, 1.9), ("VFE next", 121, 28, 1.3),
-    };
-    private const float HudTapeTop = 375, HudTapeBottom = 900, HudLinearDeviationX = 1280, HudLinearDeviationTop = 434, HudLinearDeviationBottom = 858;
+    /// <summary>Where the linear deviation's figure stands off its scale, on the altitude tape.</summary>
+    private const float HudLinearDeviationX = 1280, HudLinearDeviationTop = 434, HudLinearDeviationBottom = 858;
 
     /// <summary>The flight path vector's sprites (its forms with and without the diamond) and the guidance cue's ring, which sits 7 px
     /// under the vector's box centre while the aircraft follows it.</summary>
     private static readonly (float X, float Y)[] HudFlightPathVectors = { (14, 166), (14, 304), (14, 369) };
     private static readonly (float X, float Y) HudCueAtlas = (311, 191);
     private const float HudCueUnderVector = 7;
+
+    /// <summary>The flight path vector is 141 px across in every draw; a small sprite can start at the same place of the picture (42 px, once
+    /// in 383 draws of the approach to OTHH, 2026-12-25: it read as a drift of 5.6 degrees, and the radio altitude lost its name).</summary>
+    private const float HudVectorWidth = 120;
 
     /// <summary>The bank within which the flight path vector's sideways place is the drift alone.</summary>
     private const double HudWingsLevelDegrees = 3;
@@ -1072,9 +1192,12 @@ public static class A350GroundDisplays
     /// <summary>The approach slope's boxed value: "-3.0".</summary>
     private static readonly System.Text.RegularExpressions.Regex HudSlope = new(@"^-\d+\.\d$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    private static DrawnShape? HudSprite(A350DrawCapture capture, float atlasX, float atlasY) =>
-        capture.Shapes?.FirstOrDefault(s => s.Image > 1 && Math.Abs(s.PatternW - 2048) < 2 && Math.Abs(s.X0 - s.PatternX - atlasX) < 1.5f
-            && Math.Abs(s.Y0 - s.PatternY - atlasY) < 1.5f);
+    private static DrawnShape? HudSprite(A350DrawCapture capture, float atlasX, float atlasY, float atLeast = 0) =>
+        capture.Shapes?.FirstOrDefault(s => s.X1 - s.X0 >= atLeast && IsHudSprite(s, atlasX, atlasY));
+
+    /// <summary>Whether a shape is the piece of HudElements.png that starts at this place of the picture.</summary>
+    internal static bool IsHudSprite(DrawnShape s, float atlasX, float atlasY) =>
+        s.Image > 1 && Math.Abs(s.PatternW - 2048) < 2 && Math.Abs(s.X0 - s.PatternX - atlasX) < 1.5f && Math.Abs(s.Y0 - s.PatternY - atlasY) < 1.5f;
 
     private static int HeadingLabel(DrawnText t) => int.Parse(t.Text.Trim(), CultureInfo.InvariantCulture);
 
@@ -1272,6 +1395,12 @@ public static class A350GroundDisplays
         }
         if (gs != null)
             o.Add("Glideslope: " + Dots(((gs.Y0 + gs.Y1) / 2 - SfdGsCentreY) / SfdDotPx, "above", "below", "glideslope"));
+        // The Mach number, green, bottom left, where the LS block stands on an approach.
+        if (cells.FirstOrDefault(c => !used.Contains(c) && c.X < 40 && c.Y is >= 236 and < 275 && c.Text.Length > 1 && c.Text[0] == '.' && c.Text[1..].All(char.IsDigit)) is { } mach)
+        {
+            used.Add(mach);
+            o.Add($"Mach: 0{mach.Text}, {mach.Colour}");
+        }
         // The LS block bottom left (x 14: the source over the frequency, magenta) and the heading source written top to bottom at
         // x 68 ("I", "R", "3"), both read since plan 24 (a number and lone letters before).
         var ls = cells.Where(c => !used.Contains(c) && c.X < 40 && c.Y is >= 236 and < 275).OrderBy(c => c.Y).ToList();

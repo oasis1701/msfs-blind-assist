@@ -8,8 +8,8 @@ namespace MSFSBlindAssist.Tests.A350;
 [Collection("A350SdSymbolsState")]
 public class A350SdGaugesTests
 {
-    private static IReadOnlyList<string> Page(string fixture, int page, Func<int, string?>? packs = null) =>
-        A350SdText.Build(A350Fixtures.Capture($"v2_sd_{fixture}.json"), page, null, null, packs).Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+    private static IReadOnlyList<string> Page(string fixture, int page, Func<int, string?>? packs = null, Func<string, double?>? value = null) =>
+        A350SdText.Build(A350Fixtures.Capture($"v2_sd_{fixture}.json"), page, null, null, packs, value).Split('\n').Select(l => l.TrimEnd('\r')).ToList();
 
     private static void Reads(IReadOnlyList<string> lines, params string[] expected) => Assert.All(expected, e => Assert.Contains(e, lines));
 
@@ -24,6 +24,34 @@ public class A350SdGaugesTests
         Reads(Page("wheel_gear_moving", 12), "Nose gear: in transit; doors open, green", "Left main gear: in transit; door open, green",
             "Right main gear: in transit; door open, green");
     }
+
+    // On the A350-1000's final into Vienna (2026-12-28) the draw read answered the main gears from an old copy of their variables: the
+    // cockpit's page showed three gears down behind closed doors. The variables as the sim streams them put it right.
+    [Fact]
+    public void The_gears_are_told_from_the_aircrafts_own_variables()
+    {
+        Reads(Page("wheel_1000_final", 12), "Nose gear: down, green; doors closed, green", "Right main gear: in transit; door open, green");
+        Reads(Page("wheel_1000_final", 12, value: Gears(50, 0)), "Nose gear: down, green; doors closed, green",
+            "Left main gear: down, green; door closed, green", "Right main gear: down, green; door closed, green");
+        Reads(Page("wheel_1000_final", 12, value: Gears(23.4, 1)), "Nose gear: in transit; doors open, green",
+            "Left main gear: in transit; door open, green", "Right main gear: in transit; door open, green");
+        // The doors open before the gear moves.
+        Reads(Page("wheel_1000_cruise", 12, value: Gears(0, 0.3)), "Left main gear: in transit; door open, green");
+        Reads(Page("wheel_1000_final", 12, value: Gears(0, 0)), "Nose gear: up; doors closed, green", "Left main gear: up; door closed, green",
+            "Right main gear: up; door closed, green");
+    }
+
+    // Before the first answer, or with one gear's two variables not both in, that gear stays as drawn.
+    [Fact]
+    public void A_gear_whose_variables_are_not_in_reads_as_drawn()
+    {
+        Assert.Equal(Page("wheel_1000_final", 12), Page("wheel_1000_final", 12, value: _ => null));
+        Reads(Page("wheel_1000_final", 12, value: name => name == "INI_GEAR2_DOOR_RATIO" ? null : Gears(50, 0)(name)),
+            "Left main gear: down, green; door closed, green", "Right main gear: in transit; door open, green");
+    }
+
+    private static Func<string, double?> Gears(double position, double doors) =>
+        name => name.EndsWith("_POSITION", StringComparison.Ordinal) ? position : name.EndsWith("_DOOR_RATIO", StringComparison.Ordinal) ? doors : null;
 
     // The aircraft's page draws a gear's triangle red or amber for its downlock and uplock faults: never "down" then.
     [Fact]

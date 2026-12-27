@@ -10,8 +10,12 @@ public static class A350TornText
     private const string MfdClass = "FMGS";
 
     /// <summary>Whether a text is no text of the A350's: a character outside 0x20 to 0x7E, which none of 1,688 recordings and fixtures
-    /// holds in a genuine one, but for a D-ATIS's typographic apostrophe (<see cref="A350MfdPage.AsDrawn"/>).</summary>
-    public static bool Is(string text) => Outside(text) && Outside(A350MfdPage.AsDrawn(text));
+    /// holds in a genuine one, but for a D-ATIS's typographic apostrophe (<see cref="A350MfdPage.AsDrawn"/>); or one of its program's own
+    /// names, "dme_elevation" where the PFD writes SPD BRK AUTO EXT (once in the automatic emergency descent of 2026-12-25).</summary>
+    public static bool Is(string text) => ProgramName.IsMatch(text.Trim()) || Outside(text) && Outside(A350MfdPage.AsDrawn(text));
+
+    /// <summary>Small letters joined by underlines: the A350 draws an underline only in its blanks ("____").</summary>
+    private static readonly System.Text.RegularExpressions.Regex ProgramName = new("^[a-z][a-z0-9]*(_[a-z0-9]+)+$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     private static bool Outside(string text)
     {

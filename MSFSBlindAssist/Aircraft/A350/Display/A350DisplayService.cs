@@ -68,13 +68,15 @@ public sealed class A350DisplayService : IDisposable
 
     /// <summary>Where the display component comes from (tests give their own); throws <see cref="A350EngineException"/> when there is
     /// none to use.</summary>
-    internal Func<IA350DisplayEngine> CreateEngine { get; init; } = InstalledEngine;
+    internal Func<IA350DisplayEngine> CreateEngine { get; init; } = () => InstalledEngine(A350EngineLoader.DefaultFolder,
+        line => Log.Info("A350Display", line), line => Log.Warn("A350Display", line));
 
-    private static IA350DisplayEngine InstalledEngine() =>
-        A350EngineLoader.Load(A350EngineLoader.DefaultFolder).Create(new A350EngineHost(
+    /// <summary>The component in <paramref name="folder"/>, hosted as the app hosts it (tools/A350Capture takes it here too).</summary>
+    internal static IA350DisplayEngine InstalledEngine(string folder, Action<string> info, Action<string> warn) =>
+        A350EngineLoader.Load(folder).Create(new A350EngineHost(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             () => MsfsPackagesLocator.TryGetInstalledPackagesPath("FS2024") is { } root ? MsfsPackageLayout.PackageFolders(root) : Array.Empty<string>(),
-            line => Log.Info("A350Display", line), line => Log.Warn("A350Display", line)));
+            info, warn));
 
     /// <summary>MSFSBA's cached value of an L:var it streams, by name without "L:"; null when not streamed or not yet read.
     /// With <see cref="StreamedLVars"/>, what the component holds its readings against [A350-15].</summary>

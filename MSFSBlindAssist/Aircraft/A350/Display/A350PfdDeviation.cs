@@ -54,12 +54,21 @@ public static class A350PfdDeviation
     /// glideslope's top: 382.0 - 242.0). A count of drawn dots, not of degrees.</summary>
     private const float DotPx = (LocalizerCenterX - (DotsX0 + DotEdge)) / 2;
 
-    /// <summary>A whole diamond's size along and across its scale, and a half diamond's (at the scale's end).</summary>
-    private const float WholeAlong = 42.3f, WholeAcross = 28.2f, HalfAlong = 20.4f, HalfAcross = 27.4f, SizeWindow = 1.0f;
+    /// <summary>A mark: its size along and across its scale, whole and as the half at the scale's end, and where the half's middle lies from
+    /// the scale's center.</summary>
+    private sealed record Mark(float WholeAlong, float WholeAcross, float HalfAlong, float HalfAcross, float HalfOut);
 
-    /// <summary>Where a half diamond's middle lies from its scale's center (148.73 on both of the localizer's sides and the glideslope's
-    /// top), and how far it may lie from there.</summary>
-    private const float HalfOut = 148.73f, HalfWindow = 1.0f;
+    /// <summary>An ILS's diamond, on both scales alike (its half 148.73 px out on both of the localizer's sides and the glideslope's top).</summary>
+    private static readonly Mark Diamond = new(42.3f, 28.2f, 20.4f, 27.4f, 148.73f);
+
+    /// <summary>The marks each scale can carry. An FLS draws a double diamond on the same scales, its half cut a little further out on the
+    /// localizer's than on the glideslope's (54 draws of the approach RNAV 34R at OTHH, 2026-12-27: the halves at x 510.7 and 205.3, y 230.4
+    /// and 533.6; on the beam the whole one within 0.5 px of the diamond's center).</summary>
+    private static readonly Mark[] LocalizerMarks = { Diamond, new(58.1f, 40.3f, 28.4f, 39.4f, 152.7f) },
+        GlideslopeMarks = { Diamond, new(58.1f, 40.3f, 26.3f, 39.3f, 151.6f) };
+
+    /// <summary>How far a mark's size, and the place of its half, may be off.</summary>
+    private const float SizeWindow = 1.0f, HalfWindow = 1.0f;
 
     /// <summary>How far a diamond's middle may lie off its scale's axis (measured 0.00 on every capture).</summary>
     private const float AxisWindow = 1.0f;
@@ -78,6 +87,14 @@ public static class A350PfdDeviation
 
     /// <summary>Whether the receiver an ND names is an LS's: "ILS1", "ILS2".</summary>
     internal static bool IsLsReceiver(string name) => name.StartsWith("ILS", StringComparison.Ordinal);
+
+    /// <summary>Whether it is the FLS, the beam the FMS makes of an approach without one: "FLS" on the PFD and the HUD, "FLS1" and "FLS2" on an
+    /// ND. No radio receives it, and where an ILS's block has the frequency it has its slope.</summary>
+    internal static bool IsFls(string name) => name.StartsWith("FLS", StringComparison.Ordinal);
+
+    /// <summary>A text of a landing system's block, an FLS's slope with its unit: "3.0 degrees".</summary>
+    internal static string BlockText(string system, string text) =>
+        IsFls(system) && text.Length == 3 && text[1] == '.' && char.IsDigit(text[0]) && char.IsDigit(text[2]) ? text + " degrees" : text;
 
     /// <summary>The column of the ND's glideslope scale on ROSE LS. Its diamond is the PFD's, whole or half, at the PFD's heights: 254.5 on
     /// both in v2_pfd_cpt_doh_loc_flaps_2, 381.4 on both in v2_nd_mora_over_top.</summary>
@@ -112,24 +129,33 @@ public static class A350PfdDeviation
     /// <summary>One scale's reading, or null: the diamond's offset from the center along the scale (right or down positive).</summary>
     private static string? Read(IReadOnlyList<DrawnShape> shapes, bool localizer, float glideslopeColumnX = GlideslopeColumnX)
     {
-        // Every magenta stroke of a diamond's size, whole or half, either way turned, whose middle sits on this scale's axis.
+        var marks = localizer ? LocalizerMarks : GlideslopeMarks;
+        // Every magenta stroke of a mark's size, whole or half, either way turned, whose middle sits on this scale's axis.
         var onAxis = shapes.Where(s => s.Kind == "stroke" && s.Image == 0 && Is(s.Colour, 1, 0.47f, 0.91f)
-            && (Sized(s, WholeAlong, WholeAcross) || Sized(s, WholeAcross, WholeAlong) || Sized(s, HalfAlong, HalfAcross) || Sized(s, HalfAcross, HalfAlong))
+            && marks.Any(m => Sized(s, m.WholeAlong, m.WholeAcross) || Sized(s, m.WholeAcross, m.WholeAlong)
+                || Sized(s, m.HalfAlong, m.HalfAcross) || Sized(s, m.HalfAcross, m.HalfAlong))
             && (localizer ? Math.Abs((s.Y0 + s.Y1) / 2 - LocalizerRowY) : Math.Abs((s.X0 + s.X1) / 2 - glideslopeColumnX)) <= AxisWindow).ToList();
         if (onAxis.Count != 1)
             return null;
         var d = onAxis[0];
         float offset = localizer ? (d.X0 + d.X1) / 2 - LocalizerCenterX : (d.Y0 + d.Y1) / 2 - GlideslopeCenterY;
-        // The diamond is the beam: right of the center the aircraft is left of the localizer, below it the aircraft is above the glideslope.
-        string side = localizer ? (offset > 0 ? "left of localizer" : "right of localizer") : (offset > 0 ? "above glideslope" : "below glideslope");
-        bool whole = localizer ? Sized(d, WholeAlong, WholeAcross) : Sized(d, WholeAcross, WholeAlong);
-        bool half = localizer ? Sized(d, HalfAlong, HalfAcross) : Sized(d, HalfAcross, HalfAlong);
-        if (half && Math.Abs(Math.Abs(offset) - HalfOut) <= HalfWindow)
-            return "more than 2 dots " + side;
-        if (!whole || Math.Abs(offset) > 2 * DotPx + AxisWindow)
-            return null;
-        double dots = offset / DotPx;
-        return Math.Abs(dots) < 0.05 ? (localizer ? "on the localizer" : "on the glideslope")
+        bool Lies(float along, float across) => localizer ? Sized(d, along, across) : Sized(d, across, along);
+        if (marks.Any(m => Lies(m.HalfAlong, m.HalfAcross) && Math.Abs(Math.Abs(offset) - m.HalfOut) <= HalfWindow))
+            return Words(localizer, offset, beyond: true);
+        return !marks.Any(m => Lies(m.WholeAlong, m.WholeAcross)) || Math.Abs(offset) > 2 * DotPx + AxisWindow ? null
+            : Words(localizer, offset / DotPx, beyond: false);
+    }
+
+    /// <summary>A line of the same words for a display that draws the scale its own way (the HUD): how many dots the diamond stands right of or
+    /// under its scale's center, or, beyond the scale, on which side.</summary>
+    internal static string Said(bool localizer, double dots, bool beyond) => Capital(Words(localizer, dots, beyond));
+
+    /// <summary>The diamond is the beam: right of the center the aircraft is left of the localizer, below it the aircraft is above the glideslope.</summary>
+    private static string Words(bool localizer, double dots, bool beyond)
+    {
+        string side = localizer ? (dots > 0 ? "left of localizer" : "right of localizer") : (dots > 0 ? "above glideslope" : "below glideslope");
+        return beyond ? "more than 2 dots " + side
+            : Math.Abs(dots) < 0.05 ? (localizer ? "on the localizer" : "on the glideslope")
             : $"{Math.Abs(dots).ToString("0.0", CultureInfo.InvariantCulture)} dots {side}";
     }
 }

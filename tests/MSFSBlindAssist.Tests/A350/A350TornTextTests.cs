@@ -20,10 +20,14 @@ public class A350TornTextTests
     [InlineData(OnTheMfd)]
     [InlineData(OnTheEwd)]
     [InlineData(OnTheEwdAlone)]
+    [InlineData("dme_elevation")]   // on the PFD in SPD BRK AUTO EXT's place, 2026-12-25
     public void A_piece_of_memory_is_no_text(string text) => Assert.True(A350TornText.Is(text));
 
     [Theory]
     [InlineData("SPEED BRK")]
+    [InlineData("lvr clb")]
+    [InlineData("____")]
+    [InlineData("_")]
     [InlineData("RWY COND ...........................____")]
     [InlineData("")]
     [InlineData("~{|}")]

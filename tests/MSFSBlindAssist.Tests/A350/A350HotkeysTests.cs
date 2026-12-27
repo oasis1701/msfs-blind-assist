@@ -301,9 +301,8 @@ public class A350HotkeysTests
 
     // Plan v2-06 Task 5: 2.0.0 keeps no variable for the alpha protection and alpha max speeds (INI_V_ALPHA_PROT_SPEED and
     // INI_V_ALPHA_MAX_SPEED are gone and read 0). Shift+5 reads them where the PFD's
-    // speed scale draws them, the top of its amber-and-black band and of its red band, in whole knots. No committed capture draws either
-    // band inside the visible scale, so on every one the reader gives no
-    // speed, and the captain's PFD at flaps FULL with every variable reading 150 says them not available: never a variable's value.
+    // speed scale draws them, the top of its amber-and-black band and of its red band, in whole knots, whatever a variable reads (150 here): both
+    // in the climb at 171 kt; at flaps FULL the red band is below the scale; at 215 kt clean neither shows.
     [Theory]
     [InlineData("de-DE")]
     [InlineData("sv-SE")]
@@ -315,10 +314,9 @@ public class A350HotkeysTests
             CultureInfo.CurrentCulture = new CultureInfo(culture);
             Assert.Equal("Alpha protection speed 125 knots, alpha max 117 knots", A350Hotkeys.AlphaSpeeds(125.4, 116.5));
             Assert.Equal("Alpha protection speed 125 knots, alpha max not available", A350Hotkeys.AlphaSpeeds(125.4, null));
-            foreach (var capture in A350PfdFlightTests.Captures())
-                Assert.Equal<(double?, double?)>((null, null),
-                    MSFSBlindAssist.Aircraft.A350.Display.A350Pfd.AlphaSpeeds(A350PfdFlightTests.Own((string)capture[0], (string)capture[1])));
-            Assert.Equal(new[] { "Alpha protection not available" }, await Shift5("v2_pfd_cpt_flight_flaps_full", 150));
+            Assert.Equal(new[] { "Alpha protection speed 152 knots, alpha max 141 knots" }, await Shift5("v2_unit_inner_left_flight1_085", 150));
+            Assert.Equal(new[] { "Alpha protection speed 114 knots, alpha max not available" }, await Shift5("v2_pfd_cpt_flight_flaps_full", 150));
+            Assert.Equal(new[] { "Alpha protection not available" }, await Shift5("v2_pfd_cpt_flight_level_10000", 150));
         }
         finally { CultureInfo.CurrentCulture = old; }
     }

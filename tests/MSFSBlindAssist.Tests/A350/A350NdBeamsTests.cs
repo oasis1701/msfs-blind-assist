@@ -108,6 +108,16 @@ public class A350NdBeamsTests
         Assert.DoesNotContain(A350GroundDisplays.ReadNd(Nd(Ls)), l => l.Contains("glideslope", StringComparison.Ordinal));   // none received at the gate
     }
 
+    // The same with a satellite approach as the receiver, "FLS2" (RNAV 34R at OTHH, 2026-12-27): the PFD's double diamond, 116 px under it.
+    [Fact]
+    public void Rose_ls_reads_a_satellite_approachs_glideslope()
+    {
+        var lines = A350GroundDisplays.ReadNd(Nd("v2_unit_inner_left_fls_nd_rose_ls")).ToList();
+        int receiver = lines.FindIndex(l => l.StartsWith("Receiver: FLS2, 3.0 degrees, course 335, OTHH34R, magenta", StringComparison.Ordinal));
+        Assert.True(receiver >= 0, string.Join("\n", lines));
+        Assert.Equal("1.2 dots above glideslope", lines[receiver + 1]);
+    }
+
     [Fact]
     public void Rose_vor_reads_its_frequency_its_bar_and_its_needle()
     {

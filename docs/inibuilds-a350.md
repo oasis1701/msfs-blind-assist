@@ -29,6 +29,8 @@ nothing into the simulator and needs no add-on and no Developer Mode.
   and the service's on a stand-in (`A350FakeEngine`), so all of the A350's code builds and is tested without the component.
   Whoever has it puts its files into the folder `a350-display` at the root of the repository (git-ignored): the build then
   copies them beside the exe (the target `CopyA350Display`).
+  `tools/A350Capture` then records new captures for the fixtures, of a screen, of all of them or of what changes in a flight
+  (its README; check a capture for account data before committing it).
 - **The contract has a version** (`A350EngineContract.Version`). Raise it with any change to the library a component built
   before cannot answer; a component of another version is refused ("the A350 display component is for another version of
   MSFSBA"), never half used, and a release or preview build without one of its own version fails (UPD-11).
@@ -122,8 +124,12 @@ the SFD too (`A350Pfd.Altitude`; until that day both said 40 ft for -260). Also 
 %, amber", "FMS CG: 26.4 %, magenta"), the LS type ("LS: ILS, …"), the white selected altitude, a linear deviation off its
 scale. The wing symbol's speed brake pointer and ground spoiler arrow are shapes with no text, read by their boxes after the
 flaps (`A350PfdSpeedBrake`): in words against the scale's two marks, half and full, as the pointer's angle gives no percent (at
-half lever it stood at 0.556). Several sprite-drawn lines are not read on 2.0.0, and about 50 PFD tests are skipped with "needs a 2.0.0 capture".
-The alpha speeds have no source on 2.0.0: Shift+5 says "Alpha protection not available".
+half lever it stood at 0.556). What 2.0.0 draws as untextured strokes and fills and no text is recognised by kind, colour, size and place
+(`A350PfdSymbols`): VMAX, VLS, V alpha prot and V alpha max (each strip's end, a speed at y + 11.3), the overspeed protection, the
+managed target, its margins, the short-term managed speed, the trend, the flight director's bars, the slip index, the sidestick
+order, the yaw bar, the tail strike limit, the track, the LS course, the gear and the pitch trim. Shift+5 reads the alpha speeds
+from those strips, and says "Alpha protection not available" while the tape shows none. A green mark over 210 to 220 kt with flaps
+1+F has no known name: "Speed mark: 210 to 220, green". Measured over the 203 recordings of the flight to OTHH (2026-12-24).
 
 ### ND, the airport map and BTV
 
@@ -135,7 +141,10 @@ aircraft draws the selected heading as a bug with no figure and no cross-track f
 the FCU's own selection, `L:INI_TRACK_FPA_STATE` (already streamed for the FCU windows): "Selected track" in TRK/FPA,
 "Selected heading" otherwise or while unread (owner check 25, 2026-12-20). The ND window (its list and the reads its BTV
 steps make), the Displays panels' Captain ND and First Officer ND and their hotkey read it alike, from one test,
-`IniBuildsA350Definition.TrackSelected` (through `ReadDisplay`). Changing ARC to ROSE moves the aircraft's own range
+`IniBuildsA350Definition.TrackSelected` (through `ReadDisplay`). The path's symbols, the traffic's climb or descent arrow, the LS
+course pointer and the heading bug (ROSE and ARC, `A350NdMap.Compass`) are told by their strokes and fills alike; the vertical
+display's are placed on its two scales (`VerticalDisplaySymbolsOf`), and a name it clips under its foot is not read. The level-off in
+a descent and the intercept point are in no recording yet. Changing ARC to ROSE moves the aircraft's own range
 selector (80 to 160 and back), and MSFSBA says that range change (F4).
 
 Picking from the function panel's list puts the selection on the field it belongs to, which shows the pick; a closed menu or
@@ -179,8 +188,18 @@ runway label beside it (`A350NdMap.TrafficIdentOf`). A target the vertical displ
 the cockpit (compared at 21,000 ft, 2026-12-26): it is not read (`A350GroundDisplays.TrafficHidden`).
 
 MSA or MORA reads with its figure (`A350GroundDisplays.ReadNd`): "MORA: 2500 feet, magenta". Above the vertical display's
-range the name stands over its top edge (y 768) with the figure 51 px under it. Low down the scale goes below sea level:
+range the name stands over its top edge (y 768) with the figure 51 px under it. In ROSE LS on an ILS the
+aircraft drew the figure at its place under the display (y 990) and no name: "MSA or MORA: 4900 feet, magenta". Low down the scale goes below sea level:
 "Vertical display altitudes: 2000 1000 0 -1000, white".
+
+On PLAN the vertical display is centered on the waypoint the map is centered on, its scale running both ways ("80 40 0 40 80"): distances
+read "before" and "after the map's center". Its plot runs from x 175 to 705 of the ND's own coordinates, its middle 440. The plan's altitude
+constraints are triangles (18.85 px strokes): one pointing up has its tip on the altitude to be at or above, one pointing down on the one to
+be at or below, both together a window or, tip on tip, an "at". The capture holds a triangle's box and not its direction, but only the tip
+lies on a round altitude (`VerticalScales.LimitsOf`; OTHH's arrival read from OMDB's stand, 2026-12-25). The circled 1 and 2 are the F-PLN
+page's (FLAP1) and (FLAP2) (`A350NdMap.CircledName`). The predicted path and its symbols are drawn at the gate too, once ZFW, ZFWCG and
+BLOCK are entered on FUEL&LOAD. On PLAN the cross-track error stands at 25,690. While a temporary plan exists the DIR TO panel's course box
+stays on the screen with the panel closed: "DIR TO course: 244°, cyan".
 
 BTV's exits are the aircraft's own ([A350-23]); measured against the MFD at EDDB 06R: M4 1218.4 m … END 3718.3 m. The
 rollout distances are BTV's own (`A350BtvRollout`); on the autoland of 2026-12-19 the app said "1190 meters to exit", 790,
@@ -247,13 +266,23 @@ shows that airport ([A350-53]): on the ground the ND in Plan shows the departure
   0; the tablet shows it grayed), and its window, status display and keys say so.
 - **BAT**: the voltages; only position 2 draws a background without figures.
 - **HUD**: fitted with `INI_IS_HUD` (the tablet's Settings, Aircraft tab); stowed (`INI_HUD_LEFT_STATE`) it draws one
-  black fill. Heading scale and pitch ladder 64 px a degree. What turns
+  black fill. Heading scale and pitch ladder 64 px a degree; the
+  pitch is read off a ladder label's unturned height (its zero at y 423.7), the PFD's figure within 0.1. What turns
   with the bank, the ladder's labels (unturned, x 550 and 1052) and the heading labels, is read off the glass before the FMA's
   columns, as "Pitch scale" and "Heading scale"; one heading label alone is proved by the ladder. The FCU's heading, while off the glass, is a figure
   at its right edge 42 px over the heading labels' row, turning with them (all 38 recordings of 2026-12-24 that draw it): "Selected
   heading: 250", or track while the FMA shows TRACK or FPA, as on the PFD; not seen at the left edge. The minimum stands across two
   FMA columns, BARO under the lateral one and its figure under the engagement's; METRIC ALT adds the selected altitude as one text
   ("6710M") and the altitude as a figure and an "M" of its own. Its darkness is the closing black overlay at alpha 1 minus brightness.
+  What it says with a drawn mark alone (`A350HudSymbols`) are pieces of one picture, `HudElements.png`, known by where in it each starts:
+  the speed tape's marks, limits and trend, each with an offset measured against the PFD of the same seconds (within a knot over about a
+  hundred pairs, 2026-12-24 to 27), the energy chevrons (level 5 px under the vector's middle; above it in every acceleration of
+  0.5 kt a second or more, below it in every such deceleration, 616 draws), the speed error bar (5.4 px a knot, 19 at most), the slip index
+  and the ILS's scales (54 px a dot). A satellite approach (FLS) puts double diamonds on the same scales, other pieces of the picture; the
+  PFD and the ND on ROSE LS draw them too (`A350PfdDeviation`; RNAV 34R at OTHH, 2026-12-27). The glideslope's figures differ a little
+  between the two, 1.1 dots on the HUD beside 1.3 on the PFD, which draws its scale closer together toward the ends: each is read as it
+  is drawn. On the ND the localizer's bar has no line with an FLS: no radio receives it, and the bar is taken from the radio. The chevrons' dashed forms in the picture were never drawn. The linear deviation's whole dot stands
+  at the profile's altitude on the altitude tape, as on the PFD, where it had no line either.
 
 ### E/WD, SD and the ECAM control panel
 
@@ -300,6 +329,11 @@ display (class `SD`) draws the warning display and the mailbox.
   holds two objects each for INI_AIR_PACK1_FAULT, INI_AIR_PACK2_FAULT, INI_AIR_BLEED_ENG1, INI_AIR_BLEED_ENG2 and INI_AIR_X_BLEED, one of
   them never written after the start, and the display component answers from that one: with both packs on and green in the cockpit its
   draw had them amber (OTHH, 2026-12-25). BLEED draws from values of its own and is right. The repair belongs in the component.
+- **WHEEL's gears and gear doors** are told from the aircraft's own variables too (`A350WheelGears`: INI_GEAR0 to 2, _POSITION and
+  _DOOR_RATIO), by the page's own limits: the triangle stands from a position of 50, a door is open at any ratio over 0. The component
+  answers them from a copy the aircraft no longer writes: on the A350-1000's flight to Vienna (2026-12-28) both main doors read open from the climb
+  to the stand, and after the landing the right gear read in transit, with three gears down behind closed doors in the cockpit. The
+  triangle's red or amber ("not locked") stays as drawn.
 - **ECP keys** are L:vars the aircraft resets: one write of 1 ([A350-3]). The SD knob's light reads 1 while a page the pilot
   chose is shown.
 
@@ -438,8 +472,8 @@ controls and 449 lamps; against 1.2.8, 53 controls added, 13 removed, 42 changed
 **Measured live.** The lamp sweep: 299 offered lights, every one matching its rule; the battery fault light flashes about 8
 s at switch-on; the fire test latches. The panel sweep: 95 panels, 323 set and slider rows and 243 presses, 14 rows not
 answering, each for the aircraft's reason (the HUD not fitted, the brake fans set by the livery, gear Up on the ground, the
-ELT guard, the gear bay doors' question, the runway condition knob, which needs the display service); 18 typed rows were not
-driven by the sweep.
+ELT guard, the gear bay doors' question, the runway condition knob, which needs the display service); the 18 typed rows were not
+driven by the sweep, but typed one by one on 2026-12-27, each taken by the aircraft.
 
 **The layout since 2026-12-21** (after that sweep; not swept again): 73 panels in six sections. A section's panels stand in
 the order the First Officer's flows touch them, one app panel per cockpit panel, both pilots' rows on it under their full
@@ -644,17 +678,15 @@ that needs an autoland starts with a fresh load.
 
 Read or pressed by code that runs on 2.0.0, but not yet seen in the state that proves it:
 
-- **PFD**: about 50 reader tests skipped "needs a 2.0.0 capture" and several sprite-drawn lines; the alpha speeds
-  (their bands show only at a low speed); the Mach target's line in Mach mode (F5).
+- **PFD**: a managed Mach target off the speed tape (a selected one is recorded: "Selected speed: Mach 0.62, cyan"); the tests still
+  skipped name the recording each needs.
 - **FCU**: a push or pull of the speed or heading says no preset (F6, `A350FcuCallouts.PresetSettleMs`).
-- **E/WD and SD**: the generator and door symbols; WHEEL's XX by the gear doors (its gear system failed, `A350SdPage.GearDoors`), known
-  from the page's code alone.
-- **ND**: the localizer's bar between its center and full scale (one dot a degree, as on the PFD) and beyond 90 degrees; a VOR's
-  pointer far from the station; a pointer where the ND shows true north (its words always count from magnetic north); an ADF
+- **E/WD and SD**: WHEEL's XX by the gear doors (its gear system failed, `A350SdPage.GearDoors`), known from the page's code alone.
+- **ND**: the localizer's bar beyond 90 degrees; the level-off in a descent and the intercept point; a pointer where the ND shows true north (its words always count from magnetic north); an ADF
   tuned to a real station too far away to receive ("no station" is proven for a frequency where nothing sends).
-- **HUD**: read in flight in a turn, the cruise, the descent and the approach until the localizer's capture (2026-12-24);
-  not yet at the take-off, nor from LAND to ROLL OUT.
-- **TCAS** resolution advisories; the automatic emergency descent.
+- **HUD**: read in flight in a turn, the cruise, the descent and the whole approach to ROLL OUT (2026-12-24 and 2026-12-25), and
+  on the take-off run with V1 (2026-12-26); not yet over a marker beacon.
+- **TCAS** resolution advisories. (The automatic emergency descent ran to its end on 2026-12-25, with the autopilot on.)
 - **BTV's arming** ([A350-51], [A350-52]): the LANDING tab's wait and the field's check before A/BRK ran in the owner's
   cockpit at TJSJ on 2026-12-22 (parked). A/BRK off before a new exit with BTV armed did not there (on the ground A/BRK arms
   BRK RTO, never BTV); it ran on his flight to OMDB the same day, at cruise: Read exits said runway 30L's 25 exits with the
@@ -690,4 +722,3 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
 - **The refuel panel**: no panel or reader built.
 - **The printer**: its status lights not checked against a 2.0.0 print (its titles are: `A350PrintoutTests`).
 - **Pauses**: the autopilot-disconnect protection's pause.
-- **Panels**: the 18 typed rows the sweep did not drive.

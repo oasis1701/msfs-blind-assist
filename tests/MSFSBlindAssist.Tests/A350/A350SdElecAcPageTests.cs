@@ -167,6 +167,15 @@ public class A350SdElecAcPageTests
         Assert.DoesNotContain(Ac("elac_apu"), l => l.StartsWith("RAT load", StringComparison.Ordinal) || l.StartsWith("RAT voltage", StringComparison.Ordinal));
     }
 
+    // Let out by hand in the air, at 250 knots over PURLI on 2026-12-26: it turns, and its voltage stays amber as drawn.
+    [Fact]
+    public void The_RAT_turning_in_flight_reads_its_load_and_voltage()
+    {
+        var p = Ac("elac_rat_flight");
+        Assert.Contains("RAT load: 100 %, green", p);
+        Assert.Contains("RAT voltage: 115 V, amber", p);
+    }
+
     // v2_sd_elac_eng1_only's shapes were recorded 841 px right of their place: put back (A350ShapesPlace, [A350-58]), its symbols read as in
     // every other capture.
     [Fact]

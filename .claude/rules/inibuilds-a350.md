@@ -1,6 +1,7 @@
 ---
 paths:
   - "tools/a350-gen/**"
+  - "tools/A350Capture/**"
   - "MSFSBlindAssist.A350Display/**"
   - "MSFSBlindAssist/Aircraft/A350/**"
   - "MSFSBlindAssist/Aircraft/IniBuildsA350*.cs"

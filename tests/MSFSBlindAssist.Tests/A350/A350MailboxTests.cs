@@ -12,8 +12,6 @@ namespace MSFSBlindAssist.Tests.A350;
 // v2_mailbox_recall the mailbox emptied by his answer to a clearance, with the connection's two lines and RECALL (2026-12-21).
 public class A350MailboxTests
 {
-    private const string NeedsCapture = "needs a 2.0.0 capture: ";
-
     /// <summary>The system display's reading of a center upper unit capture, shown where the capture has it.</summary>
     internal static A350ScreenReading Reading(string fixture)
     {
@@ -476,9 +474,13 @@ public class A350MailboxTests
         Assert.Equal(-1, lines.First().ClickX);
     }
 
-    [Fact(Skip = NeedsCapture + "the mailbox not available (MAILBOX NOT AVAIL, after power-up or with its bus unpowered)")]
+    // While the aircraft powers up (OMDB, 2026-12-24 and again 2026-12-25).
+    [Fact]
     public void With_no_power_for_it_the_mailbox_says_so_and_has_no_buttons()
     {
+        var line = Assert.Single(A350Mailbox.Read(Own("v2_unit_center_upper_powerup1_002")));
+        Assert.StartsWith("MAILBOX NOT AVAIL", line.Spoken, StringComparison.Ordinal);
+        Assert.Equal(-1, line.ClickX);
     }
 
     // The center upper unit's two displays as the E/WD monitor and the SD window take them (A350Ewd.Pair, plan v2-05 Task 9; the 1.2.8

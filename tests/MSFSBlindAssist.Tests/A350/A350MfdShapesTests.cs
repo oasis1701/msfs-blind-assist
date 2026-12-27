@@ -205,13 +205,15 @@ public class A350MfdShapesTests
         Assert.DoesNotContain(checklist.Elements, e => Has(e, MfdElementState.Checked));
     }
 
-    // What tells a ticked line is its colour, never a shape.
-    [Fact]
-    public void ToScreen_leaves_a_ticked_checklist_line_unchecked()
+    // Ticked, a checklist's line is drawn green and no shape says so: its state is read from its colour (A350MfdPage.ChecklistItems).
+    [Theory]
+    [InlineData("v2_mfd_checklist_parking")]
+    [InlineData("v2_mfd_checklist_ticked")]
+    public void ToScreen_leaves_a_ticked_checklist_line_unchecked(string fixture)
     {
-        var ticked = Screen("v2_mfd_cl_after_start_ticked").Elements.Where(e => e.Class.StartsWith("CheckList", StringComparison.Ordinal)).ToList();
-        Assert.NotEmpty(ticked);
-        Assert.DoesNotContain(ticked, e => Has(e, MfdElementState.Checked));
+        var items = OfClass(Screen(fixture), "CheckListItemUIButton").ToList();
+        Assert.Equal(4, items.Count);
+        Assert.DoesNotContain(items, e => Has(e, MfdElementState.Checked));
     }
 
     private static bool IsTextBox(MfdScreenElement e) => e.Class != "NotepadTextbox"

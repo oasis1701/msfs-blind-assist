@@ -150,8 +150,11 @@ public class A350NdMessageTests
         Assert.Equal(expected.Split('|'), messages.Select(m => $"{m.Text}, {m.Colour}"));
     }
 
-    [Theory(Skip = "needs a 2.0.0 capture: TCAS STBY in the climb, WXR INOP, the DIR TO panel's amber buttons")]
-    [InlineData("v2_nd_cpt_climb_tcas_stby", "TCAS STBY, amber")]
+    [Fact]
+    public void Tcas_standby_in_flight_is_an_amber_message() =>
+        Assert.Contains(A350GroundDisplays.NdMessages(Nd("v2_unit_inner_left_flight3_des_027")), m => m is { Text: "TCAS STBY", Colour: "amber" });
+
+    [Theory(Skip = "needs a 2.0.0 capture: WXR INOP, the DIR TO panel's amber buttons")]
     [InlineData("v2_nd_cpt_arc_320_wxr_inop", "WXR INOP, amber|TCAS, amber|NAV ACCUR DOWNGRADED, amber")]
     [InlineData("v2_nd_cpt_dir_to_panel", "NAV ACCUR DOWNGRADED, amber")]           // the panel's amber ERASE, INSERT, TMPY and stars are buttons
     public void The_messages_not_yet_captured_on_2_0_0_are_read_as_drawn(string fixture, string expected)
@@ -342,20 +345,21 @@ public class A350NdMessageTests
         Assert.Empty(log);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: a flight plan's TO waypoint changing in flight (the climb, then the arrival)")]
+    [Fact]
     public void The_next_waypoint_is_said_as_before()
     {
-        A350DrawCapture[] Route() => new[] { "v2_nd_cpt_climb_to_waypoint", "v2_nd_cpt_climb_to_waypoint", "v2_nd_cpt_arrival_arc_40", "v2_nd_cpt_arrival_arc_40" }
+        // The climb out of OMDB (2026-12-24): TO DB570, then DB586.
+        A350DrawCapture[] Route() => new[] { "v2_unit_inner_left_flight1_066", "v2_unit_inner_left_flight1_066", "v2_unit_inner_left_flight1_076", "v2_unit_inner_left_flight1_076" }
             .Select(Nd).ToArray();
 
         // In the air, with the messages' row muted, exactly what it said before (with the distance and ETA since the owner's fixes,
         // 2026-11-25, F5).
-        const string Db403 = "Next waypoint DB403, 6.1 nautical miles, 17:23";
+        const string Db586 = "Next waypoint DB586, 6.7 nautical miles, 12:09";
         var airborne = new IniBuildsA350Definition();
         airborne.ProcessSimVarUpdate("SIM_ON_GROUND", 0, new SpeechCapture());
         var log = new Log();
         Fly(airborne, key => key == A350NdMessageCallout.Key, log, Route());
-        Assert.Equal(new[] { (false, Db403) }, log);
+        Assert.Equal(new[] { (false, Db586) }, log);
 
         // With it ticked, the waypoint is still said once and queued, the messages beside it.
         var both = new IniBuildsA350Definition();
@@ -363,7 +367,7 @@ public class A350NdMessageTests
         var all = new Log();
         Fly(both, _ => false, all, Route());
         Assert.Single(all, l => l.Line.StartsWith("Next waypoint ", StringComparison.Ordinal));
-        Assert.Contains((false, Db403), all);
+        Assert.Contains((false, Db586), all);
         Assert.All(all.Where(l => !l.Line.StartsWith("Next waypoint ", StringComparison.Ordinal)),
             l => Assert.StartsWith("ND message", l.Line, StringComparison.Ordinal));
 

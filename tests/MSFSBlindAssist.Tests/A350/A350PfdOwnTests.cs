@@ -22,18 +22,22 @@ public class A350PfdOwnTests
         "Speed: 30 knots or less",
         "Pitch: 0.2 degrees down",
         "Bank: wings level",
+        "Slip index: centered, yellow",
         "Selected speed: 100, cyan",
         "Altitude: 475 feet, green",
         "QNH: 1013, cyan",
         "Radio altitude: 0, amber",
         "Heading: 011",
+        "Track: 011, green",
         "Parking brake: on",
+        "Landing gear: down and locked, green",
         "T.O THS FOR: 41.1 %, white",
     };
 
     private static readonly string[] UnalignedLines =
     {
         "Parking brake: on",
+        "Landing gear: down and locked, green",
         "V/S, red",
         "SPD, red",
         "ATT, red",
@@ -54,7 +58,7 @@ public class A350PfdOwnTests
         Assert.Equal(new[]
         {
             "FMA engagement: 1 FD 2, white", "Selected altitude: 100, cyan", "Speed: 30 knots or less", "Selected speed: 100, cyan",
-            "Altitude: 475 feet, green", "QNH: 1013, cyan", "Parking brake: on", "V/S, red", "ATT, red", "TCAS, amber", "HDG, red",
+            "Altitude: 475 feet, green", "QNH: 1013, cyan", "Parking brake: on", "Landing gear: down and locked, green", "V/S, red", "ATT, red", "TCAS, amber", "HDG, red",
             "T.O THS FOR: 41.1 %, white",
         }, A350Pfd.Read(Own("v2_pfd_cpt_aligning")));
     }
@@ -64,6 +68,7 @@ public class A350PfdOwnTests
     private static readonly string[] FlagsLines =
     {
         "Parking brake: on",
+        "Landing gear: down and locked, green",
         "V/S, red",
         "SPD, red",
         "ATT, red",

@@ -460,20 +460,14 @@ public class A350SdSymbolsV2Tests
         Assert.Empty(Said("elac_gen1a_fault", gen1a));
     }
 
-    // Generators: no 2.0.0 capture shows one in two states, so they read nothing (never a guessed state), whatever is drawn at their
-    // place. A brake reads only the arc over the hottest (A_brake_reads_the_arc_over_the_hottest): its wheel, drawn one way hot or cold,
+    // A brake reads only the arc over the hottest (A_brake_reads_the_arc_over_the_hottest): its wheel, drawn one way hot or cold,
     // reads nothing.
     [Fact]
-    public void A_kind_with_no_proven_rule_reads_nothing()
+    public void A_brakes_wheel_reads_nothing()
     {
-        Assert.Empty(Said("elac_engines", new A350SymbolPlace(A350SymbolKind.Generator, "GEN 1A", 105, 739)));
         Assert.Empty(Said("wheel_engines", new A350SymbolPlace(A350SymbolKind.Brake, "Brake 1", 67, 681.5f, 30)));
         Assert.Empty(Said("wheel_1000_hot", new A350SymbolPlace(A350SymbolKind.Brake, "Brake 12", 474, 872.5f, 30)));
     }
-
-    [Fact(Skip = "needs a 2.0.0 capture: GEN 1A drawn two ways (v2_sd_elac_apu and v2_sd_elac_engines draw it alike, engines off and on; "
-        + "v2_sd_elac_gen1a_fault changes only the label's colour and a contactor's ring)")]
-    public void A_generator_reads_its_state() => Assert.Fail("Write the generator's rule from the pair, then this test.");
 
     // Door, proven on v2_sd_door_apu / v2_sd_door_all_open (plan v2-05 Task 8): closed, a green outline (a passenger door's one, a cargo
     // door's two nested); open, an amber fill (a cargo door's with an amber outline). Any other draw reads nothing: an outline in another
