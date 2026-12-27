@@ -221,8 +221,16 @@ public class TakeoffAssistManager : IDisposable
     /// <param name="currentLon">Current aircraft longitude</param>
     /// <param name="currentHeadingMagnetic">Current magnetic heading in degrees</param>
     /// <param name="magVar">Magnetic variation in degrees (East positive, West negative)</param>
-    public void Toggle(double currentLat, double currentLon, double currentHeadingMagnetic, double magVar)
+    /// <param name="queued">Whether the activation sentence and the heading warning after it wait for what is being said: the
+    /// line-up's own activation follows "Lined up, … Hold position.", which neither may cut off.</param>
+    public void Toggle(double currentLat, double currentLon, double currentHeadingMagnetic, double magVar, bool queued = false)
     {
+        void SayActive(string text)
+        {
+            if (queued) announcer.Announce(text);
+            else announcer.AnnounceImmediate(text);
+        }
+
         isActive = !isActive;
 
         if (isActive)
@@ -259,7 +267,7 @@ public class TakeoffAssistManager : IDisposable
             {
                 // Use runway reference from teleport
                 string modeInfo = legacyMode ? "legacy mode" : "";
-                announcer.AnnounceImmediate($"Takeoff assist active{(legacyMode ? " legacy mode" : "")}, runway {referenceRunwayID} at {referenceAirportICAO}");
+                SayActive($"Takeoff assist active{(legacyMode ? " legacy mode" : "")}, runway {referenceRunwayID} at {referenceAirportICAO}");
                 Log.Debug("TakeoffAssist", $"Activated with runway reference (legacy={legacyMode}): {referenceRunwayID} at {referenceAirportICAO}, HdgMag={referenceRunwayHeadingMagnetic:F1}");
 
                 // EXPLICIT heading sanity check at activation. The intercept tone
@@ -280,7 +288,7 @@ public class TakeoffAssistManager : IDisposable
                         int rwyHdg = (int)Math.Round(referenceRunwayHeadingMagnetic.Value);
                         int curHdg = (int)Math.Round(currentHeadingMagnetic);
                         string turn = headingDiff > 0 ? "left" : "right";
-                        announcer.AnnounceImmediate(
+                        SayActive(
                             $"Warning: heading {curHdg}, runway heading {rwyHdg}. " +
                             $"Turn {turn} to align before rolling.");
                     }
@@ -297,11 +305,11 @@ public class TakeoffAssistManager : IDisposable
 
                 if (legacyMode)
                 {
-                    announcer.AnnounceImmediate($"Takeoff assist active legacy mode, reference heading {Math.Round(currentHeadingMagnetic)}");
+                    SayActive($"Takeoff assist active legacy mode, reference heading {Math.Round(currentHeadingMagnetic)}");
                 }
                 else
                 {
-                    announcer.AnnounceImmediate($"Takeoff assist active, no runway selected, extending centerline from current position, heading {Math.Round(currentHeadingMagnetic)}");
+                    SayActive($"Takeoff assist active, no runway selected, extending centerline from current position, heading {Math.Round(currentHeadingMagnetic)}");
                 }
                 Log.Debug("TakeoffAssist", $"Activated with current position reference (legacy={legacyMode}): HdgMag={currentHeadingMagnetic:F1}");
             }

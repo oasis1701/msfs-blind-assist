@@ -295,8 +295,8 @@ public class RunwayWatchScopeTests
 
     // ── The first status re-armed on entering the runway (PR #247 final review H2) ────────────
     // A status queued at a hold or while vacating can be cut off by the very instruction that moved
-    // the pilot ("Continuing.", "Entering Runway 27L…", the backtrack instruction, "Lined up.
-    // Activating takeoff assist.", or stopping after a landing exit), and its latches already marked
+    // the pilot ("Continuing.", "Entering Runway 27L…", the backtrack instruction, "Lined up,
+    // Runway 27L. Hold position.", or stopping after a landing exit), and its latches already marked
     // every occupant and final known — so the SAME watch changing from a queuing mode into an
     // interrupting one re-arms it once, spoken only if something is on the runway or on short final.
 

@@ -64,7 +64,7 @@ When BA knows the real runway, it compares your heading with the runway heading 
 
 ### How to use it {#takeoff-assist-how}
 
-1. Line up on the runway. If taxi guidance brought you here, you hear *"Lined up. Activating takeoff assist."* followed by the runway announcement. Otherwise press Output Ctrl+T.
+1. Line up on the runway. If taxi guidance brought you here, you hear *"Lined up, Runway 27L. Hold position."* and *"Activating takeoff assist."* followed by the runway announcement. Otherwise press Output Ctrl+T.
 2. Listen for the heading warning. If there is none, you are aligned.
 3. Advance the thrust levers and start the roll.
 4. Steer with the rudder toward the tone (see below). When the tone is silent, or centred, you are tracking the centreline.

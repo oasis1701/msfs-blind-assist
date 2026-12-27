@@ -638,7 +638,9 @@ public partial class MainForm
                     }
                 }
 
-                takeoffAssistManager.Toggle(pos.Latitude, pos.Longitude, pos.HeadingMagnetic, pos.MagneticVariation);
+                takeoffAssistManager.Toggle(pos.Latitude, pos.Longitude, pos.HeadingMagnetic, pos.MagneticVariation,
+                    queued: _takeoffAssistFromLineup);
+                _takeoffAssistFromLineup = false;
             }
             return true;
         }

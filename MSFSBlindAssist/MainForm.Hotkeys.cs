@@ -541,6 +541,7 @@ public partial class MainForm
         }
 
         // Request current position for takeoff assist toggle
+        _takeoffAssistFromLineup = false;
         simConnectManager.RequestPositionForTakeoffAssist();
     }
 
@@ -601,29 +602,37 @@ public partial class MainForm
     private void OnTaxiGuidanceRequestTakeoffAssistAutoActivate(
         object? sender, TakeoffAssistAutoActivateEventArgs e)
     {
-        // Marshal to the UI thread — the event is raised from a SimConnect-
-        // thread UpdatePosition callback (inside _stateLock), but we touch
-        // takeoffAssistManager / announcer / SettingsManager.Current here.
-        if (InvokeRequired)
-        {
-            BeginInvoke(new Action(() =>
-                OnTaxiGuidanceRequestTakeoffAssistAutoActivate(sender, e)));
-            return;
-        }
+        // Always posted, from the UI thread too: the event is raised inside the
+        // guidance frame, whose own sentence ("Lined up, runway 27L. Hold
+        // position.") is spoken only at the frame's end. Said before it, the
+        // breadcrumb was cut off by it. The posting also leaves _stateLock.
+        SafeBeginInvoke(ActivateTakeoffAssistOnLineup);
+    }
 
+    /// <summary>
+    /// Set while the position asked for is the line-up's, not a Ctrl+T press's:
+    /// that activation queues its sentence behind "Hold position."
+    /// </summary>
+    private bool _takeoffAssistFromLineup;
+
+    private void ActivateTakeoffAssistOnLineup()
+    {
         if (!SettingsManager.Current.TakeoffAssistAutoActivateOnLineup) return;
         if (takeoffAssistManager.IsActive) return;
         if (!_lastOnGround) return;
 
-        // e.RunwayId / e.AirportIcao are informational only; the actual
-        // reference seeding goes through TryGetRunwayLineupReference in the
-        // POSITION_FOR_TAKEOFF_ASSIST reply handler.
+        // The event's RunwayId and AirportIcao are informational only; the
+        // actual reference seeding goes through TryGetRunwayLineupReference in
+        // the POSITION_FOR_TAKEOFF_ASSIST reply handler.
 
         // Tell the pilot WHY takeoff assist is coming on — they didn't press
         // a key, and a sudden system-initiated activation needs a verbal
         // breadcrumb. The standard "Takeoff assist active, runway X at Y"
         // callout follows from Toggle() once the position request returns.
-        announcer.AnnounceImmediate("Lined up. Activating takeoff assist.");
+        // Both are QUEUED: guidance has just said "Lined up, … Hold position.",
+        // and an interrupting sentence cut that stop cue off (2026-12-26).
+        announcer.Announce("Activating takeoff assist.");
+        _takeoffAssistFromLineup = true;
 
         // Re-uses the same path as CTRL+T: the POSITION_FOR_TAKEOFF_ASSIST
         // reply handler will see takeoffAssistManager.HasRunwayReference == false,

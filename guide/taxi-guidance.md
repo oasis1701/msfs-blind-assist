@@ -1216,7 +1216,7 @@ If guidance is replaced by something else while you are lining up, you hear *"Li
 
 ### Handing over to Takeoff Assist {#handing-over-to-takeoff-assist}
 
-When you line up, BA can switch on Takeoff Assist for you. You hear *"Lined up. Activating takeoff assist."*, taxi guidance ends, and the takeoff roll tone takes over. This is controlled by **Auto-activate Takeoff Assist on lineup** on the **Hand Fly** tab in Settings, which is on by default. It fires once per route: if you switch Takeoff Assist off afterwards, it will not switch itself back on until your next route. You can always switch Takeoff Assist on or off yourself with Output Ctrl+T. See [Takeoff Assist](takeoff-climb-and-cruise.md#takeoff-assist).
+When you line up, BA can switch on Takeoff Assist for you. After *"Lined up, Runway 27L. Hold position."* you hear *"Activating takeoff assist."* and *"Takeoff assist active, runway 27L at KLAX"*, taxi guidance ends, and the takeoff roll tone takes over. This is controlled by **Auto-activate Takeoff Assist on lineup** on the **Hand Fly** tab in Settings, which is on by default. It fires once per route: if you switch Takeoff Assist off afterwards, it will not switch itself back on until your next route. You can always switch Takeoff Assist on or off yourself with Output Ctrl+T. See [Takeoff Assist](takeoff-climb-and-cruise.md#takeoff-assist).
 
 ## Going Off Route and Recalculation {#taxi-off-route}
 
@@ -1438,7 +1438,7 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 | *"Stop. Hold short of Runway 27L. Press continue when cleared."* | At your departure runway hold. | Input Y when cleared to line up. |
 | *"Entering Runway 27L, heading 268. Turn right."* | You are cleared on; turn onto the runway. | Follow the lineup tone. |
 | *"Lined up, Runway 27L. Hold position."* | You are on the centreline, aligned. | Wait for takeoff clearance. |
-| *"Lined up. Activating takeoff assist."* | Takeoff Assist is taking over. | Prepare for takeoff. |
+| *"Activating takeoff assist."* | Takeoff Assist is taking over. | Prepare for takeoff. |
 | *"Lineup interrupted. No longer aligning with the runway."* | Lineup guidance was stopped by a new route. | Check what you intended. |
 | *"This route does not reach Runway 27L. Reprogram the taxi route, including the taxiway that connects to the runway."* | You are far from the runway centreline during lineup. | Stop and plan a new route. |
 | *"Stop. Hold short of Runway 32. Press continue when cleared to enter and backtrack."* | Backtrack departure hold. | Input Y when cleared to backtrack. |
