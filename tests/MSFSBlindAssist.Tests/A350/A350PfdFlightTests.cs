@@ -302,6 +302,20 @@ public class A350PfdFlightTests
         Assert.Equal(feet, A350Pfd.RadioAltitude(Own(side, state)));
     }
 
+    // The figure is drawn turned with the bank: at 16 degrees it stands 55 px aside (the ILS 34L intercept at OTHH, 2026-12-24), where it
+    // read as a bare "2040, green" and the aircraft had no radio altitude. Its own coordinates stay.
+    [Fact]
+    public void In_a_turn_the_radio_altitude_reads()
+    {
+        var level = Own("cpt", "alt_star_2000");
+        var turned = level with { Texts = level.Texts.Select(t => t is { LocalX: 359, LocalY: 574 } ? t with { X = t.X + 53, Y = t.Y - 7 } : t).ToList() };
+        Assert.NotEqual(level.Texts, turned.Texts);
+        var lines = A350Pfd.Read(turned);
+        Assert.Contains("Radio altitude: 2040, green", lines);
+        Assert.DoesNotContain("2040, green", lines);
+        Assert.Equal(2040, A350Pfd.RadioAltitude(turned));
+    }
+
     // Above 2500 ft no radio altitude is drawn; in a turn the pitch ladder's white labels cross its place and are none (a "20" read as
     // one said "Radio altitude: 20" and held the ND's waypoint call-outs as below 400 ft).
     [Theory]

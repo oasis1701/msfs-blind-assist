@@ -19,9 +19,27 @@ public class A350RmpEntryTests
         var entry = new A350RmpEntry();
         Assert.Equal(Start(2).Append("2"), entry.Type('2', 2));
         Assert.Equal(new[] { "7" }, entry.Type('7', 2));
-        Assert.Equal(new[] { "PERIOD" }, entry.Type('.', 2));
+        Assert.Empty(entry.Type('.', 2));
         Assert.Equal("27.", entry.Typed);
         Assert.Equal(2, entry.Line);
+    }
+
+    // Live 2026-12-26 (OTHH): the aircraft never takes the keypad's point (its L:var stays at 1 on every page) and puts its own, so
+    // "118.075" typed as it is written waited for the point and ended there. The point is the pilot's alone: it presses, and is
+    // cleared by, no key.
+    [Fact]
+    public void A_typed_point_presses_nothing_and_is_cleared_by_nothing()
+    {
+        var entry = new A350RmpEntry();
+        var keys = "118.0".SelectMany(c => entry.Type(c, 1)).ToList();
+        Assert.Equal(Start(1).Concat(new[] { "1", "1", "8", "0" }), keys);
+        Assert.Equal(new[] { "CLR", "CLR", "CLR", "CLR", "LSK2", "1", "1", "8", "0" }, entry.MoveTo(2));
+        Assert.Equal("CLR", entry.DeleteLast());
+        Assert.Null(entry.DeleteLast());
+        Assert.Equal("Entry 118", entry.Spoken);
+        entry.Type('.', 2);
+        Assert.Equal(new[] { "CLR", "CLR", "CLR" }, entry.Abandon());
+        Assert.Equal(Start(1), new A350RmpEntry().Type('.', 1));   // a point first still starts the entry on its line
     }
 
     [Fact]

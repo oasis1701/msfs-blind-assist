@@ -619,6 +619,12 @@ public interface IAircraftDefinition
     string? OwnComTuningRefusal(SimConnect.SimConnectManager sim);
 
     /// <summary>
+    /// Null when the last <see cref="TuneCom1Own"/> sent all it had to; otherwise the sentence to speak in place of its read-back: the
+    /// iniBuilds A350 stopped taking the RMP's keys, so the radio is not tuned. Asked right after it, on the UI thread.
+    /// </summary>
+    string? OwnComTuningFailure { get; }
+
+    /// <summary>
     /// Null when this aircraft has no metric altitude mode (the A and Q read-outs speak the bare
     /// number); otherwise whether it is on: the FBW A380's FCU MTRS, the iniBuilds A350's METRIC ALT.
     /// While it is on, A and Q read metres and the altitude call-outs run in 300 m bands ([TKO-4]);

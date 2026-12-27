@@ -95,6 +95,33 @@ public class A350CrashWindowTests
         Assert.Equal("The WASM module has encountered a fatal error and stopped responding.", A350CrashWindow.Said(lines));
     }
 
+    // As the aircraft showed it on 2026-12-26 (automatic reporting off): the script's own answer, line for line.
+    private const string LiveReportingOff =
+        "The WASM module has encountered a fatal error and stopped responding.\n" +
+        "Automatic reporting\n" +
+        "DISABLED\n" +
+        "Nothing has been sent, and no manifest ID was recorded. Do not restart the flight yet - report this crash manually using the guide below.\n" +
+        "Reporting guide\n" +
+        "forum.inibuilds.com/topic/25287-how-to-verify-and-report-wasm-crashes/";
+
+    [Fact]
+    public void With_reporting_off_the_call_out_is_the_two_sentences_and_the_windows_row_adds_the_guides_address()
+    {
+        var lines = A350CrashWindow.Lines(LiveReportingOff);
+        const string said = "The WASM module has encountered a fatal error and stopped responding. " +
+            "Nothing has been sent, and no manifest ID was recorded. Do not restart the flight yet - report this crash manually using the guide below.";
+        Assert.Equal(said, A350CrashWindow.Said(lines));
+        Assert.Equal(said + " Reporting guide: forum.inibuilds.com/topic/25287-how-to-verify-and-report-wasm-crashes/", A350CrashWindow.Row(lines));
+    }
+
+    [Fact]
+    public void A_window_that_shows_no_guide_has_the_call_outs_words_as_its_row()
+    {
+        Assert.Equal(A350CrashWindow.Said(Captured), A350CrashWindow.Row(Captured));
+        Assert.Equal(A350CrashWindow.Said(Captured), A350CrashWindow.Row(Captured.Append("Reporting guide").ToArray()));
+        Assert.Null(A350CrashWindow.Row(Array.Empty<string>()));
+    }
+
     [Fact]
     public void The_manifest_number_is_said_as_printed_under_de_DE()
     {

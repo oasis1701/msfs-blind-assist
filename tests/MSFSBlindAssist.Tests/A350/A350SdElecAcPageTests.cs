@@ -47,8 +47,12 @@ public class A350SdElecAcPageTests
             "Generator 1A voltage: 0 V, amber", "Generator 1B voltage: 0 V, amber", "Generator 2B voltage: 0 V, amber",
             "Generator 2A voltage: 0 V, amber",
             "APU generator frequency: 401 HZ, green",
+            "EXT 1: not supplying, white",
             "EXT 2: not supplying, white",
-            "AC 2 B bus indicator: green", "AC 2 A bus indicator: green", "TR 2 feed: normal, white",
+            
+            "AC EMER 1 transformer: powered, green", "AC EMER 2 transformer: powered, green", "ATU 1A: powered, green", "ATU 1B: powered, green",
+            "ATU 2B: powered, green", "ATU 2A: powered, green", "TR EMER 1 feed: normal, white", "TR EMER 2 feed: normal, white",
+            "TR 1 feed: normal, white", "TR 2 feed: normal, white",
             "APU GEN: supplying, green",
             "GEN 1A: not supplying, white", "GEN 1B: not supplying, white", "GEN 2B: not supplying, white", "GEN 2A: not supplying, white",
         }), Ac("elac_apu"));
@@ -90,12 +94,14 @@ public class A350SdElecAcPageTests
             "Generator 1A voltage: 0 V, amber", "Generator 1B voltage: 0 V, amber", "Generator 2B voltage: 0 V, amber",
             "Generator 2A voltage: 0 V, amber",
             "APU generator frequency: 401 HZ, green",
+            "EXT 1: not supplying, white",
             "EXT 2: supplying, green",
-            "AC 2 B bus indicator: green", "AC 2 A bus indicator: green", "TR 2 feed: normal, white",
+            "AC EMER 1 transformer: powered, green", "AC EMER 2 transformer: powered, green", "ATU 1A: powered, green", "ATU 1B: powered, green",
+            "ATU 2B: powered, green", "ATU 2A: powered, green", "TR EMER 1 feed: normal, white", "TR EMER 2 feed: normal, white",
+            "TR 1 feed: normal, white", "TR 2 feed: normal, white",
             "APU GEN: supplying, green",
             "GEN 1A: not supplying, white", "GEN 1B: not supplying, white", "GEN 2B: not supplying, white", "GEN 2A: not supplying, white",
         }, Ac("elac_ext_on"));
-        Assert.DoesNotContain(Ac("elac_ext_on"), l => l.StartsWith("EXT 1:", StringComparison.Ordinal));
     }
 
     // Both engines running, the APU off: each engine generator supplying, its number white.
@@ -108,14 +114,18 @@ public class A350SdElecAcPageTests
             "Generator 1A load: 40 %, green", "Generator 1B load: 41 %, green", "Generator 2B load: 21 %, green", "Generator 2A load: 26 %, green",
             "Generator 1A voltage: 234 V, green", "Generator 1B voltage: 234 V, green", "Generator 2B voltage: 232 V, green",
             "Generator 2A voltage: 235 V, green",
+            "EXT 1: not supplying, white",
             "EXT 2: not supplying, white",
-            "AC 2 B bus indicator: green", "AC 2 A bus indicator: green", "TR 2 feed: normal, white",
+            
+            "AC EMER 1 transformer: powered, green", "AC EMER 2 transformer: powered, green", "ATU 1A: powered, green", "ATU 1B: powered, green",
+            "ATU 2B: powered, green", "ATU 2A: powered, green", "TR EMER 1 feed: normal, white", "TR EMER 2 feed: normal, white",
+            "TR 1 feed: normal, white", "TR 2 feed: normal, white",
             "APU GEN: not supplying, white",
             "GEN 1A: supplying, green", "GEN 1B: supplying, green", "GEN 2B: supplying, green", "GEN 2A: supplying, green",
         }), Ac("elac_engines"));
     }
 
-    // Pairs: AC 2 B's and AC 2 A's indicators (611, 605 and 763, 605) a green fill in v2_sd_elac_apu, a white outline in _switched (the
+    // Pairs: the transformers ATU 2B and 2A (611, 605 and 763, 605) a green fill in v2_sd_elac_apu, a white outline in _switched (the
     // bus tie off); TR 2's feed (749, 660) white, then amber; the APU generator's contactor (408, 726) green in _apu, white in _engines;
     // the engine generators' (105, 258, 559 and 712, 739) white in _apu, green in _engines. GEN 1A switched off (_gen1a_fault): its ring not
     // drawn, said nothing, OFF under its name; engine 2 alone (_eng2_only): GEN 1A and 1B white, 2B and 2A green.
@@ -127,7 +137,7 @@ public class A350SdElecAcPageTests
         foreach (var line in new[]
         {
             "TR 2, amber", "GALLEY SHED, white", "APU generator load: 53 %, green",
-            "AC 2 B bus indicator: white", "AC 2 A bus indicator: white", "TR 2 feed: fault, amber", "APU GEN: supplying, green",
+            "ATU 2B: not powered, white", "ATU 2A: not powered, white", "TR 2 feed: fault, amber", "APU GEN: supplying, green",
         })
             Assert.Contains(line, switched);
         var fault = Ac("elac_gen1a_fault");
@@ -146,14 +156,29 @@ public class A350SdElecAcPageTests
         Assert.Empty(unread.Seen);
     }
 
-    // v2_sd_elac_eng1_only records the page's shapes 840 px right of their place (its texts are where every other capture has them): no
-    // symbol stands at a place of the table, so it says none, never a wrong one; its texts read as usual.
+    // The RAT let out at the stand by the tablet's Maintenance page (2026-12-26): its load and voltage are drawn under its name, while
+    // stowed its name stands alone.
     [Fact]
-    public void A_capture_whose_shapes_are_misplaced_says_no_symbol()
+    public void The_RAT_let_out_reads_its_load_and_voltage()
+    {
+        var p = Ac("elac_rat_out");
+        Assert.Contains("RAT load: 0 %, green", p);
+        Assert.Contains("RAT voltage: 0 V, amber", p);
+        Assert.DoesNotContain(Ac("elac_apu"), l => l.StartsWith("RAT load", StringComparison.Ordinal) || l.StartsWith("RAT voltage", StringComparison.Ordinal));
+    }
+
+    // v2_sd_elac_eng1_only's shapes were recorded 841 px right of their place: put back (A350ShapesPlace, [A350-58]), its symbols read as in
+    // every other capture.
+    [Fact]
+    public void A_capture_whose_shapes_were_moved_reads_its_symbols()
     {
         var p = Ac("elac_eng1_only");
-        Assert.DoesNotContain(p, l => l.Contains(" indicator: ", StringComparison.Ordinal) || l.Contains("supplying", StringComparison.Ordinal)
-            || l.StartsWith("TR 2 feed", StringComparison.Ordinal));
+        foreach (var line in new[]
+        {
+            "GEN 1A: supplying, green", "GEN 1B: supplying, green", "GEN 2B: not supplying, white", "GEN 2A: not supplying, white",
+            "EXT 2: not supplying, white", "ATU 2B: powered, green", "ATU 2A: powered, green",
+        })
+            Assert.Contains(line, p);
         Assert.Contains("GEN 1A, white", p);
         Assert.Contains("Generator 1A load: 61 %, green", p);
         Assert.Contains("GEN, white; 2B, amber", p);

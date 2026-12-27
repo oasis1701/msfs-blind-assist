@@ -34,7 +34,7 @@ public class A350SdWheelPageTests
     public void Every_value_is_named(string fixture) => A350SdEngPageTests.ReadsEveryValueNamed(fixture, 12, "Wheel page");
 
     // What the owner heard on 2026-12-19: lines that were a lone letter ("Y, amber", "G, amber"), and four accumulator names with nothing
-    // to say whose. No line of the page is one letter, and "Y ACCU" and "G ACCU" stand alone only as the two gauges' white captions.
+    // to say whose. No line of the page is one letter, and "Y ACCU" and "G ACCU" never stand alone.
     [Theory]
     [InlineData("wheel_apu")]
     [InlineData("wheel_deflected")]
@@ -64,10 +64,18 @@ public class A350SdWheelPageTests
         "Brakes 5 and 6 hydraulic supply: G ACCU green", "Brakes 7 and 8 hydraulic supply: G ACCU green",
     };
 
+    /// <summary>The spoilers, the gears and the gauges as a parked aircraft draws them, the brakes let go or held.</summary>
+    internal static string[] Gauges(string spoilers, string brakes, string accumulators) => new[]
+    {
+        $"Left spoilers: {spoilers}", $"Right spoilers: {spoilers}", "Nose gear: down, green; doors closed, green",
+        "Left main gear: down, green; door closed, green", "Right main gear: down, green; door closed, green",
+        $"Brake pressure: {brakes}, green", $"Yellow accumulator: {accumulators}, green", $"Green accumulator: {accumulators}, green",
+    };
+
     // Plan v2-05 Task 8, requirement 8: the electric pumps switched on (v2_sd_wheel_hyd_elec), then the speed brake lever at full
     // (_deflected): the electric pumps gave no pressure (HYD 0 PSI), the spoilers did not move, and the page drew every shape the same, the
-    // fourteen spoiler boxes too: still no position pair, so they stay unread, as do the gear, the gear doors, the accumulator and brake
-    // pressure gauges and the brakes (no shape changed against _apu either). Only texts changed: the braking modes' NORM turned green, the
+    // fourteen spoiler boxes too, as do the gear, the gear doors, the accumulator and brake pressure
+    // gauges and the brakes (their other states: A350SdGaugesTests). Only texts changed: the braking modes' NORM turned green, the
     // brakes warmed by 5 °C.
     [Fact]
     public void The_spoilers_out_without_pressure_changed_no_shape()
@@ -77,18 +85,24 @@ public class A350SdWheelPageTests
         Assert.Equal(Wheel("wheel_hyd_elec"), Wheel("wheel_deflected"));
         Assert.Equal(Top.Concat(new[]
         {
-            "Y SYS BRK, white", "NORM ALTN EMER, green", "Y ACCU, white",
+            "Y SYS BRK, white", "NORM ALTN EMER, green",
             "Brake 1 temperature: 20 °C, green", "Brake 2 temperature: 10 °C, green", "Brake 3 temperature: 20 °C, green",
             "Brake 4 temperature: 20 °C, green",
             "G SYS BRK, white", "NORM ALTN EMER, green",
             "Brake 5 temperature: 25 °C, green", "Brake 6 temperature: 25 °C, green", "Brake 7 temperature: 20 °C, green",
-            "Brake 8 temperature: 20 °C, green", "G ACCU, white",
+            "Brake 8 temperature: 20 °C, green",
+            "Left spoilers: retracted, amber", "Right spoilers: retracted, amber", "Nose gear: down, green; doors closed, green",
+            "Left main gear: down, green; door closed, green", "Right main gear: down, green; door closed, green", "Brake pressure: 3400 PSI, green",
+            "Yellow accumulator: 3500 PSI, green", "Green accumulator: 3500 PSI, green",
         }).Concat(NoPressure), Wheel("wheel_deflected"));
     }
 
-    private static readonly string[] Top = { "X 1000 PSI, cyan", "MORE, grey", "BRAKES, white" };
+    private static readonly string[] Top = { "MORE, grey" };
 
-    private static readonly string[] TopWithMore = { "X 1000 PSI, cyan", "MORE, white", "BRAKES, white" };
+    /// <summary>The top as the texts alone read, with no symbol to say the gauge's captions.</summary>
+    private static readonly string[] AsDrawn = { "X 1000 PSI, cyan", "MORE, grey", "BRAKES, white" };
+
+    private static readonly string[] TopWithMore = { "MORE, white" };
 
     // On APU power, parked: the gear's and the steering's letters amber, each pair of brakes on its accumulator, its name green. Until
     // 2026-12-19 these read as drawn ("Y, amber", "Y ACCU, green"), the letters between other lines.
@@ -97,25 +111,28 @@ public class A350SdWheelPageTests
     {
         Assert.Equal(Top.Concat(new[]
         {
-            "Y SYS BRK, white", "NORM, amber; ALTN EMER, green", "Y ACCU, white",
+            "Y SYS BRK, white", "NORM, amber; ALTN EMER, green",
             "Brake 1 temperature: 15 °C, green", "Brake 2 temperature: 10 °C, green", "Brake 3 temperature: 15 °C, green",
             "Brake 4 temperature: 15 °C, green",
             "G SYS BRK, white", "NORM, amber; ALTN EMER, green",
             "Brake 5 temperature: 20 °C, green", "Brake 6 temperature: 20 °C, green", "Brake 7 temperature: 20 °C, green",
-            "Brake 8 temperature: 20 °C, green", "G ACCU, white",
+            "Brake 8 temperature: 20 °C, green",
+            "Left spoilers: retracted, amber", "Right spoilers: retracted, amber", "Nose gear: down, green; doors closed, green",
+            "Left main gear: down, green; door closed, green", "Right main gear: down, green; door closed, green", "Brake pressure: 3400 PSI, green",
+            "Yellow accumulator: 3500 PSI, green", "Green accumulator: 3500 PSI, green",
         }).Concat(NoPressure), Wheel("wheel_apu"));
         Assert.Equal(Wheel("wheel_apu"), Wheel("wheel_switched"));
     }
 
     private static readonly string[] EnginesRunning = Top.Concat(new[]
     {
-        "Y SYS BRK, white", "NORM, amber; ALTN EMER, green", "Y ACCU, white",
+        "Y SYS BRK, white", "NORM, amber; ALTN EMER, green",
         "Brake 1 temperature: 20 °C, green", "Brake 2 temperature: 10 °C, green", "Brake 3 temperature: 15 °C, green",
         "Brake 4 temperature: 20 °C, green",
         "G SYS BRK, white", "NORM, amber; ALTN EMER, green",
         "Brake 5 temperature: 20 °C, green", "Brake 6 temperature: 25 °C, green", "Brake 7 temperature: 20 °C, green",
-        "Brake 8 temperature: 20 °C, green", "G ACCU, white",
-    }).ToArray();
+        "Brake 8 temperature: 20 °C, green",
+    }).Concat(Gauges("retracted, green", "3400 PSI", "3500 PSI")).ToArray();
 
     // Both systems at pressure, MORE off: the page draws no supply (it draws them only with a system's pressure low or MORE pressed).
     [Fact]
@@ -127,12 +144,15 @@ public class A350SdWheelPageTests
     {
         Assert.Equal(Top.Concat(new[]
         {
-            "Y SYS BRK, white", "NORM ALTN EMER, green", "Y ACCU, white",
+            "Y SYS BRK, white", "NORM ALTN EMER, green",
             "Brake 1 temperature: 130 °C, green", "Brake 2 temperature: 130 °C, green", "Brake 3 temperature: 135 °C, green",
             "Brake 4 temperature: 135 °C, green",
             "G SYS BRK, white", "NORM ALTN EMER, green",
             "Brake 5 temperature: 125 °C, green", "Brake 6 temperature: 125 °C, green", "Brake 7 temperature: 135 °C, green",
-            "Brake 8 temperature: 130 °C, green", "G ACCU, white",
+            "Brake 8 temperature: 130 °C, green",
+            "Left spoilers: retracted, amber", "Right spoilers: retracted, amber", "Nose gear: down, green; doors closed, green",
+            "Left main gear: down, green; door closed, green", "Right main gear: down, green; door closed, green", "Brake pressure: 3400 PSI, green",
+            "Yellow accumulator: 3500 PSI, green", "Green accumulator: 3500 PSI, green",
         }).Concat(NoPressure), Wheel("wheel_parked"));
     }
 
@@ -144,7 +164,7 @@ public class A350SdWheelPageTests
         Assert.Equal(TopWithMore.Concat(new[]
         {
             "Y SYS BRK, white", "NORM ALTN EMER, green",
-            "Nose left tire pressure: 207 PSI, green", "Nose right tire pressure: 206 PSI, green", "Y ACCU, white",
+            "Nose left tire pressure: 207 PSI, green", "Nose right tire pressure: 206 PSI, green",
             "Brake 1 temperature: 130 °C, green", "Brake 2 temperature: 130 °C, green", "Brake 3 temperature: 135 °C, green",
             "Brake 4 temperature: 135 °C, green",
             "Tire 1 pressure: 206 PSI, green", "Tire 2 pressure: 206 PSI, green", "Tire 3 pressure: 206 PSI, green",
@@ -153,7 +173,10 @@ public class A350SdWheelPageTests
             "Brake 5 temperature: 125 °C, green", "Brake 6 temperature: 125 °C, green", "Brake 7 temperature: 135 °C, green",
             "Brake 8 temperature: 130 °C, green",
             "Tire 5 pressure: 206 PSI, green", "Tire 6 pressure: 206 PSI, green", "Tire 7 pressure: 207 PSI, green",
-            "Tire 8 pressure: 206 PSI, green", "G ACCU, white",
+            "Tire 8 pressure: 206 PSI, green",
+            "Left spoilers: retracted, amber", "Right spoilers: retracted, amber", "Nose gear: down, green; doors closed, green",
+            "Left main gear: down, green; door closed, green", "Right main gear: down, green; door closed, green", "Brake pressure: 3400 PSI, green",
+            "Yellow accumulator: 3500 PSI, green", "Green accumulator: 3500 PSI, green",
         }).Concat(NoPressure), Wheel("wheel_more"));
         Assert.DoesNotContain(A350SdPage.UnknownWheelLayout, Wheel("wheel_more"));
     }
@@ -165,7 +188,7 @@ public class A350SdWheelPageTests
         Assert.Equal(TopWithMore.Concat(new[]
         {
             "Y SYS BRK, white", "NORM ALTN EMER, green",
-            "Nose left tire pressure: 207 PSI, green", "Nose right tire pressure: 207 PSI, green", "Y ACCU, white",
+            "Nose left tire pressure: 207 PSI, green", "Nose right tire pressure: 207 PSI, green",
             "Brake 1 temperature: 180 °C, green", "Brake 2 temperature: 170 °C, green", "Brake 3 temperature: 180 °C, green",
             "Brake 4 temperature: 180 °C, green",
             "Tire 1 pressure: 206 PSI, green", "Tire 2 pressure: 206 PSI, green", "Tire 3 pressure: 206 PSI, green",
@@ -174,7 +197,10 @@ public class A350SdWheelPageTests
             "Brake 5 temperature: 185 °C, green", "Brake 6 temperature: 185 °C, green", "Brake 7 temperature: 180 °C, green",
             "Brake 8 temperature: 180 °C, green",
             "Tire 5 pressure: 206 PSI, green", "Tire 6 pressure: 207 PSI, green", "Tire 7 pressure: 207 PSI, green",
-            "Tire 8 pressure: 206 PSI, green", "G ACCU, white",
+            "Tire 8 pressure: 206 PSI, green",
+            "Left spoilers: retracted, green", "Right spoilers: retracted, green", "Nose gear: down, green; doors closed, green",
+            "Left main gear: down, green; door closed, green", "Right main gear: down, green; door closed, green", "Brake pressure: 3400 PSI, green",
+            "Yellow accumulator: 3050 PSI, green", "Green accumulator: 3050 PSI, green",
             // The arc over the hottest brake (2026-12-20): brakes 5 and 6 both read 185, the page draws its arc over brake 6's wheel.
             "Brake 6: hottest, green",
             "Nose gear hydraulic supply: Y green", "Nose wheel steering hydraulic supply: Y green",
@@ -212,7 +238,7 @@ public class A350SdWheelPageTests
             .OrderBy(r => r[0].Y).Select(r => (IReadOnlyList<DrawnCell>)r).ToList();
         using var unnamed = A350SdPage.WatchUnnamed();
         var lines = A350SdPage.Read(rows, 12);
-        Assert.Equal(Top.Concat(new[]
+        Assert.Equal(AsDrawn.Concat(new[]
         {
             "Y SYS BRK, white", "NORM, amber; ALTN EMER, green", "Y ACCU, white",
             A350SdPage.UnknownWheelLayout,

@@ -57,6 +57,33 @@ public class A350MailboxTests
         Assert.Contains(Own("v2_mailbox_empty").Texts, t => t.Y > 270 && !string.IsNullOrWhiteSpace(t.Text));
     }
 
+    // A WILCO sent at OMDB (2026-12-24): ready to send, SENDING, SENT 2 s later. "Sent" is said at SENT, not while it is sending;
+    // a request of the pilot's own goes off the mailbox at once.
+    [Fact]
+    public void Sent_is_said_once_the_message_has_left()
+    {
+        var ready = A350Mailbox.Read(Own("v2_mailbox_wilco_ready"));
+        Assert.Contains(ready, l => l.Spoken == A350MailboxWindow.SendButton);
+        Assert.False(A350MailboxWindow.HasLeft(ready, ready));
+        Assert.Null(A350MailboxWindow.HasLeft(ready, A350Mailbox.Read(Own("v2_mailbox_wilco_sending"))));
+        Assert.True(A350MailboxWindow.HasLeft(ready, A350Mailbox.Read(Own("v2_mailbox_wilco_sent"))));
+        Assert.True(A350MailboxWindow.HasLeft(A350Mailbox.Read(Own("v2_mailbox_request")), A350Mailbox.Read(Own("v2_mailbox_recall"))));
+        Assert.True(A350MailboxWindow.HasLeft(ready, A350Mailbox.Read(Own("v2_mailbox_empty"))));
+        Assert.Null(A350MailboxWindow.HasLeft(ready, null));   // a mailbox that cannot be read is no empty one
+    }
+
+    // An uplink took the unsent message's place, or the message was drawn with a SENT of its earlier answer: neither says it has left.
+    [Fact]
+    public void Another_message_or_an_old_sent_is_no_word_of_the_message_sent()
+    {
+        var ready = A350Mailbox.Read(Own("v2_mailbox_wilco_ready"));
+        Assert.Null(A350MailboxWindow.HasLeft(ready, A350Mailbox.Read(Own("v2_mailbox_uplink"))));     // an OPEN message that draws SENT
+        Assert.Null(A350MailboxWindow.HasLeft(ready, A350Mailbox.Read(Own("v2_sd_wheel_parked"))));
+        var old = ready.Prepend(new MfdLine("text", "SENT, white", -1, -1)).ToList();
+        Assert.False(A350MailboxWindow.HasLeft(old, old));
+        Assert.True(A350MailboxWindow.HasLeft(old, A350Mailbox.Read(Own("v2_mailbox_wilco_sent")), sending: true));   // it read SENDING between
+    }
+
     // The owner's mailbox at the stand at KJFK (2026-12-21, 17:18), after he answered his departure clearance: empty again, and
     // now with the aircraft's own RECALL key, which it draws once a message has been through the mailbox (v2_mailbox_empty, a
     // session with no message yet, draws none), and the two lines of the datalink connection the clearance came over. The window
@@ -342,6 +369,66 @@ public class A350MailboxTests
     public void A_line_is_said_without_its_colours(string kind, string read, string said) =>
         Assert.Equal(said, A350Mailbox.Said(new MfdLine(kind, read, -1, -1)));
 
+    /// <summary>The mailbox's lines from what each says: a status word in its color, the rest white.</summary>
+    private static List<MfdLine> Lines(params string[] said) => said.Select(s => new MfdLine(s.EndsWith(" button", StringComparison.Ordinal) ? "button" : "text",
+        s is "OPEN" or "WILCO" ? s + ", cyan" : s.EndsWith(" button", StringComparison.Ordinal) ? s : s + ", white", -1, -1)).ToList();
+
+    // Flown 2026-12-23 (the Dubai DCL): WILCO pressed, the list kept its index and stood on UNABLE.
+    [Fact]
+    public void The_selection_never_lands_on_another_answer()
+    {
+        var asked = Lines("2052Z FROM OMDB", "CLEARED TO OEJN", "OPEN", "UNABLE button", "WILCO button", "PRINT button");
+        var answered = Lines("2052Z FROM OMDB", "CLEARED TO OEJN", "WILCO", "PRINT button", "UNABLE button", "SEND button");
+        var sent = Lines("2052Z FROM OMDB", "CLEARED TO OEJN", "SENT", "PRINT button", "CLOSE button");
+        Assert.Equal(5, A350Mailbox.Follow(asked, 4, answered));      // WILCO -> SEND
+        Assert.Equal(2, A350Mailbox.Follow(answered, 5, sent));       // SEND gone -> what became of it
+        Assert.Equal(3, A350Mailbox.Follow(asked, 5, answered));      // a button still there is followed
+        Assert.Equal(2, A350Mailbox.Follow(asked, 3, Lines("a", "b", "c", "CLOSE button")));
+        Assert.Null(A350Mailbox.Follow(asked, 1, answered));          // reading the message: nothing moves
+        Assert.Null(A350Mailbox.Follow(asked, 2, answered));          // OPEN became WILCO on the same line
+        Assert.Null(A350Mailbox.Follow(asked, -1, answered));
+        // Another message with the same answers: none of them is followed to it, nor SEND; its header is what the pilot stands on.
+        var other = Lines("2101Z FROM OMDB", "CLIMB TO FL350", "OPEN", "UNABLE button", "WILCO button", "PRINT button", "SEND button");
+        Assert.Equal(0, A350Mailbox.Follow(asked, 4, other));
+        Assert.Equal(0, A350Mailbox.Follow(answered, 5, other));
+        Assert.Null(A350Mailbox.Follow(asked, 5, other));             // PRINT, which sends nothing, is
+    }
+
+    // Two messages of one station within one minute draw the same header: only their number or their body tells them apart. The one
+    // invariant [A350-60]: a button that acts stays selected only while the very message that was read stands.
+    [Theory]
+    [InlineData("MSG 1/2", "CLIMB TO FL350", "MSG 2/2", "CLIMB TO FL350", false)]     // the same words, another number
+    [InlineData("MSG 1/2", "CLIMB TO FL350", "MSG 1/2", "DESCEND TO FL200", false)]   // the same number, another body
+    [InlineData("MSG 1/2", "CLIMB TO FL350", "MSG 1/3", "CLIMB TO FL350", true)]      // one more waits
+    [InlineData("PGE 1/2", "CLIMB TO FL350", "PGE 2/2", "THEN FL370", false)]         // a page not read yet
+    public void A_button_that_acts_is_followed_only_under_the_very_message_that_was_read(string count, string body, string countNow, string bodyNow, bool stays)
+    {
+        foreach (string acting in new[] { "WILCO", "UNABLE", "STANDBY", "SEND", "CANCEL", "CLOSE", "ANY NEW KEY" })
+        {
+            var before = Lines("2052Z FROM OMDB", body, count, "OPEN", "PRINT button", acting + " button");
+            var now = Lines("2052Z FROM OMDB", bodyNow, countNow, "OPEN", "PRINT button", acting + " button");
+            Assert.Equal(stays, A350Mailbox.SameMessage(before, now));
+            Assert.Equal(stays ? null : 0, A350Mailbox.Follow(before, 5, now));
+            Assert.Equal(stays, A350Mailbox.ButtonNow(before, before[5], now) != null);
+            Assert.Null(A350Mailbox.Follow(before, 4, now));          // PRINT acts on nothing: it is followed
+        }
+        // The message's own state is none of its words.
+        var one = Lines("2052Z FROM OMDB", "CLIMB TO FL350", "WILCO", "CANCEL button");
+        Assert.Null(A350Mailbox.Follow(one, 3, Lines("2052Z FROM OMDB", "CLIMB TO FL350", "SENDING", "CANCEL button")));
+        Assert.True(A350Mailbox.SameMessage(one, Lines("2052Z FROM OMDB", "CLIMB TO FL350", "MSG 1/2", "SENT", "CANCEL button")));   // the first of what are now two
+    }
+
+    // A line that stands twice in a message: every reading put the selection back on the first, so the pilot could not read past the second.
+    [Fact]
+    public void The_selection_stays_on_the_second_of_two_equal_lines()
+    {
+        var twice = Lines("FROM OMDB", "AT PILOT DISCRETION", "THEN", "AT PILOT DISCRETION", "PRINT button");
+        Assert.Null(A350Mailbox.Follow(twice, 3, twice));
+        Assert.Null(A350Mailbox.Follow(twice, 1, twice));
+        Assert.Equal(4, A350Mailbox.Follow(twice, 3, twice.Prepend(Lines("MSG 1/1")[0]).ToList()));
+        Assert.Equal(1, A350Mailbox.Follow(twice, 3, twice.Take(3).ToList()));   // the second is gone: the one left
+    }
+
     // The keys drawn at SEND's place with nothing of their own (the request draws CLOSE's and others there) are no buttons.
     [Fact]
     public void A_button_drawn_over_another_hides_it()
@@ -555,13 +642,28 @@ public class A350MailboxTests
         }
     }
 
-    [Fact(Skip = NeedsCapture + "an ATC clearance uplink in the mailbox (WILCO, STANDBY, UNABLE)")]
+    [Fact]
     public void A_clearance_offers_wilco_standby_and_unable_and_no_send()
     {
+        var lines = Spoken("v2_mailbox_uplink_open");
+        Assert.Equal("1043Z FROM OMDB, green", lines[0]);
+        Assert.Contains("OPEN, cyan", lines);
+        Assert.All(new[] { "WILCO button", "STANDBY button", "UNABLE button" }, key => Assert.Contains(key, lines));
+        Assert.DoesNotContain("SEND button", lines);
     }
 
-    [Fact(Skip = NeedsCapture + "an ATC clearance uplink with WILCO picked, not sent")]
+    // OMDB's departure clearance, WILCO picked: it stands on cyan until SEND, then on green while it goes.
+    [Fact]
     public void A_picked_answer_shows_on_cyan_until_send()
     {
+        var ready = Spoken("v2_mailbox_wilco_ready");
+        Assert.Contains("WILCO, on cyan", ready);
+        Assert.Contains("SEND button", ready);
+        Assert.Contains("UNABLE button", ready);
+        Assert.DoesNotContain("WILCO button", ready);
+        var sending = Spoken("v2_mailbox_wilco_sending");
+        Assert.Contains("WILCO, on green", sending);
+        Assert.Contains("SENDING, white", sending);
+        Assert.DoesNotContain("SEND button", sending);
     }
 }

@@ -28,7 +28,8 @@ public enum MfdElementState
     /// <summary>A BaseUICheckbox: filled inside. A UIRectangleCheckbox: crossed by a cyan stroke.</summary>
     Checked = 4,
 
-    /// <summary>A WidgetSwitcherTab: filled black, which marks the tab the page is on.</summary>
+    /// <summary>A WidgetSwitcherTab: filled black, which marks the tab the page is on. A BaseUIButton: filled lighter, the key of what the
+    /// page shows (POSITION/IRS's IRS 1 to 3). A SurvStatusBox: its frame green, the system in use.</summary>
     Selected = 8,
 
     /// <summary>The notepad is open: set on the NotepadBar only, and the notepad counts as open only while a NotepadBar
@@ -53,6 +54,15 @@ public enum MfdElementState
     /// <summary>A BaseTexturedButton with a drawn scroll track beside it: a thin bar fill (at most 8 px wide, at least 40 px
     /// tall) standing within 12 px of its left or right edge and overlapping it top to bottom.</summary>
     BesideTrack = 256,
+
+    /// <summary>A BaseTexturedButton whose icon is two such marks one over the other, touching: a double arrow up or down.</summary>
+    MarksStacked = 512,
+
+    /// <summary>A BaseTexturedButton whose icon is two such marks side by side, touching: a double arrow left or right.</summary>
+    MarksAcross = 1024,
+
+    /// <summary>A BaseTexturedButton whose marks are drawn dark (red under 0.6): nothing further that way.</summary>
+    MarksDim = 2048,
 }
 
 /// <summary>A text as laid out, in draw order (see the order contract on <see cref="MfdScreen"/>).</summary>
@@ -182,8 +192,8 @@ public sealed record MfdScreen(int Side, string PageClass, bool BodyDescribed, I
 /// Scroll is a finite number; no Scroll or Total is negative; every Owner is PageOwn, FromShape or the index of an
 /// element; Owner never decreases along Texts and every FromShape text comes after every other text; a NotepadBar is
 /// the last element; only a NotepadBar carries Open; Scroll and Total are 0 on every element that is not a
-/// DropdownButtonUI, and every DropdownButtonUI carries the same Scroll, a whole number, and the same Total, which is
-/// never fewer than the rows shown; at most one element is Highlighted, and it is a row's first copy.
+/// DropdownButtonUI, and every DropdownButtonUI of a list carries the same Scroll, a whole number, and the same Total, which
+/// is never fewer than the rows shown; at most one element of a list is Highlighted, and it is a row's first copy.
 /// What it cannot check is which texts belong where: that a pop-up's own texts follow it, that a closed one has none
 /// after it, that a key's light is the first text after the key. Those orders are the filler's to keep (see the order
 /// contract on <see cref="MfdScreen"/>).
@@ -249,25 +259,30 @@ public static class MfdScreenContract
                 return $"Element {i} ({e.Class}) has Scroll {e.Scroll} and Total {e.Total}; both are 0 on an element that is not a {A350MfdPage.ListRow}.";
         }
 
-        var listRows = Enumerable.Range(0, elements.Count).Where(i => elements[i].Class == A350MfdPage.ListRow).ToList();
-        if (listRows.Count > 0)
+        var allRows = Enumerable.Range(0, elements.Count).Where(i => elements[i].Class == A350MfdPage.ListRow).ToList();
+        var lists = A350MfdPage.Lists(elements);
+        // (With two lists open each agrees within itself; a row of neither, without a rectangle, is no list's.)
+        foreach (var listRows in lists.Count <= 1 ? new List<List<int>> { allRows }
+                     : lists.Select(l => allRows.Where(i => A350MfdPage.SameList(elements[i], elements[l[0]])).ToList()).ToList())
         {
+            if (listRows.Count == 0) continue;
             var first = elements[listRows[0]];
             foreach (int i in listRows)
                 if (elements[i].Scroll != first.Scroll || elements[i].Total != first.Total)
                     return $"Element {i} has Scroll {elements[i].Scroll} and Total {elements[i].Total} where element {listRows[0]} has {first.Scroll} and {first.Total}: every {A350MfdPage.ListRow} carries the same Scroll and Total.";
             if (first.Scroll != MathF.Floor(first.Scroll))
                 return $"The list's Scroll is {first.Scroll}; it is a whole number of rows.";
-            int shown = A350MfdPage.ListRows(elements).Count;
+            int shown = A350MfdPage.ListRows(elements).Count(listRows.Contains);
             if (shown > 0 && first.Total < shown)
                 return $"The list's Total is {first.Total} with {shown} rows shown; it is never fewer than the rows shown.";
         }
 
         var highlighted = Enumerable.Range(0, elements.Count).Where(i => elements[i].State.HasFlag(MfdElementState.Highlighted)).ToList();
-        if (highlighted.Count > 1)
-            return $"Elements {string.Join(", ", highlighted)} are Highlighted; at most one element is.";
-        if (highlighted.Count == 1 && !A350MfdPage.ListRows(elements).Contains(highlighted[0]))
-            return $"Element {highlighted[0]} ({elements[highlighted[0]].Class}) is Highlighted, and it is not a list row's first copy with a rectangle.";
+        foreach (int i in highlighted)
+            if (!A350MfdPage.ListRows(elements).Contains(i))
+                return $"Element {i} ({elements[i].Class}) is Highlighted, and it is not a list row's first copy with a rectangle.";
+        if (highlighted.Count > 1 && highlighted.DistinctBy(i => lists.FindIndex(l => l.Contains(i))).Count() < highlighted.Count)
+            return $"Elements {string.Join(", ", highlighted)} are Highlighted; at most one element of a list is.";
         return null;
     }
 }
@@ -298,6 +313,7 @@ public static class MfdScreenJson
         ("shown", MfdElementState.Shown), ("enabled", MfdElementState.Enabled), ("checked", MfdElementState.Checked),
         ("selected", MfdElementState.Selected), ("open", MfdElementState.Open), ("highlighted", MfdElementState.Highlighted),
         ("stroked", MfdElementState.Stroked), ("marked", MfdElementState.Marked), ("besideTrack", MfdElementState.BesideTrack),
+        ("marksStacked", MfdElementState.MarksStacked), ("marksAcross", MfdElementState.MarksAcross), ("marksDim", MfdElementState.MarksDim),
     };
 
     public static string Write(MfdScreen s)

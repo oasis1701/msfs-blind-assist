@@ -38,6 +38,8 @@ public class A350MfdRolesTests
     [InlineData("option", "ADS-C: ON", false, "ADS-C: ON, radio button")]
     [InlineData("waypoint", "VCBI22                             00:00, green", false, "VCBI22                             00:00, button")]
     [InlineData("waypoint", "IKONA         038° 15       2000, cyan, overfly, ALT magenta", false, "IKONA         038° 15       2000, overfly, ALT constraint, button")]
+    [InlineData("discontinuity", "DISCONTINUITY, white", false, "DISCONTINUITY, button")]
+    [InlineData("text", "END OF F-PLN, white", false, "END OF F-PLN")]
     [InlineData("text", "A350-900P / TRENT XWB-84, green", false, "A350-900P / TRENT XWB-84")]
     [InlineData("title", "ACTIVE/F-PLN; TMPY, yellow", false, "ACTIVE/F-PLN; TMPY")]
     [InlineData("message", "Scratchpad: CHECK DATABASE CYCLE, amber", false, "Scratchpad: CHECK DATABASE CYCLE")]

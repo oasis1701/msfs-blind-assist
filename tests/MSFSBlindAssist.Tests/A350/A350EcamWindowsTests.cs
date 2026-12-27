@@ -178,18 +178,18 @@ public class A350EcamWindowsTests
         Assert.Null(WithPage(3).SdFeed().Unread!(nameless, 0));
     }
 
-    // Plan v2-05 Task 4's review: a draw whose title names no page MSFSBA reads (C/B; CRUISE until 2026-12-20) is refused in words with
-    // its title as drawn, also while the page variable is unread, never "not read yet".
+    // Plan v2-05 Task 4's review: a draw whose title names no page MSFSBA reads (CRUISE until 2026-12-20, C/B until 2026-12-24) is refused
+    // in words with its title as drawn, also while the page variable is unread, never "not read yet".
     [Fact]
     public void An_unknown_title_is_refused_in_words_while_the_page_variable_is_unread()
     {
-        var cb = A350SdPageTests.Retitled("eng_engines", "C/B");
+        var unknown = A350SdPageTests.Retitled("eng_engines", "SEATS");
         var feed = WithPage(null).SdFeed();
-        Assert.Null(feed.Unread!(cb, 0));
-        var lines = feed.Read(cb, 0);
-        Assert.Equal("C/B page", lines[0]);
+        Assert.Null(feed.Unread!(unknown, 0));
+        var lines = feed.Read(unknown, 0);
+        Assert.Equal("SEATS page", lines[0]);
         Assert.Equal(A350MfdPage.NotReadableYet, lines[1]);
-        Assert.Equal(Lines(A350SdText.Build(cb, A350SdText.UnreadablePage)), lines);
+        Assert.Equal(Lines(A350SdText.Build(unknown, A350SdText.UnreadablePage)), lines);
     }
 
     // CRUISE, read since its 2.0.0 capture (v2_sd_cruise_air, 2026-12-20): known by its title while the page variable is unread, as

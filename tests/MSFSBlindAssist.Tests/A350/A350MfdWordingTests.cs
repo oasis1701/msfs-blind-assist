@@ -25,6 +25,7 @@ public class A350MfdWordingTests
     [InlineData("text", "FROM: VCBI, yellow", "FROM: VCBI, temporary")]
     [InlineData("title", "ACTIVE/F-PLN/AIRWAYS; TMPY, yellow", "ACTIVE/F-PLN/AIRWAYS; TMPY")]
     [InlineData("button", "TMPY F-PLN button, yellow", "TMPY F-PLN button")]
+    [InlineData("button", "INSERT button, yellow", "INSERT button, temporary")]
     [InlineData("waypoint", "VCBI22                             00:00, yellow", "VCBI22                             00:00, temporary")]
     // Magenta is a constraint.
     [InlineData("text", "UTC none, EFOB none T, magenta", "UTC none, EFOB none T, constraint")]

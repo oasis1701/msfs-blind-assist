@@ -91,16 +91,101 @@ public static class A350Mailbox
         return text.Length > 0 && !text.Contains(' ') && text.All(char.IsLetter) && !line.Spoken.EndsWith(", white", StringComparison.Ordinal);
     }
 
-    /// <summary>The words of the message shown, which tell it from another: its header and its body, among <paramref name="lines"/>
-    /// (<see cref="Read"/>'s). The counts and the status word are none of them: both change under a message that stays.</summary>
-    public static IReadOnlyList<string> MessageWords(IEnumerable<MfdLine> lines) =>
-        lines.Where(l => l.Kind == "text" && !IsCount(l) && !IsStatusWord(l)).Select(Said).ToList();
+    /// <summary>Whether a line is one of the words of the message, its header or its body. The counts and the status are none of them: they
+    /// change under a message that stays. SENDING and SENT are a status too, drawn white as a body is (v2_mailbox_wilco_sent).</summary>
+    public static bool IsMessageWord(MfdLine line) => line.Kind == "text" && !IsCount(line) && !IsStatusWord(line) && Said(line) is not ("SENDING" or "SENT");
+
+    /// <summary>The header and the body of the message shown, among <paramref name="lines"/> (<see cref="Read"/>'s); what the window lists
+    /// over the header (where the display is shown, the crash window) is none of it.</summary>
+    public static IReadOnlyList<string> MessageWords(IReadOnlyList<MfdLine> lines) =>
+        lines.Skip(Math.Max(0, HeaderAt(lines))).Where(IsMessageWord).Select(Said).ToList();
+
+    /// <summary>Whether two readings hold the very same message, page and all [A350-60]: the same number among the messages, the same header
+    /// and the same body. All three, for two messages of one station within one minute draw one header. A mailbox of one message draws no
+    /// number: it is the first. The one test of the selection, of Enter and of "Sent"; in doubt, false.</summary>
+    public static bool SameMessage(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now) =>
+        NumberOf(before) == NumberOf(now) && MessageWords(before).SequenceEqual(MessageWords(now));
+
+    /// <summary>The n of "MSG n/m".</summary>
+    private static readonly Regex MessageCountLine = new(@"^MSG (\d+)/(\d+)$", RegexOptions.Compiled);
+
+    /// <summary>How many messages the mailbox holds, and the count as drawn ("MSG 1/2") while one stands behind the message shown, else
+    /// null: 1 with a message and no count, 0 with none.</summary>
+    public static (int Count, string? Behind) MessagesWaiting(IReadOnlyList<MfdLine> lines) =>
+        lines.Select(l => MessageCountLine.Match(Said(l))).FirstOrDefault(m => m.Success) is { } count
+            && int.TryParse(count.Groups[2].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int all)
+            ? (all, count.Groups[1].Value != count.Groups[2].Value ? count.Value : null) : (HeaderAt(lines) >= 0 ? 1 : 0, null);
+
+    /// <summary>The message shown among those waiting, as its two arrows say it ("Message 2 of 3"); null with one message or none.</summary>
+    public static string? MessageShown(IReadOnlyList<MfdLine> lines) =>
+        lines.Select(l => MessageCountLine.Match(Said(l))).FirstOrDefault(m => m.Success) is { } count
+            ? $"Message {count.Groups[1].Value} of {count.Groups[2].Value}" : null;
+
+    private static string NumberOf(IEnumerable<MfdLine> lines) =>
+        lines.Where(l => l.Kind == "text").Select(l => MessageCountLine.Match(Said(l))).FirstOrDefault(m => m.Success)?.Groups[1].Value ?? "1";
+
+    /// <summary>The answers the mailbox offers to a message from ATC (WILCO, STANDBY and UNABLE seen; the others are the datalink's own):
+    /// SEND follows one. CLOSE, CANCEL, PRINT and RECALL are none.</summary>
+    private static readonly IReadOnlySet<string> Answers = new HashSet<string>
+    {
+        "WILCO", "UNABLE", "STANDBY", "STBY", "ROGER", "AFFIRM", "AFFIRMATIVE", "NEGATIVE", "NEGATV", "ACCEPT", "REJECT",
+    };
+
+    private const string Send = "SEND button", Dimmed = ", dimmed";
+
+    /// <summary>The buttons that do nothing to a message: they print it, or show another.</summary>
+    private static readonly IReadOnlySet<string> Harmless = new HashSet<string> { "PRINT", "RECALL", "Previous message", "Next message", PreviousPage, NextPage };
+
+    private static string NameOf(MfdLine line) => line.Kind == "button" ? Said(line).Replace(Dimmed, "").Replace(" button", "") : "";
+
+    /// <summary>Whether a line is a button that acts on the message shown: an answer, SEND, CANCEL, CLOSE, and any not known.</summary>
+    public static bool Acts(MfdLine line) => line.Kind == "button" && !Harmless.Contains(NameOf(line));
+
+    /// <summary>What a message's first line looks like: its time, and the station it is from or to.</summary>
+    private static readonly Regex Header = new(@"^\d{4}Z (?:FROM|TO) ", RegexOptions.Compiled);
+
+    /// <summary>Where the header of the message shown stands among <paramref name="lines"/>; -1 with none (no message).</summary>
+    public static int HeaderAt(IReadOnlyList<MfdLine> lines) =>
+        Enumerable.Range(0, lines.Count).FirstOrDefault(i => lines[i].Kind == "text" && Header.IsMatch(Said(lines[i])), -1);
+
+    /// <summary>The line to select once the mailbox changed under the selection, both lists as the window has them; null: the selection
+    /// stays. One rule [A350-60]: the selection is on a button that acts (<see cref="Acts"/>) only while the very message it was on stands
+    /// (<see cref="SameMessage"/>); in doubt it is on a text line, for one Enter transmits. Under the same message a line still there is
+    /// followed, and an answer picked leads to SEND: it goes as it is pressed (WILCO, 2026-12-23: the list, keeping its index, stood on
+    /// UNABLE). Under another message the other buttons alone are followed, and any other goes to the new message's header.</summary>
+    public static int? Follow(IReadOnlyList<MfdLine> before, int selected, IReadOnlyList<MfdLine> now)
+    {
+        if (selected < 0) return null;
+        if (selected < before.Count)
+        {
+            var on = before[selected];
+            bool same = SameMessage(before, now);
+            if (same || !Acts(on))
+            {
+                // A line that stands twice in the message: the one of the same count among its twins, else the selection jumped back
+                // to the first at every reading and the pilot could not arrow past the second.
+                var twins = Enumerable.Range(0, now.Count).Where(i => Said(now[i]) == Said(on)).ToList();
+                if (twins.Count > 0)
+                {
+                    int at = twins[Math.Min(before.Take(selected).Count(l => Said(l) == Said(on)), twins.Count - 1)];
+                    return at == selected ? null : at;
+                }
+                if (same && Answers.Contains(NameOf(on)) && now.Select(Said).ToList().IndexOf(Send) is var send and >= 0) return send;
+            }
+            if (!same && on.Kind == "button" && HeaderAt(now) is var header and >= 0) return header == selected ? null : header;
+        }
+        int stays = Math.Min(selected, now.Count - 1);
+        if (stays < 0 || now[stays].Kind != "button") return null;
+        int over = stays;
+        while (over >= 0 && now[over].Kind == "button") over--;
+        return over;   // -1, no line at all: a mailbox of keys alone
+    }
 
     /// <summary>The button <paramref name="listed"/> of the message <paramref name="before"/> held, among the lines read now: the one
     /// of the same words under the same message. Null when another message (or page) is shown, or the button is gone or dimmed: what
     /// is drawn at its place then is another message's answer (review of PR 392).</summary>
     public static MfdLine? ButtonNow(IReadOnlyList<MfdLine> before, MfdLine listed, IReadOnlyList<MfdLine> now) =>
-        !MessageWords(before).SequenceEqual(MessageWords(now)) ? null
+        !SameMessage(before, now) ? null
         : now.Where(l => l.Kind == "button" && Said(l) == Said(listed))
             .OrderBy(l => Math.Abs(l.ClickX - listed.ClickX) + Math.Abs(l.ClickY - listed.ClickY)).FirstOrDefault();
 
@@ -154,7 +239,7 @@ public static class A350Mailbox
     public static string Said(MfdLine line)
     {
         string text = Colour.Replace(line.Spoken, "").Replace("; ", " ").Trim();
-        return line.Kind == "button" && line.Spoken.EndsWith(", grey", StringComparison.Ordinal) ? text + ", dimmed" : text;
+        return line.Kind == "button" && line.Spoken.EndsWith(", grey", StringComparison.Ordinal) ? text + Dimmed : text;
     }
 
     /// <summary>The system display's own capture: out of a capture of two displays (a unit's, <see cref="A350Ewd.Pair"/>'s), its own

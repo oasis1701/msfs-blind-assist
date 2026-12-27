@@ -37,7 +37,11 @@ public class A350MfdInputTests
     public async Task A_repeated_key_is_pressed_again_through_the_definitions_sender()
     {
         var sent = new List<string>();
-        var def = new MSFSBlindAssist.Aircraft.IniBuildsA350Definition { Send = (_, rpn) => { lock (sent) sent.Add(rpn); } };
+        var def = new MSFSBlindAssist.Aircraft.IniBuildsA350Definition
+        {
+            Send = (_, rpn) => { lock (sent) if (!rpn.Contains("KCCU_KEY", StringComparison.Ordinal)) sent.Add(rpn); },
+            ReadFresh = (_, _, _) => Task.FromResult<double?>(null),
+        };
         var input = def.NewMfdInput(null!, (_, _) => Task.CompletedTask);
         Assert.True(await input.TypeAsync(0, "330"));
         input.Press(1, "ENTER");
@@ -309,6 +313,25 @@ public class A350MfdInputTests
         Assert.Equal(A350ScreenReading.Unreadable, unreadInput.LastRefusal);
     }
 
+    // A reading caught between two frames (three of the six units, live 2026-12-25) refused the pilot's Enter: it is made once more, before
+    // the cursor key and again before the click; a second failure refuses, nothing pressed.
+    [Fact]
+    public async Task A_reading_that_failed_is_made_once_more_before_a_press_is_refused()
+    {
+        var good = A350MfdFixtures.Reading("v2_mfd_active_fpln", 0);
+        var failed = new A350ScreenReading(A350Screen.CaptainMfd, null, A350UnitState.Unknown, false, A350ScreenReading.Unreadable);
+        var rig = new Rig(failed, good, failed, good);
+        Assert.Equal(MfdAction.Done, await rig.Input().ActAsync(0, 116, 86, null));
+        Assert.Single(rig.Clicks);
+        Assert.Equal(4, rig.Log.Count(l => l == "read CaptainMfd"));
+
+        var gone = new Rig(failed);
+        var input = gone.Input();
+        Assert.Equal(MfdAction.NotShown, await input.ActAsync(0, 116, 86, null));
+        Assert.Equal(new[] { "read CaptainMfd", "read CaptainMfd" }, gone.Log);
+        Assert.Equal(A350ScreenReading.Unreadable, input.LastRefusal);
+    }
+
     // The sim rebuilt a view: the click answers 'moved' and nothing was clicked; the views are resolved again, once, and the click
     // goes to the new guid.
     [Fact]
@@ -408,21 +431,19 @@ public class A350MfdInputTests
         Assert.Equal("OIS", MSFSBlindAssist.Forms.A350.A350MfdWindow.PageKeys[System.Windows.Forms.Keys.W]);
     }
 
-    // Plan 25 Task 4: the FMS deletes a field when its input is the word CLR (live 2026-10-30: RAD NAV's
-    // hand-tuned VOR went back to the FMS). The KCCU's CLR key only empties an entry being typed, so CLR then ENTER clears nothing on the MFD: the cursor to the MFD, a click on the field once it lands,
-    // then C, L, R and ENTER.
+    // Plan 25 Task 4: a click selects a box's whole entry and a BACKSPACE empties it; ESC lets go of the box [A350-18] and leaves it empty
+    // (live 2026-12-25: a radial, a radius, a course; a hand-tuned VOR went back to the FMS). The word CLR, typed until then, was a
+    // waypoint's name to FIX INFO's REF IDENT.
     [Fact]
-    public async Task A_field_is_cleared_with_the_word_clr_typed_into_it()
+    public async Task A_field_is_cleared_with_a_backspace_and_let_go()
     {
         var (input, log) = Recorded();
         Assert.Equal(MfdAction.Done, await input.ClearAsync(0, 300, 200));
         Assert.Equal(new[]
         {
             "send 1 (>L:INI_MCDU1_MFD)", "wait 180", "send 0 (>L:INI_MCDU1_MFD)", "wait 50", "click 0 300 200", "wait 250",
-            "send 1 (>L:INI_MCDU1_C)", "wait 150", "send 1 (>L:INI_MCDU1_L)", "wait 150", "send 1 (>L:INI_MCDU1_R)", "wait 150",
-            "send 1 (>L:INI_MCDU1_ENTER)",
+            "send 1 (>L:INI_MCDU1_BACKSPACE)", "wait 150", "send 1 (>L:INI_MCDU1_ESC)",
         }, log);
-        Assert.DoesNotContain("send 1 (>L:INI_MCDU1_CLR)", log);
     }
 
     [Fact]
@@ -445,5 +466,117 @@ public class A350MfdInputTests
         var input = new A350MfdInput(rpn => log.Add("send " + rpn), (_, _) => Task.CompletedTask, (_, _, _, _) => Task.FromResult(false));
         Assert.Equal(MfdAction.Unreachable, await input.ClearAsync(0, 300, 200));
         Assert.DoesNotContain(log, l => l.Contains("_C)") || l.Contains("ENTER"));
+    }
+
+    /// <summary>An input whose aircraft takes a key after <paramref name="asks"/> asks (0: never; null: it cannot be told).</summary>
+    private static (A350MfdInput Input, List<string> Log) Asking(int? asks)
+    {
+        var log = new List<string>();
+        var asked = new Dictionary<string, int>();
+        return (new A350MfdInput(rpn => log.Add("send " + rpn), (ms, _) => { log.Add("wait " + ms); return Task.CompletedTask; },
+            (_, _, _, _) => Task.FromResult(true), taken: (_, key, _) =>
+            {
+                log.Add("ask " + key);
+                asked[key] = asked.GetValueOrDefault(key) + 1;
+                bool? taken = asks == null ? null : asks > 0 && asked[key] >= asks;
+                if (taken == true) asked[key] = 0;
+                return Task.FromResult(taken);
+            }), log);
+    }
+
+    // [A350-67], live 2026-12-25 at OMDB, 10 frames a second: "GATE A6" became the note "GATE", and G, A, 6 and ENTER written in one update
+    // left the box empty: the aircraft takes the keys of one update in its own order, ENTER before the letters.
+    [Fact]
+    public async Task Each_key_waits_until_the_aircraft_has_taken_the_one_before()
+    {
+        var (input, log) = Asking(3);
+        Assert.Equal(MfdAction.Done, await input.ActAsync(0, 10, 20, "A6"));
+        var keys = log.Where(l => l.StartsWith("ask", StringComparison.Ordinal) || l.Contains("MCDU1_A)", StringComparison.Ordinal)
+            || l.Contains("MCDU1_6)", StringComparison.Ordinal) || l.Contains("ENTER", StringComparison.Ordinal));
+        Assert.Equal(new[] { "send 1 (>L:INI_MCDU1_A)", "ask A", "ask A", "ask A", "send 1 (>L:INI_MCDU1_6)", "ask 6", "ask 6", "ask 6",
+            "send 1 (>L:INI_MCDU1_ENTER)" }, keys);
+    }
+
+    [Fact]
+    public async Task A_key_never_taken_ends_the_entry_with_no_enter_and_says_so()
+    {
+        var (input, log) = Asking(0);
+        Assert.Equal(MfdAction.Unreachable, await input.ActAsync(0, 10, 20, "A6"));
+        Assert.Equal(A350MfdInput.KeysNotTakenSaid, input.LastRefusal);
+        Assert.DoesNotContain(log, l => l.Contains("ENTER", StringComparison.Ordinal) || l.Contains("MCDU1_6)", StringComparison.Ordinal));
+        Assert.False(input.Busy);
+    }
+
+    // Second review 2026-12-26: one ask with no answer sent the rest of the text at the fixed pace, ENTER too, into a simulator standing
+    // still. Once an ask was answered, it is asked again.
+    [Fact]
+    public async Task An_ask_unanswered_in_the_middle_of_a_text_is_asked_again()
+    {
+        var log = new List<string>();
+        int sixes = 0;
+        var input = new A350MfdInput(rpn => log.Add("send " + rpn), (_, _) => Task.CompletedTask, (_, _, _, _) => Task.FromResult(true),
+            taken: (_, key, _) => { log.Add("ask " + key); return Task.FromResult<bool?>(key == "6" && sixes++ < 3 ? null : true); });
+        Assert.Equal(MfdAction.Done, await input.ActAsync(0, 10, 20, "A6"));
+        Assert.Equal(4, log.Count(l => l == "ask 6"));
+        Assert.True(log.LastIndexOf("ask 6") < log.FindIndex(l => l.Contains("MCDU1_ENTER", StringComparison.Ordinal)));
+    }
+
+    // CLR stays at 1 until it is let go [A350-3]: asked for, it never looked taken, and the ENTER after it was not pressed (Clear BTV).
+    [Fact]
+    public async Task Clr_is_held_and_let_go_before_the_next_key()
+    {
+        var (input, log) = Asking(1);
+        Assert.True(await input.PressInTurnAsync(0, new[] { "CLR", "ENTER" }));
+        Assert.Equal(new[] { "send 1 (>L:INI_MCDU1_CLR)", "wait 180", "send 0 (>L:INI_MCDU1_CLR)", "wait 150", "send 1 (>L:INI_MCDU1_ENTER)", "wait 40", "ask ENTER" }, log);
+    }
+
+    [Fact]
+    public async Task Where_a_key_cannot_be_asked_for_the_keys_keep_their_pace()
+    {
+        var (input, log) = Asking(null);
+        Assert.Equal(MfdAction.Done, await input.ActAsync(0, 10, 20, "A6B"));
+        Assert.Single(log, l => l.StartsWith("ask", StringComparison.Ordinal));
+        Assert.Equal(3, log.Count(l => l == "wait 150"));
+        Assert.Contains("send 1 (>L:INI_MCDU1_ENTER)", log);
+    }
+
+    // The notepad takes the word CLR for a note (live 2026-12-25).
+    [Fact]
+    public async Task The_notepad_is_emptied_by_a_backspace_for_each_character()
+    {
+        var (input, log) = Asking(1);
+        Assert.Equal(MfdAction.Done, await input.ClearNoteAsync(0, 10, 20, 3));
+        Assert.Equal(3, log.Count(l => l == "send 1 (>L:INI_MCDU1_BACKSPACE)"));
+        Assert.Equal("send 1 (>L:INI_MCDU1_ENTER)", log.Last(l => l.StartsWith("send", StringComparison.Ordinal)));
+    }
+
+    // The key's state comes back with its ask's number: an answer that left before the copy (the last ask's) is not this one's.
+    [Fact]
+    public async Task A_key_state_read_before_its_copy_is_read_again()
+    {
+        var sent = new List<string>();
+        var reads = new Queue<double?>(new double?[] { 0, 11, 10, 20 });
+        var def = new MSFSBlindAssist.Aircraft.IniBuildsA350Definition { Send = (_, rpn) => sent.Add(rpn), ReadFresh = (_, _, _) => Task.FromResult(reads.Dequeue()) };
+        Assert.False(await def.KccuKeyTakenAsync(null!, 0, "A"));   // 0 is no answer of ask 1; 11: ask 1, the key still at 1
+        Assert.True(await def.KccuKeyTakenAsync(null!, 1, "ENTER"));   // 10 is ask 1's; 20: ask 2, back at 0
+        Assert.Equal(new[] { "(L:INI_MCDU1_A, number) 0 != 10 + (>L:MSFSBA_A350_KCCU_KEY)", "(L:INI_MCDU2_ENTER, number) 0 != 20 + (>L:MSFSBA_A350_KCCU_KEY)" }, sent);
+        Assert.True(def.GetVariables().ContainsKey(MSFSBlindAssist.Aircraft.IniBuildsA350Definition.KccuKeyVar));
+    }
+
+    // The copy lagged the reads by more than four frames, ask after ask: "not taking the RMP's keys" while the swap went through (live
+    // 2026-12-26). An answer still on its way is waited for, up to about a second.
+    [Fact]
+    public async Task A_key_state_whose_copy_comes_late_is_waited_for()
+    {
+        int reads = 0;
+        var waits = new List<int>();
+        var def = new MSFSBlindAssist.Aircraft.IniBuildsA350Definition { Send = (_, _) => { }, Delay = ms => { waits.Add(ms); return Task.CompletedTask; } };
+        def.ReadFresh = (_, _, _) => Task.FromResult<double?>(++reads < 12 ? 0 : 10);
+        Assert.True(await def.KccuKeyTakenAsync(null!, 0, "A"));
+        Assert.Equal(12, reads);
+        def.ReadFresh = (_, _, _) => Task.FromResult<double?>(0);
+        waits.Clear();
+        Assert.Null(await def.KccuKeyTakenAsync(null!, 0, "A"));   // never an answer: given up
+        Assert.InRange(waits.Sum(), 800, 1200);
     }
 }

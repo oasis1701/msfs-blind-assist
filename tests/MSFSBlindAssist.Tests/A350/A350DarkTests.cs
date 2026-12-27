@@ -126,7 +126,7 @@ public class A350DarkTests
         Assert.True(def.IsDark(Panel("FCU display")));
         Assert.Equal("FCU display\r\n" + IniBuildsA350Definition.DarkScreen, Text(def, "FCU display"));
         Assert.False(def.IsDark(Panel("RMP 1 display")));
-        Assert.Contains("VHF1: active 122.800, white; standby 123.450, cyan", Text(def, "RMP 1 display"));
+        Assert.Contains("VHF1: active 122.800, white; standby 123.450, cyan; selected to transmit, green", Text(def, "RMP 1 display"));
         // The BAT display keeps its own wording for a blank screen.
         Assert.False(def.IsDark(Panel("BAT display")));
         Assert.Equal("BAT display\r\nBattery voltage display: blank", Text(def, "BAT display"));

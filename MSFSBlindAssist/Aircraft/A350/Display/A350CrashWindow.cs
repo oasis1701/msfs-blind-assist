@@ -41,6 +41,17 @@ public static class A350CrashWindow
         return string.Join(" ", parts);
     }
 
+    /// <summary>The windows' first line: <see cref="Said"/>, then the reporting guide's address while the aircraft shows it, as its sentence
+    /// may send the pilot to "the guide below". Read there, never called out.</summary>
+    public static string? Row(IReadOnlyList<string> lines)
+    {
+        string? said = Said(lines);
+        int g = IndexOf(lines, GuideLabel);
+        return said != null && g >= 0 && g + 1 < lines.Count && LooksLikeAddress(lines[g + 1])
+            ? said + " " + GuideLabel + ": " + lines[g + 1]
+            : said;
+    }
+
     private static bool LooksLikeAddress(string line) =>
         (line.Contains('/') && line.Contains('.')) ||
         line.StartsWith("http", StringComparison.OrdinalIgnoreCase) || line.StartsWith("www", StringComparison.OrdinalIgnoreCase) ||

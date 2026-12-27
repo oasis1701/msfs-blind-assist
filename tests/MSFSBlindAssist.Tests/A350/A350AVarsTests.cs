@@ -21,6 +21,15 @@ public class A350AVarsTests
     // The ND's (live 2026-10-30, every display drawn on the stand): unanswered, they read 0.
     [InlineData("TOTAL WEIGHT:0|kg", "TOTAL WEIGHT", "kg")]
     [InlineData("AMBIENT PRESSURE:0|hectopascal", "AMBIENT PRESSURE", "hectopascal")]
+    // What the logs of 2026-12-25 listed as unanswered: ROSE VOR read "0.00" for a tuned 115.20.
+    [InlineData("ACCELERATION BODY X:0|G Force", "ACCELERATION BODY X", "G Force")]
+    [InlineData("NAV FREQUENCY:1|Megahertz", "NAV ACTIVE FREQUENCY:1", "Megahertz")]
+    [InlineData("NAV FREQUENCY:3|Megahertz", "NAV ACTIVE FREQUENCY:3", "Megahertz")]
+    [InlineData("NAV FREQUENCY:1|Hz", "NAV ACTIVE FREQUENCY:1", "Hz")]
+    [InlineData("NAV HAS NAV:2|BOOL", "NAV HAS NAV:2", "BOOL")]
+    [InlineData("NAV HAS LOCALIZER:1|BOOL", "NAV HAS LOCALIZER:1", "BOOL")]
+    [InlineData("NAV HAS GLIDE SLOPE:2|BOOL", "NAV HAS GLIDE SLOPE:2", "BOOL")]
+    [InlineData("NAV HAS DME:1|BOOL", "NAV HAS DME:1", "BOOL")]
     public void A_draw_code_ask_maps_to_a_stock_variable(string ask, string name, string units)
     {
         var v = Assert.Single(A350AVars.All, a => a.Ask == ask);
@@ -68,12 +77,27 @@ public class A350AVarsTests
     {
         var idents = new A350CalcStrings();
         Assert.Null(idents.Answer("(A:NAV IDENT:2, String)"));
-        idents.Update(nav1: "KAT", nav2: "IKW", adf1: "CB", adf2: "");
+        idents.Update(nav1: "KAT", nav2: "IKW", adf1: "CB", adf2: "", nav3: "HJJ");
         Assert.Equal("IKW", idents.Answer("(A:NAV IDENT:2, String)"));
         Assert.Equal("KAT", idents.Answer("(A:NAV IDENT:1, String)"));
+        Assert.Equal("HJJ", idents.Answer("(A:NAV IDENT:3, String)"));   // the landing system (OTHH, 2026-12-25)
         Assert.Equal("CB", idents.Answer("(A:ADF IDENT:1, String)"));
         Assert.Equal("", idents.Answer("(A:ADF IDENT:2, String)"));
         Assert.Null(idents.Answer("(A:ATC ID, String)"));
+    }
+
+    // A code it cannot answer is reported once, as a number is: silent, a display that misses a text shows nothing of why.
+    [Fact]
+    public void An_unknown_calculator_ask_is_reported_once()
+    {
+        var unknown = new List<string>();
+        var idents = new A350CalcStrings(unknown.Add);
+        Assert.Null(idents.Answer("(A:NAV IDENT:1, String)"));   // not read yet: no gap
+        idents.Update("KAT", "IKW", "", "", "");
+        Assert.Equal("KAT", idents.Answer("(A:NAV IDENT:1, String)"));
+        Assert.Null(idents.Answer("(A:ATC ID, String)"));
+        Assert.Null(idents.Answer("(A:ATC ID, String)"));
+        Assert.Equal(new[] { "(A:ATC ID, String)" }, unknown);
     }
 
     [Fact]

@@ -10,6 +10,8 @@ public enum A350DisplayState { Idle, Preparing, Ready, Unavailable }
 /// <list type="bullet">
 /// <item>an On unit hosts it (its home unit first, else the first in unit order): <see cref="Shown"/> set, <see cref="Dark"/>
 /// when the display's own capture drew nothing, <see cref="Said"/> "On the center lower screen." away from its home unit;</item>
+/// <item>an On unit hosts it but draws only words of its own, as while a save loads ("AUTOSAVE IN PROGRESS (MAX 15 SECONDS)" on all six,
+/// 2026-12-25): Shown null, Said those words;</item>
 /// <item>no On unit hosts it and its home unit is Off or Failed: Shown null, Dark;</item>
 /// <item>no On unit hosts it and its home unit is Starting: Shown null, Said the unit's own texts joined by a space;</item>
 /// <item>no On unit hosts it and its home unit is On: Shown null, Said <see cref="NotShown"/>;</item>
@@ -358,18 +360,18 @@ public sealed class A350DisplayService : IDisposable
                 bool retried = false;
                 foreach (var (g, i) in gauges)
                 {
-                    var cap = engine.Draw(g, i);
+                    var cap = Draw(engine, g, i);
                     bool retry = cap.Torn && !retried;
                     NoteDraw(g, i, cap, retry);
                     if (retry)
                     {
                         retried = true;
                         Take(engine, retry: true);
-                        cap = engine.Draw(g, i);
+                        cap = Draw(engine, g, i);
                         NoteDraw(g, i, cap, retrying: false);
-                        if (cap.Ok) _stats.RetryDrew();
+                        if (Whole(cap)) _stats.RetryDrew();
                     }
-                    caps.Add(cap);
+                    caps.Add(ForWindow(cap));
                 }
                 if (!retried) CheckFacts(engine);   // what the draws asked is this reading's; a retry took another
                 var ended = DateTime.UtcNow;
@@ -425,7 +427,7 @@ public sealed class A350DisplayService : IDisposable
             var started = Clock();
             var readings = ReadScreens(engine, screens);
             ReportScreenHealth(readings, started, Clock());
-            return readings;
+            return (IReadOnlyList<A350ScreenReading>)readings.Select(ForWindow).ToList();
         });
 
     /// <summary>Each screen's read is reported to the read health as a gauge's draw is: one that could not be read counts as failed,
@@ -457,18 +459,18 @@ public sealed class A350DisplayService : IDisposable
             bool retried = false;
             foreach (var (g, i) in gauges)
             {
-                var cap = engine.Draw(g, i);
+                var cap = Draw(engine, g, i);
                 bool retry = cap.Torn && !retried && _taken == 1;
                 NoteDraw(g, i, cap, retry);
                 if (retry)
                 {
                     retried = true;
                     Take(engine, retry: true);
-                    cap = engine.Draw(g, i);
+                    cap = Draw(engine, g, i);
                     NoteDraw(g, i, cap, retrying: false);
-                    if (cap.Ok) _stats.RetryDrew();
+                    if (Whole(cap)) _stats.RetryDrew();
                 }
-                caps.Add(cap.Ok ? cap : null);
+                caps.Add(cap.Ok && !HeldFromCallOuts((g, i), cap) ? ForWindow(cap) : null);
                 ok.Add(cap.Ok);
             }
             if (_taken == 1 && !retried) CheckFacts(engine);   // what the draws asked is this reading's
@@ -477,8 +479,45 @@ public sealed class A350DisplayService : IDisposable
             for (int n = 0; n < gauges.Length; n++)
                 if (_health.Report(gauges[n].Gauge, gauges[n].Index, ok[n], started, ended) is { } said) Say(said);
             ReportStats(engine, DateTime.UtcNow);
-            return new A350TickRead(readings, caps);
+            return new A350TickRead(readings.Select(ForCallOuts).ToList(), caps);
         });
+    }
+
+    /// <summary>One draw as the service takes it, the one place the component's draws come in: a good one that holds a piece of the
+    /// aircraft's memory for a text is torn too, whatever it says of itself, and shapes off their place are put back [A350-58].</summary>
+    private static A350DrawCapture Draw(IA350DisplayEngine engine, string gauge, int index)
+    {
+        var cap = A350ShapesPlace.Corrected(engine.Draw(gauge, index));
+        return A350TornText.In(cap) ? cap with { Torn = true } : cap;
+    }
+
+    private static bool Whole(A350DrawCapture cap) => cap.Ok && !cap.Torn;
+
+    /// <summary>A draw still torn after its second reading, for a window: without its torn texts.</summary>
+    private static A350DrawCapture ForWindow(A350DrawCapture cap) =>
+        A350TornText.In(cap) ? A350TornText.Without(cap) with { Torn = false } : cap;
+
+    private static A350ScreenReading ForWindow(A350ScreenReading reading) =>
+        reading.Shown is { } shown && A350TornText.In(shown.Capture) ? reading with { Shown = shown with { Capture = ForWindow(shown.Capture) } } : reading;
+
+    /// <summary>The same for the call-outs: such a screen is not read this tick, as one whose draw failed, so a call-out keeps what it
+    /// last read and says nothing.</summary>
+    private A350ScreenReading ForCallOuts(A350ScreenReading reading) =>
+        reading.Shown is not { } shown ? reading
+        : HeldFromCallOuts(reading.Screen, shown.Capture) ? Unreadable(reading.Screen, reading.State) : ForWindow(reading);
+
+    /// <summary>How many ticks one after another a display is held from the call-outs for a torn text. Memory read mid-change is gone in
+    /// the next reading; a text still there after these is something the A350 draws and MSFSBA does not know, and it must not silence
+    /// the display's other call-outs: then only that text is left out.</summary>
+    internal const int MaxTornTicks = 4;
+
+    private readonly Dictionary<object, int> _tornTicks = new();   // the worker thread's own
+
+    private bool HeldFromCallOuts(object display, A350DrawCapture cap)
+    {
+        if (!A350TornText.In(cap)) { _tornTicks.Remove(display); return false; }
+        int ticks = _tornTicks[display] = _tornTicks.GetValueOrDefault(display) + 1;
+        return ticks <= MaxTornTicks;
     }
 
     /// <summary>The six units' facts from one fresh reading, in the component's own order (never the unit's: that is
@@ -669,10 +708,10 @@ public sealed class A350DisplayService : IDisposable
         var drawn = new Dictionary<int, A350DrawCapture>();
         foreach (int n in toDraw)
         {
-            var cap = engine.Draw(UnitClass, n);
+            var cap = Draw(engine, UnitClass, n);
             NoteDraw(UnitClass, n, cap, retrying: cap.Torn && retryIfTorn);
             if (cap.Torn && retryIfTorn) return null;
-            if (!cap.Ok) drewAll = false;
+            if (!Whole(cap)) drewAll = false;
             drawn[n] = cap;
         }
 
@@ -716,7 +755,10 @@ public sealed class A350DisplayService : IDisposable
         int half = place.Half == A350Half.Left ? 0 : 1;
         var match = place.Display != 0 && half < split.Count && split[half].Display.Ptr == place.Display ? split[half]
             : split.FirstOrDefault(s => place.Display != 0 && s.Display.Ptr == place.Display);
-        if (match.Own is null) return new A350ScreenReading(screen, null, A350UnitState.On, true, said);
+        if (match.Own is null)
+            return OwnWords(unit) is { Length: > 0 } own
+                ? new A350ScreenReading(screen, null, A350UnitState.On, false, own)
+                : new A350ScreenReading(screen, null, A350UnitState.On, true, said);
         var d = match.Display;
         var shown = new A350ShownDisplay(screen, place.Unit, place.Half, match.Own, d.OriginX, d.OriginY, d.Scale);
         return new A350ScreenReading(screen, shown, A350UnitState.On, A350UnitSplit.DrewNothing(match.Own), said);
@@ -726,11 +768,15 @@ public sealed class A350DisplayService : IDisposable
     private static A350ScreenReading Starting(A350Screen screen, A350DrawCapture unit)
     {
         if (!unit.Ok) return Unreadable(screen, A350UnitState.Starting);
-        var said = string.Join(" ", unit.Texts.Where(t => t.Display == 0).Select(t => t.Text.Trim()).Where(t => t.Length > 0));
+        var said = OwnWords(unit);
         return said.Length == 0
             ? new A350ScreenReading(screen, null, A350UnitState.Starting, true, null)
             : new A350ScreenReading(screen, null, A350UnitState.Starting, false, said);
     }
+
+    /// <summary>The texts a unit draws itself, outside its displays, in draw order, joined by a space.</summary>
+    private static string OwnWords(A350DrawCapture unit) =>
+        string.Join(" ", unit.Texts.Where(t => t.Display == 0 && !A350TornText.Is(t.Text)).Select(t => t.Text.Trim()).Where(t => t.Length > 0));
 
     private void WarnUnknown(string key, string line)
     {
@@ -753,7 +799,7 @@ public sealed class A350DisplayService : IDisposable
     /// display's each error at most once a minute (<see cref="A350ReaderStats.LogFailure"/>).</summary>
     private void NoteDraw(string gauge, int index, A350DrawCapture cap, bool retrying)
     {
-        _stats.Drew(gauge, index, cap.Milliseconds, cap.Ok, cap.Texts.Count(t => t.Text.Any(char.IsControl)));
+        _stats.Drew(gauge, index, cap.Milliseconds, cap.Ok, cap.Texts.Count(t => A350TornText.Is(t.Text)));
         if (!cap.Ok && _stats.LogFailure(gauge, index, cap.Error!, DateTime.UtcNow))
             Diagnostics.Warn($"{gauge}#{index}: {cap.Error}{(retrying ? ", retried" : "")}" + (cap.Detail == null ? "" : Environment.NewLine + cap.Detail));
     }

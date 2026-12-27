@@ -67,8 +67,7 @@ public class A350PedestalPanelTests
     {
         var rows = Placement.RowsByPanel[panel];
         Assert.Equal(36, rows.Count);   // 25 keys and knobs and the 11 reception knobs' push-pull
-        // The owner, 2026-11-21 ("Drop it"): no STBY RAD NAV row. The 1.2.8 cockpit has no key for it and nothing in it writes the
-        // variable behind it, so a row for it did what no sighted pilot can do.
+        // STBY RAD NAV is a key of the RMP's screen part: the RMP window presses it, and no panel has a row for it ([A350-26]).
         Assert.DoesNotContain(rows, r => r.Name.Contains("STBY RAD NAV", StringComparison.Ordinal));
         Assert.All(rows, r => Assert.Matches($"_{n}(_BUTTON)?$", r.Control!.Id));
         Assert.Equal(rows.Count, rows.Select(r => r.Name).Distinct().Count());

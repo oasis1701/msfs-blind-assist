@@ -40,7 +40,8 @@ public sealed class A350FcuValueWindow : A350FcuWindowBase
         : base(aircraft, simConnect, announcer)
     {
         Text = spec.Title;
-        Size = new Size(420, 165 + 45 * ((spec.Extras.Count + 1) / 2));
+        int closeY = 110 + 45 * ((spec.Extras.Count + 1) / 2);   // under the last row of the FCU's own keys, never over it
+        Size = new Size(420, closeY + 90);
 
         var label = new Label { Text = spec.ValueLabel + ":", Location = new Point(20, 25), Size = new Size(130, 20) };
         _value = new TextBox { Location = new Point(160, 22), Size = new Size(110, 25), TabIndex = 0, AccessibleName = spec.ValueLabel + " value",
@@ -66,7 +67,7 @@ public sealed class A350FcuValueWindow : A350FcuWindowBase
             int x = i % 2 == 0 ? 20 : 205, y = 105 + 45 * (i / 2);
             Controls.Add(toggle ? ToggleRowButton(name, row, x, y, 175, tab++) : RowButton(name, row, x, y, 175, tab++));
         }
-        var close = new Button { Text = "Close", Location = new Point(140, Size.Height - 85), Size = new Size(140, 35), TabIndex = tab, AccessibleName = "Close" };
+        var close = new Button { Text = "Close", Location = new Point(140, closeY), Size = new Size(140, 35), TabIndex = tab, AccessibleName = "Close" };
         close.Click += (s, e) => Close();
         Controls.Add(close);
         CancelButton = close;

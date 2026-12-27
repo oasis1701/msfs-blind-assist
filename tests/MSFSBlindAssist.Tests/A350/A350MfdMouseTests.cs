@@ -84,7 +84,7 @@ public class A350MfdMouseTests
         Assert.Contains("send 1 (>L:INI_MCDU2_ESC)", log);
     }
 
-    // Clearing a field (the word CLR typed, ENTER) is a click like any other.
+    // Clearing a field (a BACKSPACE, ESC) is a click like any other.
     [Fact]
     public async Task A_clear_is_guarded_too()
     {

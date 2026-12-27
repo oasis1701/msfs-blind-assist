@@ -5,7 +5,8 @@ namespace MSFSBlindAssist.Aircraft.A350;
 /// 2026-10-30), and iniBuilds' own crash report says "The WASM module has encountered a fatal error and stopped responding" once it stops for
 /// 5 s. A stopped module leaves its displays frozen and its controls dead, and MSFSBA's display reader would go on reading
 /// its last frame as live, so the pilot is told, once, and told again when it beats. The heartbeat must stand still while
-/// both the sim's clock (ABSOLUTE TIME, which stands still while the sim is paused, so a pause is never a stop) and the wall
+/// both the sim's clock (SIMULATION TIME, which stands still while the sim is paused, so a pause is never a stop; ABSOLUTE TIME runs on
+/// through the hold of a loading save, 2026-12-25) and the wall
 /// clock (so a clock jump or a high sim rate is never one either) run on for <see cref="StoppedAfter"/>, twice iniBuilds'
 /// 5 s, so a very low frame rate is not taken for a stop.
 /// </summary>

@@ -182,9 +182,11 @@ public class A350MfdShapesTests
         Assert.Empty(Checked(WithShapes("v2_mfd_data_printer", null)));
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: a rectangle check box crossed (DATA/PRINTER with an AUTO PRINT box on), plan 09")]
+    [Fact]
     public void ToScreen_marks_a_crossed_rectangle_box_checked()
     {
+        Assert.Single(OfClass(Screen("v2_mfd_data_printer_ticked"), "UIRectangleCheckbox"), e => Has(e, MfdElementState.Checked));
+        Assert.DoesNotContain(OfClass(Screen("v2_mfd_data_printer"), "UIRectangleCheckbox"), e => Has(e, MfdElementState.Checked));
     }
 
     // Row 35: a check box is checked while it is filled inside: PERF T.O's TOGA, not its FLEX; PERF APPR's FULL, not its CONF3.
@@ -203,9 +205,13 @@ public class A350MfdShapesTests
         Assert.DoesNotContain(checklist.Elements, e => Has(e, MfdElementState.Checked));
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: a checklist line ticked (AFTER START with its lines ticked), plan 09")]
+    // What tells a ticked line is its colour, never a shape.
+    [Fact]
     public void ToScreen_leaves_a_ticked_checklist_line_unchecked()
     {
+        var ticked = Screen("v2_mfd_cl_after_start_ticked").Elements.Where(e => e.Class.StartsWith("CheckList", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(ticked);
+        Assert.DoesNotContain(ticked, e => Has(e, MfdElementState.Checked));
     }
 
     private static bool IsTextBox(MfdScreenElement e) => e.Class != "NotepadTextbox"
@@ -269,7 +275,8 @@ public class A350MfdShapesTests
     public void ToScreen_adds_no_bar_while_the_notepad_is_closed()
     {
         Assert.Empty(OfClass(Screen("v2_mfd_insert_next_wpt"), A350MfdShapes.NotepadBar));
-        Assert.All(A350MfdFixtures.All().Where(f => f != "v2_mfd_dark"), f => Assert.Empty(OfClass(Screen(f), A350MfdShapes.NotepadBar)));
+        Assert.All(A350MfdFixtures.All().Where(f => f != "v2_mfd_dark" && !f.StartsWith("v2_mfd_notepad_", StringComparison.Ordinal)),
+            f => Assert.Empty(OfClass(Screen(f), A350MfdShapes.NotepadBar)));
     }
 
     // Row 8: a black text drawn on a filled box carries the box's color as its Background, its own color staying black: TMPY on
@@ -330,9 +337,14 @@ public class A350MfdShapesTests
         Assert.All(OfClass(WithShapes(fixture, null), "DropdownButtonUI"), e => Assert.Equal((0f, drawn), (e.Scroll, e.Total)));
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: a long list scrolled (OMDB 12R's SIDs, nine rows of ten), plan 09")]
+    // The departures of a runway of OMDB, ten, moved down by one: nine are drawn, the last one boxed.
+    [Fact]
     public void ToScreen_gives_a_long_lists_scroll()
     {
+        var rows = OfClass(Screen("v2_mfd_departure_sid_list_scrolled"), "DropdownButtonUI").ToList();
+        Assert.Equal(9, rows.Count);
+        Assert.All(rows, e => Assert.Equal((1f, 10), (e.Scroll, e.Total)));
+        Assert.True(Has(rows[^1], MfdElementState.Highlighted));
     }
 
     // Row 52: the row under the KCCU's cyan box is Highlighted: on 2.0.0 a frame menu opens with its first row boxed; none with no

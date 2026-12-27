@@ -172,10 +172,10 @@ public class A350UnitChangeCalloutTests
     }
 
     [Fact]
-    public void A_unit_that_comes_back_on_says_nothing()
+    public void A_unit_that_comes_back_on_says_nothing_unless_it_had_failed()
     {
         var failed = With(Cockpit(), Unit(4, Failed, Blank, Blank));
-        Assert.Empty(Change(failed, Cockpit()));
+        Assert.Equal(new[] { "Center lower screen working again." }, Change(failed, Cockpit()));
         Assert.Empty(Change(With(Cockpit(), Unit(4, Off, Blank, Blank)), With(Cockpit(), Unit(4, Starting, Blank, Blank))));
         // Off, then starting, then on: each step the pilot's own power key or the aircraft's power returning.
         var callout = new A350UnitChangeCallout();
@@ -307,6 +307,27 @@ public class A350UnitChangeCalloutTests
         for (double t = 0.5; t < homeAt; t += 0.5) said.AddRange(callout.Observe(InnerStarting(), T0.AddSeconds(t), press));
         for (double t = homeAt; t < homeAt + 4; t += 0.5) said.AddRange(callout.Observe(Cockpit(), T0.AddSeconds(t), press));
         return said;
+    }
+
+    // OTHH, 2026-12-25: a failed unit restarted as the ECAM asks (off, 5 s, on), the pilot's own presses: "working again" is said once.
+    [Fact]
+    public void A_failed_unit_that_comes_back_on_is_said_even_after_the_pilots_press()
+    {
+        var callout = new A350UnitChangeCallout();
+        var pressed = T0.AddSeconds(20);
+        Func<DateTime?> press = () => pressed;
+        var failed = With(Cockpit(), Unit(2, Failed, Blank, Blank), Unit(1, On, 3, 1));
+        Assert.Contains("Captain's inner screen failed.", Change(Cockpit(), failed, callout: callout));
+        var said = new List<string>();
+        void Read(List<A350UnitFacts> facts, double from, double to)
+        {
+            for (double t = from; t < to; t += 0.5) said.AddRange(callout.Observe(facts, T0.AddSeconds(t), press));
+        }
+        Read(InnerOff(), 20.5, 26);
+        pressed = T0.AddSeconds(26);   // the key again: on
+        Read(InnerStarting(), 26, 34);
+        Read(Cockpit(), 34, 40);
+        Assert.Equal(new[] { "Captain's inner screen working again." }, said);
     }
 
     [Theory]

@@ -85,6 +85,8 @@ public static partial class A350PanelLayout
     {
         if (control.Panel == RmpGroup)
             return RmpPanel(Short(control.Id));
+        if (A350DisplayLight.IsKey(control.Id))
+            return A350DisplayLight.Panel;
         if (ControlPanels.TryGetValue(Short(control.Id), out var own))
             return own;
         return PanelNames.TryGetValue(control.Panel, out var panel) ? panel : SpokenWord(control.Panel.Replace('_', ' '));

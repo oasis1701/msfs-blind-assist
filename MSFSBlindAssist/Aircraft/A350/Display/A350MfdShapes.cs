@@ -14,7 +14,7 @@ public static class A350MfdShapes
     public static IReadOnlyList<MfdLine> ReadCapture(A350DrawCapture own) => A350MfdPage.Read(ToScreen(own));
 
     /// <summary>An MFD's own capture's open list (<see cref="A350MfdPage.ListOf"/>), or null with none open.</summary>
-    public static MfdList? ListOfCapture(A350DrawCapture own) => A350MfdPage.ListOf(ToScreen(own));
+    public static MfdList? ListOfCapture(A350DrawCapture own, float? at = null) => A350MfdPage.ListOf(ToScreen(own), at);
 
     /// <summary>An MFD's own capture (one display's, in its own coordinates) as its screen model. <paramref name="side"/> only
     /// labels the screen (<see cref="MfdScreen.Side"/>, which composition does not read): it moves nothing.</summary>
@@ -32,9 +32,10 @@ public static class A350MfdShapes
         // ATC CLEARANCE list): its scrollbar's thumb, right of the rows, is as long against them as the rows are against the list, and
         // as far down as the list is scrolled (OMDB 12R's ten SIDs under nine rows, live 2026-11-03). A thumb is narrow (ThumbMaxWidth)
         // and is no element's own fill: a key drawn flush right of the rows (2.0.0's "WHEN CAN WE EXPECT", 179 px wide beside the
-        // CLEARANCE list) is not one. Every drop-down row carries the list's place, copies and zero-size ones too.
-        var rows = ListRows(elements);
-        if (rows.Count > 0)
+        // CLEARANCE list) is not one. Every drop-down row carries the list's place, copies and zero-size ones too (with two lists open,
+        // each its own).
+        var lists = A350MfdPage.Lists(elements);
+        foreach (var rows in lists)
         {
             var r = rows.Select(i => raw[i]).ToList();
             float x0 = r.Min(e => e.X), x1 = r.Max(e => e.X + e.RectW), top = r.Min(e => e.Y), bottom = r.Max(e => e.Y + e.RectH);
@@ -50,7 +51,7 @@ public static class A350MfdShapes
                 first = (int)Math.Round((thumb.Y0 - top) / (bottom - top) * total);
             }
             for (int i = 0; i < elements.Count; i++)
-                if (elements[i].Class == ListRow)
+                if (elements[i].Class == ListRow && (lists.Count == 1 || A350MfdPage.SameList(elements[i], elements[rows[0]])))
                     elements[i] = elements[i] with { Scroll = first, Total = total };
             // The KCCU's cyan box marks the row DOWN and UP move (on 1.2.8 none on a list just opened; on 2.0.0 a frame menu opens
             // with its first row boxed): its first copy is Highlighted.
@@ -161,8 +162,17 @@ public static class A350MfdShapes
             bool stroked = inside.Any(sh => sh.Kind == "stroke");
             if (stroked)
                 state |= MfdElementState.Stroked;
-            else if (inside.Count(sh => sh.Kind == "fill" && sh.X1 - sh.X0 <= e.RectW / 2 && sh.Y1 - sh.Y0 <= e.RectH / 2) == 1)
+            var marks = inside.Where(sh => sh.Kind == "fill" && sh.X1 - sh.X0 <= Math.Max(e.RectW / 2, DoubleMarkPixels)
+                && sh.Y1 - sh.Y0 <= Math.Max(e.RectH / 2, DoubleMarkPixels)).ToList();
+            if (!stroked && marks.Count(sh => sh.X1 - sh.X0 <= e.RectW / 2 && sh.Y1 - sh.Y0 <= e.RectH / 2) == 1)
                 state |= MfdElementState.Marked;
+            // A double arrow is two triangles, touching (every scroll and step key, 27 by 14 px each, live 2026-12-25).
+            if (marks.Count == 2 && marks.OrderBy(m => m.X0 + m.Y0).ToList() is var two)
+            {
+                if (Math.Abs(two[0].X0 - two[1].X0) <= 2 && Math.Abs(two[0].Y1 - two[1].Y0) <= 2) state |= MfdElementState.MarksStacked;
+                else if (Math.Abs(two[0].Y0 - two[1].Y0) <= 2 && Math.Abs(two[0].X1 - two[1].X0) <= 2) state |= MfdElementState.MarksAcross;
+            }
+            if (marks.Count > 0 && marks.All(m => m.Colour is { R: < 0.6f })) state |= MfdElementState.MarksDim;
             if (e.RectW > 0 && e.RectH > 0 && shapes?.Any(sh => sh.Kind == "fill" && sh.Image == 0 && A350Rgba.NameOf(sh.Colour) == "grey"
                     && sh.X1 - sh.X0 <= TrackMaxWidth && sh.Y1 - sh.Y0 >= TrackMinHeight && sh.Y0 <= y1 && sh.Y1 >= y0
                     && (x0 - sh.X1 is >= 0 and <= TrackReach || sh.X0 - x1 is >= 0 and <= TrackReach)) == true)
@@ -174,8 +184,20 @@ public static class A350MfdShapes
         if (e.Class == "WidgetSwitcherTab" && shapes?.Any(sh => sh.Kind == "fill" && sh.Image == 0 && sh.Colour is { R: < 0.05f, G: < 0.05f, B: < 0.05f }
                 && sh.X0 >= x0 - 1 && sh.X1 <= x1 + 1 && sh.Y0 >= y0 - 1 && sh.Y1 <= y0 + e.RectH + 1) == true)
             state |= MfdElementState.Selected;
+        // SURV's system in use has its frame drawn green, the other one's grey (live 2026-12-25, each pressed in turn).
+        if (e.Class == "SurvStatusBox" && shapes?.Any(sh => sh.Kind == "fill" && sh.Image == 0 && A350Rgba.NameOf(sh.Colour) == "green"
+                && Math.Abs(sh.X0 - x0) <= 1 && sh.X1 - sh.X0 <= 4 && Math.Abs(sh.Y0 - y0) <= 2 && sh.Y1 - sh.Y0 >= e.RectH / 2) == true)
+            state |= MfdElementState.Selected;
+        // A plain key that chooses what the page shows is filled lighter while it is chosen, wherever the cursor is (POSITION/IRS's IRS 1 to 3:
+        // IRS 3 still light with the cursor on FREEZE, live 2026-12-26; ATC COM's CLEARANCE over its open list): raw RGB, 0.40 against 0.19.
+        if (e.Class == "BaseUIButton" && shapes?.Any(sh => IsOwnFill(sh, e) && sh.Kind == "fill" && sh.Image == 0
+                && sh.Colour is { R: > 0.35f and < 0.45f, G: > 0.35f and < 0.45f, B: > 0.35f and < 0.5f }) == true)
+            state |= MfdElementState.Selected;
         return state;
     }
+
+    /// <summary>An arrow's longer side: 27 px, more than half of the 42 px keys of SURV's TRAFFIC list.</summary>
+    private const float DoubleMarkPixels = 28;
 
     /// <summary>A scroll track beside a textured key (<see cref="MfdElementState.BesideTrack"/>): at most this wide, at least this tall,
     /// its edge at most this far from the key's. DEPARTURE REQUEST's track is 3 by 278 px, 5 px left of its scroll pair.</summary>

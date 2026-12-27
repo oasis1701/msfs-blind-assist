@@ -278,6 +278,10 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
         return unit > 0 ? rowName[..unit] : rowName;
     }
 
+    /// <summary>The colour the cockpit shows a pack in on COND (<see cref="A350.Display.A350CondPacks"/>).</summary>
+    private string? PackColour(int pack) =>
+        _sim is { } sim ? A350.Display.A350CondPacks.Colour(pack, name => Cached(sim, KeyForInput(name))) : null;
+
     /// <summary>The key a streamed variable is read under: the row, light, window or value line that streams it.</summary>
     internal string KeyForInput(string name)
     {
@@ -317,12 +321,20 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
     /// 11: the radios are shared, so a tune of VHF 1 from RMP 2 could replace the standby this one is about to swap in).</summary>
     private int _surroundingsTuneRun;
 
+    /// <summary>Why the Surroundings window's last tune ended before the radio had it: the aircraft did not take one of its keys [A350-68],
+    /// where "did not report back" would sound as if it had.</summary>
+    public override string? OwnComTuningFailure => _comTuningFailure;
+
+    private string? _comTuningFailure;
+
     private async Task<double?> SurroundingsTuneAsync(SimConnectManager sim, int frequencyHz, bool active, int run)
     {
+        _comTuningFailure = null;
         try
         {
             return await PressRmpKeysAsync(sim, 1, 1, A350Rmp.ComTuningKeys(frequencyHz, active), active,
-                read => Services.Com1Tuning.Holds(read, frequencyHz), () => run != _tuneRun || _disposed);
+                read => Services.Com1Tuning.Holds(read, frequencyHz), () => run != _tuneRun || _disposed,
+                notTaken: () => { if (run == _tuneRun) _comTuningFailure = A350RmpTuning.KeysNotTaken(1, frequencyHz); });
         }
         finally
         {
@@ -331,21 +343,35 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
         }
     }
 
-    /// <summary>Presses <paramref name="keys"/> on RMP <paramref name="rmp"/>, <see cref="RmpKeyGapMs"/> apart, then reads VHF
+    /// <summary>Presses <paramref name="keys"/> on RMP <paramref name="rmp"/>, each once the aircraft took the one before, then reads VHF
     /// <paramref name="line"/>'s slot off its screen until <paramref name="done"/> holds or the reads run out; null when stopped (checked
-    /// before each key) or never read. Lines 1 and 2's stock mirrors are its echo throughout (<see cref="NoteOwnTune"/>).
-    /// <paramref name="seen"/> is given each screen read.</summary>
+    /// before each key), never read or a key was not taken, which <paramref name="notTaken"/> is told. Lines 1 and 2's stock mirrors are its
+    /// echo throughout (<see cref="NoteOwnTune"/>). <paramref name="seen"/> is given each screen read.</summary>
     private async Task<double?> PressRmpKeysAsync(SimConnectManager sim, int rmp, int line, IReadOnlyList<string> keys, bool active,
-        Func<double?, bool> done, Func<bool> stopped, Action<IReadOnlyList<A350.Display.RmpLine>>? seen = null)
+        Func<double?, bool> done, Func<bool> stopped, Action<IReadOnlyList<A350.Display.RmpLine>>? seen = null, Action? notTaken = null)
     {
-        NoteOwnTune(line);
         RmpTuned?.Invoke(rmp);   // before the first key: its CLR presses empty the RMP's entry
+        Func<int, string, Task<bool?>>? ask = (r, k) =>
+        {
+            NoteOwnTune(line);   // at each ask: the keys, each waiting for the last, outlast one echo window
+            return RmpKeyTaken(sim, r, k);
+        };
+        bool answered = false;
         foreach (string key in keys)
         {
             if (stopped())
                 return null;
+            NoteOwnTune(line);
             Send(sim, A350Rmp.Press(rmp, key));
-            await Delay(RmpKeyGapMs);
+            bool? taken = await A350Rmp.TakenAsync(ask, rmp, key, Delay, answered);
+            answered |= taken != null;
+            if (taken == false)
+            {
+                notTaken?.Invoke();   // the rest would load an entry short of a digit
+                return null;
+            }
+            if (taken == null)
+                ask = null;
         }
         NoteOwnTune(line);
         if (stopped())
@@ -375,18 +401,47 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             ? A350.Display.A350RmpPage.Read(capture) : null;
     }
 
-    /// <summary>The tune's own confirmation says whether it took: the stock mirror following it is its echo, as a window's set is. VHF 3
-    /// has no mirror.</summary>
-    private void NoteOwnTune(int line = 1)
+    /// <summary>The tune's own confirmation (a tuning panel's sentence, the RMP window's read-back of the line) says whether it took: the
+    /// stock mirror following it is its echo, as a window's set is. VHF 3 has no mirror.</summary>
+    internal void NoteOwnTune(int line = 1)
     {
-        if (line > 2)
-            return;
-        ArmWindowEcho(A350RadioCallouts.ActiveKey(line));
-        ArmWindowEcho(A350RadioCallouts.StandbyKey(line));
+        foreach (string key in A350RadioCallouts.KeysOf(line))
+        {
+            if (!WindowEchoActive(key))
+                _radiosKept.Remove(key);   // of a tune long over
+            ArmWindowEcho(key);
+        }
     }
 
-    /// <summary>Between two RMP keys (the RMP window's own gap); from the last key to a read of the screen, and how many such reads.</summary>
-    private const int RmpKeyGapMs = 150, RmpReadGapMs = 300, RmpReadAttempts = 4;
+    /// <summary>VHF frequencies that changed while a window's tune was their echo, each as it was before: said after all when that window
+    /// never read the line back (<see cref="NoteTuneReadBack"/>).</summary>
+    private readonly Dictionary<string, double> _radiosKept = new(StringComparer.Ordinal);
+
+    /// <summary>The RMP window's read-back of <paramref name="line"/> is over. Not <paramref name="said"/> (the window closed at once, its
+    /// Side box moved, nothing drawn): what the call-outs kept back is said now, and what still comes as it arrives.</summary>
+    internal void NoteTuneReadBack(int line, bool said, ScreenReaderAnnouncer announcer)
+    {
+        foreach (string key in A350RadioCallouts.KeysOf(line))
+        {
+            bool kept = _radiosKept.Remove(key, out double before);
+            if (said)
+                continue;
+            _windowEcho.Remove(key);
+            if (kept && _radios.TryGetValue(key, out double now) && Math.Abs(now - before) > 0.0004)
+                SayRadio(key, now, announcer);
+        }
+    }
+
+    /// <summary>A VHF frequency's or the squawk's call-out, by its Ctrl+M row.</summary>
+    private void SayRadio(string key, double value, ScreenReaderAnnouncer announcer)
+    {
+        bool squawk = key == A350RadioCallouts.SquawkKey;
+        if ((squawk || A350RadioCallouts.InVhfBand(value)) && !IsMuted(key) && !_disposed)
+            announcer.Announce(squawk ? A350RadioCallouts.Squawk((int)Math.Round(value)) : A350RadioCallouts.Frequency(key, value));
+    }
+
+    /// <summary>From the last key to a read of the RMP's screen, and how many such reads.</summary>
+    private const int RmpReadGapMs = 300, RmpReadAttempts = 4;
 
     /// <summary>What a tuning panel's tune or swap says while another of the panel's is still running: nothing is sent.</summary>
     public const string TuningInProgress = "Tuning in progress, press Enter again when it finishes";
@@ -433,13 +488,14 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             before = Mirror(swap ? A350RadioCallouts.ActiveKey(line) : A350RadioCallouts.StandbyKey(line));
             expected = swap ? Mirror(A350RadioCallouts.StandbyKey(line)) : frequencyHz;
             var keys = frequencyHz is int hz ? A350Rmp.ComTuningKeys(hz, false, line) : A350Rmp.SwapKeys(line);
+            bool taken = true;
             string? shown = null;   // the active as the last read drew it: a swap into the datalink mode shows DATA, no frequency
             double? after = await PressRmpKeysAsync(sim, rmp, line, keys, swap,
                 read => expected is double e ? Services.Com1Tuning.Holds(read, (int)e) : read != null, Stopped,
-                lines => shown = A350.Display.A350RmpPage.VhfShown(lines, line, active: true));
+                lines => shown = A350.Display.A350RmpPage.VhfShown(lines, line, active: true), () => taken = false);
             if (Stopped())
                 return;
-            announcer.Announce(frequencyHz is int asked
+            announcer.Announce(!taken ? A350RmpTuning.KeysNotTaken(line, frequencyHz) : frequencyHz is int asked
                 ? A350RmpTuning.ReadBack(line, false, asked, before, after)
                 : A350RmpTuning.SwapReadBack(line, expected, before, after, shown));
         }
@@ -625,7 +681,7 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             var capture = Ecam?.LatestCapture;
             string? instead = NoDisplayWords(Pfd?.Latest(A350.Display.A350Screen.EngineWarning))
                 ?? (capture is null ? DisplaysRefused() : null);
-            displayText = A350.Display.A350SdText.Build(capture, value, _statusDisplaySymbols, instead);
+            displayText = A350.Display.A350SdText.Build(capture, value, _statusDisplaySymbols, instead, PackColour);
             return true;
         }
         if (_statusLines.TryGetValue(varKey, out var line))
@@ -782,7 +838,7 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
         vars[A350ModuleWatchdog.HeartbeatKey].ExcludeFromMonitorManager = false;
         vars[A350ModuleWatchdog.HeartbeatKey].ValueDescriptions = new Dictionary<double, string>();
         _lampInputKeys.Add(A350ModuleWatchdog.HeartbeatKey);
-        Register(A350ModuleWatchdog.SimTimeKey, "ABSOLUTE TIME", "Sim time", null, "seconds");
+        Register(A350ModuleWatchdog.SimTimeKey, "SIMULATION TIME", "Sim time", null, "seconds");
         vars[A350ModuleWatchdog.SimTimeKey].ValueDescriptions = new Dictionary<double, string>();
         _lampInputKeys.Add(A350ModuleWatchdog.SimTimeKey);
         Register(A350PanelLamps.AcPowerKey, A350PanelLamps.AcPowerVar, "AC light power", null);
@@ -820,6 +876,13 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
         {
             Register(A350PanelLamps.InputKey(name), name, name, null);
             _lampInputKeys.Add(A350PanelLamps.InputKey(name));   // consumed silently
+        }
+
+        // What COND's packs are coloured by (A350CondPacks), where nothing above streams it, consumed silently.
+        foreach (var name in A350.Display.A350CondPacks.Inputs.Where(v => !_keyByName.ContainsKey(v)))
+        {
+            Register(A350PanelLamps.InputKey(name), name, name, null);
+            _lampInputKeys.Add(A350PanelLamps.InputKey(name));
         }
 
         // What the First Officer reads where nothing above streams it (A350StateEvaluator), consumed silently.
@@ -875,6 +938,13 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
                     .Distinct().ToArray();   // its light's inputs too: the label repaints when the FAULT light or its power moves
         }
 
+        // Each RMP's STBY RAD NAV, for the state on the RMP window's button (A350Rmp.StbyRadNav), consumed silently.
+        foreach (var name in new[] { 1, 2, 3 }.Select(A350Rmp.RadioModeVar).Where(v => !_keyByName.ContainsKey(v)))
+        {
+            Register(A350PanelLamps.InputKey(name), name, name, null);
+            _lampInputKeys.Add(A350PanelLamps.InputKey(name));
+        }
+
         // What a held button reads (the cockpit's record of it held down): its label repaints with it, and with its lights.
         foreach (var (rowKey, heldVar) in _held)
         {
@@ -921,6 +991,14 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
         {
             Name = "MSFSBA_BRIDGE_PROBE",
             DisplayName = "Bridge Probe",
+            Type = SimVarType.LVar,
+            UpdateFrequency = UpdateFrequency.OnRequest,
+        };
+
+        vars[KccuKeyVar] = new SimVarDefinition
+        {
+            Name = KccuKeyVar,
+            DisplayName = "KCCU key state",
             Type = SimVarType.LVar,
             UpdateFrequency = UpdateFrequency.OnRequest,
         };
@@ -1078,7 +1156,8 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             NotePickReached(varName, value);
             // A stepped ND knob's delivery while a run (or its echo) goes is the pick's own way there: never spoken.
             return row.Control?.Kind == A350Kinds.Spring || _setTwins.ContainsKey(varName) || IsTwinPick(varName, value)
-                || IsSteppedQuiet(varName) || IsUnitPickEcho(varName) || IsUnitSaidByItsAltimeter(varName);
+                || IsSteppedQuiet(varName) || IsUnitPickEcho(varName) || IsUnitSaidByItsAltimeter(varName)
+                || varName == SdPageKey && A350Levers.SdPageWord(value) == null;   // no page yet: 0 while a flight is left or loaded
         }
         if (_lampBoard.Handles(varName))
             HandleLampDelivery(varName, value, announcer);
@@ -1097,14 +1176,16 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             if (squawk ? (int)Math.Round(value) == (int)Math.Round(before) : Math.Abs(value - before) <= 0.0004)
                 return true;
             if (WindowEchoActive(varName))
+            {
+                _radiosKept.TryAdd(varName, before);
                 return true;
+            }
             if (squawk && (int)Math.Round(value) == _windowSquawk && Clock() <= _windowSquawkUntil)
             {
                 _windowSquawk = -1;
                 return true;
             }
-            if ((squawk || A350RadioCallouts.InVhfBand(value)) && !IsMuted(varName) && !_disposed)
-                announcer.Announce(squawk ? A350RadioCallouts.Squawk((int)Math.Round(value)) : A350RadioCallouts.Frequency(varName, value));
+            SayRadio(varName, value, announcer);
             return true;
         }
         // A door, as the A380's: said once per transition, never while the seed settles (the new flight's state).

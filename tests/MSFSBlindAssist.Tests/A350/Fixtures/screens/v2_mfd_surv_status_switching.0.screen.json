@@ -428,7 +428,8 @@
       "h": 173,
       "state": [
         "shown",
-        "enabled"
+        "enabled",
+        "selected"
       ],
       "scroll": 0,
       "total": 0
@@ -456,7 +457,8 @@
       "h": 147,
       "state": [
         "shown",
-        "enabled"
+        "enabled",
+        "selected"
       ],
       "scroll": 0,
       "total": 0

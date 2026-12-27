@@ -58,6 +58,7 @@ public sealed class A350UnitChangeCallout
     private readonly object _gate = new();
     private Reading? _agreed, _pending;
     private DateTime _pendingSince;
+    private readonly HashSet<A350Unit> _failed = new();   // units that failed and have not come back on yet
     private bool _rebaseline;
     private DateTime? _settleUntil;
     private DateTime? _chainUntil;   // the press window's renewed end: an agreed change inside the window renews it (see Observe)
@@ -80,6 +81,7 @@ public sealed class A350UnitChangeCallout
         lock (_gate)
         {
             _agreed = _pending = null;
+            _failed.Clear();
             _rebaseline = false;
             _settleUntil = _chainUntil = null;
         }
@@ -92,6 +94,7 @@ public sealed class A350UnitChangeCallout
         lock (_gate)
         {
             _agreed = _pending = null;
+            _failed.Clear();
             _settleUntil = _chainUntil = null;
             _rebaseline = true;
         }
@@ -120,6 +123,7 @@ public sealed class A350UnitChangeCallout
             if (_agreed is null)
             {
                 _agreed = now;
+                Recovered(now);
                 _pending = null;
                 if (_rebaseline)
                 {
@@ -146,7 +150,7 @@ public sealed class A350UnitChangeCallout
             if (lastDisplayKeyPress() is { } press && (windowEnd is null || press + OwnPressSilence > windowEnd)) windowEnd = press + OwnPressSilence;
             bool echo = windowEnd is { } end && _pendingSince < end;
             if (echo) _chainUntil = at + OwnPressSilence;
-            return Said(before, now, echo);
+            return Said(before, now, echo, Recovered(now));
         }
     }
 
@@ -163,7 +167,18 @@ public sealed class A350UnitChangeCallout
         }
     }
 
-    private static IReadOnlyList<string> Said(Reading before, Reading now, bool pressEcho)
+    /// <summary>The units that failed and are on again at <paramref name="now"/>, once each; and the units that read failed, remembered until then:
+    /// a unit comes back through Off and Starting, after the crew switched it off for 5 s and on (the ECAM's "DU: OFF 5 S THEN ON").</summary>
+    private List<A350Unit> Recovered(Reading now)
+    {
+        foreach (var unit in Enum.GetValues<A350Unit>())
+            if (now.StateOf(unit) == A350UnitState.Failed) _failed.Add(unit);
+        var back = _failed.Where(u => now.StateOf(u) == A350UnitState.On).Order().ToList();
+        _failed.ExceptWith(back);
+        return back;
+    }
+
+    private static IReadOnlyList<string> Said(Reading before, Reading now, bool pressEcho, IReadOnlyList<A350Unit> recovered)
     {
         var units = Enum.GetValues<A350Unit>();
         // A state the tables do not know, or a unit one reading lacks, is no change.
@@ -173,7 +188,10 @@ public sealed class A350UnitChangeCallout
             var became = now.StateOf(u);
             return was != A350UnitState.Unknown && became != A350UnitState.Unknown && was != became;
         }).ToList();
-        if (changed.Count > MostUnitsSpeaking) return Array.Empty<string>();
+        // The answer to the ECAM's "DU RESET SUCCESSFUL?", which a sighted pilot sees: said after the pilot's own press too, and however many
+        // come back at once (OTHH, 2026-12-25: five units failed on the stand and restarted, not a word when they lit up again).
+        var again = recovered.Select(unit => $"{Capital(A350UnitTables.Name(unit))} screen working again.").ToList();
+        if (changed.Count > MostUnitsSpeaking) return again;
 
         var lines = new List<string>();
         bool Lit(A350UnitState s) => s is A350UnitState.On or A350UnitState.Starting;
@@ -184,6 +202,7 @@ public sealed class A350UnitChangeCallout
             foreach (var unit in changed.Where(u => now.StateOf(u) == state && Lit(before.StateOf(u))))
                 lines.Add($"{Capital(A350UnitTables.Name(unit))} screen {word}.");
         }
+        lines.AddRange(again);
         if (pressEcho) return lines;
 
         // A display that was on a lit unit and is on another one now; a display on no lit unit before or after has no "now on" sentence.

@@ -717,6 +717,10 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     /// <summary>Record an FCU value's phrase silently (its words changed, its value did not).</summary>
     protected void RebaselineFcuValue(string key, string? phrase) => _fcuValues.Rebaseline(key, phrase);
 
+    /// <summary>Whether a change of this FCU value arriving now is the echo of MSFSBA's own write, for a definition that holds a
+    /// phrase before it announces it: the echo is judged when the change arrives, not when it is released.</summary>
+    protected bool IsFcuValueEchoing(string key) => _fcuValues.IsEchoing(key, Environment.TickCount64);
+
     /// <summary>What the FCU window for <paramref name="key"/> last showed (for the readouts).</summary>
     internal FcuWindowState FcuWindowStateOf(string key) => _fcuValues.StateOf(key);
 
@@ -1070,6 +1074,8 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
 
     public virtual string? OwnComTuningRefusal(SimConnect.SimConnectManager sim) => null;
 
+    public virtual string? OwnComTuningFailure => null;
+
     public virtual bool? MetricAltitude => null;
 
     // One capture at a time, app-wide — the scene description takes the same gate, because the
@@ -1255,17 +1261,29 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     // event_base + N numberings — so a surviving 777 window can actuate an arbitrary
     // wrong control on a loaded 737 (and renders the new aircraft's CDA data under the
     // old aircraft's labels). The refresh timers keep ticking too.
-    private readonly Dictionary<Type, System.Windows.Forms.Form> _trackedWindows = new();
+    private readonly Dictionary<object, System.Windows.Forms.Form> _trackedWindows = new();
 
     protected void ShowTrackedWindow<T>(Func<T> factory, Action<T> show) where T : System.Windows.Forms.Form
+        => ShowTrackedWindow(typeof(T), factory, show);
+
+    /// <summary>
+    /// Shows a tracked window under an EXPLICIT key.
+    ///
+    /// The type alone is not always the identity. The A350 opens its four FCU value windows
+    /// through one <c>A350FcuValueWindow</c>, so keyed on the type an open altitude window came
+    /// forward for the heading key, and a heading typed there was set as an altitude (flown
+    /// 2026-12-24: 175 became 200 ft). Anything that opens two instances of one form must pass its own key.
+    /// </summary>
+    protected void ShowTrackedWindow<T>(object key, Func<T> factory, Action<T> show)
+        where T : System.Windows.Forms.Form
     {
-        if (_trackedWindows.TryGetValue(typeof(T), out var existing) && !existing.IsDisposed) { show((T)existing); return; }
+        if (_trackedWindows.TryGetValue(key, out var existing) && !existing.IsDisposed) { show((T)existing); return; }
         var form = factory();
-        _trackedWindows[typeof(T)] = form;
+        _trackedWindows[key] = form;
         form.FormClosed += (s, _) =>
         {
-            if (_trackedWindows.TryGetValue(typeof(T), out var cur) && ReferenceEquals(cur, s))
-                _trackedWindows.Remove(typeof(T));
+            if (_trackedWindows.TryGetValue(key, out var cur) && ReferenceEquals(cur, s))
+                _trackedWindows.Remove(key);
         };
         show(form);
     }

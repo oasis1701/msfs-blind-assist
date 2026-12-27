@@ -38,7 +38,8 @@ state beside its name wherever the cockpit shows one: its light On or Off, its l
 Knots"); an FCU knob's push and pull show no mode, the mode call-out says it ("Speed Mode:
 Managed"). Each EFIS panel's baro unit is a two-position selector, a combo showing "in Hg"
 or "hPa", the unit that side shows. A display power key (Display Power panel) shows its
-screen's state: On, Off, Starting (its safety test, up to 30 seconds) or Failed. On the A350 a baro
+screen's state: On, Off, Starting (its safety test, up to 30 seconds) or Failed. Each display's
+brightness and contrast keys (Display Brightness panel) show the level, 5 percent a press. On the A350 a baro
 knob's push selects STD and its pull QNH (the A320's are the other way round). The runway
 condition (Autobrake panel) is one choice from 6 dry to 1 ice: the knob opens its menu on
 the SD, steps to it and closes it. The HUD is an option on the tablet's Settings page,
@@ -163,7 +164,9 @@ What you set or press yourself is never repeated back to you.
                         managed") says its push, and the call-out stays quiet then
   FMS messages          a message the FMS posts in the MFD scratchpad ("NAV ACCURACY UPGRADED")
                         while the MFD window is closed; the window says them
-                        itself while it is open
+                        itself while it is open. Also the notice an FMS page shows on
+                        its top line ("D-ATIS RECEIVED", a company flight plan or winds
+                        received), with the window open or closed
   PFD messages          each flag or message the PFD raises, one row each ("RWY TOO SHORT
                         call-out", "PULL UP call-out")
   Reverser call-outs    "Reverse green" on landing once the reversers are out
@@ -507,7 +510,7 @@ MFD (the A350's flight management, its checklists and datalink):
              line: a field takes what you typed in the scratchpad box (Alt+S, type,
              Enter), anything else is clicked; a dimmed key says "Unavailable".
              Backspace clears the box, else the FMS message, else the field; Delete
-             clears the field (CLR typed into it). PageUp/PageDown page a list or say
+             clears the field you are on. PageUp/PageDown page a list or say
              "Previous page"/"Next page" as they scroll. Ctrl+arrows are the KCCU's
              arrows. F5 refreshes; Escape empties the box, else closes an open list, else
              the window. The Side box
@@ -551,14 +554,16 @@ Radios (the A380's keys):
                 standby frequency, the squawk) as lines, kept up to date.
                 No key here has to be remembered: after the list, Tab reaches a Squawk
                 box (type four digits 0 to 7, Enter sets it: "Squawk 4321") and a button
-                for each page key (VHF, HF, TEL, SQWK, MENU, NAV), LOAD, MSG CLR and
-                IDENT; each button does what its Alt+letter key below does, and the
+                for each page key (VHF, HF, TEL, SQWK, MENU, NAV), LOAD, MSG CLR, IDENT
+                and STBY RAD NAV; each button does what its Alt+letter key below does, and the
                 screen reader says that key with it. The RMP's arrows have no button:
                 on the list Page Up and Page Down press them, as in the MFD window.
-                Control+1, 2 or 3 picks the radio line. Type a frequency: the digits and the point go
+                Control+1, 2 or 3 picks the radio line. Type a frequency: the digits go
                 to the cockpit RMP's keypad as you type (the leading 1 and the point are
                 optional: 2 1 9 is 121.900, 8 7 is 118.700); the first digit selects the
-                line on the RMP, as the manual does. The RMP never shows what is typed,
+                line on the RMP, as the manual does. The RMP sets the point itself and
+                never takes its point key, so an HF frequency below 10 MHz cannot be
+                typed. The RMP never shows what is typed,
                 so Backspace deletes the last digit and says what is left. Enter loads
                 the frequency as the line's standby and reads the line back ("standby
                 unchanged" when the RMP refused it); Alt+1, 2 or 3 swaps that line's
@@ -574,6 +579,10 @@ Radios (the A380's keys):
                 each of these keys the window waits up to a second and a half for the
                 screen to change, and reads it back as soon as it does; of several keys
                 pressed quickly, only the last is read back.
+                Alt+R is STBY RAD NAV, on or off (its button shows which): on, the NAV
+                page's LS and VOR open their pages, where a frequency or course is typed
+                and entered with Enter. While it is on the FMS no longer tunes the
+                navaids: switch it off again afterwards.
                 Alt+T, then four digits 0 to 7: the squawk, set on the
                 fourth digit (Escape cancels). The Side box picks Captain, First officer
                 or RMP 3; a letter typed on the list moves nothing; F5 refreshes, Escape

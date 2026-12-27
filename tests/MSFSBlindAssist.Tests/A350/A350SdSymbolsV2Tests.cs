@@ -415,7 +415,7 @@ public class A350SdSymbolsV2Tests
         Assert.Empty(A350SdSymbols.Read("CRUISE", A350Fixtures.OwnOf("v2_sd_cruise_air.json", "EWD")!));
         Assert.Equal("FUEL", A350SdPage.TitleOfPage(8));
         var fuel = Own("fuel_apu");
-        foreach (var page in new[] { "CRUISE", "C/B", "", "OVHD PNL" })
+        foreach (var page in new[] { "CRUISE", "CB", "", "OVHD PNL" })
         {
             Assert.Empty(A350SdSymbols.Read(page, fuel));
             Assert.Empty(A350SdSymbols.Read(page, null, null));
@@ -428,12 +428,12 @@ public class A350SdSymbolsV2Tests
                 _ = A350SdSymbols.Read(page, own);
         }
         // The window's text of an unknown page: its title as drawn, the refusal, no symbol line.
-        var lines = A350SdText.Build(A350SdPageTests.Retitled("eng_engines", "C/B"), A350SdText.UnreadablePage).Split("\r\n");
-        Assert.Equal(new[] { "C/B page", A350MfdPage.NotReadableYet, "Permanent data:" }, lines.Take(3));
+        var lines = A350SdText.Build(A350SdPageTests.Retitled("eng_engines", "SEATS"), A350SdText.UnreadablePage).Split("\r\n");
+        Assert.Equal(new[] { "SEATS page", A350MfdPage.NotReadableYet, "Permanent data:" }, lines.Take(3));
     }
 
-    // Pair: v2_sd_elac_apu / v2_sd_elac_switched (the bus tie off: A350_ELEC_BUS_TIE 1 to 0). AC 2A's bus indicator at 763, 605 is a green
-    // fill with its bus powered, a white outline without; 1.2.8 said it by its colour alone.
+    // Pair: v2_sd_elac_apu / v2_sd_elac_switched (the bus tie off: A350_ELEC_BUS_TIE 1 to 0). ATU 2A's transformer at 763, 605 is a green
+    // fill powered, a white outline without; a marker with no words of its own is said by its colour alone.
     [Fact]
     public void A_marker_reads_its_colour()
     {
@@ -445,7 +445,7 @@ public class A350SdSymbolsV2Tests
     // Pairs: v2_sd_elac_apu / v2_sd_elac_switched (TR 2's small ring at 749, 660: white, then amber with AC 2 unpowered) and
     // v2_sd_elac_engines / v2_sd_elac_gen1a_fault (GEN 1A's line contactor at 105, 739: green, then not drawn with the generator off).
     // Its colour alone, or the page's words for it (1.2.8's TR feed: white "normal", amber "fault"); not drawn, nothing. (The battery
-    // rings of ELEC DC are no contactor: Task 7's fix round 1, they read nothing.)
+    // rings of ELEC DC: A350SdElecDcPageTests.)
     [Fact]
     public void A_contactor_reads_its_colour()
     {
@@ -504,17 +504,17 @@ public class A350SdSymbolsV2Tests
     }
 
     // Surface (a flight control surface's pointer on its scale), proven on v2_sd_fctl_eng1_only / v2_sd_fctl_apu (plan v2-05 Task 8): a
-    // bar 15 px wide inside the scale's outline (16 by 123), 4 px tall on the scale's middle mark "neutral", running from that mark toward
-    // an end "deflected" (the elevators' 61 px with no hydraulic pressure); outline and bar in one colour, said after it. The scale's ends
-    // carry no label, so no side is said.
+    // bar 15 px wide inside the scale's outline (16 by 123), 4 px tall on the scale's middle mark "neutral", running from that mark up
+    // or down said with its part of the half scale (the elevators' whole one with no hydraulic pressure); outline and bar in one colour, said
+    // after it.
     [Fact]
-    public void A_surface_reads_neutral_and_deflected()
+    public void A_surface_reads_neutral_and_which_way_it_is_off()
     {
         var elevator = new A350SymbolPlace(A350SymbolKind.Surface, "Left elevator", 241.5f, 536) { Width = 16, Height = 123 };
         var aileron = new A350SymbolPlace(A350SymbolKind.Surface, "Left outer aileron", 63.5f, 781) { Width = 16, Height = 123 };
         Assert.Equal(new[] { "Left elevator: neutral, green", "Left outer aileron: neutral, green" }, Said("fctl_eng1_only", elevator, aileron));
-        Assert.Equal(new[] { "Left elevator: deflected, amber", "Left outer aileron: deflected, amber" }, Said("fctl_apu", elevator, aileron));
-        Assert.Equal(new[] { "Left elevator: neutral, green", "Left outer aileron: deflected, green" }, Said("fctl_engines", elevator, aileron));
+        Assert.Equal(new[] { "Left elevator: full down, amber", "Left outer aileron: full down, amber" }, Said("fctl_apu", elevator, aileron));
+        Assert.Equal(new[] { "Left elevator: neutral, green", "Left outer aileron: down 50 percent, green" }, Said("fctl_engines", elevator, aileron));
         // A place with no size reads nothing; a bar off the middle mark (moved 20 px down) is no proven draw.
         Assert.Empty(Said("fctl_engines", elevator with { Width = 0, Height = 0 }));
         var own = Own("fctl_engines");
@@ -535,7 +535,7 @@ public class A350SdSymbolsV2Tests
     {
         var elevator = new A350SymbolPlace(A350SymbolKind.Surface, "Left elevator", 241.5f, 536) { Width = 16, Height = 123 };
         var aileron = new A350SymbolPlace(A350SymbolKind.Surface, "Left outer aileron", 63.5f, 781) { Width = 16, Height = 123 };
-        Assert.Equal(new[] { "Left elevator: deflected, green", "Left outer aileron: neutral, green" }, Said("fctl_airborne", elevator, aileron));
+        Assert.Equal(new[] { "Left elevator: full up, green", "Left outer aileron: neutral, green" }, Said("fctl_airborne", elevator, aileron));
         var own = Own("fctl_airborne");
         var bare = own with { Shapes = own.Shapes!.Where(s => A350Rgba.NameOf(s.Colour) != "grey").ToList() };
         Assert.Empty(Said("TEST", bare, null, elevator, aileron));

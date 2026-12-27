@@ -198,13 +198,14 @@ public static class A350PanelLamps
         ("RMP_LOAD_1_SEQ1_LIGHT", "Captain RMP", "Captain load light"),
         ("RMP_LOAD_2_SEQ1_LIGHT", "First Officer RMP", "First officer load light"),
         ("RMP_LOAD_3_SEQ1_LIGHT", "RMP 3", "RMP 3 load light"),
-        // Each RMP's OFF light: the upper legend lit with its BRT/OFF knob at 0 (live 2026-10-28), the lower not seen lit.
+        // Each RMP's light beside its BRT/OFF knob: its first state lit with the knob at 0 (live 2026-10-28), its second, red, with the RMP
+        // failed (live 2026-12-25, all three failed on the tablet).
         ("RMP_1_OFF_LIGHT_SEQ1_LIGHT", "Captain RMP", "Captain RMP off light"),
-        ("RMP_1_OFF_LIGHT_SEQ2_LIGHT", "Captain RMP", "Captain RMP off lower legend light"),
+        ("RMP_1_OFF_LIGHT_SEQ2_LIGHT", "Captain RMP", "Captain RMP fault light"),
         ("RMP_2_OFF_LIGHT_SEQ1_LIGHT", "First Officer RMP", "First officer RMP off light"),
-        ("RMP_2_OFF_LIGHT_SEQ2_LIGHT", "First Officer RMP", "First officer RMP off lower legend light"),
+        ("RMP_2_OFF_LIGHT_SEQ2_LIGHT", "First Officer RMP", "First officer RMP fault light"),
         ("RMP_3_OFF_LIGHT_SEQ1_LIGHT", "RMP 3", "RMP 3 off light"),
-        ("RMP_3_OFF_LIGHT_SEQ2_LIGHT", "RMP 3", "RMP 3 off lower legend light"),
+        ("RMP_3_OFF_LIGHT_SEQ2_LIGHT", "RMP 3", "RMP 3 fault light"),
     };
 
     /// <summary>Indicators the map has no lamp node for, read from their own variable, shown after the map's: each oxygen

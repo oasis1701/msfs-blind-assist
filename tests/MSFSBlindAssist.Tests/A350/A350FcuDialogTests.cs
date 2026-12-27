@@ -14,9 +14,46 @@ public class A350FcuDialogTests
         new object[] { HotkeyAction.FCUSetAltitude }, new object[] { HotkeyAction.FCUSetVS },
     };
 
+    // Live 2026-12-24: the altitude window's Close lay over half of "ALT (level off)".
+    [Theory]
+    [InlineData(HotkeyAction.FCUSetSpeed), InlineData(HotkeyAction.FCUSetHeading), InlineData(HotkeyAction.FCUSetAltitude), InlineData(HotkeyAction.FCUSetVS)]
+    public void No_control_lies_over_another(HotkeyAction action)
+    {
+        using var window = Build(action);
+        var controls = window.Controls.Cast<System.Windows.Forms.Control>().ToList();
+        foreach (var a in controls)
+        {
+            Assert.True(window.ClientRectangle.Contains(a.Bounds), $"{a.Text} is cut off");
+            Assert.All(controls.Where(b => b != a), b => Assert.False(a.Bounds.IntersectsWith(b.Bounds), $"{a.Text} over {b.Text}"));
+        }
+    }
+
     private static A350FcuValueWindow Build(HotkeyAction action) =>
         new(new MSFSBlindAssist.Aircraft.IniBuildsA350Definition(), A350FcuValueWindow.For(action),
             new MSFSBlindAssist.SimConnect.SimConnectManager(IntPtr.Zero), new SpeechCapture());
+
+    // Flown 2026-12-24: with the altitude dialog left open the heading key brought THAT forward, and the heading typed (175) became an
+    // altitude of 200 ft. Each value has its own dialog, and asking for one again brings the same one back.
+    [Fact]
+    public void An_open_altitude_dialog_never_answers_the_heading_key()
+    {
+        var def = new MSFSBlindAssist.Aircraft.IniBuildsA350Definition();
+        var open = typeof(MSFSBlindAssist.Aircraft.BaseAircraftDefinition)
+            .GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            .Single(m => m.Name == "ShowTrackedWindow" && m.GetParameters().Length == 3)
+            .MakeGenericMethod(typeof(A350FcuValueWindow));
+        var shown = new List<string>();
+        void Press(HotkeyAction action) => open.Invoke(def, new object?[]
+            { A350FcuValueWindow.For(action).Title, (Func<A350FcuValueWindow>)(() => Build(action)), (Action<A350FcuValueWindow>)(w => shown.Add(w.Text)) });
+        try
+        {
+            Press(HotkeyAction.FCUSetAltitude);
+            Press(HotkeyAction.FCUSetHeading);
+            Press(HotkeyAction.FCUSetAltitude);
+            Assert.Equal(new[] { "Set FCU Altitude", "Set FCU Heading", "Set FCU Altitude" }, shown);
+        }
+        finally { def.DisposeTrackedWindows(); }
+    }
 
     [Theory]
     [MemberData(nameof(Actions))]

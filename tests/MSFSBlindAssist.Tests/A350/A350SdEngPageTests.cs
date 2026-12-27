@@ -205,6 +205,18 @@ public class A350SdEngPageTests
         Assert.Single(t40, "IGN, white");
     }
 
+    // Relit in the air at IGN START (UAE841, 2026-12-26) both igniters fire: "A" at own (189, 808) beside "B" at (203, 808). Engine 2's
+    // letters stand at 609 and 623, its "B" in a start on the ground.
+    [Theory]
+    [InlineData("eng1relight2", "Engine 1 igniter: A and B, green")]
+    [InlineData("eng_start2_b", "Engine 2 igniter: B, green")]
+    public void Each_igniter_that_fires_is_said(string fixture, string expected)
+    {
+        var p = Eng(fixture);
+        Assert.Equal(expected, Assert.Single(p, l => l.Contains("igniter", StringComparison.Ordinal)));
+        Assert.DoesNotContain("IGN, white", p);
+    }
+
     // Engine 1's start valve, a 55 px ring at own (196, 849) on its upright duct (measured, its pair v2_sd_eng_start1_t00 / _t15): a flat
     // green bar 170..222 by 848..850 before the start (closed), an upright one 194..198 by 822..876 at t05 and t15 (open), flat again
     // from t35. Its start box, a white outline 136 by 618 px about (196, 609), is not drawn at t00 or t90 and drawn t05 to t60 (pair t00

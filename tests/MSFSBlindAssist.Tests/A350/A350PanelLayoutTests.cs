@@ -27,14 +27,16 @@ public class A350PanelLayoutTests
         }, Placement.Structure["Overhead"]);
     }
 
-    /// <summary>[A350-44]: the instrument panel's panels in the flows' order, one Display Power panel for the six keys and each
-    /// pilot's side panel; the two Individual Panels hold no row (<see cref="A_control_that_serves_no_function_has_no_row"/>).</summary>
+    /// <summary>[A350-44]: the instrument panel's panels in the flows' order, one Display Power panel for the six keys, one for
+    /// those displays' brightness and contrast keys, and each pilot's side panel; the two Individual Panels hold no row
+    /// (<see cref="A_control_that_serves_no_function_has_no_row"/>).</summary>
     [Fact]
     public void The_instrument_panels_follow_the_first_officers_flows()
     {
         Assert.Equal(new[]
         {
-            "Gear", "Autobrake", "ISIS", "SND", "Source Switching", "Display Power", "Captain Side Panel", "First Officer Side Panel",
+            "Gear", "Autobrake", "ISIS", "SND", "Source Switching", "Display Power", "Display Brightness", "Captain Side Panel",
+            "First Officer Side Panel",
         }, Placement.Structure["Instrument"]);
     }
 
@@ -48,14 +50,15 @@ public class A350PanelLayoutTests
         rows.Any(r => A350PanelLayout.SideRank(r.Name) == 1) && rows.Any(r => A350PanelLayout.SideRank(r.Name) == 2);
 
     /// <summary>[A350-44] (the owner, 2026-12-21, reversing the ruling of 2026-10-27, "no panel holds both pilots' controls"): one
-    /// app panel per cockpit panel. The twelve cockpit panels both pilots' controls sit on are one panel each.</summary>
+    /// app panel per cockpit panel. The cockpit panels both pilots' controls sit on are one panel each; the displays' brightness and
+    /// contrast keys, 24 rows beside the power keys the flows press, are one of their own.</summary>
     [Fact]
     public void A_cockpit_panel_both_pilots_work_is_one_panel()
     {
         Assert.Equal(new[]
         {
-            "Wipers", "Warnings", "HUD", "Loudspeakers and Table Lights", "Display Power", "ECAM Control Panel", "Weather Radar",
-            "Display Transfer", "Sun Shades", "Sidesticks and Tillers", "Tables", "EFB",
+            "Wipers", "Warnings", "HUD", "Loudspeakers and Table Lights", "Display Power", "Display Brightness", "ECAM Control Panel",
+            "Weather Radar", "Display Transfer", "Sun Shades", "Sidesticks and Tillers", "Tables", "EFB",
         }, Placement.Structure.Values.SelectMany(p => p).Where(p => HoldsBothPilots(Placement.RowsByPanel[p])));
     }
 

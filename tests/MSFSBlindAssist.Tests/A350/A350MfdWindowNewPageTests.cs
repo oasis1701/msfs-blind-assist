@@ -70,13 +70,26 @@ public class A350MfdWindowNewPageTests
         public Rig(string fixture)
         {
             _page = fixture;
-            var input = new A350MfdInput(_ => { }, (_, _) => Task.CompletedTask, (_, _, _, _) => Task.FromResult(true));
+            var input = new A350MfdInput(_ => { }, (_, _) => Task.CompletedTask, (_, _, _, _) =>
+            {
+                _page = AfterPress ?? _page;
+                return Task.FromResult(true);
+            });
             Window = new A350MfdWindow(side => A350MfdFixtures.Own(_page, side),
                 side => Task.FromResult<A350DrawCapture?>(A350MfdFixtures.Own(_page, side)), _ => false, input, Speech)
             { Wait = _ => Task.CompletedTask };
         }
 
         public ListBox List => Window.DisplayList;
+
+        /// <summary>The page a click brings up; null: it stays.</summary>
+        public string? AfterPress;
+
+        public Task EnterAsync() =>
+            (Task)typeof(A350MfdWindow).GetMethod("ActivateAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Window, null)!;
+
+        public Task DeleteAsync() =>
+            (Task)typeof(A350MfdWindow).GetMethod("ClearKeyAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Window, new object[] { true })!;
 
         public List<string> Rows => List.Items.Cast<object>().Select(o => o.ToString()!).ToList();
 
@@ -163,10 +176,121 @@ public class A350MfdWindowNewPageTests
     {
         using var rig = new Rig("v2_mfd_surv_controls");
         await rig.ReadAsync();
-        Assert.Contains("DEFAULT SETTINGS, button", rig.Rows);   // the key that asks the second question
+        Assert.Contains("SURV DEFAULT SETTINGS, button", rig.Rows);   // the key that asks the second question
         await rig.ShowAsync(asked);
         Assert.Equal(question, rig.Selected);
         Assert.Equal(new[] { "CANCEL, button", "CONFIRM *, button" }, rig.Rows.Skip(rig.List.SelectedIndex + 1).Take(2));
         Assert.DoesNotContain(rig.Rows, r => System.Text.RegularExpressions.Regex.IsMatch(r, @"\b(white|green|cyan|amber|magenta|yellow|grey)\b"));
+    }
+
+    [Fact]
+    public async Task An_answered_question_puts_the_pilot_back_on_the_row_it_was_asked_from()
+    {
+        using var rig = new Rig("v2_mfd_surv_controls");
+        await rig.ReadAsync();
+        rig.List.SelectedIndex = rig.Rows.FindIndex(r => r.StartsWith("MODE: STBY", StringComparison.Ordinal));
+        await rig.ShowAsync("v2_mfd_surv_stby_question");
+        Assert.Equal("SELECT XPDR IN STBY?", rig.Selected);
+        rig.List.SelectedIndex += 2;
+        Assert.Equal("CONFIRM *, button", rig.Selected);
+        await rig.ReadAsync();
+        Assert.Equal("CONFIRM *, button", rig.Selected);
+        await rig.ShowAsync("v2_mfd_surv_xpdr_stby");
+        Assert.Equal("MODE: STBY, radio button, selected", rig.Selected);
+    }
+
+    // Live at Dubai, 2026-12-25: OTHH's SEND REQUEST pressed; its ATIS came with other keys, and the list, following the words,
+    // stood on OEDF's SEND REQUEST: a second Enter would have asked for another airport's.
+    [Fact]
+    public async Task An_atis_that_came_never_puts_the_pilot_on_another_airports_key()
+    {
+        using var rig = new Rig("v2_mfd_atc_datis");
+        await rig.ReadAsync();
+        var asked = rig.Rows.Select((r, i) => (r, i)).Where(x => x.r.StartsWith("SEND REQUEST", StringComparison.Ordinal)).Select(x => x.i).ToList();
+        rig.List.SelectedIndex = asked[1];
+        await rig.ShowAsync("v2_mfd_datis_two_airports");
+        Assert.True(rig.List.SelectedIndex < rig.Rows.FindIndex(r => r.StartsWith("Airport: OEDF", StringComparison.Ordinal)), rig.Selected);
+        Assert.True(rig.List.SelectedIndex > rig.Rows.FindIndex(r => r.StartsWith("Airport: OTHH", StringComparison.Ordinal)), rig.Selected);
+        Assert.StartsWith("UPDATE OR PRINT", rig.Selected);
+    }
+
+    // Live the same day: the menu was gone one reading before the form was drawn, so the window went back to CLEARANCE and stayed there.
+    [Fact]
+    public async Task A_form_drawn_a_reading_after_its_menu_closed_still_takes_the_pilot_to_its_first_line()
+    {
+        using var rig = await PickedFromClearance();
+        await rig.ShowAsync("v2_mfd_atc_departure_request");
+        Assert.StartsWith("DEPARTURE REQUEST", rig.Selected);
+    }
+
+    [Fact]
+    public async Task But_not_once_the_pilot_has_moved_on()
+    {
+        using var rig = await PickedFromClearance();
+        rig.List.SelectedIndex--;
+        string? moved = rig.Selected;
+        await rig.ReadAsync();
+        await rig.ShowAsync("v2_mfd_atc_departure_request");
+        Assert.Equal(moved, rig.Selected);
+    }
+
+    // XFR TO MAILBOX, live the same day: the form went, the pilot stood on the page's last row, the FMS message, and heard nothing.
+    [Theory]
+    [InlineData("XFR TO MAILBOX", true)]
+    [InlineData("CANCEL", false)]
+    public async Task A_request_that_goes_puts_the_pilot_on_the_menu_of_requests(string key, bool passed)
+    {
+        using var rig = new Rig("v2_mfd_atc_departure_request_filled");
+        await rig.ReadAsync();
+        rig.List.SelectedIndex = rig.Rows.FindIndex(r => r.StartsWith(key, StringComparison.Ordinal));
+        await rig.ShowAsync("v2_mfd_atc_request");
+        Assert.StartsWith("VERTICAL", rig.Selected);
+        Assert.Equal(passed, rig.Speech.All.Contains("Passed to the mailbox"));
+    }
+
+    private static async Task<Rig> PickedFromClearance()
+    {
+        var rig = new Rig("v2_mfd_atc_request");
+        await rig.ReadAsync();
+        await rig.ShowAsync("v2_mfd_atc_request_list_open");
+        await rig.ShowAsync("v2_mfd_atc_request");
+        Assert.StartsWith("CLEARANCE", rig.Selected);
+        return rig;
+    }
+
+    // A step key's row stays where it is: what it brought up is said, and the pilot stays on the key to press on.
+    [Fact]
+    public async Task A_step_key_says_what_it_brought_up_and_keeps_the_pilot_on_it()
+    {
+        using var rig = new Rig("v2_mfd_data_stored_wpt_2of2");
+        await rig.ReadAsync();
+        rig.List.SelectedIndex = rig.Rows.IndexOf("Next, button");
+        rig.AfterPress = "v2_mfd_data_stored_wpt_next";
+        rig.Speech.All.Clear();
+        await rig.EnterAsync();
+        Assert.Equal(new[] { "WPT IDENT: TST02, WPT IDENT: 2/2" }, rig.Speech.All);
+        Assert.Equal("Next, button", rig.Selected);
+
+        rig.Speech.All.Clear();
+        await rig.EnterAsync();   // nothing further
+        Assert.Equal(new[] { A350MfdWindow.NoStepSaid }, rig.Speech.All);
+    }
+
+    // Delete says what the page then shows, not what it was meant to do: a box the aircraft keeps filled (V1) was "Cleared" until 2026-12-25.
+    [Fact]
+    public async Task Delete_says_cleared_only_once_the_page_shows_it()
+    {
+        using var rig = new Rig("v2_mfd_fix_info_filled");
+        await rig.ReadAsync();
+        rig.List.SelectedIndex = rig.Rows.FindIndex(r => r.StartsWith("REF IDENT: NABIX", StringComparison.Ordinal));
+        rig.Speech.All.Clear();
+        await rig.DeleteAsync();   // the page keeps the name
+        Assert.Equal(new[] { "Not cleared, REF IDENT: NABIX" }, rig.Speech.All);
+
+        rig.AfterPress = "v2_mfd_fix_info_empty";
+        rig.Speech.All.Clear();
+        await rig.DeleteAsync();
+        Assert.Equal(new[] { "A/C POSITION INVALID", "Cleared" }, rig.Speech.All);   // the FMS message that came with it first
+        Assert.StartsWith("REF IDENT: none", rig.Selected);
     }
 }

@@ -11,12 +11,10 @@ namespace MSFSBlindAssist.Tests.A350;
 /// It is a list of the route's waypoints, and the page takes a choice from the list alone: typing only filters it. MSFSBA read the box
 /// as a plain field and clicked its middle, its text box, where the aircraft closes the list again. On 2.0.0 the list box stands for
 /// the VERT REV page's SPD CSTR AT (v2_mfd_vert_rev_spd, closed; a temporary one on v2_mfd_vert_rev_spd_cstr_tmpy) beside its plain
-/// SPD text box. No 2.0.0 capture holds a list box with its list open: what needs one waits for it (plan 09).
+/// SPD text box. With its list open it is DIRECT TO's box (v2_mfd_dir_open before, v2_mfd_dir_list after its arrow was clicked).
 /// </summary>
 public class A350MfdListBoxTests
 {
-    private const string NeedsOpen = "needs a 2.0.0 capture: a list box with its list open (OFFSET END WPT, or SPD CSTR AT), plan 09";
-
     private static IReadOnlyList<MfdLine> Lines(string fixture) => A350MfdFixtures.Lines(fixture);
 
     private static MfdLine Box(IReadOnlyList<MfdLine> lines, string label) =>
@@ -24,6 +22,7 @@ public class A350MfdListBoxTests
 
     private const string Closed = "v2_mfd_vert_rev_spd";
     private const string ListBox = "SPD CSTR AT", PlainBox = "SPD";
+    private const string Before = "v2_mfd_dir_open", Open = "v2_mfd_dir_list", DirectTo = "DIRECT TO";
 
     [Fact]
     public void A_list_box_is_a_field_that_knows_where_its_list_opens()
@@ -45,10 +44,9 @@ public class A350MfdListBoxTests
         Assert.EndsWith(", edit", A350MfdPage.Shown(Box(Lines(Closed), PlainBox)));
     }
 
-    [Fact(Skip = NeedsOpen)]
-    public void An_open_list_box_says_expanded()
-    {
-    }
+    [Fact]
+    public void An_open_list_box_says_expanded() =>
+        Assert.Equal("DIRECT TO: none, combo box, editable, expanded", A350MfdPage.Shown(Box(Lines(Open), DirectTo)));
 
     [Fact]
     public void A_closed_list_has_no_entries()
@@ -57,19 +55,27 @@ public class A350MfdListBoxTests
         Assert.Empty(A350MfdListBox.Entries(lines, Box(lines, ListBox)));
     }
 
-    [Fact(Skip = NeedsOpen)]
+    [Fact]
     public void An_open_list_s_entries_are_the_buttons_under_its_box()
     {
+        var lines = Lines(Open);
+        Assert.Equal(new[] { "NABIX", "MOBUL", "VEGEK", "RAGDO", "OXARI", "TAGDU", "RORON", "PUTIB", "TOSNA" }.Select(n => n + " button"),
+            A350MfdListBox.Entries(lines, Box(Lines(Before), DirectTo)).Select(l => l.Spoken));
     }
 
-    [Fact(Skip = NeedsOpen)]
-    public void A_typed_name_is_the_entry_of_that_name()
-    {
-    }
+    [Theory]
+    [InlineData("OXARI", "OXARI button")]
+    [InlineData(" oxari ", "OXARI button")]
+    [InlineData("OXA", null)]     // a part of a name could be two entries'
+    [InlineData("RIKAL", null)]
+    public void A_typed_name_is_the_entry_of_that_name(string typed, string? entry) =>
+        Assert.Equal(entry, A350MfdListBox.EntryFor(Lines(Open), Box(Lines(Before), DirectTo), typed)?.Spoken);
 
-    [Fact(Skip = NeedsOpen)]
+    [Fact]
     public void The_entry_is_clicked_where_it_is_drawn()
     {
+        var entry = A350MfdListBox.EntryFor(Lines(Open), Box(Lines(Before), DirectTo), "OXARI")!;
+        Assert.Equal((246.5f, 342f), (entry.ClickX, entry.ClickY));
     }
 
     // What was typed into a list box's text box was not taken when the box, read again, shows another value: then the list is asked.
@@ -90,9 +96,11 @@ public class A350MfdListBoxTests
     }
 
     // "Menu open" after an open list box's value is no part of it.
-    [Fact(Skip = NeedsOpen)]
+    [Fact]
     public void An_open_list_box_s_menu_open_is_no_value()
     {
+        Assert.True(A350MfdListBox.NotTaken(Lines(Open), Box(Lines(Before), DirectTo), "OXARI"));
+        Assert.True(A350MfdListBox.NotTaken(Lines(Open), Box(Lines(Open), DirectTo), "menu"));
     }
 
     // Enter on a list box with nothing typed opens its list, so it is not refused as a plain text box is [A350-20].
@@ -104,8 +112,8 @@ public class A350MfdListBoxTests
         Assert.Equal("Type the entry first", A350MfdWindow.EmptyEntryRefusal(Box(lines, PlainBox), ""));
     }
 
-    /// <summary>The MFD window on the closed page: every draw gives it (no 2.0.0 capture of the list open); its clicks and keys are
-    /// recorded in order.</summary>
+    /// <summary>The MFD window on the closed page, or on DIRECT TO, whose list opens at a click on its arrow and closes at the next click; its
+    /// clicks and keys are recorded in order.</summary>
     private sealed class Rig : IDisposable
     {
         public readonly List<string> Log = new();
@@ -115,8 +123,11 @@ public class A350MfdListBoxTests
         /// <summary>A draw asked for now gives none (a torn reading); the monitor's latest stays the page as it was.</summary>
         public bool DrawFails;
 
-        public Rig()
+        private const string Arrow = "click 334,178";
+
+        public Rig(string page = Closed)
         {
+            string Shown() => page == Before && Log.LastOrDefault(l => l.StartsWith("click", StringComparison.Ordinal)) == Arrow ? Open : page;
             var input = new A350MfdInput(rpn => { if (!rpn.Contains("_MFD)", StringComparison.Ordinal)) Log.Add("key " + rpn); },
                 (_, _) => Task.CompletedTask,
                 (_, x, y, _) =>
@@ -124,8 +135,8 @@ public class A350MfdListBoxTests
                     Log.Add(FormattableString.Invariant($"click {x:0},{y:0}"));
                     return Task.FromResult(true);
                 });
-            Window = new A350MfdWindow(side => A350MfdFixtures.Own(Closed, side),
-                side => Task.FromResult<A350DrawCapture?>(DrawFails ? null : A350MfdFixtures.Own(Closed, side)),
+            Window = new A350MfdWindow(side => A350MfdFixtures.Own(Shown(), side),
+                side => Task.FromResult<A350DrawCapture?>(DrawFails ? null : A350MfdFixtures.Own(Shown(), side)),
                 _ => false, input, Speech) { Wait = _ => Task.CompletedTask };
         }
 
@@ -145,19 +156,36 @@ public class A350MfdListBoxTests
         public void Dispose() => Window.Dispose();
     }
 
-    [Fact(Skip = NeedsOpen)]
-    public void Enter_on_a_list_box_with_nothing_typed_opens_its_list()
+    [Fact]
+    public async Task Enter_on_a_list_box_with_nothing_typed_opens_its_list()
     {
+        using var rig = new Rig(Before);
+        await rig.SelectAsync(DirectTo + ":");
+        await rig.Run("ActivateAsync");
+        Assert.Equal(new[] { "click 334,178" }, rig.Log);
+        Assert.StartsWith("NABIX", rig.Window.Controls.OfType<ListBox>().First().SelectedItem!.ToString());
     }
 
-    [Fact(Skip = NeedsOpen)]
-    public void A_typed_name_the_box_did_not_take_is_picked_from_its_list()
+    [Fact]
+    public async Task A_typed_name_the_box_did_not_take_is_picked_from_its_list()
     {
+        using var rig = new Rig(Before);
+        await rig.SelectAsync(DirectTo + ":", "NABIX");
+        await rig.Run("ActivateAsync");
+        // The plan's waypoints are more than the list shows: the box, on NABIX, is taken by the KCCU's ENTER and never by a click [A350-66].
+        Assert.Equal(new[] { "click 260,178", "click 334,178" }, rig.Log.Where(l => l.StartsWith("click", StringComparison.Ordinal)));
+        Assert.True(rig.Log.LastIndexOf("key 1 (>L:INI_MCDU1_ENTER)") > rig.Log.IndexOf("click 334,178"), string.Join(" | ", rig.Log));
+        Assert.DoesNotContain(rig.Speech.All, s => s.Contains("not", StringComparison.Ordinal));
     }
 
-    [Fact(Skip = NeedsOpen)]
-    public void A_typed_name_the_list_does_not_hold_is_said_and_the_list_closed_again()
+    [Fact]
+    public async Task A_typed_name_the_list_does_not_hold_is_said_and_the_list_closed_again()
     {
+        using var rig = new Rig(Before);
+        await rig.SelectAsync(DirectTo + ":", "RIKAL");
+        await rig.Run("ActivateAsync");
+        Assert.Equal(new[] { "click 260,178", "click 334,178", "click 334,178" }, rig.Log.Where(l => l.StartsWith("click", StringComparison.Ordinal)));
+        Assert.Contains(rig.Speech.All, s => s.Contains("RIKAL", StringComparison.Ordinal) && s.Contains("not in the list", StringComparison.Ordinal));
     }
 
     // "Not in the list" is said of a list that was read. One that did not open is said as that, and nothing more is clicked.

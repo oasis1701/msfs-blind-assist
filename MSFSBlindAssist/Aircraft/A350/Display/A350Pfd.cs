@@ -230,13 +230,22 @@ public static class A350Pfd
     };
 
     /// <summary>The altitude at a window (y <paramref name="windowY"/>) of another display (the HUD, the standby display): the tape's
-    /// label gives it roughly (<paramref name="tapePxPerFoot"/>), the drum's tens label exactly; the reading is the value with the
-    /// drum's last two digits nearest the tape's. The PFD's own is <see cref="PfdAltitude"/>.</summary>
-    internal static int Altitude(int tapeHundreds, float tapeY, int tens, float tensY, float windowY, float tapePxPerFoot, float drumPxPerFoot)
+    /// label nearest it gives it roughly (<paramref name="tapePxPerFoot"/>), the drum's tens label exactly; the reading is the value with
+    /// the drum's last two digits nearest the tape's. The tape's labels carry no sign: below zero they grow downward ("000" over "005" over
+    /// "010") and so does the drum (OTHH with 1012 and 1000 hPa set, 2026-12-25: -260 and -590 ft, read as 40 and 410 before). Null with
+    /// no label of either. The PFD's own is <see cref="PfdAltitude"/>.</summary>
+    internal static int? Altitude(IEnumerable<DrawnCell> tape, IEnumerable<DrawnCell> drum, float windowY, float tapePxPerFoot, float drumPxPerFoot)
     {
-        double rough = tapeHundreds * 100 + (tapeY - windowY) / tapePxPerFoot;
-        double last = tens + (tensY - windowY) / drumPxPerFoot;
-        return (int)Math.Round(Math.Round((rough - last) / 100) * 100 + last, MidpointRounding.AwayFromZero);
+        static int Of(DrawnCell c) => int.Parse(c.Text, CultureInfo.InvariantCulture);
+        var labels = tape.OrderBy(c => Math.Abs(c.Y - windowY)).ToList();
+        if (labels.Count == 0 || drum.OrderBy(c => Math.Abs(c.Y - windowY)).FirstOrDefault() is not { } tens) return null;
+        var near = labels[0];
+        bool negative = labels.Any(c => c.Y < near.Y && Of(c) < Of(near)) || labels.Any(c => c.Y > near.Y && Of(c) > Of(near) && Of(near) > 0);
+        double rough = (negative ? -1 : 1) * Of(near) * 100 + (near.Y - windowY) / tapePxPerFoot;
+        double magnitude = Math.Abs(rough), offset = (tens.Y - windowY) / drumPxPerFoot;
+        double last = Of(tens) + (rough < 0 ? -offset : offset);
+        double value = Math.Round((magnitude - last) / 100) * 100 + last;
+        return (int)Math.Round(rough < 0 ? -value : value, MidpointRounding.AwayFromZero);
     }
 
     /// <summary>The PFD's altitude in feet from its tape and drum: <paramref name="tapeValue"/> the tape's own reading from a label (its
@@ -313,17 +322,18 @@ public static class A350Pfd
     /// selected altitude, beyond the tape's clip, were read in the FMA's fourth column on final).</summary>
     private static List<DrawnCell> OnScreenCells(A350DrawCapture capture) => CellsOf(capture.Texts.Where(t => !t.Clipped).ToList());
 
-    /// <summary>The radio altitude, drawn under the aircraft symbol below 2500 ft (green, amber near the ground). In a turn the
-    /// pitch ladder's white labels pass through its place: never a radio altitude (a "20" read as one held the ND's waypoint
-    /// call-outs as below 400 ft).</summary>
-    private static bool IsRadioAltitude(DrawnCell c) =>
-        Math.Abs(c.X - HeadingIndexX) <= 40 && c.Y is >= 540 and < 620 && c.Colour != "white" && c.Text.Length > 0
-        && c.Text.All(ch => char.IsDigit(ch) || ch == '-');
+    /// <summary>The radio altitude, drawn under the aircraft symbol below 2500 ft (green, amber near the ground), known by its own
+    /// coordinates: it is drawn turned with the bank, so in a turn its place on the screen is another (55 px aside at 16 degrees of
+    /// bank, 2026-12-24, where it read as a bare "2500, green" and as no radio altitude). The pitch ladder's white labels pass through
+    /// that place: never a radio altitude (a "20" read as one held the ND's waypoint call-outs as below 400 ft).</summary>
+    private static bool IsRadioAltitude(DrawnText t) =>
+        !t.Clipped && Math.Abs(t.LocalX - 359) < 1 && Math.Abs(t.LocalY - 574) < 1 && t.ColourName != "white" && t.Text.Trim().Length > 0
+        && t.Text.Trim().All(ch => char.IsDigit(ch) || ch == '-');
 
     /// <summary>The radio altitude in feet as the PFD draws it, or null when it draws none (above 2500 ft).</summary>
     public static int? RadioAltitude(A350DrawCapture capture) =>
-        OnScreenCells(capture).FirstOrDefault(IsRadioAltitude) is { } c
-        && int.TryParse(c.Text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int feet) ? feet : null;
+        capture.Texts.FirstOrDefault(IsRadioAltitude) is { } t
+        && int.TryParse(t.Text.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int feet) ? feet : null;
 
     private static bool IsTapeLabel(DrawnCell c) =>
         c.X is >= 585 and < 610 && c.Colour == "white" && c.Text.Length == 3 && c.Text.All(char.IsDigit);
@@ -470,7 +480,8 @@ public static class A350Pfd
             used.UnionWith(lsBlock.Where(OnLine));
             string Row(float y) => string.Concat(lsBlock.Where(c => c.Text.Trim() != "nm" && Math.Abs(c.Y - y) <= 8)
                 .OrderBy(c => c.X).Select(c => c.Text.Trim()));
-            // Far out the ident's row holds the frequency too (live 2026-10-30, 110.10 twice at 13 NM): one is enough.
+            // With no ident known the ident's row holds the frequency too (110.10 twice at 13 NM, live 2026-10-30, when MSFSBA did not
+            // answer the display's NAV IDENT:3): one is enough.
             string head = string.Join(" ", new[] { Row(LsIdentY), Row(LsFrequencyY) }.Where(s => s.Length > 0).Distinct());
             head = string.Join(", ", lsType.Select(c => c.Text.Trim()).Append(head).Where(s => s.Length > 0));
             string dme = Row(LsDmeY) is { Length: > 0 } d ? $", {d} NM" : "";
@@ -569,10 +580,10 @@ public static class A350Pfd
         o.AddRange(ls);
 
         // The radio altitude, under the aircraft symbol.
-        foreach (var c in cells.Where(IsRadioAltitude))
+        foreach (var t in capture.Texts.Where(IsRadioAltitude))
         {
-            used.Add(c);
-            o.Add($"Radio altitude: {c.Text}, {c.Colour}");
+            used.UnionWith(cells.Where(c => c.X == t.X && c.Y == t.Y));
+            o.Add($"Radio altitude: {t.Text.Trim()}, {t.ColourName}");
         }
 
         // The heading scale: labels every 10 degrees, 7.2 px a degree, the index at x 356.
@@ -586,7 +597,16 @@ public static class A350Pfd
             used.UnionWith(scale);
             double At(float x) => scale.OrderBy(c => Math.Abs(c.X - x)).First() is var l
                 ? (int.Parse(l.Text, CultureInfo.InvariantCulture) * 10 + (x - l.X) / HeadingPxPerDegree + 360) % 360 : 0;
-            o.Add($"Heading: {Degrees(At(HeadingIndexX))}");   // three digits, as the selected heading
+            // With every IR failed the scale is the GPS's track, "GPS TRK" and "TRUE" drawn over it (OTHH, 2026-12-25).
+            bool gps = Word("GPS TRK"), trueNorth = Word("TRUE");
+            o.Add($"{(gps ? "GPS track" : "Heading")}: {Degrees(At(HeadingIndexX))}{(trueNorth ? ", true" : "")}");   // three digits, as the selected heading
+
+            bool Word(string word)
+            {
+                var drawn = cells.Where(c => !used.Contains(c) && c.Text.Trim() == word && c.Y is >= 650 and < 690).ToList();
+                used.UnionWith(drawn);
+                return drawn.Count > 0;
+            }
 
             static string Degrees(double d) => ((int)Math.Round(d) % 360 + 360) % 360 is var h ? h.ToString("000", CultureInfo.InvariantCulture) : "";
             // The selected heading: its bug on the scale, or the cyan number beside the scale while the target is off it (taken above).
@@ -612,6 +632,9 @@ public static class A350Pfd
             used.UnionWith(flaps);
             o.Add("Flaps: " + A350DrawLayout.Speak(flaps));
         }
+        // The same symbol's speed brake pointer and ground spoiler arrow, shapes with no text.
+        if (A350PfdSpeedBrake.Line(capture) is { } brake)
+            o.Add(brake);
         if (parkMemo.Count > 0)
             o.Add("Parking brake: on");
 
@@ -630,6 +653,17 @@ public static class A350Pfd
                 rest.Remove(lower);
                 rest[rest.IndexOf(upper)] = upper with { Text = upper.Text + " " + lower.Text, Y = (upper.Y + lower.Y) / 2 };
             }
+        // The speed's source over "SPD", on two lines beside its tape (with every ADR failed "ISIS", then "BKUP"): one text.
+        foreach (var source in rest.Where(c => c.Text.Trim() is "ISIS" or "BKUP").ToList())
+            if (rest.FirstOrDefault(c => c.Text.Trim() == "SPD" && c.Colour == source.Colour && Math.Abs(c.X - source.X) <= 6 && c.Y - source.Y is > 0 and <= 40) is { } speed)
+            {
+                rest.Remove(speed);
+                rest[rest.IndexOf(source)] = source with { Text = source.Text.Trim() + " SPD" };
+            }
+        // The red RA is the radio altimeter's flag; heard alone it is the TCAS's word.
+        for (int i = 0; i < rest.Count; i++)
+            if (rest[i] is { Colour: "red" } ra && ra.Text.Trim() == "RA")
+                rest[i] = ra with { Text = "Radio altimeter flag: RA" };
         int restFrom = o.Count;
         foreach (var row in A350DrawLayout.Rows(rest.Select(ToText)))
             foreach (var line in FlagsApart(row))

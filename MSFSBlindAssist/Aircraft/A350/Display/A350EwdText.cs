@@ -28,7 +28,7 @@ public static class A350EwdText
             : A350Mailbox.Read(box).Where(l => l.Kind == "text").Select(A350Mailbox.Said).ToList();
         var o = new List<string> { "Engine display:" };
         if (engineDark) o.Add(engineWords ?? IniBuildsA350Definition.DarkScreen);
-        else o.AddRange(A350SdPage.ReadEngineBlock(view.Engine));
+        else o.AddRange(A350SdPage.ReadEngineBlock(view.Engine).Concat(view.EngineFrames ?? Array.Empty<string>()));
         if (mailbox.Count > 0)
         {
             o.Add("Mailbox:");
@@ -38,6 +38,7 @@ public static class A350EwdText
         if (warningDark)
             return string.Join("\n", o.Append(warningWords ?? IniBuildsA350Definition.DarkScreen));
         if (view.Warning.Count == 0) o.Add("No messages");
+        int top = o.Count;
         foreach (var l in view.Warning)
         {
             var marks = new List<string>();
@@ -47,6 +48,15 @@ public static class A350EwdText
             // A waiting alert with more under it (2.0.0's white "..."): said on its line.
             o.Add(l.Spoken + (l.MoreBelow ? ", more below" : "") + (marks.Count > 0 ? " (" + string.Join(", ", marks) + ")" : ""));
         }
+        // The arrows of a procedure longer than the display: up beside its title, down under everything.
+        if (view.MoreAbove && o.Count > top) o.Insert(top + 1, MoreAbove);
+        if (view.MoreBelow) o.Add(MoreBelow);
         return string.Join("\n", o);
     }
+
+    internal const string MoreAbove = "More above, green", MoreBelow = "More below, green";
+
+    /// <summary>The row the ECAM cursor is on, of the rows <see cref="Build"/> makes; null with none.</summary>
+    public static string? SelectedRow(IEnumerable<string> rows) =>
+        rows.FirstOrDefault(r => r.EndsWith(')') && r.LastIndexOf(" (", StringComparison.Ordinal) is var at and >= 0 && r[at..].Contains("selected", StringComparison.Ordinal));
 }

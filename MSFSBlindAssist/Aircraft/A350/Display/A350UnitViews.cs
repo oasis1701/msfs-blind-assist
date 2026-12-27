@@ -87,16 +87,17 @@ public static class A350UnitViews
         try
         {
             string list = await Http.GetStringAsync("http://127.0.0.1:19999/pagelist.json", ct).ConfigureAwait(false);
-            var pages = new List<(string, string)>();
+            var titles = new List<string>();
             using (var doc = System.Text.Json.JsonDocument.Parse(list))
                 foreach (var page in doc.RootElement.EnumerateArray())
                 {
                     var title = page.TryGetProperty("title", out var t) ? t.GetString() ?? "" : "";
-                    if (title.Contains("WasmInstrument", StringComparison.Ordinal)) pages.Add((title, ""));
+                    if (title.Contains("WasmInstrument", StringComparison.Ordinal)) titles.Add(title);
                 }
-            for (int i = 0; i < pages.Count; i++)
-                pages[i] = (pages[i].Item1, await SimConnect.CoherentEvalClient.EvalAsync(pages[i].Item1, Find, ct).ConfigureAwait(false));
-            return Resolve(pages);
+            // All the pages at once, each on its own socket: the sim answers a page once a frame, so one after another the 17 pages
+            // took 5 s at a busy airport (the first press of every display window), together 0.3 s (OMDB, 2026-12-24).
+            var found = await Task.WhenAll(titles.Select(t => SimConnect.CoherentEvalClient.EvalAsync(t, Find, ct))).ConfigureAwait(false);
+            return Resolve(titles.Zip(found));
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {

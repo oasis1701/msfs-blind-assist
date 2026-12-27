@@ -23,7 +23,7 @@ public static class A350SdText
 
     /// <summary>The page drawn under the SD page number and its title: the STATUS key with nothing for STATUS shows another page
     /// under its number, said as "Status page, showing the Cruise page" and read as that page.
-    /// A draw whose title names no page MSFSBA reads (<see cref="A350SdPage.UnknownTitle"/>: C/B) is named by its title as
+    /// A draw whose title names no page MSFSBA reads (<see cref="A350SdPage.UnknownTitle"/>) is named by its title as
     /// drawn and read as no page (<see cref="UnreadablePage"/>), so its reader refuses it in words whatever the variable says.</summary>
     public static (string Title, int Page) Shown(IReadOnlyList<IReadOnlyList<DrawnCell>> rows, double page)
     {
@@ -57,9 +57,10 @@ public static class A350SdText
     /// reading says in place of its lines while it is starting or shown on no screen (IniBuildsA350Definition.NoDisplayWords: the paired draw
     /// leaves that display out, which would read as "no power", review 2, Important 2), or the display reader's refusal while there is no
     /// draw (final review I1). With neither and no draw: not available yet.</summary>
-    public static string Build(A350DrawCapture? capture, double page, A350SymbolHold? hold, string? instead)
+    /// <param name="packs"><see cref="A350CondPacks.Colour"/> of each pack, COND's colours put right; none, they stay as drawn.</param>
+    public static string Build(A350DrawCapture? capture, double page, A350SymbolHold? hold, string? instead, Func<int, string?>? packs = null)
     {
-        if (instead is null && capture != null) return Build(capture, A350Ewd.Read(capture), page, hold);
+        if (instead is null && capture != null) return Build(capture, A350Ewd.Read(capture), page, hold, packs);
         hold?.Read(null, null);
         return PageName(page) + " page\r\n" + (instead ?? A350DisplayStatus.NotAvailableYet);
     }
@@ -67,7 +68,7 @@ public static class A350SdText
     /// <summary>The text from a draw already read (<paramref name="view"/> is <paramref name="capture"/>'s). The page and the permanent
     /// data are the engine and warning display's: with that display dark the SD is off, said in the one dark sentence
     /// (<see cref="IniBuildsA350Definition.DarkScreen"/>, fix wave item 10) under the page's name.</summary>
-    public static string Build(A350DrawCapture capture, A350EwdView view, double page, A350SymbolHold? hold = null)
+    public static string Build(A350DrawCapture capture, A350EwdView view, double page, A350SymbolHold? hold = null, Func<int, string?>? packs = null)
     {
         var head = PageName(page) + " page";
         if (!view.Powered || view.EngineDark)
@@ -80,7 +81,8 @@ public static class A350SdText
         var own = OwnOf(capture);
         var symbols = Symbols(own, shown, hold);
         // A text a symbol's line says (an actuator's letter, a computer's number: rule A350-38) is said there only, not again as drawn.
-        var lines = A350SdPage.Read(view.SystemDisplay, shown, symbols.SelectMany(s => s.Covers).ToList());
+        var rows = shown == A350CondPacks.Page && packs != null ? A350CondPacks.Coloured(view.SystemDisplay, packs) : view.SystemDisplay;
+        var lines = A350SdPage.Read(rows, shown, symbols.SelectMany(s => s.Covers).ToList());
         // DOOR: each door's line with its slide, before the page's other lines (plan v2-05 Task 8); VIDEO: its picture after its texts.
         if (shown == A350SdPage.DoorPage) o.AddRange(A350SdPage.WithDoors(lines, symbols));
         else
@@ -89,6 +91,7 @@ public static class A350SdText
             o.AddRange(symbols.Select(A350SdSymbols.Speak));
         }
         if (shown == A350SdPage.VideoPage && A350SdPage.DrawsPicture(own)) o.Add(A350SdPage.Picture);
+        if (view.PageMenu != null) o.Add(view.PageMenu);   // drawn over the permanent data for a few seconds after ALL
         o.Add("Permanent data:");
         o.AddRange(A350SdPage.ReadPermanentData(view.PermanentData));
         return string.Join("\r\n", o);

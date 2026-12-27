@@ -21,7 +21,7 @@ public class A350NdMapTests
         Assert.Equal("Airport: FINKENWERDER EDHI XFW", Line(lines, "Airport"));
         Assert.Equal("Map range: 1 NM, cyan", Line(lines, "Map range"));
         Assert.Equal("Runways: 05, 23, white", Line(lines, "Runways"));
-        Assert.Equal("Taxiways: D North, B, grey", Line(lines, "Taxiways"));   // D North drawn twice along the taxiway: named once
+        Assert.Equal("Taxiways: D North, B, yellow", Line(lines, "Taxiways"));   // D North drawn twice along the taxiway: named once
     }
 
     [Fact(Skip = "needs a 2.0.0 capture: stopped on a runway with the airport map at 2 NM, the aircraft's position box")]
@@ -46,6 +46,21 @@ public class A350NdMapTests
         Assert.True(taxiways.IndexOf("D North", StringComparison.Ordinal) < taxiways.IndexOf("B,", StringComparison.Ordinal), taxiways);
         var map = A350NdPage.Read(Nd("v2_nd_cpt_arc_anf_1")).Where(l => l.Kind == "map").Select(l => l.Spoken).ToList();
         Assert.True(map.FindIndex(l => l.StartsWith("Runway 05-23,", StringComparison.Ordinal)) < map.FindIndex(l => l.StartsWith("Runway 23,", StringComparison.Ordinal)));
+    }
+
+    // OTHH, 2026-12-26: the map centered on the flight plan's departure runway, whose end stands in green in the name along the runway
+    // ("16L", "-" white, "34R" green), at 1252,408: beside the aircraft symbol's place, where "34R" read as a cross-track error of 34 NM.
+    [Fact]
+    public void A_runway_name_with_a_green_end_is_the_runways_and_no_cross_track_error()
+    {
+        var nd = Nd("v2_nd_plan_rwy_center");
+        var lines = A350GroundDisplays.ReadNd(nd);
+        Assert.DoesNotContain(lines, l => l.StartsWith("Cross track error", StringComparison.Ordinal));
+        Assert.Equal("Runway names: 16L-34R, white, 34R green", Line(lines, "Runway names"));
+        Assert.DoesNotContain(lines, l => l is "-, white" or "16L, white");
+        var window = A350NdPage.Read(nd).Select(l => l.Spoken).ToList();
+        Assert.StartsWith("Runway 16L-34R, white, 34R green: ", Assert.Single(window, l => l.StartsWith("Runway 16L-34R", StringComparison.Ordinal)));
+        Assert.DoesNotContain(window, l => l.StartsWith("Cross track error", StringComparison.Ordinal) || l is "-, white" or "16L, white");
     }
 
     // Review 2026-10-29: the ND is 1024 px tall, and the ND puts names below it too (the screen clips them): the map listed 12L
@@ -89,13 +104,13 @@ public class A350NdMapTests
         Assert.Contains("Ground speed: 0, green", lines);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the first officer's ND at the stand with the airport map, the position box and a concourse")]
+    [Fact]
     public void At_the_stand_the_first_officer_reads_the_stand_and_the_buildings()
     {
-        var lines = A350GroundDisplays.ReadNd(Nd("v2_nd_fo_arc_anf_0_5"));
-        Assert.Equal("Position: A5, yellow", Line(lines, "Position"));
-        Assert.Equal("Stands and buildings: CONCOURSE A, cyan", Line(lines, "Stands and buildings"));
-        Assert.Equal("Map range: 0.5 NM, cyan", Line(lines, "Map range"));
+        var lines = A350GroundDisplays.ReadNd(Nd("v2_nd_fo_arc_anf_1"));
+        Assert.Equal("Position: B1, yellow", Line(lines, "Position"));
+        Assert.StartsWith("Stands and buildings: CONCOURSE C, TERMINAL 1, CARGO MEGA TERMINAL, CONCOURSE D", Line(lines, "Stands and buildings"));
+        Assert.Equal("Map range: 1 NM, cyan", Line(lines, "Map range"));
     }
 
     // Without the map (no airport map names drawn), the ND reads as before: no map lines.

@@ -86,6 +86,80 @@ public class A350HudTests
         Assert.Equal(new[] { "HUD: blank" }, A350GroundDisplays.ReadHud(new A350DrawCapture("HUD", Array.Empty<DrawnText>(), Array.Empty<DrawnFrame>(), Array.Empty<DrawnElement>(), null, 0)));
     }
 
+    // In flight on 2.0.0 (OMDB to OTHH, 2026-12-24): the pitch ladder's labels, turned with the bank or cut off on one side, are its scale,
+    // never lines of their own ("-5, green" twice, "-10 -10, green"), and never part of another line.
+    [Theory]
+    [InlineData("v2_hud_cpt_flight_approach", "Pitch scale: -5, -10, -15, green", "Heading scale: 15, 16, green")]
+    [InlineData("v2_hud_cpt_flight_cruise", "Pitch scale: -5, -10, green", "Heading scale: 27, 28, 29, green")]
+    [InlineData("v2_hud_cpt_flight_turn", "Pitch scale: -5, -10, green", "Heading scale: 26, 27, 28, 29, green")]
+    [InlineData("v2_hud_cpt_flight_one_heading", "Pitch scale: -5, -10, -15, green", "Heading scale: 29, green")]
+    public void In_flight_its_scale_figures_are_its_scales(string fixture, string pitch, string heading)
+    {
+        var lines = Read(fixture);
+        Assert.Contains(pitch, lines);
+        Assert.Contains(heading, lines);
+        Assert.DoesNotContain(lines, l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^-\d"));
+    }
+
+    // In a turn the horizon's figures rise among the FMA's columns, and the minimum's value stands under the engagement column, its BARO under
+    // the lateral one: "FMA engagement: 29; ap1; 1 FD 2 300; 229 A/THR" before. The PFD recorded in the same turn: selected heading 300,
+    // minimum BARO 229.
+    [Fact]
+    public void In_a_turn_neither_the_horizons_figures_nor_the_minimum_are_read_as_a_mode()
+    {
+        var lines = Read("v2_hud_cpt_flight_turn");
+        Assert.Contains("FMA engagement: AP1; 1 FD 2; A/THR, green", lines);
+        Assert.Contains("FMA lateral: HDG, green", lines);
+        Assert.Contains("FMA approach: APPR1, green", lines);   // the PFD's own column; "HDG APPR1" before
+        Assert.Contains("Minimum: BARO 229, green", lines);
+        Assert.Contains("Selected heading: 300, green", lines);
+        Assert.Contains("Selected altitude: 3000, green", lines);
+        Assert.Contains("Bank: 25 degrees right", lines);
+    }
+
+    // METRIC ALT, the cruise at FL220: the metres have lines of their own, named as the PFD names them (v2_pfd_metric_alt); they stood in the
+    // selected altitude ("220 6710") and as drawn ("6710M", "M") before.
+    [Fact]
+    public void The_metric_altitudes_have_lines_of_their_own()
+    {
+        var lines = Read("v2_hud_cpt_flight_cruise");
+        Assert.Contains("Selected altitude: 220, green", lines);
+        Assert.Contains("Selected altitude in meters: 6710, green", lines);
+        Assert.Contains("Altitude in meters: 6710, green", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("6710", StringComparison.Ordinal) || l.StartsWith("M,", StringComparison.Ordinal));
+    }
+
+    // The target beside the horizon is the selected track while the FMA shows TRACK, as on the PFD.
+    [Fact]
+    public void With_the_track_mode_the_target_is_the_selected_track()
+    {
+        var capture = A350Fixtures.Capture("v2_hud_cpt_flight_turn.json");
+        var track = capture with { Texts = capture.Texts.Select(t => t.Text.Trim() == "HDG" ? t with { Text = "TRACK" } : t).ToList() };
+        Assert.Contains("Selected track: 300, green", A350GroundDisplays.ReadHud(track));
+    }
+
+    // One heading label left on the glass: the ladder proves its row, so the heading and, off the ladder, the bank still read. It stood in the
+    // speed scale before ("Speed scale: 29, 160, 180, 200, 220").
+    [Fact]
+    public void One_heading_label_alone_still_gives_the_heading()
+    {
+        var lines = Read("v2_hud_cpt_flight_one_heading");
+        Assert.Contains("Heading: 300, green", lines);
+        Assert.Contains("Bank: wings level", lines);
+        Assert.Contains("Speed scale: 160, 180, 200, 220, green", lines);
+    }
+
+    // What no scale explains is still read as drawn: the N of every flight frame. The figure by the triangle at the altitude tape is the
+    // linear deviation.
+    [Fact]
+    public void In_flight_what_it_does_not_know_still_reads_as_drawn()
+    {
+        var lines = Read("v2_hud_cpt_flight_approach");
+        Assert.Contains("N, green", lines);
+        Assert.DoesNotContain("13, green", lines);
+        Assert.Contains("Linear deviation: 13, above the profile, green", lines);
+    }
+
     // In flight on 1.2.8 (plan 24, 2026-11-03): the FMA's modes in flight, the wind, the Mach, the V/S, the LS block, V1, the turned
     // horizon's heading and bank, the speed tape's sprites, the guidance cue, the flight path vector's drift, the radio altitude, the
     // approach slope and the marker beacons. Each waits for its 2.0.0 capture, under the fixture name it will have.
@@ -96,7 +170,7 @@ public class A350HudTests
         Assert.Contains("FMA autothrust: THR DCLB, green", lines);
         Assert.Contains("FMA vertical: OP CLB; ALT, green", lines);
         Assert.Contains("FMA lateral: NAV, green", lines);
-        Assert.Contains("FMA engagement: ap1; 1 FD 2; A/THR, green", lines);
+        Assert.Contains("FMA engagement: AP1; 1 FD 2; A/THR, green", lines);
     }
 
     [Fact(Skip = Flight)]

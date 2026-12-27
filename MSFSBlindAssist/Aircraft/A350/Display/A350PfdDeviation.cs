@@ -4,7 +4,7 @@ namespace MSFSBlindAssist.Aircraft.A350.Display;
 /// <summary>
 /// The localizer and glideslope deviation the PFD draws with LS on (plan v2-04 Task F5), read from the PFD's own capture: each scale's diamond against the scale's dots, said
 /// where the AIRCRAFT is, as the FBW A380's PFD reading says it ("Glideslope: 1.4 dots above glideslope"), without that reading's
-/// label in front since 2026-12-21 ("1.4 dots above glideslope"; the standby display's two lines keep theirs, "Localizer: off scale").
+/// label in front since 2026-12-21 ("1.4 dots above glideslope"; the standby display's two lines keep theirs, "Localizer: more than 2 dots right of localizer").
 /// <para>Measured on 2.0.0 (EDDB 06R: at the threshold on and 15 m left of the centerline; at the far end on it, 8 m and 22 m left
 /// and right of it; on the centerline 56 to 125 m past the threshold, about the glideslope; the final approach in LOC and G/S), in
 /// the PFD's own coordinates. The reader says dots as drawn, the diamond's distance from the center over 70 px, never degrees:</para>
@@ -76,6 +76,17 @@ public static class A350PfdDeviation
             yield return Capital(glideslope);
     }
 
+    /// <summary>Whether the receiver an ND names is an LS's: "ILS1", "ILS2".</summary>
+    internal static bool IsLsReceiver(string name) => name.StartsWith("ILS", StringComparison.Ordinal);
+
+    /// <summary>The column of the ND's glideslope scale on ROSE LS. Its diamond is the PFD's, whole or half, at the PFD's heights: 254.5 on
+    /// both in v2_pfd_cpt_doh_loc_flaps_2, 381.4 on both in v2_nd_mora_over_top.</summary>
+    private const float NdGlideslopeColumnX = 764.0f;
+
+    /// <summary>The glideslope as an ND on ROSE LS draws it (its own capture), in the PFD's words; null with no diamond there.</summary>
+    internal static string? NdGlideslope(A350DrawCapture nd) =>
+        Read(nd.Shapes ?? Array.Empty<DrawnShape>(), localizer: false, NdGlideslopeColumnX) is { } reading ? Capital(reading) : null;
+
     // No "Localizer: " or "Glideslope: " in front (the owner, 2026-12-21, after his approach to KJFK 22L: "so it's just 'More than 2
     // dots left of localizer'"): every reading already ends in its beam's name, and the label said it twice.
     private static string Capital(string reading) => char.ToUpperInvariant(reading[0]) + reading[1..];
@@ -99,12 +110,12 @@ public static class A350PfdDeviation
         Math.Abs(s.X1 - s.X0 - w) <= SizeWindow && Math.Abs(s.Y1 - s.Y0 - h) <= SizeWindow;
 
     /// <summary>One scale's reading, or null: the diamond's offset from the center along the scale (right or down positive).</summary>
-    private static string? Read(IReadOnlyList<DrawnShape> shapes, bool localizer)
+    private static string? Read(IReadOnlyList<DrawnShape> shapes, bool localizer, float glideslopeColumnX = GlideslopeColumnX)
     {
         // Every magenta stroke of a diamond's size, whole or half, either way turned, whose middle sits on this scale's axis.
         var onAxis = shapes.Where(s => s.Kind == "stroke" && s.Image == 0 && Is(s.Colour, 1, 0.47f, 0.91f)
             && (Sized(s, WholeAlong, WholeAcross) || Sized(s, WholeAcross, WholeAlong) || Sized(s, HalfAlong, HalfAcross) || Sized(s, HalfAcross, HalfAlong))
-            && (localizer ? Math.Abs((s.Y0 + s.Y1) / 2 - LocalizerRowY) : Math.Abs((s.X0 + s.X1) / 2 - GlideslopeColumnX)) <= AxisWindow).ToList();
+            && (localizer ? Math.Abs((s.Y0 + s.Y1) / 2 - LocalizerRowY) : Math.Abs((s.X0 + s.X1) / 2 - glideslopeColumnX)) <= AxisWindow).ToList();
         if (onAxis.Count != 1)
             return null;
         var d = onAxis[0];

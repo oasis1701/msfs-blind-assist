@@ -107,9 +107,47 @@ public class A350PanelConfirmationTests
             BatchAfter(1000);
         }
         Assert.Empty(_speech.All);
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 10; i++)
             BatchAfter(1000);
         Assert.Equal(new[] { "Heading 130 degrees" }, _speech.All);
+    }
+
+    // Live 2026-12-26 (UAE841, the automatic descent from FL220): a degree or two every few seconds, ten headings said in 90 s.
+    [Fact]
+    public void A_slow_turn_of_the_emergency_descent_is_not_said_at_each_pause()
+    {
+        var hdg = Window("Heading window");
+        Deliver(hdg, HeadingIn);
+        BatchAfter(1000);
+        Deliver(hdg, ("INI_PITCH_MODE", 33));
+        foreach (var (heading, seconds) in new[] { (303, 6), (302, 3), (301, 7), (302, 4), (295, 5), (293, 5), (291, 10) })
+        {
+            Deliver(hdg, ("INI_HEADING_DIAL", heading));
+            for (int i = 0; i < seconds; i++)
+                BatchAfter(1000);
+        }
+        Assert.Equal(new[] { "Heading 291 degrees" }, _speech.All);
+    }
+
+    // The heading knob pushed (or NAV taken) within the settle time: the window shows dashes, so its last heading is said no more.
+    [Fact]
+    public void A_heading_the_descent_turned_to_is_not_said_once_the_window_is_dashed()
+    {
+        var hdg = Window("Heading window");
+        Deliver(hdg, HeadingIn);
+        BatchAfter(1000);
+        Deliver(hdg, ("INI_PITCH_MODE", 33));
+        Deliver(hdg, ("INI_HEADING_DIAL", 291));
+        BatchAfter(1000);
+        Deliver(hdg, ("INI_FCU_HDG_DASHED", 1));
+        for (int i = 0; i < 12; i++)
+            BatchAfter(1000);
+        Assert.Empty(_speech.All);
+        // Pulled again after the descent, the window shows a heading nobody was told.
+        Deliver(hdg, ("INI_PITCH_MODE", 6));
+        Deliver(hdg, ("INI_FCU_HDG_DASHED", 0));
+        BatchAfter(1000);
+        Assert.Equal(new[] { "Heading 291 degrees" }, _speech.All);
     }
 
     [Fact]

@@ -11,6 +11,8 @@ namespace MSFSBlindAssist.Aircraft.A350.Display;
 public sealed class A350MfdWindowMessages
 {
     private string? _last;   // the last read, of either side; null: the next read is the baseline
+    private string? _title;   // the last read's page
+    private bool _emptiedOnce;   // the last read, of a new page, showed no message where one stood: a page is drawn without it for one read
 
     public A350MfdWindowMessages(string? backgroundAgreed) => _last = backgroundAgreed;
 
@@ -24,9 +26,22 @@ public sealed class A350MfdWindowMessages
     public string? Observe(IReadOnlyList<MfdLine> lines, int side)
     {
         var pad = A350MfdPage.Scratchpad(lines);
+        string? title = A350MfdPage.PageTitle(lines), before = _title;
+        if (title != null) _title = title;
         if (pad != null && A350MfdPage.NoMessageRead(pad))
             return null;   // a torn read is no read (review 2026-10-30), nor one without the message's box
+        // A page change draws the line empty for one read, then the same message again: said twice within two seconds (flown
+        // 2026-12-23, NAV ACCURACY UPGRADED). The line counts as emptied from its second empty read on. (On the page it stood on, an
+        // open notepad covers it, and it is said again as the notepad closes.)
+        if (pad == A350MfdPage.EmptyScratchpad && _last != null && _last != pad && !_emptiedOnce && title != null && before != null && title != before)
+        {
+            _emptiedOnce = true;
+            return null;
+        }
+        _emptiedOnce = false;
         var said = A350MfdPage.MessageJustArrived(_last, pad);
+        if (said != null && _last != A350MfdPage.EmptyScratchpad && A350MfdWording.Message(said) == A350MfdWording.Message(_last!))
+            said = null;   // the same message in another colour
         if (pad != null)
         {
             _last = pad;

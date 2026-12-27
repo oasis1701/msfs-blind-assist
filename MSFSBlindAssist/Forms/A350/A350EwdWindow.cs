@@ -1,3 +1,5 @@
+using MSFSBlindAssist.Aircraft.A350.Display;
+
 namespace MSFSBlindAssist.Forms.A350;
 
 /// <summary>
@@ -33,8 +35,28 @@ public sealed class A350EwdWindow : A350DisplayWindow
         new("Right wheel down", _ => "A350_ECAM_SCROLL_R#DEC"),
     };
 
-    public A350EwdWindow(A350DisplayFeed feed, IA350WindowRows rows) : base("E/WD", feed, rows)
+    private readonly Action<string>? _say;
+    private string? _cursorRow;
+    private bool _pressed;
+
+    /// <param name="say">Says the line the ECAM cursor stands on after a press moved it: the pilot is on the key, not in the list.</param>
+    public A350EwdWindow(A350DisplayFeed feed, IA350WindowRows rows, Action<string>? say = null) : base("E/WD", feed, rows)
     {
+        _say = say;
         AddKeyRow(Keys, "ECAM keys");
+    }
+
+    // The first key finds the cursor where the list already showed it: only a line it moved to is said.
+    protected override void OnPressing()
+    {
+        if (!_pressed) _cursorRow = A350EwdText.SelectedRow(ShownRows);
+        _pressed = true;
+    }
+
+    protected override void OnPressRead()
+    {
+        var row = A350EwdText.SelectedRow(ShownRows);
+        if (row != null && row != _cursorRow) _say?.Invoke(row);
+        _cursorRow = row;
     }
 }

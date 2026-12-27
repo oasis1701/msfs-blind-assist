@@ -62,8 +62,12 @@ public class A350MfdPositionPagesTests
 
     // What the aircraft's leftover PROG variable shows (INI_MCDU1_PROG; no cockpit key writes it): the header and nothing else, no
     // title among it. The window has no key for it.
-    [Fact(Skip = "needs a 2.0.0 capture: the leftover PROG page (INI_MCDU1_PROG), plan 09")]
+    [Fact]
     public void The_leftover_prog_page_draws_its_header_and_nothing_else()
     {
+        var lines = A350MfdFixtures.Lines("v2_mfd_prog");
+        Assert.DoesNotContain(lines, l => l.Kind == "title");
+        Assert.Equal(new[] { "FMS 1 menu, cyan", "D-ATIS RECEIVED, white", "Flight number: UAE8MK, white", "ACTIVE button", "POSITION button", "SEC INDEX button",
+            "DATA button", "CLEAR INFO button", "Scratchpad: A/C POSITION INVALID, amber" }, lines.Select(l => l.Spoken));
     }
 }

@@ -16,21 +16,8 @@ public class A350RmpWindowEntryScopeTests
 
     private static readonly A350DrawCapture Vhf = A350Fixtures.Capture("v2_rmp1_vhf.json");
 
-    /// <summary>The LS page as its reader's rule has it (no 2.0.0 capture: this version's cockpit cannot switch it on): a frequency left
-    /// under FREQ, a course right under CRS.</summary>
-    private static A350DrawCapture LsPage()
-    {
-        var nav = A350Fixtures.Capture("v2_rmp1_nav.json");
-        var text = nav.Texts.First(t => !string.IsNullOrWhiteSpace(t.Text));
-        return nav with
-        {
-            Texts = new[]
-            {
-                text with { Text = "FREQ", X = 100, Y = 60 }, text with { Text = "CRS", X = 850, Y = 60 },
-                text with { Text = "109.50", X = 100, Y = 160 }, text with { Text = "120", X = 850, Y = 160 },
-            },
-        };
-    }
+    /// <summary>The LS page as RMP 1 drew it with its STBY RAD NAV on (2.0.0, 2026-12-24): its frequency, then its course.</summary>
+    private static A350DrawCapture LsPage() => A350Fixtures.Capture("v2_rmp1_nav_lsk1.json");
 
     private sealed class Rig : IDisposable
     {
@@ -228,9 +215,9 @@ public class A350RmpWindowEntryScopeTests
         using var rig = new Rig(Vhf);
         rig.Press(Keys.Alt | Keys.T);
         rig.Press(Keys.Control | Keys.D1);
-        Assert.Equal("Squawk cancelled. Line 1: VHF1: active 122.800, white; standby 123.450, cyan", rig.Last);
+        Assert.Equal("Squawk cancelled. Line 1: VHF1: active 122.800, white; standby 123.450, cyan; selected to transmit, green", rig.Last);
         rig.Type("121.5");
-        var expected = A350RmpEntry.FreshKeys(1).Concat("121.5".Select(c => A350Rmp.KeyFor(c)!)).Select(k => A350Rmp.Press(1, k)).ToArray();
+        var expected = A350RmpEntry.FreshKeys(1).Concat(A350Rmp.KeysFor("121.5")).Select(k => A350Rmp.Press(1, k)).ToArray();
         await Until(() => rig.Sent.Length >= expected.Length);
         Assert.Equal(expected, rig.Sent);
     }
@@ -289,5 +276,65 @@ public class A350RmpWindowEntryScopeTests
         Assert.Equal("Squawk unavailable", rig.Last);
         Assert.Empty(rig.Sent);
         Assert.Equal(0, told);   // the call-out is not told to leave a code nobody set
+    }
+
+    // ---- The line it tunes ----
+
+    // OTHH-OMDB, 2026-12-26: the window reads the line back, and the frequency call-outs said it again.
+    [Fact]
+    public async Task A_vhf_line_loaded_or_swapped_is_told_of_as_its_keys_start_and_end()
+    {
+        using var rig = new Rig(Vhf);
+        var told = new List<int>();
+        rig.Window.VhfTuned += line => { lock (told) told.Add(line); };
+        int Count() { lock (told) return told.Count; }
+        rig.Press(Keys.Alt | Keys.D2);
+        Assert.Equal(1, Count());
+        await Until(() => Count() == 2);
+        rig.Type("122500");
+        Assert.Equal(2, Count());   // digits change no frequency yet
+        rig.Press(Keys.Enter);
+        await Until(() => Count() == 4);
+        Assert.Equal(new[] { 2, 2, 1, 1 }, told);
+    }
+
+    [Fact]
+    public void Another_pages_line_is_no_vhf_tuned()
+    {
+        using var rig = new Rig(LsPage());
+        int told = 0;
+        rig.Window.VhfTuned += _ => told++;
+        rig.Press(Keys.Alt | Keys.D1);
+        Assert.Equal(0, told);
+    }
+
+    // Alt+1 and Escape, or the Side box moved at once: the window reads nothing back, and tells so.
+    [Theory]
+    [InlineData("read", true)]
+    [InlineData("closed", false)]
+    [InlineData("side", false)]
+    [InlineData("undrawn", false)]
+    public async Task A_swap_tells_whether_its_line_was_read_back(string then, bool said)
+    {
+        using var rig = new Rig(Vhf);
+        var ended = new List<(int, bool)>();
+        rig.Window.VhfReadBack += (line, read) => { lock (ended) ended.Add((line, read)); };
+        rig.Press(Keys.Alt | Keys.D1);
+        if (then == "closed") rig.Window.Dispose();
+        else if (then == "side") rig.Window.SideBox.SelectedIndex = 1;
+        else if (then == "undrawn") rig.Screen = null;
+        await Until(() => { lock (ended) return ended.Count > 0; });
+        Assert.Equal(new[] { (1, said) }, ended);
+    }
+
+    // The definition hears both: what its call-outs leave to the window, and what the window then did not say.
+    [Fact]
+    public void The_definition_listens_to_the_windows_tunes_and_their_read_backs()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "MSFSBlindAssist.sln"))) dir = dir.Parent;
+        string text = File.ReadAllText(Path.Combine(dir!.FullName, "MSFSBlindAssist", "Aircraft", "IniBuildsA350Definition.Hotkeys.cs"));
+        Assert.Contains("window.VhfTuned += NoteOwnTune;", text);
+        Assert.Contains("window.VhfReadBack += (line, said) => NoteTuneReadBack(line, said, announcer);", text);
     }
 }

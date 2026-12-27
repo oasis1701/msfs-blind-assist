@@ -86,7 +86,7 @@ public partial class IniBuildsA350Definition
             {
                 hotkeyManager.ExitInputHotkeyMode();
                 var spec = Forms.A350.A350FcuValueWindow.For(action);
-                ShowTrackedWindow(() => new Forms.A350.A350FcuValueWindow(this, spec, simConnect, announcer), w => w.ShowForm());
+                ShowTrackedWindow(spec.Title, () => new Forms.A350.A350FcuValueWindow(this, spec, simConnect, announcer), w => w.ShowForm());
                 return true;
             }
             case HotkeyAction.FCUSetAutopilot:
@@ -312,14 +312,64 @@ public partial class IniBuildsA350Definition
     internal A350.Display.A350MfdInput NewMfdInput(SimConnectManager simConnect, Func<int, CancellationToken, Task>? delay = null) =>
         new(rpn => Send(simConnect, rpn), delay ?? Task.Delay, FreshReadingAsync,
             (view, x, y) => A350.Display.A350UnitClick.SendAsync(view, x, y), A350.Display.A350UnitViews.FindLiveAsync,
-            (side, _) => Displays?.MfdMouseOnAsync(side) ?? Task.FromResult<bool?>(null), _kccuTurn);
+            (side, _) => Displays?.MfdMouseOnAsync(side) ?? Task.FromResult<bool?>(null), _kccuTurn,
+            (side, key, _) => KccuKeyTakenAsync(simConnect, side, key));
+
+    /// <summary>The L:var a KCCU or RMP key's state is copied into to be read (its own def: sixty keys a side would need as many).</summary>
+    internal const string KccuKeyVar = "MSFSBA_A350_KCCU_KEY";
+
+    private int _keyAsk;
+
+    /// <summary>One ask at a time: the KCCU's and the RMPs' share <see cref="KccuKeyVar"/>.</summary>
+    private readonly SemaphoreSlim _keyAsking = new(1, 1);
+
+    /// <summary>Whether the aircraft has taken a side's KCCU key [A350-67].</summary>
+    internal Task<bool?> KccuKeyTakenAsync(SimConnectManager simConnect, int side, string key) =>
+        KeyTakenAsync(simConnect, A350.Display.A350Kccu.LVar(side, key));
+
+    /// <summary>Whether the aircraft has taken an RMP's key [A350-68]; tests replace it.</summary>
+    internal Func<SimConnectManager, int, string, Task<bool?>> RmpKeyTaken
+    {
+        get => _rmpKeyTaken ?? ((sim, rmp, key) =>
+            sim.IsConnected ? KeyTakenAsync(sim, A350.A350Rmp.KeyVar(rmp, key)) : Task.FromResult<bool?>(null));
+        set => _rmpKeyTaken = value;
+    }
+
+    private Func<SimConnectManager, int, string, Task<bool?>>? _rmpKeyTaken;
+
+    /// <summary>How often a key's copy is read before its ask counts as unanswered, and the wait between two reads: about a second. The copy
+    /// goes through the calculator bridge, which can lag by many frames, and a new ask has a new number: given up after four reads in a row
+    /// (15 ms), a steady lag left every ask unanswered, and a frequency could not be typed at all (live 2026-12-26).</summary>
+    private const int KeyCopyReads = 25, KeyCopyWaitMs = 40;
+
+    /// <summary>Whether the aircraft has taken a key: its L:var, back at 0 once it is, copied with the ask's number before it, so a read that
+    /// left before the copy is told from its answer. Null when it cannot be read.</summary>
+    private async Task<bool?> KeyTakenAsync(SimConnectManager simConnect, string lvar)
+    {
+        await _keyAsking.WaitAsync();
+        try
+        {
+            int ask = _keyAsk = _keyAsk % 1000 + 1;
+            Send(simConnect, FormattableString.Invariant($"(L:{lvar}, number) 0 != {ask * 10} + (>L:{KccuKeyVar})"));
+            for (int n = 0; n < KeyCopyReads; n++)
+            {
+                if (n > 0) await Delay(KeyCopyWaitMs);
+                if (await ReadFresh(simConnect, KccuKeyVar, 1000) is not { } read) return null;
+                int answer = (int)Math.Round(read);
+                if (answer / 10 == ask) return answer % 10 == 0;
+            }
+            return null;
+        }
+        finally { _keyAsking.Release(); }
+    }
 
     /// <summary>The one turn at the KCCU the ND's, the MFD's and the mailbox's inputs share [A350-54].</summary>
     private readonly A350.Display.A350KccuTurn _kccuTurn = new();
 
-    /// <summary>The ND window's KCCU and mouse.</summary>
+    /// <summary>The ND window's KCCU and mouse; once another aircraft is loaded an action under way presses nothing more [A350-59].</summary>
     internal A350.Display.A350NdInput NewNdInput(SimConnectManager simConnect) =>
-        new(simConnect.ExecuteCalculatorCodeUnique, () => Displays, _kccuTurn);
+        new(simConnect.ExecuteCalculatorCodeUnique, () => Displays, _kccuTurn, () => _disposed,
+            (side, key, _) => KccuKeyTakenAsync(simConnect, side, key));
 
     /// <summary>The mailbox window's.</summary>
     internal A350.Display.A350MailboxInput NewMailboxInput(SimConnectManager simConnect) =>
@@ -450,8 +500,12 @@ public partial class IniBuildsA350Definition
                 async rmp => Displays == null ? null : (await Displays.DrawAsync(A350.A350Rmp.Gauge(rmp)))?.FirstOrDefault(),
                 rmp => IsScreenDark($"RMP {rmp} display"), rpn => simConnect.ExecuteCalculatorCodeUnique(rpn), announcer, CrashSentence,
                 refused: DisplaysRefused, canWrite: () => CanLand(simConnect),
-                squawkNow: () => Cached(simConnect, A350.A350RadioCallouts.SquawkKey) is double code ? (int)Math.Round(code) : null);
+                squawkNow: () => Cached(simConnect, A350.A350RadioCallouts.SquawkKey) is double code ? (int)Math.Round(code) : null,
+                radioMode: rmp => Cached(simConnect, KeyForInput(A350.A350Rmp.RadioModeVar(rmp))),
+                keyTaken: (rmp, key) => RmpKeyTaken(simConnect, rmp, key));
             window.SquawkSet += NoteWindowSquawk;   // the window says its own squawk
+            window.VhfTuned += NoteOwnTune;   // and reads back the line it tuned
+            window.VhfReadBack += (line, said) => NoteTuneReadBack(line, said, announcer);
             // A tune from a panel or the Surroundings window empties that RMP's entry: the window forgets what it typed there.
             Action<int> cleared = window.EntryClearedOn;
             RmpTuned += cleared;

@@ -59,8 +59,8 @@ public partial class IniBuildsA350Definition
         // The PFDs and the NDs ask their screen: its own capture, the same coordinates on either side, on any unit and half (plan v2-04).
         A350DisplayPanel.OfOwnScreen("Captain PFD", PfdCaptainKey, A350Screen.CaptainPfd, A350Pfd.Read),
         A350DisplayPanel.OfOwnScreen("First Officer PFD", PfdFirstOfficerKey, A350Screen.FirstOfficerPfd, A350Pfd.Read),
-        A350DisplayPanel.OfOwnScreen("Captain ND", NdCaptainKey, A350Screen.CaptainNd, c => A350GroundDisplays.ReadNd(c)),
-        A350DisplayPanel.OfOwnScreen("First Officer ND", NdFirstOfficerKey, A350Screen.FirstOfficerNd, c => A350GroundDisplays.ReadNd(c)),
+        A350DisplayPanel.OfOwnScreen("Captain ND", NdCaptainKey, A350Screen.CaptainNd, c => A350NdPage.Panel(c)),
+        A350DisplayPanel.OfOwnScreen("First Officer ND", NdFirstOfficerKey, A350Screen.FirstOfficerNd, c => A350NdPage.Panel(c)),
         // The MFD as lines (A350MfdPage), in the words its window says them, with no colour (plan 25); its window operates them.
         // Each side reads its own MFD's capture, both alike (plan v2-03).
         A350DisplayPanel.OfOwnScreen(CaptainMfdPanel, "A350_DISP_MFD_CPT", A350Screen.CaptainMfd, c => A350MfdShapes.ReadCapture(c).Select(A350MfdWording.Speak).ToList()),
@@ -286,7 +286,7 @@ public partial class IniBuildsA350Definition
         // The EFIS legends with each key's state as its panel row reads it from its variables: the FCU draws them alike lit or not.
         FcuDisplayKey => A350GroundDisplays.ReadFcu(capture, key => TryDescribeControlState("A350_" + key, out var state) ? state : null),
         // The selected mark as the ND window reads it: "Selected track" while the FCU is in TRK/FPA (TrackSelected, the one source).
-        NdCaptainKey or NdFirstOfficerKey => A350GroundDisplays.ReadNd(capture, trackSelected: TrackSelected(_sim)),
+        NdCaptainKey or NdFirstOfficerKey => A350NdPage.Panel(capture, TrackSelected(_sim), NdBeams(_sim)),
         _ => d.Read(capture),
     };
 
@@ -296,6 +296,12 @@ public partial class IniBuildsA350Definition
     /// the definition caches it: the one source for every reading of the ND's selected mark (its window, its Displays panels, its
     /// hotkey), so the same mark never reads two ways. Unread, or with no sim, it is HDG/VS: "Selected heading".</summary>
     internal bool TrackSelected(SimConnectManager? sim) => sim is not null && CachedInput(sim, TrackFpaState) is >= 0.5;
+
+    /// <summary>Where the ND's bars and bearing pointers stand now, for every reading of the ND; null with no sim.</summary>
+    internal A350NdBeams? NdBeams(SimConnectManager? sim) => sim is null ? null : new A350NdBeams(key => Cached(sim, key), AdfStations);
+
+    /// <summary>The stations the ADFs are tuned to, from MainForm's radio read every 2 s; null until the first.</summary>
+    internal A350AdfStations? AdfStations { get; set; }
 
     /// <summary>A display as its status display reads it: its name, then the aircraft's crash window's sentence while it shows
     /// (<see cref="CrashSentence"/>), then for a screen where it is when that is not its home ("On the

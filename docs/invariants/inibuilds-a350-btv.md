@@ -133,3 +133,67 @@ the screen at a closer step (12R, 30L and 12L there). A retry one zoom step clos
 day ("Leave it"): Arm runway keeps its refusal, which names the way that works. Tests: `A350BtvArmingTests` (the step's
 airport, the map's line, the sentence) and `A350NdWindowEfisTests` (the box at the window's opening and after Read exits, the
 order, the click refused on TJSJ's map for a runway of KMIA).
+
+## A350-57
+
+OTHH from about 95 NM, 2026-12-24. Arm exit put the ND on the zoomed Plan, which said ARPT MAP LOADING (seen at 13:48:46). The
+window gave the map's names 8 s, went on, found neither the LANDING tab nor the runway's name, and at 13:49:06 said "Runway 34L
+is not on the airport map. ND back to Arc, 40 NM.": untrue, the map had not loaded. The next press found it loaded and BTV was
+armed at 13:49:45. While it loads the ND draws the compass, the BTV block and the loading words: no name, no exit, no Functions
+button, so no step of a BTV run can be taken.
+
+`A350BtvArming.MapStillLoadingAsync` reads the zoomed ND every half second until the airport's line is drawn: 8 s (`MapNameMs`)
+as before while nothing says loading, up to a minute (`MapLoadMs`) while the ND says it. "The airport map is loading." is said
+once, after 3 s of it. Still loading at the end, the run stops, the ND goes back, and the window says "The airport map is still
+loading: try again in a moment."; Read exits says the same where it needed the map (`ExitsRead.MapLoading`). A draw that failed
+changes nothing: what the last good one showed stands. With the ND on the zoomed Plan already, no step turns the knobs, so the
+wait comes before the first step (`A350NdWindow.StepsAsync`) and gives the names no extra time. Tests: `A350NdWindowStepsTests`
+(`Arm_exit_waits_while_the_airport_map_loads`, `A_map_that_never_loads_is_said_and_the_nd_goes_back`).
+
+## A350-59
+
+The wait of [A350-57] made a run last up to a minute, and nothing ended it (review of 2026-12-24): with the ND window closed, or
+another aircraft loaded, it went on to type the exit and press A/BRK, holding the KCCU turn all the while. Two cases end it:
+
+- **The window closed** (Escape, the pilot's own way out). `A350NdWindow.Stopped` is asked at every half second of a wait and before
+  every step, click and look. No key is typed any more, the ND goes back to the mode and range it had, the turn is let go, and the
+  window says "Stopped: the ND window was closed. ND back to Arc, 10 NM.", with "The autobrake is off now." when A/BRK had gone off
+  for the new exit ([A350-51]). From the run's last A/BRK press on it goes to its end, a few seconds: BTV is then armed or off, and
+  the pilot needs to hear which; only the run's own end takes that away (`End`), never a button refused as busy meanwhile. A press
+  the window closed on, in its second and a half of waiting, was still made: "The autobrake is off now." is said after it. The
+  sentence is the run's own result, as each run has one; closing the window with no run says nothing ([A350-17]), and neither does
+  Read exits, which changed nothing: closed at any moment of it, no list is said.
+- **The aircraft gone** (`Gone`, the definition disposed). Nothing is turned, pressed or said: the knobs would be the next aircraft's.
+  That holds inside an entry too: `A350NdInput` asks it before every key and click, so the rest of a distance being typed goes
+  nowhere; only a key held down is let go (its 0).
+
+Tests: `A350NdWindowStepsTests` (`Closing_the_window_ends_a_run_that_waits_for_the_map`,
+`Another_aircraft_ends_a_run_with_nothing_more_turned_or_said`,
+`Closing_the_window_while_the_exits_are_read_puts_the_nd_back_and_says_nothing_more`,
+`Closing_the_window_just_after_a_brk_went_off_says_the_autobrake_is_off`,
+`A_refused_button_after_the_last_a_brk_press_leaves_the_run_to_its_end`,
+`Another_aircraft_loaded_while_an_entry_is_typed_gets_none_of_its_keys`).
+
+## A350-64
+
+Found at OMDB B1 on 2.0.0, 2026-12-25, on the airport map at 0.2 NM. The ND has two kinds of menu, which the aircraft keeps apart:
+
+- **A point's menu** (a waypoint of the flight plan, a navaid, an airport, P.POS): a button of the point (`NDButton`), its name over its
+  items. A press on the ND that hits no control, no point and no aircraft symbol drops it (`ND::DrawNDInstance`).
+- **The map's own menu** (SET LDG RWY, ADD CROSS and the rest), which has no name. With it open, a click outside it hides it and does nothing
+  else; with none open, a click on the airport map opens one there (`OANSDisplayRenderer::handleContextMenuClick`).
+
+One mouse click is both a press and a click to the ND, so on the airport map the click that drops a point's menu opens the map's own
+at the same place: read in the module, and seen live when Enter on Taxiway Y, with OMDB30R's menu open, brought the map's menu. The
+KCCU's ESC closes neither (1.2.8, 2026-10-30). A click on the open function panel leaves a menu open (2026-11-21).
+
+So `A350NdWindow.CloseMenuAsync` clicks beside the menu, reads the ND afresh and clicks again, at another point, while one is shown,
+four times at most; then "The menu is still open". `A350NdPage.PointsBesideMenu` gives the points: outside the menu and its point's button,
+farthest from every name drawn and from the aircraft symbol, whose clicks open menus of their own, and above the panel. With the panel closed
+300,860 comes first, below the airport map, where no menu opens. BTV's steps close a menu the same way before they click a runway.
+
+The window's "Close menu" row, last of a menu on the map, runs it. The list stands still meanwhile (`_closingMenu`), so the pilot never lands on
+the menu that comes and goes. A list of the function panel gets no such row: its list button toggles it (`DropdownTextBox::CheckClicked`).
+
+Tests: `A350NdWindowStepsTests` (`Close_menu_clicks_beside_it_until_none_is_left`, `A_menu_that_stays_open_is_said`,
+`Only_a_menu_on_the_map_has_a_close_row`). **Not yet run in the sim:** the row itself.

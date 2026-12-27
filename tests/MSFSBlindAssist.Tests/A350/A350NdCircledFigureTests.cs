@@ -66,7 +66,7 @@ public class A350NdCircledFigureTests
     // The owner's descent (2026-12-21, 21:42, a read-only capture of his captain's side; owner check 11, his words: "not sure which
     // figures you're referring to, please capture the ND"). The ND is in a rose mode with the landing system, so no flight path is on
     // the map; the vertical display under it draws two 33.02 px circles: a magenta "D" and a white "1", between its waypoints BILZZ
-    // and GRITT. The window lists them there, the figure as "Circled 1, white", the letter as drawn.
+    // and GRITT. The window lists them there, the figure as "Circled 1, white", the letter as drawn; GRITT lies under the plot, cut away.
     [Fact]
     public void The_owners_descent_reads_its_circled_figure_in_the_vertical_display()
     {
@@ -76,12 +76,13 @@ public class A350NdCircledFigureTests
         var window = A350NdPage.Read(nd).Select(l => l.Spoken).ToList();
         Assert.Equal(new[]
         {
-            "Vertical display: BILZZ, white: 7 NM, 5000 feet", "D, magenta", "Circled 1, white", "GRITT, green", "Aircraft symbol button",
-        }, window.TakeLast(5));
+            "Vertical display: BILZZ, white: 7 NM, 5000 feet", "D, magenta", "Circled 1, white", "Aircraft symbol button",
+        }, window.TakeLast(4));
+        Assert.DoesNotContain(window, l => l.Contains("GRITT", StringComparison.Ordinal));
         Assert.Equal(window.SkipLast(1), A350GroundDisplays.ReadNd(nd));   // the readout says the same lines, less the window's own key
     }
 
-    // Every 2.0.0 fixture holding a PFD or an ND (115 each: 109 since Task F5's fix rounds added the six far-end units and the seven on the runway, the owner's descent of 2026-12-21, and the five of TJSJ on 2026-12-22, the airport map's LANDING tab and click menu) reads no line with a value nothing names: the PFD, the ND and the ND window.
+    // Every 2.0.0 fixture holding a PFD or an ND (128 each: 124 before the four of the ND's menus at OMDB B1 on 2026-12-25, 115 before the nine of the flight to OTHH on 2026-12-24, 109 since Task F5's fix rounds added the six far-end units and the seven on the runway, the owner's descent of 2026-12-21, and the five of TJSJ on 2026-12-22, the airport map's LANDING tab and click menu) reads no line with a value nothing names: the PFD, the ND and the ND window.
     [Fact]
     public void No_pfd_or_nd_fixture_reads_an_unlabelled_line()
     {
@@ -102,8 +103,8 @@ public class A350NdCircledFigureTests
                 bare.AddRange(A350NdPage.Read(nd).Select(l => l.Spoken).Where(A350UnlabelledLine.Is).Select(l => $"{file} ND window: {l}"));
             }
         }
-        Assert.Equal(115, pfds);
-        Assert.Equal(115, nds);
+        Assert.Equal(167, pfds);
+        Assert.Equal(167, nds);
         Assert.True(bare.Count == 0, string.Join(" | ", bare));
     }
 }

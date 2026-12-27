@@ -22,7 +22,7 @@ public class A350RmpSimFixesTests
     {
         Assert.Equal(new[]
         {
-            "VHF1: active 122.800, white; standby 123.450, cyan",
+            "VHF1: active 122.800, white; standby 123.450, cyan; selected to transmit, green",
             "VHF2: active 121.500, white; standby 124.850, white",
             "VHF3: active DATA, white; standby 121.500, white",
             "SQUAWK : 2000, white",

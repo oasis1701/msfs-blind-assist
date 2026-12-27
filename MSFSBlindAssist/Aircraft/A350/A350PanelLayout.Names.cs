@@ -222,7 +222,8 @@ public static partial class A350PanelLayout
         ["Glareshield"] = new() { "FCU", "EFIS Captain", "EFIS First Officer", "Warnings", "HUD", "Loudspeakers and Table Lights" },
         ["Instrument"] = new()
         {
-            "Gear", "Autobrake", "ISIS", "SND", "Source Switching", "Display Power", "Captain Side Panel", "First Officer Side Panel",
+            "Gear", "Autobrake", "ISIS", "SND", "Source Switching", "Display Power", A350DisplayLight.Panel, "Captain Side Panel",
+            "First Officer Side Panel",
         },
         ["Pedestal"] = new()
         {

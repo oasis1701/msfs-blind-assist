@@ -25,7 +25,8 @@ public static class A350BtvArming
     };
 
     public sealed record Exit(string Name, int Metres);
-    public sealed record ExitsRead(string? Runway, IReadOnlyList<Exit> Exits);
+    /// <summary><paramref name="MapLoading"/>: none were read because the airport map was still loading.</summary>
+    public sealed record ExitsRead(string? Runway, IReadOnlyList<Exit> Exits, bool MapLoading = false);
 
     /// <summary>One thing the ND window does to arm or clear, in the aircraft's own controls.</summary>
     public abstract record Step;
@@ -47,8 +48,8 @@ public static class A350BtvArming
     public sealed record ReadExitRow : Step;
 
     private static readonly Regex Landing = new(@"^Landing runway: (\S+),", RegexOptions.Compiled);
-    private static readonly Regex OnRunway = new(@"^Taxiway (\S+), [a-z]+: .*on runway (\S+), about (\d+) m from its threshold$", RegexOptions.Compiled);
-    private static readonly Regex BtvExit = new(@"^BTV exit: (\d+) M\b", RegexOptions.Compiled);
+    private static readonly Regex OnRunway = new(@"^(?:Taxiway (\S+)|Runway end), [a-z]+: .*on runway (\S+), about (\d+) m from its threshold$", RegexOptions.Compiled);
+    private static readonly Regex BtvExit = new(@"^BTV exit: (?:(\S+), )?(\d+) M\b", RegexOptions.Compiled);
 
     /// <summary>The landing runway's exits as the ND window reads an ND's zoomed map (its own capture): each taxiway on it with its
     /// distance from the threshold, nearest first; none while no map or no landing runway is drawn.</summary>
@@ -57,7 +58,7 @@ public static class A350BtvArming
         var lines = A350NdPage.Read(capture).Select(l => l.Spoken).ToList();
         string? runway = lines.Select(l => Landing.Match(l)).FirstOrDefault(m => m.Success)?.Groups[1].Value;
         var exits = lines.Select(l => OnRunway.Match(l)).Where(m => m.Success && m.Groups[2].Value == runway)
-            .Select(m => new Exit(m.Groups[1].Value, int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture)))
+            .Select(m => new Exit(m.Groups[1].Success ? m.Groups[1].Value : A350LandingExits.RunwayEnd, int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture)))
             .DistinctBy(e => e.Name).OrderBy(e => e.Metres).ToList();
         return new ExitsRead(runway, exits);
     }
@@ -76,10 +77,17 @@ public static class A350BtvArming
     /// drawn, not where its taxiway leaves the runway (KBOS 22L, 2026-11-22: up to 240 m off the aircraft's own).</summary>
     public const string ByTheMapsNames = " Read off the map's names: approximate.";
 
-    /// <summary>The exit set, as the ND's BTV block shows it ("BTV exit: 2430 M", its own capture), or null.</summary>
+    /// <summary>The exit set, as the ND's BTV block shows it ("BTV exit: 2430 M", or by its name, "BTV exit: M10, 2636 M"; its own
+    /// capture), or null.</summary>
     public static int? ExitSetOf(A350DrawCapture capture) =>
-        A350NdPage.Read(capture).Select(l => BtvExit.Match(l.Spoken)).FirstOrDefault(m => m.Success) is { } m
-            ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+        ExitMatch(capture) is { } m ? int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) : null;
+
+    /// <summary>The same in the window's words: "2430 m", "M10, 2636 m".</summary>
+    public static string? ExitShownOf(A350DrawCapture capture) =>
+        ExitMatch(capture) is { } m ? (m.Groups[1].Success ? m.Groups[1].Value + ", " : "") + m.Groups[2].Value + " m" : null;
+
+    private static Match? ExitMatch(A350DrawCapture capture) =>
+        A350NdPage.Read(capture).Select(l => BtvExit.Match(l.Spoken)).FirstOrDefault(m => m.Success);
 
     private const string ExitRowLabel = "BTV exit: ";
     private static readonly Regex ExitRow = new(@"^BTV exit: (?:\S+, )?\d+ M(?:, (.+))?, [a-z]+$", RegexOptions.Compiled);
@@ -142,7 +150,46 @@ public static class A350BtvArming
     public static IReadOnlyList<Step> RunwaySteps(string runway, int mode, int range, string? airport = null) =>
         Zoomed(mode, range, new Step[] { new SetLandingRunway(runway, airport), new CloseFunctions() });
 
-    private const string AirportLine = "Airport: ";
+    private const string AirportLine = "Airport: ", LoadingLine = "ARPT MAP LOADING";
+
+    /// <summary>How long the zoomed ND is read for the airport's name; how long while it says ARPT MAP LOADING, when it draws no name,
+    /// no exit and no function panel (OTHH from about 95 NM, 2026-12-24: still loading 20 s after the knobs moved, loaded within a
+    /// minute); and how long a load goes on before it is said.</summary>
+    public const int MapNameMs = 8000, MapLoadMs = 60000, SayLoadingMs = 3000;
+
+    /// <summary>Said once while the window waits for the map, and the refusal when it is still loading after <see cref="MapLoadMs"/>.</summary>
+    public const string LoadingSentence = "The airport map is loading.", StillLoadingSentence = "The airport map is still loading: try again in a moment.";
+
+    /// <summary>Whether the ND says that its airport map is loading.</summary>
+    public static bool IsMapLoading(IEnumerable<MfdLine> lines) => lines.Any(l => l.Spoken.StartsWith(LoadingLine, StringComparison.Ordinal));
+
+    /// <summary>Waits for the airport map on the zoomed ND, true when it is still loading at the end. A draw that fails
+    /// (<paramref name="read"/> gives null) says nothing of the map: what the last one showed stands. <paramref name="nameMs"/>: how
+    /// long the airport's name is waited for while the ND does not say loading. <paramref name="stopped"/> ends the wait (the window
+    /// closed, the aircraft gone), with false.</summary>
+    public static async Task<bool> MapStillLoadingAsync(Func<Task<IReadOnlyList<MfdLine>?>> read, Func<int, Task> wait, Action sayLoading,
+        int nameMs = MapNameMs, Func<bool>? stopped = null)
+    {
+        bool loading = false, said = false;
+        for (int waited = 0; ; waited += ReadEveryMs)
+        {
+            if (stopped?.Invoke() == true) return false;
+            var shown = await read();
+            if (stopped?.Invoke() == true) return false;
+            if (shown is { } lines)
+            {
+                if (lines.Any(l => IsAirportLine(l.Spoken))) return false;
+                loading = IsMapLoading(lines);
+            }
+            if (waited >= (loading ? MapLoadMs : nameMs)) return loading;
+            if (loading && !said && waited >= SayLoadingMs)
+            {
+                said = true;
+                sayLoading();
+            }
+            await wait(ReadEveryMs);
+        }
+    }
 
     /// <summary>The airport map's own line among the ND's ("Airport: FINKENWERDER EDHI XFW": its name, ident and code).</summary>
     public static bool IsAirportLine(string spoken) => spoken.StartsWith(AirportLine, StringComparison.Ordinal);
@@ -157,10 +204,10 @@ public static class A350BtvArming
     public static string OtherAirportSentence(string runway, string airport) =>
         $"The airport map does not show {airport}, so runway {runway} cannot be set there: choose runway {runway} in the MFD's arrival.";
 
-    private static readonly Regex TabRunway = new(@"^RWY, [a-z]+; (\S+)", RegexOptions.Compiled);
+    private static readonly Regex TabRunway = new(@"^RWY: ([^\s,]+)", RegexOptions.Compiled);
 
-    /// <summary>The runway the function panel's LANDING tab holds ("RWY, white; 13L 3010, green; ..."), or null with none ("RWY none
-    /// none" until a landing runway is set).</summary>
+    /// <summary>The runway the function panel's LANDING tab holds ("RWY: 13L 3010 M, green; ..."), or null with none ("RWY: none, green"
+    /// until a landing runway is set).</summary>
     public static string? LandingTabRunway(IEnumerable<MfdLine> lines) =>
         lines.Where(l => l.Kind == "text").Select(l => TabRunway.Match(l.Spoken)).FirstOrDefault(m => m.Success)?.Groups[1].Value
             is { } rwy && rwy != "none" ? rwy : null;
@@ -197,6 +244,16 @@ public static class A350BtvArming
 
     /// <summary>The LANDING tab's BTV EXIT AT field among the function panel's lines.</summary>
     public static bool IsExitField(MfdLine line) => line.Kind == "field" && line.Spoken.StartsWith(ExitFieldLabel, StringComparison.Ordinal);
+
+    /// <summary>Whether the BTV EXIT AT field still holds an exit, from its line; not known without one.</summary>
+    public static bool HoldsExit(string? field) => FieldValue(field) is { } value && Whole.IsMatch(value);
+
+    /// <summary>What Clear BTV says at its end: the autobrake, and the exit when the ND keeps it (<paramref name="field"/>: the BTV EXIT AT
+    /// field after CLR and ENTER). On the ground it does: CLR, BACKSPACE, a 0 and A/BRK all left it there (OTHH from the stand at OMDB,
+    /// 2026-12-25), and only the map's own SET and UNSET BTV EXIT take it off. With BTV armed A/BRK, pressed after, wipes it.</summary>
+    public static string ClearedSentence(string? autobrake, string? field, bool wasArmed, int mode, int range) =>
+        (autobrake == Btv ? "BTV still armed." : "BTV off.")
+        + (!HoldsExit(field) || wasArmed && autobrake != Btv ? "" : $" The ND keeps the exit, {FieldValue(field)}.") + Back(mode, range);
 
     /// <summary>What the BTV EXIT AT field shows of a typed distance.</summary>
     public enum ExitEntry
@@ -244,6 +301,11 @@ public static class A350BtvArming
 
     private const string AutobrakeOffNow = "The autobrake is off now.";
 
+    /// <summary>Said when the ND window was closed before its run was done: what the run leaves behind, <paramref name="autobrakeOff"/>
+    /// when A/BRK went off for an exit that was then not armed ([A350-51]).</summary>
+    public static string StoppedSentence(int mode, int range, bool autobrakeOff) =>
+        "Stopped: the ND window was closed." + (autobrakeOff ? " " + AutobrakeOffNow : "") + Back(mode, range);
+
     /// <summary>Why the entry could not be made at all (<paramref name="why"/>), with the autobrake's state when A/BRK went off
     /// for it (<see cref="TypeExit.AutobrakeOff"/>).</summary>
     public static string EntryRefusal(TypeExit entry, string why) => entry.AutobrakeOff ? why + " " + AutobrakeOffNow : why;
@@ -254,7 +316,8 @@ public static class A350BtvArming
         $"Runway {runway}'s name on the airport map lies under a taxiway's, so SET LDG RWY cannot be reached there: choose runway {runway} in the MFD's arrival.";
 
     public static string ExitsSentence(ExitsRead read) =>
-        read.Runway == null || read.Exits.Count == 0
+        read.MapLoading ? StillLoadingSentence
+            : read.Runway == null || read.Exits.Count == 0
             ? "The airport map shows no exits for the landing runway."
             : $"Runway {read.Runway} exits: " + string.Join(", ", read.Exits.Select((e, i) => i == 0 ? $"{e.Name} {e.Metres} meters" : $"{e.Name} {e.Metres}")) + ".";
 

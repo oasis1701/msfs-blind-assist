@@ -90,8 +90,8 @@ public class A350NdPlanPointTests
         {
             "Ground speed: 0, green", "True airspeed: ---, green", "Wind: ---/---, green", "Range rings: 20, 30, cyan",
             "To waypoint: 1150, white; track 064°, green; 2.8 NM, green", "Vertical display range: 0 10 20 30 40, cyan",
-            "Vertical display altitudes: 15000 10000 5000 0, white", "Waypoint 1150, white", "EDDB, white", "Runway 06R, white; BBI, cyan",
-            "TA ONLY, white", "TEBGO, green", "DB552 (ETP), green",
+            "Vertical display altitudes: 15000 10000 5000 0, white", "Waypoint 1150, white", "EDDB, white", "Runway 06R, white", "Navaid BBI, cyan",
+            "TA ONLY, white", "TEBGO, green",
         }, Read());
         // The sequenced capture: every line as before the task but the point's ("1150, green" then) and the runway's ident ("06R, white"
         // then), the range rings 2.5 to 10 too.
@@ -100,7 +100,7 @@ public class A350NdPlanPointTests
             "Ground speed: 0, green", "True airspeed: ---, green", "Wind: ---/---, green", "Range rings: 5, 7.5, cyan",
             "To waypoint: DB552, white; track 244°, green; 12.8 NM, green", "Vertical display range: 0 2.5 5 7.5 10, cyan",
             "Vertical display altitudes: FL 30 20 10 0, white", "Vertical display: VIEW ALONG ACFT TRK, white", "Selected heading: 063, cyan",
-            "Waypoint 1150, green", "EDDB, white", "Runway 06R, white", "BBI, cyan", "TA ONLY, white", "NAV PRIMARY, white",
+            "Waypoint 1150, green", "EDDB, white", "Runway 06R, white", "Navaid BBI, cyan", "TA ONLY, white", "NAV PRIMARY, white",
         }, ReadSequenced());
         // The same label with its symbol taken away keeps its plain reading, though its digits are the TO waypoint's name (F3's review,
         // Minor 1: a constraint figure or a ring's number equal to a plan point's name is no waypoint).

@@ -45,7 +45,7 @@ public sealed class A350CrashPoll : IDisposable
 
     private readonly SemaphoreSlim _gate;
 
-    /// <summary>The crash window's sentence (<see cref="A350CrashWindow.Said"/>) while it shows, else null. Any thread.</summary>
+    /// <summary>The A350 windows' first line while the crash window shows (<see cref="A350CrashWindow.Row"/>), else null. Any thread.</summary>
     public string? Sentence => _sentence;
 
     /// <summary>Whether the crash window shows, as last asked.</summary>
@@ -96,7 +96,7 @@ public sealed class A350CrashPoll : IDisposable
         var lines = A350CrashWindow.Lines(answer);
         bool was = _watch.Showing;
         string? first = _watch.Observe(lines);
-        _sentence = _watch.Showing ? A350CrashWindow.Said(lines) : null;
+        _sentence = _watch.Showing ? A350CrashWindow.Row(lines) : null;
         if (_watch.Showing != was)
             Log.Debug("A350Display", _watch.Showing ? "crash window shown: " + _sentence : "crash window gone");
         if (first != null && !_disposed) _said(first);

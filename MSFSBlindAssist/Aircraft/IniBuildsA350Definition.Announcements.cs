@@ -207,11 +207,22 @@ public partial class IniBuildsA350Definition
         }
         string? phrase = A350FcuCallouts.Phrase(window.Name, Read);
         if (phrase == null)
+        {
+            // A heading the aircraft had turned to and the window shows no more: never said, and news when it shows it again.
+            if (_aircraftTurns.Remove(window.Key))
+            {
+                RebaselineFcuValue(window.Key, null);
+                _windowPhrase.Remove(window.Key);
+            }
+            if (DropHeldPreset(window.Key))
+                _windowPhrase.Remove(window.Key);   // it went to dashes: the same preset turned to later is news
             return;
+        }
         // A window reads several inputs and the call-out keeps one phrase per key: another input arriving with the same
         // words is no new sample, and passed on it would unstage the change the first one staged.
         if (_windowPhrase.TryGetValue(window.Key, out var last) && last == phrase)
             return;
+        DropHeldPreset(window.Key);
         // The aircraft turning the window (the emergency descent's heading): held, said once it has stood still.
         if (A350FcuCallouts.IsAircraftTurning(window.Name, Read))
         {
@@ -225,6 +236,14 @@ public partial class IniBuildsA350Definition
         if (A350FcuCallouts.IsLeavingStd(last, phrase) || _leavingStd.ContainsKey(window.Key))
         {
             _leavingStd[window.Key] = (phrase, Clock(), announcer);
+            _windowPhrase[window.Key] = phrase;
+            return;
+        }
+        // A speed or heading preset, or a V/S of zero: a push or a pull passes through one, so it is held until it has stood. The values
+        // of a load and the echo of MSFSBA's own typed value go on at once, to be absorbed as they arrive.
+        if (A350FcuCallouts.MustStand(phrase) && !IsFcuValueSettling && !IsFcuValueEchoing(window.Key))
+        {
+            _heldPresets[window.Key] = (phrase, Clock(), announcer);
             _windowPhrase[window.Key] = phrase;
             return;
         }
@@ -257,6 +276,26 @@ public partial class IniBuildsA350Definition
             _leavingStd.Remove(key);
             AnnounceFcuValue(key, held.Phrase, held.Announcer, muted: IsMuted(key));
         }
+        // A preset that has stood is the pilot's turn of the knob.
+        foreach (var (key, held) in _heldPresets.Where(t => now - t.Value.At >= A350FcuCallouts.PresetSettleMs).ToList())
+        {
+            _heldPresets.Remove(key);
+            AnnounceFcuValue(key, held.Phrase, held.Announcer, muted: IsMuted(key));
+        }
+    }
+
+    /// <summary>Speed and heading presets not yet said, by window key: each phrase, since when, and the announcer it came with
+    /// (<see cref="A350FcuCallouts.PresetSettleMs"/>).</summary>
+    private readonly Dictionary<string, (string Phrase, long At, ScreenReaderAnnouncer Announcer)> _heldPresets = new(StringComparer.Ordinal);
+
+    /// <summary>Drops a window's preset that did not stand (true when there was one). The window is recorded as dashed, so that the
+    /// value a pull shows next is said though it is the one selected before the push.</summary>
+    private bool DropHeldPreset(string windowKey)
+    {
+        if (!_heldPresets.Remove(windowKey))
+            return false;
+        RebaselineFcuValue(windowKey, null);
+        return true;
     }
 
     /// <summary>Baros that just left STD, by key: the setting each shows now, since when, and the announcer it came with.</summary>
@@ -567,10 +606,12 @@ public partial class IniBuildsA350Definition
     private readonly A350PauseAlerts _pauseAlerts = new();
 
     /// <summary>The sim's pause as the display component read it (<see cref="A350.Display.A350SimPause"/>), on the UI
-    /// thread: the aircraft's own pauses, said once behind their row (<see cref="A350PauseAlerts"/>).</summary>
+    /// thread: the aircraft's own pauses, and one that is not the pilot's, said once behind their row (<see cref="A350PauseAlerts"/>).</summary>
     public void ObservePause(A350.Display.A350SimPause read, ScreenReaderAnnouncer announcer)
     {
-        if (_pauseAlerts.Observe(read) is { } text && !IsMuted(A350PauseAlerts.MuteKey) && !_disposed)
+        double? clock = _sim is { } sim ? Cached(sim, A350ModuleWatchdog.SimTimeKey) : null;
+        bool notOurs = _sim is { } s && (s.IsPaused || s.IsSlewing || !s.FlightRunning);
+        if (_pauseAlerts.Observe(read, clock, notOurs, Clock()) is { } text && !IsMuted(A350PauseAlerts.MuteKey) && !_disposed)
             announcer.AnnounceImmediate(text);
     }
 
@@ -881,8 +922,10 @@ public partial class IniBuildsA350Definition
     public override void OnVariableCacheCleared()
     {
         base.OnVariableCacheCleared();
+        _pauseAlerts.Reset();
         _windowPhrase.Clear();
         _aircraftTurns.Clear();
         _leavingStd.Clear();
+        _heldPresets.Clear();
     }
 }

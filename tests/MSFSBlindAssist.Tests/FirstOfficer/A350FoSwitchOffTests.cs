@@ -22,6 +22,18 @@ public class A350FoSwitchOffTests
     private static FlowStep<A350StateEvaluator> Step(string flowId, string stepId) =>
         A350FlowDefinitions.Build().Single(f => f.Id == flowId).Steps.Single(s => s.Id == stepId);
 
+    // "Captain action required: Set the landing autobrake" was said 18 seconds after the pilot had armed it (2026-12-25).
+    [Fact]
+    public void An_armed_landing_autobrake_is_not_asked_for()
+    {
+        var step = Step("APPROACH", "AP_AUTOBRAKE");
+        Assert.True(Skips(step, ("INI_AUTOBRAKE_ARMED", 1)));
+        Assert.False(Skips(step, ("INI_AUTOBRAKE_ARMED", 0)));
+        Assert.False(Skips(step));
+        Assert.Equal("Landing autobrake", step.AnnounceText);
+        Assert.StartsWith("Set the landing autobrake", step.ReminderText);
+    }
+
     private static bool Skips(FlowStep<A350StateEvaluator> step, params (string Name, double Value)[] seed) =>
         step.SkipCondition!(A350StateEvaluatorTests.Evaluator(seed));
 

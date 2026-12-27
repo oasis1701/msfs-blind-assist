@@ -175,7 +175,7 @@ public class A350BtvArmingTests
     [Fact]
     public async Task The_landing_tab_is_judged_only_once_it_is_drawn()
     {
-        var holds = OnLanding("RWY, white; 09 3962, green", NoExit);
+        var holds = OnLanding("RWY: 09 3962 M, green; ROW LDG DIST: 1490 M, green", NoExit);
         int waits = 0;
         Assert.True(await LandingTabHoldsWithinAsync(Reads(OnMapData, OnMapData, holds), "09", _ => { waits++; return Task.CompletedTask; }));
         Assert.Equal(2, waits);
@@ -185,12 +185,12 @@ public class A350BtvArmingTests
     public async Task A_landing_tab_that_never_holds_the_runway_is_given_up_after_the_wait()
     {
         // No landing runway (VCBI before SET LDG RWY): the row reads none and the field is grey.
-        var none = OnLanding("RWY, white; none none, green", "BTV EXIT AT: none M FROM THRESHOLD, grey");
+        var none = OnLanding("RWY: none, green; ROW LDG DIST: none, green", "BTV EXIT AT: none M FROM THRESHOLD, grey");
         var waited = new List<int>();
         Assert.False(await LandingTabHoldsWithinAsync(Reads(OnMapData, none), "09", ms => { waited.Add(ms); return Task.CompletedTask; }));
         Assert.Equal(LandingTabDrawMs, waited.Sum());
         // Another runway's tab is not this runway's either.
-        Assert.False(await LandingTabHoldsWithinAsync(Reads(OnLanding("RWY, white; 27 3962, green", NoExit)), "09", _ => Task.CompletedTask));
+        Assert.False(await LandingTabHoldsWithinAsync(Reads(OnLanding("RWY: 27 3962 M, green", NoExit)), "09", _ => Task.CompletedTask));
     }
 
     // The owner's approach to KMIA 09, 2026-12-21 21:20:21: 1629 was typed, the MFD answered ENTRY OUT OF RANGE (the aircraft's BTV

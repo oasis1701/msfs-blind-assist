@@ -23,7 +23,7 @@ public class A350ScreenReadTests
 
     /// <summary>A component on measured units, scripted: the rows' facts, the classes they name, a capture per unit, and what is
     /// torn by reading (the first is 1).</summary>
-    internal sealed class Scripted : A350FakeEngine
+    internal class Scripted : A350FakeEngine
     {
         public List<Row> Rows;
         public readonly Dictionary<int, A350DrawCapture> Draws = new();
@@ -378,6 +378,21 @@ public class A350ScreenReadTests
         Assert.Equal(("SAFETY TEST IN PROGRESS (MAX 30 SECONDS)", (A350ShownDisplay?)null, false, A350UnitState.Starting),
             (starting.Said, starting.Shown, starting.Dark, starting.State));
         Assert.Equal(new[] { InnerLeft }, units.DrawnUnits);
+    }
+
+    // While the A350 loads a save each unit reports On with its usual displays and draws two lines of its own (OMDB, 2026-12-25).
+    [Fact]
+    public async Task An_on_unit_with_words_of_its_own_and_no_display_is_read_with_them_and_is_not_dark()
+    {
+        var units = Units("v2_units_ground", (InnerLeft, "v2_unit_inner_left_save_loading"));
+        using var service = Service(units);
+        foreach (var screen in new[] { A350Screen.CaptainPfd, A350Screen.CaptainNd })
+        {
+            var loading = await Read(service, screen);
+            Assert.Equal(("AUTOSAVE IN PROGRESS (MAX 15 SECONDS)", (A350ShownDisplay?)null, false, A350UnitState.On),
+                (loading.Said, loading.Shown, loading.Dark, loading.State));
+            Assert.Equal("AUTOSAVE IN PROGRESS (MAX 15 SECONDS)", MSFSBlindAssist.Aircraft.IniBuildsA350Definition.NoDisplayWords(loading));
+        }
     }
 
     [Fact]

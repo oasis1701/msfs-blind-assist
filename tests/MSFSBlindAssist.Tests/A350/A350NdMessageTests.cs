@@ -176,10 +176,10 @@ public class A350NdMessageTests
         Assert.DoesNotContain(A350GroundDisplays.NdMessages(Nd("v2_pfd_cpt_flight_alt_star_2000")), m => !m.Text.Any(char.IsLetter));
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the DIR TO panel open on the ND, its amber buttons")]
+    [Fact]
     public void The_panels_amber_buttons_are_no_messages()
     {
-        var dirTo = Nd("v2_nd_cpt_dir_to_panel");
+        var dirTo = Nd("v2_nd_fo_dirto_panel");
         Assert.Contains(dirTo.Texts, t => t.Text.Trim() == "ERASE" && t.ColourName == "amber");
         Assert.DoesNotContain(A350GroundDisplays.NdMessages(dirTo), m => m.Text is "ERASE" or "INSERT" or "TMPY" or "*");
     }

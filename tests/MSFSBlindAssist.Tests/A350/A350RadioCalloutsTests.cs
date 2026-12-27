@@ -148,4 +148,56 @@ public class A350RadioCalloutsTests
         Deliver(A350RadioCallouts.SquawkKey, 0x1200);
         Assert.Equal(new[] { "Squawk 1200" }, _speech.All);
     }
+
+    // OTHH-OMDB, 2026-12-26: a swap in the RMP window was told three times, by the line read back and by both frequencies' call-outs.
+    [Fact]
+    public void The_line_a_window_tuned_and_reads_back_is_not_called_out_again_the_other_line_is()
+    {
+        _cache[A350RadioCallouts.ActiveKey(1)] = 132.975;
+        _cache[A350RadioCallouts.StandbyKey(1)] = 128.25;
+        _cache[A350RadioCallouts.ActiveKey(2)] = 121.5;
+        Settle();
+        _def.NoteOwnTune(1);
+        Deliver(A350RadioCallouts.ActiveKey(1), 128.25);
+        Deliver(A350RadioCallouts.StandbyKey(1), 132.975);
+        Deliver(A350RadioCallouts.ActiveKey(2), 122.5);
+        _now += IniBuildsA350Definition.WindowEchoMs + 1;
+        Deliver(A350RadioCallouts.StandbyKey(1), 119.725);
+        Assert.Equal(new[] { "VHF 2 active 122.500", "VHF 1 standby 119.725" }, _speech.All);
+    }
+
+    // The RMP window closed right after a swap: it never read the line back, and the call-outs had left it to the window.
+    [Fact]
+    public void A_line_the_window_never_read_back_is_called_out_after_all()
+    {
+        _cache[A350RadioCallouts.ActiveKey(1)] = 132.975;
+        _cache[A350RadioCallouts.StandbyKey(1)] = 128.25;
+        Settle();
+        _def.NoteOwnTune(1);
+        Deliver(A350RadioCallouts.ActiveKey(1), 128.25);   // before the read-back gave up
+        Assert.Empty(_speech.All);
+        _def.NoteTuneReadBack(1, said: false, _speech);
+        Deliver(A350RadioCallouts.StandbyKey(1), 132.975);   // after it
+        Assert.Equal(new[] { "VHF 1 active 128.250", "VHF 1 standby 132.975" }, _speech.All);
+    }
+
+    [Fact]
+    public void A_line_read_back_or_unchanged_or_muted_is_not_called_out_after_the_read_back()
+    {
+        _cache[A350RadioCallouts.ActiveKey(1)] = 132.975;
+        _cache[A350RadioCallouts.StandbyKey(1)] = 128.25;
+        Settle();
+        _def.NoteOwnTune(1);
+        Deliver(A350RadioCallouts.ActiveKey(1), 128.25);
+        _def.NoteTuneReadBack(1, said: true, _speech);
+        Deliver(A350RadioCallouts.StandbyKey(1), 132.975);   // late, still the echo of the line read back
+        _now += IniBuildsA350Definition.WindowEchoMs + 1;
+        _def.NoteOwnTune(1);
+        _def.NoteTuneReadBack(1, said: false, _speech);   // nothing changed meanwhile: what the last tune kept back was read back
+        _muted.Add(A350RadioCallouts.ActiveKey(1));
+        _def.NoteOwnTune(1);
+        Deliver(A350RadioCallouts.ActiveKey(1), 121.9);
+        _def.NoteTuneReadBack(1, said: false, _speech);
+        Assert.Empty(_speech.All);
+    }
 }

@@ -13,6 +13,10 @@ public sealed record MfdLine(string Kind, string Spoken, float ClickX, float Cli
     /// <summary>A list item under the KCCU's cyan box (<see cref="A350MfdPage.ListOf"/>).</summary>
     public bool Highlighted { get; init; }
 
+    /// <summary>The first or the last row on screen of a list that goes on past it, as its scroll bar shows a sighted pilot.</summary>
+    public bool MoreAbove { get; init; }
+    public bool MoreBelow { get; init; }
+
     /// <summary>On a field that is a list box (the aircraft's DropdownTextBox), where a click opens its list: its arrow, right of the
     /// text box inside it, on the line's own height [A350-21]. The line's click point is that text box, where a text is typed; a
     /// click there closes the list. Null on a plain text box.</summary>
@@ -90,10 +94,21 @@ public static class A350MfdPage
     /// <summary>What a torn text reads as: a reading that spans two frames caught a label the A350 rebuilds every frame half
     /// made (FCU BKUP's HPA -> INHG key, live 2026-10-30). No A350 MFD text holds a control character (127 captures); a torn
     /// one nearly always does, but not every one: it can hold another label's printable text (a torn VERT REV title read
-    /// "12000.000000").</summary>
+    /// "12000.000000"). One can hold no control character either, but letters no A350 text has (",Ñ$", a check box's name,
+    /// 2026-12-24): <see cref="A350TornText.Is"/>.</summary>
     public const string Unreadable = "unreadable";
 
-    private static bool Torn(string text) => text.Any(char.IsControl);
+    private static bool Torn(string text) => A350TornText.Is(text);
+
+    /// <summary>A typographic apostrophe inside a word, whose bytes come as control characters: Taif's D-ATIS begins "TA’IF RGNL
+    /// ARPT", which read as torn on every read (flown 2026-12-23). Its forms: Windows-1252's 0x92, UTF-8's three bytes, and
+    /// U+2019 cut to its low byte. Only between two letters, so a torn text is still one.</summary>
+    private static readonly Regex Apostrophe = new("(?<=[A-Za-z])(?:\u0092|\u00E2\u0080\u0099|\u0019)(?=[A-Za-z])", RegexOptions.Compiled);
+
+    /// <summary>The brace a D-ATIS's text begins with, which the display does not draw.</summary>
+    private static readonly Regex HiddenBrace = new(@"^\s*\{(?=[A-Z])", RegexOptions.Compiled);
+
+    internal static string AsDrawn(string text) => HiddenBrace.Replace(Apostrophe.Replace(text, "'"), "");
 
     /// <summary>An element as the page reads it: the screen's element and its place in the screen's elements, which every test of
     /// order reads (a text's owner against it). Two copies of one element are two elements: their places differ.</summary>
@@ -110,6 +125,14 @@ public static class A350MfdPage
     /// <summary>The screen's elements with their places.</summary>
     private static List<Ui> Placed(MfdScreen screen) => screen.Elements.Select((e, i) => new Ui(e, i)).ToList();
 
+    /// <summary>What SURV's inoperative functions end with, the headings among them (white in health, their values green), and the page's body.</summary>
+    private const string Inop = " inop";
+    private static readonly HashSet<string> SurvHeadings = new(StringComparer.Ordinal) { "WXR", "ELEVN/TILT", "TAWS", "XPDR", "SQWK", "TCAS" };
+    private const float SurvBodyTop = 165, SurvBodyBottom = 900;
+
+    /// <summary>Where a leg's own note (LEG RNP, its ditto) starts, right of the airway's column (live 2.0.0).</summary>
+    private const float LegNoteX = 235;
+
     /// <summary>A text as the page reads it; <see cref="Index"/> is its place in the screen's texts (-1 for a text made from a
     /// shape, before every element).</summary>
     private sealed record Cell(string Text, string Colour, float X, float Y, int Index);
@@ -123,7 +146,7 @@ public static class A350MfdPage
         // The drawn texts with their places; a text made from a shape is no drawn text, so the typed-text pass never sees it. A text
         // drawn outside the clip in force is not on the screen (DATA/ROUTE's stored route scrolled past its window, 2.0.0).
         var drawn = Enumerable.Range(0, screen.Texts.Count).Where(i => screen.Texts[i].Owner >= MfdScreenText.PageOwn && !screen.Texts[i].Clipped).ToList();
-        var cells = Overlaid(drawn.Select(i => screen.Texts[i]).ToList()).Select((t, k) => (t, i: drawn[k])).Where(p => !string.IsNullOrWhiteSpace(p.t.Text))
+        var cells = Overlaid(drawn.Select(i => screen.Texts[i] with { Text = AsDrawn(screen.Texts[i].Text) }).ToList()).Select((t, k) => (t, i: drawn[k])).Where(p => !string.IsNullOrWhiteSpace(p.t.Text))
             .Select(p => new Cell(Torn(p.t.Text) ? Unreadable : Glyphs(Spaces.Replace(A350Ewd.WithoutLeaders(p.t.Text), " ")),
                 A350Rgba.NameOf(p.t.Colour), p.t.X, p.t.Y, p.i))
             .Where(c => c.Text.Length > 0).ToList();
@@ -131,7 +154,7 @@ public static class A350MfdPage
         cells = cells.GroupBy(c => (c.Text, c.Colour, c.X, c.Y)).Select(g => g.Last()).OrderBy(c => c.Index).ToList();
         cells = JoinTimes(cells);
         // Black text is drawn on a filled box (every page, 2026-10-27/28): the scratchpad's message on white or amber, TMPY on
-        // yellow, the page's title on the light title bar. It reads as the colour of the box a pilot sees; the title bar's row
+        // yellow, the page's title on the light title bar (ATC COM's EMERGENCY: an amber one). It reads as the colour of the box a pilot sees; the title bar's row
         // as the page's title (a text with no box under it keeps black).
         var onBox = new HashSet<Cell>();
         var titleRow = new List<Cell>();
@@ -141,10 +164,51 @@ public static class A350MfdPage
             if (c.Colour != "black") continue;
             if (screen.Texts[c.Index].Background is { } box)
             {
-                cells[k] = c = c with { Colour = InTitleBar(c) && A350Rgba.NameOf(box) == "grey" ? TitleBar : A350Rgba.NameOf(box) };
+                cells[k] = c = c with { Colour = InTitleBar(c) && A350Rgba.NameOf(box) is "grey" or "amber" ? TitleBar : A350Rgba.NameOf(box) };
                 onBox.Add(c);
             }
             if (InTitleBar(c)) titleRow.Add(c);
+        }
+        // "PGE" over "1/2" is one text (ATC COM's D-ATIS/RECEIVED, live 2026-12-25), as in the mailbox. A key with no text of its own lies under
+        // it, which does nothing: the count is no key.
+        Cell? pageCount = null;
+        if (cells.FirstOrDefault(c => c.Text == "PGE") is { } page
+            && cells.FirstOrDefault(c => Counter.IsMatch(c.Text) && Math.Abs(c.X - page.X) <= 8 && c.Y > page.Y && c.Y - page.Y <= 30) is { } count)
+        {
+            cells[cells.IndexOf(count)] = pageCount = count with { Text = PageCountLabel + count.Text };
+            cells.Remove(page);
+        }
+        // The F-PLN's LEG RNP stands on a line of its own between two waypoints, and a ditto mark there means the same again:
+        // alone on its line it says nothing by ear, so it takes the words (OTHH's TOSN2V, live 2026-12-24). A ditto in the grid's own columns stays as drawn.
+        if (titleRow.Any(c => c.Text.EndsWith("F-PLN", StringComparison.Ordinal)))
+        {
+            var notes = cells.Where(c => Math.Abs(c.X - LegNoteX) <= 3 && c.Y is > 190 and < 816).ToList();
+            foreach (var c in notes.Where(c => c.Text.Trim() == "\""))
+            {
+                string? above = notes.Where(n => n.Y < c.Y && n.Text.StartsWith("LEG RNP", StringComparison.Ordinal)).MaxBy(n => n.Y)?.Text;
+                cells[cells.IndexOf(c)] = c with { Text = above ?? "LEG RNP as above" };   // its value scrolled off the page
+            }
+        }
+        // SURV draws the name of a function that does not work in amber: failed (live 2026-12-25: every surveillance system failed on the tablet,
+        // then system 1's alone) or out of use with its system (ADS-B RPTG with the transponder in standby). "inop", the aircraft's own word
+        // (INOP SYS), after it, for the MFD is said without its colours. A selector's own heading says it on its options.
+        // The page is told by its own tabs, not by the system selector above them, which can still say SURV over a flight plan whose
+        // UNDO and INSERT * TMPY keys are amber (live 2026-12-26).
+        if (cells.Any(c => c.Text == "STATUS & SWITCHING" && c.Y is > 60 and < 120))
+        {
+            var selectors = screen.Elements.Where(b => b.W > 0 && screen.Elements.Any(i => i.Class == b.Class + "Item")).ToList();
+            for (int k = 0; k < cells.Count; k++)
+                if (cells[k] is { Colour: "amber", Y: > SurvBodyTop and < SurvBodyBottom } c && c.Text.Any(char.IsLetter)   // a value is no function
+                    && !selectors.Any(b => c.X >= b.X && c.X <= b.X + b.W && c.Y >= b.Y - 50 && c.Y < b.Y))
+                    cells[k] = c with { Text = c.Text + Inop, Colour = SurvHeadings.Contains(c.Text) ? "white" : "green" };
+            // DEFAULT SETTINGS stands in a frame titled SURV, right of the TCAS box: the title reads with its key ("SELECT SURV DEFAULT
+            // SETTINGS?", the aircraft asks), not on a row of its own among TCAS's boxes (live 2026-12-26).
+            if (cells.FirstOrDefault(c => c.Text == "DEFAULT" && c.Y > SurvBodyTop) is { } key
+                && cells.FirstOrDefault(c => c.Text == "SURV" && c.Y > SurvBodyTop && c.Y < key.Y && Math.Abs(c.X - key.X) <= 30) is { } frame)
+            {
+                cells[cells.IndexOf(key)] = key with { Text = "SURV DEFAULT" };
+                cells.Remove(frame);
+            }
         }
         // The green dot speed's label is no text but a drawn green circle (PERF T.O, live): the screen's text made from a shape,
         // a cell before every element (place -1), never hidden by a pop-up.
@@ -212,6 +276,9 @@ public static class A350MfdPage
             && elements.Any(q => q.At < p.At && IsKey(q) && SamePlace(p, q))).ToList();
         hidden.UnionWith(elements.Where(q => IsKey(q) && overKeys.Any(p => q.At < p.At && SamePlace(p, q))));
         cells.RemoveAll(c => overKeys.Any(p => c.Index >= 0 && OwnerOf(c) < p.At && Inside(p, c.X, c.Y)));
+        // So is a page's own text under a box filled in later (WIND: CRZ's plain levels of a later waypoint, drawn on every tab, live 2026-12-26).
+        var filledBoxes = elements.Where(p => p.Class == "BaseUITextBox" && cells.Any(c => OwnerOf(c) >= p.At && Inside(p, c.X, c.Y))).ToList();
+        cells.RemoveAll(c => c.Index >= 0 && OwnerOf(c) == MfdScreenText.PageOwn && filledBoxes.Any(p => Inside(p, c.X, c.Y)));
         var used = new HashSet<Cell>();
         var lines = new List<(float Top, float Left, MfdLine Line)>();
         if (notepadOpen && notepad == null)
@@ -266,15 +333,21 @@ public static class A350MfdPage
         // fill is drawn (RAD NAV keeps two that never are), and is named by the text nearest left on its row, which it owns when
         // close (F-PLN INIT beside its box; PRE-FLIGHT, beyond a button, stays that row's too).
         var rectangleBoxes = new Dictionary<Ui, Cell?>();
+        var labelledInside = new HashSet<Ui>();
         foreach (var e in elements.Where(e => !hidden.Contains(e) && e.Class == "UIRectangleCheckbox"))
         {
             float x0 = e.X;
             if (!e.State.HasFlag(MfdElementState.Shown))
                 continue;
-            var label = cells.Where(c => !inControls.Contains(c) && c.X < x0 && Math.Abs(c.Y - (e.Y + e.H * 0.75f)) <= 12)
-                .OrderByDescending(c => c.X).FirstOrDefault();
+            // A text of its own, drawn in it beside its square, names it first (POSITION/NAVAIDS' two BFO boxes, live 2026-12-25).
+            var label = cells.FirstOrDefault(c => OwnerOf(c) >= e.At && Covers(e, c.X, c.Y));
+            if (label != null)
+                labelledInside.Add(e);
+            else
+                label = cells.Where(c => !inControls.Contains(c) && c.X < x0 && Math.Abs(c.Y - (e.Y + e.H * 0.75f)) <= 12)
+                    .MaxBy(c => c.X);
             rectangleBoxes[e] = label;
-            if (label != null && x0 - label.X <= RectangleBoxOwnsLabelPixels)
+            if (label != null && Math.Abs(x0 - label.X) <= RectangleBoxOwnsLabelPixels)
                 used.Add(label);
         }
 
@@ -288,9 +361,11 @@ public static class A350MfdPage
         var overlays = new List<Overlay>();
         if (overlay != null)
             overlays.Add(overlay);
-        if (menuItems.Count > 0)
-            overlays.Add(new Overlay(menuItems.Min(m => m.X), menuItems.Max(m => m.X + m.W),
-                menuItems.Min(m => m.Y), menuItems.Max(m => m.Y + m.H), menuItems.Min(m => m.At)));
+        // (Two can be open at once: POSITION's menu over a page's own list left open, DATA/NAVAID's CLASS, live 2026-12-25.)
+        var lists = menuItems.GroupBy(m => ((int)Math.Round(m.X), (int)Math.Round(m.W))).Select(g => g.ToList()).ToList();
+        foreach (var items in lists)
+            overlays.Add(new Overlay(items.Min(m => m.X), items.Max(m => m.X + m.W),
+                items.Min(m => m.Y), items.Max(m => m.Y + m.H), items.Min(m => m.At)));
 
         bool requestPage = titleRow.Any(c => c.Text == "REQUEST");
         bool flightPlan = titleRow.Any(c => c.Text.EndsWith("F-PLN", StringComparison.Ordinal));
@@ -303,6 +378,8 @@ public static class A350MfdPage
             // The F-PLN's row boxes are the F-PLN reader's (hidden rows' boxes reach under the bottom keys).
             if (flightPlan && e.Class == "BaseFlightPlanButton") continue;
             float x0 = e.X, y0 = e.Y, x1 = x0 + e.W, y1 = y0 + e.H + 4;
+            // A long message's second line stands under the box ("COMPANY WIND DATA RECEIVED" / "WAITING FOR INSERTION IN ACTIVE", y 1009).
+            if (e.Class == "NotepadTextbox" && notepadBox == null) y1 = Math.Max(y1, MessageY1);
             // A control holds only what was drawn after it began: an open menu covers list rows drawn before it.
             // The scratchpad's message is drawn before its box (live): it holds every text drawn, the one made from a shape aside.
             bool After(Cell c) => e.Class == "NotepadTextbox" ? c.Index >= 0 : OwnerOf(c) >= e.At;
@@ -348,16 +425,19 @@ public static class A350MfdPage
                 string name = header.Count == 0 ? value : $"{string.Join(" ", header.Select(c => c.Text))}: {value}";
                 // A box's options read together, in order (top before left would interleave the boxes).
                 float top = box?.Y ?? y0, left = (box == null ? x0 : box.X) + (y0 - top) / 1000f;
-                lines.Add((top, left, new MfdLine("option", inside.All(c => c.Colour == "grey") ? name : $"{name}, selected, {colour}", cx, cy)));
+                string state = header.Any(c => c.Colour == "amber") ? "," + Inop : "";
+                lines.Add((top, left, new MfdLine("option", (inside.All(c => c.Colour == "grey") ? name : $"{name}, selected, {colour}") + state, cx, cy)));
                 continue;
             }
             if (e.Class == "UIRectangleCheckbox")
             {
                 if (!rectangleBoxes.TryGetValue(e, out var rowLabel))
                     continue;
-                // The title over its column; its cross is a cyan stroke inside it.
+                // The title over its column (straight over it when its label is in it: ADF 1, never the FREQ between the two); its
+                // cross is a cyan stroke inside it.
+                bool ownLabel = labelledInside.Contains(e);
                 var boxTitle = cells.Where(c => !inControls.Contains(c) && !rectangleBoxes.ContainsValue(c) && c.Colour == "white"
-                    && c.X >= x0 - RectangleBoxOwnsLabelPixels && c.X <= x1 && c.Y < y0 && y0 - c.Y <= RectangleBoxTitleReachPixels)
+                    && c.X >= x0 - (ownLabel ? 0 : RectangleBoxOwnsLabelPixels) && c.X <= x1 && c.Y < y0 && y0 - c.Y <= RectangleBoxTitleReachPixels)
                     .OrderByDescending(c => c.Y).ThenBy(c => Math.Abs(c.X - x0)).FirstOrDefault();
                 bool crossed = e.State.HasFlag(MfdElementState.Checked);
                 string boxName = boxTitle == null ? rowLabel?.Text ?? "" : rowLabel == null ? boxTitle.Text : $"{boxTitle.Text}: {rowLabel.Text}";
@@ -383,6 +463,14 @@ public static class A350MfdPage
                 bool check = e.State.HasFlag(MfdElementState.Checked);
                 string state = $"{value} check box, {(check ? "checked" : "not checked")}";
                 lines.Add((y0, x0, new MfdLine("checkbox", colour == "grey" ? $"{state}, unavailable" : colour == "white" ? state : $"{state}, {colour}", cx, cy)));
+                // A plain value just right of it is the choice's own, never the row's (RECEIVED T.O CPNY DATA's FLEX temperature, live 2026-12-26).
+                float from = Math.Max(x1, inside.Max(c => c.X));
+                if (cells.Where(c => !used.Contains(c) && !inControls.Contains(c) && !inFields.Contains(c) && c.Colour is not ("white" or "grey")
+                        && c.X > from && c.X - from <= 60 && Math.Abs(c.Y - (y0 + e.H * 0.75f)) <= 12).OrderBy(c => c.X).FirstOrDefault() is { } choiceValue)
+                {
+                    used.Add(choiceValue);
+                    lines.Add((y0, x0 + 1, new MfdLine("text", $"{value}: {choiceValue.Text}, {choiceValue.Colour}", choiceValue.X, cy)));
+                }
                 continue;
             }
             if (IsField(e) && requestPage)
@@ -417,6 +505,16 @@ public static class A350MfdPage
                     && Math.Abs(o.Y - e.Y) is > 2 and var apart && apart <= e.H + ScrollPairGapPixels) is { } pair)
             {
                 lines.Add((y0, x0, new MfdLine("button", pair.Y > e.Y ? "Scroll up button" : "Scroll down button", cx, cy)));
+                continue;
+            }
+            // The step and scroll keys, read from their icons (live 2026-12-25): ◀◀ and ▶▶ beside what they step through (the stored
+            // waypoints, the FMS part numbers), and ▼▼ left of ▲▲ on one row (WIND's waypoints, the stored routes, AIRWAYS); one under
+            // the other the upper goes up, a single arrow by a row, a double one by a page (SURV's TRAFFIC). An F-PLN's own pair is
+            // left out: the window turns that page itself (Page Up and Page Down).
+            if (e.Class == "BaseTexturedButton" && e.State.HasFlag(MfdElementState.Enabled) && ArrowName(e) is { } arrow
+                && !titleRow.Any(c => c.Text.EndsWith("F-PLN", StringComparison.Ordinal)))
+            {
+                lines.Add((y0, x0, new MfdLine("button", $"{arrow} button{(e.State.HasFlag(MfdElementState.MarksDim) ? ", grey" : "")}", cx, cy)));
                 continue;
             }
             // On a REQUEST page the delete key stands on the request's title row, right of its title, its icon a stroke (the X).
@@ -480,6 +578,7 @@ public static class A350MfdPage
                 fields.Add((y0, x0, x1, label, inside.Count == 0 ? null : $"{value}, {colour}", cx, cy, false, beside == null, listX));
                 continue;
             }
+            if (pageCount != null && inside.Count == 1 && inside[0] == pageCount) continue;
             // A key with no text of its own is named by the white text drawn just under it or over it, across its width (FCU
             // BKUP's EFIS keys: CSTR to ARPT under theirs, WX, TERR and TRAF over theirs; live 2026-10-30). Its colour is its
             // light's: the first text laid out after it inside it, an empty one (grey while the backup is not in use).
@@ -526,14 +625,24 @@ public static class A350MfdPage
                         && c.X >= menuRow.Min(o => o.X) - 40 && c.X <= menuRow.Max(o => o.X + o.W))
                     .OrderByDescending(c => c.Y).FirstOrDefault() is { } menuHeading)
                 menuLabel = menuHeading.Text.TrimEnd(':') + ": ";
+            // SURV STATUS & SWITCHING's SYS 1 and SYS 2, twice on the page: each with the functions written between its pair of boxes, and
+            // "selected" while its frame is green.
+            string systemOf = e.Class != "SurvStatusBox" ? "" : string.Join(" and ", cells.Where(c => !inControls.Contains(c) && c.Colour == "white"
+                    && c.Y > y0 && c.Y < y0 + e.H && elements.Any(o => o.Class == e.Class && Math.Abs(o.Y - e.Y) <= 2 && o.X + o.W < c.X)
+                    && elements.Any(o => o.Class == e.Class && Math.Abs(o.Y - e.Y) <= 2 && o.X > c.X))
+                .OrderBy(c => c.Y).Select(c => c.Text.Replace(Inop, ""))) + " ";
             var (kind, spoken) = e.Class switch
             {
+                "SurvStatusBox" => ("button", $"{systemOf}{value} button" + (e.State.HasFlag(MfdElementState.Selected) ? ", selected" : "")),
                 "MainHeaderDropdownMenu" => ("menu", $"{menuLabel}{value} menu, {colour}"),
                 // PERF draws the current flight phase's tab green: "active" after it (the owner, 2026-12-20, check 34), PERF's alone.
                 "WidgetSwitcherTab" => ("tab", (OnTab() ? $"{value} tab, selected" : $"{value} tab") + (perfPage && colour == "green" ? ", active" : "")),
                 // An open menu's item: a drop-down's, or a waypoint's revision menu's.
                 "DropdownButtonUI" or RevisionItem => ("menuitem", colour == "white" ? $"{value} button" : $"{value} button, {colour}"),
-                _ => ("button", colour == "white" ? $"{value} button" : $"{value} button, {colour}"),
+                // C/L MENU: a checklist's title turns grey once it is completed. Not a key that does nothing, so never "dimmed".
+                "CheckListMenuItemUIButton" when colour == "grey" => ("button", $"{value} button, completed"),
+                // The key of the item the page shows is lit (POSITION/IRS's IRS 1 to 3).
+                _ => ("button", (colour == "white" ? $"{value} button" : $"{value} button, {colour}") + (e.State.HasFlag(MfdElementState.Selected) ? ", selected" : "")),
             };
             // (A SURV status box names its own system, SYS 1 or SYS 2, in each of its sections: never a heading near it, 2.0.0's STATUS &
             // SWITCHING read its lower pair "TAWS SYS 1" and "TCAS SYS 2", the labels of the rows beside and above them.)
@@ -573,7 +682,9 @@ public static class A350MfdPage
             var left = fields.Where(o => o.Label != null && (!o.Inherited || f.X0 - o.X1 <= SharedBoxTouchPixels) && Math.Abs(o.Top - f.Top) <= 12
                     && o.X1 <= f.X0 + 1 && f.X0 - o.X1 <= RowShareReach)
                 .OrderByDescending(o => o.X1).FirstOrDefault();
-            if (left.Label != null) fields[k] = f with { Label = left.Label, Inherited = true };
+            // (DATA/NAVAID's NEW NAVAID draws LAT over a position's two boxes; only the second's three-figure degrees tell it, live
+            // 2026-12-25.)
+            if (left.Label != null) fields[k] = f with { Label = left.Label.Text == "LAT" ? left.Label with { Text = "LONG" } : left.Label, Inherited = true };
         }
 
         // A box with no label of its own takes its column's header: the nearest white text above it over its column (WIND
@@ -608,11 +719,29 @@ public static class A350MfdPage
                 columnNames[rowsOf[r].k] = rowsOf.Count > 1 || firstRow > 1 ? $"{column.Key.Item1} {r + firstRow}" : column.Key.Item1;
         }
 
+        string? ArrowName(Ui key)
+        {
+            const MfdElementState any = MfdElementState.Marked | MfdElementState.MarksStacked | MfdElementState.MarksAcross;
+            if ((key.State & any) == 0) return null;
+            var others = elements.Where(o => o != key && !hidden.Contains(o) && o.Class == key.Class && (o.State & any) != 0
+                && Math.Abs(o.W - key.W) <= 2 && Math.Abs(o.H - key.H) <= 2).ToList();
+            var beside = others.FirstOrDefault(o => Math.Abs(o.Y - key.Y) <= 2 && Math.Abs(o.X - key.X) <= key.W + StepPairGapPixels
+                && (o.State & any) == (key.State & any));
+            if (beside != null && key.State.HasFlag(MfdElementState.MarksAcross)) return key.X < beside.X ? "Previous" : "Next";
+            if (beside != null && key.State.HasFlag(MfdElementState.MarksStacked)) return key.X < beside.X ? "Scroll down" : "Scroll up";
+            var column = others.Where(o => Math.Abs(o.X - key.X) <= 2 && (o.State & any) == (key.State & any)).ToList();
+            if (column.Count != 1 || key.State.HasFlag(MfdElementState.MarksAcross)) return null;
+            string way = key.Y < column[0].Y ? "up" : "down";
+            return key.State.HasFlag(MfdElementState.MarksStacked) ? $"Page {way}" : $"Scroll {way}";
+        }
+
         // Keys of one name in several columns take their column's header (FCU BKUP's SELECTED and MANAGED under SPD, MAG HDG,
         // ALT and V/S; live 2026-10-30).
         // Down one column their row's label tells them apart (POSITION/TIME's MODIFY beside BLOCK TIME and FLIGHT TIME, the PRINTER page's
         // PRINT beside what it prints, live 2026-10-30).
-        foreach (var same in keys.GroupBy(k => k.Name).Where(g => g.Count() > 1))
+        // (Never D-ATIS's: the white text left of its UPDATE OR PRINT and >>> keys is the ATIS's own, its time and its last line, read just
+        // before them; with a second airport's ATIS both were read twice, OMDB and OTHH, live 2026-12-24.)
+        foreach (var same in keys.GroupBy(k => k.Name).Where(g => g.Count() > 1 && !datis))
         {
             foreach (var key in same)
             {
@@ -624,6 +753,15 @@ public static class A350MfdPage
             }
         }
 
+        // A key that shows only its state takes the name beside it (SURV TRAFFIC's FLT ID DISPLAY ON ND, live 2026-12-25: "OFF button").
+        foreach (var key in keys.Where(k => k.Name is "ON" or "OFF"))
+            if (cells.Where(c => c.Colour == "white" && !inControls.Contains(c) && !inFields.Contains(c) && c.X < key.X0 && Math.Abs(c.Y - key.RowY) <= 12)
+                    .OrderByDescending(c => c.X).FirstOrDefault() is { } state)
+            {
+                lines[key.At] = lines[key.At] with { Line = lines[key.At].Line with { Spoken = $"{state.Text}: {lines[key.At].Line.Spoken}" } };
+                used.Add(state);
+            }
+
         // A label two fields share takes each field's column header: the nearest text above it in its column.
         int unnamed = Enumerable.Range(0, fields.Count).Count(k => fields[k].Label == null && !columnNames.ContainsKey(k));
         // VERT REV's CMS draws three boxes under no labels: where the constant Mach segment begins, its Mach, where it ends (live 2026-10-30).
@@ -631,14 +769,16 @@ public static class A350MfdPage
         var inCmsOrder = pageTab == "CMS" && unnamed == 3
             ? Enumerable.Range(0, fields.Count).Where(k => fields[k].Label == null && !columnNames.ContainsKey(k)).Select(k => fields[k].X0).OrderBy(x => x).ToList()
             : null;
+        bool ListBeside(float x0, float y) => popups.Any(p => p.X < x0 && p.X + p.W >= x0 - 60 && y >= p.Y && y <= p.Y + p.H);
         for (int k = 0; k < fields.Count; k++)
         {
             var f = fields[k];
             // With no label and no column, the tab the page is on says what the page's one such box holds (VERT REV's SPD);
-            // with several, a tab name would mislead ("CRZ: ..." on PERF CRZ).
+            // with several, a tab name would mislead ("CRZ: ..." on PERF CRZ), and an open list just left of the box
+            // takes the box's own name away (NEW NAVAID's LONG).
             // (A label may be drawn with its colon: NOTIFY TO ATC:. D-ATIS's boxes hold airports and have no label.)
-            string name = f.Label?.Text.TrimEnd(':', ' ') ?? columnNames.GetValueOrDefault(k) ?? (inCmsOrder != null ? new[] { "CMS from", "CMS Mach", "CMS to" }[inCmsOrder.IndexOf(f.X0)] : null) ?? (unnamed == 1 ? pageTab : null)
-                ?? (titleRow.Any(c => c.Text.StartsWith("D-ATIS", StringComparison.Ordinal)) ? "Airport" : "Field");
+            string name = f.Label?.Text.TrimEnd(':', ' ') ?? columnNames.GetValueOrDefault(k) ?? (inCmsOrder != null ? new[] { "CMS from", "CMS Mach", "CMS to" }[inCmsOrder.IndexOf(f.X0)] : null) ?? (unnamed == 1 && !ListBeside(f.X0, f.Cy) ? pageTab : null)
+                ?? (datis ? "Airport" : "Field");
             if (f.Label?.Text is "H" or "MIN")
             {
                 var heading = cells.Where(c => !inFields.Contains(c) && c.Colour == "white" && c.Text is not ("H" or "MIN") && c.Y < f.Top && f.Top - c.Y <= 120 && c.X <= f.X1)
@@ -668,6 +808,49 @@ public static class A350MfdPage
         used.UnionWith(headers);
         // A slash or dash between a row's boxes is no line of its own (NEW WPT's).
         used.UnionWith(cells.Where(c => c.Text is "/" or "-" && fields.Count(f => Math.Abs(f.Top + 26 - c.Y) <= 16) >= 2));
+
+        // FIX INFO: where the flight plan meets each radial, the radius and the abeam, its values under UTC, DIST and ALT as far as 450 px up:
+        // each row reads under its box's name, the abeam's under the word over it (live 2026-12-25).
+        if (titleRow.Any(c => c.Text.EndsWith("FIX INFO", StringComparison.Ordinal))
+            && cells.FirstOrDefault(c => c.Text == "UTC" && c.Colour == "white" && c.Y >= TitleBottom) is { } utc)
+        {
+            var heads = cells.Where(c => c.Colour == "white" && Math.Abs(c.Y - utc.Y) <= 4 && c.Text is "UTC" or "DIST" or "ALT").OrderBy(c => c.X).ToList();
+            var asCells = heads.Select(c => new DrawnCell(c.Text, c.Colour, c.X, c.Y)).ToList();
+            foreach (var row in A350DrawLayout.Rows(cells.Where(c => !used.Contains(c) && !heads.Contains(c) && c.Y > utc.Y && c.Colour is "green" or "grey")
+                         .Select(c => new DrawnCell(c.Text, c.Colour, c.X, c.Y))))
+            {
+                // (The altitude's grey "FL" stands before its figures.)
+                var level = row.FirstOrDefault(c => c.Text == "FL" && c.Colour == "grey");
+                var told = row.Where(c => c != level).Select(c => level != null && c.X > level.X && !c.Text.StartsWith('-') ? c with { Text = "FL " + c.Text } : c).ToList();
+                if (heads.Count != 3 || TableRow(asCells, told) is not { } values) continue;
+                float y = row[0].Y;
+                int box = Enumerable.Range(0, fields.Count).Where(k => fields[k].X1 <= row[0].X + 1 && Math.Abs(fields[k].Top + 30 - y) <= 12).DefaultIfEmpty(-1).First();
+                var word = box >= 0 ? null : cells.Where(c => c.Colour == "white" && !inControls.Contains(c) && c.X < row[0].X && y - c.Y is > 0 and <= 60)
+                    .OrderByDescending(c => c.Y).FirstOrDefault();
+                string? name = box >= 0 ? fields[box].Label?.Text ?? columnNames.GetValueOrDefault(box) : word?.Text;
+                lines.Add((y - 14, row[0].X, new MfdLine("text", name == null ? values : $"{name}: {values}", row[0].X, y - 7)));
+                used.UnionWith(cells.Where(c => row.Any(r => r.Text == c.Text && r.X == c.X && r.Y == c.Y)));
+                used.UnionWith(heads);
+                if (word != null) used.Add(word);
+            }
+        }
+
+        // WIND CRZ's levels are the first waypoint's to set: a later one draws them as plain text under ALT, a grey "FL" before the figures. Each
+        // reads under that heading with its row's number, the boxes' beside it ("T.WIND 2"; live 2026-12-26: "FL; 390, dimmed"). (Its box is
+        // still there, undrawn, so it stands in a control all the same.)
+        foreach (var unit in cells.Where(c => c.Text == "FL" && c.Colour == "grey" && !used.Contains(c)).ToList())
+        {
+            var level = cells.Where(c => !used.Contains(c) && c.Colour is not ("white" or "grey")
+                && c.X > unit.X && c.X - unit.X <= LevelAfterUnitPixels && Math.Abs(c.Y - unit.Y) <= 8).OrderBy(c => c.X).FirstOrDefault();
+            string? beside = columnNames.Where(n => Math.Abs(fields[n.Key].Top + 30 - unit.Y) <= 12 && char.IsAsciiDigit(n.Value[^1])).Select(n => n.Value).FirstOrDefault();
+            if (level == null || beside == null) continue;
+            var heading = new HashSet<Cell>();
+            if (ColumnHeader(unit.Y - 30, unit.X, level.X, FieldColumnHeaderReach, heading) is not { } column) continue;
+            lines.Add((unit.Y - 14, unit.X, new MfdLine("text", $"{column} {beside[(beside.LastIndexOf(' ') + 1)..]}: FL {level.Text}, {level.Colour}", level.X, unit.Y - 7)));
+            used.Add(unit);
+            used.Add(level);
+            used.UnionWith(heading);
+        }
 
         var rows = A350DrawLayout.Rows(cells.Where(c => !used.Contains(c))
             .Select(c => new DrawnCell(c.Text, c.Colour, c.X, c.Y))).ToList();
@@ -730,6 +913,10 @@ public static class A350MfdPage
             // name 34 px over it), in the display's own words (2.0.0, plan v2-03).
             else if (row.Count == 1 && Counter.IsMatch(row[0].Text) && CounterLabel(row[0]) is { } counterLabel)
                 spoken = $"{counterLabel.Text.TrimEnd(':', ' ')}: {spoken}";
+            // (DATA/WAYPOINT's stands under the step keys of its name's box, with no label near: that box's name, live 2026-12-25.)
+            else if (row.Count == 1 && Counter.IsMatch(row[0].Text) && fields.Where(f => f.Label != null && f.Top < row[0].Y && row[0].Y - f.Top <= 100)
+                         .OrderByDescending(f => f.Top).FirstOrDefault() is { Label: { } counted })
+                spoken = $"{counted.Text}: {spoken}";
             lines.Add((row[0].Y - 14, row[0].X, new MfdLine("text", spoken, row[0].X, row[0].Y - 7)));
         }
 
@@ -740,11 +927,13 @@ public static class A350MfdPage
                     && Math.Abs(c.X - counter.X) <= CounterLabelOverPixels).OrderByDescending(c => c.Y).FirstOrDefault();
 
         var ordered = InRows(lines);
-        if (menuItems.Count > 0)
-            ordered = WithMenuAfterItsButton(ordered, menuItems,
-                // (The notepad's saved notes hang from its box, whatever key the top of their list comes to.)
-                notepadBox != null && Math.Abs(menuItems.Max(m => m.Y + m.H) - notepadBox.Y) <= TouchPx ? new[] { notepadBox }
-                    : elements.Where(e => !hidden.Contains(e) && !Containers.Contains(e.Class)));
+        // (The notepad's saved notes are its box's, whatever key the top of their list comes to. They stand flush with it, as wide: five of
+        // them at most, but as high up as if all were drawn, so eleven notes left 227 px between the list and the box, live 2026-12-25.)
+        Ui? NotesBoxOf(List<Ui> items) => notepadBox != null && items.Max(m => m.Y + m.H) <= notepadBox.Y + TouchPx
+            && items.All(m => Math.Abs(m.X - notepadBox.X) <= 2 && Math.Abs(m.W - notepadBox.W) <= TouchPx) ? notepadBox : null;
+        foreach (var items in lists)
+            ordered = WithMenuAfterItsButton(ordered, items,
+                elements.Where(e => !hidden.Contains(e) && !Containers.Contains(e.Class)), NotesBoxOf(items));
         if (revisionItems.Count > 0)
             ordered = WithRevisionMenuAfterTitle(ordered, revisionItems);
         if (revisionPopup != null)
@@ -760,17 +949,79 @@ public static class A350MfdPage
         // and its keys (the owner's question at the stand, 2026-12-21).
         foreach (var dialog in shownDialogs)
             ordered = WithDialogTogether(ordered, l => HasClickPoint(l) && Inside(dialog, l.ClickX, l.ClickY));
-        // The list item under the KCCU's cyan box, the one DOWN and UP move (plan 09 Task 4).
-        if (ListOf(screen) is { Highlight: int boxed } && menuItems.Count > 0)
+        // The list item under the KCCU's cyan box, the one DOWN and UP move (plan 09 Task 4), and the rows a longer list goes on from.
+        foreach (var items in lists)
         {
-            var listRows = menuItems.DistinctBy(e => (e.X, e.Y)).OrderBy(e => e.Y).ToList();
-            if (boxed < listRows.Count && ordered.FindIndex(l => AtCentre(l, listRows[boxed])) is int at && at >= 0)
-                ordered[at] = ordered[at] with { Highlighted = true };
+            var listRows = items.DistinctBy(e => (e.X, e.Y)).OrderBy(e => e.Y).ToList();
+            if (ListOf(screen, listRows[0].X + listRows[0].W / 2) is not { } open) continue;
+            void Mark(int row, Func<MfdLine, MfdLine> marked)
+            {
+                if (row < listRows.Count && ordered.FindIndex(l => AtCentre(l, listRows[row])) is int at && at >= 0)
+                    ordered[at] = marked(ordered[at]);
+            }
+            if (open.Highlight is int boxed) Mark(boxed, l => l with { Highlighted = true });
+            if (open.First > 0) Mark(0, l => l with { MoreAbove = true });
+            if (open.First + open.Visible < open.Total) Mark(open.Visible - 1, l => l with { MoreBelow = true });
         }
         // Only the common frame was read: the pilot hears it, then that the page's body cannot be read yet.
         if (!screen.BodyDescribed)
             ordered.Add(new MfdLine("text", NotReadableYet, NoClick, NoClick));
-        return ordered;
+        return ChecklistItems(NumberedBoxes(NumberedFields(ordered)));
+    }
+
+    private static readonly Regex RowNumber = new(@"^\D+ ([2-9]):", RegexOptions.Compiled), BoxName = new(@"^(.+?)(?= check box, )", RegexOptions.Compiled);
+
+    /// <summary>A new waypoint's three places with their bearings, and the time page's two local times, are told apart by number, as FIX
+    /// INFO's radials are (live 2026-12-25: "PLACE", "BRG" three times over).</summary>
+    private static List<MfdLine> NumberedFields(List<MfdLine> lines)
+    {
+        // (The time page's own first UTC is the clock, its markers' are numbered already.)
+        string? of = PageTitle(lines) switch { "DATA/WAYPOINT" => "", "POSITION/TIME" => "UTC DIFF ", _ => null };
+        if (of == null) return lines;
+        var met = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            int at = lines[i].Spoken.IndexOf(": ", StringComparison.Ordinal);
+            if (lines[i].Kind != "field" || at <= 0 || !lines[i].Spoken.StartsWith(of, StringComparison.Ordinal)) continue;
+            string name = lines[i].Spoken[..at];
+            met[name] = met.GetValueOrDefault(name) + 1;
+            if (met[name] > 1) lines[i] = lines[i] with { Spoken = $"{name} {met[name]}{lines[i].Spoken[at..]}" };
+        }
+        return lines;
+    }
+
+    /// <summary>A check box named by its column takes the number its row's fields have (POSITION/TIME's three AURAL ALERT, 2026-12-25).</summary>
+    private static List<MfdLine> NumberedBoxes(List<MfdLine> lines)
+    {
+        string? Boxed(MfdLine l) => l.Kind == "checkbox" && BoxName.Match(l.Spoken) is { Success: true } m ? m.Value : null;
+        var names = lines.Select(Boxed).ToList();
+        for (int i = 0; i < lines.Count; i++)
+            if (names[i] is { } name && names.Count(n => n == name) > 1
+                && lines.Where(l => l.Kind == "field" && Math.Abs(l.ClickY - lines[i].ClickY) <= 8).Select(l => RowNumber.Match(l.Spoken)).FirstOrDefault(m => m.Success) is { } row)
+                lines[i] = lines[i] with { Spoken = $"{name} {row.Groups[1].Value}{lines[i].Spoken[name.Length..]}" };
+        return lines;
+    }
+
+    /// <summary>The key only an open checklist has.</summary>
+    private const string ChecklistDone = "C/L COMPLETE button";
+
+    /// <summary>An open checklist's items as the check boxes they are drawn as: an open item is cyan beside an empty box, a done
+    /// one (ticked, or sensed by the aircraft: "SEAT BELTS ON") green. The window says no colours, so a ticked line read as an
+    /// open one does, on the press too (flown 2026-12-23, OMDB-OEJN). The page's own keys are white.</summary>
+    internal static List<MfdLine> ChecklistItems(List<MfdLine> lines)
+    {
+        if (!lines.Any(l => l.Kind == "button" && l.Spoken.StartsWith(ChecklistDone, StringComparison.Ordinal))) return lines;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (lines[i] is not { Kind: "button" } item) continue;
+            foreach (var (drawn, state) in new[] { (" button, cyan", "not checked"), (" button, green", "checked") })
+                if (item.Spoken.EndsWith(drawn, StringComparison.Ordinal))
+                {
+                    lines[i] = item with { Kind = "checkbox", Spoken = $"{item.Spoken[..^drawn.Length]} check box, {state}" };
+                    break;
+                }
+        }
+        return lines;
     }
 
     /// <summary>
@@ -793,8 +1044,47 @@ public static class A350MfdPage
             result.AddRange(sorted.Skip(i).Take(j - i).OrderBy(p => p.l.Left).ThenBy(p => p.Mid).ThenBy(p => p.k).Select(p => p.l.Line));
             i = j;
         }
-        return result;
+        return PageKeysAfterTheirText(FormBeforeItsMenu(result));
     }
+
+    /// <summary>ATC COM's REQUEST page keeps its menu of requests (VERTICAL, LATERAL ... ADD TEXT) in a column at the right while a
+    /// request's form stands left of it: read row by row, the keys came between the form's lines (flown 2026-12-23). The form reads
+    /// first, down to its own keys, then the menu as one block, then what is under both.</summary>
+    private static List<MfdLine> FormBeforeItsMenu(List<MfdLine> lines)
+    {
+        static bool Above(MfdLine l) => l.ClickY > RequestMenuTop && l.ClickY < RequestMenuBottom;
+        static bool Menu(MfdLine l) => l.Kind == "button" && Math.Abs(l.ClickX - RequestMenuX) < 8 && Above(l);
+        if (!lines.Any(l => l.Kind == "title" && l.Spoken == "REQUEST")) return lines;
+        int last = lines.FindLastIndex(l => !Menu(l) && Above(l));
+        if (last < 0) return lines;
+        var upTo = lines.Take(last + 1).ToList();
+        return upTo.Where(l => !Menu(l)).Concat(upTo.Where(Menu)).Concat(lines.Skip(last + 1)).ToList();
+    }
+
+    /// <summary>What a message's page count begins with ("PGE 1/2"), as the mailbox says it.</summary>
+    private const string PageCountLabel = "PGE ";
+
+    /// <summary>D-ATIS/RECEIVED draws its page keys at the right of the message's first two rows: read row by row they came between the
+    /// lines of the text. They read after it, with its page count (live 2026-12-25).</summary>
+    private static List<MfdLine> PageKeysAfterTheirText(List<MfdLine> lines)
+    {
+        int count = lines.FindIndex(l => l.Kind == "text" && l.Spoken.StartsWith(PageCountLabel, StringComparison.Ordinal));
+        if (count < 0) return lines;
+        var keys = lines.Take(count).Where(IsStepKey).ToList();
+        return lines.Take(count + 1).Except(keys).Concat(keys).Concat(lines.Skip(count + 1)).ToList();
+    }
+
+    /// <summary>The page's own key that Page Down or Page Up presses, where the page has one for that way ("Page down button", else "Scroll down
+    /// button"); null with none, or several (SURV's TRAFFIC has a page's and a row's: the page's).</summary>
+    public static MfdLine? PagingKey(IReadOnlyList<MfdLine> lines, bool down)
+    {
+        string way = down ? "down" : "up";
+        foreach (string name in new[] { $"Page {way} button", $"Scroll {way} button" })
+            if (lines.Where(l => l.Kind == "button" && l.Spoken.Split(',')[0] == name).ToList() is { Count: 1 } one) return one[0];
+        return null;
+    }
+
+    private const float RequestMenuX = 679.5f, RequestMenuTop = 150, RequestMenuBottom = 640;
 
     /// <summary>How far over its values a table row's name may stand on a row of its own (PERF's MANAGED: 19 px).</summary>
     private const float RowNameOverPixels = 30;
@@ -820,13 +1110,17 @@ public static class A350MfdPage
     /// <summary>An open list's rows (as the MFD draws them, at most nine, one under the other) and where they stand: OMDB 12R's ten
     /// SIDs under nine rows, live 2026-11-03. Its scrollbar's thumb, right of the rows, is as long against them as the rows are
     /// against the list, and as far down as the list is scrolled; the KCCU's cyan box marks the row DOWN and UP move (on 2.0.0 a
-    /// frame menu opens with its first row boxed). Null with no list open.</summary>
-    public static MfdList? ListOf(MfdScreen screen)
+    /// frame menu opens with its first row boxed). Null with no list open. With two open (a frame menu over a page's own list, live
+    /// 2026-12-25) it is the one with a row at <paramref name="at"/> across, else the longer than its rows, which alone needs the keys;
+    /// DOWN moved the page's list and not the menu.</summary>
+    public static MfdList? ListOf(MfdScreen screen, float? at = null)
     {
         ArgumentNullException.ThrowIfNull(screen);
         // The rows, their place in the list and the boxed one are the screen's (its elements' Scroll, Total and Highlighted).
-        var rows = ListRows(screen.Elements);
-        if (rows.Count == 0) return null;
+        var open = Lists(screen.Elements);
+        if (open.Count == 0) return null;
+        var rows = (at is float x ? open.FirstOrDefault(l => Math.Abs(screen.Elements[l[0]].X + screen.Elements[l[0]].W / 2 - x) < 1) : null)
+            ?? open.FirstOrDefault(l => screen.Elements[l[0]].Total > l.Count) ?? open[0];
         var listed = screen.Elements[rows[0]];
         int boxed = rows.FindIndex(i => screen.Elements[i].State.HasFlag(MfdElementState.Highlighted));
         return new MfdList(rows.Count, (int)listed.Scroll, listed.Total, boxed < 0 ? null : boxed);
@@ -841,6 +1135,14 @@ public static class A350MfdPage
         Enumerable.Range(0, elements.Count).Where(i => elements[i].Class == ListRow && elements[i].W > 0 && elements[i].H > 0)
             .DistinctBy(i => (elements[i].X, elements[i].Y)).OrderBy(i => elements[i].Y).ToList();
 
+    /// <summary>The open lists, each its rows as <see cref="ListRows"/> orders them: rows of one left edge and width are one list's.</summary>
+    internal static List<List<int>> Lists(IReadOnlyList<MfdScreenElement> elements) =>
+        ListRows(elements).GroupBy(i => ((int)Math.Round(elements[i].X), (int)Math.Round(elements[i].W))).Select(g => g.ToList()).ToList();
+
+    /// <summary>Whether two drop-down rows are one list's.</summary>
+    internal static bool SameList(MfdScreenElement a, MfdScreenElement b) =>
+        (int)Math.Round(a.X) == (int)Math.Round(b.X) && (int)Math.Round(a.W) == (int)Math.Round(b.W);
+
     /// <summary>The KCCU DOWN presses that page a list a screen on: to the last row (from the first when no row is boxed), then one a
     /// row scrolled, a screen's worth or what is left; null at the list's end, a short list's too.</summary>
     public static int? PageDownPresses(MfdList list)
@@ -852,6 +1154,12 @@ public static class A350MfdPage
     /// <summary>The KCCU UP presses that page a list a screen back: to the first row, then one a row scrolled; null at its top.</summary>
     public static int? PageUpPresses(MfdList list) =>
         list.First <= 0 ? null : (list.Highlight ?? 0) + Math.Min(list.Visible, list.First);
+
+    /// <summary>The KCCU presses that bring a list's row <paramref name="first"/> to the top of its rows: UP to the first row and one a
+    /// row more where it lies above, DOWN to the last row and one a row more where it lies below.</summary>
+    public static int PressesTo(MfdList list, int first) => first < list.First
+        ? (list.Highlight ?? 0) + list.First - first
+        : list.Visible - 1 - (list.Highlight ?? 0) + first - list.First;
 
     /// <summary>Whether a list's draw shows it scrolled since another.</summary>
     public static bool ListMoved(MfdList before, MfdList after) => before.First != after.First;
@@ -976,6 +1284,9 @@ public static class A350MfdPage
     /// <summary>How far above a box or a key its column's heading may stand, and how near it heads a table.</summary>
     private const float FieldColumnHeaderReach = 560, KeyColumnHeaderReach = 300, TableHeaderOverPixels = 100;
 
+    /// <summary>How far right of its grey "FL" a flight level's figures start (31 px on WIND CRZ).</summary>
+    private const float LevelAfterUnitPixels = 45;
+
     /// <summary>A button of a waypoint's revision menu (UIFlightplanRevisionsMenu).</summary>
     private const string RevisionItem = "FlightplanButtonActionButton";
 
@@ -994,8 +1305,23 @@ public static class A350MfdPage
     /// <summary>What an open notepad reads as on a page with no box in it (ATC COM's).</summary>
     public const string NotepadNoBox = "Notepad open, no box on this page";
 
+    /// <summary>Whether a line is one of the keys that step or scroll what the page shows ("Next button", "Scroll down button").</summary>
+    public static bool IsStepKey(MfdLine line) => line.Kind == "button"
+        && line.Spoken is "Previous button" or "Next button" or "Scroll up button" or "Scroll down button" or "Page up button" or "Page down button";
+
+    /// <summary>What a step or scroll key brought up: the first row that is new on the page, with which of how many it is where the page
+    /// counts them ("WPT IDENT: TST02, cyan" and "WPT IDENT: 2/2, white"); null while the page is as it was.</summary>
+    public static IReadOnlyList<MfdLine>? SteppedTo(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> after)
+    {
+        var old = before.Select(l => l.Spoken).ToHashSet();
+        var changed = after.Where(l => l.Kind is "text" or "field" && !old.Contains(l.Spoken)).ToList();
+        static bool Counts(MfdLine l) => Counter.IsMatch(l.Spoken.Split(": ")[^1].Split(',')[0]);
+        if (changed.Count == 0) return null;
+        return changed.Where(l => !Counts(l)).Take(1).Concat(changed.Where(Counts).Take(1)).ToList();
+    }
+
     /// <summary>What the open notepad's box reads as before what is in it ("Notepad: empty", "Notepad: GATE A6, cyan").</summary>
-    private const string NotepadLabel = "Notepad: ";
+    internal const string NotepadLabel = "Notepad: ";
 
     /// <summary>Whether a read page shows the notepad open (KCCU NOTEPAD): its box's line, or on a page with no box
     /// <see cref="NotepadNoBox"/>; null for no lines (a dark screen, no draw), which say nothing of it. What the MFD window says
@@ -1024,8 +1350,12 @@ public static class A350MfdPage
     /// <summary>The most space between the two keys of a scroll pair, one under the other: DEPARTURE REQUEST's stand 4 px apart.</summary>
     private const float ScrollPairGapPixels = 12;
 
+    /// <summary>The gap between the two step keys of one row: 4 to 14 px (DATA/ROUTE's database routes the widest).</summary>
+    private const float StepPairGapPixels = 20;
+
     /// <summary>Where the FMS message shows: the scratchpad box's place on the pages that have one (x 129, y 960, 597 x 39).</summary>
-    private const float MessageX0 = 129, MessageX1 = 726, MessageY0 = 960, MessageY1 = 1003;
+    /// <remarks>Its second line stands at y 1009, under the box.</remarks>
+    private const float MessageX0 = 129, MessageX1 = 726, MessageY0 = 960, MessageY1 = 1015;
 
     /// <summary>The page's title line, from its title bar ("ACTIVE/F-PLN", y 137; "ACTIVE/F-PLN; TMPY, yellow"), or null.</summary>
     public static string? PageTitle(IReadOnlyList<MfdLine> lines) => lines.FirstOrDefault(l => l.Kind == "title")?.Spoken;
@@ -1067,17 +1397,18 @@ public static class A350MfdPage
 
     /// <summary>A line as the MFD window shows it, as the A380's MFD window shows its own (plan 25; `FBWA380MCDUForm.RoleWord`):
     /// "&lt;text&gt;, &lt;role&gt;[, state][, dimmed]", its colours in the owner's words (<see cref="A350MfdWording.Speak"/>). A field and the
-    /// scratchpad are an "edit"; a key, a menu's item and an F-PLN row (it opens its waypoint's revision menu) a "button"; a list
+    /// scratchpad are an "edit"; a key, a menu's item and an F-PLN row (it opens its waypoint's or discontinuity's revision menu) a "button"; a list
     /// opener a "combo box", collapsed or expanded; a tab a "tab"; a check box a "check box"; a selector's option a "radio button".
-    /// A grey control, or one read unavailable, ends "dimmed"; the list row under the KCCU's box "highlighted". Texts, the title
-    /// and a message have no role.</summary>
+    /// A grey control, or one read unavailable, ends "dimmed"; the list row under the KCCU's box "highlighted"; the row a list goes on
+    /// from "more above" or "more below". Texts, the title and a message have no role.</summary>
     public static string Shown(MfdLine line)
     {
         string s = A350MfdWording.Speak(line);
         bool dimmed = A350MfdWording.IsDimmed(line);
         if (s.EndsWith(Unavailable, StringComparison.Ordinal)) s = s[..^Unavailable.Length];
         bool open = s.EndsWith(MenuOpen, StringComparison.Ordinal);
-        string Ends(string shown) => shown + (dimmed ? ", dimmed" : "") + (line.Highlighted ? ", highlighted" : "");
+        string Ends(string shown) => shown + (dimmed ? ", dimmed" : "") + (line.Highlighted ? ", highlighted" : "")
+            + (line.MoreAbove ? ", more above" : "") + (line.MoreBelow ? ", more below" : "");
         // A list box is both: a text can be typed into it, and its list opens under it [A350-21].
         if (line.ListX != null)
             return Ends($"{(open ? s[..^MenuOpen.Length] : s)}, combo box, editable, {(open ? "expanded" : "collapsed")}");
@@ -1097,7 +1428,7 @@ public static class A350MfdPage
             "checkbox" => Ends(WithRole(s, "check box")),
             "option" => Ends(s.IndexOf(", selected", StringComparison.Ordinal) is int at and >= 0
                 ? s[..at] + ", radio button" + s[at..] : s + ", radio button"),
-            "waypoint" => Ends(s + ", button"),
+            "waypoint" or "discontinuity" => Ends(s + ", button"),
             _ => Ends(s),
         };
     }
@@ -1125,7 +1456,7 @@ public static class A350MfdPage
     public static string? MessageJustArrived(string? before, string? now) =>
         before != null && now != null && now != before && now != EmptyScratchpad ? now : null;
 
-    private const string EmptyScratchpad = "Scratchpad: empty";
+    internal const string EmptyScratchpad = "Scratchpad: empty";
 
     /// <summary>Whether a read of the message line is no read: a torn text, or the message without its box (black text drawn
     /// on a white or amber box, a reading catching the box undrawn; live 2026-11-03, "CHECK IRS/AIRPORT POS, black" said, then
@@ -1148,6 +1479,17 @@ public static class A350MfdPage
         for (int i = 0; i < lines.Count - 1; i++)
             if (lines[i].Kind == "title") return i + 1;
         return null;
+    }
+
+    /// <summary>Where the MFD window moves when a new page's body is drawn a reading after its title (SURV, live 2026-12-25: for one reading
+    /// there was only CLEAR INFO and the scratchpad below it, and the pilot stayed on CLEAR INFO at the full page's foot): its first line,
+    /// while the pilot stands where the empty page put them; null otherwise.</summary>
+    public static int? BodyCame(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on)
+    {
+        static bool Bare(IReadOnlyList<MfdLine> lines) => lines.SkipWhile(l => l.Kind != "title").Skip(1)
+            .All(l => l.Kind is "scratchpad" or "message" || l.Kind == "button" && l.Spoken.StartsWith("CLEAR INFO", StringComparison.Ordinal));
+        return on is int i && PageTitle(before) is { } title && SameTitle(title, PageTitle(now)) && i == (FirstBelowTitle(before) ?? 0)
+            && Bare(before) && !Bare(now) ? FirstBelowTitle(now) : null;
     }
 
     /// <summary>Two titles a pilot hears alike: the colour of TMPY's box is no word of it, and a title read with no box under it has none.</summary>
@@ -1178,6 +1520,135 @@ public static class A350MfdPage
     private static bool Readable(string title) => !string.IsNullOrWhiteSpace(title) && !title.Any(char.IsControl)
         && !title.Contains(Unreadable, StringComparison.Ordinal);
 
+    /// <summary>Where the MFD window moves when the list the pilot was in has just closed with its page still up (a runway or a SID
+    /// picked): the control that had opened it, now showing the pick; null otherwise. <paramref name="on"/> is the pilot's line in
+    /// <paramref name="before"/>. The picked row is gone, and the list box alone would keep its number, another line's.</summary>
+    public static int? MenuJustClosed(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on)
+    {
+        if (on is not int i || i < 0 || i >= before.Count || before[i].Kind != "menuitem" || now.Any(l => l.Kind == "menuitem" || l.Popup))
+            return null;
+        // A list's own control stands right above its first row and says it is open; a list hanging off none (the F-PLN's
+        // revisions) has no place to go back to.
+        int first = before.ToList().FindIndex(l => l.Kind == "menuitem");
+        if (first < 1 || !before[first - 1].Spoken.EndsWith("menu open", StringComparison.Ordinal) || Page(before) != Page(now)) return null;
+        var opener = before[first - 1];
+        // A key whose choice opens a form (ATC COM's CLEARANCE, DEPARTURE: its fields come up beside the keys): the form's first
+        // line, where a sighted pilot looks. Three rows or more where none stood; a combo box's pick only fills what is there.
+        if (opener.Kind == "button" && FormThatCame(before, now) is int form) return form;
+        int at = now.ToList().FindIndex(l => l.Kind == opener.Kind && Math.Abs(l.ClickX - opener.ClickX) < 2 && Math.Abs(l.ClickY - opener.ClickY) < 2);
+        return at < 0 ? null : at;
+    }
+
+    /// <summary>The line the pilot opened a menu from, kept while one is shown; <paramref name="from"/> is the one kept so far. Null with none.</summary>
+    public static A350LinePlace? MenuFrom(A350LinePlace? from, IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on) =>
+        !now.Any(l => l.Kind == "menuitem") ? null : before.Any(l => l.Kind == "menuitem") ? from : A350LinePlace.Of(before, on);
+
+    /// <summary>Where the MFD window moves when a menu that says no opener (a waypoint's revisions, F-PLN INFO's list) has closed under the pilot
+    /// with its page still up: the line it was opened from (<see cref="MenuFrom"/>), or its nearest neighbour still there; null otherwise.
+    /// CPNY F-PLN REPORT picked, which changes nothing on the page, left the pilot on a waypoint in silence (live 2026-12-25).</summary>
+    public static int? MenuLeft(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on, A350LinePlace? from) =>
+        from != null && on is int i && i >= 0 && i < before.Count && before[i].Kind == "menuitem" && !now.Any(l => l.Kind == "menuitem" || l.Popup)
+            && Page(from.Lines) == Page(now) ? from.In(now) : null;
+
+    /// <summary>The first line of a form that came up on the page: three rows or more (<paramref name="rows"/>) where none stood before.</summary>
+    private static int? FormThatCame(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int rows = 3)
+    {
+        var stood = before.Where(l => l.Kind != "menuitem").Select(l => (l.ClickX, l.ClickY)).ToHashSet();
+        var came = now.Select((l, i) => (l, i)).Where(p => p.l.Kind != "title" && !stood.Contains((p.l.ClickX, p.l.ClickY))).ToList();
+        return came.Count >= rows ? came[0].i : null;
+    }
+
+    private static readonly Regex Clock = new(@"\d\d:\d\d:\d\d", RegexOptions.Compiled);
+
+    /// <summary>Where the MFD window moves when a key the pilot pressed has gone and other rows have come in its place under the same title
+    /// (DATA/AIRPORT, live 2026-12-25: a runway's key opens its page, RWY LIST the runways again, and the pilot was left on whatever stood at
+    /// that row's number, the scratchpad): the page's first line that did not stand there (a clock that only ran on did), or
+    /// <paramref name="from"/>, the key those rows were left by, when it is back.
+    /// Null for any other change.</summary>
+    public static int? KeysRows(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on, MfdLine? pressed, MfdLine? from)
+    {
+        if (pressed is not { Kind: "button" } || on is not int i || i < 0 || i >= before.Count || before[i] != pressed
+            || Page(before) != Page(now) || now.Any(l => l.Kind == "menuitem" || l.Popup || l.Spoken == pressed.Spoken)
+            || FlightPlanRows(now).Count > 0) return null;   // (a plan's rows move by themselves as its revision goes in)
+        // Back where the rows were left, however few there are (CANCEL over an empty list of stored waypoints), but only to a key
+        // that had gone: one that stood there all along says nothing.
+        if (from != null && !before.Contains(from) && now.ToList().IndexOf(from) is >= 0 and var back) return back;
+        // A key drawn where the pressed one stood is that key with other words, unless a whole form came with it (NEW WPT's STORE).
+        if (FormThatCame(before, now, now.Any(l => l.ClickX == pressed.ClickX && l.ClickY == pressed.ClickY) ? 3 : 2) == null) return null;
+        int first = FirstBelowTitle(now) ?? 0;
+        while (first < now.Count && before.Any(l => A350LinePlace.Same(l, now[first]) && Clock.Replace(l.Spoken, "") == Clock.Replace(now[first].Spoken, ""))) first++;
+        return first;
+    }
+
+    /// <summary>Where the MFD window moves when the form a key's list opens is drawn a reading after that list went (DEPARTURE, live
+    /// 2026-12-25: the pilot was back on CLEARANCE by then, and the form came up above without a word): its first line, while the
+    /// pilot still stands on <paramref name="key"/>, the control <see cref="MenuJustClosed"/> put them on; null otherwise.</summary>
+    public static int? LateForm(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on, MfdLine? key) =>
+        key is { Kind: "button" } && on is int i && i >= 0 && i < before.Count && A350LinePlace.Same(before[i], key) && Page(before) == Page(now)
+            ? FormThatCame(before, now) : null;
+
+    /// <summary>Where the MFD window moves when ATC COM's request form goes under the pilot (passed to the mailbox, canceled or deleted):
+    /// the page's first line, the menu of requests; null otherwise. The list box alone put them on the page's last row (2026-12-25).</summary>
+    public static int? RequestGone(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on) =>
+        on is int i && i >= 0 && i < before.Count && PageTitle(before) == "REQUEST" && PageTitle(now) == "REQUEST" && HasForm(before) && !HasForm(now)
+            && !now.Any(l => A350LinePlace.Same(before[i], l)) ? FirstBelowTitle(now) : null;
+
+    /// <summary>How many rows an F-PLN page has room for: the KCCU's wheel moves it by one row a step.</summary>
+    public const int FlightPlanRowsShown = 9;
+
+    /// <summary>The rows an F-PLN page shows, its waypoints, discontinuities and END lines, by their places in <paramref name="lines"/>;
+    /// none on another page or under an open list.</summary>
+    public static IReadOnlyList<int> FlightPlanRows(IReadOnlyList<MfdLine> lines) =>
+        PageTitle(lines)?.Contains("F-PLN", StringComparison.Ordinal) != true || lines.Any(l => l.Kind == "menuitem" || l.Popup) ? Array.Empty<int>()
+            : Enumerable.Range(0, lines.Count).Where(i => lines[i].Kind is "waypoint" or "discontinuity"
+                || lines[i].Kind == "text" && lines[i].Spoken.StartsWith("END OF ", StringComparison.Ordinal)).ToList();
+
+    /// <summary>How many rows of an F-PLN page are still on the next one, at its top: one after a whole page, more at the plan's end. A row
+    /// is known by its name: the top one's airway is not drawn.</summary>
+    public static int RowsKept(IReadOnlyList<string> before, IReadOnlyList<string> now)
+    {
+        for (int moved = 1; moved < before.Count; moved++)
+        {
+            int kept = Math.Min(before.Count - moved, now.Count);
+            if (before.Skip(moved).Take(kept).Select(Name).SequenceEqual(now.Take(kept).Select(Name))) return kept;
+        }
+        return 0;
+    }
+
+    /// <summary>Whether two readings of an F-PLN hold the same rows, by their names: a distance or a time counting down is no move.</summary>
+    public static bool SameRows(IReadOnlyList<string> before, IReadOnlyList<string> now) => before.Select(Name).SequenceEqual(now.Select(Name));
+
+    private static string Name(string row) => row.Split(' ', ',')[0];
+
+    /// <summary>The form's key that passes a request to the mailbox, where the pilot sends it.</summary>
+    public static bool PassesToMailbox(MfdLine line) => line.Kind == "button" && line.Spoken.StartsWith("XFR TO MAILBOX", StringComparison.Ordinal);
+
+    private static bool HasForm(IReadOnlyList<MfdLine> lines) => lines.Any(PassesToMailbox);
+
+    /// <summary>Where the pilot's key is, for a page with several of its words (D-ATIS's three SEND REQUEST); null when its words are its
+    /// own. The list box follows words, and OTHH's SEND REQUEST gone, it stood on OEDF's (live 2026-12-25): the same key at its place,
+    /// else its nearest neighbour.</summary>
+    public static int? OneOfSeveral(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on) =>
+        on is int i && i >= 0 && i < before.Count && before[i] is { Kind: "button" } key && HasClickPoint(key)
+            && before.Count(l => l.Kind == key.Kind && l.Spoken == key.Spoken) > 1 && Page(before) == Page(now)
+            ? new A350LinePlace(before, i).In(now) : null;
+
+    /// <summary>The page's own name: a pick makes the plan temporary, and "; TMPY" joins the title.</summary>
+    private static string? Page(IReadOnlyList<MfdLine> lines) => PageTitle(lines)?.Split(';', ',')[0];
+
+    /// <summary>The line the pilot stood on when a question came up (SURV's SELECT XPDR IN STBY?), kept while one is shown, a second
+    /// question in the first one's place included; <paramref name="asked"/> is the one kept so far. Null with no question shown.</summary>
+    /// <param name="menuFrom">The line whose menu it was chosen from: that menu is gone too.</param>
+    public static A350LinePlace? AskedFrom(A350LinePlace? asked, IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on, A350LinePlace? menuFrom = null) =>
+        !now.Any(l => l.Popup) ? null : before.Any(l => l.Popup) ? asked
+            : on is int i && i >= 0 && i < before.Count && before[i].Kind == "menuitem" && menuFrom != null ? menuFrom : A350LinePlace.Of(before, on);
+
+    /// <summary>Where the MFD window moves when the question the pilot was in has just been answered with its page still up: the line it
+    /// was asked from (<see cref="AskedFrom"/>), or its nearest neighbour still there; null otherwise.</summary>
+    public static int? QuestionJustClosed(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on, A350LinePlace? asked) =>
+        asked != null && on is int i && i >= 0 && i < before.Count && before[i].Popup && !now.Any(l => l.Popup) && Page(asked.Lines) == Page(now)
+            ? asked.In(now) : null;
+
     /// <summary>Where the MFD window moves when a menu has just opened: its first item, as a sighted pilot's eyes go to
     /// it; null while none opened since the last read (an open menu keeps the pilot's own place). A pop-up likewise: a
     /// revision pop-up's entry field, a question's first line (the aircraft's own dialog: SURV's SELECT XPDR IN STBY?).</summary>
@@ -1199,9 +1670,11 @@ public static class A350MfdPage
         // A menu is new when its first item stands where no item stood before: one replacing another (RWY's list, then
         // SID's) as well as one opening; the same menu still open, scrolled or not, keeps the pilot's place.
         var open = before.Where(l => l.Kind == "menuitem").Select(l => (l.ClickX, l.ClickY)).ToHashSet();
+        // Each open list's first item: one can open while another stays (POSITION's menu over the page's CLASS list).
+        var seen = new HashSet<float>();
         for (int i = 0; i < now.Count; i++)
-            if (now[i].Kind == "menuitem")
-                return open.Contains((now[i].ClickX, now[i].ClickY)) ? null : i;
+            if (now[i].Kind == "menuitem" && seen.Add(now[i].ClickX) && !open.Contains((now[i].ClickX, now[i].ClickY)))
+                return i;
         return null;
     }
 
@@ -1229,7 +1702,8 @@ public static class A350MfdPage
     /// <summary>An open drop-down's items read right after the control it hangs from, which says the menu is open; a
     /// sighted pilot sees the list hanging off it. That control is the one whose edge the list touches (a field's list
     /// too, and a list opening upward); a list touching none keeps its place and names no owner.</summary>
-    private static List<MfdLine> WithMenuAfterItsButton(List<MfdLine> lines, List<Ui> items, IEnumerable<Ui> controls)
+    /// <param name="known">The control the list is known to be of, when it need not touch it.</param>
+    private static List<MfdLine> WithMenuAfterItsButton(List<MfdLine> lines, List<Ui> items, IEnumerable<Ui> controls, Ui? known = null)
     {
         float x0 = items.Min(e => e.X), x1 = items.Max(e => e.X + e.W);
         float top = items.Min(e => e.Y), bottom = items.Max(e => e.Y + e.H);
@@ -1242,7 +1716,8 @@ public static class A350MfdPage
         bool Across(Ui e) => e.X < x1 && e.X + e.W > x0;
         // The control it hangs under first, then one it opens up from: a list under its key may reach down to the next key's top (D-ATIS's
         // UPDATE OR PRINT list to the >>> key, which took "menu open": plan 22, 2026-11-02).
-        var owner = others.Where(e => Across(e) && Math.Abs(e.Y + e.H - top) <= TouchPx).Select(LineOf).FirstOrDefault(l => l != null)
+        var owner = known != null ? LineOf(known)
+            : others.Where(e => Across(e) && Math.Abs(e.Y + e.H - top) <= TouchPx).Select(LineOf).FirstOrDefault(l => l != null)
             ?? others.Where(e => Across(e) && Math.Abs(e.Y - bottom) <= TouchPx).Select(LineOf).FirstOrDefault(l => l != null)
             // else the control beside it, its top level with the list's: ATC COM REQUEST's lists hang left of their keys (plan 09,
             // 2026-11-03: VERTICAL's at x 384-586, the key from 590), and read interleaved with the other keys without an owner
@@ -1253,7 +1728,7 @@ public static class A350MfdPage
             return lines;
         var result = lines.Where(l => !IsItem(l)).ToList();
         int at = result.IndexOf(owner);
-        result[at] = owner with { Spoken = owner.Spoken + ", menu open" };
+        result[at] = owner with { Spoken = owner.Spoken.Replace(", selected", "") + ", menu open" };   // a key lit for its open list says just that
         result.InsertRange(at + 1, menu);
         return result;
     }
@@ -1326,10 +1801,11 @@ public static class A350MfdPage
             var inBox = cells.Where(c => !used.Contains(c) && InList(c) && c.X >= b.X && c.X <= b.X + b.W && c.Y >= b.Y && c.Y <= b.Y + b.H).ToList();
             if (b.W > 600)
             {
-                // DISCONTINUITY, END OF F-PLN: the marker without its dashes.
+                // DISCONTINUITY, END OF F-PLN: the marker without its dashes. A discontinuity opens its revision menu as a
+                // waypoint does (DELETE clears it, live 2026-11-02), so it reads as the button it is.
                 used.UnionWith(inBox);
                 if (inBox.Count > 0)
-                    lines.Add((b.Y, 0, new MfdLine("text", $"{inBox[0].Text}, {inBox[0].Colour}", b.X + b.W / 2, b.Y + b.H / 2)));
+                    lines.Add((b.Y, 0, new MfdLine(inBox[0].Text.Contains("DISCONTINUITY", StringComparison.Ordinal) ? "discontinuity" : "text", $"{inBox[0].Text}, {inBox[0].Colour}", b.X + b.W / 2, b.Y + b.H / 2)));
                 prevBottom = b.Y + b.H;
                 continue;
             }
@@ -1430,6 +1906,9 @@ public static class A350MfdPage
     /// magenta, "T" cyan 8 px right).</summary>
     private static readonly Regex UnitWord = new(@"^(T|KG|LBS|NM|KT|FT|MN)$", RegexOptions.Compiled);
 
+    /// <summary>How far right of where its value starts a grey unit may be: ARRIVAL's LENGTH draws its "M" 79 px right of "4250" (live 2026-12-25).</summary>
+    private const int UnitReachPixels = 85;
+
     /// <summary>A row's texts as tokens: each read as a word, a time drawn in parts joined ("--", grey ":", "--"), a
     /// grey unit, or a unit word just right of it, kept with the value left of it (its "d" a degree sign, its "dC" degrees
     /// Celsius: POSITION/REPORT's SAT read "-51 dC", live 2026-11-27).</summary>
@@ -1441,7 +1920,7 @@ public static class A350MfdPage
             var prev = tokens.LastOrDefault();
             // (An empty value drawn white keeps its unit too: SEC1/WHAT IF's "---.-" and its grey "T", 2.0.0.)
             if (prev != null && prev.Colour != "grey" && (prev.Colour != "white" || prev.Text == "none")
-                && (c.Colour == "grey" && c.X - prev.X <= 60 || UnitWord.IsMatch(c.Text) && c.X - prev.X <= 20))
+                && (c.Colour == "grey" && c.X - prev.X <= UnitReachPixels || UnitWord.IsMatch(c.Text) && c.X - prev.X <= 20))
                 tokens[^1] = prev with { Text = prev.Text + (c.Text == "d" ? "°" : DegreeUnit.IsMatch(c.Text) ? " " + Word(c.Text) : " " + c.Text) };
             else
                 tokens.Add(c with { Text = Word(c.Text) });
@@ -1449,22 +1928,27 @@ public static class A350MfdPage
         return tokens;
     }
 
+    /// <summary>A value drawn as dashes, alone or with its unit: "none", "none T", a course's "none°" (SEC 1's DEPARTURE with no runway,
+    /// whose "---" and degree sign read as the name of its row, live 2026-12-25).</summary>
+    private static bool ReadsEmpty(string token) => token.TrimEnd('°').Split(' ')[0] == "none";
+
     /// <summary>A text row as spoken: a row of white labels and values reads "LABEL: value, value; LABEL: value, colour"
     /// (a label with values both sides, RAD NAV's CLASS, takes both); any other row by its colour runs.</summary>
     private static string Row(IReadOnlyList<DrawnCell> row)
     {
-        var tokens = Tokens(row);
+        // PERF's EO MAX is the name of its row in amber too, as it is drawn with an engine out: "EO MAX FL; 282" (UAE841, live 2026-12-26).
+        var tokens = Tokens(row.Select(c => c is { Text: "EO MAX", Colour: "amber" } ? c with { Colour = "white" } : c).ToList());
         var values = tokens.Where(t => t.Colour is not ("white" or "grey" or "black")).ToList();
         // Values with no label, a column apart, are two values: SURV STATUS & SWITCHING's TURB 1 in the SYS 1 box and TURB 2 in
         // the SYS 2 box, 383 px apart, read "TURB 1 TURB 2" as one (2.0.0). Empty ones too: SEC1/WHAT IF's time and fuel, white
         // dashes 161 px apart, read "none none T".
         var apart = tokens.Where(t => t.Colour != "grey").ToList();
-        if (apart.Count > 1 && apart.All(v => v.Colour == apart[0].Colour) && (apart[0].Colour != "white" || apart.All(v => v.Text.Split(' ')[0] == "none"))
+        if (apart.Count > 1 && apart.All(v => v.Colour == apart[0].Colour) && (apart[0].Colour != "white" || apart.All(v => ReadsEmpty(v.Text)))
             && apart.Zip(apart.Skip(1)).All(p => p.Second.X - p.First.X >= ColumnApartPixels))
             return $"{string.Join(", ", apart.Select(v => v.Text))}, {apart[0].Colour}";
         // White dashes are an empty value, never a label: PERF's OPT and REC MAX, white "---" beside their white names, read
         // "OPT none REC MAX none" as one text (2.0.0).
-        static bool EmptyValue(DrawnCell t) => t.Colour == "white" && t.Text.Split(' ')[0] == "none";
+        static bool EmptyValue(DrawnCell t) => t.Colour == "white" && ReadsEmpty(t.Text);
         if (!tokens.Any(t => t.Colour == "white" && !EmptyValue(t)) || (values.Count == 0 && !tokens.Any(EmptyValue)))
             return A350DrawLayout.Speak(tokens);
         string colour = values.Count == 0 ? "white" : values.GroupBy(v => v.Colour).OrderByDescending(g => g.Count()).First().Key;
@@ -1516,7 +2000,7 @@ public static class A350MfdPage
         else beyond.Clear();
         // A white value is a placeholder: an empty one drawn as dashes, or NONE (SEC DEPARTURE's EOSID, live 2026-10-28);
         // any other white text is a label or another row of headings.
-        static bool Placeholder(DrawnCell t) => t.Text is "none" or "NONE" or "AT DEST" || t.Text.StartsWith("none ", StringComparison.Ordinal);
+        static bool Placeholder(DrawnCell t) => t.Text is "NONE" or "AT DEST" || ReadsEmpty(t.Text);
         int start = tokens.Count > 0 && tokens[0].Colour == "white" && !Placeholder(tokens[0]) && hs.Count > 1 ? 1 : 0;
         if (tokens.Skip(start).Any(t => t.Colour == "white" && !Placeholder(t))) return null;
         float first = hs[0].X - 40;
@@ -1567,15 +2051,17 @@ public static class A350MfdPage
         return result;
     }
 
-    private static readonly Regex TimePart = new(@"^[0-9-]{1,2}$", RegexOptions.Compiled);
+    private static readonly Regex TimePart = new(@"^[0-9-]{1,2}$", RegexOptions.Compiled), HoursAndMinutes = new(@"^[0-9-]{2}:[0-9-]{2}$", RegexOptions.Compiled);
 
-    /// <summary>A time drawn as "--", a grey ":" and "--" (FUEL&amp;LOAD, live) as one text.</summary>
+    /// <summary>A time drawn as "--", a grey ":" and "--" (FUEL&amp;LOAD, live) as one text; POSITION/TIME's clock has its seconds after a second
+    /// ":", 65 px right of the hours ("08:43:24").</summary>
     private static List<Cell> JoinTimes(List<Cell> cells)
     {
-        var colons = cells.Where(c => c.Text == ":" && c.Colour == "grey").ToList();
+        var colons = cells.Where(c => c.Text == ":" && c.Colour == "grey").OrderBy(c => c.X).ToList();
         foreach (var colon in colons)
         {
-            var a = cells.Where(c => TimePart.IsMatch(c.Text) && Math.Abs(c.Y - colon.Y) <= 4 && c.X < colon.X && colon.X - c.X <= 14)
+            var a = cells.Where(c => Math.Abs(c.Y - colon.Y) <= 4 && c.X < colon.X
+                    && (TimePart.IsMatch(c.Text) ? colon.X - c.X <= 14 : HoursAndMinutes.IsMatch(c.Text) && colon.X - c.X is >= 55 and <= 75))
                 .OrderByDescending(c => c.X).FirstOrDefault();
             var b = cells.Where(c => TimePart.IsMatch(c.Text) && Math.Abs(c.Y - colon.Y) <= 4 && c.X > colon.X && c.X - colon.X <= 14)
                 .OrderBy(c => c.X).FirstOrDefault();

@@ -91,7 +91,7 @@ public partial class IniBuildsA350Definition
     }
 
     /// <summary>The page to read a draw's SD by: the page the draw shows, else the variable (<c>A350SdText.PageToRead</c>). A draw whose
-    /// title names no page MSFSBA reads (<c>A350SdPage.UnknownTitle</c>: CRUISE, C/B) is read as the unreadable page even while the variable
+    /// title names no page MSFSBA reads (<c>A350SdPage.UnknownTitle</c>) is read as the unreadable page even while the variable
     /// is unread, so the window refuses it in words with its title as drawn, never "not read yet" (plan v2-05 Task 4's review).</summary>
     private double? SdPageToRead(A350.Display.A350DrawCapture capture)
     {
@@ -184,7 +184,7 @@ public partial class IniBuildsA350Definition
         _ => false,   // the display's power is its draw's own: Unread
         (c, _) =>
         {
-            if (SdPageToRead(c) is double page) return TextLines(A350.Display.A350SdText.Build(c, EwdView(c), page, _sdWindowSymbols));
+            if (SdPageToRead(c) is double page) return TextLines(A350.Display.A350SdText.Build(c, EwdView(c), page, _sdWindowSymbols, PackColour));
             _sdWindowSymbols.Forget();
             return Array.Empty<string>();
         })
@@ -430,7 +430,7 @@ public partial class IniBuildsA350Definition
                 ShowTrackedWindow(() => new Forms.A350.A350PfdWindow(DisplayFeed("Captain PFD", "First Officer PFD"), rows), w => w.ShowForm());
                 break;
             case "E/WD":
-                ShowTrackedWindow(() => new Forms.A350.A350EwdWindow(EwdFeed(), rows), w => w.ShowForm());
+                ShowTrackedWindow(() => new Forms.A350.A350EwdWindow(EwdFeed(), rows, line => announcer.Announce(line)), w => w.ShowForm());
                 break;
             case "SD":
                 ShowTrackedWindow(() => new Forms.A350.A350SdWindow(SdFeed(), rows), w => w.ShowForm());
@@ -467,7 +467,9 @@ public partial class IniBuildsA350Definition
                         // The same test as the Displays panels' ND (TrackSelected), so the mark never reads two ways.
                         trackSelected: () => TrackSelected(simConnect),
                         // The Landing runway box's list: the arrival airport's runways as the aircraft's own airport map has them.
-                        aircraftRunways: () => Displays?.ArrivalRunwaysAsync() ?? Task.FromResult<A350.Display.A350ArrivalRunways?>(null)),
+                        aircraftRunways: () => Displays?.ArrivalRunwaysAsync() ?? Task.FromResult<A350.Display.A350ArrivalRunways?>(null),
+                        aircraftGone: () => _disposed,
+                        beams: () => NdBeams(simConnect)),
                     w => w.ShowForm());
                 break;
         }

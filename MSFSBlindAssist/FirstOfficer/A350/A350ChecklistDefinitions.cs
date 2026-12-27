@@ -110,7 +110,7 @@ public static class A350ChecklistDefinitions
             Multi("CP_EFISRANGE", "COCKPIT_PREP", "EFIS range: 40", "A350_EFIS_RANGE_LEFT", v => Math.Abs(v - 7) < 0.5, new[] { "A350_EFIS_RANGE_RIGHT" },
                 async (e, _) => { await e.Set("A350_EFIS_RANGE_LEFT", 7); await e.Set("A350_EFIS_RANGE_RIGHT", 7); }),
             Auto("CP_FD", "COCKPIT_PREP", "Flight directors: ON", "A350_FCU_FD", v => v > 0.5, (e, _) => e.Set("A350_FCU_FD", 1)),
-            Reminder("CP_CLOCK", "COCKPIT_PREP", "Clock: reset"),
+            Reminder("CP_CLOCK", "COCKPIT_PREP", "Chrono: reset (Glareshield section, Warnings panel)"),
             Auto("CP_ECAMPAGE", "COCKPIT_PREP", "ECAM page: door", "A350_SD_PAGE", v => Math.Abs(v - 11) < 0.5, (e, _) => e.Set("A350_SD_PAGE", 11)),
             Reminder("CP_IFR", "COCKPIT_PREP", "Obtain IFR clearance"),
             Reminder("CP_PAYLOAD", "COCKPIT_PREP", "Load fuel and payload on the tablet's Ground Ops page"),
