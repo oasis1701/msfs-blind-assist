@@ -660,7 +660,7 @@ static double TaxiPlanBearing(double la1, double lo1, TaxiNode n)
 static double TaxiPlanBearingN(TaxiNode a, TaxiNode b) => TaxiPlanBearing(a.Latitude, a.Longitude, b);
 
 // The hold-short nodes an incursion-guard call can be about — "Crossing <name>." or "Passing the <name> hold line.",
-// <name> being a node's HoldShortName ("runway" when it has none) — every such node within the guard's 40 m (45 m
+// <name> being a node's HoldShortName ("runway" when it has none), its runway called by either end — every such node within the guard's 40 m (45 m
 // here: the guard measures with its own fast distance), nearest first. Navdata often draws one line as two nodes a
 // few metres apart, so the call is about one of them, not necessarily the nearest. Null for anything else
 // ("Crossing taxiway Y6." names no hold). Every sentence of the frame's one utterance is tried, so a hold-line
@@ -677,6 +677,12 @@ static (List<TaxiNode> nodes, string call, bool crossing)? HoldLineCall(TaxiGrap
         {
             if (n.Type != TaxiNodeType.HoldShort && n.Type != TaxiNodeType.ILSHoldShort) continue;
             string spoken = string.IsNullOrEmpty(n.HoldShortName) ? "runway" : n.HoldShortName;
+#if !OLDAPP
+            // The guard calls a runway by the end the route used (RouteRunwayCrossings.AsTheRouteNames), the
+            // node by the end nearer to it: the same line under either.
+            foreach (string end in RouteRunwayCrossings.ExtractRunwayDesignators(name))
+                spoken = RouteRunwayCrossings.AsTheRouteNames(null, "Runway " + end, spoken);
+#endif
             if (!string.Equals(spoken, name, StringComparison.Ordinal)) continue;
             double d = TaxiGraph.CalculateDistanceMeters(lat, lon, n.Latitude, n.Longitude);
             if (d < 45) nodes.Add((n, d));

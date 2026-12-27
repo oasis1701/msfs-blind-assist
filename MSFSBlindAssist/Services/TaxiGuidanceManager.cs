@@ -4538,6 +4538,8 @@ public partial class TaxiGuidanceManager : IDisposable
         if (pick == null || pick.Value.NodeId == _lastIncursionWarnedNodeId)
             return;
         string rwy = pick.Value.SpokenName;
+        // Spoken by the runway end the route was announced with; the judgements below keep the scenery's name.
+        string said = RouteRunwayCrossings.LineAsTheRouteNames(_route, _route?.DestinationName, pick.Value.NodeId, rwy);
         var pickNode = _graph.Nodes[pick.Value.NodeId];
         if (pick.Value.OnRoute && inIncursionCooldown)
             return;
@@ -4555,10 +4557,13 @@ public partial class TaxiGuidanceManager : IDisposable
                 _isLandingExitRoute, _rolloutRunway.RunwayID, rwy,
                 AbsLateralFromRunwayMeters(lat, lon, _rolloutRunway.StartLat, _rolloutRunway.StartLon, _rolloutRunwayHeadingTrue),
                 AbsLateralFromRunwayMeters(pickNode.Latitude, pickNode.Longitude, _rolloutRunway.StartLat, _rolloutRunway.StartLon, _rolloutRunwayHeadingTrue));
-            if (!vacatingOwnRunway)
-                SpeakNow(PlannedLineIsACrossing(pick.Value.NodeId)
-                    ? $"Crossing {rwy}."
-                    : $"Passing the {rwy} hold line.");
+            bool crossing = PlannedLineIsACrossing(pick.Value.NodeId);
+            // A line passed on the way to the next stop and called just like it: "Passing the … hold line." would
+            // sound as if that stop were already behind. Only the sentence goes, as for the stop itself above.
+            bool theNextStopsName = !crossing && _route != null && IsNamedLikeTheNextStop(said, _route.Segments, _currentSegmentIndex,
+                scheduledHsNodeId >= 0 ? scheduledHsNodeId : laterStopHsNodeId);
+            if (!vacatingOwnRunway && !theNextStopsName)
+                SpeakNow(crossing ? $"Crossing {said}." : $"Passing the {said} hold line.");
         }
         else if (_route != null && IsTrackingRoute(lat, lon, headingTrue))
         {
@@ -4581,11 +4586,11 @@ public partial class TaxiGuidanceManager : IDisposable
         }
         else if (inIncursionCooldown)
         {
-            QueueSpeech($"Warning: approaching {rwy}, off route.");
+            QueueSpeech($"Warning: approaching {said}, off route.");
         }
         else
         {
-            SpeakNow($"Warning: approaching {rwy}, off route.");
+            SpeakNow($"Warning: approaching {said}, off route.");
         }
         _lastIncursionWarnedNodeId = pick.Value.NodeId;
         _lastIncursionWarningTime = MSFSBlindAssist.Utils.SimClock.UtcNow;
@@ -4646,6 +4651,20 @@ public partial class TaxiGuidanceManager : IDisposable
             return -1;
         bool countdownBegun = nodeId == countdownNodeId && anyTierLatched;
         return countdownBegun || stop.AlongMetres + toCurrentEndMetres <= lookaheadMetres ? nodeId : -1;
+    }
+
+    /// <summary>
+    /// Is this what the countdown calls the route's next stop, the node <see cref="CountdownStopNodeForGuard"/> found?
+    /// Sceneries paint two lines of one name behind each other (EDDF M17, 49 m apart). Only a stop still being held
+    /// short of counts: a cleared one is not announced as a stop. Pure — <c>IncursionGuardRunwayNameTests</c>.
+    /// </summary>
+    internal static bool IsNamedLikeTheNextStop(string said, IReadOnlyList<TaxiRouteSegment> segments, int currentIndex, int stopNodeId)
+    {
+        if (stopNodeId < 0) return false;
+        for (int i = Math.Max(0, currentIndex); i < segments.Count; i++)
+            if (segments[i].IsHoldShortPoint && segments[i].ToNode?.NodeId == stopNodeId)
+                return string.Equals(segments[i].HoldShortRunway, said, StringComparison.OrdinalIgnoreCase);
+        return false;
     }
 
     /// <summary>
