@@ -1190,17 +1190,8 @@ public partial class MainForm
                     textBox.GotFocus += (s3, e3) => seedFromCurrent();
                 }
 
-                // Enter in the box applies the value, as every dedicated dialog does through
-                // AcceptButton. A bare TextBox swallows Enter, so a blind pilot who typed a squawk and
-                // pressed Enter heard nothing at all and flew on the old code (found in review
-                // 2026-09-07). SuppressKeyPress stops the WinForms ding.
-                textBox.KeyDown += (s4, e4) =>
-                {
-                    if (e4.KeyCode != Keys.Enter) return;
-                    e4.SuppressKeyPress = true;
-                    e4.Handled = true;
-                    ApplyTyped();
-                };
+                // Enter applies the value, as every dedicated dialog does through AcceptButton; the next entry replaces it.
+                MSFSBlindAssist.Controls.TypedPanelField.Wire(textBox, ApplyTyped);
 
                 void ApplyTyped()
                 {
