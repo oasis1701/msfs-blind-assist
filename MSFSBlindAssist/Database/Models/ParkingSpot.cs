@@ -21,6 +21,7 @@ public class ParkingSpot
     public GateSource Source { get; set; } = GateSource.Navdata;
     public string? VdgsType { get; set; }              // e.g. "SafeDockT42", "Marshaller"
     public double? MaxWingspanMeters { get; set; }     // GSX "maxwingspan"
+    public bool GsxIgnorePreferredExit { get; set; }   // GSX "ignorepreferredexit": its docking takes the foremost door ([DCK-50])
     /// <summary>
     /// True for a stand GSX's Remote API published with NONE of its profile-derived fields: no
     /// <c>heading</c> and no <c>hasJetway</c>. No GSX profile section covers such a stand, so its

@@ -64,7 +64,7 @@ public sealed partial class GsxStopTable
     // "default": GSX's own stop, the same as at a stand without a stop function.
     private static bool TryRest(string text, out GsxOffset offset)
     {
-        offset = GsxOffset.Zero;
+        offset = GsxOffset.ByDoor;
         if (text.Trim().Equals("default", StringComparison.OrdinalIgnoreCase)) return true;
         if (!TryMetres(text, out double along)) return false;
         offset = new GsxOffset(along, 0);

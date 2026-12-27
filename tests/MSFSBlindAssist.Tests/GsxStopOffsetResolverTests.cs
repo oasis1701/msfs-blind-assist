@@ -339,13 +339,21 @@ public sealed class GsxStopOffsetResolverTests : IDisposable
         Assert.Null(Along("KMIA", "GATE_D", "D", 2, "", B77W));
     }
 
+    // [DCK-50]: without a stop function GSX puts the door on the stop; one that answers zero leaves the nosewheel there.
     [Fact]
-    public void No_profile_no_function_and_no_aircraft_are_a_plain_zero()
+    public void A_stand_without_a_function_goes_by_the_door_and_a_function_s_zero_does_not()
     {
-        Assert.Equal(0.0, Along("EDDM", "GATE", "", 1, "", B77W));
-        Write("eddm-x.py", Stands("GATE : {\n\t\t1 : (Names, ),\n\t}"));
-        Assert.Equal(0.0, Along("EDDM", "GATE", "", 1, "", B77W));
-        Assert.Equal(0.0, Along("EDDM", "GATE", "", 1, "", null));
+        GsxOffset? Offset(string? icao, int number, GsxAircraftId? ac)
+            => new GsxStopOffsetResolver(new GsxProfileLocator(_dir)).Resolve(icao, "GATE", "", number, "", ac);
+
+        Assert.Equal(GsxOffset.ByDoor, Offset("EDDM", 1, B77W));   // no profile
+        Assert.Equal(GsxOffset.ByDoor, Offset(null, 1, B77W));
+        Write("eddm-x.py", Stands("GATE : {\n\t\t1 : (Names, ),\n\t\t2 : (Names, own, ),\n\t}") + "def own(aircraftData):\n    return Distance()\n");
+        Assert.Equal(GsxOffset.ByDoor, Offset("EDDM", 1, B77W));
+        Assert.Equal(GsxOffset.ByDoor, Offset("EDDM", 1, null));
+        Assert.Equal(GsxOffset.Zero, Offset("EDDM", 2, B77W));
+        Write("eddm-x_handler.py", "def onEnterAirport(self):\n    getGate().setStopPositionOffset(0)\n");
+        Assert.Equal(GsxOffset.Zero, Offset("EDDM", 1, B77W));     // nor does one the handler sets
     }
 
     // The simulator names no type for the aircraft, and the stand has an offset for some types.

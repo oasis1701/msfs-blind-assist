@@ -3,8 +3,9 @@ using System.Collections.Generic;
 namespace MSFSBlindAssist.Services.Gsx;
 
 /// <summary>
-/// The stop offset a GSX <c>.py</c> profile gives a stand and an aircraft. <see cref="GsxOffset.Zero"/>
-/// when the profile gives none; null when it gives one that cannot be read. Never throws.
+/// The stop offset a GSX <c>.py</c> profile gives a stand and an aircraft. <see cref="GsxOffset.ByDoor"/>
+/// when the stand has no stop function, <see cref="GsxOffset.Zero"/> when it has one that gives this aircraft
+/// none; null when it gives one that cannot be read. Never throws.
 /// </summary>
 public static class GsxPyOffsetEvaluator
 {
@@ -19,11 +20,10 @@ public static class GsxPyOffsetEvaluator
     public static GsxOffset? Evaluate(
         GsxPyProfileReader profile, string? group, string? concourse, int number, string? suffix, GsxAircraftId? ac)
     {
-        if (profile == null) return GsxOffset.Zero;
-        var functions = profile.OffsetFunctions(group, concourse, number, suffix);
-        // An aircraft of unknown type: a function there may give it an offset, so not zero ([DCK-48]).
-        if (ac == null) return functions.Count == 0 ? GsxOffset.Zero : null;
-        return Evaluate(profile, functions, ac);
+        var functions = profile?.OffsetFunctions(group, concourse, number, suffix);
+        if (functions is not { Count: > 0 }) return GsxOffset.ByDoor;
+        // An aircraft of unknown type: the function may give it an offset, so not zero ([DCK-48]).
+        return ac == null ? null : Evaluate(profile!, functions, ac);
     }
 
     /// <summary>

@@ -52,6 +52,7 @@ public static class GsxGateMapper
         // spuriously filtered out.
         Radius = g.MaxWingspanMeters.HasValue ? g.MaxWingspanMeters.Value / 2.0 : 100.0,
         HasJetway = g.HasJetway,
+        GsxIgnorePreferredExit = g.IgnorePreferredExit,
         AirlineCodes = g.AirlineCodes,
         Source = GateSource.Gsx,
         VdgsType = string.IsNullOrWhiteSpace(g.VdgsType) ? null : g.VdgsType,

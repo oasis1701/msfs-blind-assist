@@ -18,6 +18,7 @@ public sealed class GsxGate
     public double? StopLongitude { get; set; }              // parkingsystem_stopposition lon
     public double? StopHeading { get; set; }                // parkingsystem_stopposition heading
     public bool HasJetway { get; set; }
+    public bool IgnorePreferredExit { get; set; }           // "ignorepreferredexit"
     public int GsxType { get; set; }                        // raw .ini "type" (fallback only)
     public double? MaxWingspanMeters { get; set; }          // "maxwingspan" — primary size source
     public string VdgsType { get; set; } = string.Empty;    // "parkingsystem" (e.g. SafeDockT42, Marshaller)

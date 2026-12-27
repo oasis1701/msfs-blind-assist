@@ -4052,7 +4052,8 @@ perpendicular (right = +), via an equirectangular metres→degrees conversion. E
 cue (along-track, lineup, milestones) then references the shifted stop. **Deice
 areas keep the offset at `GsxOffset.Zero`**. `GsxOffset.Zero`
 is the default and a strict no-op — the shift is skipped entirely, so behaviour is
-byte-identical to having no offset. No profile or no function for the stand is `Zero`;
+byte-identical to having no offset. No profile or no function for the stand is
+`GsxOffset.ByDoor`: a door stops on the position, not the nosewheel (DCK-50);
 an offset that is there and cannot be told (a parse error, an aircraft of unknown type)
 is null, and docking guides to the parking position and says so (DCK-48).
 The applied offset is logged (`stopOffL` / `stopOffLat`) in `docking.log`.
@@ -4166,8 +4167,10 @@ contact point of its `flight_model.cfg`. An aircraft with neither goes by its ty
 aircraft's `gsx.cfg`, or 92 % of the published wheelbase, which errs short. If none is known the datum never goes past the parking
 position, and the engage phrase says so.
 
-**Never subtract the door offset** (`gsx.cfg` `[exit] pos`): it says where the door
-is on the airframe. See DCK-16 for the history and for what is still unproven.
+**A stand whose profile gives it no stop function and no stop table is the exception:** there
+GSX puts a door on the stop position, the preferred one where the stand has a jetway and that door
+is no more than 15 m behind the nosewheel, else the one furthest ahead (DCK-50). Never use the door where the profile gives an
+offset, 0 included. See DCK-16 for the history and for what is still unproven.
 
 **The other thing `gsx.cfg` feeds: the door SIDE cue.**
 `Services/Gsx/GsxAirplaneProfile.cs` reads each aircraft's `gsx.cfg`

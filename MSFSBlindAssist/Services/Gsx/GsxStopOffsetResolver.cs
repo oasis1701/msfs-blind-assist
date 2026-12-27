@@ -4,7 +4,7 @@ namespace MSFSBlindAssist.Services.Gsx;
 /// Resolves the GSX per-aircraft stop offset for a gate from the airport's <c>.py</c> profile and the
 /// profile's handler script (both parsed once, by path + last-write-time). An offset the handler sets with
 /// <c>gate.setStopPositionOffset</c> replaces the profile's own, as GSX's manual says. Returns
-/// <see cref="GsxOffset.Zero"/> when there is none (no profile, no function) and null when there is one that
+/// <see cref="GsxOffset.ByDoor"/> when there is none (no profile, no function: [DCK-50]) and null when there is one that
 /// cannot be told (not readable, or no aircraft type to ask it for): docking then guides to the parking
 /// position and says so ([DCK-48]).
 /// Never throws.
@@ -34,7 +34,7 @@ public sealed class GsxStopOffsetResolver
     public GsxOffset? Resolve(string? icao, string? group, string? concourse, int number, string? suffix, GsxAircraftId? ac,
         GsxStopTable? table = null)
     {
-        if (string.IsNullOrWhiteSpace(icao)) return GsxOffset.Zero;
+        if (string.IsNullOrWhiteSpace(icao)) return GsxOffset.ByDoor;
         try
         {
             // "Gate 317 A" of the group GATE_A: the letter is the group's, and GSX gives a script no suffix for it ([DCK-48]).
@@ -47,7 +47,7 @@ public sealed class GsxStopOffsetResolver
             if (table != null) return table.For(ac);
             return _locator.TryFindPyProfile(icao, out string profile)
                 ? GsxPyOffsetEvaluator.Evaluate(Get(profile, GsxPyProfileReader.Load), group, concourse, number, suffix, ac)
-                : GsxOffset.Zero;
+                : GsxOffset.ByDoor;
         }
         catch
         {

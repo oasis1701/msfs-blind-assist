@@ -4,11 +4,12 @@ namespace MSFSBlindAssist.Services.Gsx;
 
 /// <summary>
 /// Reads GSX per-aircraft gsx.cfg files (package folders + %APPDATA%\Virtuali\Airplanes)
-/// and exposes the preferred passenger door's geometry (lateral side + longitudinal
-/// position) and wingspan, keyed by ICAO type — nothing hardcoded. Docking consumes the
-/// door SIDE (the spoken "jetway on your left/right" cue) and the nosewheel distance
+/// and exposes the passenger doors' geometry (lateral side + longitudinal position) and
+/// wingspan, keyed by ICAO type — nothing hardcoded. Docking consumes the door SIDE (the
+/// spoken "jetway on your left/right" cue) and the nosewheel distance
 /// (<see cref="GetNosewheel"/>), which places the aircraft datum short of GSX's stop
-/// position ([DCK-16]). The door's longitudinal value is parsed for diagnostics only.
+/// position ([DCK-16]); at a stand without a stop function the door does that
+/// (<see cref="GetDoors"/>, [DCK-50]).
 /// </summary>
 
 public enum DoorSide { Unknown, Left, Right }
@@ -22,7 +23,13 @@ public enum DoorSide { Unknown, Left, Right }
 public readonly record struct GsxAircraftGeometry(double DoorLongitudinalMetres, double DoorLateralMetres, double? WingspanMetres)
 {
     public DoorSide Side => DoorLateralMetres < 0 ? DoorSide.Left : (DoorLateralMetres > 0 ? DoorSide.Right : DoorSide.Unknown);
+
+    /// <summary>The longitudinal value of the passenger door furthest ahead, whichever one is preferred.</summary>
+    public double ForemostDoorMetres { get; init; } = DoorLongitudinalMetres;
 }
+
+/// <summary>The doors GSX itself holds for the aircraft it has loaded, of type <paramref name="Icao"/> ([DCK-50]).</summary>
+public readonly record struct GsxLiveDoors(string Icao, GsxAircraftGeometry Doors);
 
 public sealed class GsxAirplaneProfile
 {
@@ -89,13 +96,8 @@ public sealed class GsxAirplaneProfile
     /// </summary>
     public (double? Metres, string Source) GetNosewheel(string? loadedAircraftFile, string? icaoType, bool scan = true)
     {
-        var aircraft = new LoadedAircraftFiles(loadedAircraftFile, PackageDirs);
-        string icao = aircraft.Icao.Length > 0 ? aircraft.Icao : GsxNosewheel.CanonicalIcao(icaoType);
-
-        // GSX keeps every variant below one aircraft folder (a350\900, a350\1000), so there the type must match.
-        var pilotCopies = aircraft.Names.SelectMany(name => EnumerateCfgBounded(Path.Combine(GsxAirplanes, name), "gsx.cfg", MaxScanDepth - 1))
-            .Select(ReadLines).Where(lines => GsxNosewheel.GsxCfgIcao(lines) == icao);
-        foreach (string[] lines in pilotCopies.Concat(aircraft.Copies("gsx.cfg")))
+        var (aircraft, icao) = Loaded(loadedAircraftFile, icaoType);
+        foreach (string[] lines in OwnGsxCfgs(aircraft, icao))
             if (GsxNosewheel.ParseGsxCfg(lines) is { } own) return (own, "gsx.cfg");
         foreach (string[] lines in aircraft.Merged("flight_model.cfg"))
             if (GsxNosewheel.ParseFlightModel(lines) is { } wheel) return (wheel, "flight_model.cfg");
@@ -104,6 +106,34 @@ public sealed class GsxAirplaneProfile
         if (scan && Current.Nosewheel.TryGetValue(icao, out double cfg)) return (cfg, "gsx.cfg of the type");
         return GsxNosewheel.TypeFallback(icao) is { } estimate ? (estimate, "type table") : (null, "none");
     }
+
+    /// <summary>
+    /// Where the loaded aircraft's passenger doors are, which place it at a stand without a stop function ([DCK-50]): those
+    /// GSX says it holds (<paramref name="live"/>), unless they are still another aircraft's; else its own gsx.cfg files in the
+    /// order <see cref="GetNosewheel"/> takes them, then, with <paramref name="scan"/>, one of the same type.
+    /// Null when none has a door: no other file gives one, and there is no estimate.
+    /// </summary>
+    public GsxAircraftGeometry? GetDoors(string? loadedAircraftFile, string? icaoType, bool scan = true, GsxLiveDoors? live = null)
+    {
+        var (aircraft, icao) = Loaded(loadedAircraftFile, icaoType);
+        if (live is { } gsx && GsxNosewheel.CanonicalIcao(gsx.Icao) is { Length: > 0 } held
+            && (held == icao || held == GsxNosewheel.CanonicalIcao(icaoType))) return gsx.Doors;
+        foreach (string[] lines in OwnGsxCfgs(aircraft, icao))
+            if (ParseGeometry(lines).geom is { } own) return own;
+        return scan ? GetGeometry(icao) : null;
+    }
+
+    private (LoadedAircraftFiles Files, string Icao) Loaded(string? loadedAircraftFile, string? icaoType)
+    {
+        var aircraft = new LoadedAircraftFiles(loadedAircraftFile, PackageDirs);
+        return (aircraft, aircraft.Icao.Length > 0 ? aircraft.Icao : GsxNosewheel.CanonicalIcao(icaoType));
+    }
+
+    // GSX keeps every variant below one aircraft folder (a350\900, a350\1000), so there the type must match.
+    private IEnumerable<string[]> OwnGsxCfgs(LoadedAircraftFiles aircraft, string icao)
+        => aircraft.Names.SelectMany(name => EnumerateCfgBounded(Path.Combine(GsxAirplanes, name), "gsx.cfg", MaxScanDepth - 1))
+            .Select(ReadLines).Where(lines => GsxNosewheel.GsxCfgIcao(lines) == icao)
+            .Concat(aircraft.Copies("gsx.cfg"));
 
     private string GsxAirplanes => _gsxAirplanes ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Virtuali", "Airplanes");
@@ -207,12 +237,10 @@ public sealed class GsxAirplaneProfile
             }
         }
         if (!haveAircraft) return (null, null);
-        // choose preferred exit section
-        string? chosen = preferred >= 1 ? $"exit{preferred}" : firstExitName;
-        if (chosen != null && exitByName.TryGetValue(chosen, out var pos))
-            return (icao, new GsxAircraftGeometry(pos.lon, pos.lat, wingspan));
-        if (firstExitName != null && exitByName.TryGetValue(firstExitName, out var pos2))
-            return (icao, new GsxAircraftGeometry(pos2.lon, pos2.lat, wingspan));
+        // choose preferred exit section: preferredexit counts from 0, the sections from 1 ([DCK-50])
+        if (exitByName.TryGetValue($"exit{preferred + 1}", out var pos)
+            || (firstExitName != null && exitByName.TryGetValue(firstExitName, out pos)))
+            return (icao, new GsxAircraftGeometry(pos.lon, pos.lat, wingspan) { ForemostDoorMetres = exitByName.Values.Max(exit => exit.lon) });
         return (icao, null);
     }
 

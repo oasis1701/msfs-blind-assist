@@ -204,26 +204,32 @@ public sealed class GsxService : IDisposable
     /// <c>handlerData</c> patch has arrived yet, or it arrived in an unexpected shape.
     /// <c>handlerData</c> itself (the flat state store's "handlerData" key) is the ~1.7 MB
     /// <c>{aircraft, airport, gate, simbrief}</c> blob GSX republishes once per airport or
-    /// aircraft change; only its <c>airport</c> member is read here, and only on demand —
+    /// aircraft change; its <c>airport</c> member is read only on demand —
     /// <see cref="Services.GateDataSource"/> calls this once per airport change (it keeps its
     /// own cache), never on a hot path. Never throws: a malformed shape degrades to null,
     /// exactly like the capability genuinely being absent. Thread-safe — reads through
     /// <see cref="GsxRemoteState.TryGet"/>, which locks internally, so this is safe to call
     /// from the UI thread regardless of when the WebSocket receive loop last wrote it.
     /// </summary>
-    public JsonElement? GetHandlerDataAirport()
+    public JsonElement? GetHandlerDataAirport() => HandlerDataMember("airport");
+
+    /// <summary>GSX's current <c>handlerData.aircraft</c>, the aircraft it has loaded (see
+    /// <see cref="Services.Gsx.Remote.GsxRemoteAircraftReader"/>); the same guarantees as <see cref="GetHandlerDataAirport"/>.</summary>
+    public JsonElement? GetHandlerDataAircraft() => HandlerDataMember("aircraft");
+
+    private JsonElement? HandlerDataMember(string name)
     {
         try
         {
             if (!_state.TryGet("handlerData", out var handlerData) || handlerData.ValueKind != JsonValueKind.Object)
                 return null;
-            if (!handlerData.TryGetProperty("airport", out var airport) || airport.ValueKind != JsonValueKind.Object)
+            if (!handlerData.TryGetProperty(name, out var member) || member.ValueKind != JsonValueKind.Object)
                 return null;
-            return airport;
+            return member;
         }
         catch (Exception ex)
         {
-            Log.Debug("Gsx", $"GetHandlerDataAirport failed: {ex.Message}");
+            Log.Debug("Gsx", $"Reading handlerData.{name} failed: {ex.Message}");
             return null;
         }
     }
@@ -272,6 +278,8 @@ public sealed class GsxService : IDisposable
     // (and disturb screen-reader focus) on every progress tick.
     public event EventHandler? ActiveServicesChanged;
     public event EventHandler? SettingsChanged;
+    // Fires with every move of HandlerDataVersion: GSX (re)published its airport, aircraft or gate.
+    public event EventHandler? HandlerDataChanged;
 
     // ─────────────────────────────────────────────────────────────────────
     // Internal state.
@@ -758,6 +766,7 @@ public sealed class GsxService : IDisposable
                 // events an equivalent set of individual patches would have,
                 // so a form already open resyncs instead of going stale.
                 HandlerDataVersion++;
+                HandlerDataChanged?.Invoke(this, EventArgs.Empty);
                 ApplyMenu();
                 MenuChanged?.Invoke(this, EventArgs.Empty);
                 // ApplyServices recomputes LastTooltip itself (see its
@@ -881,8 +890,9 @@ public sealed class GsxService : IDisposable
 
             case "handlerData":
                 // Not parsed here — GateDataSource reads it on demand via
-                // GetHandlerDataAirport(). Only the staleness token moves.
+                // GetHandlerDataAirport(), MainForm the aircraft's doors. Only the staleness token moves.
                 HandlerDataVersion++;
+                HandlerDataChanged?.Invoke(this, EventArgs.Empty);
                 break;
         }
     }

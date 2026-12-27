@@ -82,9 +82,10 @@ public sealed class GsxStopTableTests : IDisposable
     public void Default_and_nothing_are_GSX_s_own_stop()
     {
         const string table = "[stop_table_2]\nname = Table 1\nmarks = []\nothers = default\n";   // VOBL's
-        Assert.Equal(GsxOffset.Zero, Offset(Stand + table, "A320"));
-        Assert.Equal(GsxOffset.Zero, Offset(Stand + table, "C172"));                              // no unrecognised: as others
-        Assert.Equal(GsxOffset.Zero, Offset(Stand + "[stop_table_2]\nmarks = []\n", "A320"));
+        Assert.Equal(GsxOffset.ByDoor, Offset(Stand + table, "A320"));
+        Assert.Equal(GsxOffset.ByDoor, Offset(Stand + table, "C172"));                            // no unrecognised: as others
+        Assert.Equal(GsxOffset.ByDoor, Offset(Stand + "[stop_table_2]\nmarks = []\n", "A320"));
+        Assert.Equal(GsxOffset.Zero, Offset(Stand + "[stop_table_2]\nmarks = []\nothers = 0\n", "A320"));   // a number: the nosewheel
     }
 
     [Theory]

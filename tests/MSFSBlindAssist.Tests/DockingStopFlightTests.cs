@@ -133,6 +133,18 @@ public sealed class DockingStopFlightTests : IDisposable
         Assert.Equal("Parked at the stop. Guidance complete.", _docking.GetStatusAnnouncement());
     }
 
+    // GSX brings a door to this stop. Without the aircraft's doors the nosewheel is stopped there, up to 14 m short.
+    [Fact]
+    public void An_unknown_door_is_said_and_docking_is_not_called_complete()
+    {
+        _docking.SetStopOffset(GsxOffset.ByDoor);
+        Roll(-20, -19);
+        Assert.EndsWith(" Door position unknown, guiding to a point short of the GSX stop.", _docking.GetStatusAnnouncement());
+        Assert.Contains("Door position unknown, guiding to a point short of the GSX stop.", _speech.All[0]);
+        Roll(-19, -6.75);    // 17.40 - 24.22
+        Assert.Equal("Stop. Aligned with gate. Parking brake.", _speech.All[^1]);
+    }
+
     // The aircraft then stands on the parking position, short of GSX's stop: nothing GSX called complete.
     [Fact]
     public void An_unknown_nosewheel_ends_without_the_claim_that_gsx_docking_is_complete()

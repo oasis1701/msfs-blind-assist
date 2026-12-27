@@ -6144,7 +6144,7 @@ public class TaxiAssistForm : Form
     /// A380 = 6.3 m). <see cref="Services.DockingStopResolver"/> applies it, together with the
     /// nosewheel distance, and leaves it out at a gate without a stop position to count from.
     /// Resolves the aircraft id from SimConnect ICAO + wingspan.
-    /// No profile or no function yields <see cref="Services.Gsx.GsxOffset.Zero"/>; an offset that is there and
+    /// No profile or no function yields <see cref="Services.Gsx.GsxOffset.ByDoor"/> ([DCK-50]); an offset that is there and
     /// cannot be told (not readable, or no aircraft type) yields null, which docking says ([DCK-48]). Never throws.
     /// Docking asks again when the loaded aircraft changes, on a background thread.
     /// </summary>

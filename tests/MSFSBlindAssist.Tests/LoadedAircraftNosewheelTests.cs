@@ -131,6 +131,34 @@ public sealed class LoadedAircraftNosewheelTests : IDisposable
         Assert.Equal((null, "none"), Profile().GetNosewheel(null, "ZZZZ"));
     }
 
+    // The doors place the aircraft where the profile has no stop function ([DCK-50]): the loaded aircraft's, like the nosewheel.
+    [Fact]
+    public void The_doors_come_from_the_loaded_aircraft_before_another_of_its_type()
+    {
+        static string Doors(string icao, int preferred, double second) => FormattableString.Invariant(
+            $"[aircraft]\nicaotype = {icao}\npreferredexit = {preferred}\n[exit1]\npos = -2.9 25.8 0\n[exit2]\npos = -2.9 {second} 0\n[exit3]\nname = none\n[exit4]\npos = -2.9 -26.9 0");
+        Aircraft("a", @"X\gsx.cfg", Doors("A35K", 0, 9.0));   // counted from 0, the sections from 1
+        string cfg = Aircraft("own", @"A350\presets\x\1000\config\aircraft.cfg", Type("A35K"));
+        GsxAircraftGeometry ofTheType = Profile().GetDoors(cfg, "A35K")!.Value;
+        Assert.Equal((25.8, 25.8), (ofTheType.DoorLongitudinalMetres, ofTheType.ForemostDoorMetres));
+        Assert.Null(Profile().GetDoors(cfg, "A35K", scan: false));
+
+        Aircraft("own", @"A350\presets\x\1000\config\gsx.cfg", Doors("A35K", 1, 9.37));
+        GsxAircraftGeometry own = Profile().GetDoors(cfg, "A35K", scan: false)!.Value;
+        Assert.Equal((9.37, 25.8), (own.DoorLongitudinalMetres, own.ForemostDoorMetres));
+
+        // GSX's copy for the pilot is the one GSX itself uses.
+        Write(@"Airplanes\A350\1000\gsx.cfg", Doors("A35K", 1, 9.5));
+        Assert.Equal(9.5, Profile().GetDoors(cfg, "A35K", scan: false)!.Value.DoorLongitudinalMetres);
+        Assert.Null(Profile().GetDoors(null, "ZZZZ"));
+
+        // What GSX says it holds goes before every file, once it is the loaded aircraft's.
+        var held = new GsxAircraftGeometry(25.93, -2.7, null);
+        Assert.Equal(held, Profile().GetDoors(cfg, "A35K", scan: false, new GsxLiveDoors("A35K", held)));
+        Assert.Equal(9.5, Profile().GetDoors(cfg, "A35K", scan: false, new GsxLiveDoors("B77W", held))!.Value.DoorLongitudinalMetres);
+        Assert.Null(Profile().GetDoors(null, "", scan: false, new GsxLiveDoors("", held)));
+    }
+
     // GSX's own spelling and the simulator's meet in the canonical designator.
     [Theory]
     [InlineData("A380")]
@@ -160,7 +188,7 @@ public sealed class LoadedAircraftNosewheelTests : IDisposable
         Assert.Contains("simConnectManager.LoadedAircraftFileChanged += OnLoadedAircraftFileChanged;", Source("MSFSBlindAssist", "MainForm.cs"));
         string main = Source("MSFSBlindAssist", "MainForm.AircraftSwitch.cs");
         Assert.Contains("GetNosewheel(file, icaoType)", main);
-        Assert.Contains("SetNosewheelDistance(", main);
+        Assert.Contains("SetNosewheelDistance(nosewheel.Metres, doors)", main);
         Assert.Contains("dockingGuidanceManager.RefreshStopOffset();", main);
         Assert.Contains("_dockingManager.SetStopOffset(() => ReadGsxStopOffset(spot, icao));", Source("MSFSBlindAssist", "Forms", "TaxiAssistForm.cs"));
     }

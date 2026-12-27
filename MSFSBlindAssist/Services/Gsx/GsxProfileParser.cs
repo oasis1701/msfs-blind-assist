@@ -256,6 +256,9 @@ public static class GsxProfileParser
             case "hasjetway":
                 g.HasJetway = val.Trim() == "1";
                 break;
+            case "ignorepreferredexit":
+                g.IgnorePreferredExit = val.Trim() == "1";
+                break;
             case "type":
                 if (int.TryParse(val.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int t))
                     g.GsxType = t;

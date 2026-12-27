@@ -32,6 +32,15 @@ public class GsxOffsetTests
         Assert.Equal(new GsxOffset(0.0, 0.0), zero);
     }
 
+    // No stop function is not a function that answers zero: GSX puts the door there, not the nosewheel ([DCK-50]).
+    [Fact]
+    public void A_stand_without_a_stop_function_is_told_apart_from_a_zero_offset()
+    {
+        Assert.Equal((0.0, 0.0, true), (GsxOffset.ByDoor.LongitudinalMetres, GsxOffset.ByDoor.LateralMetres, GsxOffset.ByDoor.AlignsDoor));
+        Assert.NotEqual(GsxOffset.Zero, GsxOffset.ByDoor);
+        Assert.False(GsxOffset.Zero.AlignsDoor);
+    }
+
     // --- Universal aircraft-id derivation (never-seen designators still work) --
 
     [Fact]

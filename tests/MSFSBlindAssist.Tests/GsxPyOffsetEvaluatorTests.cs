@@ -18,13 +18,13 @@ public class GsxPyOffsetEvaluatorTests
     private static GsxAircraftId Ac(string icao, int idMajor, int idMinor, string group = "", string arc = "")
         => new(icao, idMajor, idMinor, group, arc);
 
-    // --- Null / miss degradation to GsxOffset.Zero ------------------------------
+    // --- No stop function: GsxOffset.ByDoor ([DCK-50]) ------------------------------
 
     [Fact]
-    public void Null_profile_degrades_to_Zero()
+    public void Null_profile_goes_by_the_door()
     {
         var off = GsxPyOffsetEvaluator.Evaluate(null!, 66, "", Ac("B77W", 777, 300))!.Value;
-        Assert.Equal(GsxOffset.Zero, off);
+        Assert.Equal(GsxOffset.ByDoor, off);
     }
 
     private const string GateOnlyPy =
@@ -35,19 +35,19 @@ public class GsxPyOffsetEvaluatorTests
         "    return Distance()\n";
 
     [Fact]
-    public void Null_aircraft_id_is_unknown_at_a_stand_with_a_function_and_Zero_without()
+    public void Null_aircraft_id_is_unknown_at_a_stand_with_a_function_and_the_door_without()
     {
         var profile = GsxPyProfileReader.FromText(GateOnlyPy);
         Assert.Null(GsxPyOffsetEvaluator.Evaluate(profile, 66, "", null!));
-        Assert.Equal(GsxOffset.Zero, GsxPyOffsetEvaluator.Evaluate(profile, 67, "", null!));
+        Assert.Equal(GsxOffset.ByDoor, GsxPyOffsetEvaluator.Evaluate(profile, 67, "", null!));
     }
 
     [Fact]
-    public void Unmapped_gate_number_degrades_to_Zero()
+    public void Unmapped_gate_number_goes_by_the_door()
     {
         var profile = GsxPyProfileReader.FromText(GateOnlyPy);
         var off = GsxPyOffsetEvaluator.Evaluate(profile, 999, "", Ac("B77W", 777, 300))!.Value;
-        Assert.Equal(GsxOffset.Zero, off);
+        Assert.Equal(GsxOffset.ByDoor, off);
     }
 
     // --- ByIdMajor idiom ---------------------------------------------------------

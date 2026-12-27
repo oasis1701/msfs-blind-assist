@@ -477,10 +477,8 @@ public partial class MainForm
     /// <summary>
     /// Called when SimConnect resolves the loaded aircraft's ICAO type designator.
     /// Looks up the aircraft's gsx.cfg geometry and feeds the preferred-door SIDE to the
-    /// docking guidance manager (the "jetway on your left/right" cue). The longitudinal
-    /// door offset is deliberately NOT plumbed anywhere — the stop math aligns the aircraft
-    /// DATUM to the stop position (see the comment block in DockingGuidanceManager); the
-    /// offset's only former consumer was a telemetry column.
+    /// docking guidance manager (the "jetway on your left/right" cue). Where the doors are
+    /// along the aircraft goes with the nosewheel distance (<see cref="UpdateNosewheelDistance"/>).
     /// </summary>
     private void OnAircraftIcaoTypeDetected(object? sender, string icaoType)
     {
@@ -540,12 +538,24 @@ public partial class MainForm
     /// <summary>The simulator named the loaded aircraft's file: its own nosewheel distance can be read.</summary>
     private void OnLoadedAircraftFileChanged(object? sender, EventArgs e) => UpdateNosewheelDistance();
 
+    private Services.Gsx.GsxLiveDoors? _gsxDoors;
+
+    /// <summary>GSX published its aircraft: it goes by those doors ([DCK-50]). Kept over a restart of GSX, whose first frame
+    /// holds none: docking would move its stop for the moment.</summary>
+    private void OnGsxHandlerDataChanged(object? sender, EventArgs e)
+    {
+        if (Services.Gsx.Remote.GsxRemoteAircraftReader.ReadDoors(_gsxService?.GetHandlerDataAircraft()) is not { } doors
+            || doors == _gsxDoors) return;
+        _gsxDoors = doors;
+        UpdateNosewheelDistance();
+    }
+
     private int _nosewheelRequest;
 
     /// <summary>
-    /// Gives docking the loaded aircraft's nosewheel distance, which places its datum short of GSX's stop
-    /// position ([DCK-16]). Runs when the simulator names the aircraft's file and again when it names the type;
-    /// only the newest run may answer, so an earlier aircraft's never outlives it.
+    /// Gives docking the loaded aircraft's nosewheel distance and doors, which place its datum short of GSX's stop
+    /// position ([DCK-16], [DCK-50]). Runs when the simulator names the aircraft's file, when it names the type and when GSX
+    /// publishes the doors; only the newest run may answer, so an earlier aircraft's never outlives it.
     /// </summary>
     private void UpdateNosewheelDistance()
     {
@@ -553,6 +563,7 @@ public partial class MainForm
         if (!GsxLikelyInstalled()) return;   // no GSX, no GSX stop position
         string? file = simConnectManager.LoadedAircraftFile;
         string? icaoType = simConnectManager.CurrentAircraftIcaoType;
+        Services.Gsx.GsxLiveDoors? live = _gsxDoors;
 
         System.Threading.Tasks.Task.Run(() =>
         {
@@ -561,20 +572,23 @@ public partial class MainForm
             {
                 // The aircraft's own files, or the type's estimate, at once; the scan of every package only when it has none.
                 var found = _gsxAirplaneProfile.GetNosewheel(file, icaoType, scan: false);
-                said = Publish(found);
-                if (!said || found.Source is not ("type table" or "none")) return;
+                var doors = _gsxAirplaneProfile.GetDoors(file, icaoType, scan: false, live);
+                said = Publish(found, doors);
+                if (!said || (doors != null && found.Source is not ("type table" or "none"))) return;
                 var scanned = _gsxAirplaneProfile.GetNosewheel(file, icaoType);
-                if (scanned != found) Publish(scanned);
+                var scannedDoors = _gsxAirplaneProfile.GetDoors(file, icaoType, live: live);
+                if (scanned != found || scannedDoors != doors) Publish(scanned, scannedDoors);
             }
-            catch { if (!said) Publish((null, "failed")); /* never the last aircraft's: docking then says it is unknown */ }
+            catch { if (!said) Publish((null, "failed"), null); /* never the last aircraft's: docking then says it is unknown */ }
         });
 
-        bool Publish((double? Metres, string Source) nosewheel)
+        bool Publish((double? Metres, string Source) nosewheel, Services.Gsx.GsxAircraftGeometry? doors)
         {
             if (request != System.Threading.Volatile.Read(ref _nosewheelRequest)) return false;
-            dockingGuidanceManager?.SetNosewheelDistance(nosewheel.Metres);
+            dockingGuidanceManager?.SetNosewheelDistance(nosewheel.Metres, doors);
             _dockingAircraftLog.Info(string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                "nosewheel={0:F2} ({1})  ICAO=\"{2}\"  file=\"{3}\"", nosewheel.Metres, nosewheel.Source, icaoType, file));
+                "nosewheel={0:F2} ({1})  door={4:F2} foremost={5:F2}  ICAO=\"{2}\"  file=\"{3}\"", nosewheel.Metres, nosewheel.Source, icaoType, file,
+                doors?.DoorLongitudinalMetres, doors?.ForemostDoorMetres));
             return true;
         }
     }

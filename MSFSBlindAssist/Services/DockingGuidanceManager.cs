@@ -106,8 +106,10 @@ public sealed class DockingGuidanceManager : IDisposable
     private GsxOffset? _stopOffset = GsxOffset.Zero; // GSX per-aircraft stop offset (metres); Zero = the stop position itself, null = cannot be read
     private Func<GsxOffset?>? _stopOffsetSource;     // reads it for the loaded aircraft; null = nobody to ask
     private double? _nosewheelMetres;  // nosewheel ahead of the datum; null = not known
+    private GsxAircraftGeometry? _doors; // where the passenger doors are; null = not known
     private bool _nosewheelUnknown;    // the current stop was resolved without it (spoken at engage)
     private bool _offsetUnknown;       // ... or without the profile's offset for this aircraft (spoken too)
+    private bool _doorUnknown;         // ... or without the door GSX puts on the stop there (spoken too)
     private bool _shortOfParking;      // the stop resolved without the nosewheel lies behind the parking position
     private bool _atGsxStop;           // the current stop puts the nosewheel on GSX's own (DockingStop.AtGsxStop)
     // Cue 2: GSX gatedistancethreshold override for engage range (null = use DockingGeometry.EngageRangeMetres).
@@ -220,7 +222,7 @@ public sealed class DockingGuidanceManager : IDisposable
         {
             string unknown = StopUnknownClause();
             string what = _gate?.IsDeiceArea == true ? "deicing pad"
-                : _completedGood && unknown.Length > 0 && !(_nosewheelUnknown && _shortOfParking) ? "parking position" : "stop";
+                : _completedGood && (_nosewheelUnknown || _offsetUnknown) && !(_nosewheelUnknown && _shortOfParking) ? "parking position" : "stop";
             // A CONCLUDED good park is finished, not a position to keep holding — "Hold position."
             // would invite the pilot to keep steering to a park that is already verified square
             // and on the stop. The bad endings (overshoot / lateral miss / askew) say again what
@@ -248,10 +250,12 @@ public sealed class DockingGuidanceManager : IDisposable
         }
     }
 
-    /// <summary>Said where the stop is only the parking position: a VDGS display will disagree with it. Empty otherwise.</summary>
+    /// <summary>Said where the stop is only the parking position, or the nosewheel's where GSX goes by a door: a VDGS display
+    /// will disagree with it. Empty otherwise.</summary>
     private string StopUnknownClause()
         => _nosewheelUnknown ? $" Nosewheel distance unknown, guiding to {(_shortOfParking ? "a point short of " : "")}the parking position."
-            : _offsetUnknown ? " GSX stop for this aircraft unknown, guiding to the parking position." : "";
+            : _offsetUnknown ? " GSX stop for this aircraft unknown, guiding to the parking position."
+            : _doorUnknown ? " Door position unknown, guiding to a point short of the GSX stop." : "";
 
     /// <summary>Set (or clear) the destination gate the pilot is taxiing to. Resets state + audio.</summary>
     public void SetDestinationGate(ParkingSpot? gate)
@@ -274,17 +278,19 @@ public sealed class DockingGuidanceManager : IDisposable
 
     /// <summary>
     /// How far the nosewheel stands ahead of the aircraft datum (<see cref="GsxNosewheel"/>), or null when
-    /// not known: docking then guides to the parking position and says so.
+    /// not known: docking then guides to the parking position and says so. <paramref name="doors"/>: the same
+    /// aircraft's doors, which count instead at a stand without a stop function ([DCK-50]).
     /// </summary>
-    public void SetNosewheelDistance(double? metres) { lock (_lock) { _nosewheelMetres = metres; } }
+    public void SetNosewheelDistance(double? metres, GsxAircraftGeometry? doors = null)
+    { lock (_lock) { (_nosewheelMetres, _doors) = (metres, doors); } }
 
     /// <summary>
     /// GSX per-aircraft stop offset (metres) from the destination gate's <c>.py</c> profile —
     /// <c>LongitudinalMetres</c> forward along the gate stop heading, <c>LateralMetres</c>
     /// perpendicular (right = +). Shifts the stop TARGET so the park ends where GSX's VDGS
-    /// would stop this airframe, instead of the bare navdata base. <see cref="GsxOffset.Zero"/>
-    /// (the default, and the value for deice areas) leaves the stop where it is. Null when the profile
-    /// moves it by an amount that cannot be read: docking then guides to the parking position and says so.
+    /// would stop this airframe. <see cref="GsxOffset.Zero"/> (the default, and the value for deice areas) leaves the
+    /// nosewheel on the stop, <see cref="GsxOffset.ByDoor"/> (no function there) puts a door on it ([DCK-50]). Null when the
+    /// profile moves it by an amount that cannot be read: docking then guides to the parking position and says so.
     /// </summary>
     public void SetStopOffset(GsxOffset? offset) { lock (_lock) { _stopOffset = offset; } }
 
@@ -299,11 +305,14 @@ public sealed class DockingGuidanceManager : IDisposable
     public void RefreshStopOffset()
     {
         Func<GsxOffset?>? source;
-        lock (_lock) { source = _stopOffsetSource; }
+        int asked;
+        lock (_lock) { source = _stopOffsetSource; asked = ++_stopOffsetAsked; }
         if (source == null) return;
         GsxOffset? offset = source();   // reads files: outside the lock
-        lock (_lock) { if (ReferenceEquals(source, _stopOffsetSource)) _stopOffset = offset; }
+        lock (_lock) { if (asked == _stopOffsetAsked && ReferenceEquals(source, _stopOffsetSource)) _stopOffset = offset; }
     }
+
+    private int _stopOffsetAsked;      // only the newest question answers: two aircraft events run on two threads
 
     /// <summary>
     /// Override the engage range (metres) from the gate's GSX <c>gatedistancethreshold</c> value.
@@ -352,14 +361,15 @@ public sealed class DockingGuidanceManager : IDisposable
                     return;
                 }
 
-                // Where the DATUM must stop: GSX's stop position is a nosewheel position, so the
-                // resolver takes the nosewheel distance off it. A stand without one, and a deice
+                // Where the DATUM must stop: GSX's stop position is a nosewheel position, or a door's,
+                // so the resolver takes that distance off it. A stand without one, and a deice
                 // pad, keep their point. All of it is computed BEFORE any distance, so every cue
                 // (distM/alongM/lineup/milestones) speaks of the same stop.
-                DockingStop stop = DockingStopResolver.Resolve(_gate, _stopOffset, _nosewheelMetres);
+                DockingStop stop = DockingStopResolver.Resolve(_gate, _stopOffset, _nosewheelMetres, _doors);
                 double sLat = stop.Latitude, sLon = stop.Longitude, centerHdg = stop.HeadingTrue;
                 _nosewheelUnknown = stop.NosewheelUnknown;
                 _offsetUnknown = stop.OffsetUnknown;
+                _doorUnknown = stop.DoorUnknown;
                 _shortOfParking = stop.DesiredAlong < -0.5;
                 _atGsxStop = stop.AtGsxStop;
                 if (stop.Clamped && !_occupancyClampLogged)
@@ -371,9 +381,9 @@ public sealed class DockingGuidanceManager : IDisposable
                 double distM = NavigationCalculator.CalculateDistance(lat, lon, sLat, sLon) * DockingGeometry.MetresPerNm;
                 double brg = NavigationCalculator.CalculateBearing(lat, lon, sLat, sLon);
                 double hdgErr = DockingGeometry.NormalizeDeg180(brg - centerHdg);
-                // Forward distance from the datum to the point the DATUM must reach. The nosewheel
+                // Forward distance from the datum to the point the DATUM must reach. The nosewheel or door
                 // distance is already inside that point (DockingStopResolver, [DCK-16]): never take
-                // it, or a door offset, off here as well.
+                // it off here as well.
                 double alongM = DockingGeometry.AlongTrackMetres(distM, hdgErr);
                 _lastAlongM = alongM;
                 bool moved = _retryPending
@@ -923,13 +933,13 @@ public sealed class DockingGuidanceManager : IDisposable
                 System.Globalization.CultureInfo.InvariantCulture,
                 "state={0} gs={1:F1} dist={2:F1} along={3:F1} " +
                 "hdgErr={4:F1} lineupErr={5:F1} crossFt={6:F1} stopHdgTrue={7:F1} acHdgTrue={8:F1} " +
-                "stopOffL={9:F2} stopOffLat={10:F2} nosewheel={16:F2} deice={11} " +
+                "stopOffL={9:F2} stopOffLat={10:F2} byDoor={17} nosewheel={16:F2} deice={11} " +
                 "stopLat={12:F8} stopLon={13:F8} acLat={14:F8} acLon={15:F8}",
                 _state, gs, distM, alongM,
                 hdgErr, lineupErr, crossFt, stopHeadingTrue, acHdgTrue,
                 _stopOffset?.LongitudinalMetres, _stopOffset?.LateralMetres,
                 _gate?.IsDeiceArea == true, stopLat, stopLon, acLat, acLon,
-                _nosewheelMetres));
+                _nosewheelMetres, _stopOffset?.AlignsDoor));
         }
         catch { /* logging must never break docking */ }
     }

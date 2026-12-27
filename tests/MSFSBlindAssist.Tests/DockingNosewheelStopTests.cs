@@ -148,19 +148,105 @@ public class DockingNosewheelStopTests
         Assert.Equal(0.0, DatumAlong(Stand(gap, threshold), GsxOffset.Zero, null), 0.01);
     }
 
+    // iniBuilds' A350-1000, its gsx.cfg: door 1 at 25.80 m (preferred), the nosewheel at 28.09 m. And one that prefers its second door.
+    private static readonly GsxAircraftGeometry A35KDoors = new(25.80, -2.9, 64.8);
+    private static readonly GsxAircraftGeometry SecondDoorPreferred = new(16.0, -2.9, 64.8) { ForemostDoorMetres = 25.80 };
+
+    // [DCK-50]: no stop function and no stop table, so GSX puts a door on its stop. RJAA 18: 2.2 m further than the nosewheel put it.
+    [Fact]
+    public void Without_a_stop_function_the_door_stops_on_the_gsx_stop()
+    {
+        DockingStop stop = DockingStopResolver.Resolve(Stand(40.0, 60.0), GsxOffset.ByDoor, 28.09, A35KDoors);
+        Assert.Equal((14.20, true), (Math.Round(stop.Latitude * DockingGeometry.MetresPerDegLat, 2), stop.AtGsxStop));
+    }
+
+    // The preferred door counts only where a jetway goes to it and the profile does not say to ignore it; else the foremost one.
+    [Theory]
+    [InlineData(true, false, 24.0)]
+    [InlineData(true, true, 14.20)]
+    [InlineData(false, false, 14.20)]
+    public void The_door_is_the_preferred_one_only_at_a_jetway_that_does_not_ignore_it(bool jetway, bool ignorePreferred, double expected)
+    {
+        ParkingSpot stand = Stand(40.0, 60.0);
+        (stand.HasJetway, stand.GsxIgnorePreferredExit) = (jetway, ignorePreferred);
+        DockingStop stop = DockingStopResolver.Resolve(stand, GsxOffset.ByDoor, 28.09, SecondDoorPreferred);
+        Assert.Equal(expected, stop.Latitude * DockingGeometry.MetresPerDegLat, 0.05);
+    }
+
+    // GSX takes a preferred door up to 15 m behind the nosewheel, else the first one. Measured at YPPH 12 with the door moved
+    // in the A350-1000's gsx.cfg (13.15 and 13.05), and unmoved: the A350-900's and the 777-300ER's second door is taken,
+    // the A350-1000's (9.37) is not.
+    [Theory]
+    [InlineData(28.09, 25.80, 13.15, 13.15)]
+    [InlineData(28.09, 25.80, 13.05, 25.80)]
+    [InlineData(28.09, 25.80, 9.37, 25.80)]
+    [InlineData(24.22, 22.01, 9.97, 9.97)]
+    [InlineData(26.70, 25.92, 15.62, 15.62)]
+    [InlineData(null, 25.80, 16.0, 25.80)]      // cannot be told: the one that stops shorter
+    public void A_preferred_door_far_behind_the_nosewheel_is_not_taken(double? nosewheel, double first, double preferred, double onTheStop)
+    {
+        var doors = new GsxAircraftGeometry(preferred, -2.9, 64.8) { ForemostDoorMetres = first };
+        ParkingSpot stand = Stand(40.0, 60.0);
+        stand.HasJetway = true;
+        Assert.Equal(40.0 - onTheStop,
+            DockingStopResolver.Resolve(stand, GsxOffset.ByDoor, nosewheel, doors).Latitude * DockingGeometry.MetresPerDegLat, 0.05);
+    }
+
+    // A function that answers zero, or any offset, is an offset of the nosewheel: the doors do not count.
+    [Theory]
+    [InlineData(0.0, 11.91)]
+    [InlineData(3.0, 14.91)]
+    public void With_a_stop_function_the_nosewheel_stops_there(double offset, double expected)
+        => Assert.Equal(expected, DockingStopResolver.Resolve(Stand(40.0, 60.0), new GsxOffset(offset, 0), 28.09, A35KDoors).Latitude
+            * DockingGeometry.MetresPerDegLat, 0.05);
+
+    [Fact]
+    public void Without_a_usable_door_the_nosewheel_stops_there()
+    {
+        foreach (GsxAircraftGeometry? doors in new GsxAircraftGeometry?[] { null, new(-15.0, 2.0, null) })
+        {
+            DockingStop short_ = DockingStopResolver.Resolve(Stand(40.0, 60.0), GsxOffset.ByDoor, 28.09, doors);
+            Assert.Equal(11.91, short_.Latitude * DockingGeometry.MetresPerDegLat, 0.05);
+            Assert.Equal((false, true), (short_.AtGsxStop, short_.DoorUnknown));   // up to 14 m short: not "GSX docking complete"
+        }
+        // The door alone is enough: nothing is unknown then.
+        DockingStop stop = DockingStopResolver.Resolve(Stand(40.0, 60.0), GsxOffset.ByDoor, null, A35KDoors);
+        Assert.Equal((14.20, false, false, true),
+            (Math.Round(stop.Latitude * DockingGeometry.MetresPerDegLat, 2), stop.NosewheelUnknown, stop.DoorUnknown, stop.AtGsxStop));
+    }
+
+    // A light aircraft without doors in GSX's data (DA40, nosewheel 1.49 m ahead) loses nothing worth a word, and where the
+    // profile gave an offset the door was never asked for.
+    [Fact]
+    public void A_door_nobody_needs_is_not_unknown()
+    {
+        foreach (DockingStop stop in new[]
+        {
+            DockingStopResolver.Resolve(Stand(40.0, 60.0), GsxOffset.ByDoor, 1.49),
+            DockingStopResolver.Resolve(Stand(40.0, 60.0), new GsxOffset(0, 0), 28.09),
+        })
+            Assert.Equal((true, false), (stop.AtGsxStop, stop.DoorUnknown));
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(0.9)]
+    public void A_stop_on_the_parking_position_is_a_datum_position_for_the_door_too(double gap)
+        => Assert.Equal(0.0, DockingStopResolver.Resolve(Stand(gap), GsxOffset.ByDoor, 28.09, A35KDoors).Latitude, 6);
+
     // PHNL C5: the author left the stop on the parking position and counts the nosewheel from it.
     [Fact]
     public void An_offset_from_a_stop_on_the_parking_position_still_counts_from_it()
         => Assert.Equal(2.1, DatumAlong(Stand(0), new GsxOffset(28.8, 0), 26.7), 0.05);
 
-    // "GSX docking complete." is said only where the nosewheel stands on GSX's stop.
+    // "GSX docking complete." is said only where GSX takes the aircraft as docked: on its stop, or held back at its circle's edge.
     [Theory]
     [InlineData(17.4, 9.62, 24.22, 25.0, true)]     // OTHH A7
     [InlineData(25.0, 12.0, 8.0, 25.0, true)]       // held back ahead: GSX took an aircraft placed like this (KBOS E13)
     [InlineData(4.0, 0.0, 26.7, 15.0, false)]       // brought forward to the circle: the nosewheel is 9.7 m past the stop
     [InlineData(0.0, 0.0, 26.7, 25.0, false)]       // a stop on the parking position, where the datum is put
     [InlineData(17.4, 9.62, null, 25.0, false)]
-    public void Only_a_nosewheel_on_the_gsx_stop_is_at_it(double gap, double offset, double? nosewheel, double threshold, bool atStop)
+    public void The_gsx_docking_is_complete_only_where_gsx_counts_it(double gap, double offset, double? nosewheel, double threshold, bool atStop)
         => Assert.Equal(atStop, DockingStopResolver.Resolve(Stand(gap, threshold), new GsxOffset(offset, 0), nosewheel).AtGsxStop);
 
     [Fact]

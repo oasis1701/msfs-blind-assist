@@ -263,6 +263,7 @@ public static class GsxRemoteParkingReader
             Radius = maxWingspan.HasValue ? maxWingspan.Value / 2.0 : 100.0,
 
             HasJetway = ReadBool(p, "hasJetway"),
+            GsxIgnorePreferredExit = ReadBool(p, "ignorePreferredExit"),
             AirlineCodes = AirlineCodesJoined(p),
 
             // GSX sends neither `heading` nor `hasJetway` for a stand no profile section covers

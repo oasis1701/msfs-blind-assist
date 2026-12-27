@@ -316,7 +316,7 @@ public partial class MainForm : Form
     private Forms.GsxDialogForm? _gsxDialogForm;
 
     // Per-aircraft gsx.cfg geometry — docking consumes the door SIDE (the spoken "jetway on
-    // your left/right" cue) and the nosewheel distance; the stop math takes no door offset.
+    // your left/right" cue), the nosewheel distance, and the doors for a stand without a stop function ([DCK-50]).
     // Constructed once; background scan is warmed at startup so the first docking session has them ready.
     // Thread-safe internally (single-flight Lazy build).
     private MSFSBlindAssist.Services.Gsx.GsxAirplaneProfile _gsxAirplaneProfile = null!;
@@ -825,6 +825,7 @@ public partial class MainForm : Form
         // stopped on disconnect; tolerates GSX not being installed (the
         // service logs and exposes a status string for the form to bind to).
         _gsxService = new GsxService(this.Handle, announcer);
+        _gsxService.HandlerDataChanged += OnGsxHandlerDataChanged;
         _gsxService.AnnounceWhenFormHidden =
             MSFSBlindAssist.Settings.SettingsManager.Current.GsxBackgroundMonitoring;
 

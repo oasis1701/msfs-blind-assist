@@ -13,10 +13,16 @@ public readonly record struct DockingStop(
     bool Clamped, double BaseStopAlong, double DesiredAlong, double ClampedAlong)
 {
     /// <summary>
-    /// The nosewheel is on GSX's stop when the datum reaches this point, so docking may say that GSX's docking is complete. Not
-    /// where the parking position stands in for the stop, nor where the datum was brought forward into the circle ([DCK-18]).
+    /// GSX takes the aircraft here as docked, so docking may say that GSX's docking is complete: the nosewheel, or the door GSX
+    /// goes by, is on GSX's stop, or held back before it at the edge of GSX's circle, where GSX still counts it as parked
+    /// (KBOS E13). Not where the parking position stands in for the stop, where the datum was brought forward into the circle
+    /// ([DCK-18]), nor where the door is not known.
     /// </summary>
     public bool AtGsxStop { get; init; }
+
+    /// <summary>GSX puts a door on this stop and that door is not known: the nosewheel stops there, short of it by at most its
+    /// own distance from the datum (a 777-300ER 11 m, an A350-900 14 m).</summary>
+    public bool DoorUnknown { get; init; }
 }
 
 /// <summary>
@@ -27,6 +33,11 @@ public readonly record struct DockingStop(
 /// position. So the datum stops the nosewheel distance short of GSX's stop. Measured on the Safedock
 /// display of OTHH A7 on 2026-12-24 (iniBuilds A350-900): 17.40 + 9.62 - 24.22 = 2.80 m past the
 /// parking position reads "OK 0.1"; the datum on the stop itself read "TOO FAR 20.2 mt".
+/// </para>
+/// <para>
+/// A stand whose profile gives it no stop function and no stop table has a DOOR stop there instead
+/// ([DCK-50]). Measured at RJAA 18 on 2026-12-27 (iniBuilds A350-1000, nosewheel 28.09 m, door 25.80 m):
+/// with the nosewheel on the stop position GSX wanted 2.2 m more.
 /// </para>
 /// </summary>
 public static class DockingStopResolver
@@ -41,8 +52,30 @@ public static class DockingStopResolver
     public static double OccupancyReachMetres(ParkingSpot gate)
         => gate.GsxRectLength / 2 ?? gate.GateDistanceThreshold ?? DockingGeometry.UnsetOccupancyMetres;
 
+    /// <summary>
+    /// How far behind the nosewheel GSX still takes the preferred door ([DCK-50]). Measured at YPPH 12 on 2026-12-28 with
+    /// the A350-1000's second door moved in its <c>gsx.cfg</c>: 14.94 m is taken, 15.04 m is not.
+    /// </summary>
+    private const double PreferredDoorReachMetres = 15.0;
+
+    /// <summary>A nosewheel no further ahead of the datum than this (a light aircraft's) is as good as its door: GSX publishes
+    /// no doors for many of them, and nothing worth a word is lost.</summary>
+    private const double DoorCountsMetres = 3.0;
+
+    // The door GSX puts on the stop: the preferred one where there is a jetway for it, unless the profile says to ignore
+    // that or it is too far back (or that cannot be told: too short is safer than too far), else the one furthest ahead.
+    // One behind the datum is not taken: far past the stand, and nobody has measured it.
+    private static double? DoorMetres(ParkingSpot gate, GsxAircraftGeometry? doors, double? nosewheelMetres)
+    {
+        bool preferred = gate.HasJetway && !gate.GsxIgnorePreferredExit
+            && nosewheelMetres - doors?.DoorLongitudinalMetres <= PreferredDoorReachMetres;
+        return (preferred ? doors?.DoorLongitudinalMetres : doors?.ForemostDoorMetres) is > 0 and var door ? door : null;
+    }
+
     /// <param name="offset">Null: the profile moves the stop, and by how much cannot be read ([DCK-48]).</param>
-    public static DockingStop Resolve(ParkingSpot gate, GsxOffset? offset, double? nosewheelMetres)
+    /// <param name="doors">Used where <paramref name="offset"/> is <see cref="GsxOffset.ByDoor"/>; not known, the nosewheel
+    /// stops there, short of GSX's stop (<see cref="DockingStop.DoorUnknown"/>).</param>
+    public static DockingStop Resolve(ParkingSpot gate, GsxOffset? offset, double? nosewheelMetres, GsxAircraftGeometry? doors = null)
     {
         double heading = gate.StopHeading ?? gate.Heading;
         if (gate.GsxStopUnknown) return new DockingStop(gate.Latitude, gate.Longitude, heading, false, true, false, 0, 0, 0);
@@ -59,16 +92,20 @@ public static class DockingStopResolver
         // shifts it, because then nobody measured a nosewheel there (about 100 stands: VCBI, WSSL, KATL ...).
         if (offset is not { } shift)
             return new DockingStop(gate.Latitude, gate.Longitude, heading, false, true, false, 0, 0, 0);
-        if (shift == GsxOffset.Zero
+        if (shift is { LongitudinalMetres: 0, LateralMetres: 0 }
             && NavigationCalculator.CalculateDistance(gate.Latitude, gate.Longitude, stopLat, stopLon) * DockingGeometry.MetresPerNm <= SamePointMetres)
             return new DockingStop(gate.Latitude, gate.Longitude, heading, false, false, false, 0, 0, 0);
 
-        double nosewheel = nosewheelMetres ?? 0.0;
-        DockingGeometry.ShiftStopMetres(stopLat, stopLon, heading, -nosewheel, 0.0, out double baseLat, out double baseLon);
+        // What stops on GSX's mark, metres ahead of the datum. The door moves the stop like an offset does, so the
+        // circle below measures its base with the nosewheel.
+        double? door = shift.AlignsDoor ? DoorMetres(gate, doors, nosewheelMetres) : null;
+        double? onMark = door ?? nosewheelMetres;
+        bool doorUnknown = shift.AlignsDoor && door == null && nosewheelMetres > DoorCountsMetres;
+        DockingGeometry.ShiftStopMetres(stopLat, stopLon, heading, -(nosewheelMetres ?? onMark ?? 0.0), 0.0, out double baseLat, out double baseLon);
         DockingGeometry.ShiftStopMetres(stopLat, stopLon, heading,
-            shift.LongitudinalMetres - nosewheel, shift.LateralMetres, out double lat, out double lon);
+            shift.LongitudinalMetres - (onMark ?? 0.0), shift.LateralMetres, out double lat, out double lon);
 
-        if (nosewheelMetres == null)
+        if (onMark == null)
         {
             // Without the distance the datum would run as far as the nosewheel should. The parking
             // position is where the scenery puts a parked datum, so never go past it: short, not far.
@@ -78,7 +115,8 @@ public static class DockingStopResolver
         }
 
         // The circle below is about the parking position: an estimate of it must not move a stop that is known.
-        if (gate.PositionEstimated) return new DockingStop(lat, lon, heading, false, false, false, 0, 0, 0) { AtGsxStop = true };
+        if (gate.PositionEstimated)
+            return new DockingStop(lat, lon, heading, false, false, false, 0, 0, 0) { AtGsxStop = !doorUnknown, DoorUnknown = doorUnknown };
 
         // Keep the datum where GSX counts the aircraft as parked ([DCK-18]).
         bool clamped = DockingGeometry.ClampStopToOccupancy(
@@ -86,7 +124,8 @@ public static class DockingStopResolver
             out double baseAlong, out double desiredAlong, out double clampedAlong);
         return new DockingStop(lat, lon, heading, false, false, clamped, baseAlong, desiredAlong, clampedAlong)
         {
-            AtGsxStop = clampedAlong <= desiredAlong,   // brought forward, the nosewheel is past GSX's stop
+            AtGsxStop = !doorUnknown && clampedAlong <= desiredAlong,   // brought forward, the nosewheel is past GSX's stop
+            DoorUnknown = doorUnknown,
         };
     }
 }
