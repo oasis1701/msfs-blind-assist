@@ -120,6 +120,16 @@ public sealed class GroundTrafficMonitor : IDisposable
     private bool _exitFilterActive;
     private int _exitFilterDropped;
 
+    /// <summary>
+    /// True while the simulator is paused by the pilot (the Esc menu or active pause). The monitor keeps
+    /// evaluating, but nothing it says by itself is spoken, nor latched: the aircraft stands still, so every
+    /// reminder would come round again and again. What still holds is said after the pause.
+    /// </summary>
+    public Func<bool>? PausedCheck { get; set; }
+    private bool _pauseHoldActive;
+    private int _pauseHoldDropped;
+    private DateTime _lastPausedUtc = DateTime.MinValue;
+
     /// <summary>The taxi route in progress (route ahead, runways, hold facts), or null.</summary>
     public Func<GroundTrafficRouteContext?>? RouteContextProvider { get; set; }
 
@@ -1091,8 +1101,13 @@ public sealed class GroundTrafficMonitor : IDisposable
     {
         lock (_lock)
         {
-            var cutoff = _utcNow().AddMilliseconds(-PRUNE_AGE_MS);
-            var stale = _tracked.Where(kv => kv.Value.LastSeenTime < cutoff)
+            var now = _utcNow();
+            var cutoff = now.AddMilliseconds(-PRUNE_AGE_MS);
+            // A "Stop" is answered once [TRF-14], and in a pause nothing is: an aircraft it was said for is kept until the
+            // pause has been over for as long as any other is kept unseen.
+            if (PausedCheck?.Invoke() == true) _lastPausedUtc = now;
+            bool keepStopped = _lastPausedUtc >= cutoff;
+            var stale = _tracked.Where(kv => kv.Value.LastSeenTime < cutoff && !(keepStopped && kv.Value.StopSpokenUtc != null))
                                  .Select(kv => kv.Key).ToList();
             foreach (var id in stale) _tracked.Remove(id);
         }
@@ -1145,7 +1160,24 @@ public sealed class GroundTrafficMonitor : IDisposable
         }
         FilterForFastLandingExit(candidates);
         if (_idleMode) candidates.RemoveAll(c => !TrafficSpeechPolicy.SpeaksWhileIdle(c.Kind));
+        HoldWhilePaused(candidates);
         Speak(candidates, now);
+    }
+
+    /// <summary>
+    /// While the simulator is paused, drops every candidate but the answer to the pilot's own request, unspoken and so not
+    /// latched. Logged once when it starts and once, with the number of lines it held back, when it ends.
+    /// </summary>
+    private void HoldWhilePaused(List<TrafficCallout> candidates)
+    {
+        bool paused = PausedCheck?.Invoke() == true;
+        if (paused != _pauseHoldActive)
+        {
+            _log.Info(paused ? "ev=pause-hold start" : $"ev=pause-hold end held={_pauseHoldDropped}");
+            _pauseHoldActive = paused;
+            _pauseHoldDropped = 0;
+        }
+        if (paused) _pauseHoldDropped += candidates.RemoveAll(c => !c.Answers);
     }
 
     /// <summary>
@@ -1648,7 +1680,7 @@ public sealed class GroundTrafficMonitor : IDisposable
         if (_watched is not { } w) return;
         void End(string reason) { if (ReferenceEquals(_watched, w)) _watched = null; _log.Info($"ev=watched end id={w.ObjectId} reason={reason}"); }
         void Say(string text, Action onEmitted, double gapFt = 0.0)
-            => candidates.Add(new TrafficCallout(TrafficCalloutKind.Watched, gapFt, text, onEmitted));
+            => candidates.Add(new TrafficCallout(TrafficCalloutKind.Watched, gapFt, text, onEmitted, Answers: !w.Announced));
 
         var v = views.FirstOrDefault(x => x.Ac.ObjectId == w.ObjectId);
         if (v == null)

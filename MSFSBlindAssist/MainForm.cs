@@ -1023,6 +1023,8 @@ public partial class MainForm : Form
                 taxiGuidanceManager.State,
                 simConnectManager.LastKnownPosition?.GroundSpeedKnots,
                 taxiGuidanceManager.IsLandingExitTaxiSteering);
+        // Paused, the aircraft stands still and every reminder came round again ("Move up" each 21 s in active pause, 2026-12-24).
+        groundTrafficMonitor.PausedCheck = () => simConnectManager.IsPaused;
         // The runway watch has its OWN gate: takeoff assist switches on at lineup alignment, and the
         // line-up wait is exactly when traffic landing on or entering the runway matters most, so the
         // watch keeps running until the takeoff roll reaches 30 kt; an unknown ground speed cuts it too

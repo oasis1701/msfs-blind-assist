@@ -226,3 +226,15 @@ Added 2026-11-26.
 - Not checked: A30B and A3ST (no document on Airbus's index), A359 and A35K (the A350 document is 170 MB), A400 (not on the index). The other makers' rows do not yet name a source.
 
 Added 2026-11-27.
+
+## TRF-23
+
+- While the simulator is paused, by the Esc menu or by active pause (`SimStateTracker.Paused`, bits 8 and 4 of `Pause_EX1`; never the full-pause bit 1, [SIM-21]), the ground-traffic monitor says nothing by itself. `HoldWhilePaused` drops the candidates before `TrafficSpeechPolicy.Plan`, unspoken and so neither latched nor counted, the way the fast landing exit's filter does ([TRF-1]). The evaluation itself goes on, so what still holds after the pause is said then, and what no longer does is not.
+- Measured 2026-12-24 in active pause: "Move up. 35 metres to the traffic ahead." at 12:47:15, 12:47:36 and 12:47:57. The monitor knew nothing of a pause; its clock runs on and the aircraft stands still, so every reminder came due again.
+- Only MSFS 2024 is measured. FS2020 may report a pause by the full-pause bit alone (`SimStateTracker`), which is ignored, and the callouts then go on: the guide promises the silence for MSFS 2024 only.
+- "Stop" and "Slow down" are held too: the aircraft cannot move, and either is due again at the first evaluation after the pause.
+- A "Stop" said before the pause is still answered after it ([TRF-14]). An aircraft unseen for 12 s is forgotten (`PruneStaleAircraft`), and one that left during a longer pause took its unanswered "Stop" with it, so nothing was said on resuming. A record with `StopSpokenUtc` set is now kept until 12 s after the pause, and "Clear of ..." comes then (`Paused_a_stop_for_an_aircraft_that_leaves_is_answered_after`).
+- What the pilot asks for is answered: the Alt+G summary, and the first line of a watch ("Watching ..." or "Cannot watch ...", `TrafficCallout.Answers`). That watch's later lines wait.
+- `ground_traffic.log` says `ev=pause-hold start`, then `ev=pause-hold end held=…` with the number of lines held back.
+
+Added 2026-12-24.
