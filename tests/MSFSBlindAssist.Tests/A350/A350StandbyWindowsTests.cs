@@ -13,8 +13,9 @@ public class A350StandbyWindowsTests
     [Fact]
     public void The_isis_windows_keys_and_typed_qnh()
     {
-        Assert.Equal(new[] { "STD/CHANGE", "LS/DIR TO", "MENU", "Minus", "MODE", "Plus" }, A350IsisWindow.Keys.Select(k => k.Label));
-        Assert.Equal(new[] { "A350_ISIS_KNOB_BUTTON_1", "A350_ISIS_LS_1", "A350_ISIS_MENU_1", "A350_ISIS_MINUS_1", "A350_ISIS_MODE_1", "A350_ISIS_PLUS_1" },
+        Assert.Equal(new[] { "STD/CHANGE", "LS/DIR TO", "MENU", "Minus", "MODE", "Plus", "Knob up", "Knob down" }, A350IsisWindow.Keys.Select(k => k.Label));
+        Assert.Equal(new[] { "A350_ISIS_KNOB_BUTTON_1", "A350_ISIS_LS_1", "A350_ISIS_MENU_1", "A350_ISIS_MINUS_1", "A350_ISIS_MODE_1", "A350_ISIS_PLUS_1",
+            "A350_ISIS_KNOB_1#INC", "A350_ISIS_KNOB_1#DEC" },
             A350IsisWindow.Keys.Select(k => k.Row(0)));
         Assert.Equal("A350_ISIS_QNH_SET", A350IsisWindow.QnhRow);
     }
@@ -121,7 +122,7 @@ public class A350StandbyWindowsTests
     {
         var def = Def(new Dictionary<string, double>(StringComparer.Ordinal));
         var sfd = A350Fixtures.Capture("v2_sfd_ground.json");
-        Assert.Equal(A350GroundDisplays.ReadSfd(sfd), def.DisplayFeed("Standby flight display").Read(sfd, 0));
+        Assert.Equal(A350GroundDisplays.ReadSfd(sfd), def.StandbyFeed(1).Read(sfd, 0));
     }
 
     // The SND is fitted or not by the livery on 2.0.0 (INI_OPTION_FO_ISIS; the tablet's Settings page shows it under Equipment): not

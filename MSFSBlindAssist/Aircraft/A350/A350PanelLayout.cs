@@ -240,11 +240,17 @@ public static partial class A350PanelLayout
                 case A350Kinds.Encoder when A350TypedEntry.ForControl(control.Id) is { } typed:
                     // A value the cockpit shows is typed, as the released aircraft type theirs.
                     rows.Add(new A350PlacedRow(typed.Key, typed.Name, A350RowAction.Typed, control, new Dictionary<double, string>()));
+                    // The ISIS's knob also works its menu, which no typed QNH does ([A350-62]): its steps too, as the SND's.
+                    if (typed == A350TypedEntry.IsisQnh) AddSteps();
                     break;
                 case A350Kinds.Encoder:
-                    rows.Add(new A350PlacedRow(control.Key + "#INC", name + " increase", A350RowAction.Increase, control, new Dictionary<double, string>()));
-                    rows.Add(new A350PlacedRow(control.Key + "#DEC", name + " decrease", A350RowAction.Decrease, control, new Dictionary<double, string>()));
+                    AddSteps();
                     break;
+            }
+            void AddSteps()
+            {
+                rows.Add(new A350PlacedRow(control.Key + "#INC", name + " increase", A350RowAction.Increase, control, new Dictionary<double, string>()));
+                rows.Add(new A350PlacedRow(control.Key + "#DEC", name + " decrease", A350RowAction.Decrease, control, new Dictionary<double, string>()));
             }
         }
 

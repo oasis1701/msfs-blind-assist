@@ -579,6 +579,7 @@ public static partial class A350PanelLayout
         // the same keys on each, named as their placards read.
         ["ISIS_KNOB_BUTTON_1"] = "ISIS STD/CHANGE", ["ISIS_LS_1"] = "ISIS LS/DIR TO", ["ISIS_MENU_1"] = "ISIS menu",
         ["ISIS_MINUS_1"] = "ISIS minus", ["ISIS_MODE_1"] = "ISIS mode", ["ISIS_PLUS_1"] = "ISIS plus",
+        ["ISIS_KNOB_1"] = "ISIS set/sel knob",
         ["ISIS_KNOB_BUTTON_2"] = "SND STD/CHANGE", ["ISIS_LS_2"] = "SND LS/DIR TO", ["ISIS_MENU_2"] = "SND menu",
         ["ISIS_MINUS_2"] = "SND minus", ["ISIS_MODE_2"] = "SND mode", ["ISIS_PLUS_2"] = "SND plus",
         ["ISIS_KNOB_2"] = "SND set/sel knob",

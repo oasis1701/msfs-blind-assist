@@ -909,6 +909,8 @@ public partial class IniBuildsA350Definition
         Ecam?.Rebaseline();
         Pfd?.Rebaseline();
         UnitChange?.Rebaseline();
+        _isisIndex = -1;           // the aircraft may list its standby units the other way round now
+        (_secondLight, _secondDimmed) = (null, false);
         ForgetUnitStates();        // and the units' states: the new flight's first reading gives them (review 4, Minor 9)
         DisplayKeyPress.Reset();   // a press before the load is no echo of the new flight's
         _runwayKnob?.Reset();      // the runway condition menu too: its combo empties, the first reading is a baseline

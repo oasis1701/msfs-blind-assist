@@ -411,7 +411,14 @@ public class A350BaroEntryRunTests
     private void TypeIsis(double qnh = 1019) =>
         _def.HandleUIVariableSet(A350IsisWindow.QnhRow, qnh, _def.GetVariables()[A350IsisWindow.QnhRow], _sim, _speech);
 
-    private void Press(string row) => _def.HandleUIVariableSet(row, 1, _def.GetVariables()[row], _sim, _speech);
+    // A press's own waits (its read-back, [A350-62]) stand still: only what a test runs after it moves the monitor on.
+    private void Press(string row)
+    {
+        var delay = _def.Delay;
+        _def.Delay = ms => ms == IniBuildsA350Definition.StandbyPollMs ? new TaskCompletionSource().Task : delay(ms);
+        _def.HandleUIVariableSet(row, 1, _def.GetVariables()[row], _sim, _speech);
+        _def.Delay = delay;
+    }
 
     private bool IsisWritten(double qnh) => _sent.Any(rpn => rpn.StartsWith(
         ((int)Math.Round((qnh - 1) * 16)).ToString(System.Globalization.CultureInfo.InvariantCulture) + " 3 r (>K:2:KOHLSMAN_SET)", StringComparison.Ordinal));

@@ -102,6 +102,7 @@ public partial class IniBuildsA350Definition
             _baroPulls++;   // a side the pilot pulls has not left STD unasked
         if (MovesIsisStd(varKey, simConnect) && DisplayPanels.FirstOrDefault(d => d.Key == SfdDisplay) is { Gauge: { } sfd } isis)
             Pfd?.Pressed(sfd, isis.Index);   // the ISIS's draw from before it says nothing of its STD now
+        int standbyUnit = StandbyUnitOf(varKey);
 
         // An option the aircraft is built without: the cockpit hides its controls and clears their variables.
         if (A350Options.For(control.Id) is { } option && Cached(simConnect, option.Key) is double fitted && fitted < 0.5)
@@ -146,7 +147,8 @@ public partial class IniBuildsA350Definition
         if (CurrentOrigin == A350PressOrigin.FirstOfficer)
             _modes.HoldFirstOfficerPress(row.Key, Clock());   // R24: the First Officer's step line says a knob's new mode
 
-        if (row.Action == A350RowAction.Press && A350UnitStates.PowerKeys.TryGetValue(row.Key, out var powered))
+        if (standbyUnit > 0 && ReadStandbyKeyBack(standbyUnit, row, announcer)) { }   // said once its screen shows it
+        else if (row.Action == A350RowAction.Press && A350UnitStates.PowerKeys.TryGetValue(row.Key, out var powered))
             _ = ConfirmPowerKeyAsync(row, powered, announcer, ++_powerSeq);
         else if (row.Action == A350RowAction.Press && !IsConfirmedOtherThanPressed(row.Key))
             announcer.Announce($"{SaidName(row.Key, row.Name)} pressed");
@@ -339,6 +341,11 @@ public partial class IniBuildsA350Definition
             announcer.Announce(A350BaroEntry.IsisOnStdRefusal);
             return A350WriteOutcome.Refused;
         }
+        if (field == A350TypedEntry.IsisQnh && IsisKnobTaken() is { } taken)
+        {
+            announcer.Announce(taken);
+            return A350WriteOutcome.Refused;
+        }
         if (!CanLand(sim))
         {
             announcer.Announce($"{SaidName(row.Key, row.Name)} unavailable");
@@ -370,6 +377,11 @@ public partial class IniBuildsA350Definition
             if (onStd == true)
             {
                 announcer.Announce(A350BaroEntry.IsisOnStdRefusal);
+                return;
+            }
+            if (IsisKnobTaken() is { } taken)
+            {
+                announcer.Announce(taken);
                 return;
             }
             var plan = A350TypedEntry.Plan(field, value, read);   // leaving STD brings back the setting underneath
@@ -593,7 +605,7 @@ public partial class IniBuildsA350Definition
         }
         if (_disposed || entry != _baroEntry)
             return;   // a newer entry, or the aircraft gone, while it waited for the ISIS (review 2026-11-17, 3)
-        var plan = A350BaroEntry.Plan(typed, Read, isisStd);
+        var plan = A350BaroEntry.Plan(typed, Read, isisStd, IsisKnobTaken());
         if (plan.Refusal != null)
         {
             announcer.Announce(plan.Refusal);

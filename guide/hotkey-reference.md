@@ -403,7 +403,7 @@ Full explanations: [iniBuilds A350](airbus-aircraft.md#airbus-a350).
 - **Output Ctrl+E** — Turn the automatic E/WD callouts on or off: the warnings, cautions and memos rows together.
 - **Output Alt+P** — The PFD window, with FD, LS, VV, the baro and QNH. **Output Alt+N** — The ND window: the ND with every function of it, the airport map, BTV and every EFIS button.
 - **Output Alt+E** — The E/WD window, with the ECAM keys that act on it. **Output Alt+S** — The SD window, with the page keys and the SD knob.
-- **Output Alt+I** — The ISIS window, with its keys and QNH. **Output Alt+Shift+N** — The SND window (the standby navigation display), with its keys and knob.
+- **Output Alt+I** — The ISIS window, with its menu, keys, knob and QNH. **Output Alt+Shift+N** — The SND window (the standby navigation display), with its menu, keys and knob.
 - **Output Ctrl+Shift+C** — Open the MFD window on C/L MENU, the A350's checklists.
 
 Q and A read in metres when the FCU's METRIC ALT button is on.

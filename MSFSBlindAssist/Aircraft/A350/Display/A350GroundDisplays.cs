@@ -1340,8 +1340,12 @@ public static class A350GroundDisplays
     }
 
     /// <summary>The standby flight display: speed and altitude (its tapes), pitch and bank (its ladder), baro, heading (its scale,
-    /// read at the index), position and its source; flags as drawn.</summary>
-    public static IReadOnlyList<string> ReadSfd(A350DrawCapture capture)
+    /// read at the index), position and its source; flags as drawn. With the unit's menu, and whichever picture it draws, by
+    /// <see cref="A350StandbyDisplays"/>.</summary>
+    public static IReadOnlyList<string> ReadSfd(A350DrawCapture capture) => A350StandbyDisplays.Read(capture);
+
+    /// <summary>The flight picture alone, without the texts <see cref="A350StandbyDisplays"/> has read.</summary>
+    internal static IReadOnlyList<string> SfdPicture(A350DrawCapture capture)
     {
         var cells = Cells(capture.Texts);
         var used = new HashSet<DrawnCell>();
@@ -1444,8 +1448,12 @@ public static class A350GroundDisplays
         return string.Create(CultureInfo.InvariantCulture, $"Heading: {(degrees % 360 + 360) % 360:000}, {labels[0].ColourName}");
     }
 
-    /// <summary>The standby navigation display: ground speed, heading source, its heading off the rose, position and its source.</summary>
-    public static IReadOnlyList<string> ReadSnd(A350DrawCapture capture)
+    /// <summary>The standby navigation display: ground speed, heading source, its heading off the rose, position and its source; with the
+    /// unit's menu, and whichever picture it draws, by <see cref="A350StandbyDisplays"/>.</summary>
+    public static IReadOnlyList<string> ReadSnd(A350DrawCapture capture) => A350StandbyDisplays.Read(capture);
+
+    /// <summary>The navigation picture alone, without the texts <see cref="A350StandbyDisplays"/> has read.</summary>
+    internal static IReadOnlyList<string> SndPicture(A350DrawCapture capture)
     {
         var cells = Cells(capture.Texts);
         var used = new HashSet<DrawnCell>();

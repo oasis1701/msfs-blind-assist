@@ -33,12 +33,18 @@ internal static class A350BaroEntry
     /// read as the entry failing (the owner's flight of 2026-11-20, his ruling of 2026-11-21).</summary>
     public const string IsisStillOnStdNotice = "ISIS still on STD.";
 
+    /// <summary>The ISIS's knob turns its menu while that is open, and the navigation display's while the unit shows it: a typed QNH's
+    /// click would turn those ([A350-62]).</summary>
+    public const string IsisMenuOpen = "ISIS not set: its menu is open. Press MENU to leave it.",
+        IsisShowsNavigation = "ISIS not set: it shows the standby navigation display. Press MODE to swap back.";
+
     private static readonly A350TypedField[] Fields = { A350TypedEntry.CaptainQnh, A350TypedEntry.FirstOfficerQnh, A350TypedEntry.IsisQnh };
 
     /// <param name="typed">The value as the pilot typed it, in the sides' unit.</param>
     /// <param name="read">The cached reads, by the fields' <see cref="A350TypedEntry.Inputs"/>.</param>
     /// <param name="isisOnStd">The ISIS's own STD as its display shows it (it has no variable); null when its display cannot say.</param>
-    public static A350BaroEntryPlan Plan(double typed, Func<string, double?> read, bool? isisOnStd = null)
+    /// <param name="isisKnobTaken">Why the ISIS's knob does not turn its QNH now (<see cref="IsisMenuOpen"/>), or null.</param>
+    public static A350BaroEntryPlan Plan(double typed, Func<string, double?> read, bool? isisOnStd = null, string? isisKnobTaken = null)
     {
         if (Fields.SelectMany(A350TypedEntry.Inputs).Any(input => read(input) is null))
             return Refused(A350WritePlan.UnknownPositionRefusal);
@@ -56,14 +62,14 @@ internal static class A350BaroEntry
         var targets = new List<A350BaroTarget> { plans[0] };
         if (!linked)
             targets.Add(plans[1]);
-        if (!withIsis && isisOnStd != true)
+        if (!withIsis && isisOnStd != true && isisKnobTaken == null)
             targets.Add(plans[2]);
         var sidesOnStd = new[] { 1, 2 }.Where(side => Math.Abs(read($"XMLVAR_Baro{side}_Mode")!.Value - 3) < 0.5).ToList();
         // The ISIS on its own STD is said only when it stays behind. With LINKED INSTR at CPT/FO & ISIS and the captain's side on STD
         // the entry is a preset, and the pull that takes the sides off STD brings the ISIS with them: the pilot owes it nothing.
         bool comesWithTheSides = withIsis && sidesOnStd.Contains(1);
         return new A350BaroEntryPlan(null, targets, linked, sidesOnStd,
-            isisOnStd == true && !comesWithTheSides ? IsisStillOnStdNotice : null);
+            isisOnStd == true ? comesWithTheSides ? null : IsisStillOnStdNotice : withIsis ? null : isisKnobTaken);
     }
 
     /// <summary>The ISIS's own STD as its display draws it: an STD line or a baro line; null when it shows neither (dark, not yet read).

@@ -102,6 +102,24 @@ public class A350StandbyDisplayTests
     [InlineData("v2_isis1_sfd_ground")]
     [InlineData("v2_sfd_flight_level_8000")]
     [InlineData("v2_snd_ground_empty")]
+    [InlineData("v2_isis_menu_spd_bug_100")]
+    [InlineData("v2_isis_menu_alt_bug_300")]
+    [InlineData("v2_isis_menu_meters_on")]
+    [InlineData("v2_isis_menu_baro_unit_hpa")]
+    [InlineData("v2_isis_meters")]
+    [InlineData("v2_isis_fix")]
+    [InlineData("v2_isis_alt_bug_qnh_inches")]
+    [InlineData("v2_snd_ground")]
+    [InlineData("v2_snd_menu_edit_fix")]
+    [InlineData("v2_snd_menu_insert_next")]
+    [InlineData("v2_snd_menu_clear_confirm")]
+    [InlineData("v2_snd_entry_lat_degrees")]
+    [InlineData("v2_snd_entry_confirm")]
+    [InlineData("v2_snd_from_and_fix")]
+    [InlineData("v2_isis_fix_bearing")]
+    [InlineData("v2_snd_plan_to")]
+    [InlineData("v2_snd_plan_three_waypoints")]
+    [InlineData("v2_snd_menu_insert_after_plan")]
     [InlineData("v2_bat_0")]
     [InlineData("v2_bat_2_off")]
     [InlineData("v2_hud_cpt_stowed")]
@@ -222,6 +240,17 @@ public class A350StandbyDisplayTests
         var standby = A350GroundDisplays.ReadSfd(sfd with { Texts = sfd.Texts.Select(t => t.Text.Trim() == "1013" ? t with { Text = "0" } : t).ToList() });
         Assert.Contains("Baro: not available", standby);
         Assert.DoesNotContain("Baro: 0, cyan", standby);
+    }
+
+    // The SND on the stand: standing still, the rose turned to 030.
+    [Fact]
+    public void The_standby_navigation_display_reads_its_heading_on_the_stand()
+    {
+        var snd = A350GroundDisplays.ReadSnd(Fixture("v2_snd_ground"));
+        Assert.Contains("Ground speed: 0, green", snd);
+        Assert.Contains("Heading source: IR3, white", snd);
+        Assert.Contains("Heading: 030, white", snd);
+        Assert.DoesNotContain(snd, l => l is "27, white" or "0, white");
     }
 
     // The SFD's LS block (the source over the frequency, magenta) and its LS deviations, two small magenta fills parked at full scale.
