@@ -45,8 +45,10 @@ test('Weight & Balance reads every figure with its label and unit', () => {
   assert.deepStrictEqual(list(open('efb_groundops').els), HEAD.concat(tabs('Weight & Balance'), WB(NO_PLAN)));
   // After the SimBrief import the planned boxes hold the plan's figures.
   assert.deepStrictEqual(list(open('efb_groundops_plan').els), HEAD.concat(tabs('Weight & Balance'), WB(PLANNED)));
-  // After the load: the loaded figures and the new weights.
-  assert.deepStrictEqual(list(open('efb_groundops_loaded').els), HEAD.concat(tabs('Weight & Balance'), WB({ zfw: '166.3', maczfw: '29.4',
+  // After the load: the loaded figures and the new weights, and the banner that says so while it slides over the page.
+  const loaded = list(open('efb_groundops_loaded').els), banner = l => l[0] === 'alert' && l[1] === 'Aircraft load Applied';
+  assert.strictEqual(loaded.filter(banner).length, 1);
+  assert.deepStrictEqual(loaded.filter(l => !banner(l)), HEAD.concat(tabs('Weight & Balance'), WB({ zfw: '166.3', maczfw: '29.4',
     gw: '183.2', macgw: '29.7', pax: '252', paxLoaded: '252', cargo: '6287', cargoLoaded: '6287', fuel: '16903', fuelLoaded: '16903',
     water: '907', waterLoaded: '1220' })));
 });
@@ -187,7 +189,7 @@ test('Maintenance reads each system with its status, its figures and its buttons
     ['line', 'MIN: 10 L'], ['line', 'MAX: 70 L'], ['line', 'Yellow: 42.7 L'], ['line', 'Green: 43.5 L'],
     ['button', 'Refill Hydraulic Fluid'],
     ['h2', 'Engine Oil, Normal'],
-    ['line', 'MIN: 3.7 qt'], ['line', 'ENG: 23.5 qt'], ['line', 'ENG: 23.5 qt'],
+    ['line', 'MIN: 3.7 qt'], ['line', 'ENG 1: 23.5 qt'], ['line', 'ENG 2: 23.5 qt'],
     ['button', 'Refill Engine Oil'],
     ['h2', 'Batteries, Normal'],
     ['line', 'MIN: 5 %'], ['line', 'BATT 1: 95.4 %'], ['line', 'EMER 1: 95.4 %'], ['line', 'EMER 2: 95.4 %'], ['line', 'BATT 2: 95.4 %'],

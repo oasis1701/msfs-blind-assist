@@ -172,6 +172,7 @@ public class FbwEfbForm : Form
         _pageLabel = new Label
         {
             Text = "Page: (unknown)",
+            UseMnemonic = false,   // "Failures & Situations" is a name, not a key
             Location = new Point(10, 36),
             Size = new Size(700, 22),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
@@ -2010,8 +2011,20 @@ public class FbwEfbForm : Form
   // Keyed in-place reconciliation (adopted from Gus's A32NX flyPad). Reusing nodes
   // instead of wiping innerHTML is what stops NVDA's browse cursor resetting to the
   // top on every poll. Full teardown happens ONLY on a real page change.
-  // A toast, a result or a warning line the OIS shows (ois-toast:, ois-result:, ois-warning:) is read where it stands and never takes the focus.
-  function passive(node) { return /\|k:ois-(toast|result|warning):/.test(node.getAttribute('data-key') || ''); }
+  // A toast, a result or a warning line the OIS shows (ois-toast:, ois-result:, ois-warning:) is read where it stands and never takes the
+  // focus; nor does the line saying a value was refused (set-not-taken:).
+  function passive(node) { return /\|k:(ois-(toast|result|warning)|set-not-taken):/.test(node.getAttribute('data-key') || ''); }
+  // A panel the OIS opens over its page (ois-panel:, its title: AIRPORT / RUNWAY, AIRPORT MANAGEMENT, CLIPS MANAGER, CHARTS): read first, so
+  // it stood above the button pressed and nothing said it had opened; closed, the focus fell on any control (flown 2026-12-23).
+  function panel(node) { return /\|k:ois-panel:/.test(node.getAttribute('data-key') || ''); }
+  // One whose title says it is still loading (CHARTS of an airport just chosen) holds the focus on that title until it is in.
+  var loadingPanel = null;
+  function stillLoading(node) { return /, loading$/.test(node.textContent || ''); }
+  function enterPanel(node) {
+    announce(node.textContent || '');
+    for (var x = node.nextSibling; x; x = x.nextSibling) { var c = focusableIn(x); if (c) { c.focus(); return true; } }
+    return false;
+  }
   window.__render = function (payload) {
     var sig = JSON.stringify(payload);
     if (sig === window.__lastRenderSig) return;        // identical payload — nothing to do
@@ -2030,6 +2043,8 @@ public class FbwEfbForm : Form
     var heldNode = held >= 0 ? list.children[held] : null, heldWasCollapsed = !!heldNode && /\(collapsed\)$/.test(heldNode.textContent);
     var alertsBefore = {};
     for (var ab = 0; ab < list.children.length; ab++) if (list.children[ab].getAttribute('data-alert') && !passive(list.children[ab])) alertsBefore[list.children[ab].getAttribute('data-key')] = true;
+    var panelsBefore = {};
+    for (var pb = 0; pb < list.children.length; pb++) if (panel(list.children[pb])) panelsBefore[list.children[pb].getAttribute('data-key')] = 1;
     // The node the pilot's own press came from, remembered before a page change rebuilds the list (a bar or tab press keeps its place).
     var pressedKey = heldNode ? heldNode.getAttribute('data-key') : justPressed ? lastClick.key : null;
     if (justPressed && lastClick.key) pressedKey = lastClick.key;
@@ -2058,6 +2073,9 @@ public class FbwEfbForm : Form
       keys.push(base + '#' + occ);                      // disambiguate duplicate labels
       used[keys[n]] = true;
     }
+    // A chart's pin the pilot switched off under the A350 tablet's PIN filter goes with its chart: no line is left to read ', off'.
+    if (Date.now() - lastClick.at < 5000 && !newPage && lastClick.key && /\|k:charts-(chart|pin):pin:/.test(lastClick.key) && existing[lastClick.key] && !used[lastClick.key])
+      announce(existing[lastClick.key].textContent.replace(/, on$/, ', off'));
     // A removed node that held focus (a flyPad notice's Dismiss button the pilot just pressed, a
     // notice that expired under the cursor) would drop focus to <body>, and the screen reader to
     // an arbitrary place: remember where it stood, between the nearest nodes before and after it
@@ -2115,11 +2133,26 @@ public class FbwEfbForm : Form
         if (ch.getAttribute('data-alert') && !passive(ch) && !alertsBefore[ch.getAttribute('data-key')]) { dialog = ch; break; }
       }
       for (var ak in alertsBefore) if (!used[ak]) closed = true;
+      for (var pk in panelsBefore) if (!used[pk]) closed = true;
+      // A panel the press brought up: its title said, focus on its first control.
+      if (!dialog && justPressed) for (var np = 0; np < list.children.length; np++) {
+        var pn = list.children[np];
+        if (!panel(pn) || panelsBefore[pn.getAttribute('data-key')]) continue;
+        // A panel that follows another (the airport list's title opens AIRPORT MANAGEMENT) keeps the first one's opener.
+        if (!opener || !Object.keys(panelsBefore).length) opener = pressedKey;
+        if (stillLoading(pn)) { loadingPanel = pn; pn.tabIndex = -1; pn.focus(); return; }
+        if (enterPanel(pn)) return;
+      }
+      if (loadingPanel && (!list.contains(loadingPanel) || document.activeElement !== loadingPanel)) loadingPanel = null;
+      if (loadingPanel && !stillLoading(loadingPanel)) { var loadedPanel = loadingPanel; loadingPanel = null; if (enterPanel(loadedPanel)) return; }
       // A list the press opened under its button ('(collapsed)' now '(expanded)'): focus on its first item.
       var opened = heldNode && heldWasCollapsed && heldNode.parentNode === list && /\(expanded\)$/.test(heldNode.textContent);
       var from = dialog && justPressed ? dialog : opened ? heldNode : null;
       if (from) {
-        if (heldNode && heldNode.parentNode === list) opener = heldNode.getAttribute('data-key');
+        // The tablet takes the whole page away while it asks, the button pressed with it: it is back when the dialog closes.
+        // A dialog that follows another keeps the first one's opener.
+        if (dialog && !Object.keys(alertsBefore).length) opener = pressedKey;
+        else if (heldNode && heldNode.parentNode === list) opener = heldNode.getAttribute('data-key');
         for (var nx = from.nextSibling; nx; nx = nx.nextSibling) {
           var fc = ctrlOf(nx);
           if (fc && /^(BUTTON|A|INPUT|SELECT)$/.test(fc.tagName)) { fc.focus(); return; }
@@ -2132,6 +2165,10 @@ public class FbwEfbForm : Form
         opener = null;
         var oc = ctrlOf(openerNode); if (oc && oc.focus) { oc.focus(); return; }
       }
+      // A panel that was open before the window read the page has no button to go back to: the page's title, not whatever control stands there.
+      var panelShut = false;
+      for (var ps in panelsBefore) if (!used[ps]) panelShut = true;
+      if (panelShut && !openerNode && pressed && (!list.contains(document.activeElement) || document.activeElement === document.body)) { title.focus(); return; }
     }
     // Focus the first control now standing where the removed one stood (a control rebuilt in its
     // place, an unkeyed label change, takes it), else the nearest control before it, else the
@@ -2141,6 +2178,9 @@ public class FbwEfbForm : Form
     var target = null, c, p;
     if (holder && anchor) {
       for (c = anchor.nextSibling; c && !target; c = c.nextSibling) target = focusableIn(c);
+      // A last button gone under its field's status line (the A350 tablet's Update Navdata, [A350-56]): that line, with its new
+      // words, never the control before it, which is Logout of Navigraph.
+      if (!target && /\|k:settings-status:/.test(anchor.getAttribute('data-key') || '')) { target = anchor; anchor.tabIndex = -1; }
       for (p = anchor; p && !target; p = p.previousSibling) target = focusableIn(p);
     } else if (holder) {
       if (holderIdx && holderIdx !== '0') {

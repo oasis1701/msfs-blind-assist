@@ -131,8 +131,8 @@ const WITH_PLAN = [
 
 test('Flight Ops without a plan is read as the tablet prints it', () => {
   assert.deepStrictEqual(open('efb_flightops').els.map(e => [shape(e), e.text]), NO_PLAN);
-  // View Route Documents with no plan stays on this page (the warning is a notification, not a page).
-  assert.deepStrictEqual(open('efb_ofp').els.map(e => [shape(e), e.text]), NO_PLAN);
+  // View Route Documents with no plan stays on this page: the tablet answers with its banner, said first.
+  assert.deepStrictEqual(open('efb_ofp').els.map(e => [shape(e), e.text]), [['alert', 'Please import from Simbrief first.']].concat(NO_PLAN));
 });
 
 test('Flight Ops with the SimBrief plan reads every figure with its label and unit', () => {

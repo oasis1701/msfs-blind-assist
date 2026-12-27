@@ -198,6 +198,19 @@ test('a value the tablet did not take is said', () => {
   assert.strictEqual(scrape().filter(e => e.kind === 'alert').length, 0);
 });
 
+test('a refused value is said though its page was left at once, and one the tablet took is not', () => {
+  for (const [shown, want] of [['60', ['Autosave Interval [m] was not set to 20: the tablet shows 60']], ['20', []], ['', []]]) {
+    const { A, window, scrape, els } = open('efb_settings_efb');
+    A.SET_WAIT_MS = 0;
+    const box = byKey(els, 'field:Autosave Interval [m]');
+    const input = stamped(window, box);
+    input.addEventListener('change', () => { input.value = shown; });   // '': a dialog's box, emptied as it closed
+    A.setValue(box.idx, '20');
+    input.getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 });   // the pilot has gone to another page
+    assert.deepStrictEqual(scrape().filter(e => e.kind === 'alert').map(e => e.text), want);
+  }
+});
+
 test('a value the tablet took is not said, and a choice that stayed is', () => {
   const ok = open('efb_settings_efb');
   ok.A.SET_WAIT_MS = 0;

@@ -208,3 +208,9 @@ The three page agents (`coherent-a350-ois-agent.js`, `coherent-a350-efb-agent.js
 Not run in the sim: the agents are tested on the saved pages, the shell on its own script.
 
 Pinned by `stalepress.test.js` (the agents), `efb-shell.test.js` ("a window that checks its presses gets the key of the item pressed or set, and no other window does") and `A350NoOwnQuestionTests`.
+
+## A350-56
+
+- When a pressed key of the tablet's Settings goes as the last thing after its field's status line (`settings-status:`), the focus falls to that line, never back to the control before it: Update Navdata goes once the update is in, and before it stands Logout of Navigraph.
+
+Seen on 2026-12-24 with the aircraft's navigation data a cycle behind: the tablet took Update Navdata and Check AIRAC away with the new cycle in, the window's shared focus rescue went back to the control before them, and the next Enter would have logged the pilot out of Navigraph. The status line now reads the new cycle ("NavData Management: Cycle: 2613 r1") as it takes the focus. The shared rescue stays as it is for every other window ("a focused last control going moves the focus to the control before it"). Pinned in `efb-shell.test.js`. The list view, used only without WebView2, has no focusable lines and still goes to the control before.

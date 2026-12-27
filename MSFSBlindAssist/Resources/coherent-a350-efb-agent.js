@@ -310,6 +310,21 @@
 
     var page = A.shownPage(), pageName = page ? A.pageName(page) : '';
 
+    // The pause overlay lies over everything the tablet shows: why the aircraft paused, and RESUME FLIGHT. (The pause itself is a call-out.)
+    var paused = document.querySelector('.paused-overlay');
+    if (paused && A.shown(paused)) {
+      var pw = paused.querySelectorAll('h2, p, button');
+      for (i = 0; i < pw.length; i++) {
+        var pt = A.shown(pw[i]) ? A.shownText(pw[i]) : '';
+        if (!pt) continue;
+        if (pw[i].tagName === 'BUTTON') button(pw[i], pt, 'paused:' + pt);
+        else if (pw[i].tagName === 'H2') heading(2, pt, 'paused:title');
+        else line(pt, 'paused:' + i);
+      }
+    }
+
+    A.readToasts(push);
+
     // The tablet's own questions: read first and alone, each with its own buttons (D4: the window adds none).
     var questions = document.body.querySelectorAll('.popup-overlay, .popup, .efb-position-adjusment-popup'), modal = [], q2;
     for (i = 0; i < questions.length; i++) if (A.shown(questions[i])) modal.push(questions[i]);
@@ -360,6 +375,22 @@
   // holds it. Keep the words as A350SpeechLog has them.
   A.SIGN_IN_CODE_WORDS = 'Sign-in code: ';
   A.SIGN_IN_CODE = '.navigraph-auth__code';
+
+  // The banner the tablet slides over its top edge for three seconds in answer to a press ("Aircraft load Applied", "FAILED, PLEASE ENTER
+  // A SAVE NAME"; measured 2026-12-25: a div.notie-container under the body, its style's top 0px while shown and minus its height before
+  // and after). Read before a question too, and spoken as the OIS's are: queued, with the pause banner as a plain line (the pause is a
+  // call-out). One that holds an account box's value is not read ([A350-12]).
+  A.readToasts = function (push) {
+    var toasts = document.querySelectorAll('.notie-container');
+    for (var i = 0; i < toasts.length; i++) {
+      var e = toasts[i], top = parseFloat(e.style.top);
+      if (isFinite(top) ? top < 0 : e.getBoundingClientRect().bottom <= 0) continue;
+      var t = A.norm((e.querySelector('.notie-textbox-inner') || e).textContent);
+      if (!t || A.holdsSecret(t)) continue;
+      push(null, t.indexOf('SIMULATION PAUSED') === 0 ? { kind: 'static', text: t, key: 'ois-toast:' + t } :
+        { kind: 'alert', live: 'polite', text: t, key: 'ois-toast:' + t });
+    }
+  };
 
   // A question of the tablet's own: its title and text as one alert, its name box, then its buttons as printed.
   A.readQuestion = function (q, push) {
@@ -681,7 +712,8 @@
       A.nearLabel(field || input) || 'Text box';
   };
   // opts.unit: the unit the tablet prints beside the box; opts.desc: a limit it prints elsewhere than under the box; opts.key: the
-  // key, where two boxes share a label (Fuel's and Water's Amount). A text area (the notepad) is a box with no Enter commit.
+  // key, where two boxes share a label (Fuel's and Water's Amount). A text area (the notepad) is a box with no Enter commit, and so is a
+  // box in a question: its own button takes what stands in the box, so the name typed is sent when the box is left, Enter or not.
   A.readTextBox = function (input, label, push, opts) {
     opts = opts || {};
     label = label || A.boxLabel(input);
@@ -700,7 +732,7 @@
     // box's name never took one; the saved 3rd Party page prints none.)
     var name = secret ? A.hiddenName(label, input.value) : sensitive ? label : label + (desc ? ', ' + desc : '') + (opts.unit ? ', ' + opts.unit : '');
     var item = { kind: '', controlType: 'text', text: name, disabled: A.isDisabled(input), key: key };
-    if (input.tagName !== 'TEXTAREA') item.commit = 'enter';
+    if (input.tagName !== 'TEXTAREA' && !(input.closest && input.closest('.popup-overlay, .popup'))) item.commit = 'enter';
     // A text area's line breaks are read as a space (the shell's box is one line: breaks would fuse the words).
     if (secret) item.secret = true; else item.value = input.tagName === 'TEXTAREA' ? String(input.value).replace(/\s*[\r\n]+\s*/g, ' ') : input.value;
     if (sensitive && !secret) item.sensitive = true;
@@ -1094,7 +1126,9 @@
         t = A.figureText(sys, A.childText(e, '.hyd-indicator-value'), A.childText(e, '.hyd-indicator-unit'));
         if (t) line(t, key + sys);
       } else if (A.hasCls(e, 'engine-oil-indicator')) {
-        var el = A.childText(e, '.engine-oil-indicator-label');
+        // Both labels say "ENG": which engine shows from the drawing's side alone, and in its bar's class (live 2026-12-26).
+        var eb = /(^|\s)engine-oil-(\d)(\s|$)/.exec(A.cls(e.querySelector('.engine-oil'))), el = A.childText(e, '.engine-oil-indicator-label');
+        if (eb && !/\d/.test(el)) el += ' ' + eb[2];
         t = A.figureText(el, A.childText(e, '.engine-oil-indicator-value'), A.childText(e, '.engine-oil-indicator-unit'));
         if (t) line(t, key + el);
       } else if (A.hasCls(e, 'battery-indicator')) {
@@ -1188,7 +1222,7 @@
   };
 
   // Autosave: each column its title (level 2), its create button, its "none" line, each save a button named by its time or its
-  // name, and a custom save's own EDIT and DELETE, told apart by the save.
+  // name, and a custom save's own EDIT and DELETE, said with the save they act on.
   A.readAutosave = function (page, heading, line, button) {
     var cols = page.querySelectorAll('.autosave-column');
     for (var c = 0; c < cols.length; c++) {
@@ -1208,7 +1242,7 @@
             t = A.shownText(bs[b]);
             if (!t) continue;
             if (A.hasCls(bs[b], 'autosave-save-row__button--load')) { save = t; button(bs[b], t, 'save:' + col + ':' + t); }
-            else button(bs[b], t, 'save:' + col + ':' + save + ':' + (A.hasCls(bs[b], 'autosave-save-row__button--rename') ? 'edit' :
+            else button(bs[b], save ? t + ' ' + save : t, 'save:' + col + ':' + save + ':' + (A.hasCls(bs[b], 'autosave-save-row__button--rename') ? 'edit' :
               A.hasCls(bs[b], 'autosave-save-row__button--delete') ? 'delete' : t));
           }
         }
@@ -1375,7 +1409,20 @@
     var text = name;
     if (k && k[2] === 'state') text += A.hasCls(b, 'active') ? ', on' : ', off';
     else if (k && k[2] === 'selected' && A.hasCls(b, 'active')) text += ' (selected)';
-    button(b, text, 'charts-key:' + name);
+    button(b, text, 'charts-key:' + name, k && k[2] === 'state' ? { announceChange: true, quietPress: true } : { announceChange: true });
+  };
+  // The charts of a list (the airport's, and the PINS box's): a chart's name and its number, apart; the open one selected. The tablet
+  // opens a chart on a click on its description alone (one on the row does nothing, live 2026-12-25); its pin is a key of its own.
+  A.readChartRows = function (box, prefix, button) {
+    for (var r = box ? box.firstElementChild : null; r; r = r.nextElementSibling) {
+      if (!A.shown(r)) continue;
+      var desc = r.querySelector('.charts-chart-item__description'), pin = r.querySelector('.charts-chart-item__pin');
+      var name = A.childText(r, '.charts-chart-item__description-name'), number = A.childText(r, '.charts-chart-item__description-index');
+      var t = name ? name + (number ? ' ' + number : '') : A.shownText(r);
+      if (!t) continue;
+      button(desc || r, t + (A.hasCls(r, 'selected') || A.hasCls(r, 'active') ? ' (selected)' : ''), prefix + t, { announceChange: true });
+      if (pin && A.shown(pin)) button(pin, 'Pin ' + t + ', ' + (A.hasCls(r, 'pinned') ? 'on' : 'off'), prefix + 'pin:' + t, { announceChange: true, quietPress: true });
+    }
   };
   A.readCharts = function (page, heading, line, button, push) {
     var tabs = page.querySelectorAll('.page-charts__header button.tab-btn'), t, i;
@@ -1398,7 +1445,7 @@
       for (i = 0; i < layers.length; i++) {
         if (!A.shown(layers[i])) continue;
         t = A.shownText(layers[i]);
-        if (t) button(layers[i], t + (layers[i] === best ? ' (selected)' : ''), 'charts-layer:' + t);
+        if (t) button(layers[i], t + (layers[i] === best ? ' (selected)' : ''), 'charts-layer:' + t, { announceChange: true });
       }
     }
     var term = page.querySelector('.tab-charts');
@@ -1419,21 +1466,23 @@
     var dep = body.querySelector('.charts-icao-populate .btn-departure'), arr = body.querySelector('.charts-icao-populate .btn-arrival');
     if (dep && A.shown(dep)) button(dep, 'Departure: ' + A.shownText(dep), 'charts:departure');
     if (arr && A.shown(arr)) button(arr, 'Arrival: ' + A.shownText(arr), 'charts:arrival');
-    // The chart list: its filters and each chart's own words (none is in a capture: read from what it shows, unproven live).
+    // The chart list: its filters (PIN: the pinned charts) and its charts.
     var filters = body.querySelectorAll('.charts-sidebar__filters .chart-filter');
     for (i = 0; i < filters.length; i++) {
       if (!A.shown(filters[i])) continue;
       t = A.childText(filters[i], '.chart-filter__label');
-      if (t) button(filters[i], t + (A.hasCls(filters[i], 'active') ? ' (selected)' : ''), 'charts-filter:' + t);
+      if (t) button(filters[i], t + (A.hasCls(filters[i], 'active') ? ' (selected)' : ''), 'charts-filter:' + t, { announceChange: true });
     }
     var lists = body.querySelectorAll('.charts-sidebar__charts-body');
     for (var l = 0; l < lists.length; l++) {
-      if (!A.shown(lists[l])) continue;
-      for (var r = lists[l].firstElementChild; r; r = r.nextElementSibling) {
-        if (!A.shown(r)) continue;
-        t = A.shownText(r);
-        if (t) button(r, t + (A.hasCls(r, 'active') ? ' (selected)' : ''), 'charts-chart:' + t);
-      }
+      if (A.shown(lists[l])) A.readChartRows(lists[l], 'charts-chart:', button);
+    }
+    // The box the Pins key opens over the chart.
+    var pins = body.querySelector('.charts-pins-box');
+    if (pins && A.shown(pins)) {
+      t = A.childText(pins, '.charts-pins-box__header');
+      if (t) heading(2, t, 'charts:pins');
+      A.readChartRows(pins.querySelector('.charts-pins-box__rows'), 'charts-pin:', button);
     }
   };
 
@@ -1569,12 +1618,15 @@
     if (A.norm(cur).toUpperCase() === A.norm(w).toUpperCase()) return '';
     return p.label + ' was not set to ' + w + ': the tablet shows ' + (cur || 'nothing');
   };
+  A.isEmptied = function (e) { return (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') && A.norm(String(e.value)) === ''; };
   A.settledNotices = function () {
     var now = Date.now(), keep = [], i;
     for (i = 0; i < A.pending.length; i++) {
       var p = A.pending[i];
       if (now - p.at < A.SET_WAIT_MS) { keep.push(p); continue; }
-      if (!document.body.contains(p.el)) continue;
+      // (a dialog closed since: its box is hidden and EMPTIED, never refused; flown 2026-12-23, "Create Save" pressed at once. A
+      // control only hidden, its page left within the wait, still holds its value and is judged as any other.)
+      if (!document.body.contains(p.el) || !A.shown(p.el) && A.isEmptied(p.el)) continue;
       var said = A.differs(p);
       if (said) {
         var rest = [];   // one notice a label: a second failed set replaces the first
