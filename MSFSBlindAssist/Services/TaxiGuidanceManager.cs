@@ -1195,6 +1195,9 @@ public partial class TaxiGuidanceManager : IDisposable
     // transitions to Taxiing (GS dropped below ROLLOUT_TAXI_GS_KTS, or the
     // pilot has begun the actual turn onto the exit).
     private Navigation.LandingExit? _rolloutExit;
+    // The exit the PILOT chose for this rollout (the plan, or a re-pick on the roll): _rolloutExit moves on with every
+    // retarget, and one to the other side of the runway must not make the undershoot scan forget the side the stand is on.
+    private Navigation.LandingExit? _rolloutChosenExit;
     private double _rolloutRunwayHeadingTrue;
     // Runway and full exit list captured at BeginLandingRollout time, so the
     // overshoot-retarget path can pick the next downfield exit without rebuilding
@@ -5754,6 +5757,7 @@ public partial class TaxiGuidanceManager : IDisposable
         // subsequent BeginLandingRollout caller assume a clean baseline
         // without depending on its own field assignments to overwrite.
         _rolloutExit = null;
+        _rolloutChosenExit = null;
         _isLandingExitRoute = false;
         _rolloutAirborneHold = false;
         ResetLandingExitOutcomeFlags();   // fresh session: no failed handoff to remember

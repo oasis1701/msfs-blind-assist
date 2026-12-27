@@ -3373,7 +3373,7 @@ use: compose one utterance rather than let two race.
 |---|---|---|
 | `Missed` | an overshoot (the rollout's own detector, or the post-handoff monitor in `Taxiing` — both through `PickOvershootRetarget`), for every candidate its fall-forward tries | *"Missed taxiway M6.[ Straighten.] Retargeting taxiway M7, 650 feet ahead.[ Slow down.]"* |
 | `TooFast` | the turn point's too-fast rule, for every candidate it falls forward to | *"Too fast for taxiway M6.[ Straighten.] Continue to taxiway M8, 1250 feet.[ Slow down.]"* |
-| `Earlier` | the undershoot retarget to an earlier exit, and its fall-forward while still short of the planned exit — reaching the planned exit, it stops SILENTLY (`RetargetCallout.StaysOnPlannedExit`) | *"Taking earlier exit, taxiway A5, 900 feet ahead.[ Slow down.]"* — never "Straighten." |
+| `Earlier` | the undershoot retarget to an earlier exit, never one known to leave on the other side of the runway ([ROL-44]), and its fall-forward while still short of the planned exit — reaching the planned exit, it stops SILENTLY (`RetargetCallout.StaysOnPlannedExit`) | *"Taking earlier exit, taxiway A5, 900 feet ahead.[ Slow down.]"* — never "Straighten." |
 
 An unnamed exit reads "exit", "next exit" or "earlier exit"; distances follow the pilot's unit
 setting (`DistanceFormatter.FromFeet`).

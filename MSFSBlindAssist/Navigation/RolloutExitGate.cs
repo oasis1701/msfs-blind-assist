@@ -619,6 +619,17 @@ public static class RolloutExitGate
     }
 
     /// <summary>
+    /// May the undershoot scan offer this exit instead of the one the pilot planned? Not when the two are known to leave
+    /// the runway on OPPOSITE sides: the pilot chose the side their stand is on, and the other one costs a crossing of
+    /// the runway just landed on (OMDB 30L, 2026-12-26: K8 on the left planned, M11 on the right offered 128 ft before
+    /// it). A side the graph could not determine refuses nothing.
+    /// </summary>
+    public static bool IsOnThePlannedSide(LandingExit candidate, LandingExit planned)
+        => string.IsNullOrEmpty(candidate.ExitSide)
+           || string.IsNullOrEmpty(planned.ExitSide)
+           || string.Equals(candidate.ExitSide, planned.ExitSide, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Is the route the handoff just built one the aircraft can actually follow from where
     /// it is standing?
     ///
@@ -1000,15 +1011,19 @@ public static class RolloutExitGate
     /// <para>Assumes <paramref name="exits"/> is nearest-first, which every producer
     /// guarantees (GetLandingExits sorts, FindDownfieldExits sorts, MergeRescueExits sorts).</para>
     /// </summary>
+    /// <param name="onTheSideOf">With an exit here, one known to leave on the other side of the runway from it is passed
+    /// over (<see cref="IsOnThePlannedSide"/>): the fall-forward of an EARLIER retarget, [ROL-44].</param>
     public static LandingExit? FirstSuitableDownfieldExit(
         IReadOnlyList<LandingExit>? exits,
-        double afterDistanceFromThresholdFeet)
+        double afterDistanceFromThresholdFeet,
+        LandingExit? onTheSideOf = null)
     {
         if (exits == null) return null;
         foreach (var e in exits)
         {
             if (e == null) continue;
             if (e.DistanceFromThresholdFeet <= afterDistanceFromThresholdFeet) continue;
+            if (onTheSideOf != null && !IsOnThePlannedSide(e, onTheSideOf)) continue;
             if (e.ExitAngleDegrees > 0.0 && e.ExitAngleDegrees > MaxUsableExitTurnDeg) continue;
             return e;
         }
