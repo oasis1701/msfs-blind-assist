@@ -2778,10 +2778,10 @@ public partial class MainForm
         _proximityCheckRunning = true;
         try
         {
-            var lastPos = simConnectManager.LastKnownPosition;
-            if (lastPos == null) return;
-            var pos = lastPos.Value;
-            if (pos.Latitude == 0 && pos.Longitude == 0) return;
+            // Asked for now: LastKnownPosition is what some feature last asked for, hours old in a quiet cruise, and the
+            // SIGMETs and pilot reports of a place long left behind were said with a distance from there. No answer: the
+            // next tick asks again.
+            if (await simConnectManager.GetFreshPositionAsync() is not { } pos) return;
 
             // Clear stale announced keys every 15 minutes
             if ((DateTime.UtcNow - _sigmetKeysClearedAt).TotalMinutes > 15)
@@ -2870,14 +2870,6 @@ public partial class MainForm
             // costs nothing for non-AS users despite riding every 30 s tick.
             if (!await weatherActiveSky.IsRunningAsync()) return;
 
-            // Fire-and-forget position refresh (same pattern as GroundTrafficMonitor.OnTick):
-            // nothing else refreshes LastKnownPosition during quiet cruise, so without this it
-            // goes stale and silently breaks the 100 nm proximity triggers below — a null cache
-            // freezes every tick, even AnnounceOnce. Never awaited: keeps the cache at most one
-            // 30 s tick stale (same lesson as the Landing Exit Planner invariant — LastKnownPosition
-            // can be stale from a prior mode) without delaying this tick's own read.
-            if (simConnectManager.IsConnected) simConnectManager.RequestAircraftPosition();
-
             string? raw = await weatherActiveSky.GetRouteAdvisoriesTextAsync();
             // failed fetch, or ActiveSky's own error (no plan loaded yet, [WX-17]): tracker untouched (frozen tick)
             if (raw == null || MSFSBlindAssist.Services.ActiveSkyFormatting.IsErrorAnswer(raw)) return;
@@ -2909,8 +2901,10 @@ public partial class MainForm
             // zone state and re-announcing it as first-sight next tick. Only an exact-match
             // fact set may advance the tracker; a CONFIRMED empty feed (0 == 0, past the
             // _emptyRouteFeedTicks guard above) still prunes.
+            // The position is asked for now, as in CheckWeatherProximityAsync: the first tick after ActiveSky was started
+            // or the setting switched on would otherwise place the aircraft where some feature last asked.
             Dictionary<string, MSFSBlindAssist.Services.LocationFact> facts = new();
-            if (simConnectManager.LastKnownPosition is { } locPos)
+            if (await simConnectManager.GetFreshPositionAsync() is { } locPos)
                 facts = await MSFSBlindAssist.Services.RouteAdvisoryLocator.ComputeFactsAsync(
                     weatherActiveSky, advisories, locPos, _routeAdvisoryProximity.IsInside);
             if (facts.Count != advisories.Count) return;

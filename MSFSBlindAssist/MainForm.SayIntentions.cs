@@ -1472,19 +1472,9 @@ public partial class MainForm
 
     private async Task<SimConnectManager.AircraftPosition> GetFreshAircraftPositionAsync()
     {
-        var fallback = simConnectManager.LastKnownPosition;
-        var tcs = new TaskCompletionSource<SimConnectManager.AircraftPosition>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        simConnectManager.RequestAircraftPositionAsync(position => tcs.TrySetResult(position));
-
-        Task completed = await Task.WhenAny(tcs.Task, Task.Delay(1500));
-        if (completed == tcs.Task)
-            return await tcs.Task;
-
-        if (fallback.HasValue)
-            return fallback.Value;
-
-        throw new InvalidOperationException("Aircraft position unavailable.");
+        return await simConnectManager.GetFreshPositionAsync()
+            ?? simConnectManager.LastKnownPosition
+            ?? throw new InvalidOperationException("Aircraft position unavailable.");
     }
 
     /// <summary>Whether the stand the aircraft is parked at IS the assigned gate — by

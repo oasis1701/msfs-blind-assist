@@ -866,9 +866,9 @@ mid-loop failure inside `ComputeFactsAsync` — would otherwise be indistinguish
 expired," silently losing live zone/latch state and re-announcing those keys as first-sight next
 tick. So the caller freezes the tick outright (does not call `Observe` at all) whenever the counts
 don't match — including a failed fetch (`raw == null`, returns before `advisories` or `facts` are
-even computed) and an unusable/unknown aircraft position (`simConnectManager.LastKnownPosition`
-null leaves `facts` at its empty default, which only equals `advisories.Count` when there are no
-advisories to place). A genuinely empty feed — `advisories.Count == 0`, hence `ComputeFactsAsync`
+even computed) and an unusable/unknown aircraft position (no answer
+from `GetFreshPositionAsync`, §13, leaves `facts` at its empty default, which only equals
+`advisories.Count` when there are no advisories to place). A genuinely empty feed — `advisories.Count == 0`, hence `ComputeFactsAsync`
 correctly returns an empty dictionary with no I/O — is the one valid EMPTY call, and correctly
 prunes every tracked key.
 
@@ -1202,6 +1202,17 @@ probes against a running ASFS (aircraft at KMIA, three real SIGMETs within 300 n
   start with "Live". Zero extra I/O — the mode text rides the liveness probe already. Unknown
   /unreadable mode → no caveat; unrecognized mode text passes through verbatim (FormatModeLine's
   never-hide philosophy).
+
+**The position is asked for, never the last known one** (2026-12-24, `SimConnect/FreshAircraftPosition.cs`).
+`SimConnectManager.LastKnownPosition` is what some feature last asked for. With the default settings
+nothing asks in a quiet cruise, so the SIGMET and pilot report check measured from where the aircraft
+had been hours before: it announced that place's hazards, with a bearing and distance from there, and
+missed those ahead. `CheckWeatherProximityAsync` and `CheckRouteAdvisoriesAsync` now ask at every
+check and skip it when the simulator does not answer within 1.5 s or answers 0/0; the next 30 s tick
+asks again. The Weather Radar had the same fault in every list that depends on the position (nearby
+advisories, winds aloft, profile, route advisories) at opening and at each automatic refresh: it asks
+too, waits up to 5 s, and falls back to the last known position only for a simulator that does not
+answer. `FreshAircraftPositionTests` pin the wait and, from the source, the three callers.
 
 **Live-probe facts recorded for any future AS-sourced-proximity design** (also in the
 2026-07-12 route-advisories design doc §10; these answer that doc's open questions):
