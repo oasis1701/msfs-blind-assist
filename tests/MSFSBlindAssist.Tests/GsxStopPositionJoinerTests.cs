@@ -126,6 +126,17 @@ public class GsxStopPositionJoinerTests
     }
 
     [Fact]
+    public void Only_the_section_at_the_stands_position_gives_its_title()
+    {
+        // With or without a stop position: gate.select answers to the title either way.
+        var spots = new List<ParkingSpot> { Spot(10.0, 20.0), Spot(30.0, 40.0) };
+        var joined = GsxStopPositionJoiner.Join(spots, new List<GsxGate> { IniGate(10.0, 20.0, rawSectionName: "gate f 26") });
+
+        Assert.Equal("gate f 26", joined[0].GsxSectionName);
+        Assert.Null(joined[1].GsxSectionName);
+    }
+
+    [Fact]
     public void Matched_ini_gate_with_no_stop_position_leaves_stop_null()
     {
         var spot = Spot(10.0, 20.0);

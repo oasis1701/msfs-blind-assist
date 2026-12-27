@@ -70,6 +70,12 @@ public class ParkingSpot
     public Services.Gsx.GsxStopTable? GsxStopTable { get; set; }
 
     /// <summary>
+    /// The title of this stand's section in the GSX profile ("gate f 26"), found by the stand's exact position: GSX's
+    /// <c>bglName</c> for it but for the case, which <c>gate.select</c> answers to. Null when no section is at that position.
+    /// </summary>
+    public string? GsxSectionName { get; set; }
+
+    /// <summary>
     /// GSX's own identifier for this stand — the raw <c>uiGateName</c> value from
     /// <c>handlerData.airport.parkings</c> (Remote API), carried verbatim by
     /// <c>GsxRemoteParkingReader</c> alongside the parsed <see cref="Name"/>/<see cref="Number"/>/

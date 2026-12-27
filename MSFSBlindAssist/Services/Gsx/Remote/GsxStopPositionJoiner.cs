@@ -258,6 +258,7 @@ public static class GsxStopPositionJoiner
     private static void ApplyMatch(ParkingSpot spot, GsxGate match)
     {
         ApplyStop(spot, match);
+        spot.GsxSectionName = match.RawSectionName.Length > 0 ? match.RawSectionName : null; // [GSX-2]
 
         // Heading recovery: only ever fills a gap GsxRemoteParkingReader left as NaN. A heading
         // the API DID publish is real data and must never be replaced by the .ini's -- this is
