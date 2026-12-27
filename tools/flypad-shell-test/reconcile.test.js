@@ -118,7 +118,7 @@ test('same-page value update reuses the input node in place (focus preservation)
   s.render(PAYLOAD2);
 
   const inputAfter = s.root().querySelector('input[type="text"]');
-  assert.strictEqual(inputAfter, inputBefore, 'input node was rebuilt instead of patched in place (would reset NVDA focus)');
+  assert.ok(inputAfter === inputBefore, 'input node was rebuilt instead of patched in place (would reset NVDA focus)');
   assert.strictEqual(inputAfter.value, '120', 'patched input did not pick up the new value');
 });
 
@@ -166,7 +166,7 @@ test('reused control updates its data-idx so clicks route to the current element
   // Same control, re-stamped to idx 9 next scrape.
   s.render({ page: 'Ground', elements: [{ idx: 9, kind: 'button', controlType: '', text: 'Start boarding', clickable: true }] });
   const b2 = s.root().querySelector('button');
-  assert.strictEqual(b2, b1, 'button was rebuilt instead of reused');
+  assert.ok(b2 === b1, 'button was rebuilt instead of reused');
   assert.strictEqual(b2.dataset.idx, '9', 'data-idx was not patched to the current scrape idx');
 });
 
@@ -177,7 +177,7 @@ test('disabled-only change is patched in place (node reused, not rebuilt)', () =
   assert.strictEqual(before.disabled, false);
   s.render({ page: 'Ground', elements: [{ idx: 3, kind: 'button', controlType: '', text: 'Start deboarding', clickable: true, disabled: true }] });
   const after = s.root().querySelector('button');
-  assert.strictEqual(after, before, 'button rebuilt for a disabled-only change (would reset NVDA cursor)');
+  assert.ok(after === before, 'button rebuilt for a disabled-only change (would reset NVDA cursor)');
   assert.strictEqual(after.disabled, true);
 });
 
@@ -209,7 +209,7 @@ test('state-suffix change reuses the node in place (NVDA focus preservation)', (
   const after = [...s.root().querySelectorAll('button')]
     .find((b) => b.textContent.indexOf('Door Fwd') === 0);
   assert.ok(after, 'button missing after state change');
-  assert.strictEqual(after, before, 'state-suffix change destroyed and rebuilt the node');
+  assert.ok(after === before, 'state-suffix change destroyed and rebuilt the node');
   assert.match(after.textContent, /\(active\)/, 'visible label did not update');
 });
 
@@ -227,7 +227,7 @@ test('an after-colon change WITHOUT a key is a new node; WITH the agent\'s key i
   s.render({ page: 'Ground', elements: [
     { idx: 30, kind: 'button', controlType: '', text: 'GPU: Disconnect', clickable: true },
   ] });
-  assert.notStrictEqual(s.root().querySelector('button'), unkeyed, 'an unkeyed after-colon change was matched onto the old node');
+  assert.ok(s.root().querySelector('button') !== unkeyed, 'an unkeyed after-colon change was matched onto the old node');
 
   s.render({ page: 'Ground', elements: [
     { idx: 30, kind: 'button', controlType: '', text: 'GPU: Connect', clickable: true, key: 'tile:GPU' },
@@ -236,14 +236,14 @@ test('an after-colon change WITHOUT a key is a new node; WITH the agent\'s key i
   s.render({ page: 'Ground', elements: [
     { idx: 30, kind: 'button', controlType: '', text: 'GPU: Disconnect', clickable: true, key: 'tile:GPU' },
   ] });
-  assert.strictEqual(s.root().querySelector('button'), keyed, 'a keyed label change destroyed and rebuilt the node');
+  assert.ok(s.root().querySelector('button') === keyed, 'a keyed label change destroyed and rebuilt the node');
   assert.strictEqual(keyed.textContent, 'GPU: Disconnect', 'visible label did not update');
 
   // Another key never matches, whatever the label says.
   s.render({ page: 'Ground', elements: [
     { idx: 30, kind: 'button', controlType: '', text: 'GPU: Disconnect', clickable: true, key: 'tile:ASU' },
   ] });
-  assert.notStrictEqual(s.root().querySelector('button'), keyed, 'a different key was matched onto the GPU node');
+  assert.ok(s.root().querySelector('button') !== keyed, 'a different key was matched onto the GPU node');
 });
 
 test('the ATC pair keeps two keys: a re-sort leaves each label on its own node', () => {
@@ -256,8 +256,8 @@ test('the ATC pair keeps two keys: a re-sort leaves each label on its own node',
   const sb = find('UNICOM 122.800: Set Standby');
   assert.ok(a && sb && a !== sb, 'both ATC buttons rendered');
   s.render({ page: 'ATC', elements: [standby, active] });
-  assert.strictEqual(find('UNICOM 122.800: Set Active'), a, 'Set Active was re-homed onto another node');
-  assert.strictEqual(find('UNICOM 122.800: Set Standby'), sb, 'Set Standby was re-homed onto another node');
+  assert.ok(find('UNICOM 122.800: Set Active') === a, 'Set Active was re-homed onto another node');
+  assert.ok(find('UNICOM 122.800: Set Standby') === sb, 'Set Standby was re-homed onto another node');
 });
 
 // Mirrors the shipping shell's focus handling (efb-shell.test.js): a node leaving from above moves
@@ -272,9 +272,9 @@ test('the focus stays on its control as nodes leave and re-sort', () => {
   const fuel = find('Fuel Truck');
   fuel.focus();
   s.render({ page: 'Ground', elements: [b(2, 'Catering'), b(3, 'Fuel Truck')] });
-  assert.strictEqual(active(), fuel, 'a node leaving from above took the focus');
+  assert.ok(active() === fuel, 'a node leaving from above took the focus');
   s.render({ page: 'Ground', elements: [b(3, 'Fuel Truck'), b(2, 'Catering')] });
-  assert.strictEqual(active(), fuel, 'a re-sort took the focus');
+  assert.ok(active() === fuel, 'a re-sort took the focus');
   s.render({ page: 'Ground', elements: [b(2, 'Catering'), b(4, 'Baggage')] });
-  assert.strictEqual(active(), find('Catering'), 'the focus did not go to the control after the one that left');
+  assert.ok(active() === find('Catering'), 'the focus did not go to the control after the one that left');
 });

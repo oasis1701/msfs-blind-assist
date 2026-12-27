@@ -128,7 +128,7 @@ test('A_layer_injected_before_the_body_exists_starts_when_the_body_does', async 
   });
   const window = dom.window;
   try {
-    assert.strictEqual(bodyAtInjection, null, 'the layer was injected before the body');
+    assert.ok(bodyAtInjection === null, 'the layer was injected before the body');
     await turns();
     assert.deepStrictEqual(tilesOf(window).map(t => computeAccessibleName(t)), ['Fenix', 'Takeoff', 'Landing']);
     assert.strictEqual(computeAccessibleName(window.document.getElementById('homeButtonFree')), 'Home');
@@ -364,7 +364,7 @@ test('The_layer_does_nothing_in_a_child_frame', async () => {
     const frame = window.document.createElement('iframe');
     window.document.body.appendChild(frame);
     const child = frame.contentWindow;
-    assert.notStrictEqual(child.top, child, 'jsdom gives the frame a different top');
+    assert.ok(child.top !== child, 'jsdom gives the frame a different top');
     child.document.body.innerHTML = markup;
     const untouched = child.document.documentElement.outerHTML;
 

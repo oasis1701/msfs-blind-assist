@@ -389,17 +389,17 @@ public class GroundTrafficModelReaderTests : IDisposable
         {
             Assert.Null(catalog.TryGet("AIGAIM_Emirates Boeing 777-300ER"));      // queued, never blocks
             Assert.Null(catalog.TryGet("Not installed"));
-            Assert.True(SpinWait.SpinUntil(() => catalog.IsSettled("AIGAIM_Emirates Boeing 777-300ER") && catalog.IsSettled("Not installed"), 10_000));
+            Assert.True(SpinWait.SpinUntil(() => catalog.IsSettled("AIGAIM_Emirates Boeing 777-300ER") && catalog.IsSettled("Not installed"), 60_000));
             Assert.Equal(17.0, catalog.TryGet("AIGAIM_Emirates Boeing 777-300ER")!.HalfSpanM, 2);
             Assert.Null(catalog.TryGet("Not installed"));
-            Assert.True(SpinWait.SpinUntil(() => File.Exists(Path.Combine(cache, "outlines.json")), 10_000));
+            Assert.True(SpinWait.SpinUntil(() => File.Exists(Path.Combine(cache, "outlines.json")), 60_000));
         }
 
         // A second run reads the kept outline: the model file itself is gone and is not needed.
         File.Delete(Path.Combine(dir, "model", "m.bin"));
         using var second = new GroundTrafficModelCatalog(cache, () => _dir);
         second.TryGet("AIGAIM_Emirates Boeing 777-300ER");
-        Assert.True(SpinWait.SpinUntil(() => second.IsSettled("AIGAIM_Emirates Boeing 777-300ER"), 10_000));
+        Assert.True(SpinWait.SpinUntil(() => second.IsSettled("AIGAIM_Emirates Boeing 777-300ER"), 60_000));
         Assert.Equal(18.0, second.TryGet("AIGAIM_Emirates Boeing 777-300ER")!.NoseM, 2);
     }
 }

@@ -85,6 +85,6 @@ test('a disabled control is dim: disabled is an ATTRIBUTE on the OS controls', (
 
 test('capture support: findRoot and isVisible exist for tools/coherent.ps1', () => {
   const { A, document } = load('home');
-  assert.equal(A.findRoot(), document.querySelector('.efb'));
+  assert.ok(A.findRoot() === document.querySelector('.efb'));
   assert.equal(A.isVisible(document.querySelector('.dock')), true);
 });

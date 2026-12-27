@@ -60,7 +60,7 @@ test('the single live text field takes its value without focus', () => {
   assert.equal(r.ok, true);
   assert.deepStrictEqual(ctx.window.__sent, [{ n: 6, answer: 'ok', values: ['4711'], choice: null }]);
   assert.equal(ctx.window.__focuses, 0);
-  assert.equal(ctx.document.activeElement, ctx.document.body);
+  assert.ok(ctx.document.activeElement === ctx.document.body);
 });
 
 test('typed values go out in data-index order and no input is focused', () => {
@@ -69,7 +69,7 @@ test('typed values go out in data-index order and no input is focused', () => {
   assert.equal(r.ok, true);
   assert.deepStrictEqual(ctx.window.__sent, [{ n: 7, answer: 'ok', values: ['T1', 'B12', '15250'], choice: null }]);
   assert.equal(ctx.window.__focuses, 0);
-  assert.equal(ctx.document.activeElement, ctx.document.body);
+  assert.ok(ctx.document.activeElement === ctx.document.body);
 });
 
 test('a value with quotes, a backslash and a line separator arrives unchanged', () => {

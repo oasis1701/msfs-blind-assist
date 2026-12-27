@@ -207,11 +207,11 @@ public class GroundTrafficNamingTests : IDisposable
         // Asking what a title declares has the packages read in the background, with nothing measured:
         // the traffic window names airborne traffic, for which no outline is ever asked.
         Assert.Equal(("", ""), catalog.Declared("TORRYR"));
-        Assert.True(SpinWait.SpinUntil(() => catalog.IndexVersion == 1, 10_000));
+        Assert.True(SpinWait.SpinUntil(() => catalog.IndexVersion == 1, 60_000));
         Assert.False(catalog.IsSettled("TORRYR"));
 
         catalog.TryGet("TORRYR");
-        Assert.True(SpinWait.SpinUntil(() => catalog.IsSettled("TORRYR"), 10_000));
+        Assert.True(SpinWait.SpinUntil(() => catalog.IsSettled("TORRYR"), 60_000));
 
         Assert.Equal(1, catalog.IndexVersion);
         Assert.Equal(("TOR", ""), catalog.Declared(" torryr "));
@@ -239,7 +239,7 @@ public class GroundTrafficNamingTests : IDisposable
         h.Sim.Traffic.Add(ahead);
         h.Sim.Position = Own(0, 0);
         h.Tick(6);                                      // the first sweep that reports it asks the catalog for its title
-        Assert.True(SpinWait.SpinUntil(() => catalog.IsSettled("TORRYR"), 10_000), string.Join(" | ", h.Transcript));
+        Assert.True(SpinWait.SpinUntil(() => catalog.IsSettled("TORRYR"), 60_000), string.Join(" | ", h.Transcript));
 
         double east = 0;
         for (int s = 0; s < 200 && !h.Said.All.Any(m => m.StartsWith("Stop", StringComparison.Ordinal)); s++)

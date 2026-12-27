@@ -326,7 +326,7 @@ test('My_flight_cards_are_buttons', async () => {
     assert.strictEqual(clicks, 2);
 
     // Each side card's overlay is the button that slides that card in (the page imports nothing there).
-    assert.strictEqual(overlayOf(flight), null, 'the active card has no overlay');
+    assert.ok(overlayOf(flight) === null, 'the active card has no overlay');
     const overlays = [route, weather].map(overlayOf);
     assert.deepStrictEqual(overlays.map(nameOf), ['Show Route', 'Show Weather']);
     for (const overlay of overlays) {

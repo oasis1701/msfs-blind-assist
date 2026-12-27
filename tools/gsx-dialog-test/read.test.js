@@ -226,7 +226,7 @@ test('read never focuses anything, and changes nothing while no field has the cu
   const before = ctx.el.outerHTML;
   ctx.A.read();
   assert.equal(ctx.window.__focuses, 0);
-  assert.equal(ctx.document.activeElement, ctx.document.body);
+  assert.ok(ctx.document.activeElement === ctx.document.body);
   assert.equal(ctx.el.outerHTML, before);
 });
 
@@ -244,7 +244,7 @@ function secondsPass(ctx, seconds) {
 function gsxFocuses(ctx, index) {
   const input = ctx.document.querySelector('[data-index="' + index + '"]');
   input.focus();
-  assert.equal(ctx.document.activeElement, input);
+  assert.ok(ctx.document.activeElement === input);
   return input;
 }
 
@@ -259,7 +259,7 @@ test('the first read takes the cursor off the text field GSX focused', () => {
   const r = JSON.parse(ctx.A.read());
 
   assert.equal(r.cursorOff, true);
-  assert.equal(ctx.document.activeElement, ctx.document.body);
+  assert.ok(ctx.document.activeElement === ctx.document.body);
   assert.equal(blurs, 1);
   assert.equal(r.inputs[0].value, '15000');
   assert.equal(input.value, '15000');
@@ -276,7 +276,7 @@ test('the cursor is taken off once: a later click on the field is left alone', (
   const input = gsxFocuses(ctx, 0);
   const r = JSON.parse(ctx.A.read());
 
-  assert.equal(ctx.document.activeElement, input);
+  assert.ok(ctx.document.activeElement === input);
   assert.equal(r.n, 6);
 });
 
@@ -303,9 +303,9 @@ test('a field that gets the cursor after a dialog\'s first seconds keeps it', ()
   const r = JSON.parse(ctx.A.read());
 
   assert.equal(r.cursorOff, undefined);
-  assert.equal(ctx.document.activeElement, input);
+  assert.ok(ctx.document.activeElement === input);
   assert.equal(JSON.parse(ctx.A.read()).cursorOff, undefined);
-  assert.equal(ctx.document.activeElement, input);
+  assert.ok(ctx.document.activeElement === input);
 });
 
 test('a field GSX focuses only after the first read still loses the cursor', () => {
@@ -315,7 +315,7 @@ test('a field GSX focuses only after the first read still loses the cursor', () 
   gsxFocuses(ctx, 0);
 
   assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);
-  assert.equal(ctx.document.activeElement, ctx.document.body);
+  assert.ok(ctx.document.activeElement === ctx.document.body);
 });
 
 test('the cursor is taken off whichever field has it', () => {
@@ -323,7 +323,7 @@ test('the cursor is taken off whichever field has it', () => {
   gsxFocuses(ctx, 2);
 
   assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);
-  assert.equal(ctx.document.activeElement, ctx.document.body);
+  assert.ok(ctx.document.activeElement === ctx.document.body);
 });
 
 test('the next dialog on the same page has its own turn', () => {
@@ -336,7 +336,7 @@ test('the next dialog on the same page has its own turn', () => {
   gsxFocuses(ctx, 0);
 
   assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);
-  assert.equal(ctx.document.activeElement, ctx.document.body);
+  assert.ok(ctx.document.activeElement === ctx.document.body);
 });
 
 test('the next dialog does not inherit the flag', () => {
@@ -358,7 +358,7 @@ test('a layout that is not understood keeps its cursor', () => {
 
   assert.equal(r.unreadable, true);
   assert.equal(r.cursorOff, undefined);
-  assert.equal(ctx.document.activeElement, input);
+  assert.ok(ctx.document.activeElement === input);
 });
 
 test('only GSX\'s dialog fields lose the cursor, nothing else on the page', () => {
@@ -370,7 +370,7 @@ test('only GSX\'s dialog fields lose the cursor, nothing else on the page', () =
   const r = JSON.parse(ctx.A.read());
 
   assert.equal(r.cursorOff, undefined);
-  assert.equal(ctx.document.activeElement, other);
+  assert.ok(ctx.document.activeElement === other);
 });
 
 test('a field that will not let go does not fail the read, and is tried again', () => {
@@ -382,7 +382,7 @@ test('a field that will not let go does not fail the read, and is tried again', 
   const r = JSON.parse(ctx.A.read());
   assert.equal(r.n, 6);
   assert.equal(r.cursorOff, undefined);
-  assert.equal(ctx.document.activeElement, input);
+  assert.ok(ctx.document.activeElement === input);
 
   input.blur = realBlur;
   assert.equal(JSON.parse(ctx.A.read()).cursorOff, true);

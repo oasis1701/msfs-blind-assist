@@ -714,7 +714,7 @@ test('the reader keeps each row item\'s index and text, and each list button\'s 
   const cabin = find(els, 'Cabin')[0];
   assert.deepEqual(agent._rowOf[cabin.idx], { index: 15, text: 'Cabin' });
   const later = els.filter(e => e.key && e.key.indexOf('rows-later:') === 0)[0];
-  assert.equal(agent._listOf[later.idx].list, document.querySelector('virtual-list-v2'));
+  assert.ok(agent._listOf[later.idx].list === document.querySelector('virtual-list-v2'));
   assert.equal(agent._listOf[later.idx].dir, 'later');
   assert.equal(JSON.stringify(els).indexOf('_rowOf'), -1);
 });
