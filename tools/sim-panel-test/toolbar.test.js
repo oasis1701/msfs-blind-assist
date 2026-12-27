@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./run');
 
-const IDS = ['PANEL_WEATHER_REWORKED', 'PANEL_CAMERA', 'PANEL_ATC', 'PANEL_SETTINGS'];
+const IDS = ['PANEL_WEATHER_REWORKED', 'PANEL_CAMERA', 'PANEL_ATC', 'PANEL_SETTINGS', 'PANEL_CONTROLS'];
 const AGENT = 'coherent-sim-toolbar-agent.js';
 
 function button(document, id) {
@@ -27,7 +27,7 @@ test('list gives the asked panels in the asked order', () => {
   const r = JSON.parse(T.list(IDS));
   assert.equal(r.ok, true);
   assert.deepEqual(r.panels.map(p => p.id), IDS);
-  assert.deepEqual(r.panels.map(p => p.name), ['Weather', 'Camera', 'Communication', 'Custom Toolbar']);
+  assert.deepEqual(r.panels.map(p => p.name), ['Weather', 'Camera', 'Communication', 'Custom Toolbar', 'Basic controls']);
   r.panels.forEach(p => assert.equal(p.state, 'Invisible'));
 });
 
@@ -37,7 +37,7 @@ test('list leaves out an ID the toolbar has no button for', () => {
   camera.parentNode.removeChild(camera);
   const r = JSON.parse(T.list(IDS));
   assert.equal(r.ok, true);
-  assert.deepEqual(r.panels.map(p => p.id), ['PANEL_WEATHER_REWORKED', 'PANEL_ATC', 'PANEL_SETTINGS']);
+  assert.deepEqual(r.panels.map(p => p.id), ['PANEL_WEATHER_REWORKED', 'PANEL_ATC', 'PANEL_SETTINGS', 'PANEL_CONTROLS']);
 });
 
 test('the name is read from the page, whatever the language', () => {

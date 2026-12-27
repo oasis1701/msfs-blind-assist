@@ -23,7 +23,7 @@ namespace MSFSBlindAssist.SimConnect
     /// </summary>
     internal interface ISimToolbar
     {
-        /// <summary>The four panels; null when the toolbar page was not reached.</summary>
+        /// <summary>The five panels; null when the toolbar page was not reached.</summary>
         Task<IReadOnlyList<SimPanelInfo>?> ListAsync(int? heldPageId, CancellationToken ct);
 
         /// <summary>One press of the panel's toolbar button; false when not sent or refused.</summary>
