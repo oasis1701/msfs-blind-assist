@@ -895,9 +895,9 @@ public partial class TaxiGuidanceManager
 
     private string BuildRouteSummary(
         TaxiRoute route, bool isRunwayDestination,
-        TaxiLeadIn.LeadInInfo leadIn, string? firstClearedTaxiway)
+        TaxiLeadIn.LeadInInfo leadIn, string? firstClearedTaxiway, double aircraftLat, double aircraftLon, (double Lat, double Lon)? stand)
     {
-        string distStr = FormatDistance(route.TotalDistanceMeters);
+        string distStr = FormatDistance(MetresLeft(route, aircraftLat, aircraftLon, stand));
 
         // If the user specified a taxiway sequence, that part is announced as entered (the
         // route's segments carry connectors between cleared taxiways the pilot never read

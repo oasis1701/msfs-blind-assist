@@ -922,6 +922,7 @@ If Calculate fails, BA tells you why and puts the same reason in the summary box
 
 - *"No airport loaded. Enter an ICAO code first."*
 - *"Please select a destination."*
+- *"You are already at C 8."* The stand you chose is the one you are parked on.
 - *"Enter a step, or choose a destination."* Progressive Taxi with an empty Clearance list.
 - *"A leg cannot end on cross taxiway B. Add where to hold short, or the next taxiway."* A Progressive leg's last step is a Cross taxiway step.
 - *"Steps 2 and 4 both name runway 24L, one as a crossing and one as a hold short. Remove one."* The same crossing is in the list twice, once as Cross and once as Hold short of, at the step numbers given (when the two steps use the runway's two ends, both are named, such as *"runway 24L/06R"*). Remove the one ATC did not say. Adding the second step with Add Step replaces the first instead, so you hear this only for a list built another way, such as a step you changed (see [A crossing replaces a hold short](#taxi-step-replaces)).

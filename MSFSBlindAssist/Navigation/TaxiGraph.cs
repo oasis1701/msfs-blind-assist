@@ -2551,12 +2551,16 @@ public partial class TaxiGraph
     /// narrower exclusion the component filter cannot express because bridging already merged the
     /// stub into <paramref name="requiredComponentId"/>'s component. It is honoured in the "ahead"
     /// search below AND threaded into the overall-nearest fallback, so a route-start caller cannot
-    /// be handed the stub either way.
+    /// be handed the stub either way. An aircraft parked on a stand gets that stand's own node,
+    /// not one ahead (<see cref="StandParkedOn"/>), unless <paramref name="ownStandCounts"/> is false.
     /// </summary>
     public TaxiNode? FindNearestNodeInDirection(
         double lat, double lon, double headingDeg,
-        int? requiredComponentId = null, bool excludeBridgeOnlyStandStubs = false)
+        int? requiredComponentId = null, bool excludeBridgeOnlyStandStubs = false, bool ownStandCounts = true)
     {
+        if (ownStandCounts && StandParkedOn(lat, lon, headingDeg, requiredComponentId, excludeBridgeOnlyStandStubs) is { } ownStand)
+            return ownStand;
+
         // Tiered caps: prefer ahead-of-aircraft nodes within 300m (the common case at
         // a gate pushback), widen to 800m before giving up. Small airports with a large
         // apron between parking and the taxi network routinely produce >300m gaps; 800m
@@ -2616,6 +2620,66 @@ public partial class TaxiGraph
             return null;
         double fallbackDist = FastDistanceMeters(lat, lon, fallback.Latitude, fallback.Longitude);
         return fallbackDist <= MAX_START_NODE_DISTANCE_M ? fallback : null;
+    }
+
+    /// <summary>
+    /// The node of the stand the aircraft is parked on: under it, or behind the tail of an aircraft that has come in past it along
+    /// the stand's own lead-in. A search ahead of the nose cannot find that one: it skips a node under the aircraft, and ahead of a
+    /// parked aircraft are the terminal and the stands next door (OTHH C8, 2026-12-26: the route began on C6's lead-in, and none
+    /// could be built to C6). None: a stand merely being passed, whose lead-in lies across the nose, and one with a way out ahead as
+    /// well as another, which is left forwards (PHNL P 172: with the stand as its start the shorter way could be the one behind).
+    /// </summary>
+    private TaxiNode? StandParkedOn(double lat, double lon, double headingDeg, int? requiredComponentId, bool excludeBridgeOnlyStandStubs)
+    {
+        const double UNDER_AIRCRAFT_M = 5.0;
+        const double MAX_PAST_STAND_M = 30.0;   // a small aircraft at a stand whose point is meant for a large one, or the other way round
+        const double BEHIND_TAIL_DEG = 135.0;
+        const double AHEAD_OF_NOSE_DEG = 60.0;
+
+        var nearest = FindNearestNode(lat, lon, requiredComponentId, excludeBridgeOnlyStandStubs);
+        if (nearest is not { Type: TaxiNodeType.Parking }) return null;
+        double distance = FastDistanceMeters(lat, lon, nearest.Latitude, nearest.Longitude);
+        if (distance > MAX_PAST_STAND_M) return null;
+
+        var waysOut = Adjacency.TryGetValue(nearest.NodeId, out var edges)
+            ? edges.Where(e => Nodes.ContainsKey(e.ToNodeId))
+                   .Select(e => OffNose(nearest.Latitude, nearest.Longitude, Nodes[e.ToNodeId])).ToList()
+            : new List<double>();
+        if (waysOut.Any(a => a <= AHEAD_OF_NOSE_DEG) && waysOut.Any(a => a > AHEAD_OF_NOSE_DEG)) return null;
+
+        if (distance < UNDER_AIRCRAFT_M) return nearest;
+        return OffNose(lat, lon, nearest) > BEHIND_TAIL_DEG && waysOut.Any(a => a > BEHIND_TAIL_DEG) ? nearest : null;
+
+        double OffNose(double fromLat, double fromLon, TaxiNode node) => Math.Abs(NormalizeAngle(
+            NavigationCalculator.CalculateBearing(fromLat, fromLon, node.Latitude, node.Longitude) - headingDeg));
+    }
+
+    /// <summary>
+    /// Whether the aircraft is at this stand: within 15 m of its point either way (an aircraft type's own stop can lie short of it), or
+    /// parked past it as <see cref="StandParkedOn"/> says. Further back on the lead-in it still has to roll.
+    /// </summary>
+    public bool IsAtThisStand(int nodeId, double lat, double lon, double headingDeg)
+    {
+        const double AT_STAND_M = 15.0;
+        return Nodes.TryGetValue(nodeId, out var stand) && stand.Type == TaxiNodeType.Parking
+            && (FastDistanceMeters(lat, lon, stand.Latitude, stand.Longitude) <= AT_STAND_M
+                || StandParkedOn(lat, lon, headingDeg, requiredComponentId: null, excludeBridgeOnlyStandStubs: false)?.NodeId == nodeId);
+    }
+
+    /// <summary>
+    /// Where the stand's lead-in begins on the side the aircraft is on, or null (no stand, or no lead-in on that side). On the lead-in
+    /// the nearest node ahead is the stand itself, and a route from the stand to the stand has no segments. <paramref name="toPad"/>:
+    /// a deice pad too, whose node is a point of its taxiway.
+    /// </summary>
+    public TaxiNode? StandLeadInStart(int standNodeId, double lat, double lon, bool toPad = false)
+    {
+        if (!Nodes.TryGetValue(standNodeId, out var stand) || (stand.Type != TaxiNodeType.Parking && !toPad)
+            || !Adjacency.TryGetValue(standNodeId, out var ways)) return null;
+        double toAircraft = NavigationCalculator.CalculateBearing(stand.Latitude, stand.Longitude, lat, lon);
+        return ways.Where(e => Nodes.ContainsKey(e.ToNodeId)).Select(e => Nodes[e.ToNodeId])
+            .Select(n => (Node: n, Off: Math.Abs(NormalizeAngle(
+                NavigationCalculator.CalculateBearing(stand.Latitude, stand.Longitude, n.Latitude, n.Longitude) - toAircraft))))
+            .Where(w => w.Off <= 90.0).OrderBy(w => w.Off).ThenBy(w => w.Node.NodeId).FirstOrDefault().Node;
     }
 
     /// <summary>

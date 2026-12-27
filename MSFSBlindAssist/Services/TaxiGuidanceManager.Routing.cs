@@ -509,7 +509,8 @@ public partial class TaxiGuidanceManager
                         crossStart = _graph.FindNearestNodeOnTaxiway(
                             aircraftLat, aircraftLon, firstCleared, requiredComponentId: aircraftComp);
                     crossStart ??= _graph.FindNearestNodeInDirection(
-                        aircraftLat, aircraftLon, aircraftHeading, requiredComponentId: aircraftComp);
+                        aircraftLat, aircraftLon, aircraftHeading, requiredComponentId: aircraftComp,
+                        excludeBridgeOnlyStandStubs: true);
                     crossStart ??= aircraftNearestNode;
 
                     var crossRouter = new TaxiRouter(_graph) { EntryPicked = _runwayEntryPicked };
@@ -713,6 +714,11 @@ public partial class TaxiGuidanceManager
                 startNode ??= _graph.FindNearestNodeInDirection(
                     aircraftLat, aircraftLon, aircraftHeading,
                     requiredComponentId: destComponentId, excludeBridgeOnlyStandStubs: true);
+                // The network's nearest node to a runway no taxiway reaches can be the stand the aircraft is on (BGBW, CYPH, CYVP).
+                if (isRunwayDestination && startNode?.NodeId == destinationNodeId)
+                    startNode = _graph.FindNearestNodeInDirection(
+                        aircraftLat, aircraftLon, aircraftHeading,
+                        requiredComponentId: destComponentId, excludeBridgeOnlyStandStubs: true, ownStandCounts: false);
             }
             if (startNode == null)
             {
@@ -743,6 +749,11 @@ public partial class TaxiGuidanceManager
                 }
                 return Fail("Could not find a nearby taxiway node.");
             }
+
+            // On the destination stand's own lead-in the nearest node ahead is the stand itself: start where the lead-in does.
+            if (!isRunwayDestination && startNode.NodeId == destinationNodeId && taxiwaySequence is not { Count: > 0 }
+                && !_graph.IsAtThisStand(destinationNodeId, aircraftLat, aircraftLon, aircraftHeading))
+                startNode = _graph.StandLeadInStart(destinationNodeId, aircraftLat, aircraftLon, toPad: destinationHeading.HasValue) ?? startNode;
 
             // Calculate route.
             // The node the ROUTE actually starts from. Normally startNode, but the lead-in
@@ -876,6 +887,8 @@ public partial class TaxiGuidanceManager
                 // reachability classes (PR #238 review, Task 7 Defect A) -- only DestinationNotConnected
                 // gets the named refusal; LeavingUnconnectedPosition still falls through to the generic
                 // message below, unchanged from before this fix.
+                // Asked now: the rollback puts back the graph from before this call, none on the session's first route.
+                bool atStand = !isRunwayDestination && _graph.IsAtThisStand(destinationNodeId, aircraftLat, aircraftLon, aircraftHeading);
                 if (LoadRefusalRollback.ShouldRestore(reachability))
                 {
                     _guidanceLog.Info($"Reachability: refused dest=\"{destinationName}\" class={reachability} " +
@@ -884,7 +897,9 @@ public partial class TaxiGuidanceManager
                     if (reachability == ReachabilityClass.DestinationNotConnected)
                         return RouteReachabilityMessages.DestinationNotConnected(destinationName);
                 }
-                return Fail("Could not calculate a route to the destination.");
+                return Fail(atStand
+                    ? $"You are already at {RouteReachabilityMessages.SpokenDestinationName(destinationName)}."
+                    : "Could not calculate a route to the destination.");
             }
 
             // The aircraft is not on the destination's piece of network, so the route starts with a
@@ -1481,7 +1496,8 @@ public partial class TaxiGuidanceManager
             // avoid stepping on rollout instructions, but the form still
             // wants the text).
             {
-                string summary = BuildRouteSummary(route, isRunwayDestination, leadIn, firstCleared);
+                string summary = BuildRouteSummary(route, isRunwayDestination, leadIn, firstCleared, aircraftLat, aircraftLon,
+                    !isRunwayDestination && destinationThresholdLat is { } standLat && destinationThresholdLon is { } standLon ? (standLat, standLon) : null);
                 if (!string.IsNullOrEmpty(runwayHoldShortWarning))
                     summary = summary + " " + runwayHoldShortWarning;
                 if (!string.IsNullOrEmpty(reversedEntryNote))

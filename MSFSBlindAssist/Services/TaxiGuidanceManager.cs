@@ -850,9 +850,19 @@ public partial class TaxiGuidanceManager : IDisposable
     // from the gate), and recalcing during that join was silently trimming the
     // entered clearance before the pilot started following it (PHNL 2026-06-13:
     // 4–5 recalcs at 3–6 kt while still on segment 0, cutting Z A L N Z D → Z D).
-    // Set true the first frame the aircraft is within perp tolerance of the route;
-    // reset on LoadRoute / StopGuidance.
+    // Set true the first frame the aircraft is within perp tolerance of the route and not
+    // still to be pushed back (IsStillToBePushedBack); reset on LoadRoute / StopGuidance.
     private bool _hasJoinedRoute = false;
+
+    /// <summary>
+    /// The aircraft is on the route's first segment, which leads out of a stand, and does not face along it: it is parked nose in
+    /// there, or being pushed back. It lies on that segment's line all the while without having joined the route ([RTE-7]). Only on that
+    /// segment, which the aircraft leaves 25 m before its end node: from there the latch sets as for any other route.
+    /// </summary>
+    internal static bool IsStillToBePushedBack(TaxiRouteSegment segment, int segmentIndex, double headingTrue) =>
+        segmentIndex == 0 && segment.FromNode.Type == TaxiNodeType.Parking
+        && Math.Abs(NormalizeAngle(headingTrue - NavigationCalculator.CalculateBearing(
+               segment.FromNode.Latitude, segment.FromNode.Longitude, segment.ToNode.Latitude, segment.ToNode.Longitude))) > 90.0;
     // Closest the aircraft has come to the route line while it has yet to join it.
     // Feeds the never-joined escape in the off-route detector; MaxValue = no sample yet.
     private double _minPerpWhileUnjoinedM = double.MaxValue;
@@ -3613,10 +3623,11 @@ public partial class TaxiGuidanceManager : IDisposable
         // Route-joined latch (see field). Until the aircraft has reached the route
         // line once, the taxi from the gate onto the first taxiway reads as
         // "off-route" by definition — suppress recalc so the entered clearance
-        // isn't trimmed before the pilot joins it.
+        // isn't trimmed before the pilot joins it. An aircraft still to be pushed back is on the
+        // line of its own lead-in, and has not joined the route by that.
         if (perp <= perpTolerance)
         {
-            _hasJoinedRoute = true;
+            _hasJoinedRoute |= !IsStillToBePushedBack(currentSeg, _currentSegmentIndex, headingTrue);
 
             // PR #238 review, Critical A re-fix. The reachability-refusal latch
             // (ReachabilityRefusalGate's _lastReachabilityRefusalKey) must ALSO clear here,
