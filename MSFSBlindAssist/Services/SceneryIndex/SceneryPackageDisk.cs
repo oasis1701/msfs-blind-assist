@@ -56,12 +56,18 @@ internal static class SceneryPackageDisk
     /// Opens every *.bgl through <see cref="OpenShared"/> and hands it to <paramref name="readOne"/>,
     /// which returns whether its read finished. One bad file costs its own contents and the walk's
     /// completeness, never the package; an enumerator failure is not caught (the caller decides).
+    /// Once <paramref name="enough"/> says so, no further file is opened: each is only listed.
     /// </summary>
-    internal static BglWalk WalkBgls(string packageDir, string logTag, Func<Stream, bool> readOne)
+    internal static BglWalk WalkBgls(string packageDir, string logTag, Func<Stream, bool> readOne, Func<bool>? enough = null)
     {
         var walk = new BglWalk();
         foreach (string bgl in Directory.EnumerateFiles(packageDir, "*.bgl", BglFiles))
         {
+            if (enough?.Invoke() == true)
+            {
+                walk.Files[RelativeKey(packageDir, bgl)] = new FileInfo(bgl).Length;
+                continue;
+            }
             string key = RelativeKey(packageDir, bgl);
             walk.Files[key] = null;
             try

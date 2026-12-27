@@ -186,6 +186,65 @@ public class SceneryPackageCensusTests : IDisposable
         Assert.Empty(census.Locate(Community, nullIsland));
     }
 
+    // Street lights for a continent stood at every airport on it and made the cache 500 MB (2026-12-24). The pack is kept
+    // with no cells, so it is neither scanned again nor taken for an airport's own scenery.
+    [Fact]
+    public void A_world_wide_pack_is_no_airports_scenery_and_costs_the_cache_nothing()
+    {
+        Package("airport", 25, 33.6400, -84.4300);
+        string pack = Package("lights", 60, 33.6400, -84.4300);
+        var everywhere = Enumerable.Range(0, SceneryPackageCensus.MaxCells + 1)
+            .Select(i => (10 + i % 200 * 0.01, 20 + i / 200 * 0.01, 0.0, Guid.NewGuid())).ToArray();
+        File.WriteAllBytes(Path.Combine(pack, "scenery", "world.bgl"), BglPlacementReaderTests.BuildBgl(everywhere));
+        string cache = Path.Combine(_root, "cache");
+
+        Assert.EndsWith("airport", Assert.Single(new SceneryPackageCensus(cache).Locate(Community, Katl, out bool incomplete)));
+        Assert.False(incomplete);
+        string saved = File.ReadAllText(Path.Combine(cache, "census.json"));
+        Assert.True(saved.Length < 5000, $"{saved.Length} characters");
+        Assert.Contains("lights", saved);
+
+        // Not read again: with its file emptied and the same layout.json, the saved answer still stands.
+        File.WriteAllBytes(Path.Combine(pack, "scenery", "world.bgl"), BglPlacementReaderTests.BuildBgl());
+        Assert.Single(new SceneryPackageCensus(cache).Locate(Community, Katl));
+        Assert.Equal(saved, File.ReadAllText(Path.Combine(cache, "census.json")));
+    }
+
+    // Once a pack is known to be world-wide its other files are not opened, so one the simulator holds does not make the
+    // answer short, and the pack is still saved.
+    [Fact]
+    public void A_world_wide_packs_other_files_are_not_read()
+    {
+        Package("airport", 25, 33.6400, -84.4300);
+        string pack = Package("lights", 60, 33.6400, -84.4300);
+        var everywhere = Enumerable.Range(0, SceneryPackageCensus.MaxCells + 1)
+            .Select(i => (10 + i % 200 * 0.01, 20 + i / 200 * 0.01, 0.0, Guid.NewGuid())).ToArray();
+        File.WriteAllBytes(Path.Combine(pack, "scenery", "a.bgl"), BglPlacementReaderTests.BuildBgl(everywhere));
+        File.WriteAllBytes(Path.Combine(pack, "scenery", "z.bgl"), [1, 2, 3]);
+        using var held = new FileStream(Path.Combine(pack, "scenery", "z.bgl"), FileMode.Open, FileAccess.Read, FileShare.None);
+        string cache = Path.Combine(_root, "cacheRest");
+
+        Assert.EndsWith("airport", Assert.Single(new SceneryPackageCensus(cache).Locate(Community, Katl, out bool incomplete)));
+        Assert.False(incomplete);
+        Assert.Contains("lights", File.ReadAllText(Path.Combine(cache, "census.json")));
+    }
+
+    // Schema 2's file could be 500 MB: its number is read from the first bytes, and the rest never. Cut off after them it
+    // is no JSON at all, and is still told apart; the current schema's own opening is not.
+    [Theory]
+    [InlineData("{\"SchemaVersion\":2,\"Packages\":[", true)]
+    [InlineData("{ \"SchemaVersion\" : 99 , \"Packages\":[]}", true)]
+    [InlineData("{\"SchemaVersion\":CURRENT,\"Packages\":[]}", false)]
+    [InlineData("{\"Packages\":[],\"SchemaVersion\":2}", false)]
+    [InlineData("", false)]
+    public void Another_schemas_file_is_told_from_its_first_bytes(string opening, bool another)
+    {
+        Directory.CreateDirectory(_root);
+        string file = Path.Combine(_root, "opening.json");
+        File.WriteAllText(file, opening.Replace("CURRENT", Schema));
+        Assert.Equal(another, SceneryPackageCensus.IsAnotherSchema(file));
+    }
+
     [Fact]
     public void A_cache_written_by_another_schema_is_ignored_whole_and_rebuilt()
     {

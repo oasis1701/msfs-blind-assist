@@ -46,3 +46,9 @@ Moved 2026-10-10 from surroundings.md (split for the rule budget).
 Split from SUR-7 on 2026-10-09: one mechanism per ID.
 
 Moved 2026-10-10 from surroundings.md (split for the rule budget).
+
+## SUR-25
+
+`SceneryPackageCensus` keeps each package's placements as a count per 0.005 degree cell, "a few hundred cells". A street light pack for a continent has millions: on a PC with eight of them, a powerline pack and a city traffic pack (2026-12-24), census.json held 33 million cells in 500 MB. Read at the first catalog build and kept for the app's life, they were 9.8 million small arrays and tables of up to 134 MB: over 1 GB, and with what their loading left behind a process of 3.2 GB after six hours beside a simulator already short of memory. Such a pack also stands within 300 m of every airport of its continent, so it could take one of the `MaxPackages` places from the airport's own package.
+
+So a scan that passes `MaxCells` (20,000) stops counting: the package is kept with an empty list (a complete scan, so it is not read again until its layout.json changes) and its remaining files are not read. Measured over 264 scenery packages: the largest add-on for a place has 1,717 cells, the ten packs 77,354 to 11.7 million. census.json is now 280 KB and the app's managed heap 320 MB instead of 2.4 GB. `CurrentSchemaVersion` went to 3; an older file is told by its first bytes (`IsAnotherSchema`), without reading 500 MB.

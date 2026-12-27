@@ -2675,7 +2675,10 @@ and correctly NONE at KTIW and KSNA. The census also runs on an MSFS 2020
 database whenever navdata names no package for the airport. Whether a package
 is scenery at all (its `manifest.json` `content_type`) is memoised on its
 `layout.json` stamp, so a catalog build re-reads no manifest a package update
-has not rewritten (review CL-8).
+has not rewritten (review CL-8). A package on more than `MaxCells` (20,000)
+cells is a world-wide pack (street lights, powerlines) and is kept with no
+cells: ten of them made the cache 500 MB and over 1 GB of memory (2026-12-24,
+[SUR-25]).
 
 **A row that names nothing is dropped at LOAD, and an incomplete scan is NEVER
 PERSISTED — by the census AND by the indexer.** The two caches carry the same
