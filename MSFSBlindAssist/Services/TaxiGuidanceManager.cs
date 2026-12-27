@@ -2499,7 +2499,10 @@ public partial class TaxiGuidanceManager : IDisposable
     /// is wherever the placeholder route happens to begin (a parallel taxiway — "Taxiway A.
     /// Steering guidance active." ahead of "Touchdown… exit taxiway C9" on every landing,
     /// VirtualPilot 2026-09-18), and the touchdown callout is the instruction that matters.</param>
-    public void StartGuidance(UserSettings settings, bool announceStart = true)
+    /// <param name="warningToFollow">The caller speaks a warning of its OWN right after this call (the form's
+    /// "BAW123 is at the destination gate.", an imported route's summary): it opens the same grace window as the
+    /// route's warnings.</param>
+    public void StartGuidance(UserSettings settings, bool announceStart = true, bool warningToFollow = false)
     {
         lock (_stateLock)
         {
@@ -2513,7 +2516,7 @@ public partial class TaxiGuidanceManager : IDisposable
         // informational taxiway-crossing / taxiway-change / curve / destination-ahead callouts
         // don't stomp it at start.
         _startChatterSuppressUntil = (LastRouteReachWarning != null || LastRouteUnmappedStartWarning != null
-                                      || LastRouteStartWarning != null)
+                                      || LastRouteStartWarning != null || warningToFollow)
             ? MSFSBlindAssist.Utils.SimClock.UtcNow.AddSeconds(START_WARNING_CHATTER_GRACE_SEC)
             : DateTime.MinValue;
 

@@ -1973,7 +1973,7 @@ together. There are three such filters and `TryResolveExternalDestination` neutr
 three: the **gate search box** (blanked — a search left over from a manual lookup reads
 exactly like "this airport has no such gate"), the **occupied-stands filter**
 (`_suppressOccupiedFilter` — an assigned stand with AI parked on it is still the assigned
-stand; the occupancy warning still reaches the pilot at Calculate via `CheckGateOccupancy`),
+stand; the occupancy warning still reaches the pilot at Calculate via `OccupiedGateWarning`),
 and the **wingspan "show fitting only" filter** (`_suppressFitFilter`).
 
 The wingspan one is the strongest case of the three, because its data is the least
