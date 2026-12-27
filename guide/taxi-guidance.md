@@ -1232,6 +1232,8 @@ When BA builds a new route, you hear *"Route changed. Now via C, D, crossing run
 
 If the new route would be exactly the same as the rest of your old one, for example after cutting a corner wide, BA says nothing and simply carries on.
 
+While you are turning the way the tone points, BA waits until the turn is over before it decides whether you are off the route. So a sharp corner, or turning round at the start, can take all the room it needs.
+
 BA does not judge a turn you entered (Left onto or Right onto) again from where you are. It keeps what it decided when the route was loaded:
 
 - If you are still short of the turn, BA rebuilds only the part up to the turn, and keeps the turn and everything after it.

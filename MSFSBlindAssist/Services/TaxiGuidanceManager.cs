@@ -850,6 +850,8 @@ public partial class TaxiGuidanceManager : IDisposable
     // Off-route persistence tracker — off-route must be sustained for
     // OFF_ROUTE_PERSISTENCE_SEC before a recalc fires. MinValue = not off-route.
     private DateTime _offRouteSince = DateTime.MinValue;
+    // The turn the tone is asking for, while the aircraft is making it: not off route [RTE-50].
+    private readonly TurnTowardRoute _turnTowardRoute = new();
     // Segment index whose IsUncharted "entering uncharted apron" announcement has
     // fired (-1 = none). Also drives the one-shot "back on charted taxiways" when
     // the index advances past it. Reset on LoadRoute.
@@ -3678,7 +3680,7 @@ public partial class TaxiGuidanceManager : IDisposable
             // be decided by the `else` of the offRouteNow persistence guard further down (the
             // ORIGINAL Important 2 fix) — but that guard's `else` runs whenever offRouteNow
             // reads false, or ground speed drops below OFF_ROUTE_MIN_GS_KTS, and offRouteNow
-            // has THREE independent ways to read false, only one of which is "the episode is
+            // has several independent ways to read false, only one of which is "the episode is
             // over":
             //   - perp <= perpTolerance (this test) — genuinely back on the route line.
             //   - nearTurn — true for POST_TURN_OFFROUTE_GRACE_SEC after EVERY ordinary
@@ -3730,7 +3732,13 @@ public partial class TaxiGuidanceManager : IDisposable
             if (_route.Segments[ui].IsUncharted) { unchartedAhead = true; break; }
         }
 
-        bool offRouteNow = (_hasJoinedRoute || neverJoinedEscape) && !nearTurn && !unchartedAhead
+        // Turning the way the tone points is following the guidance, however far the turning circle
+        // carries the aircraft off the line. Judged by position alone, the turn a route starts with
+        // was answered with "Off route" half way round, and the 160° corner at LEMD (L5 to L4) was
+        // recalculated back to the same corner on every circle [RTE-50].
+        bool turningToRoute = _turnTowardRoute.IsUnderWay(_smoothedHeadingError, _yawRateDegSec, headingTrue);
+
+        bool offRouteNow = (_hasJoinedRoute || neverJoinedEscape) && !nearTurn && !turningToRoute && !unchartedAhead
                            && (perp > perpTolerance || farBehindStart || goingBackward);
 
         // Persistence: off-route must be sustained for N seconds AND the aircraft
@@ -3760,8 +3768,8 @@ public partial class TaxiGuidanceManager : IDisposable
             // Deliberately does NOT ALSO clear _lastReachabilityRefusalKey here (PR #238
             // review, Critical A re-fix — this branch used to, and that was the regression).
             // This `else` is not specific to "the episode ended, the aircraft is back on
-            // route": it is reached whenever offRouteNow reads false for ANY of its three
-            // reasons (back on route, nearTurn, or a low-speed frame while still off-route —
+            // route": it is reached whenever offRouteNow reads false for ANY of its
+            // reasons (back on route, nearTurn, turningToRoute, or a low-speed frame while still off-route —
             // see the perp <= perpTolerance block above for the one test that actually means
             // "on route," and for why the other two fire routinely INSIDE a sustained
             // off-route episode). Clearing the latch on nearTurn or a momentary stop reopened
@@ -5849,6 +5857,7 @@ public partial class TaxiGuidanceManager : IDisposable
         _lastSpeedWarningTime = DateTime.MinValue;
         _lastIncursionWarningTime = DateTime.MinValue;
         _offRouteSince = DateTime.MinValue;
+        _turnTowardRoute.Reset();
         _hasJoinedRoute = false;
         _minPerpWhileUnjoinedM = double.MaxValue;
         _lastSegmentAdvanceTime = DateTime.MinValue;
