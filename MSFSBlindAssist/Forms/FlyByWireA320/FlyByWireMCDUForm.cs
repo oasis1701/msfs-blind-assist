@@ -80,7 +80,7 @@ public class FlyByWireMCDUForm : Form
         };
         y += 28;
 
-        mcduDisplay = new ListBox
+        mcduDisplay = new MSFSBlindAssist.Controls.FirstLetterListBox
         {
             Location = new Point(10, y),
             Size = new Size(600, 280),

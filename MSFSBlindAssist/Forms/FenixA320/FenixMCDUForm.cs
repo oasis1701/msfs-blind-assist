@@ -91,7 +91,7 @@ public class FenixMCDUForm : Form
         y += 25;
 
         // MCDU Display
-        mcduDisplay = new ListBox
+        mcduDisplay = new MSFSBlindAssist.Controls.FirstLetterListBox
         {
             Location = new Point(10, y),
             Size = new Size(580, 230),

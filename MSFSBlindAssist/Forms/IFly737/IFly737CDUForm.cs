@@ -93,7 +93,7 @@ public class IFly737CDUForm : Form
         _unitSelector.SelectedIndexChanged += (_, _) => { _lastScreenHash = ""; RefreshDisplay(); };
         y += 30;
 
-        _display = new ListBox
+        _display = new MSFSBlindAssist.Controls.FirstLetterListBox
         {
             Location = new Point(10, y),
             Size = new Size(565, 280),

@@ -556,7 +556,7 @@ Each line ends with a word that tells you what you can do with it:
 - **button**: press Enter to activate it. Flight plan waypoints and discontinuities are buttons too; Enter opens their menu.
 - **edit**: a field you can type into. An empty one reads "blank".
 - **combo box**: a dropdown, which also says whether it is collapsed or expanded and what is selected. Press Enter to open it; its choices then appear right underneath as "option" lines.
-- **option**: a choice in an open menu. Arrow to it and press Enter.
+- **option**: a choice in an open menu. Arrow to it, or type its first letters or digits quickly (34R), and press Enter.
 - **dimmed**: the aircraft is not accepting that control right now. This is usually correct aircraft behaviour, not a fault.
 
 To enter a value:
@@ -803,7 +803,7 @@ The window opens with you on its list, "MFD display"; Shift+M while it is open b
 - Some fields are lists as well, and say *"combo box, editable"*, then collapsed or expanded: the OFFSET page's START WPT and END WPT are two. Enter on one with the scratchpad box empty opens its list, and its entries appear right underneath as buttons; press Enter on an entry to choose it, or Enter on the field again to close the list. You can also type the name and press Enter on the field, as on any field. Where the aircraft takes only a choice from the list, BA then chooses the entry of that name for you. If the list has none, you hear, for example, *"RIKAL is not in the list"*.
 - The A350 ignores every press on an MFD while one of its fields is still in edit mode. BA checks for that before each press and lets the field go first, so you do not notice. If it cannot, it presses nothing and says *"The MFD did not take the press: a field is still in edit mode. Press Alt+X, then try again."* Alt+X is the KCCU's ESC.
 - Backspace clears, as in the A380's window: the scratchpad box's text first ("Scratchpad cleared"), then the FMS message ("Info cleared"), then the field you are on ("Cleared"). Delete clears the field you are on. A line that is not a field says "Cannot be cleared". While the MFD is still typing your last entry, a clear that needs the MFD says so: press the key again.
-- Page Up and Page Down page through an open list, or scroll the page, saying "Previous page" and "Next page". Control and an arrow press the KCCU's own arrows, which move through an F-PLN line by line and through a list's options. F5 refreshes.
+- Page Up and Page Down page through an open list, or scroll the page, saying "Previous page" and "Next page". Control and an arrow press the KCCU's own arrows, which move through an F-PLN line by line and through a list's options. In an open list, such as the runways or the arrivals, type the first letters or digits quickly, "34R" for example, and you land on that entry; then press Enter. F5 refreshes.
 - Alt+S takes you to the scratchpad box. Escape there empties it; with the Side box or the Go to MFD page list dropped down it closes that list; anywhere else Escape closes the window.
 - To delete a value, press Delete on its field: BA types CLR into it and presses ENTER, as you would on an MCDU. Typing CLR in the scratchpad box and pressing Enter on the field does the same. For a navaid you tuned by hand on RAD NAV, do it on its ident line: the FMS tunes it again itself.
 - The **Side** box picks the captain's or the first officer's MFD, and the **Go to MFD page** list opens any page the MFD's menus reach.

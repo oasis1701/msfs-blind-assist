@@ -95,7 +95,7 @@ public sealed class FBWA380ChecklistForm : Form
             Location = new Point(12, 10), Size = new Size(684, 54),
             Text = "Connecting to the Electronic Checklist…", AccessibleName = "Status"
         };
-        _list = new ListBox
+        _list = new MSFSBlindAssist.Controls.FirstLetterListBox
         {
             Location = new Point(12, 68), Size = new Size(684, 404),
             Font = new Font("Consolas", 11), AccessibleName = "Checklist lines",

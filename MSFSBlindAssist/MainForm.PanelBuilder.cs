@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Aircraft;
+using MSFSBlindAssist.Controls;
 using MSFSBlindAssist.Database;
 using MSFSBlindAssist.Database.Models;
 using MSFSBlindAssist.Forms;
@@ -721,7 +722,7 @@ public partial class MainForm
                 // list changed. A pick goes to the definition as the picked item's value and nothing else is written; no
                 // delivered value moves it (UpdateControlFromSimVar). SelectionChangeCommitted, as for every combo: it
                 // fires on the pilot's own change only, never on a fill. What a pick does is RunTimeComboPicked.
-                ComboBox combo = new ComboBox();
+                ComboBox combo = new PanelComboBox();
                 combo.DropDownStyle = ComboBoxStyle.DropDownList;
                 combo.Size = new Size(240, 25);
                 combo.Name = varKey;
@@ -776,7 +777,7 @@ public partial class MainForm
                 // Special handling for ENGINE_MODE_SELECTOR
                 else if (varKey == "ENGINE_MODE_SELECTOR")
                 {
-                    ComboBox combo = new ComboBox();
+                    ComboBox combo = new PanelComboBox();
                     combo.DropDownStyle = ComboBoxStyle.DropDownList;
                     combo.Size = new Size(240, 25);
                     combo.Name = varKey;
@@ -838,7 +839,7 @@ public partial class MainForm
                          varKey == "LIGHTING_STROBE_0" || varKey == "LIGHT BEACON" || varKey == "LIGHT WING" ||
                          varKey == "LIGHT TAXI:2")
                 {
-                    ComboBox combo = new ComboBox();
+                    ComboBox combo = new PanelComboBox();
                     combo.DropDownStyle = ComboBoxStyle.DropDownList;
                     combo.Size = new Size(240, 25);
                     combo.Name = varKey;
@@ -1042,7 +1043,7 @@ public partial class MainForm
                 else
                 {
                     // Normal ComboBox for other multi-value controls
-                    ComboBox combo = new ComboBox();
+                    ComboBox combo = new PanelComboBox();
                     combo.DropDownStyle = ComboBoxStyle.DropDownList;
                     combo.Size = new Size(240, 25);
                     combo.Name = varKey;
