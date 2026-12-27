@@ -1249,6 +1249,10 @@ Calculating a new route in the planner clears all of this.
 - *"Off route. Could not follow clearance. Recalculated route too long. Continuing on original route."* or *"... Recalculated route heads backwards ..."* The only new route BA could find would take you far out of your way, or send you back the way you came, so it kept your original route. Get back onto it, or plan a new one. The middle part may instead give a technical reason from the route builder.
 - *"Off route. Unable to recalculate. The way to Gate C 9 crosses runway 13."* and similar. The only way to your destination from where you are crosses a runway over ground the airport data does not map, so BA will not steer you there.
 
+### "Moving backwards" {#moving-backwards}
+
+If your aircraft rolls backwards while taxi guidance is on, you hear *"Moving backwards."* and the steering tone goes quiet until you stop or roll forwards again: steering by it would turn you the wrong way. Set the parking brake. The usual reason is a tug that is still attached, for example the simulator's own pushback left on after GSX has finished; end the pushback before you release the brake again. Hold shorts and runway warnings go on as usual while you roll backwards. During a pushback by GSX the tone is quiet too, but BA does not say it, because GSX's own steps are spoken. During any other pushback that you asked for yourself the line is expected: let the tug finish, and the tone comes back.
+
 ## Arriving at a Stand {#taxi-gate-arrival}
 
 As you near your stand, BA counts you down: *"Gate B 12 - Gate Heavy (Jetway) in 15 metres."*, *"10 metres."*, *"5 metres. Stop."* (in feet: 50, 20 and 10). If you stop early, you hear *"Stop. Hold position."*
@@ -1489,6 +1493,7 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 | *"Off route. Unable to recalculate."* | No new route could be found. | Stop and plan a route. |
 | *"Off route. Could not follow clearance. Recalculated route too long. Continuing on original route."* | The new route would be a big detour, so it kept the old one. | Return to your route or plan a new one. |
 | *"Off route. Unable to recalculate. The way to Gate C 9 crosses runway 13."* | The only way crosses an unmapped runway. | Stop and ask ATC. |
+| *"Moving backwards."* | The aircraft rolls tail-first, usually pulled by a tug that is still attached. The steering tone is quiet meanwhile. | In a pushback you asked for, nothing. Otherwise set the parking brake and end the pushback. |
 
 </div>
 

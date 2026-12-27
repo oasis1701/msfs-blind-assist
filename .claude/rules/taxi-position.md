@@ -3,6 +3,7 @@ paths:
   - "MSFSBlindAssist/Services/TaxiGuidanceManager.cs"
   - "MSFSBlindAssist/Services/TaxiGuidanceManager.Announcements.cs"
   - "MSFSBlindAssist/Services/TaxiGuidanceManager.MathUtils.cs"
+  - "MSFSBlindAssist/Services/BackwardsMovement.cs"
   - "MSFSBlindAssist/Navigation/TaxiGraph.cs"
   - "MSFSBlindAssist/Navigation/TaxiRouter.cs"
   - "MSFSBlindAssist/Navigation/Route*.cs"
@@ -15,6 +16,7 @@ paths:
   - "MSFSBlindAssist/Services/LiveRouteStates.cs"
   - "MSFSBlindAssist/Database/Models/TaxiNode.cs"
   - "MSFSBlindAssist/Database/Models/TaxiPath.cs"
+  - "tests/MSFSBlindAssist.Tests/**/*BackwardsMovement*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*TaxiGraph*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*TaxiRouter*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*RouteReachability*.cs"
@@ -43,3 +45,4 @@ Loaded when Claude reads matching code. Background: docs/taxi-guidance.md. Full 
 - [RTE-12] `TaxiGraph.DescribeLocation` runs on pool threads: pool-reachable queries take `_structureLock` inside TaxiGraph, its lazy index is read only under it, no post-Build mutation skips it; never widen the runway-start reach without the owner, nor drop the stand's near-runway gate (pavement, runway start, `IsNavdataHoldShort`) (more: see full). Full: docs/invariants/taxi-position.md#rte-12
 - [RTE-27] The start grace window (`START_WARNING_CHATTER_GRACE_SEC`, 12.5 s) follows either start warning: turn, destination-ahead and curve callouts wait it out when safe (`StartWarningChatterGate`), the taxiway-change callout defers (`TaxiwayChangeGate`); never make any of them skip, never gate hold-short or runway-crossing callouts on it. Full: docs/invariants/taxi-position.md#rte-27
 - [RTE-41] The hold-short countdown, the turn notices and "Slow for turn" measure ALONG THE ROUTE to the next stop or junction (`RouteAhead`), never to the current segment's end alone, latched per stop or junction, never cleared on a segment advance; the incursion guard silently latches a later-segment next stop within 600 ft, never skips it. Full: docs/invariants/taxi-position.md#rte-41
+- [RTE-45] Rolled tail-first (`BackwardsMovement.IsBackwards`) the tone and turn calls are silent, off-route until the push is over (`IsPushed`), never the route's stops nor the runway guard, which gets its track; "Moving backwards." once a roll, never over GSX's. Full: docs/invariants/taxi-position.md#rte-45
