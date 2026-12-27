@@ -116,9 +116,9 @@ Inside a window, the **Window options** list (Shift+Tab from the touchscreen lis
 - **Up and Down arrows** move through the page; **Enter** presses the button you are on.
 - **Letters and digits** press the on-screen keys while a keyboard or keypad is up; Backspace and Space work too. **Ctrl+V** types the clipboard on the on-screen keys, then reads the field.
 - **Ctrl+Left** and **Ctrl+Right** step through the page's knobs; each says its name, its value, then what it does on this page, for example *"COM1 Freq, STBY 124.300, push: COM 1 or 2, hold: swap"*: turn it to tune, push it to choose COM 1 or COM 2, hold it to swap the frequencies. A volume knob says its level. The map knob says the display's range, for example *"Pane, Range, Range: 50 NM, push: Pan"*: turn it to change the range.
-- **Ctrl+Up** and **Ctrl+Down** turn the knob you have chosen, and you hear what changed. Hold the key and the knob keeps turning, one step at a time, each step said; let go and it stops there. The map knob says the range the display now shows, for example *"Range rings: 6 NM, 12 NM"*. **Ctrl+Shift+Up** and **Ctrl+Shift+Down** turn its outer ring, in bigger steps.
+- **Ctrl+Up** and **Ctrl+Down** turn the knob you have chosen, and you hear what changed. Hold the key and the knob keeps turning, one step at a time, each step said; let go and it stops there. The map knob says the range the display now shows, for example *"Range rings: 6 NM, 12 NM"*, or on a chart its zoom, *"Chart zoom: 115%"*, where 100% fits the display. **Ctrl+Shift+Up** and **Ctrl+Shift+Down** turn its outer ring, in bigger steps.
 - **Ctrl+Enter** pushes the knob, and **Ctrl+Shift+Enter** pushes and holds it (to swap a frequency). You hear the knob's new job or what the push changed.
-- **Ctrl+Home** is Home, **Ctrl+Backspace** Back. **Ctrl+G** presses the message button in the bottom bar, whatever it shows now: MSG while there are system messages, otherwise CPDLC or ACARS. With Audio and Radios open, it closes that first.
+- **Ctrl+Home** is Home, **Ctrl+Backspace** Back. On a home page, which has no Home button, you hear for example *"Already on MFD Home"*. **Ctrl+G** presses the message button in the bottom bar, whatever it shows now: MSG while there are system messages, otherwise CPDLC or ACARS. With Audio and Radios open, it closes that first.
 - **Alt+arrows** pan the map, on a page whose map knob is in use.
 - **Ctrl+F** finds text in the list; **F3** and **Shift+F3** go to the next and previous match.
 - **F2** speaks the page title and its text without the buttons. **F5** re-reads; **Escape** closes.
@@ -168,13 +168,14 @@ After those come the rest of the PFD screen: the angle-of-attack gauge (*"AOA 0.
 
 ### The MFD {#c680-displays-mfd}
 
-An MFD touchscreen drives one half of the MFD, and its Display reads that half: a systems synoptic, the checklist, the Traffic page's labels and aircraft, the Weather page's labels, or the navigation map's labels and its Flight Plan Text inset. Choose what the half shows on the touchscreen itself, as in the cockpit: MFD Home's Map, Traffic, Weather and Charts, or Aircraft Systems for the synoptics.
+An MFD touchscreen drives one half of the MFD, and its Display reads that half: a systems synoptic, the checklist, the Traffic page's labels and aircraft, the Weather page's labels, the navigation map's labels and its Flight Plan Text inset, or a chart's name and zoom. Choose what the half shows on the touchscreen itself, as in the cockpit: MFD Home's Map, Traffic, Weather and Charts, or Aircraft Systems for the synoptics.
 
 - **Synoptics** read as sentences, for example *"Crossfeed valve: closed"*, with a figure's colour when it is amber or red (*"Right tank: 240 LBS amber"*). The Summary page reads each table row as one line, for example *"STABILIZER TRIM: CHECK amber"*.
 - **GPS Status** reads its tables one row per line (*"EPU: 0.4 NM"*) and the satellites as one line.
 - **Traffic** reads its labels, then each aircraft the page draws, one per line, the most urgent first and then the nearest: what it is (resolution advisory, traffic advisory, proximate traffic or other traffic), where it is as a clock position (12 o'clock is straight ahead), its distance, its altitude tag in hundreds of feet above (+) or below (-) you, and climbing or descending when it shows an arrow. For example *"traffic advisory, 1 o'clock, 3.0 NM, +5, descending"*. An advisory beyond the outer ring adds *"off scale"*. The list follows the page's range and its altitude setting (Normal, Above, Below or Unrestricted, on the touchscreen's Traffic Settings), and updates while you listen. With nothing drawn you hear *"No traffic shown"*.
 - **Weather Radar** reads its mode, range, tilt, bearing line, gain and any banner such as *"RADAR FAIL"*.
 - **The map** is a picture, so BA reads its labels and its **Flight Plan Text** inset: one line per leg with its course, distance, altitude, fuel, time and arrival. To turn the inset on, on the MFD touchscreen press Home, Map Settings, the Inset Window tab, then Flight Plan Text.
+- **A chart** is a picture too. BA reads its name, its zoom and which way you have turned it, for example *"Chart turned: 90 degrees right"*.
 - **Page Up** and **Page Down** scroll the Flight Plan Text inset: BA opens the touchscreen's Flight Plan page if it is not open, presses its own arrows, and reads the new lines. Where nothing scrolls, you hear *"Nothing on this display scrolls"*.
 - **Enter** on an airway line expands it (or collapses it) and reads it again.
 

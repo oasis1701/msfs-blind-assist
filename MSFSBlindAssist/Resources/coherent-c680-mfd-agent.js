@@ -968,9 +968,45 @@
           var traffic = trafficRead(side);
           return JSON.stringify(traffic ? { ok: true, rows: rows, traffic: traffic } : { ok: true, rows: rows });
         }
-      Array.prototype.push.apply(rows, readingOrderLines(content, null));
+      var chart = content.querySelector(".chart-pane");
+      if (!chart || !visible(chart)) Array.prototype.push.apply(rows, readingOrderLines(content, null));
+      else {
+        // Its scale bar ("0 | 1 NM") measures the picture, so only the source and any banner ("No Available Charts") are read.
+        var banners = chart.querySelectorAll(".chart-pane-banner");
+        for (var bi = 0; bi < banners.length; bi++) { var bt = shownText(banners[bi]); if (bt) rows.push((hasClass(banners[bi], "chart-pane-source-banner") ? "Source: " : "") + bt); }
+      }
+      chartRows(content, rows);
       return JSON.stringify({ ok: true, rows: rows });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
+  }
+  // A chart is a picture ([C680-15]), but the touchscreen's Range knob zooms it and its Rotate buttons turn it, and only
+  // its transform shows either. 100% is the whole chart fitted to the pane; the zoom is the pane's range, so a knob turn
+  // says it. Two panes draw charts:
+  // - the avionics' own (.chart-pane; garminsdk GarminChartDisplay), measured 2026-12-26 on MSFS 2024: its
+  //   .terminal-chart-display-img-window is the chart's full size in px under "matrix(a, b, …)", which holds scale and turn;
+  // - the Navigraph plugin's (NavigraphG3000MfdPlugin.js, package 1.0.7), #chart-container: "translate(…%) scale(<fit>)
+  //   translate(…px) scale(<zoom>) rotate(<deg>)", the last scale the pilot's zoom, 1 as fitted.
+  function cssOf(e, prop) { return (e.style && e.style[prop]) || (new RegExp("(?:^|;)\\s*" + prop + ":\\s*([^;]*)").exec(String(e.getAttribute("style") || "")) || [])[1] || ""; }
+  function ownChart(content) {
+    var win = content.querySelector(".terminal-chart-display-img-window"), box = win && win.parentNode, img = win && win.querySelector("img");
+    if (!win || !visible(win) || !img || !img.getAttribute("src")) return null;
+    var m = /matrix\(\s*([-\d.e]+)\s*,\s*([-\d.e]+)/.exec(cssOf(win, "transform")); if (!m) return null;
+    var a = parseFloat(m[1]), b = parseFloat(m[2]), deg = Math.round(Math.atan2(b, a) * 180 / Math.PI), side = Math.abs(deg) % 180 === 90;
+    var w = parseFloat(cssOf(win, side ? "height" : "width")), h = parseFloat(cssOf(win, side ? "width" : "height"));
+    var fit = Math.min(parseFloat(cssOf(box, "width")) / w, parseFloat(cssOf(box, "height")) / h);
+    return fit > 0 ? { zoom: Math.sqrt(a * a + b * b) / fit, deg: deg } : null;
+  }
+  function pluginChart(content) {
+    var box = content.querySelector("#chart-container"), img = box && box.querySelector("#chart-img");
+    if (!box || !visible(box) || !img || !img.getAttribute("src")) return null;
+    var css = cssOf(box, "transform"), scales = css.match(/scale\([^)]*\)/g), turn = /rotate\((-?[\d.]+)deg\)/.exec(css);
+    return scales && scales.length > 1 ? { zoom: parseFloat(scales[scales.length - 1].slice(6)), deg: turn ? Math.round(parseFloat(turn[1])) : 0 } : null;
+  }
+  function chartRows(content, rows) {
+    var c = ownChart(content) || pluginChart(content); if (!c || !(c.zoom > 0)) return;
+    rows.push(paneRange = "Chart zoom: " + Math.round(c.zoom * 100) + "%");
+    var deg = ((c.deg % 360) + 360) % 360;
+    if (deg) rows.push("Chart turned: " + (deg > 180 ? 360 - deg + " degrees left" : deg + " degrees" + (deg < 180 ? " right" : "")));
   }
   // ---- Reference V-speeds and the weight unit (Shift+1 to Shift+6) ---------------------------------
   // The V-speed bugs the PFD draws are G3000 user settings, synced across the displays (WT

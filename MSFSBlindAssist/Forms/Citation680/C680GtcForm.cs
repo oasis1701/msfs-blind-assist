@@ -603,7 +603,7 @@ public sealed class C680GtcForm : Form
 
         var knob = C680GtcRows.KeyToKnobCommand(e.KeyData);
         if (knob != null) { e.Handled = true; e.SuppressKeyPress = true; await Knob(knob); return; }
-        if (e.KeyData == (Keys.Control | Keys.Home)) { e.Handled = true; await Act("__MSFSBA_GTC.press('Home')", "Home"); return; }
+        if (e.KeyData == (Keys.Control | Keys.Home)) { e.Handled = true; await PressHome(); return; }
         // Back turns into Cancel once a key is typed on a lookup keyboard (measured 2026-12-03).
         if (e.KeyData == (Keys.Control | Keys.Back)) { e.Handled = true; await Act("(__MSFSBA_GTC.press('Back') === 'ok' ? 'ok' : __MSFSBA_GTC.press('Cancel'))", "Back"); return; }
         if (e.KeyData == (Keys.Control | Keys.G)) { e.Handled = true; await PressMessageSlot(); return; }
@@ -693,6 +693,12 @@ public sealed class C680GtcForm : Form
         {
             string r = await client.InvokeAsync(expr);
             if (Gone(client)) return false;
+            if (r == "home")
+            {
+                await Reread(client);
+                if (!Gone(client)) _announcer.AnnounceImmediate("Already on " + C680GtcRows.TitleOf(_rows));
+                return false;
+            }
             if (r == "none" || r == "stale")
             {
                 _announcer.AnnounceImmediate(spoken + " is not on this page");
@@ -726,6 +732,18 @@ public sealed class C680GtcForm : Form
             return true;
         }
         finally { _actingCount--; }
+    }
+
+    private bool _goingHome;
+
+    /// <summary>Ctrl+Home. A press while one is running is the same press; on a home page, which has no Home button,
+    /// it says which page this is.</summary>
+    private async Task PressHome()
+    {
+        if (_goingHome) return;
+        _goingHome = true;
+        try { await Act("__MSFSBA_GTC.pressHome()", "Home"); }
+        finally { _goingHome = false; }
     }
 
     private static C680Seat.Side Other(C680Seat.Side s) => s == C680Seat.Side.Copilot ? C680Seat.Side.Pilot : C680Seat.Side.Copilot;

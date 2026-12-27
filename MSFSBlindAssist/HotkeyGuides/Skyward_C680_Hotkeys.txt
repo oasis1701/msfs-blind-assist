@@ -39,7 +39,7 @@ Inside a touchscreen window:
                   "Pilot COM1 Volume", "Pane, Range, Range: 50 NM, push: Pan")
   Ctrl+Up/Down    Turn the selected knob up / down; you hear what changed ("STBY 124.855",
                   "volume 100%"); the map knob says the range the display now shows
-                  ("Range rings: 6 NM, 12 NM")
+                  ("Range rings: 6 NM, 12 NM"), or on a chart its zoom ("Chart zoom: 115%")
   Ctrl+Shift+Up/Down  Turn the outer ring of the dual knob (bigger steps)
   Ctrl+Enter      Push the selected knob; Ctrl+Shift+Enter push and hold (swap). You hear
                   the knob's new job ("COM2 Freq ...") or what the push changed

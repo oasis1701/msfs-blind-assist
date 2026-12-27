@@ -225,3 +225,57 @@ for (const [kind, drawn, said] of [
     assert.deepStrictEqual(loadHtml(knobBar(kind, drawn)).A.knobs(), [kind + '|' + said]);
   });
 }
+
+// ---- The chart, Load Frequency and Home pages (2026-12-26) --------------------------------------------------------
+
+const VIEW = inner => '<body><div class="gtc-main-content" data-r="0,0,480,600"><div class="gtc-view" data-r="0,0,480,600">' + inner + '</div></div></body>';
+const imgButton = (label, src, rect) => '<div class="touch-button" data-r="' + rect + '"><img src="' + src + '" data-r="' + rect + '"/>' +
+  '<div class="touch-button-label" data-r="' + rect + '">' + label + '</div></div>';
+
+test('two buttons that differ only in their picture are told apart by it', () => {
+  // NavigraphG3000GtcPlugin.js, package 1.0.7: the Pan/Zoom Control page's header.
+  const { A, pressed } = loadHtml(VIEW('<div class="navigraph-pointer-control-header" data-r="0,0,480,80">' +
+    imgButton('Rotate', 'coui://html_ui/NavigraphMods/Assets/ICON_ROTATE_LEFT.png', '0,0,100,80') +
+    '<div class="touch-button" data-r="150,0,150,80">Charts Options</div>' +
+    imgButton('Rotate', 'coui://html_ui/NavigraphMods/Assets/ICON_ROTATE_RIGHT.png', '380,0,100,80') + '</div>'));
+  const r = rows(A);
+  assert.ok(r.includes('[Rotate Left]') && r.includes('[Rotate Right]') && !r.includes('[Rotate]'), r.join('\n'));
+  assert.strictEqual(A.press('Rotate Right'), 'ok');
+  assert.strictEqual(pressed.length, 1);
+});
+
+test('a picture\'s abbreviations are said in full (the avionics\' own chart page, MSFS 2024)', () => {
+  const r = rows(loadHtml(VIEW(imgButton('Rotate', 'x/icon_cht_ccw_rotate.png', '0,0,100,80') + imgButton('Rotate', 'x/icon_cht_cw_rotate.png', '200,0,100,80'))).A);
+  assert.ok(r.includes('[Rotate Chart Clockwise]') && r.includes('[Rotate Chart Counterclockwise]'), r.join('\n'));
+});
+
+test('twins with the same picture, and a lone button with one, keep their label', () => {
+  const same = 'x/icon_rotate_left.png';
+  let r = rows(loadHtml(VIEW(imgButton('Rotate', same, '0,0,100,80') + imgButton('Rotate', same, '200,0,100,80'))).A);
+  assert.strictEqual(r.filter(x => x === '[Rotate]').length, 2, r.join('\n'));
+  r = rows(loadHtml(VIEW(imgButton('Rotate', same, '0,0,100,80'))).A);
+  assert.ok(r.includes('[Rotate]'), r.join('\n'));
+});
+
+test('Load Frequency names each radio on its Active and Standby', () => {
+  // WT GtcLoadFrequencyDialog.renderLoadPanel: one .gtc-panel per radio inside the dialog's own.
+  const panel = (n, x) => '<div class="gtc-panel" data-r="' + x + ',80,200,300"><div class="gtc-panel-title" data-r="' + x + ',80,200,30">COM' + n + '</div>' +
+    '<div class="column" data-r="' + x + ',120,200,250"><div class="touch-button" data-r="' + x + ',120,200,100">Active</div>' +
+    '<div class="touch-button" data-r="' + x + ',240,200,100">Standby</div></div></div>';
+  const r = rows(loadHtml(VIEW('<div class="load-frequency-dialog gtc-panel" data-r="0,0,480,600"><div class="gtc-panel-title-large" data-r="0,0,480,60">MMMX TOWER</div>' +
+    '<div class="load-panels" data-r="0,80,480,300">' + panel(1, 0) + panel(2, 240) + '</div></div>')).A);
+  assert.deepStrictEqual(r.filter(x => x.startsWith('[')), ['[COM1: Active]', '[COM1: Standby]', '[COM2: Active]', '[COM2: Standby]']);
+});
+
+test('Home on a home page answers "home"; elsewhere a missing Home is still "none"', () => {
+  const withService = notHome => {
+    const { A, window } = loadHtml('<body><wtg3000-gtc></wtg3000-gtc><div class="gtc-view" data-r="0,0,480,600"></div></body>');
+    window.document.querySelector('wtg3000-gtc').fsInstrument = { gtcService: { activeViewIsNotAHomePage: { get: () => notHome } } };
+    return A;
+  };
+  assert.strictEqual(withService(false).pressHome(), 'home');
+  assert.strictEqual(withService(true).pressHome(), 'none');   // INIT or Next holds Home's slot
+  const { A, pressed } = load('active-flight-plan');
+  assert.strictEqual(A.pressHome(), 'ok');
+  assert.strictEqual(pressed.length, 1);
+});
