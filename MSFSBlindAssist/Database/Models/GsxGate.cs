@@ -38,4 +38,8 @@ public sealed class GsxGate
     /// not tell them apart ([DCK-47]).
     /// </summary>
     public string ParkingGroup { get; set; } = string.Empty;
+
+    /// <summary>The number in "stoptable" (0: none) and the table it names: where each aircraft type stops ([DCK-49]).</summary>
+    public int StopTableNumber { get; set; }
+    public Services.Gsx.GsxStopTable? StopTable { get; set; }
 }

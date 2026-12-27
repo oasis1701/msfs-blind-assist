@@ -47,6 +47,12 @@ The offset is asked for again when the loaded aircraft changes (`DockingGuidance
 
 Unknown at the installed profiles: 32 stands at LTFM, EGNT parking 16 (it calls a function it does not have), KORD C10 and K19X and LIRF 508 for some types.
 
+## DCK-49
+
+- GSX 4.1.3 keeps the per-aircraft stops in the `.ini` as well, as its editor draws them: a stand names a table (`stoptable = 12`), and `[stop_table_12]` holds `marks = [(metres along, metres to the side, 'label', ('320', '757/300', 'B38M')), …]`, `others` and `unrecognised` (metres, or the word `default`). `GsxStopTable` reads it; `GsxStopOffsetResolver` takes it instead of the `.py` function, and only a handler's `gate.setStopPositionOffset` goes before it. The most exact name counts: ICAO type, then major/minor, then major alone, then `others`, or `unrecognised` for an aircraft without a GSX type number. `default` is GSX's own stop, no offset. A table the stand names and the file does not have, marks that cannot be read to the end, or a kind of name not known here is null, "cannot be told" ([DCK-48]), never zero. A profile without tables works as before.
+
+Added 2026-12-27 with the first installed profile that has them (Vienna: 150 tables, 149 stands). GSX documents neither the file format nor the order; both are read from that file. In it no type stands twice in a table with different values, no family and one of its models disagree, sideways values are zero (at most 7 mm) and `others` and `unrecognised` are the same to 5 cm, so no order among them changes a stop there. The signs are those of the `.py`: an A320 has 5.1 m at stands A 42 and A 91 in the table and in the same author's earlier `.py`. VOBL's profile holds one empty table that no stand uses.
+
 ## DCK-19
 
 - Docking's lateral tone must use the runway-lineup PRECISION profile (`UpdateHeadingErrorWithThresholds`), never the width-scaled overload — its MIN_SCALE clamp is far too loose for parking. → [gsx.md](../gsx.md)

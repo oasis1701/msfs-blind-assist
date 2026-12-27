@@ -60,6 +60,9 @@ public class ParkingSpot
     /// </summary>
     public string? GsxParkingGroup { get; set; }
 
+    /// <summary>The stop table of that section (GSX 4.1.3): where each aircraft type stops ([DCK-49]). Null for a stand without one.</summary>
+    public Services.Gsx.GsxStopTable? GsxStopTable { get; set; }
+
     /// <summary>
     /// GSX's own identifier for this stand — the raw <c>uiGateName</c> value from
     /// <c>handlerData.airport.parkings</c> (Remote API), carried verbatim by

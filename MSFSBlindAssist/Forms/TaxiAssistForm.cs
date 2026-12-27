@@ -6196,7 +6196,7 @@ public class TaxiAssistForm : Form
                     Services.Gsx.GsxAircraftIdMap.TryResolve(icaoType, wingspanM, out acId);
                     dAcId = $"{acId.Icao}/maj{acId.IdMajor}/min{acId.IdMinor}";
                 }
-                offset = _stopOffsetResolver.Resolve(icao, spot.GsxParkingGroup, spot.Name, spot.Number, spot.Suffix, acId);
+                offset = _stopOffsetResolver.Resolve(icao, spot.GsxParkingGroup, spot.Name, spot.Number, spot.Suffix, acId, spot.GsxStopTable);
             }
         }
         catch (Exception ex) { offset = null; dAcId += $" EX:{ex.GetType().Name}"; }

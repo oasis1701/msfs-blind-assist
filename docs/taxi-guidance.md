@@ -4017,6 +4017,9 @@ offset and feeds it to `DockingGuidanceManager.SetStopOffset`:
   `GsxPyProfileReader` (cached by path + last-write-time), and evaluates the gate's
   function with `GsxPyOffsetEvaluator` for the resolved `GsxAircraftId`. `GsxPython` runs both;
   an offset it cannot read is null: docking guides to the parking position and says so (DCK-48).
+- A profile made with GSX 4.1.3 or later can keep the stops in the `.ini` instead, one table per
+  stand (`stoptable`, `[stop_table_N]`, `ParkingSpot.GsxStopTable`). `GsxStopTable` then stands in
+  for the `.py` function; a handler's offset still goes first (DCK-49).
 - **Aircraft id resolution is UNIVERSAL** (`GsxAircraftIdMap.TryResolve(icao, wingspanMetres)`):
   the PRIMARY mechanism DERIVES `idMajor`/`idMinor` from the ICAO type designator
   pattern (Boeing `B7Xd` → 707+X·10; Airbus `A3YZ` narrowbody literal / widebody

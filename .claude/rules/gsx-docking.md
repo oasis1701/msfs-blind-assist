@@ -4,8 +4,10 @@ paths:
   - "MSFSBlindAssist/Services/Gsx/GsxOffset.cs"
   - "MSFSBlindAssist/Services/Gsx/GsxPy*.cs"
   - "MSFSBlindAssist/Services/Gsx/GsxStopOffsetResolver.cs"
+  - "MSFSBlindAssist/Services/Gsx/GsxStopTable.cs"
   - "tests/MSFSBlindAssist.Tests/**/*GsxPy*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*GsxStopOffset*.cs"
+  - "tests/MSFSBlindAssist.Tests/**/*GsxStopTable*.cs"
   - "MSFSBlindAssist/Services/DistanceFormatter.cs"
   - "MSFSBlindAssist/Settings/DistanceUnit.cs"
   - "tests/MSFSBlindAssist.Tests/**/*Docking*.cs"
@@ -34,6 +36,7 @@ Loaded when Claude reads matching code. Background: docs/gsx.md. Full text of ea
 - [DCK-35] `DistanceFormatter` is display-only; guidance thresholds stay unit-native (metric). `GroundTrafficUseMetres` and `GroundDistanceUnit` are independent toggles: never fold them together. Full: docs/invariants/gsx-docking.md#dck-35
 - [DCK-47] `GsxPyProfileReader` reads what Python would run (no comment lines, a function's last definition), and a stand takes its OWN group's entry (`GATE_E`, `E_PARKING`), then that group's `None` entry; never another group's same number. Full: docs/invariants/gsx-docking.md#dck-47
 - [DCK-48] Never guess a GSX offset: `GsxPython` runs the profile's own code, a handler's `gate.setStopPositionOffset` replaces the `.py` offset, and one that cannot be read is null, never `GsxOffset.Zero`: docking then guides to the parking position, says so and never speaks "GSX docking complete". Full: docs/invariants/gsx-docking.md#dck-48
+- [DCK-49] A stand's `stoptable` (GSX 4.1.3) replaces the `.py` offset, never a handler's: `GsxStopTable.For` goes ICAO type, major/minor, major, then `others` (type known) or `unrecognised`; a table that cannot be read or is missing is null, never `GsxOffset.Zero`. Full: docs/invariants/gsx-docking.md#dck-49
 - [DCK-46] A BAD ending (overshoot, lateral miss, askew) keeps docking fed: `NeedsPositionFeed` holds until a good park stands still, 300 m away, 10 min still (a pause is not), a new destination, a lost connection or docking off; MainForm stops the shared stream only when `DockingPositionFeed` says so. While it holds, docking engages only on the way IN. Full: docs/invariants/gsx-docking.md#dck-46
 
 Mirrored from simconnect-data.md (it governs the heading `DockingGuidanceManager.UpdatePosition` takes from the taxi-guidance position and adds the variation to; change it there and here together):

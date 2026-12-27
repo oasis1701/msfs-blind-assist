@@ -22,6 +22,9 @@ public static class GsxProfileParser
         var gates = new List<GsxGate>();
         GsxGate? current = null;
         bool currentIsRecognized = false; // true = section header parsed as a gate/parking category
+        // GSX 4.1.3's stop tables ([DCK-49]): number -> the section's lines. They usually follow the stands that name them.
+        var tables = new Dictionary<int, Dictionary<string, string>>();
+        Dictionary<string, string>? table = null;
 
         foreach (var raw in lines)
         {
@@ -32,7 +35,14 @@ public static class GsxProfileParser
             {
                 CommitSection(gates, current, currentIsRecognized);
                 string header = line.Substring(1, line.Length - 2).Trim();
-                if (TryParseSectionHeader(header, out var g))
+                table = null;
+                if (header.StartsWith(StopTablePrefix, StringComparison.OrdinalIgnoreCase)
+                    && int.TryParse(header.AsSpan(StopTablePrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int n))
+                {
+                    tables[n] = table = new Dictionary<string, string>();
+                    current = null;
+                }
+                else if (TryParseSectionHeader(header, out var g))
                 {
                     current = g;
                     currentIsRecognized = true;
@@ -46,16 +56,30 @@ public static class GsxProfileParser
                 continue;
             }
 
-            if (current == null) continue;
+            if (current == null && table == null) continue;
 
             int eq = line.IndexOf('=');
             if (eq <= 0) continue;
             string key = line.Substring(0, eq).Trim().ToLowerInvariant();
             string val = line.Substring(eq + 1).Trim();
-            ApplyKey(current, key, val);
+            if (table != null) table[key] = val;
+            else ApplyKey(current!, key, val);
         }
         CommitSection(gates, current, currentIsRecognized);
+        AttachStopTables(gates, tables);
         return gates;
+    }
+
+    private const string StopTablePrefix = "stop_table_";
+    private const int UnreadableTable = -1; // the stand names a table, and not by a number
+
+    // One table for all the stands that name it; a stand that names a missing one has a stop nobody can tell ([DCK-48]).
+    private static void AttachStopTables(List<GsxGate> gates, Dictionary<int, Dictionary<string, string>> sections)
+    {
+        var read = sections.ToDictionary(s => s.Key, s => GsxStopTable.Parse(
+            s.Value.GetValueOrDefault("marks"), s.Value.GetValueOrDefault("others"), s.Value.GetValueOrDefault("unrecognised")));
+        foreach (var gate in gates)
+            if (gate.StopTableNumber != 0) gate.StopTable = read.GetValueOrDefault(gate.StopTableNumber, GsxStopTable.Unreadable);
     }
 
     // Decides whether a completed section should be added to the list.
@@ -223,6 +247,11 @@ public static class GsxProfileParser
             case "parkingsystem_stopposition":
                 if (TryParseTriple(val, out double sla, out double slo, out double shd))
                 { g.StopLatitude = sla; g.StopLongitude = slo; g.StopHeading = NormalizeHeading(shd); }
+                break;
+            case "stoptable":
+                g.StopTableNumber = val.Length == 0 || val.Equals("none", StringComparison.OrdinalIgnoreCase) ? 0
+                    : int.TryParse(val, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int table) ? Math.Max(table, 0)
+                    : UnreadableTable;
                 break;
             case "hasjetway":
                 g.HasJetway = val.Trim() == "1";

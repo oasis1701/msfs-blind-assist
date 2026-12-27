@@ -27,9 +27,12 @@ public sealed class GsxStopOffsetResolver
     /// of the profile group <paramref name="group"/> (<c>ParkingSpot.GsxParkingGroup</c>; null: by
     /// <paramref name="concourse"/>, the letter of <c>ParkingSpot.Name</c>)
     /// (+ optional <paramref name="suffix"/>) and aircraft <paramref name="ac"/>.
+    /// A stand with a stop table (<paramref name="table"/>, <c>ParkingSpot.GsxStopTable</c>) takes the offset from it
+    /// instead of a stop function ([DCK-49]).
     /// Null: the profile moves the stop, and by how much cannot be read.
     /// </summary>
-    public GsxOffset? Resolve(string? icao, string? group, string? concourse, int number, string? suffix, GsxAircraftId? ac)
+    public GsxOffset? Resolve(string? icao, string? group, string? concourse, int number, string? suffix, GsxAircraftId? ac,
+        GsxStopTable? table = null)
     {
         if (string.IsNullOrWhiteSpace(icao)) return GsxOffset.Zero;
         try
@@ -41,6 +44,7 @@ public sealed class GsxStopOffsetResolver
                 && Get(handler, path => GsxPython.Parse(File.ReadAllText(path)))
                     .TryGetHandlerOffset(new(icao, letter, number, own), ac, out var set))
                 return set;
+            if (table != null) return table.For(ac);
             return _locator.TryFindPyProfile(icao, out string profile)
                 ? GsxPyOffsetEvaluator.Evaluate(Get(profile, GsxPyProfileReader.Load), group, concourse, number, suffix, ac)
                 : GsxOffset.Zero;

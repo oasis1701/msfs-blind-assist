@@ -281,6 +281,7 @@ public static class GsxStopPositionJoiner
             spot.StopHeading = match.StopHeading;
             // The .py function that shifts this stop is listed under the same section's group ([DCK-47]).
             spot.GsxParkingGroup = match.ParkingGroup.Length > 0 ? match.ParkingGroup : null;
+            spot.GsxStopTable = match.StopTable; // [DCK-49]
         }
     }
 
