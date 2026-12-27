@@ -1105,6 +1105,21 @@ public class ClearanceWiringTests
         Assert.Single(Regex.Matches(form, @"ClearanceStepEntry\.LogLine\("));
     }
 
+    // [RTE-47]: a runway entry the pilot picked is known to every router the manager builds, on a load and on a
+    // recalculation, and comes back with a refused load.
+    [Fact]
+    public void Every_router_is_told_of_a_picked_runway_entry()
+    {
+        string routing = RoutingSource();
+        Assert.DoesNotContain("new TaxiRouter(_graph);", routing);
+        Assert.Equal(4, Regex.Matches(routing,
+            @"new TaxiRouter\(_graph\) \{ EntryPicked = _runwayEntryPicked \};").Count);
+        Assert.Contains("&& (intersectionDeparture || _holdingPointHoldNodeId != 0 || fullLengthBacktrack);", routing);
+        Assert.Contains("_runwayEntryPicked = priorRunwayEntryPicked;", FailSnapshot(routing));
+        Assert.Contains("_runwayEntryPicked = r.RunwayEntryPicked;", routing);
+        Assert.Contains("RunwayEntryPicked: _runwayEntryPicked));", routing);   // the Turn picks' own search
+    }
+
     private static string FormSource()
         => File.ReadAllText(Path.Combine(RepoRoot(), "MSFSBlindAssist", "Forms", "TaxiAssistForm.cs"));
 

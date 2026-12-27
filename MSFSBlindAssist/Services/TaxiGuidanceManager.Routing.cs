@@ -179,6 +179,7 @@ public partial class TaxiGuidanceManager
         var priorBacktrackDepApproachAnnounced = _backtrackDepApproachAnnounced;
         var priorHoldingPointHoldNodeId = _holdingPointHoldNodeId;
         var priorHoldingPointName = _holdingPointName;
+        var priorRunwayEntryPicked = _runwayEntryPicked;
         var priorIsRunwayLineup = _isRunwayLineup;
         var priorProgressiveTerminator = _progressiveTerminator;
         var priorLegEndAtTurnStart = _legEndAtTurnStart;
@@ -219,6 +220,7 @@ public partial class TaxiGuidanceManager
             _backtrackDepApproachAnnounced = priorBacktrackDepApproachAnnounced;
             _holdingPointHoldNodeId = priorHoldingPointHoldNodeId;
             _holdingPointName = priorHoldingPointName;
+            _runwayEntryPicked = priorRunwayEntryPicked;
             _isRunwayLineup = priorIsRunwayLineup;
             _progressiveTerminator = priorProgressiveTerminator;
             _legEndAtTurnStart = priorLegEndAtTurnStart;
@@ -286,6 +288,8 @@ public partial class TaxiGuidanceManager
             // the previous route's holding-point pin through the recalc path.
             _holdingPointHoldNodeId = holdingPointHoldNodeId ?? 0;
             _holdingPointName = _holdingPointHoldNodeId != 0 ? (holdingPointName ?? "") : "";
+            _runwayEntryPicked = isRunwayDestination
+                && (intersectionDeparture || _holdingPointHoldNodeId != 0 || fullLengthBacktrack);
             // Cleared for every load, so a failed load can never leave the previous route's
             // unmapped-start warning for the form or the one-shot to speak.
             LastRouteUnmappedStartWarning = null;
@@ -508,7 +512,7 @@ public partial class TaxiGuidanceManager
                         aircraftLat, aircraftLon, aircraftHeading, requiredComponentId: aircraftComp);
                     crossStart ??= aircraftNearestNode;
 
-                    var crossRouter = new TaxiRouter(_graph);
+                    var crossRouter = new TaxiRouter(_graph) { EntryPicked = _runwayEntryPicked };
                     crossingRoute = crossRouter.FindCrossComponentPath(
                         crossStart.NodeId, destinationNodeId, taxiwaySequence,
                         isRunwayDestination, TaxiRouter.UNCHARTED_CROSSING_MAX_M,
@@ -524,7 +528,7 @@ public partial class TaxiGuidanceManager
             bool attemptLeadIn = false;
             double leadInGap = 0;
             TaxiNode? startNode = null;
-            var router = new TaxiRouter(_graph);
+            var router = new TaxiRouter(_graph) { EntryPicked = _runwayEntryPicked };
             TaxiRoute? route;
             int routeStartNodeId;
             TaxiLeadIn.LeadInInfo leadIn = default;
@@ -1067,7 +1071,8 @@ public partial class TaxiGuidanceManager
                         // the parallel taxiway across the infield.
                         KeepRouteStart: RouteReachability.IsOffDestinationNetwork(reachability) || runwayStartNodeId != 0,
                         Log: m => _guidanceLog.Info(m),   // the applier's lines start "Turn pick row ..."
-                        LegEndCrossedTaxiways: legEndCrossedTaxiways));
+                        LegEndCrossedTaxiways: legEndCrossedTaxiways,
+                        RunwayEntryPicked: _runwayEntryPicked));
                     if (!ReferenceEquals(turnPickResult.Route, route))
                     {
                         route = turnPickResult.Route;
@@ -1730,6 +1735,7 @@ public partial class TaxiGuidanceManager
         bool BacktrackDeparture,
         bool BacktrackDepApproachAnnounced,
         int HoldingPointHoldNodeId,
+        bool RunwayEntryPicked,
         bool IsRunwayLineup,
         Navigation.ProgressiveTerminator? ProgressiveTerminator,
         double LineupTargetLat,
@@ -1750,7 +1756,7 @@ public partial class TaxiGuidanceManager
     private LoadRouteRollback CaptureLoadRouteRollback() => new(
         _dataProvider, _destinationNodeId, _destinationName, _icao, _originalTaxiwaySequence,
         _preferIlsHold, _backtrackDeparture, _backtrackDepApproachAnnounced, _holdingPointHoldNodeId,
-        _isRunwayLineup, _progressiveTerminator, _lineupTargetLat, _lineupTargetLon,
+        _runwayEntryPicked, _isRunwayLineup, _progressiveTerminator, _lineupTargetLat, _lineupTargetLon,
         _lineupHeadingMag, _lineupHeadingTrue, _hasLineupTarget, _autoActivateFired,
         _postHighSpeedExitMinBearing, _graph, _graphGeneration, _turnBlockedNodes, _clearedCrossings,
         _pastHoldLines, _clearanceProgress, _legEndAtTurnStart);
@@ -1766,6 +1772,7 @@ public partial class TaxiGuidanceManager
         _backtrackDeparture = r.BacktrackDeparture;
         _backtrackDepApproachAnnounced = r.BacktrackDepApproachAnnounced;
         _holdingPointHoldNodeId = r.HoldingPointHoldNodeId;
+        _runwayEntryPicked = r.RunwayEntryPicked;
         _isRunwayLineup = r.IsRunwayLineup;
         _progressiveTerminator = r.ProgressiveTerminator;
         _lineupTargetLat = r.LineupTargetLat;
@@ -2264,7 +2271,7 @@ public partial class TaxiGuidanceManager
         // it (the holding-point pin below re-routes on it) and the kept-tail route when that is the one.
         (TaxiRoute? Route, TaxiRouter Router, TaxiRoute? KeptTail) BuildRecalcFrom(int startNodeId)
         {
-            var r = new TaxiRouter(_graph);
+            var r = new TaxiRouter(_graph) { EntryPicked = _runwayEntryPicked };
             TaxiRoute? kept = null;
             if (turnPicksInPlay)
             {
@@ -2284,7 +2291,7 @@ public partial class TaxiGuidanceManager
             if ((built == null || built.Segments.Count == 0) && r.BlockedNodes.Count > 0)
             {
                 _guidanceLog.Info($"Turn pick: recalc found no route with {r.BlockedNodes.Count} blocked node(s); retrying without them");
-                r = new TaxiRouter(_graph);
+                r = new TaxiRouter(_graph) { EntryPicked = _runwayEntryPicked };
                 built = BuildNormalRecalcRoute(r, startNodeId);
             }
             return (built, r, kept);

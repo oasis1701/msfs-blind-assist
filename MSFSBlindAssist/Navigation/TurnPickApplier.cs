@@ -30,7 +30,9 @@ internal sealed record TurnPickContext(
     Action<string>? Log = null,
     // A leg with no destination that ends "hold short of taxiway" after Cross taxiway steps
     // (ClearancePlan.LegEndCrossedTaxiways): a re-resolved end is the first meeting beyond one of them.
-    IReadOnlyList<string>? LegEndCrossedTaxiways = null);
+    IReadOnlyList<string>? LegEndCrossedTaxiways = null,
+    // The pilot picked the runway entry: the rest of the route keeps it (TaxiRouter.EntryPicked, RTE-47).
+    bool RunwayEntryPicked = false);
 
 /// <summary>
 /// Applies the planner's Turn picks to a route already built the ordinary way: a pick the route
@@ -461,7 +463,7 @@ internal static class TurnPickApplier
         if (end == v) remainder = new List<int> { v };
         else
         {
-            var router = new TaxiRouter(ctx.Graph);
+            var router = new TaxiRouter(ctx.Graph) { EntryPicked = ctx.RunwayEntryPicked };
             router.BlockedNodes.UnionWith(stepBlocked);
             var rest = router.FindConstrainedPath(v, end, ctx.Sequence.Skip(row).ToList(), ctx.DestinationIsRunway);
             if (rest == null || rest.ConstrainedFallbackReason != null || rest.Segments.Count == 0)

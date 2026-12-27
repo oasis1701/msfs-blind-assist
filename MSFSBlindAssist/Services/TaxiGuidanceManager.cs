@@ -335,6 +335,9 @@ public partial class TaxiGuidanceManager : IDisposable
     // stop node IS the picked node — "Stop. Hold short of Runway 26L at holding point
     // A1." — so the pilot hears the stop is the line they named. Empty otherwise.
     private string _holdingPointName = "";
+    // The pilot picked where the CURRENT route enters its runway (an intersection, a holding point or the
+    // backtrack entrance), kept for a recalculation as the pin above is: TaxiRouter.EntryPicked, [RTE-47].
+    private bool _runwayEntryPicked;
 
     // Route polyline cache for GuidanceGeometry (node k = segment k's FromNode,
     // last entry = final ToNode). Rebuilt lazily whenever _route changes —
