@@ -3829,9 +3829,21 @@ public partial class TaxiGuidanceManager : IDisposable
             firstNamed = _route.Segments[i].TaxiwayName;
             break;
         }
-        LastRouteInitialTurnCue = Navigation.RouteStartTurnCue.Compose(initialErr, firstNamed);
+        LastRouteInitialTurnCue = IsAtItsOnlyHold(_route, lat, lon, headingTrue) ? null : Navigation.RouteStartTurnCue.Compose(initialErr, firstNamed);
         _initialTurnSign = LastRouteInitialTurnCue != null ? Math.Sign(initialErr) : 0;
     }
+
+    /// <summary>
+    /// A route calculated at the hold line it ends at (<see cref="Navigation.RouteStartAtHold"/>): the aircraft holds there from the first
+    /// frame, and the line, a few metres behind the nose, is nothing to turn to. Facing away from the runway it does have to turn.
+    /// </summary>
+    private bool IsAtItsOnlyHold(TaxiRoute route, double lat, double lon, double headingTrue)
+        => route.Segments.Count == 1 && route.Segments[0] is { IsHoldShortPoint: true, FromNode: { } back, ToNode: { } line }
+           && TaxiGraph.FastDistanceMeters(lat, lon, line.Latitude, line.Longitude) < ARRIVAL_RADIUS_M
+           && (Navigation.RouteStartAtHold.IsFacingAlong(back, line, headingTrue)
+               // Where the segment runs back to the line from a node beyond it, the way on to the runway entry tells.
+               || (_graph?.Nodes.GetValueOrDefault(_destinationNodeId) is { } entry
+                   && Navigation.RouteStartAtHold.IsFacingAlong(line, entry, headingTrue)));
 
     /// <inheritdoc cref="ComputeSteeringHeadingError(double, double, double)"/>
     /// <remarks>
