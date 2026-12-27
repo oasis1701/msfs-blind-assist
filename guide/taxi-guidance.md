@@ -1013,6 +1013,8 @@ When you join the new taxiway you hear its name: *"Taxiway B."*
 
 ### Curves {#curves}
 
+A long bend gets one callout at its start, with its side and how far it turns in all: *"In 45 metres, left bend, 170 degrees."*, or *"In 80 metres, right bend onto taxiway J, 90 degrees."* when it leads onto another taxiway. Its corners are not called one by one: at most you hear *"Slight left now."* or *"Left now."* at the first. You still hear the name of the taxiway you come onto, *"Slow for turn."* if you are too fast, a taxiway you cross and a hold short coming up. Keep following the tone round it.
+
 Some taxiways bend gradually rather than turning at a junction. When the next 100 metres or so curve by 30 degrees or more, you hear *"Curving left."* or *"Curving right."* Follow the tone round the bend.
 
 ### Crossing taxiways {#crossing-taxiways}
@@ -1389,6 +1391,7 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 | *"In 100 metres, turn left onto taxiway B."* | A turn is coming. | Get ready, slow if needed. |
 | *"In 80 metres, slight right onto taxiway C."* | A gentle turn (20 to 60 degrees) is coming. | Get ready. |
 | *"In 150 metres, sharp right onto taxiway D, 90 degrees."* | A big turn, with its angle. | Slow well before it. |
+| *"In 45 metres, left bend, 170 degrees."* | A long bend, with how far it turns in all. | Slow down, then follow the tone all the way round. |
 | *"In 100 metres, continue onto taxiway E."* | The name changes but you go straight. | Carry straight on. |
 | *"Left now, taxiway B."* | Start the turn now. | Turn, following the tone. |
 | *"Off-chart leg. No taxi line for the next 95 metres. Follow the tone, then turn left onto taxiway C."* | A short leg with no taxi line starts here. | Follow the tone. |
