@@ -44,6 +44,7 @@ public class SimStateTrackerTests
         var tracker = Seeded();
 
         Assert.Equal(SimStateChange.ActivePauseOn, tracker.OnPauseFlags(4));
+        Assert.True(tracker.Paused);
         Assert.Equal(SimStateChange.ActivePauseOff, tracker.OnPauseFlags(0));
     }
 
@@ -54,7 +55,9 @@ public class SimStateTrackerTests
         tracker.OnPauseFlags(4);
 
         Assert.Equal(SimStateChange.Paused | SimStateChange.ActivePauseOff, tracker.OnPauseFlags(8));
+        Assert.True(tracker.Paused);
         Assert.Equal(SimStateChange.Unpaused, tracker.OnPauseFlags(0));
+        Assert.False(tracker.Paused);
     }
 
     [Fact]

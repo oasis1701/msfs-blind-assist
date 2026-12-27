@@ -303,7 +303,7 @@ If your taxi destination is a de-icing area, docking works the same way but the 
 
 Docking only calls a park complete when it really is good. If it cannot be, it stops you with a clear instruction instead of letting you creep into a bad position. There are three cases:
 
-- **You rolled past the stop** (by more than about a metre): *"Stop. You have passed the stop position."*
+- **You rolled past the stop**: *"Stop. You have passed the stop position. Back up and try again."* You also hear this if you roll on more than 3 metres after the closing phrase, so brake as soon as you hear it.
 - **You are too far to one side** of the stand line to make the stop: *"Stop. Too far left of the gate centerline. Back up and try again."* (or right).
 - **You reached the stop, but crooked** — more than 7 degrees off the gate's heading: for example *"Stop. Nose 18 degrees right of the gate heading. Back up and try again."*
 
@@ -314,8 +314,10 @@ Why not just turn the last bit? Because at the stop there is only about a metre 
 To try again:
 
 1. Stop and set the parking brake.
-2. Back the aircraft up a few metres, straight back along the stand line — for example with GSX pushback, or the aircraft's reverse if it supports it.
-3. Open the taxi planner (Input Shift+Y) and calculate the route to the same stand again. This starts guidance afresh, and docking engages again as you roll forward onto the stand.
+2. Back the aircraft up, straight back along the stand line — for example with GSX pushback, or the aircraft's reverse if it supports it.
+3. Roll forward onto the stand again. Docking is silent while you back up and waits for you to come in: once you have rolled about half a metre forward, within about 50 metres of the stop, it engages again with the opening call, the tone, the beeps and the distances. Back up at least 10 metres, or more on a big aircraft, so that you have room to line up.
+
+Taxi guidance has ended by then, so until docking engages again there is no tone. Output Y tells you how far it is: *"Docking not finished. 30 metres to stop."* If you go more than about 300 metres away, or stand still for ten minutes (time with the simulator paused does not count), docking gives up and says *"Docking guidance ended. To try again, calculate the route to the stand again."* You do that in the taxi planner (Input Shift+Y). It also ends, without a message of its own, when the connection to the simulator is lost, when a flight or another aircraft is loaded, and when the aircraft is moved to another place. To end it yourself, use **Input Ctrl+Y**.
 
 ### Stopped short {#stopped-short}
 
@@ -328,11 +330,11 @@ Press **Output Y** at any time during docking for a status in one sentence, for 
 - *"Docking. 15 metres to stop. Slight left, 5 degrees. Square with the gate."*
 - *"Docking. 5 metres to stop. Centered. Nose 9 degrees left of the gate heading."*
 
-This replaces the normal taxi status while docking is in control, so you never hear two different distances. After a good park, Output Y says *"Parked at the stop. Guidance complete."* (or *"Parked at the deicing pad. Guidance complete."*). After one of the failed endings it says *"At the stop. Hold position."*
+This replaces the normal taxi status while docking is in control, so you never hear two different distances. After a good park, Output Y says *"Parked at the stop. Guidance complete."* (or *"Parked at the deicing pad. Guidance complete."*). After one of the failed endings it repeats what the call said, for example *"Docking not finished. You have passed the stop position. Back up and try again."*, and once you have backed up, *"Docking not finished."* with the distance to the stop.
 
 ### Stopping docking {#stopping-docking}
 
-Docking ends by itself when you park, when you taxi well away from the stand (more than about 75 metres), or when you stop taxi guidance with **Input Ctrl+Y** (you hear *"Taxi guidance stopped."*). Starting a takeoff, or a new route to a runway, also clears it.
+Docking ends by itself when you park, when you taxi well away from the stand (more than about 75 metres; after a failed ending about 300, or ten minutes standing still), or when you stop taxi guidance with **Input Ctrl+Y** (you hear *"Taxi guidance stopped."*). Starting a takeoff, or a new route to a runway, also clears it.
 
 ### Settings {#settings-4}
 
