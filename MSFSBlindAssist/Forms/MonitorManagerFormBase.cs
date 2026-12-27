@@ -30,7 +30,7 @@ public abstract class MonitorManagerFormBase : Form
 
     private TextBox _searchBox = null!;
     private ComboBox _showCombo = null!;
-    private CheckedListBox _list = null!;
+    private MonitorManagerListBox _list = null!;
     private IntPtr _previousWindow;
 
     /// <summary>Guards <see cref="OnItemCheck"/> while a rebuild runs. SetItemChecked raises
@@ -133,7 +133,7 @@ public abstract class MonitorManagerFormBase : Form
         // initializer above for the same reason (TextChanged -> ApplyFilter -> null _list).
         _showCombo.SelectedIndexChanged += (_, _) => { if (!_suppressFilter) ApplyFilter(); };
 
-        _list = new CheckedListBox
+        _list = new MonitorManagerListBox
         {
             Location = new Point(10, 80),
             Size = new Size(530, 330),

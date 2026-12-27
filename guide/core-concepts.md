@@ -145,7 +145,7 @@ Muting only affects automatic announcements. The on-demand readout hotkeys alway
 1. Press Output Ctrl+M. The Monitor Manager opens with the cursor in the **Search** box.
 2. Type a few letters of the announcement you want, for example "flap" or "seat belt". The list below narrows to the matching rows as you type.
 3. Press Tab to move to the **Show** combo box, and Tab again to reach the list. As you enter the list, your screen reader tells you what it holds and how many rows, for example *"All variables, 12 of 300"*.
-4. Arrow up and down through the rows. Each row is a checkbox. **Checked means BA announces it; unchecked means it is muted.**
+4. Arrow up and down through the rows, or type a letter to jump to the next row that begins with it. Each row is a checkbox. **Checked means BA announces it; unchecked means it is muted.**
 5. Press Space to untick a row and mute it, or tick it again to bring the announcement back.
 6. Press Escape to close the window.
 
