@@ -232,6 +232,38 @@ public class SimStateTrackerTests
         Assert.Equal(expected, SimStateTracker.DescribeSimRate(rate));
     }
 
+    // Measured on MSFS 2024 1.9.37, 2026-12-24: "Sim" stays 1 in the menus, and only CAMERA STATE tells them.
+    [Theory]
+    [InlineData(32, false)]  // main menu
+    [InlineData(35, false)]  // between two pages of it
+    [InlineData(12, false)]  // world map
+    [InlineData(30, false)]  // a flight loading
+    [InlineData(2, true)]    // cockpit
+    [InlineData(3, true)]    // outside
+    [InlineData(16, true)]   // the flight's opening scene
+    [InlineData(34, true)]   // the flight's pause menu, opening
+    [InlineData(29, true)]   // and closing
+    public void The_camera_tells_the_menus_from_a_flight(int camera, bool flight)
+    {
+        var tracker = Seeded();
+        tracker.OnCameraState(camera);
+        Assert.Equal(flight, tracker.FlightRunning);
+        Assert.True(tracker.SimRunning);
+    }
+
+    [Fact]
+    public void A_flight_camera_is_no_flight_while_Sim_says_stopped_and_a_reset_forgets_the_menu()
+    {
+        var tracker = Seeded();
+        tracker.OnCameraState(2);
+        tracker.OnSimRunning(false);
+        Assert.False(tracker.FlightRunning);
+
+        tracker.OnCameraState(32);
+        tracker.Reset();
+        Assert.True(tracker.FlightRunning);
+    }
+
     [Fact]
     public void DescribeSimRate_keeps_a_point_under_a_comma_decimal_culture()
     {

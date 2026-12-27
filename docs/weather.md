@@ -863,11 +863,11 @@ advisories to place). A genuinely empty feed — `advisories.Count == 0`, hence 
 correctly returns an empty dictionary with no I/O — is the one valid EMPTY call, and correctly
 prunes every tracked key.
 
-**Reset.** `_routeAdvisoryProximity.Reset()` is called from the same two sites the old tracker's
-`Reset()` was — `MainForm.AircraftSwitch.cs`'s `OnConnectionStatusChanged` "Connected" branch
-(alongside `_announcedSigmetKeys.Clear()`) and `SwitchAircraft` (alongside the other hazard
-trackers' resets — turbulence, icing) — forgetting every key's zone/latches so a reconnect or
-aircraft swap re-baselines from first sight.
+**Reset.** `_routeAdvisoryProximity.Reset()` is called from `ResetWeatherBaselines` (with
+`_announcedSigmetKeys.Clear()`), on a connection and at each weather check while no flight runs
+([SIM-22](invariants/core-simconnect.md#sim-22)), and from `SwitchAircraft` (alongside the other
+hazard trackers' resets — turbulence, icing) — forgetting every key's zone/latches so a reconnect, a
+new flight or an aircraft swap re-baselines from first sight.
 
 **Third reset trigger — turnaround liftoff (2026-07-14, Robin's turnaround question).**
 `Services/TurnaroundLiftoffDetector.cs` (field `_turnaroundDetector` in `MainForm.cs`) watches the
@@ -878,8 +878,9 @@ Rationale: an advisory key can survive a same-session turnaround unchanged in th
 (same SIGMET number, still on the loaded route), so without this reset flight 1's `EverInside`
 latch would silently suppress flight 2's configured-ring Approach call for that same key. Touch-and-goes and
 oleo-bounce flickers (dwell &lt; 5 min) never fire it, and the session's first departure never fires
-it either (arming requires an observed touchdown first). The detector is reset alongside the tracker
-at both reset sites above, so a stale touchdown stamp from before a reconnect/aircraft-switch can
+it either (arming requires an observed touchdown first; the ground state a flight begins with is none,
+`GroundStateChange.TouchedDown`). The detector is reset alongside the tracker at every reset site
+above, so a stale touchdown stamp from before a reconnect, a new flight or an aircraft switch can
 never fire a bonus reset later.
 
 **Route advisories no longer share the SIGMET/PIREP reminder cadence.** The nearby-SIGMET/PIREP

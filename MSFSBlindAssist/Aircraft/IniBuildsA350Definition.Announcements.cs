@@ -820,13 +820,16 @@ public partial class IniBuildsA350Definition
     private readonly A350ModuleWatchdog _watchdog = new();
     private ScreenReaderAnnouncer? _watchdogAnnouncer;
 
+    /// <summary>Whether a flight runs (tests set it).</summary>
+    internal Func<SimConnect.SimConnectManager, bool> FlightRunning { get; set; } = sim => sim.FlightRunning;
+
     /// <summary>The module watchdog (<see cref="A350ModuleWatchdog"/>) at a batch end, on what the cache holds: an unchanged
     /// heartbeat is not delivered again, the sim's clock is each batch.</summary>
     private void ObserveWatchdog()
     {
         if (_sim is not { } sim)
             return;
-        if (_watchdog.Observe(Cached(sim, A350ModuleWatchdog.HeartbeatKey), Cached(sim, A350ModuleWatchdog.SimTimeKey), Clock()) is { } said
+        if (_watchdog.Observe(Cached(sim, A350ModuleWatchdog.HeartbeatKey), Cached(sim, A350ModuleWatchdog.SimTimeKey), Clock(), FlightRunning(sim)) is { } said
             && !IsMuted(A350ModuleWatchdog.HeartbeatKey) && !_disposed)
             _watchdogAnnouncer?.Announce(said);
     }

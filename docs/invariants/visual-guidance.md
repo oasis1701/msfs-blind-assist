@@ -49,6 +49,8 @@ Corrected 2026-10-08: the guard is `DisposeTones()`, not `Stop()`; following the
 
 - VG auto-deactivation on the airborne→on-ground edge must not be gated on GS or any other condition — landings of any speed must trigger it. → [visual-guidance.md](../visual-guidance.md)
 
+Which edges reach it is [SIM-22](core-simconnect.md#sim-22)'s: `GroundStateGate` drops the ground state of the menu's aircraft and of a flight's first 3 seconds, unless the aircraft is on the ground at 40 kt or more, which is a landing. The state a flight begins with then comes through as an edge too, so nothing is lost, only up to 3 seconds late.
+
 ## VG-12
 
 - Never split VG's lateral and vertical guidance into separate tones — the matching idiom needs one oscillator per role (desired + current). → [visual-guidance.md](../visual-guidance.md)

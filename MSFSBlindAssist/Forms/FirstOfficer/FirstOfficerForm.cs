@@ -409,6 +409,8 @@ public class FirstOfficerForm<TExec, TState> : Form, IFirstOfficerWindow
 
     private void OnAircraftPositionReceived(object? sender, SimConnectManager.AircraftPosition pos)
     {
+        // The aircraft at the main menu flies no phase and wants no flaps, gear or belts ([SIM-22]).
+        if (!_simConnect.FlightRunning) return;
         bool onGround = pos.SimOnGround >= 0.5;
         // Forward to both monitors (called on SimConnect message thread)
         _flightPhaseMon.Update(pos.Altitude, pos.VerticalSpeedFPM, onGround);

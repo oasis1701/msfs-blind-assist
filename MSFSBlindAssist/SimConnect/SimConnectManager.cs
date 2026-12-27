@@ -524,6 +524,8 @@ public partial class SimConnectManager
         // Airspeed, flaps, gear and wind, every second while visual guidance runs, for its flight
         // recording only (RequestVisualGuidanceAircraftState).
         REQUEST_VISUAL_GUIDANCE_STATE = 356,
+        // CAMERA STATE as it changes (SimConnectManager.SimState.cs): whether a flight runs. Not the camera read (341-348).
+        REQUEST_CAMERA_STATE = 357,
         // FO background data requests — NOT announced by HandleSpecialAnnouncements
         REQUEST_FO_ALTITUDE_AGL  = 380,
         REQUEST_FO_AIRSPEED_IAS  = 381,
@@ -629,6 +631,7 @@ public partial class SimConnectManager
         DEF_GLIDESLOPE_NEEDLE_4 = 355,
         // Airspeed, flaps, gear and wind for visual guidance's flight recording (see REQUEST_VISUAL_GUIDANCE_STATE).
         DEF_VISUAL_GUIDANCE_STATE = 356,
+        DEF_CAMERA_STATE = 357,
         // FO background data definitions — paired with REQUEST_FO_* IDs, NOT announced
         DEF_FO_ALTITUDE_AGL = 380,
         DEF_FO_AIRSPEED_IAS = 381,

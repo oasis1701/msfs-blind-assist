@@ -334,6 +334,8 @@ public partial class MainForm : Form
     // ground-only Where-Am-I lookup so it doesn't report a phantom "Taxiway B"
     // while cruising over the airport.
     private bool _lastOnGround = true;
+    private readonly MSFSBlindAssist.Services.GroundStateGate _groundStateGate = new();
+    private bool _flightBegins;   // while the state a flight begins with is taken (BeginFlightGroundState)
 
     private LandingExitForm? landingExitForm;
 

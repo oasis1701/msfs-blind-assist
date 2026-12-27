@@ -241,9 +241,12 @@ public sealed class A350DisplayService : IDisposable
     private bool EnsureAttached()
     {
         if (_engine == null) return false;
-        if (_engine.Attached) return true;
         var now = DateTime.UtcNow;
-        if (!_status.MayLocate(now)) return false;
+        if (_engine.Attached)
+        {
+            if (!LookAgainForMissing()) return true;
+        }
+        else if (!_status.MayLocate(now)) return false;
         var failure = _engine.Attach();
         if (failure == null && _engine.AircraftChanged)
         {
@@ -259,6 +262,46 @@ public sealed class A350DisplayService : IDisposable
             Say(_status.Report(why, A350Flight(), now));
         }
         return failure == null;
+    }
+
+    // The component finds the A350's displays once, as it finds the A350, and keeps what there was. A flight load builds them one after
+    // another: found a second too early (live 2026-12-26), one display unit of six was all it knew, and no screen read again until
+    // MSFSBA was restarted. So while a unit or a gauge is missing in a flight, the A350 is looked for again (about 0.3 s a look).
+    private static readonly TimeSpan FirstLookAgain = TimeSpan.FromSeconds(3), LastLookAgain = TimeSpan.FromSeconds(30);
+    private static readonly int UnitCount = Enum.GetValues<A350Unit>().Length;
+
+    /// <summary>The looks a gauge is given, over some three minutes: one still missing then is one this A350 is built without (the first
+    /// officer's standby display is an option), and the looks for it would go on all flight. The display units are every A350's.</summary>
+    internal const int GaugeLooks = 8;
+
+    // The worker thread's own.
+    private bool _unitMissing;
+    private readonly Dictionary<(string Gauge, int Index), int> _gaugesMissing = new();   // with the looks that did not bring it
+    private DateTime? _nextLook;     // null: the next request looks
+    private TimeSpan _lookAgain = FirstLookAgain;
+
+    /// <summary>Whether a request looks for the A350 once more although it is there: some of its displays are missing, in a flight, and the
+    /// last look for them was long enough ago (each wait twice the one before, up to <see cref="LastLookAgain"/>). A gauge is looked for
+    /// <see cref="GaugeLooks"/> times a flight.</summary>
+    private bool LookAgainForMissing()
+    {
+        bool flight = !_unitMissing && _gaugesMissing.Count == 0 || A350Flight();
+        if (!flight) _gaugesMissing.Clear();   // the next flight's A350 may have them
+        var gauges = _gaugesMissing.Where(g => g.Value < GaugeLooks).Select(g => g.Key).ToList();
+        if (!flight || !_unitMissing && gauges.Count == 0)
+        {
+            _nextLook = null;
+            _lookAgain = FirstLookAgain;
+            return false;
+        }
+        var now = Clock();
+        if (now < _nextLook) return false;
+        Log.Info("A350Display", "some displays are missing (" + (_unitMissing ? "display units" : string.Join(", ", gauges.Select(g => $"{g.Gauge}#{g.Index}")))
+            + "): looking for the A350 again");
+        foreach (var gauge in gauges) _gaugesMissing[gauge]++;
+        _nextLook = now + _lookAgain;
+        _lookAgain = _lookAgain * 2 < LastLookAgain ? _lookAgain * 2 : LastLookAgain;
+        return true;
     }
 
     /// <summary>Speaks a status sentence, never once the service is disposed: a preparation or a draw queued before it ends
@@ -347,7 +390,7 @@ public sealed class A350DisplayService : IDisposable
         if (_disposed || State != A350DisplayState.Ready && State != A350DisplayState.Preparing) { tcs.SetResult(null); return tcs.Task; }
         bool queued = TryQueue(() =>
         {
-            var started = DateTime.UtcNow;
+            var started = Clock();
             try
             {
                 if (State != A350DisplayState.Ready || !EnsureAttached()) { tcs.SetResult(null); return; }
@@ -372,12 +415,11 @@ public sealed class A350DisplayService : IDisposable
                     caps.Add(cap);
                 }
                 if (!retried) CheckFacts(engine);   // what the draws asked is this reading's; a retry took another
-                var ended = DateTime.UtcNow;
+                var ended = Clock();
                 Say(_status.Report(null, true, ended));
-                for (int n = 0; n < caps.Count; n++)
-                    if (_health.Report(gauges[n].Gauge, gauges[n].Index, caps[n].Ok, started, ended) is { } said) Say(said);
+                ReportGaugeHealth(gauges, caps.Select(c => c.Ok).ToList(), started, ended);
                 _failuresLogged.Clear();   // read again: a failure that comes back later is logged again
-                ReportStats(engine, ended);
+                ReportStats(engine, DateTime.UtcNow);
                 tcs.SetResult(caps);
             }
             catch (Exception ex)
@@ -433,7 +475,25 @@ public sealed class A350DisplayService : IDisposable
     /// failing together: one sentence).</summary>
     private void ReportScreenHealth(IReadOnlyList<A350ScreenReading> readings, DateTime started, DateTime ended)
     {
+        if (!HealthCounts()) return;
         foreach (var said in _health.ReportScreens(readings.Select(r => (r.Screen, !r.Failed)).ToList(), started, ended)) Say(said);
+    }
+
+    /// <summary>Each gauge's draw, with whether it was read, reported to the read health.</summary>
+    private void ReportGaugeHealth((string Gauge, int Index)[] gauges, IReadOnlyList<bool> ok, DateTime started, DateTime ended)
+    {
+        if (!HealthCounts()) return;
+        for (int n = 0; n < gauges.Length; n++)
+            if (_health.Report(gauges[n].Gauge, gauges[n].Index, ok[n], started, ended) is { } said) Say(said);
+    }
+
+    /// <summary>Whether a display that cannot be read is news: only in a flight of the A350. While one is left for the menu its
+    /// displays go away one after the other, some of them ten seconds before the A350 itself.</summary>
+    private bool HealthCounts()
+    {
+        if (A350Flight()) return true;
+        _health.Forget();
+        return false;
     }
 
     /// <summary>What the display monitor reads in a tick, from ONE fresh reading: the asked screens as <see cref="ReadAsync(A350Screen[])"/>
@@ -474,8 +534,7 @@ public sealed class A350DisplayService : IDisposable
             if (_taken == 1 && !retried) CheckFacts(engine);   // what the draws asked is this reading's
             var ended = Clock();
             ReportScreenHealth(readings, started, ended);
-            for (int n = 0; n < gauges.Length; n++)
-                if (_health.Report(gauges[n].Gauge, gauges[n].Index, ok[n], started, ended) is { } said) Say(said);
+            ReportGaugeHealth(gauges, ok, started, ended);
             ReportStats(engine, DateTime.UtcNow);
             return new A350TickRead(readings, caps);
         });
@@ -551,6 +610,7 @@ public sealed class A350DisplayService : IDisposable
                 Diagnostics.Warn($"{UnitClass}: {ex.Message}{(attempt == 0 ? ", retried" : "")}" + (ex.Detail == null ? "" : Environment.NewLine + ex.Detail));
             return null;
         }
+        _unitMissing = facts.Count < UnitCount;
         if (UnitsRead is { } handlers)
             foreach (var handler in handlers.GetInvocationList().Cast<Action<IReadOnlyList<A350UnitFacts>, DateTime>>())
             {
@@ -753,6 +813,9 @@ public sealed class A350DisplayService : IDisposable
     /// display's each error at most once a minute (<see cref="A350ReaderStats.LogFailure"/>).</summary>
     private void NoteDraw(string gauge, int index, A350DrawCapture cap, bool retrying)
     {
+        // Failed and not torn: the component knows no such gauge, or not yet (LookAgainForMissing).
+        if (gauge != UnitClass && !cap.Ok && !cap.Torn) _gaugesMissing.TryAdd((gauge, index), 0);
+        else _gaugesMissing.Remove((gauge, index));
         _stats.Drew(gauge, index, cap.Milliseconds, cap.Ok, cap.Texts.Count(t => t.Text.Any(char.IsControl)));
         if (!cap.Ok && _stats.LogFailure(gauge, index, cap.Error!, DateTime.UtcNow))
             Diagnostics.Warn($"{gauge}#{index}: {cap.Error}{(retrying ? ", retried" : "")}" + (cap.Detail == null ? "" : Environment.NewLine + cap.Detail));

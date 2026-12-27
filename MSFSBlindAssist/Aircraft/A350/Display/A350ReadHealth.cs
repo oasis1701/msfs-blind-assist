@@ -12,6 +12,7 @@ namespace MSFSBlindAssist.Aircraft.A350.Display;
 /// every display's window again. A pause is the time from one draw's end to the next one's start, of any display: live
 /// 2026-10-28 one draw took 5 to 9 s, so measuring from end to end called every draw
 /// a pause and nothing was ever said; and a display the monitor draws in turn may come round only every half minute.
+/// Outside an A350 flight nothing counts and nothing is said (<see cref="Forget"/>).
 /// </summary>
 public sealed class A350ReadHealth
 {
@@ -53,6 +54,14 @@ public sealed class A350ReadHealth
         if (reads.Count >= 2 && lines.Count == reads.Count && reads.All(r => r.Ok == reads[0].Ok))
             return new[] { reads[0].Ok ? A350DisplayStatus.ReadableAgain : A350DisplayStatus.ScreensUnreadable };
         return lines;
+    }
+
+    /// <summary>No A350 flight runs: every display starts anew with the next one. Leaving a flight for the menu takes its displays
+    /// away one after the other, which is no news (live 2026-12-25: "A350 refuel panel display cannot be read" at the main menu).</summary>
+    public void Forget()
+    {
+        _displays.Clear();
+        _last = null;
     }
 
     private string? Report((string, int) key, bool ok, DateTime started, DateTime ended, Func<string> unreadable, Func<string> readable)

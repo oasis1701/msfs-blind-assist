@@ -145,7 +145,7 @@ public sealed class AirportSurroundingsMonitor : IDisposable
     {
         // The tick only asks; the answer is judged where it lands, so every callout uses a fresh
         // sample. With both switches off nothing is sampled.
-        if (!_sim.IsConnected) return;
+        if (!_sim.IsConnected || !_sim.FlightRunning) return;
         if (!Enabled && !SurfaceCalloutsEnabled) return;
         _sim.RequestAircraftPosition();
     }
@@ -161,8 +161,9 @@ public sealed class AirportSurroundingsMonitor : IDisposable
         {
             if (!Enabled && !SurfaceCalloutsEnabled) return;
 
-            // This sample's own ground flag; not-a-number counts as airborne.
-            if (!(p.SimOnGround >= 0.5))
+            // This sample's own ground flag; not-a-number counts as airborne, and so does no flight at
+            // all ([SIM-22]: the main menu's position is no flight's).
+            if (!(p.SimOnGround >= 0.5) || !_sim.FlightRunning)
             {
                 // Once per airborne episode: the next landing's ranges are unrelated to the departure's.
                 if (!_resetWhileAirborne) { Reset(); _resetWhileAirborne = true; }

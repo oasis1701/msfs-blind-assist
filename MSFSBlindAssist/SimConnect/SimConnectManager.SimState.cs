@@ -14,9 +14,9 @@ public partial class SimConnectManager
 {
     private readonly SimStateTracker _simState = new();
 
-    /// <summary>Whether a flight runs, from the "Sim" system event: false while no flight runs (the menus, a
-    /// flight's load), true until it says otherwise; safe to read from any thread.</summary>
-    public bool FlightRunning => _simState.SimRunning;
+    /// <summary>Whether a flight runs, from the "Sim" system event and the camera: false while no flight runs (the
+    /// menus, a flight's load), true until they say otherwise; safe to read from any thread.</summary>
+    public bool FlightRunning => _simState.FlightRunning;
 
     /// <summary>A pause or slew change worth speaking, raised on the UI thread. Never raised for the
     /// state found at connect.</summary>
@@ -38,6 +38,7 @@ public partial class SimConnectManager
         {
             Register(DATA_DEFINITIONS.DEF_SLEW_STATE, "IS SLEW ACTIVE", "bool");
             Register(DATA_DEFINITIONS.DEF_SIM_RATE, "SIMULATION RATE", "number");
+            Register(DATA_DEFINITIONS.DEF_CAMERA_STATE, "CAMERA STATE", "number");
         }
         catch (Exception ex)
         {
@@ -70,6 +71,7 @@ public partial class SimConnectManager
 
             RequestOnChange(DATA_DEFINITIONS.DEF_SLEW_STATE, DATA_REQUESTS.REQUEST_SLEW_STATE);
             RequestOnChange(DATA_DEFINITIONS.DEF_SIM_RATE, DATA_REQUESTS.REQUEST_SIM_RATE);
+            RequestOnChange(DATA_DEFINITIONS.DEF_CAMERA_STATE, DATA_REQUESTS.REQUEST_CAMERA_STATE);
         }
         catch (Exception ex)
         {
@@ -98,6 +100,14 @@ public partial class SimConnectManager
     }
 
     private void ProcessSlewState(double value) => RaiseSimStateChanged(_simState.OnSlew(value != 0));
+
+    private void ProcessCameraState(double state)
+    {
+        bool was = _simState.FlightRunning;
+        _simState.OnCameraState(state);
+        if (_simState.FlightRunning != was)
+            Log.Debug("SimConnect", $"Camera state {state}: a flight {(was ? "no longer runs" : "runs")}");
+    }
 
     private void ProcessSimRate(double rate)
     {

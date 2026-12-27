@@ -73,6 +73,17 @@ public class TurnaroundLiftoffDetectorTests
         Assert.False(d.ObserveEdge(justTouchedDown: false, justLiftedOff: true, T + TimeSpan.FromMinutes(10)));
     }
 
+    [Theory]
+    [InlineData(false, true)]    // a landing, then six minutes on the stand
+    [InlineData(true, false)]    // a flight that begins on the ground after one left in the air: its advisories were just said
+    public void Only_a_landing_starts_a_turnaround(bool flightBegins, bool fires)
+    {
+        var d = new TurnaroundLiftoffDetector();
+        Assert.False(d.ObserveEdge(new GroundStateChange(OnGround: true, WasOnGround: false, flightBegins), T));
+        Assert.Equal(fires, d.ObserveEdge(
+            new GroundStateChange(OnGround: false, WasOnGround: true, FlightBegins: false), T + TimeSpan.FromMinutes(6)));
+    }
+
     [Fact]
     public void Non_edge_samples_are_ignored()
     {

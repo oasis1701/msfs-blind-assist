@@ -370,7 +370,8 @@ public sealed class GroundTrafficMonitor : IDisposable
     // ──────────────────────────────────────────────────────────────────────────
     // Gates
 
-    private bool Live() => (_sim.LastKnownOnGround ?? false) && _sim.IsConnected;
+    // Without a flight ([SIM-22]) the position and the traffic around it are no flight's.
+    private bool Live() => (_sim.LastKnownOnGround ?? false) && _sim.IsConnected && _sim.FlightRunning;
 
     private bool ProximityGateOpen()
     {

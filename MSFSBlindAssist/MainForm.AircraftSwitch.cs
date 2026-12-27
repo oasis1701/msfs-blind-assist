@@ -374,23 +374,7 @@ public partial class MainForm
             StartNearestCityAnnouncementTimer();
 
             // Start weather auto-announcement timer
-            _prevPrecipState = -1;
-            _prevPrecipRate = -1;
-            _prevInCloud = -1;
-            _prevVisibility = -1;
-            _prevVisLow = false;
-            _prevAsPrecip = null;
-            _iceAccretionTracker.Reset();
-            // Same rationale as the ice reset: flight 1 can end in moderate turbulence;
-            // without a reconnect re-baseline, flight 2's first calm poll would announce
-            // a phantom "Smooth air" transition.
-            activeSkyWeatherMonitor?.ResetTurbulenceTracker();
-            _announcedSigmetKeys.Clear();
-            _announcedPirepKeys.Clear();
-            _sigmetKeysClearedAt = DateTime.UtcNow;
-            _routeAdvisoryProximity.Reset();
-            _emptyRouteFeedTicks = 0;
-            _turnaroundDetector.Reset();
+            ResetWeatherBaselines();
             surroundingsMonitor?.Reset();
             // The aircraft definition's OWN baselines. MainForm's trackers above are reset for
             // exactly this reason; the definition object also survives a reconnect, so its
@@ -415,6 +399,7 @@ public partial class MainForm
 
             // Stop event batching timer and clear queue
             eventBatchTimer?.Stop();
+            _groundStateGate.Reset();
 
             // Stop nearest city announcement timer
             nearestCityAnnouncementTimer?.Stop();

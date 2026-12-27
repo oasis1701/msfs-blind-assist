@@ -43,8 +43,9 @@ public sealed class Pmdg737PfdEnvironment : IPfdEnvironment
 
     public long NowMs => Environment.TickCount64;
 
-    /// <summary>The connection is checked first (WASM-7): the cache keeps the last values after a disconnect.</summary>
-    public PfdSimSnapshot? ReadSimulator() => Snapshot(_sim.IsConnected, _sim.GetCachedVariableValue);
+    /// <summary>The connection is checked first (WASM-7): the cache keeps the last values after a disconnect. Without a
+    /// flight ([SIM-22]) the reader waits as it does without a connection: the module is gone, its last values are not.</summary>
+    public PfdSimSnapshot? ReadSimulator() => Snapshot(_sim.IsConnected && _sim.FlightRunning, _sim.GetCachedVariableValue);
 
     /// <summary>The simulator's airspeed and altitude from the cache, each null until delivered (never 0, [DA40S-1]),
     /// or null while disconnected.</summary>

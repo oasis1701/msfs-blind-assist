@@ -71,7 +71,8 @@ public sealed class Bbs757DisplayEnvironment : IDisplayEnvironment
     /// <summary>
     /// The cached values of the reader inputs whose <see cref="DisplaySimInput.Key"/>s are <paramref name="keys"/>, each
     /// under its key (an L:var's or a stock variable's alike); null, so the monitor waits silently, while the simulator is
-    /// disconnected, while no flight runs (the "Sim" system event: the menus, a flight's load), while the loaded title is
+    /// disconnected, while no flight runs ([SIM-22]: the "Sim" system event, stopped in a flight's load, and the camera
+    /// state, for MSFS 2024 leaves "Sim" running in its main menu and world map), while the loaded title is
     /// no 757's (another aircraft under the 757 profile), or while a key has no value yet. With no keys (a reader that
     /// takes no input: the FMA, the lower EICAS) it is the same wait, and otherwise an empty set of values. The connection
     /// is checked first, before anything else is read ([WASM-7]'s order): a closed simulator leaves the last title and

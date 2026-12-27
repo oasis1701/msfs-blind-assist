@@ -430,6 +430,10 @@ public partial class SimConnectManager
                 ProcessSimRate(((SingleValue)data.dwData[0]).value);
                 break;
 
+            case DATA_REQUESTS.REQUEST_CAMERA_STATE:
+                ProcessCameraState(((SingleValue)data.dwData[0]).value);
+                break;
+
             case DATA_REQUESTS.REQUEST_SQUAWK_CODE:
                 SingleValue squawkData = (SingleValue)data.dwData[0];
                 int bcd = (int)squawkData.value;

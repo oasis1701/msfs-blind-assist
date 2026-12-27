@@ -43,10 +43,10 @@ public sealed class Pmdg737EngineDisplayEnvironment : IEngineDisplayEnvironment
 
     /// <summary>The data manager is replaced on every connect and aircraft switch, so it is read afresh here
     /// every time, and the connection is checked first (WASM-7): a disconnect leaves the old manager ready
-    /// with its last snapshot.</summary>
+    /// with its last snapshot, and so does leaving the flight ([SIM-22]).</summary>
     public EngineDisplaySdkSnapshot? ReadSdk()
     {
-        bool connected = _sim.IsConnected;
+        bool connected = _sim.IsConnected && _sim.FlightRunning;
         var dm = connected ? _sim.PMDGDataManager as PMDGNG3DataManager : null;
         return Snapshot(connected, dm is { IsReady: true }, name => dm!.GetFieldValue(name));
     }

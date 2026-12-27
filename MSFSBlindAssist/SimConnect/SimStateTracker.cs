@@ -32,6 +32,9 @@ public enum SimStateChange
 /// <item>The flags combine (9 = full | sim pause), so each kind is read as its own bit.</item>
 /// <item>A flight load starts with "Sim" 0, then flags 0 (the menu pause the pilot left through ends),
 /// then "Sim" 1: nothing changes aloud while "Sim" is 0.</item>
+/// <item>"Sim" stays 1 at the MSFS 2024 main menu and on the world map, with the last aircraft's title still
+/// there (2026-12-24, 1.9.37), so the camera tells the menus: <c>CAMERA STATE</c> 32 at the main menu, 35 between
+/// its pages, 12 on the world map, 30 while a flight loads, 34 and 29 in the pause menu of a flight.</item>
 /// <item>SIMULATION RATE moves in steps (0.25, 0.5, 1, 2, 4) only when the rate really changes: the
 /// sim-rate select key alone, or a step past the limit, delivers nothing.</item>
 /// </list>
@@ -60,9 +63,22 @@ public sealed class SimStateTracker
     // announcements for a whole session. Volatile: SimConnectManager.FlightRunning is read off the UI thread.
     private volatile bool _simRunning = true;
 
-    /// <summary>Whether a flight runs, by the last "Sim" event: false while no flight runs (the menus, a flight's
-    /// load); true until one says otherwise.</summary>
+    private volatile bool _menuCamera;
+
+    /// <summary>Whether a flight runs, by the last "Sim" event: false while no flight runs (a flight's load; the menus
+    /// in FS2020); true until one says otherwise.</summary>
     public bool SimRunning => _simRunning;
+
+    /// <summary>Whether a flight runs, by "Sim" and the camera: false at the main menu and on the world map of MSFS
+    /// 2024 too; true in a flight's pause menu.</summary>
+    public bool FlightRunning => _simRunning && !_menuCamera;
+
+    /// <summary>A <c>CAMERA STATE</c> delivery.</summary>
+    public void OnCameraState(double state) => _menuCamera = IsMenuCamera((int)Math.Round(state));
+
+    /// <summary>The camera states of a sim with no flight in it: the world map (12), the hangar and menu scenes (13 to
+    /// 15, 21), and MSFS 2024's flight load (30), main menu (32) and page changes (35).</summary>
+    public static bool IsMenuCamera(int state) => state is 12 or 13 or 14 or 15 or 21 or 30 or 32 or 35;
 
     /// <summary>Forgets every state: the next delivery of each signal seeds silently. Call per connection.</summary>
     public void Reset()
@@ -72,6 +88,7 @@ public sealed class SimStateTracker
         _slew = null;
         _simRate = null;
         _simRunning = true;
+        _menuCamera = false;
     }
 
     /// <summary>The "Sim" system event: true while a flight runs. While false, changes are tracked silently.</summary>
