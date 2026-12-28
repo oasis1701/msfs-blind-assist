@@ -321,7 +321,7 @@ public class SimStateTrackerTests
     {
         var tracker = Seeded();
         tracker.OnCameraState(2);
-        tracker.Reset();
+        tracker.Reset(cameraFollows: true);
         Assert.Equal(left, tracker.OnCameraState(camera));
         Assert.Equal(!left, tracker.FlightRunning);
     }
@@ -361,6 +361,146 @@ public class SimStateTrackerTests
         tracker.OnCameraState(32);
         tracker.Reset();
         Assert.True(tracker.FlightRunning);
+    }
+
+    // Measured 2026-12-28: connected while MSFS 2024 was starting, "Sim" said running for 96 s of loading screen before the
+    // first camera state came, and a weather report for 0 north, 0 east was read out.
+    [Fact]
+    public void On_a_new_connection_no_flight_runs_until_the_camera_has_answered()
+    {
+        var tracker = Seeded();
+        tracker.OnCameraState(2);
+
+        tracker.Reset(cameraFollows: true);
+        tracker.OnSimRunning(true);
+        Assert.False(tracker.FlightRunning);
+        Assert.True(tracker.CameraPending);
+
+        tracker.OnCameraState(30);
+        Assert.False(tracker.FlightRunning);
+        Assert.False(tracker.CameraPending);
+        tracker.OnCameraState(2);
+        Assert.True(tracker.FlightRunning);
+
+        tracker.Reset(cameraFollows: false);   // it could not be asked for: nothing may stay silent for good
+        Assert.True(tracker.FlightRunning);
+    }
+
+    // Measured 2026-12-28: a World Photographer flight that would not start was paused by the simulator once a second.
+    [Theory]
+    [InlineData(12)]
+    [InlineData(30)]
+    [InlineData(32)]
+    [InlineData(35)]
+    public void The_simulators_own_pauses_in_its_menus_and_loads_are_silent(int camera)
+    {
+        var tracker = Seeded();
+        tracker.OnSimRate(1);
+        tracker.OnCameraState(camera);
+
+        Assert.Equal(SimStateChange.None, tracker.OnPauseFlags(8));
+        Assert.Equal(SimStateChange.None, tracker.OnPauseFlags(0));
+        Assert.Equal(SimStateChange.None, tracker.OnSlew(true));
+        Assert.Null(tracker.OnSimRate(2));
+
+        tracker.OnCameraState(2);
+        Assert.Equal(SimStateChange.Paused, tracker.OnPauseFlags(8));
+        Assert.Equal(SimStateChange.SlewOff, tracker.OnSlew(false));
+        Assert.Equal(1, tracker.OnSimRate(1));
+    }
+
+    // Measured 2026-12-28: the pause MSFS 2024 holds while it starts ended 0.7 s before the first camera state of the main
+    // menu, and "Sim unpaused" was said there.
+    [Fact]
+    public void The_simulators_own_pause_while_it_starts_is_silent_before_the_camera_has_answered()
+    {
+        var tracker = new SimStateTracker();
+        tracker.Reset(cameraFollows: true);
+        tracker.OnSimRunning(true);
+        Assert.Equal(SimStateChange.None, tracker.OnPauseFlags(9));
+        Assert.Equal(SimStateChange.None, tracker.OnPauseFlags(8));
+        Assert.Equal(SimStateChange.None, tracker.OnPauseFlags(0));
+
+        tracker.OnCameraState(32);
+        Assert.Equal(SimStateChange.None, tracker.OnPauseFlags(8));
+        tracker.OnCameraState(2);
+        Assert.Equal(SimStateChange.Unpaused, tracker.OnPauseFlags(0));
+    }
+
+    [Fact]
+    public void Waiting_is_no_camera_the_main_menu_after_it_at_a_start_is_one_at_once()
+    {
+        // MSFS 2024, 2026-12-29: 11 for 0.6 s, then 32. "Airborne" and a weather report were said over the menu.
+        var tracker = new SimStateTracker();
+        tracker.Reset(cameraFollows: true);
+        Assert.False(tracker.OnCameraState(11));
+        Assert.False(tracker.FlightRunning);
+        Assert.False(tracker.OnCameraState(32));
+        Assert.False(tracker.FlightRunning);
+
+        tracker.OnCameraState(2);
+        Assert.False(tracker.OnCameraState(11));   // nor does it end a flight
+        Assert.True(tracker.FlightRunning);
+    }
+
+    // Blind Assist started, or connected again, while the aircraft page shows.
+    [Fact]
+    public void The_aircraft_page_found_by_a_connection_is_silent_too()
+    {
+        var tracker = new SimStateTracker();
+        tracker.Reset(cameraFollows: true);
+        tracker.OnPauseFlags(SimStateTracker.SimPauseFlag);
+        Assert.False(tracker.OnCameraState(14));
+
+        Assert.Equal(SimStateChange.None, tracker.OnPauseFlags(0));
+        Assert.Equal(SimStateChange.None, tracker.OnPauseFlags(SimStateTracker.SimPauseFlag));
+    }
+
+    // MSFS 2024, 2026-12-28: a variant chosen on Free Flight's aircraft page, reached from the world map.
+    [Fact]
+    public void The_simulators_own_pauses_on_its_aircraft_page_are_silent()
+    {
+        var tracker = new SimStateTracker();
+        tracker.Reset(cameraFollows: true);
+        tracker.OnCameraState(2);
+        tracker.OnPauseFlags(0);
+        Assert.True(tracker.OnCameraState(12));
+        tracker.OnPauseFlags(SimStateTracker.SimPauseFlag);
+        Assert.False(tracker.OnCameraState(14));
+
+        tracker.OnSimRunning(false);                // the old aircraft goes, and with it the camera
+        Assert.False(tracker.OnCameraState(0));
+        tracker.OnSimRunning(true);
+        Assert.False(tracker.FlightRunning);
+        Assert.False(tracker.OnCameraState(14));    // no flight was left once more
+
+        Assert.Equal(SimStateChange.None, tracker.OnPauseFlags(0));
+        Assert.Equal(SimStateChange.None, tracker.OnPauseFlags(SimStateTracker.SimPauseFlag));
+    }
+
+    [Fact]
+    public void No_camera_is_not_the_cameras_first_answer()
+    {
+        var tracker = new SimStateTracker();
+        tracker.Reset(cameraFollows: true);
+
+        Assert.False(tracker.OnCameraState(0));
+
+        Assert.False(tracker.FlightRunning);
+        Assert.True(tracker.CameraPending);
+    }
+
+    // 15 is a menu scene of MSFS 2020 whose place in its pause menu is not measured: a pause there is still said.
+    [Theory]
+    [InlineData(15)]
+    [InlineData(29)]
+    [InlineData(34)]
+    public void A_pause_in_a_flights_pause_menu_is_said(int camera)
+    {
+        var tracker = Seeded();
+        tracker.OnCameraState(2);
+        tracker.OnCameraState(camera);
+        Assert.Equal(SimStateChange.Paused, tracker.OnPauseFlags(8));
     }
 
     [Fact]

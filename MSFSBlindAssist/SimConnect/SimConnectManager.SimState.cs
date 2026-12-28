@@ -13,6 +13,7 @@ namespace MSFSBlindAssist.SimConnect;
 public partial class SimConnectManager
 {
     private readonly SimStateTracker _simState = new();
+    private bool _cameraDefined;
 
     /// <summary>Whether a flight runs, from the "Sim" system event and the camera: false while no flight runs (the
     /// menus, a flight's load), true until they say otherwise; safe to read from any thread.</summary>
@@ -38,11 +39,13 @@ public partial class SimConnectManager
     private void RegisterSimStateDefinitions()
     {
         var sc = simConnect!;
+        _cameraDefined = false;
         try
         {
             Register(DATA_DEFINITIONS.DEF_SLEW_STATE, "IS SLEW ACTIVE", "bool");
             Register(DATA_DEFINITIONS.DEF_SIM_RATE, "SIMULATION RATE", "number");
             Register(DATA_DEFINITIONS.DEF_CAMERA_STATE, "CAMERA STATE", "number");
+            _cameraDefined = true;
         }
         catch (Exception ex)
         {
@@ -64,7 +67,7 @@ public partial class SimConnectManager
     /// </summary>
     private void SetupSimStateMonitoring()
     {
-        _simState.Reset();
+        _simState.Reset(cameraFollows: _cameraDefined);
         var sc = simConnect!;
         try
         {
@@ -79,6 +82,7 @@ public partial class SimConnectManager
         }
         catch (Exception ex)
         {
+            _simState.Reset(cameraFollows: false);
             Log.Debug("SimConnect", $"Sim state monitoring setup failed (no pause, slew or sim rate announcements this session): {ex.Message}");
         }
 
@@ -109,7 +113,8 @@ public partial class SimConnectManager
 
     private void ProcessCameraState(double state)
     {
-        bool was = _simState.FlightRunning;
+        // The first answer of a connection made in a flight begins none: the aircraft is asked for as it connects.
+        bool was = _simState.FlightRunning || _simState.CameraPending;
         bool left = _simState.OnCameraState(state);
         bool runs = _simState.FlightRunning;
         Log.Debug("SimConnect", $"Camera state {state}{(runs == was ? "" : runs ? ": a flight runs" : ": a flight no longer runs")}{(left ? ", left" : "")}");
