@@ -67,4 +67,38 @@ public class StartOfRunwayEntryTests
         Assert.Equal(-1, RunwayEntryList.IndexOfClearedStart(list, null));
         Assert.Equal(1, RunwayEntryList.IndexOfClearedStart(List(Graph(), 286), "L"));   // the scenery's own name
     }
+
+    // LPPT 02, 2026-12-28: M5 meets the runway 64 m along with its own hold line, the lineup point is at 121 m and
+    // full length goes in at N2. Cleared via M5, the route turned back at that hold line for N2.
+    private static TaxiGraph Lisbon(string startEntry, bool ownHold = true, double reaches = 0) => TaxiGraph.Build(new List<TaxiPath>
+    {
+        P(1200, 200, 121, 200, "N"), P(121, 200, 121, 100, "N2"), P(121, 100, 121, 0, "N2"),
+        P(121, 200, 64, 200, "N"), Hold(P(64, 200, 64, 100, startEntry), ownHold), P(64, 100, 64, reaches, startEntry),
+    }, new List<ParkingSpot>(), new List<StartPosition>());
+
+    private static TaxiPath Hold(TaxiPath p, bool hold) { if (hold) p.EndType = "HSND"; return p; }
+
+    [Fact]
+    public void Another_taxiway_a_little_before_the_lineup_point_is_offered_and_a_clearance_picks_it()
+    {
+        var entry = Assert.Single(Entries(Lisbon("M5"), 121));
+        Assert.Equal(("M5", true), (entry.TaxiwayName, entry.BehindLineup));
+        Assert.Equal(1, RunwayEntryList.IndexOfClearedStart(List(Lisbon("M5"), 121), "M5"));
+    }
+
+    [Fact]
+    public void The_full_length_entrance_itself_is_still_not_offered_twice()
+        => Assert.Empty(Entries(Lisbon("N2"), 121));
+
+    [Fact]
+    public void A_taxiway_too_close_to_the_lineup_point_is_not_offered()
+        => Assert.Empty(Entries(Lisbon("M5"), 100));
+
+    [Fact]
+    public void Without_its_own_hold_line_it_is_not_offered()      // LERT 10 "B", KBIF 04 "D"
+        => Assert.Empty(Entries(Lisbon("M5", ownHold: false), 121));
+
+    [Fact]
+    public void One_that_stops_at_the_runway_edge_is_not_offered()   // EGKK 08L "J"
+        => Assert.Empty(Entries(Lisbon("M5", reaches: 28), 121));
 }

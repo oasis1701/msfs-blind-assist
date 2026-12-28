@@ -7,6 +7,7 @@ paths:
   - "tests/MSFSBlindAssist.Tests/**/*LandingExitStubSide*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*LandingExitAxisNoisePick*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*LandingExitTurnPoint*.cs"
+  - "tests/MSFSBlindAssist.Tests/**/*LandingExitCrossedByOppositeExit*.cs"
 ---
 # Landing exits: side, bank and turn-point geometry rules
 

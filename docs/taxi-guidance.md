@@ -142,7 +142,8 @@ remaining, start of runway". A SayIntentions taxi_route that ends with one selec
 (`RunwayEntryList.IndexOfClearedStart`). `UndrivenClearanceStart.CountUnjoined` leaves out a leading taxiway that never
 meets the next one when the aircraft is not on it and the rest can be honoured from the aircraft, and says so; before,
 the whole clearance was dropped and the route began on that taxiway, 430 m away. Measured on 85 airports: 319 ordinary
-clearances unchanged, 315 with a stray first taxiway fell back 231 -> 43, all 79 start entries held off the pavement.
+clearances unchanged, 315 with a stray first taxiway fell back 231 -> 43, all 79 start entries held off the pavement. A taxiway only 50 to 100 m nearer
+the start is offered under stricter conditions (LPPT 02 M5; [ENT-8](invariants/runway-start-entries.md#ent-8)).
 
 - **Data:** `OsmTaxiSource` fetches `holding_position` nodes (ref, name-tag fallback) into
   `AirportTaxiData.HoldingPoints`; `AugmentingAirportDataProvider.GetHoldingPoints(icao)` serves

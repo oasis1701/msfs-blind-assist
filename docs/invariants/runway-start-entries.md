@@ -11,3 +11,15 @@ CYVR 08R, 2026-12-25: cleared via L6, the start of the runway, but the scenery's
 A SayIntentions route list whose last name is one of these entries selects it. Any other last taxiway leaves the list on Full length, as before: an intersection departure is less runway, and never assumed.
 
 Measured over 85 busy airports: 79 entries, every one held short off the pavement.
+
+**From 50 m, under stricter conditions (2026-12-28).** LPPT 02: a SayIntentions clearance ended "M4, M5". M5 is the real full-length entry (3,707 m, against 3,631 m from N2), but the scenery's start row is 121 m along the runway and M5 joins at 64 m, so it missed the 100 m above and full length went in at N2. The route ran down M5 to M5's own hold line and turned back 164 degrees for N2.
+
+`GetEntriesBehindLineup` now also takes a taxiway from 50 m before the lineup point (`BEHIND_LINEUP_OTHER_TAXIWAY_MIN_M`), under three conditions, each measured:
+
+- **Not the full-length entrance's own name** (`FindFullLengthEntrance`): that entrance is Full length already.
+- **Its line runs at least 5 m onto the pavement** (`BEHIND_LINEUP_ONTO_PAVEMENT_M`), read from the taxiway's own node, never from `RunwayIntersection.Latitude`, which may be projected onto the centreline. EGKK 08L "J" stops at the runway's edge: the lineup had no entry stub to follow and went 36 m off the mapped pavement.
+- **A hold line of its own within 160 m along its own edges** (`BEHIND_LINEUP_OWN_HOLD_MAX_M`). LERT 10 "B" and KBIF 04 "D" double back along the runway: "Lined up" came 157 m and 314 m from the entry.
+
+Flown with VirtualPilot (`VP_STARTENTRIES=1`, mode `departures`): "SE" picks the entry, "SF" is the same clearance left at Full length, as before. `VP_LEGACY_NEARSTART=1` restores the old list. Over the 400 busiest fs2024 airports 30 runway ends gain an entry, 84 flights: 14 findings gone, 2 new, both at KSEE 35 (an extra hold short, and one turn notice).
+
+Pinned by `StartOfRunwayEntryTests`, one test per condition.

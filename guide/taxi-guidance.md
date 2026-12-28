@@ -150,7 +150,7 @@ Runway only. A list (Alt+I) that says where you enter the runway. Choose the ent
 
 An intersection is a taxiway that meets the runway partway down. Choose one when ATC clears you to depart from there rather than from the full length, as in "line up runway 27L at B3". The taxiway of the normal full-length entrance is not listed as an intersection: that entrance is Full length. With nothing else to offer, the list holds Full length alone.
 
-Some runways start well before the point where a normal full-length departure lines up in your scenery. Taxiways that join there come first after Full length and say so: *"L6 (L in this scenery), 12200 feet remaining, start of runway"*. They give you more runway than Full length. Choose one when ATC clears you to it. The name in brackets is what your scenery calls that taxiway, when it differs from the charted name.
+Some runways start before the point where a normal full-length departure lines up in your scenery. Taxiways that join there come first after Full length and say so: *"L6 (L in this scenery), 12200 feet remaining, start of runway"*. They give you more runway than Full length. Choose one when ATC clears you to it. The name in brackets is what your scenery calls that taxiway, when it differs from the charted name.
 
 The list is brought up to date each time you reach it or open it, and keeps your choice. What it offers can change after you choose: the distances are measured from your side of the runway, and the holding point names come from online data that can arrive later. If the entry you chose is no longer offered, the list goes back to Full length and you hear it once, for example *"B3 is no longer offered. Full length departure."*
 

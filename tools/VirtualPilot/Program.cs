@@ -53,6 +53,8 @@ if (Environment.GetEnvironmentVariable("VP_LEGACY_TURNSIDE") == "1") TaxiGuidanc
 if (Environment.GetEnvironmentVariable("VP_LEGACY_UNJOINEDSTART") == "1") UndrivenClearanceStart.LegacyUnjoinedStartForHarness = true;
 if (Environment.GetEnvironmentVariable("VP_LEGACY_SHALLOWSTOP") == "1") TaxiGuidanceManager.LegacyShallowEntryStopForHarness = true;
 if (Environment.GetEnvironmentVariable("VP_LEGACY_NOTICEHEADING") == "1") TaxiGuidanceManager.LegacyNoticeHeadingForHarness = true;
+if (Environment.GetEnvironmentVariable("VP_LEGACY_CROSSEDEXIT") == "1") TaxiGraph.LegacyCrossedExitForHarness = true;
+if (Environment.GetEnvironmentVariable("VP_LEGACY_NEARSTART") == "1") TaxiGraph.LegacyNearStartEntryForHarness = true;
 if (Environment.GetEnvironmentVariable("VP_LEGACY_LINEUPLEAD") == "1") TaxiGuidanceManager.LegacyLineupNoLeadForHarness = true;
 #endif
 var logSink = new List<string>();
@@ -2482,6 +2484,40 @@ void RunDepartures(World w)
     var named = augProvider.GetNamedHoldingPoints(w.Icao);
     ParkingSpot Gate() => gates[rnd.Next(gates.Count)];
 
+#if !OLDAPP
+    // VP_STARTENTRIES=1: only the entries nearer the start of the runway than the full-length lineup point, each
+    // cleared by name from three stands: "SE" goes in there (what an import picks), "SF" is the same clearance
+    // with the entry left at full length (what it did before the entry was offered).
+    if (Environment.GetEnvironmentVariable("VP_STARTENTRIES") == "1")
+    {
+        foreach (var rwy in rwyEnds)
+        {
+            var lu = DepartureRig.Lineup(w, rwy);
+            double half = (rwy.Width > 0 ? rwy.Width : 150.0) * 0.3048 / 2.0;
+            foreach (var e in w.Graph.GetEntriesBehindLineup(rwy.StartLat, rwy.StartLon, rwy.EndLat, rwy.EndLon, half, lu.lat, lu.lon))
+                for (int k = 0; k < 3; k++)
+                {
+                    var g = Gate();
+                    var se = TaxiPlan.Departure(w, g, rwy, "IX", e, true, "");
+                    var sf = TaxiPlan.GateToRunway(w, g, rwy);
+                    if (se == null || sf == null) continue;
+                    var probe = new TaxiGuidanceManager(new Cap(() => simNow));
+                    var names = new List<string>();
+                    if (se.Load(probe, provider, w, null) == null && probe.RouteForHarness is { } r0)
+                        foreach (var sg in r0.Segments)
+                            if (!string.IsNullOrEmpty(sg.TaxiwayName) && (names.Count == 0 || names[^1] != sg.TaxiwayName)) names.Add(sg.TaxiwayName);
+                    probe.Dispose();
+                    if (names.Count == 0 || !names[^1].Equals(e.TaxiwayName, StringComparison.OrdinalIgnoreCase)) continue;
+                    string key = $"{e.TaxiwayName} {g} -> Runway {rwy.RunwayID} via {string.Join(",", names)}";
+                    se.FixedSeq = names; sf.FixedSeq = new List<string>(names);
+                    Codes("SE", w.Icao, key, FlyTaxi(w, se, withClearance: false, trace: false));
+                    Codes("SF", w.Icao, key, FlyTaxi(w, sf, withClearance: false, trace: false));
+                    taxis += 2;
+                }
+        }
+        return;
+    }
+#endif
     foreach (var rwy in rwyEnds)
     {
         // Named holding points (up to 3 per runway: first full-length, first partway, one more).

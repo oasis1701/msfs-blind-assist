@@ -164,6 +164,8 @@ Three environment variables set up the A/B:
 - `VP_LEGACY_SHALLOWSTOP=1`: a destination stop on the pavement moves back at most 200 m, as before HLD-12's 400 m.
 - `VP_LEGACY_NOTICEHEADING=1`: the advance turn notice always worded from the heading, as before STR-16's 40 m.
 - `VP_LEGACY_UNJOINEDSTART=1`: a first cleared taxiway that never meets the next one drops the whole clearance, as before RTE-44.
+- `VP_LEGACY_NEARSTART=1`: no start entry nearer than 100 m to the lineup point, as before ENT-8's 50 m. `VP_STARTENTRIES=1` makes `departures` fly only the start entries, picked ("SE") and left at Full length ("SF").
+- `VP_LEGACY_CROSSEDEXIT=1`: an exit crossed by a taxiway running back vacates along that taxiway, as before EXG-3's 2026-12-28 part.
 - `VP_LINEUP_REACTION=<seconds>`: the delayed lineup pilot (below). Unset flies the standing pilot.
 - `VP_TURN_LEADS=<gentle>,<sharp>,<ceiling>`: the aircraft's taxi-turn leads for the flight's
   manager, which the app wires from the aircraft definition (the Fenix A320: `1.3,1.7,45`). Unset
