@@ -14,6 +14,8 @@ public class TaxiEdge
     public double BearingDegrees { get; set; }
     public double WidthFeet { get; set; }
     public string PathType { get; set; } = "";
+    /// <summary>How much of the edge runs among parking stands (<see cref="RouteAmongStands"/>).</summary>
+    public double AmongStandsMeters { get; set; }
 }
 
 /// <summary>
@@ -941,6 +943,7 @@ public partial class TaxiGraph
         // component is recorded (a bridge can change which component is largest).
         graph.BridgeOrphanParkingIslands(standNodes, holdShortNodes);
         graph.MainComponentId = graph.ComputeMainComponentId();
+        RouteAmongStands.Mark(graph, parkingSpots);
 
         return graph;
     }
@@ -1601,6 +1604,7 @@ public partial class TaxiGraph
             BearingDegrees = bearing,
             WidthFeet = src.WidthFeet,
             PathType = src.PathType,
+            AmongStandsMeters = src.DistanceMeters > 0 ? Math.Min(1.0, src.AmongStandsMeters / src.DistanceMeters) * dist : 0,
         };
     }
 

@@ -71,6 +71,19 @@ public class RouteStraightOnLoadTests
         Assert.Equal(firstTurnNorth, Math.Round(manager.CurrentRoute!.Segments[0].ToNode.Latitude * MetresPerDegree));
     }
 
+    // Ahead there is only the line past two stands ([RTE-51]), and round by it the junction straight behind: 1,020 m, against 500 m
+    // that open by turning the aircraft round.
+    [Fact]
+    public void Past_the_stands_is_taken_before_turning_round_where_that_is_the_only_way_ahead()
+    {
+        var graph = RouteAmongStandsTests.TwoStandsAhead(-200, 60, RouteAmongStandsTests.TaxiwayA(-200, -300, 0));
+        var manager = new TaxiGuidanceManager(new SpeechCapture());
+        Assert.Null(manager.LoadRoute(new NoAirport(), "TEST", 0, 0, 90,
+            graph.FindNearestNode(-300 / MetresPerDegree, -200 / MetresPerDegree)!.NodeId, "Stand 3", new List<string> { "A" }, prebuiltGraph: graph));
+        Assert.Equal(90, manager.CurrentRoute!.Segments[0].BearingDegrees, 0);
+        Assert.Equal(1020, manager.CurrentRoute.TotalDistanceMeters, 0);
+    }
+
     // The stand is on an island across 200 m of uncharted apron, reached from B's south-east corner: A meets B 150 m behind the
     // aircraft and 170 m ahead. The way across has a router of its own, which knew no aircraft and opened by turning it round.
     [Fact]

@@ -99,7 +99,7 @@ public class TaxiRouter
         if (route == null || Aircraft is not { } aircraft || taxiwaySequence == null) return route;
         var straightOn = RouteStraightOn.Find(_graph, route, endNodeId, taxiwaySequence, aircraft, BlockedNodes,
             (from, rest) => ClearedPath(from, endNodeId, rest, destinationIsRunway), Concatenate, ids => BuildRoute(ids.ToList()),
-            ComputeGraphDistancesFrom);
+            ComputeGraphDistancesFrom, (from, to, closed) => AStarSearch(from, to, null, closed));
         if (straightOn == null) return route;
         Log($"Straight on: the route turned the aircraft round at node {startNodeId} ({route.TotalDistanceMeters:F0} m); " +
             $"the same clearance going on ahead is {straightOn.TotalDistanceMeters:F0} m -> straight on");
@@ -2683,8 +2683,42 @@ public class TaxiRouter
     /// <summary>
     /// A* search with optional taxiway preference (soft constraint).
     /// When preferredTaxiway is set, non-preferred edges cost 10x more.
+    /// Metres among parking stands count twice (<see cref="RouteAmongStands"/>), except where the way round them would drive
+    /// further on a runway, or past more runway holding lines, than the shortest way does (RPLL West 9 to runway 31: 990 m
+    /// beside runway 06/24, inside its holding lines, instead of taxiway L).
     /// </summary>
     private List<int>? AStarSearch(int startId, int goalId, string? preferredTaxiway, HashSet<int>? alsoBlocked = null)
+    {
+        var clearOfStands = AStarSearch(startId, goalId, preferredTaxiway, alsoBlocked, standsCount: true);
+        if (clearOfStands == null) return null;
+        double onRunway = RunwayPavementMeters(clearOfStands);
+        int holdLines = clearOfStands.Count(_graph.IsNavdataHoldShort);
+        if (onRunway < 1.0 && holdLines == 0) return clearOfStands;
+        var shortest = AStarSearch(startId, goalId, preferredTaxiway, alsoBlocked, standsCount: false)!;
+        return onRunway > RunwayPavementMeters(shortest) + 1.0 || holdLines > shortest.Count(_graph.IsNavdataHoldShort)
+            ? shortest
+            : clearOfStands;
+    }
+
+    /// <summary>The metres of a path's edges that touch runway pavement at either end.</summary>
+    private double RunwayPavementMeters(List<int> path)
+    {
+        double metres = 0;
+        bool before = OnRunwayPavement(path[0]);
+        for (int i = 1; i < path.Count; i++)
+        {
+            bool here = OnRunwayPavement(path[i]);
+            if (before || here)
+            {
+                TaxiNode a = _graph.Nodes[path[i - 1]], b = _graph.Nodes[path[i]];
+                metres += TaxiGraph.CalculateDistanceMeters(a.Latitude, a.Longitude, b.Latitude, b.Longitude);
+            }
+            before = here;
+        }
+        return metres;
+    }
+
+    private List<int>? AStarSearch(int startId, int goalId, string? preferredTaxiway, HashSet<int>? alsoBlocked, bool standsCount)
     {
         if (!_graph.Nodes.ContainsKey(startId) || !_graph.Nodes.ContainsKey(goalId))
             return null;
@@ -2728,7 +2762,7 @@ public class TaxiRouter
                 if (alsoBlocked != null && alsoBlocked.Contains(edge.ToNodeId))
                     continue;
 
-                double cost = edge.DistanceMeters;
+                double cost = edge.DistanceMeters + (standsCount ? edge.AmongStandsMeters : 0.0);
                 if (!string.IsNullOrEmpty(preferredTaxiway) &&
                     !edge.TaxiwayName.Equals(preferredTaxiway, StringComparison.OrdinalIgnoreCase))
                 {

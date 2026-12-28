@@ -40,7 +40,8 @@ public static class RouteStraightOn
     public static TaxiRoute? Find(TaxiGraph graph, TaxiRoute turning, int destinationNodeId,
         IReadOnlyList<string> clearance, RouteAircraft aircraft, IReadOnlySet<int> blocked,
         Func<int, List<string>, TaxiRoute?> clearedFrom, Func<TaxiRoute, TaxiRoute, TaxiRoute?> join,
-        Func<IReadOnlyList<int>, TaxiRoute> build, Func<int, Dictionary<int, double>> distancesFrom)
+        Func<IReadOnlyList<int>, TaxiRoute> build, Func<int, Dictionary<int, double>> distancesFrom,
+        Func<int, int, HashSet<int>, List<int>?> freeWay)
     {
         if (clearance.Count == 0 || turning.ConstrainedFallbackReason != null) return null;
         if (!TurnsRoundAtStart(turning, aircraft.HeadingTrue)) return null;
@@ -59,33 +60,48 @@ public static class RouteStraightOn
         int turningEnd = turning.Segments[^1].ToNode.NodeId;
         var toDestination = distancesFrom(destinationNodeId);
         var toTurningEnd = turningEnd == destinationNodeId ? toDestination : distancesFrom(turningEnd);
-        TaxiRoute? best = null;
+        TaxiRoute? clear = null, pastStands = null;
         foreach (var leg in LegsAhead(graph, start.NodeId, goals, along ? clearance[0] : null, onFirst, aircraft.HeadingTrue, blocked))
         {
             if (leg[^1] == destinationNodeId) continue;
-            var first = build(leg);
-            // A junction whose shortest way on is too long already costs no route: up to six are built, on the UI thread.
-            double atLeast = first.TotalDistanceMeters + Math.Min(
-                toDestination.GetValueOrDefault(leg[^1]), toTurningEnd.GetValueOrDefault(leg[^1]));
-            if (atLeast > (best?.TotalDistanceMeters ?? turning.TotalDistanceMeters + MaxExtraMetres) + 1.0) continue;
-            var onward = clearedFrom(leg[^1], rest);
-            if (onward is not { Segments.Count: > 0 } || onward.ConstrainedFallbackReason != null) continue;
-            // Never back over the ground just taxied: that is the same turn-round, made later.
-            var driven = new HashSet<int>(leg.Take(leg.Count - 1));
-            if (onward.Segments.Any(s => driven.Contains(s.ToNode.NodeId))) continue;
-            var route = join(first, onward);
-            if (route == null || route.TotalDistanceMeters > turning.TotalDistanceMeters + MaxExtraMetres) continue;
-            // Joined at another junction the last cleared taxiway can have no way on, and the router then ends the
-            // route at its far end ([RTE-17]): never short of a destination, nor at an end the turning route has not.
-            if (route.Segments[^1].ToNode.NodeId is var end && end != destinationNodeId && end != turningEnd) continue;
-            if (best != null && route.TotalDistanceMeters >= best.TotalDistanceMeters) continue;
-            if (TurnsRoundAtStart(route, aircraft.HeadingTrue)
-                || TurnsRoundWithin(route, first.TotalDistanceMeters + AfterJoinMetres)) continue;
-            if (RunwayRouteClassifier.MeetsMoreRunways(RunwayRouteClassifier.NodesFrom(route.Segments, 0),
-                RunwayRouteClassifier.NodesFrom(turning.Segments, 0), graph.RunwayCenterlines)) continue;
-            best = route;
+            TaxiRoute? onward = null;
+            // Round the stands where that way will do; else past them, as the only way straight on ([RTE-51]): kept apart, for
+            // where no junction has a route with fewer metres among them.
+            bool searchGoesElsewhere = false;
+            var round = along ? null : RoundTheStands(graph, leg, goals, aircraft.HeadingTrue, blocked, freeWay, out searchGoesElsewhere);
+            foreach (var way in round == null ? new[] { leg } : new[] { round, leg })
+            {
+                ref TaxiRoute? best = ref searchGoesElsewhere && way == leg ? ref pastStands : ref clear;
+                var first = build(way);
+                // A junction whose shortest way on is too long already costs no route: up to six are built, on the UI thread.
+                double atLeast = first.TotalDistanceMeters + Math.Min(
+                    toDestination.GetValueOrDefault(leg[^1]), toTurningEnd.GetValueOrDefault(leg[^1]));
+                if (atLeast > best?.TotalDistanceMeters + 1.0) break;
+                if (atLeast > turning.TotalDistanceMeters + MaxExtraMetres + 1.0) continue;
+                onward ??= clearedFrom(leg[^1], rest);
+                if (onward is not { Segments.Count: > 0 } || onward.ConstrainedFallbackReason != null) break;
+                // Never back over the ground just taxied: that is the same turn-round, made later.
+                var driven = new HashSet<int>(way.Take(way.Count - 1));
+                if (onward.Segments.Any(s => driven.Contains(s.ToNode.NodeId))) continue;
+                var route = join(first, onward);
+                if (route == null || route.TotalDistanceMeters > turning.TotalDistanceMeters + MaxExtraMetres) continue;
+                // Joined at another junction the last cleared taxiway can have no way on, and the router then ends the
+                // route at its far end ([RTE-17]): never short of a destination, nor at an end the turning route has not.
+                if (route.Segments[^1].ToNode.NodeId is var end && end != destinationNodeId && end != turningEnd) break;
+                if (route.TotalDistanceMeters >= best?.TotalDistanceMeters) break;
+                if (TurnsRoundAtStart(route, aircraft.HeadingTrue)
+                    || TurnsRoundWithin(route, first.TotalDistanceMeters + AfterJoinMetres)) continue;
+                if (RunwayRouteClassifier.MeetsMoreRunways(RunwayRouteClassifier.NodesFrom(route.Segments, 0),
+                    RunwayRouteClassifier.NodesFrom(turning.Segments, 0), graph.RunwayCenterlines)) continue;
+                best = route;
+                break;
+            }
         }
-        return best;
+        // The way round may meet as many stands later on: it is worth its extra metres only for fewer among them.
+        double AmongStands(TaxiRoute r) => r.Segments.Sum(s => graph.GetEdge(s.FromNode.NodeId, s.ToNode.NodeId)?.AmongStandsMeters ?? 0);
+        bool past = pastStands != null && (clear == null || pastStands.TotalDistanceMeters < clear.TotalDistanceMeters
+            && AmongStands(pastStands) <= AmongStands(clear) + 1.0);
+        return past ? pastStands : clear;
     }
 
     /// <summary>True when the route's first real leg points back past the aircraft.</summary>
@@ -115,8 +131,41 @@ public static class RouteStraightOn
         => Math.Abs(TaxiGraph.NormalizeAngle(bearing - heading));
 
     /// <summary>
-    /// The shortest way from the start to each of the nearest goals that leaves ahead: no first edge
-    /// behind the aircraft, and never through a goal already reached.
+    /// A way to the first cleared taxiway that runs among parking stands, searched again by the router's own free search, which
+    /// goes round them where it can ([RTE-51]): to the same junction, over no other junction, and leaving ahead. Null where the
+    /// way is clear of stands or there is no other. <paramref name="searchGoesElsewhere"/>: that search, free to turn the aircraft
+    /// round, does not choose the way among them itself.
+    /// </summary>
+    private static List<int>? RoundTheStands(TaxiGraph graph, List<int> leg, HashSet<int> goals, double headingTrue,
+        IReadOnlySet<int> blocked, Func<int, int, HashSet<int>, List<int>?> freeWay, out bool searchGoesElsewhere)
+    {
+        searchGoesElsewhere = false;
+        double Counted(List<int> way, bool standsOnly = false) => way.Zip(way.Skip(1)).Select(p => graph.GetEdge(p.First, p.Second)!)
+            .Sum(e => e.AmongStandsMeters + (standsOnly ? 0 : e.DistanceMeters));
+        if (Counted(leg, standsOnly: true) == 0) return null;
+        int start = leg[0], junction = leg[^1];
+        var closed = goals.Where(g => g != start && g != junction).ToHashSet();
+        var behind = graph.Adjacency[start].Where(e => OffNose(e.BearingDegrees, headingTrue) > BehindDegrees).Select(e => e.ToNodeId).ToHashSet();
+        closed.UnionWith(behind.Where(n => n != junction));
+        List<int>? round;
+        if (behind.Contains(junction))
+        {
+            // One edge straight back to the junction would be the search's whole way: it goes from each node ahead instead.
+            closed.Add(start);
+            round = graph.Adjacency[start].Select(e => e.ToNodeId).Distinct()
+                .Where(n => !behind.Contains(n) && !closed.Contains(n) && !blocked.Contains(n))
+                .Select(n => freeWay(n, junction, closed)).OfType<List<int>>()
+                .Select(on => on.Prepend(start).ToList()).MinBy(w => Counted(w));
+        }
+        else round = freeWay(start, junction, closed);
+        if (round != null && round.SequenceEqual(leg)) round = null;
+        searchGoesElsewhere = round != null || behind.Contains(junction);
+        return round;
+    }
+
+    /// <summary>
+    /// The shortest way from the start to each of the nearest goals that leaves ahead: no first edge behind the aircraft.
+    /// Off the taxiway never through a goal already reached; along it the search goes on through its junctions.
     /// </summary>
     private static List<List<int>> LegsAhead(TaxiGraph graph, int start, HashSet<int> goals, string? taxiway,
         HashSet<int> onTaxiway, double headingTrue, IReadOnlySet<int> blocked)

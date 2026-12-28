@@ -87,6 +87,8 @@ After last taxiway: A* to destination node
 
 This ensures `via Alpha, Bravo, Kilo` really goes A→B→K and not a shortcut via some other taxiway. If no path exists on the given sequence (typo, disconnected taxiways), the router falls back to unconstrained A* and the manager announces that the sequence couldn't be honored.
 
+Wherever that A* is free to choose (no clearance, the way to the first taxiway, the way from the last one to the stand, a bridge), metres among parking stands count twice (`RouteAmongStands`, [RTE-51](invariants/taxi-bridge.md#rte-51)): a line drawn through a row of stands is driven only to a stand in it, or where nothing else leads on without turning the aircraft round.
+
 ### State machine
 
 ```

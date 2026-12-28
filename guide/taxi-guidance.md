@@ -637,7 +637,7 @@ If your route crosses a runway on the way in, you will be stopped before it, exa
 
 ATC: *"Taxi to stand 40."* or you are flying offline and just want to get to the runway.
 
-Choose the destination, enter no steps, and calculate. BA finds the shortest route over the taxiways, still stopping you before every runway. If the Clearance list still holds steps, clear them first with Clear Steps (Alt+Z).
+Choose the destination, enter no steps, and calculate. BA finds the shortest route over the taxiways, still stopping you before every runway. It goes a little further round rather than through a row of parking stands. If the Clearance list still holds steps, clear them first with Clear Steps (Alt+Z).
 
 ### Example 9: a turn ATC names {#example-9-a-turn-atc-names}
 
