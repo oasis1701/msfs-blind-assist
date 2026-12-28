@@ -288,6 +288,7 @@ Input **Shift+T** opens the aircraft's own tablet in BA's tablet window, the sam
 
 - **Home** lists the cover alerts first, each with a Remove and a Dismiss button, then the route, aircraft, weather and flight data.
 - **Services** has a check box per door on Access, the oxygen and nitrogen pressures, and **Payload**: a check box per seat ("Pilot occupied"), and the fuel quantities as text boxes.
+- **Ground power needs its access door open too** (MSFS 2024 only; on MSFS 2020, don't use external power). Ticking **Ground Power Unit** on Ground only brings the cart, and the sound you hear is the cart. Also tick **GPU open** on Access; when BA says *"EXT PWR AVAIL Light: Lit"*, press **EXT PWR** on the Electrical panel. The other carts don't need a door open.
 - **Checklists** reads one checklist at a time. Pick the category with its tab button, then the checklist in the **Checklist** list. Each step is a check box that ticks it on the tablet. **Abnormal** first has a **Colour** list (Advisory, Caution, Warning) that narrows the Checklist list to that colour; its entries start with the CAS message, so a letter jumps to it.
 - **Settings** has the tablet's options, and the 3rd Party Options where you log in to SimBrief and Navigraph.
 
