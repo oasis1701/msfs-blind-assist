@@ -4354,12 +4354,10 @@ recalculation work identically to any other gate destination — the pad's
 `this_parking_pos` lat/lon is the routing endpoint and the nearest graph node
 within `MAX_PARKING_TO_GRAPH_M` is the A* target.
 
-**Docking — pad-centre stop (no `.py` stop offset, no door-side phrase):**
-Deice areas centre the *aircraft* over the pad. The nosewheel shift (see
-*Nosewheel stop & door-side cue*) is not applied there, and `DockingGuidanceManager`
-keeps the GSX `.py` per-aircraft stop offset at `GsxOffset.Zero` —
-the stop position is the pad centre, and "Stop" fires when the aircraft datum
-reaches it. On engagement
+**Docking — nosewheel on the pad's stop (no `.py` stop offset, no door-side phrase):**
+The nosewheel stops at the pad's stop position, as at a gate (DCK-16, measured on
+GSX's own deicing wall). `DockingStopResolver` keeps the GSX `.py` per-aircraft stop
+offset at `GsxOffset.Zero` there and applies no door and no occupancy circle. On engagement
 the system announces **`"Deicing guidance…"`** (followed by the distance to the
 pad) instead of the SafeDock / Marshaller / neutral docking callout used for gate
 stands. All other docking streams (proximity beeper, lateral steering tone,

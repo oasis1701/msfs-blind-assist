@@ -2507,8 +2507,8 @@ public class TaxiAssistForm : Form
             // Uses the same node-resolution and _destinationSpotMap machinery as the
             // gate path so OnCalculateClicked can resolve the spot and hand it to
             // DockingGuidanceManager.SetDestinationGate (which handles the
-            // IsDeiceArea flag internally — emits "Deicing guidance" and uses
-            // datum alignment). MAX_PARKING_TO_GRAPH_M matches the gate path so
+            // IsDeiceArea flag internally — emits "Deicing guidance").
+            // MAX_PARKING_TO_GRAPH_M matches the gate path so
             // spots without a nearby graph node are silently dropped (no way to
             // taxi there).
             const double MAX_DEICE_TO_GRAPH_M = 100.0;

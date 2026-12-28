@@ -68,6 +68,18 @@ public sealed class DockingStopFlightTests : IDisposable
         Assert.Contains("Nosewheel distance unknown, guiding to the parking position.", _speech.All[0]);
     }
 
+    [Fact]
+    public void An_unknown_nosewheel_is_said_at_a_deice_pad_too()
+    {
+        ParkingSpot pad = DockingNosewheelStopTests.OthhA7();
+        pad.IsDeiceArea = true;
+        _docking.SetDestinationGate(pad);
+        _docking.SetNosewheelDistance(null);
+        Roll(-15, -14);
+        Assert.StartsWith("Deicing guidance. ", _speech.All[0]);
+        Assert.Contains("Nosewheel distance unknown, guiding to the parking position.", _speech.All[0]);
+    }
+
     // Output Y says the same as the callout, for as long as docking guides: a VDGS display will disagree.
     [Fact]
     public void Output_y_says_that_the_stop_is_only_the_parking_position()

@@ -81,11 +81,13 @@ public static class DockingStopResolver
         if (gate.GsxStopUnknown) return new DockingStop(gate.Latitude, gate.Longitude, heading, false, true, false, 0, 0, 0);
 
         // No GSX stop position: the parking position is a datum position already, and a .py offset
-        // counts from a stop position this stand does not have. Deice pads keep the datum on their
-        // stop: GSX's manual says their stop is a nosewheel point too, which nobody has measured.
-        if (gate.StopLatitude is not { } stopLat || gate.StopLongitude is not { } stopLon || gate.IsDeiceArea)
-            return new DockingStop(gate.StopLatitude ?? gate.Latitude, gate.StopLongitude ?? gate.Longitude,
-                heading, false, false, false, 0, 0, 0);
+        // counts from a stop position this stand does not have.
+        if (gate.StopLatitude is not { } stopLat || gate.StopLongitude is not { } stopLon)
+            return new DockingStop(gate.Latitude, gate.Longitude, heading, false, false, false, 0, 0, 0);
+
+        // At a deice pad the nosewheel stops on the mark, never a door, and a gate's offset is not the pad's. Measured on
+        // the deicing wall of EFHK pads 603 and 604 on 2026-12-28 (A350-1000).
+        if (gate.IsDeiceArea) offset = GsxOffset.Zero;
 
         // The parking position is where the scenery puts a parked datum: the best point there is when the
         // stop is not known, and the right one when the profile's stop is that very point and nothing
@@ -114,8 +116,9 @@ public static class DockingStopResolver
             return new DockingStop(lat, lon, heading, true, false, false, 0, past, Math.Min(past, 0));
         }
 
-        // The circle below is about the parking position: an estimate of it must not move a stop that is known.
-        if (gate.PositionEstimated)
+        // The circle below is about the parking position: an estimate of it must not move a stop that is known. A deice pad
+        // has none: its wall alone decides.
+        if (gate.PositionEstimated || gate.IsDeiceArea)
             return new DockingStop(lat, lon, heading, false, false, false, 0, 0, 0) { AtGsxStop = !doorUnknown, DoorUnknown = doorUnknown };
 
         // Keep the datum where GSX counts the aircraft as parked ([DCK-18]).

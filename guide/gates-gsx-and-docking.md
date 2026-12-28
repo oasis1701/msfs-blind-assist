@@ -299,7 +299,7 @@ With GSX, the stop is GSX's own stop position for your aircraft type at that gat
 
 ### Docking at a deicing pad {#docking-at-a-deicing-pad}
 
-If your taxi destination is a de-icing area, docking works the same way but the wording changes. The opening call is *"Deicing guidance."* with the distance and steering, there is no jet bridge or door call, and the closing phrase is *"Stop. Parking brake."* — without any claim about being aligned with a gate, because a deicing pad is wide and BA does not check your alignment there.
+If your taxi destination is a de-icing area, docking works the same way: your nosewheel stops at the pad's stop position, as GSX's deicing display wants it. Only the wording changes. The opening call is *"Deicing guidance."* with the distance and steering, there is no jet bridge or door call, and the closing phrase is *"Stop. Parking brake."* — without any claim about being aligned with a gate, because a deicing pad is wide and BA does not check your alignment there.
 
 ### When the park goes wrong: "Back up and try again" {#when-the-park-goes-wrong-back-up-and-try-again}
 

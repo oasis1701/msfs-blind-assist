@@ -362,8 +362,8 @@ public sealed class DockingGuidanceManager : IDisposable
                 }
 
                 // Where the DATUM must stop: GSX's stop position is a nosewheel position, or a door's,
-                // so the resolver takes that distance off it. A stand without one, and a deice
-                // pad, keep their point. All of it is computed BEFORE any distance, so every cue
+                // so the resolver takes that distance off it. A stand without one keeps
+                // its point. All of it is computed BEFORE any distance, so every cue
                 // (distM/alongM/lineup/milestones) speaks of the same stop.
                 DockingStop stop = DockingStopResolver.Resolve(_gate, _stopOffset, _nosewheelMetres, _doors);
                 double sLat = stop.Latitude, sLon = stop.Longitude, centerHdg = stop.HeadingTrue;
@@ -752,8 +752,8 @@ public sealed class DockingGuidanceManager : IDisposable
 
         if (_gate?.IsDeiceArea == true)
         {
-            // Deice areas: datum-aligned pad, no VDGS, no jetway/door-side phrase.
-            _announcer.AnnounceImmediate($"Deicing guidance. {dist} to stop.{steer}");
+            // Deice areas: no VDGS, no jetway/door-side phrase.
+            _announcer.AnnounceImmediate($"Deicing guidance. {dist} to stop.{StopUnknownClause()}{steer}");
         }
         else
         {

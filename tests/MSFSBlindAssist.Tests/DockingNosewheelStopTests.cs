@@ -66,13 +66,39 @@ public class DockingNosewheelStopTests
         Assert.Equal((50.0, 8.5, 70.0, false), (stop.Latitude, stop.Longitude, stop.HeadingTrue, stop.NosewheelUnknown));
     }
 
-    [Fact]
-    public void A_deice_pad_is_unchanged()
+    // EFHK pad 604 with the A350-1000 (2026-12-28): GSX's deicing wall says "HOLD" from 31.1 m on, 3 m (its last marker)
+    // before the nosewheel reaches the stop, 12.8 m past the parking position. Never a door, and never a gate's offset.
+    [Theory]
+    [InlineData(28.09, -15.3)]
+    [InlineData(8.44, 4.36)]    // an A320: past the parking position
+    public void On_a_deice_pad_the_nosewheel_stops_at_the_mark(double nosewheel, double expected)
     {
-        ParkingSpot pad = Stand(20);
+        ParkingSpot pad = Stand(12.8, threshold: 5.0);   // no circle there: the wall alone decides
         pad.IsDeiceArea = true;
+        var doors = new GsxAircraftGeometry(9.37, -3.0, null) { ForemostDoorMetres = 25.80 };
+        foreach (GsxOffset? offset in new GsxOffset?[] { GsxOffset.Zero, GsxOffset.ByDoor, null })
+        {
+            DockingStop stop = DockingStopResolver.Resolve(pad, offset, nosewheel, doors);
+            Assert.Equal(expected, stop.Latitude * DockingGeometry.MetresPerDegLat, 0.05);
+            Assert.False(stop.Clamped || stop.OffsetUnknown || stop.NosewheelUnknown);
+        }
+    }
+
+    [Fact]
+    public void On_a_deice_pad_without_the_nosewheel_distance_the_parking_position_is_the_limit()
+    {
+        ParkingSpot pad = Stand(12.8);
+        pad.IsDeiceArea = true;
+        DockingStop stop = DockingStopResolver.Resolve(pad, GsxOffset.Zero, null);
+        Assert.Equal((0.0, true), (Math.Round(stop.Latitude * DockingGeometry.MetresPerDegLat, 2), stop.NosewheelUnknown));
+    }
+
+    [Fact]
+    public void A_deice_pad_without_a_stop_keeps_the_datum_on_its_position()
+    {
+        var pad = new ParkingSpot { Latitude = 60.0, Longitude = 25.0, Heading = 70.0, IsDeiceArea = true };
         DockingStop stop = DockingStopResolver.Resolve(pad, GsxOffset.Zero, A359Nosewheel);
-        Assert.Equal((pad.StopLatitude!.Value, 0.0, false), (stop.Latitude, stop.Longitude, stop.Clamped));
+        Assert.Equal((60.0, 25.0, 70.0, false), (stop.Latitude, stop.Longitude, stop.HeadingTrue, stop.NosewheelUnknown));
     }
 
     [Theory]
