@@ -127,7 +127,7 @@ public partial class TaxiGuidanceManager
                 // Not "Runway 20L ahead" 1,500 m from the runway (_routeEndsFarFromRunway).
                 AnnounceInstruction(_routeEndsFarFromRunway
                     ? "End of route ahead."
-                    : $"{_route.DestinationName} ahead.");
+                    : $"{_route.DestinationName} ahead.", followsTurn: true);
                 _approachAnnounced = true;
             }
             return;
@@ -268,7 +268,22 @@ public partial class TaxiGuidanceManager
         bool cornersFollow = bend.LastIndex > junction.Index;
         double toBendM = cornersFollow ? Math.Max(0.0, toJunctionM - bend.LeadMetres) : toJunctionM;
         bool saidAsATurn = false;   // a slight bend's notice, in a turn's ordinary words, in this frame
-        if (toBendM < approachDist && !advanceSaid
+
+        // Imminent turn at speed-scaled distance (~4 seconds lead at current ground speed).
+        // At 10 kts → 21m; at 20 kts → 41m; at 30 kts → 62m. Clamped to [20, 75]m.
+        // 1 knot = 0.5144 m/s (StartWarningChatterGate.MetersPerSecondPerKnot); 4 sec * m/s = meters of lead.
+        // Sharp turns: push "turn now" further out (SHARP_TURN_IMMINENT_FACTOR) so the pilot begins the
+        // turn slightly early, giving a wider radius on the outside of the corner.
+        // Keeps the wheels on pavement — no lawn mowing.
+        double turnImminentDistance = TurnNowMetres(_lastGroundSpeedKts, sharpTurn);
+
+        // While the "… now" of the turn before is still being said, the notice waits for the crossing and the speed advice that
+        // wait as well: queued alone, it was cut off as it began by whichever of them came first. Not where this junction's own
+        // "now" is due, or the junction would be gone by then.
+        bool waitsForATurn = toJunctionM >= turnImminentDistance && StartWarningChatterGate.ShouldHold(
+            MSFSBlindAssist.Utils.SimClock.UtcNow, _turnNowSaidTime.AddSeconds(TURN_NOW_SPEAKING_SEC),
+            toJunctionM, WAYPOINT_CAPTURE_RADIUS_M, _lastGroundSpeedKts);
+        if (toBendM < approachDist && !advanceSaid && !waitsForATurn
             && !(junctionAhead && _lastGroundSpeedKts < ADVANCE_NOTICE_AHEAD_MIN_KTS) &&
             !StartWarningChatterGate.ShouldHold(
                 MSFSBlindAssist.Utils.SimClock.UtcNow, _startChatterSuppressUntil,
@@ -319,19 +334,11 @@ public partial class TaxiGuidanceManager
             }
 
             string distStr = toTurnM > 15 ? $"In {FormatDistance(toTurnM)}, " : "";
-            AnnounceInstruction($"{distStr}{sharpStr}{turnStr}{taxiStr}{angleStr}.");
+            AnnounceInstruction($"{distStr}{sharpStr}{turnStr}{taxiStr}{angleStr}.", followsTurn: true);
             _approachJunctionRoute = _route;
             _approachJunctionIndex = junction.Index;
             advanceSaid = true;
         }
-
-        // Imminent turn at speed-scaled distance (~4 seconds lead at current ground speed).
-        // At 10 kts → 21m; at 20 kts → 41m; at 30 kts → 62m. Clamped to [20, 75]m.
-        // 1 knot = 0.5144 m/s (StartWarningChatterGate.MetersPerSecondPerKnot); 4 sec * m/s = meters of lead.
-        // Sharp turns: push "turn now" further out (SHARP_TURN_IMMINENT_FACTOR) so the pilot begins the
-        // turn slightly early, giving a wider radius on the outside of the corner.
-        // Keeps the wheels on pavement — no lawn mowing.
-        double turnImminentDistance = TurnNowMetres(_lastGroundSpeedKts, sharpTurn);
 
         bool nowSaid = ReferenceEquals(_turnImminentJunctionRoute, _route) && _turnImminentJunctionIndex == junction.Index;
         if (turnHasTurn && toJunctionM < turnImminentDistance && !nowSaid && advanceSaid)
@@ -434,7 +441,7 @@ public partial class TaxiGuidanceManager
         if (NoticeToComeTellsTheCurve(sign, distToTargetM)) return;
 
         _curveAnnouncedSign = sign;
-        AnnounceInstruction(sign < 0 ? "Curving left." : "Curving right.");
+        AnnounceInstruction(sign < 0 ? "Curving left." : "Curving right.", followsTurn: true);
     }
 
     /// <summary>Whether the advance notice of the next junction is still to be said and will tell the curve to
@@ -471,6 +478,10 @@ public partial class TaxiGuidanceManager
         // Skip if the upcoming turn/taxiway-change announcement will carry the info.
         if (hasTurn || taxiwayChanging) return;
 
+        // Never over a "Sharp right now, taxiway B." still being said: a crossing told late or not at all costs the pilot less.
+        DateTime now = MSFSBlindAssist.Utils.SimClock.UtcNow;
+        if ((now - _turnNowSaidTime).TotalSeconds < TURN_NOW_SPEAKING_SEC) return;
+
         var junctionNode = currentSeg.ToNode;
         if (junctionNode == null) return;
         if (junctionNode.NodeId == _lastCrossingNodeId) return;
@@ -479,10 +490,17 @@ public partial class TaxiGuidanceManager
         // beyond the one the route is following through it.
         if (junctionNode.TaxiwayNames.Count <= 1) return;
 
+        // The taxiway the pilot was just told to turn onto is not one the route crosses: the scenery often joins it at two
+        // points a few metres apart, and the route turns at the second.
+        string turnsOnto = _route != null && ReferenceEquals(_approachJunctionRoute, _route) && _approachJunctionIndex > _currentSegmentIndex
+            ? RouteAhead.TaxiwayOnto(_route.Segments, _approachJunctionIndex)
+            : "";
+
         var otherTaxiways = new List<string>();
         foreach (var name in junctionNode.TaxiwayNames)
         {
             if (string.IsNullOrEmpty(name)) continue;
+            if (name.Equals(turnsOnto, StringComparison.OrdinalIgnoreCase)) continue;
             if (name.Equals(currentSeg.TaxiwayName, StringComparison.OrdinalIgnoreCase)) continue;
             if (name.Equals(nextSeg.TaxiwayName, StringComparison.OrdinalIgnoreCase)) continue;
             otherTaxiways.Add(name);
@@ -500,7 +518,6 @@ public partial class TaxiGuidanceManager
         // intersection as two graph nodes 5–15m apart, which would otherwise fire
         // "Crossing taxiway Link 53" twice in a row. Suppress repeats of the same
         // NAME within the dedup window even across different junction nodes.
-        DateTime now = MSFSBlindAssist.Utils.SimClock.UtcNow;
         var freshNames = new List<string>();
         foreach (var name in otherTaxiways)
         {
@@ -568,14 +585,15 @@ public partial class TaxiGuidanceManager
     /// (route summary at LoadRoute, ground-speed callouts) so they don't
     /// step on each other when stacked.
     /// </summary>
-    private void AnnounceInstruction(string text)
+    /// <param name="followsTurn">See <see cref="SpeakNow"/>.</param>
+    private void AnnounceInstruction(string text, bool followsTurn = false)
     {
         // Callouts are composed from lower-case parts ("left now.", "sharp right now, taxiway
         // B."); a sentence read aloud and in braille starts with a capital.
         if (text.Length > 0 && char.IsLower(text[0]))
             text = char.ToUpperInvariant(text[0]) + text.Substring(1);
         _lastInstruction = text;
-        SpeakNow(text);
+        SpeakNow(text, followsTurn);
     }
 
     /// <summary>
@@ -585,17 +603,27 @@ public partial class TaxiGuidanceManager
     /// right now." cut off by "Slow for turn." — the direction never heard at all
     /// (VirtualPilot 2026-09-25: ~12,000 such frames over the 100-airport run).
     /// </summary>
-    private void SpeakNow(string text)
+    /// <param name="followsTurn">Information that may come after a turn's "… now" still being said, never cut it off: a frame of
+    /// nothing else is queued behind it.</param>
+    private void SpeakNow(string text, bool followsTurn = false)
     {
         if (string.IsNullOrEmpty(text)) return;
-        if (_frameSpeech != null) _frameSpeech.Add(text);
+        if (_frameSpeech != null)
+        {
+            _frameSpeech.Add(text);
+            _frameInterrupts |= !followsTurn;
+        }
         else _announcer.AnnounceImmediate(text);
     }
 
     private void FlushFrameSpeech(List<string> parts, List<string> queued)
     {
         string? joined = ComposeFrameUtterance(parts);
-        if (joined != null) _announcer.AnnounceImmediate(joined);
+        bool interrupts = _frameInterrupts
+            || (MSFSBlindAssist.Utils.SimClock.UtcNow - _turnNowSaidTime).TotalSeconds >= TURN_NOW_SPEAKING_SEC;
+        _frameInterrupts = false;
+        if (joined != null && interrupts) _announcer.AnnounceImmediate(joined);
+        else if (joined != null) _announcer.Announce(joined);
         // Queued lines go AFTER the frame's one interrupting utterance: queued earlier in the
         // frame, that utterance would have discarded them unheard.
         foreach (var q in queued) _announcer.Announce(q);

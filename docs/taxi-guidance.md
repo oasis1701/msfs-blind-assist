@@ -609,7 +609,7 @@ All three spoken sites use the helper: advance notice (`In 300 feet, turn left o
 
 ### Deduplication
 
-Crossing announcements use a 45-second per-taxiway-name dedup window (`_recentCrossingAnnouncements`). Many airports split what looks like a single intersection into two closely-spaced graph nodes; without the dedup the same name would fire twice in a row ("Crossing taxiway Link 53... Crossing taxiway Link 53").
+Crossing announcements use a 45-second per-taxiway-name dedup window (`_recentCrossingAnnouncements`). Many airports split what looks like a single intersection into two closely-spaced graph nodes; without the dedup the same name would fire twice in a row ("Crossing taxiway Link 53... Crossing taxiway Link 53"). A crossing waits while a turn's "… now" is still being said (`TURN_NOW_SPEAKING_SEC`, 3 s; past the junction by then, it is not said), and the taxiway the pilot was just told to turn onto is not called a crossing. At OMDB, taxiing off M10B at 28 kt, "Sharp right now, taxiway M8." was cut off after half a second by "Crossing taxiway M8." (2026-12-28). The next turn's notice waits as well, and is said with that crossing or "Slow for sharp turn." as one utterance; what else only tells the pilot more ("Taxiway X.", "Curving left.", "<destination> ahead.", "Slow for turn.", "Taxi speed, …") is queued behind the "… now" for those 3 s instead of interrupting it, and so is a notice that cannot wait because its own turn is close ([STR-22]).
 
 ### Route summary count (implicit destination hold-short excluded)
 

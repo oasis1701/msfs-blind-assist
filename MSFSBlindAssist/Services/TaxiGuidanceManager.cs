@@ -3783,6 +3783,8 @@ public partial class TaxiGuidanceManager : IDisposable
     }
 
     private List<string>? _frameSpeech;
+    // The frame holds a line that may cut off a turn's "… now" (SpeakNow's followsTurn is false for it).
+    private bool _frameInterrupts;
     private List<string>? _frameQueuedSpeech;
     // First node of the route LoadRoute adopted (not of a recalculation) — see CheckRunwayIncursion.
     private int _loadedRouteStartNodeId = -1;
@@ -4383,12 +4385,12 @@ public partial class TaxiGuidanceManager : IDisposable
         }
         else if (normalTurnComing && _lastGroundSpeedKts > MAX_TAXI_SPEED_TURN_KTS)
         {
-            SpeakNow("Slow for turn.");
+            SpeakNow("Slow for turn.", followsTurn: true);
             _lastSpeedWarningTime = now;
         }
         else if (!normalTurnComing && !sharpTurnComing && _lastGroundSpeedKts > MAX_TAXI_SPEED_STRAIGHT_KTS)
         {
-            SpeakNow($"Taxi speed, {(int)_lastGroundSpeedKts} knots.");
+            SpeakNow($"Taxi speed, {(int)_lastGroundSpeedKts} knots.", followsTurn: true);
             _lastSpeedWarningTime = now;
         }
     }

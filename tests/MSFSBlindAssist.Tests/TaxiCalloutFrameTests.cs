@@ -42,7 +42,8 @@ public sealed class TaxiCalloutFrameTests : IDisposable
 
     private List<(double X, double Y)> _points = new();
 
-    private void Load(Leg[] legs, double startM, string? holdShortOf = null, bool warningToFollow = false)
+    /// <param name="crossedAtFirst">The taxiway that crosses at the end of the first leg.</param>
+    private void Load(Leg[] legs, double startM, string? holdShortOf = null, bool warningToFollow = false, string? crossedAtFirst = null)
     {
         _points = new() { (0, 0) };
         var paths = new List<TaxiPath>();
@@ -60,13 +61,24 @@ public sealed class TaxiCalloutFrameTests : IDisposable
             });
             _points.Add(to);
         }
+        if (crossedAtFirst != null)
+            foreach (int side in new[] { -1, 1 })
+                paths.Add(new TaxiPath
+                {
+                    Name = crossedAtFirst, Type = "T", StartType = "N", EndType = "N", Width = 98,
+                    StartLat = _points[1].Y / MetresPerDegree, StartLon = _points[1].X / MetresPerDegree,
+                    EndLat = (_points[1].Y + side * 200) / MetresPerDegree, EndLon = (_points[1].X - 60) / MetresPerDegree,
+                });
         var graph = TaxiGraph.Build(paths, new List<ParkingSpot>(), new List<StartPosition>());
         var start = Along(startM);
         var end = _points[^1];
         Assert.Null(_manager.LoadRoute(new NoAirport(), "TEST", start.Y / MetresPerDegree, start.X / MetresPerDegree, start.Heading,
             graph.FindNearestNode(end.Y / MetresPerDegree, end.X / MetresPerDegree)!.NodeId, "Stand 1",
             legs.Select(l => l.Name).Distinct().ToList(), prebuiltGraph: graph,
-            userTaxiwayHoldShorts: holdShortOf == null ? null : new[] { new KeyValuePair<int, string>(0, holdShortOf) }));
+            userTaxiwayHoldShorts: holdShortOf == null ? null : new[]
+            {
+                new KeyValuePair<int, string>(legs.Select(l => l.Name).Distinct().ToList().IndexOf(holdShortOf) - 1, holdShortOf),
+            }));
         _manager.StartGuidance(new UserSettings(), announceStart: false, warningToFollow: warningToFollow);
         _speech.All.Clear();
     }
@@ -175,6 +187,90 @@ public sealed class TaxiCalloutFrameTests : IDisposable
         Assert.True(Count("slight left onto taxiway B.") == 1, Heard);
         Assert.Equal(1, _speech.All.Count(line => line.StartsWith("In ", StringComparison.Ordinal)));
         Assert.True(Count("Slight left now") == 1, Heard);
+    }
+
+    // A taxiway crossed 12 m before a square turn comes within its 50 m just after the turn's "now" at 28 kt, long before it at 10 kt.
+    [Theory]
+    [InlineData(28, 0)]
+    [InlineData(10, 1)]
+    public void A_crossing_does_not_cut_off_a_turn(double knots, int times)
+    {
+        Load(new Leg[] { new(0, 300, "A"), new(0, 12, "A"), new(90, 300, "B") }, 20, crossedAtFirst: "X");
+
+        Taxi(20, 400, knots);
+
+        Assert.True(Count("Sharp right now, taxiway B.") == 1, Heard);
+        Assert.True(Count("Crossing taxiway X.") == times, Heard);
+    }
+
+    // OMDB M10B onto M8: the scenery joins the taxiway twice, a few metres apart, and the route turns onto it at the second point.
+    [Fact]
+    public void The_taxiway_the_route_turns_onto_is_not_crossed()
+    {
+        Load(new Leg[] { new(0, 300, "A"), new(0, 12, "A"), new(90, 300, "B") }, 20, crossedAtFirst: "B");
+
+        Taxi(20, 400, knots: 10);
+
+        Assert.True(Count("sharp right onto taxiway B, 90 degrees.") == 1, Heard);
+        Assert.True(Count("Crossing taxiway B.") == 0, Heard);
+    }
+
+    // OMDB off runway 12R at 28 kt: "Sharp left now." was cut off after 1.3 s by "In 20 metres, right bend onto taxiway K7, 60 degrees."
+    [Fact]
+    public void What_follows_a_turn_waits_until_its_now_was_heard()
+    {
+        Load(new Leg[] { new(0, 300, "A"), new(90, 30, "B"), new(-60, 70, "C"), new(60, 300, "D") }, 20);
+
+        var after = AfterTheFirstNow("now, taxiway C.", knots: 28);
+
+        Assert.True(after.Any(line => line.Text == "Taxiway C."), Told(after));
+        Assert.True(_speech.Spoken.Any(line => line.Text.Contains("onto taxiway D")), Told(_speech.Spoken));
+        Assert.True(after.All(line => !line.Interrupted || line.Text.Contains(" now")), Told(after));
+    }
+
+    // Two square turns 50 m apart: the second one's notice, queued behind the first one's "now", was cut off as it began by the
+    // "Slow for sharp turn." that had waited its 3 s, and it is said only once.
+    [Theory]
+    [InlineData(10)]
+    [InlineData(15)]
+    public void The_next_turns_notice_is_not_cut_off_by_what_waited_with_it(double knots)
+    {
+        Load(new Leg[] { new(0, 300, "A"), new(90, 50, "B"), new(-90, 300, "C") }, 20);
+
+        AfterTheFirstNow("Sharp right now, taxiway B.", knots);
+        var told = _speech.Spoken;
+        int notice = told.FindIndex(line => line.Text.Contains("onto taxiway C"));
+
+        Assert.True(notice >= 0, Told(told));
+        Assert.True(told[notice].Text.Contains("Slow for sharp turn."), Told(told));
+        Assert.True(told.Skip(notice + 1).All(line => !line.Interrupted || line.Text.Contains(" now")
+            || line.Second - told[notice].Second > 2500), Told(told));
+    }
+
+    [Fact]
+    public void A_hold_short_does_not_wait_for_a_turn()
+    {
+        Load(new Leg[] { new(0, 300, "A"), new(90, 60, "B"), new(0, 20, "B"), new(0, 300, "C") }, 20, holdShortOf: "C");
+
+        var after = AfterTheFirstNow("Sharp right now, taxiway B.", knots: 28);
+
+        Assert.True(after.Any(line => line.Text.Contains("old short")), Told(after));
+        Assert.True(after.All(line => line.Interrupted || !line.Text.Contains("old short")), Told(after));
+    }
+
+    private static string Told(IEnumerable<(int Second, string Text, bool Interrupted)> lines) =>
+        string.Join(" | ", lines.Select(line => $"{line.Second} {(line.Interrupted ? "interrupting" : "queued")}: {line.Text}"));
+
+    /// <summary>What is said in the three seconds after <paramref name="now"/>, stamped in milliseconds.</summary>
+    private List<(int Second, string Text, bool Interrupted)> AfterTheFirstNow(string now, double knots)
+    {
+        DateTime start = _now;
+        _speech.Spoken.Clear();
+        _speech.Clock = () => (int)(_now - start).TotalMilliseconds;
+        Taxi(20, 400, knots);
+        int at = _speech.Spoken.FindIndex(line => line.Text.Contains(now));
+        Assert.True(at >= 0, Told(_speech.Spoken));
+        return _speech.Spoken.Skip(at + 1).TakeWhile(line => line.Second - _speech.Spoken[at].Second < 2900).ToList();
     }
 
     // Slowly enough that the first line's cooldown has ended before the second line.

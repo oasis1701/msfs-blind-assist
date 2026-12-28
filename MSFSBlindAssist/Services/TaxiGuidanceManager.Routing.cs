@@ -2998,7 +2998,7 @@ public partial class TaxiGuidanceManager
                 return;
 
             case TaxiwayChangeGate.Decision.SpeakNow:
-                AnnounceInstruction($"Taxiway {newTaxiwayName}.");
+                AnnounceInstruction($"Taxiway {newTaxiwayName}.", followsTurn: true);
                 _lastAnnouncedTaxiway = newTaxiwayName!;
                 // Supersedes anything still waiting from an earlier deferral: the pilot is
                 // about to hear the newest name directly, so a stale intermediate one must
@@ -3064,7 +3064,7 @@ public partial class TaxiGuidanceManager
         _pendingTaxiwayAnnouncement = null; // one-shot delivery either way
         if (TaxiwayChangeGate.ShouldSpeakDeferred(pending, currentTaxiwayName, _lastAnnouncedTaxiway))
         {
-            AnnounceInstruction($"Taxiway {pending}.");
+            AnnounceInstruction($"Taxiway {pending}.", followsTurn: true);
             // Only now -- actually spoken -- does it become the dedupe record (Minor 1).
             _lastAnnouncedTaxiway = pending;
         }
