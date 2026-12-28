@@ -323,7 +323,7 @@ Taxi guidance has ended by then, so until docking engages again there is no tone
 
 ### Stopped short {#stopped-short}
 
-If you stop between the 5-metre call and the stop and sit still for about four seconds, docking reminds you how far is left: *"5 metres to stop. Continue forward."* Roll on slowly until you hear the solid tone. (Distances are rounded, so very short gaps are given to the nearest 5 metres or 25 feet.)
+If you stop between the 5-metre call and the stop and sit still for about four seconds, docking reminds you how far is left: *"3 metres to stop. Continue forward."* Roll on slowly until you hear the solid tone. (Below 10 metres the reminder and Output Y give the distance to the metre or foot; further out they round it.)
 
 ### Checking your status: Output Y {#checking-your-status-output-y}
 

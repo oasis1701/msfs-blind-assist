@@ -335,4 +335,31 @@ public sealed class DockingRetryTests : IDisposable
         Assert.False(_docking.IsActive);
         Assert.Equal("Docking not finished. 80 metres to stop.", _docking.GetStatusAnnouncement());
     }
+
+    // EFHK pad 602, 2026-12-28: 1.2 m short, "0 metres to stop. Continue forward."
+    [Theory]
+    [InlineData(38.0, "40 metres", "125 feet")]
+    [InlineData(15.4, "15 metres", "50 feet")]
+    [InlineData(12.0, "10 metres", "39 feet")]
+    [InlineData(10.0, "10 metres", "33 feet")]  // feet never go up on the way in: 25 at 11.4 m, then 33 at 9.99 m
+    [InlineData(9.99, "10 metres", "33 feet")]
+    [InlineData(5.6, "6 metres", "18 feet")]
+    [InlineData(1.2, "1 metre", "4 feet")]
+    [InlineData(0.35, "1 metre", "1 foot")]     // not on the stop yet
+    [InlineData(0.2, "0 metres", "0 feet")]
+    [InlineData(-0.4, "0 metres", "0 feet")]
+    public void The_last_metres_are_said_exactly(double toGo, string metres, string feet)
+    {
+        Func<DistanceUnit> unit = DistanceFormatter.UnitProvider;
+        try
+        {
+            DistanceFormatter.UnitProvider = () => DistanceUnit.Metres;
+            Assert.Equal(metres, DockingGuidanceManager.LeftToGo(toGo));
+            DistanceFormatter.UnitProvider = () => DistanceUnit.Feet;
+            Assert.Equal(feet, DockingGuidanceManager.LeftToGo(toGo));
+        }
+        finally { DistanceFormatter.UnitProvider = unit; }
+        Frame(12); Frame(1.2);
+        Assert.StartsWith("Docking. 1 metre to stop. ", _docking.GetStatusAnnouncement());
+    }
 }

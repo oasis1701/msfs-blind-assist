@@ -242,13 +242,22 @@ public sealed class DockingGuidanceManager : IDisposable
                 // condition the completion callout now requires, so the pilot can check it
                 // on demand rather than discovering it only when GSX refuses the park.
                 string squareness = SquarenessClause(_gate?.IsDeiceArea == true, _lastHeadingOffDeg);
-                return $"Docking. {DistanceFormatter.FromMetres(Math.Max(0.0, _lastAlongM))} to {what}. {steer}{squareness}{unknown}";
+                return $"Docking. {LeftToGo(_lastAlongM)} to {what}. {steer}{squareness}{unknown}";
             }
             if (_retryPending)
-                return $"Docking not finished. {DistanceFormatter.FromMetres(Math.Max(0.0, _lastAlongM))} to {what}.";
+                return $"Docking not finished. {LeftToGo(_lastAlongM)} to {what}.";
             return string.Empty;
         }
     }
+
+    /// <summary>The distance left to the stop, for the pilot: exact below 10 metres or 50 feet, where the usual steps (5 metres,
+    /// 25 feet) said "0 metres to stop. Continue forward.", and never 0 before the stop. The change is at a step of the unit
+    /// spoken: at 10 m, feet went from "25 feet" up to "33 feet".</summary>
+    internal static string LeftToGo(double alongM)
+        => alongM >= (DistanceFormatter.IsMetres ? 10 : 50 * DistanceFormatter.MetresPerFoot) ? DistanceFormatter.FromMetres(alongM)
+            : DistanceFormatter.FromMetres(
+                alongM > DockingGeometry.StopToleranceMetres ? Math.Max(alongM, DistanceFormatter.IsMetres ? 1 : DistanceFormatter.MetresPerFoot) : 0,
+                round: false);
 
     /// <summary>Said where the stop is only the parking position, or the nosewheel's where GSX goes by a door: a VDGS display
     /// will disagree with it. Empty otherwise.</summary>
@@ -590,7 +599,7 @@ public sealed class DockingGuidanceManager : IDisposable
                             {
                                 _stoppedShortSaid = true;
                                 _announcer.AnnounceImmediate(
-                                    $"{DistanceFormatter.FromMetres(alongM)} to stop. Continue forward.");
+                                    $"{LeftToGo(alongM)} to stop. Continue forward.");
                             }
                         }
                         else { _stoppedSinceUtc = DateTime.MinValue; _stoppedShortSaid = false; }
@@ -741,7 +750,7 @@ public sealed class DockingGuidanceManager : IDisposable
         CancelHoldToneTimerLocked();  // the previous park's fade must not silence this new run
         _stoppedSinceUtc = DateTime.MinValue;
         _stoppedShortSaid = false;
-        string dist = DistanceFormatter.FromMetres(alongM);
+        string dist = LeftToGo(alongM);
 
         // The initial steering demand, spoken BEFORE the pilot commits tiller: the pan
         // tone saturates at 15°, so "far right ear" alone can't distinguish a 16° nudge
