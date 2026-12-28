@@ -19,6 +19,22 @@ public class GateAliasResolverTests
     private static ParkingSpot Gate(string name, int number, string suffix = "", double lat = 0.0, double lon = 0.0)
         => new ParkingSpot { Name = name, Number = number, Suffix = suffix, Latitude = lat, Longitude = lon };
 
+    // EDDL: the list has V 10 and V 10A, 12 m apart, and the online map only knows V10A. Typed into the search, "v10a"
+    // found V 10 first, "also V10A (online)".
+    [Fact]
+    public void An_online_name_another_stand_of_the_list_has_is_no_alias()
+    {
+        var stands = new List<ParkingSpot> { Gate("V", 10), Gate("V", 10, "A"), Gate("V", 11), Gate("", 0) };
+        var online = new List<(string, double, double)> { ("V10A", 0, 0), ("V11A", 0, 0) };
+
+        GateAliasResolver.SetAliases(stands, online);
+        GateAliasResolver.SetAliases(stands, online);
+
+        Assert.Empty(stands[0].Aliases);
+        Assert.Empty(stands[1].Aliases);
+        Assert.Equal(new[] { "V11A" }, stands[2].Aliases);
+    }
+
     [Fact]
     public void Null_gate_returns_no_aliases()
     {

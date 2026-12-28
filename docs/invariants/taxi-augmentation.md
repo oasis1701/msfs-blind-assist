@@ -14,6 +14,7 @@ The text is verbatim from CLAUDE.md as of `1f37801a`; a trailing "→ doc" point
 ## AUG-3
 
 - Taxi-data augmentation is anti-grass: online data NEVER sets a gate Name/position and NEVER adds a selectable gate — gate identity is authoritative from GSX/navdata, online contributes searchable aliases only. → [taxi-guidance.md](../taxi-guidance.md)
+- A name another stand of the same list has is no alias (`GateAliasResolver.SetAliases`, 2026-12-28): at EDDL the list held V 10 and V 10A side by side, the online map only knew V10A, and typing "v10a" found "V 10, also V10A (online)" first.
 
 ## AUG-4
 
