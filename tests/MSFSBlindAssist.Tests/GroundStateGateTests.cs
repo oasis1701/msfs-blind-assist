@@ -60,6 +60,27 @@ public class GroundStateGateTests
         Assert.False(_gate.IsDropping(onGround: false, 0, 1_000 + GroundStateGate.DropMs));   // a hovering helicopter
     }
 
+    // EDDM, 2026-12-28: Restart 700 m after touchdown put the DA40 back into the air 8 km away. Exit guidance took a position
+    // from the load and said "Exit guidance ended: no usable route from here. Stop and hold position".
+    [Fact]
+    public void Guidance_takes_no_position_from_a_load_nor_from_elsewhere_before_the_flight_has_settled()
+    {
+        Assert.False(_gate.HoldsGuidance(flightRunning: true, 5, 0));
+        Assert.True(_gate.HoldsGuidance(flightRunning: false, 7_996, 4_000));
+        Assert.True(_gate.HoldsGuidance(flightRunning: true, 7_996, 5_000));
+        Assert.True(_gate.HoldsGuidance(flightRunning: true, 7_996, 5_000 + Settled));   // its state is due, not taken yet
+        _gate.Begin(onGround: false);
+        Assert.False(_gate.HoldsGuidance(flightRunning: true, 7_996, 5_001 + Settled));
+    }
+
+    [Fact]
+    public void Guidance_goes_on_at_once_after_a_pause_that_moved_nothing()
+    {
+        Assert.False(_gate.HoldsGuidance(flightRunning: true, 5, 0));
+        Assert.True(_gate.HoldsGuidance(flightRunning: false, 0, 1_000));    // a simulator that stops "Sim" in its pause menu
+        Assert.False(_gate.HoldsGuidance(flightRunning: true, 3, 60_000));
+    }
+
     [Fact]
     public void Without_a_menu_nothing_waits_and_a_lost_connection_forgets()
     {

@@ -336,6 +336,7 @@ public partial class MainForm : Form
     private bool _lastOnGround = true;
     private readonly MSFSBlindAssist.Services.GroundStateGate _groundStateGate = new();
     private bool _flightBegins;   // while the state a flight begins with is taken (BeginFlightGroundState)
+    private (double Latitude, double Longitude)? _lastGuidancePosition;   // the last one ground guidance took (GuidanceHeld)
 
     private LandingExitForm? landingExitForm;
 
@@ -791,6 +792,7 @@ public partial class MainForm : Form
         simConnectManager.AircraftIcaoTypeDetected += OnAircraftIcaoTypeDetected;
         simConnectManager.AircraftLoaded += OnAircraftLoaded;
         simConnectManager.SimStateChanged += OnSimStateChanged;
+        simConnectManager.FlightLeft += OnFlightLeft;
         simConnectManager.SimRateChanged += OnSimRateChanged;
         simConnectManager.ConnectionLost += OnConnectionLost;
 

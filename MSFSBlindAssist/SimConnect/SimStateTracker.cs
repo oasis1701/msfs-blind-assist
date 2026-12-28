@@ -34,7 +34,8 @@ public enum SimStateChange
 /// then "Sim" 1: nothing changes aloud while "Sim" is 0.</item>
 /// <item>"Sim" stays 1 at the MSFS 2024 main menu and on the world map, with the last aircraft's title still
 /// there (2026-12-24, 1.9.37), so the camera tells the menus: <c>CAMERA STATE</c> 32 at the main menu, 35 between
-/// its pages, 12 on the world map, 30 while a flight loads, 34 and 29 in the pause menu of a flight.</item>
+/// its pages, 12 on the world map, 30 while a flight loads, 34 and 29 in the pause menu of a flight. As a pause menu closes
+/// 32 shows too, for a fraction of a second (<see cref="MenuStandsMs"/>).</item>
 /// <item>SIMULATION RATE moves in steps (0.25, 0.5, 1, 2, 4) only when the rate really changes: the
 /// sim-rate select key alone, or a step past the limit, delivers nothing.</item>
 /// </list>
@@ -73,11 +74,55 @@ public sealed class SimStateTracker
     /// 2024 too; true in a flight's pause menu.</summary>
     public bool FlightRunning => _simRunning && !_menuCamera;
 
-    /// <summary>A <c>CAMERA STATE</c> delivery.</summary>
-    public void OnCameraState(double state) => _menuCamera = IsMenuCamera((int)Math.Round(state));
+    /// <summary>How long the main menu's camera (32) has to stand, straight from a flight's, to be the main menu: MSFS 2024 shows
+    /// it for 0.13 to 0.34 s as the pause menu closes (every time, by Escape or Resume, 2026-12-29). A flight that is left comes
+    /// to it by a page change (35) of some seconds, so a long wait costs nothing; a short one would end all guidance, unsaid,
+    /// in a simulator that stalls as its pause menu closes.</summary>
+    internal const long MenuStandsMs = 15000;
+
+    private readonly Func<long> _clock;
+    private bool _flightSeen;       // no Reset forgets it: a connection made at the menu tells that the last one's flight is over
+    private bool _cameraSeen;       // on this connection
+    private long? _mainMenuSince;   // straight from a flight's camera, not believed yet
+
+    public SimStateTracker(Func<long>? clock = null) => _clock = clock ?? (() => Environment.TickCount64);
+
+    /// <summary>A <c>CAMERA STATE</c> delivery. True as the pilot leaves a flight for the main menu, the world map or another
+    /// menu scene, once per flight; not for the pause menu, nor for a load (30), which the pause menu's Restart shows too, nor
+    /// for a page change (35), after which the menu itself comes. A main menu straight from the flight is told by
+    /// <see cref="LeftMeanwhile"/>.</summary>
+    public bool OnCameraState(double state)
+    {
+        int camera = (int)Math.Round(state);
+        bool fromFlight = _cameraSeen && _flightSeen && !_menuCamera;
+        _cameraSeen = true;
+        if (camera == 32 && fromFlight)
+        {
+            _mainMenuSince ??= _clock();
+            return false;
+        }
+        _mainMenuSince = null;
+        _menuCamera = IsMenuCamera(camera) && !(fromFlight && camera is 13 or 14 or 15 or 21);
+        if (!_menuCamera) { _flightSeen = true; return false; }
+        if (!_flightSeen || camera is 30 or 35) return false;
+        _flightSeen = false;
+        return true;
+    }
+
+    /// <summary>Ask on every tick: true once, as a main menu that came straight from the flight has stood for
+    /// <see cref="MenuStandsMs"/>. Until then the flight runs.</summary>
+    public bool LeftMeanwhile()
+    {
+        if (_mainMenuSince is not { } since || _clock() - since < MenuStandsMs) return false;
+        _mainMenuSince = null;
+        _menuCamera = true;
+        _flightSeen = false;
+        return true;
+    }
 
     /// <summary>The camera states of a sim with no flight in it: the world map (12), the hangar and menu scenes (13 to
-    /// 15, 21), and MSFS 2024's flight load (30), main menu (32) and page changes (35).</summary>
+    /// 15, 21; straight from a flight they are not taken for it), and MSFS 2024's flight load (30), main menu (32) and page
+    /// changes (35).</summary>
     public static bool IsMenuCamera(int state) => state is 12 or 13 or 14 or 15 or 21 or 30 or 32 or 35;
 
     /// <summary>Forgets every state: the next delivery of each signal seeds silently. Call per connection.</summary>
@@ -89,6 +134,8 @@ public sealed class SimStateTracker
         _simRate = null;
         _simRunning = true;
         _menuCamera = false;
+        _cameraSeen = false;
+        _mainMenuSince = null;
     }
 
     /// <summary>The "Sim" system event: true while a flight runs. While false, changes are tracked silently.</summary>

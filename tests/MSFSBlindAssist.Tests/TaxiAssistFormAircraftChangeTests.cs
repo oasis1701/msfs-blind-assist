@@ -93,6 +93,27 @@ public class TaxiAssistFormAircraftChangeTests
         Assert.Equal(runway, Chosen(form));
     });
 
+    // [SIM-26]: guidance that ends without the window's own Stop button (the flight left, Input Ctrl+Y) left the
+    // status line at "Guidance active." at the main menu (2026-12-28).
+    [Fact]
+    public void The_status_line_follows_guidance_that_ends_outside_the_window() => Run(B737, (form, _, speech) =>
+    {
+        Choose(form, "C 1");
+        Field<Button>(form, "btnCalculate").PerformClick();
+        Assert.Equal(TaxiAssistForm.GuidanceActiveStatus, Field<Label>(form, "lblStatus").Text);
+        int said = speech.All.Count;
+
+        Field<TaxiGuidanceManager>(form, "_guidanceManager").StopGuidance();
+        Pump(() => true);
+
+        Assert.Equal(TaxiAssistForm.GuidanceStoppedStatus, Field<Label>(form, "lblStatus").Text);
+        Assert.Equal(said, speech.All.Count);
+
+        Field<Button>(form, "btnCalculate").PerformClick();
+        Pump(() => true);
+        Assert.Equal(TaxiAssistForm.GuidanceActiveStatus, Field<Label>(form, "lblStatus").Text);
+    });
+
     private static void Reopen(TaxiAssistForm form, SimConnectManager sim, double span, bool airportAgain = false)
     {
         form.Hide();

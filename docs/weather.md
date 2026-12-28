@@ -863,8 +863,8 @@ advisories to place). A genuinely empty feed — `advisories.Count == 0`, hence 
 correctly returns an empty dictionary with no I/O — is the one valid EMPTY call, and correctly
 prunes every tracked key.
 
-**Reset.** `_routeAdvisoryProximity.Reset()` is called from `ResetWeatherBaselines` (with
-`_announcedSigmetKeys.Clear()`), on a connection and at each weather check while no flight runs
+**Reset.** `_routeAdvisoryProximity.Reset()` is called from `ResetWeatherAlerts` (with
+`_announcedSigmetKeys.Clear()`), on a connection and as a flight is left for the menus
 ([SIM-22](invariants/core-simconnect.md#sim-22)), and from `SwitchAircraft` (alongside the other
 hazard trackers' resets — turbulence, icing) — forgetting every key's zone/latches so a reconnect, a
 new flight or an aircraft swap re-baselines from first sight.

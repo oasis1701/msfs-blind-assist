@@ -41,7 +41,7 @@ internal sealed class TurnaroundLiftoffDetector
     public bool ObserveEdge(GroundStateChange change, DateTime utcNow)
         => ObserveEdge(change.TouchedDown, change.NowAirborne, utcNow);
 
-    /// <summary>Connect / aircraft switch / no flight: the proximity tracker is reset there
+    /// <summary>Connect / aircraft switch / flight left: the proximity tracker is reset there
     /// anyway; a stale touchdown stamp must not fire a bonus reset later.</summary>
     public void Reset() => _touchdownAtUtc = null;
 }

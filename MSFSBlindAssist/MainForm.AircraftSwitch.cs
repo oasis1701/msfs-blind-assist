@@ -375,6 +375,7 @@ public partial class MainForm
 
             // Start weather auto-announcement timer
             ResetWeatherBaselines();
+            ResetWeatherAlerts();
             surroundingsMonitor?.Reset();
             // The aircraft definition's OWN baselines. MainForm's trackers above are reset for
             // exactly this reason; the definition object also survives a reconnect, so its

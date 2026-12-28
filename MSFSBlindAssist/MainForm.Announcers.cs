@@ -99,6 +99,26 @@ public partial class MainForm
         if (text != null) announcer.AnnounceImmediate(text);
     }
 
+    /// <summary>
+    /// The pilot left the flight for the main menu or the world map: the guidance started in it ends, without a word.
+    /// Left on, its tone went on over the menu, and the next flight was steered to the last one's stand ([SIM-26]).
+    /// </summary>
+    private void OnFlightLeft(object? sender, EventArgs e)
+    {
+        StopTaxiAndDockingGuidance();
+        visualGuidanceManager.Stop(announce: false);
+        takeoffAssistManager.Reset();
+        handFlyManager.Reset();
+        ResetWeatherAlerts();
+    }
+
+    private void StopTaxiAndDockingGuidance()
+    {
+        taxiGuidanceManager.StopGuidance();
+        dockingGuidanceManager?.SetDestinationGate(null);
+        simConnectManager.StopTaxiGuidanceMonitoring();
+    }
+
     /// <summary>The sim rate changed. Interrupting for the same reason: stepping through rates should
     /// end on the rate reached.</summary>
     private void OnSimRateChanged(object? sender, double rate)
@@ -494,6 +514,18 @@ public partial class MainForm
         }
     }
 
+    /// <summary>Whether ground guidance is to pass over a position (<see cref="Services.GroundStateGate.HoldsGuidance"/>);
+    /// remembers the last one it took.</summary>
+    private bool GuidanceHeld(SimConnectManager.AircraftPosition pos)
+    {
+        double metres = _lastGuidancePosition is { } last
+            ? Navigation.NavigationCalculator.CalculateDistance(last.Latitude, last.Longitude, pos.Latitude, pos.Longitude) * 1852
+            : 0;
+        if (_groundStateGate.HoldsGuidance(simConnectManager.FlightRunning, metres, Environment.TickCount64)) return true;
+        _lastGuidancePosition = (pos.Latitude, pos.Longitude);
+        return false;
+    }
+
     /// <summary>The ground state a flight begins with, once it has settled (<see cref="Services.GroundStateGate"/>): handed
     /// to everything that follows it, but as no landing (<see cref="Services.GroundStateChange"/>). "Airborne" is said for a flight that begins in the
     /// air; "On ground" is not.</summary>
@@ -529,6 +561,7 @@ public partial class MainForm
     /// </summary>
     private void ProcessEventBatch(object? sender, EventArgs e)
     {
+        simConnectManager.CheckFlightLeft();
         BeginFlightGroundState();
 
         int processedCount = 0;
@@ -707,6 +740,10 @@ public partial class MainForm
             takeoffAssistManager.ProcessSpeedUpdate(e.Value,
                 aircraftCallsOwnSpeeds: currentAircraft.PlaysOwnTakeoffSpeedCallouts);
         }
+
+        // Taxi, landing exit and docking guidance take no position from a load ([SIM-22]): it hands out the next flight's.
+        if (e is { VarName: "TAXI_GUIDANCE_POSITION", PositionData: { } framePos } && GuidanceHeld(framePos))
+            return true;
 
         // Handle taxi guidance position updates (active during Taxiing, LiningUp,
         // LandingRollout AND both backtrack phases). LandingRollout is critical:
@@ -2685,9 +2722,21 @@ public partial class MainForm
             _ = CheckRouteAdvisoriesAsync();
     }
 
+    /// <summary>The SIGMETs, pilot reports and route advisories said so far: forgotten on a connection and as a flight is left,
+    /// as they are news at a new departure. Not merely while no flight runs: "Sim" stops for seconds at a teleport and may stop
+    /// in MSFS 2020's pause menu, and all of them would be said again.</summary>
+    private void ResetWeatherAlerts()
+    {
+        _announcedSigmetKeys.Clear();
+        _announcedPirepKeys.Clear();
+        _sigmetKeysClearedAt = DateTime.UtcNow;
+        _routeAdvisoryProximity.Reset();
+        _emptyRouteFeedTicks = 0;
+        _turnaroundDetector.Reset();   // with the tracker: a landing from before it would reset it again at the lift-off
+    }
+
     /// <summary>What the weather announcements compare with: forgotten on a connection and while no flight runs, so the first
-    /// check of a flight says no change in cloud, visibility, rain or ice. The SIGMETs, pilot reports and route advisories
-    /// near the aircraft are said in it: they are news at a new departure.</summary>
+    /// check of a flight says no change in cloud, visibility, rain or ice.</summary>
     private void ResetWeatherBaselines()
     {
         _prevPrecipState = -1;
@@ -2701,12 +2750,6 @@ public partial class MainForm
         // without a reconnect re-baseline, flight 2's first calm poll would announce
         // a phantom "Smooth air" transition.
         activeSkyWeatherMonitor?.ResetTurbulenceTracker();
-        _announcedSigmetKeys.Clear();
-        _announcedPirepKeys.Clear();
-        _sigmetKeysClearedAt = DateTime.UtcNow;
-        _routeAdvisoryProximity.Reset();
-        _emptyRouteFeedTicks = 0;
-        _turnaroundDetector.Reset();   // with the tracker: a landing from before it would reset it again at the lift-off
     }
 
     private async void CheckAmbientWeatherChanges()

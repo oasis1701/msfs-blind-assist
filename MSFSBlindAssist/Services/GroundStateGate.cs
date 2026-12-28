@@ -23,6 +23,9 @@ internal sealed class GroundStateGate
     /// assist's hand-over and the go-around check come up to <see cref="SettleMs"/> late, not lost.</summary>
     internal const double LandingKnots = 40;
 
+    /// <summary>Further than an aircraft gets between two positions, nearer than any other place a flight begins at.</summary>
+    internal const double ElsewhereMetres = 500;
+
     private bool _noFlight;
     private long? _beganAt;
     private bool? _lastInFlight;
@@ -52,6 +55,16 @@ internal sealed class GroundStateGate
     /// stand took 4 to 7 s after the flight's first camera (2026-12-28).</summary>
     public bool IsDropping(bool onGround, double? groundSpeedKnots, long nowMs)
         => !onGround && !(groundSpeedKnots >= LandingKnots) && _beganAt is { } began && nowMs - began < DropMs;
+
+    /// <summary>Whether ground guidance passes over a position: without a flight, and until the flight's first ground state is
+    /// taken if the aircraft is not where the last one was. The pause menu's Restart during a roll-out hands out positions of the
+    /// new place while it loads, still "on the ground": exit guidance ended there with "no usable route from here" for an
+    /// aircraft in the air (2026-12-28). A pause leaves the aircraft where it was, and guidance goes on at once.</summary>
+    public bool HoldsGuidance(bool flightRunning, double metresFromLast, long nowMs)
+    {
+        Observe(flightRunning, nowMs);
+        return _noFlight || (_beganAt is not null && metresFromLast > ElsewhereMetres);
+    }
 
     /// <summary>Takes the state the flight begins with. True when it is said: a flight that begins in the air, unless the
     /// last one was left there. On the ground is where a flight is expected to begin.</summary>

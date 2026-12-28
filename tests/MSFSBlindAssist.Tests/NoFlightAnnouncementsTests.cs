@@ -85,6 +85,11 @@ public class NoFlightAnnouncementsTests
         Assert.Contains("ResetWeatherBaselines();", tick);
         Assert.Contains("ResetWeatherBaselines();", MainForm("AircraftSwitch"));   // as a connection does
 
+        // What was said near the aircraft is forgotten as the flight is left, not whenever "Sim" stops for a moment.
+        Assert.DoesNotContain("ResetWeatherAlerts();", tick);
+        Assert.Contains("ResetWeatherAlerts();", Member(source, "private void OnFlightLeft("));
+        Assert.Contains("ResetWeatherAlerts();", MainForm("AircraftSwitch"));
+
         // An answer that arrives after the flight was left says nothing either.
         foreach (string member in new[] { "private void AnnounceAmbientChanges(", "private async Task CheckWeatherProximityAsync(", "private async Task CheckRouteAdvisoriesAsync(" })
             Assert.Contains("!simConnectManager.FlightRunning", Member(source, member));
@@ -116,13 +121,25 @@ public class NoFlightAnnouncementsTests
         int gate = update.IndexOf("!_groundStateGate.Accept(", StringComparison.Ordinal);
         Assert.InRange(gate, 0, update.IndexOf("HandleSpecialAnnouncements(e)", StringComparison.Ordinal));
         Assert.InRange(gate, 0, update.IndexOf("currentAircraft.ProcessSimVarUpdate(", StringComparison.Ordinal));
-        Assert.Contains("BeginFlightGroundState();", Member(source, "private void ProcessEventBatch("));
+        Assert.Matches(@"simConnectManager\.CheckFlightLeft\(\);\s+BeginFlightGroundState\(\);", Member(source, "private void ProcessEventBatch("));
         // The state a flight begins with is no landing, but guidance left over follows it (GroundStateChangeTests).
         Assert.Contains("var change = new GroundStateChange(onGround, _lastOnGround, _flightBegins);", source);
         Assert.Contains("if (change.NowOnGround && visualGuidanceManager.IsActive)", source);
         Assert.Contains("if (change.ChecksExitGuidance && taxiGuidanceManager.IsLandingExitGuidance)", source);
         Assert.Matches(@"if \(change\.NowAirborne\s+&& SettingsManager\.Current\.HandFlyAutoActivateOnTakeoff", source);
         Assert.Contains("_groundStateGate.Reset();", MainForm("AircraftSwitch"));
+    }
+
+    // Taxi, landing exit and docking guidance, with the hand-overs between them: a position of a load is nobody's.
+    [Fact]
+    public void Ground_guidance_takes_its_positions_from_a_flight_only()
+    {
+        string update = MainForm("Announcers");
+        int gate = update.IndexOf("&& GuidanceHeld(framePos))", StringComparison.Ordinal);
+        Assert.True(gate > 0);
+        foreach (string fed in new[] { "taxiGuidanceManager.UpdatePosition(", "dockingGuidanceManager.UpdatePosition(",
+                     "flareAssistManager.YieldIfTaxiGuidanceTookOver();" })
+            Assert.InRange(update.IndexOf(fed, StringComparison.Ordinal), gate, int.MaxValue);
     }
 
     // The First Officer's flight phases and automatic flaps, gear and belts follow the polled position.

@@ -407,6 +407,8 @@ A button (Alt+C) that builds the route from the destination and the steps, and s
 
 A button (Alt+S) that stops taxi guidance and empties the Clearance list. You hear *"Taxi guidance stopped."*, and the status line says *"Guidance stopped."* If the list held steps you added or changed since your last Calculate, you then also hear *"Steps cleared."*, the same as when you stop guidance with Input Ctrl+Y.
 
+When you leave the flight for the simulator's main menu, all guidance (taxi, docking, visual guidance, takeoff assist and hand fly) ends by itself, without a word, and the status line says *"Guidance stopped."* In MSFS 2020 it may end only when you open the world map.
+
 ### Last route summary {#last-route-summary}
 
 A read-only text box at the end of the window (Alt+N) holding the summary of your last route, or the reason the last calculation failed. Arrow through it with your screen reader whenever you want to hear the route again. It is the most reliable way to read the full summary, because the first guidance instruction often begins before BA has finished speaking it.

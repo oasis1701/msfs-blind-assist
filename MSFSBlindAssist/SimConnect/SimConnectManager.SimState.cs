@@ -22,6 +22,10 @@ public partial class SimConnectManager
     /// state found at connect.</summary>
     public event EventHandler<SimStateChange>? SimStateChanged;
 
+    /// <summary>The pilot left the flight for the main menu or the world map, raised on the UI thread. Not raised by the
+    /// pause menu or its Restart, nor by a menu found at connect, unless the last connection ended in a flight.</summary>
+    public event EventHandler? FlightLeft;
+
     /// <summary>The sim rate changed to the value given, raised on the UI thread. Never raised for the
     /// rate found at connect.</summary>
     public event EventHandler<double>? SimRateChanged;
@@ -106,10 +110,20 @@ public partial class SimConnectManager
     private void ProcessCameraState(double state)
     {
         bool was = _simState.FlightRunning;
-        _simState.OnCameraState(state);
-        if (_simState.FlightRunning != was)
-            Log.Debug("SimConnect", $"Camera state {state}: a flight {(was ? "no longer runs" : "runs")}");
+        bool left = _simState.OnCameraState(state);
+        bool runs = _simState.FlightRunning;
+        Log.Debug("SimConnect", $"Camera state {state}{(runs == was ? "" : runs ? ": a flight runs" : ": a flight no longer runs")}{(left ? ", left" : "")}");
+        if (left) FlightLeft?.Invoke(this, EventArgs.Empty);
         AskAsFlightBegins(was);
+    }
+
+    /// <summary>Raises <see cref="FlightLeft"/> for a main menu that had to stand first, as closing the pause menu shows it for
+    /// a moment ([SIM-26]). Call on every tick, on the UI thread.</summary>
+    public void CheckFlightLeft()
+    {
+        if (!_simState.LeftMeanwhile()) return;
+        Log.Debug("SimConnect", "The main menu stays: a flight no longer runs, left");
+        FlightLeft?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>AircraftLoaded can come before the new aircraft's title does: asks once more as its flight begins, after the later

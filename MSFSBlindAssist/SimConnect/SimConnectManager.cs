@@ -1206,7 +1206,7 @@ public partial class SimConnectManager
     {
         if (m.Msg == WM_USER_SIMCONNECT && simConnect != null)
         {
-            // Never dispatch ReceiveMessage() reentrantly (see _inReceiveMessage). A DoEvents()
+            // Never dispatch ReceiveMessage() reentrantly (see SimConnectDispatchInProgress). A DoEvents()
             // pump can land us back here while an outer ReceiveMessage() is still on the stack;
             // skipping leaves the data queued for the next clean pump rather than corrupting the
             // marshalling buffer.

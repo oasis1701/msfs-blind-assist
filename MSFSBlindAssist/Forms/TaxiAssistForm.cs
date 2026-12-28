@@ -4702,6 +4702,9 @@ public class TaxiAssistForm : Form
         Volatile.Write(ref _calculateGeneration, _calculateGeneration + 1);
     }
 
+    /// <summary>The status line while a calculated route is guided, and once that guidance has ended.</summary>
+    internal const string GuidanceActiveStatus = "Route loaded. Guidance active.", GuidanceStoppedStatus = "Guidance stopped.";
+
     /// <summary>
     /// <see cref="TaxiGuidanceManager.StateChanged"/>, raised under the manager's lock on its own thread: a state that
     /// ends the leg (<see cref="EndsTheLeg"/>) queues the emptying on the UI thread with the generation seen now and the
@@ -4712,7 +4715,19 @@ public class TaxiAssistForm : Form
     {
         if (!EndsTheLeg(state)) return;
         int generation = Volatile.Read(ref _calculateGeneration);
-        SafeBeginInvoke(() => EmptyStepsAfterLeg(generation, state));
+        SafeBeginInvoke(() =>
+        {
+            ShowGuidanceEnded(generation, state);
+            EmptyStepsAfterLeg(generation, state);
+        });
+    }
+
+    /// <summary>Guidance may end without this window's Stop button: Input Ctrl+Y, a stand reached, the flight left
+    /// ([SIM-26]). The status line follows, silently, unless a Calculate came after or it says something else by now.</summary>
+    private void ShowGuidanceEnded(int generation, TaxiGuidanceState state)
+    {
+        if (IsDisposed || state != TaxiGuidanceState.Inactive || generation != _calculateGeneration) return;
+        if (lblStatus.Text == GuidanceActiveStatus) lblStatus.Text = GuidanceStoppedStatus;
     }
 
     /// <summary>
@@ -5355,7 +5370,7 @@ public class TaxiAssistForm : Form
         // what the router actually decided when no taxiways were picked.
         txtRouteSummary.Text = _guidanceManager.LastRouteSummary;
 
-        lblStatus.Text = "Route loaded. Guidance active.";
+        lblStatus.Text = GuidanceActiveStatus;
 
         // Docking guidance: set the target gate unconditionally when heading to
         // a gate (independent of GSX setting / availability), or clear it when
@@ -5739,7 +5754,7 @@ public class TaxiAssistForm : Form
         // docking target so a stale gate doesn't engage near the terminator.
         _dockingManager?.SetDestinationGate(null);
         txtRouteSummary.Text = _guidanceManager.LastRouteSummary;
-        lblStatus.Text = "Route loaded. Guidance active.";
+        lblStatus.Text = GuidanceActiveStatus;
         // Recorded just before guidance starts, so a leg that ends as it starts is never ignored (RecordCalculatedSteps).
         RecordCalculatedSteps(hasDestination: false);
         _guidanceManager.StartGuidance(SettingsManager.Current);
@@ -6277,7 +6292,7 @@ public class TaxiAssistForm : Form
         _dockingManager?.SetDestinationGate(null);
         _announcer.Announce("Taxi guidance stopped.");
         if (stepsSentence != null) _announcer.Announce(stepsSentence);
-        lblStatus.Text = "Guidance stopped.";
+        lblStatus.Text = GuidanceStoppedStatus;
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)

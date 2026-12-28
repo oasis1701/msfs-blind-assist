@@ -251,6 +251,105 @@ public class SimStateTrackerTests
         Assert.True(tracker.SimRunning);
     }
 
+    // Guidance is for the flight it was started in: it ends as the pilot leaves for the menus, once, and not in the pause
+    // menu, over a Restart's load or for the menu the simulator starts in.
+    [Fact]
+    public void A_flight_is_left_once_at_the_main_menu_or_the_world_map()
+    {
+        var tracker = Seeded();
+        Assert.False(tracker.OnCameraState(35));   // connected at the menu: no flight to leave
+        Assert.False(tracker.OnCameraState(32));
+        Assert.False(tracker.OnCameraState(30));
+        Assert.False(tracker.OnCameraState(2));
+        Assert.False(tracker.OnCameraState(34));   // the pause menu
+        Assert.False(tracker.OnCameraState(30));   // its Restart
+        Assert.False(tracker.OnCameraState(16));
+        Assert.False(tracker.OnCameraState(34));
+        Assert.False(tracker.OnCameraState(35));
+        Assert.True(tracker.OnCameraState(32));
+        Assert.False(tracker.OnCameraState(12));
+
+        tracker.OnCameraState(2);
+        Assert.True(tracker.OnCameraState(12));
+    }
+
+    // Measured frame by frame on 2026-12-29: leaving is 34, 35 for 4.3 s, 32. Closing the pause menu, by Escape or Resume, is
+    // 34, 32 for 0.13 to 0.34 s, 29, 2: taken for leaving, it ended the route, docking and the approach tones without a word.
+    [Fact]
+    public void Closing_the_pause_menu_leaves_no_flight()
+    {
+        long now = 0;
+        var tracker = new SimStateTracker(() => now);
+        tracker.OnPauseFlags(0);
+        foreach (int camera in new[] { 2, 29, 34 }) Assert.False(tracker.OnCameraState(camera));
+        Assert.Equal(SimStateChange.Paused, tracker.OnPauseFlags(8));
+
+        now = 6000;
+        Assert.False(tracker.OnCameraState(32));
+        now += 340;
+        Assert.False(tracker.LeftMeanwhile());
+        Assert.True(tracker.FlightRunning);
+        Assert.False(tracker.OnCameraState(29));
+        now += 60_000;
+        Assert.False(tracker.LeftMeanwhile());
+        Assert.True(tracker.FlightRunning);
+        Assert.Equal(SimStateChange.Unpaused, tracker.OnPauseFlags(0));
+    }
+
+    [Fact]
+    public void A_main_menu_straight_from_the_flight_that_stays_is_a_flight_left_once()
+    {
+        long now = 0;
+        var tracker = new SimStateTracker(() => now);
+        tracker.OnCameraState(2);
+        Assert.False(tracker.OnCameraState(32));
+        now = SimStateTracker.MenuStandsMs - 1;
+        Assert.False(tracker.LeftMeanwhile());
+        now++;
+        Assert.True(tracker.LeftMeanwhile());
+        Assert.False(tracker.FlightRunning);
+        Assert.False(tracker.LeftMeanwhile());
+        Assert.False(tracker.OnCameraState(12));
+    }
+
+    // A simulator that quit or crashed in a flight and was started again: the route is the last flight's. A connection lost and
+    // found within a flight keeps it.
+    [Theory]
+    [InlineData(32, true)]
+    [InlineData(2, false)]
+    public void A_menu_found_by_the_next_connection_leaves_the_flight_of_the_last(int camera, bool left)
+    {
+        var tracker = Seeded();
+        tracker.OnCameraState(2);
+        tracker.Reset();
+        Assert.Equal(left, tracker.OnCameraState(camera));
+        Assert.Equal(!left, tracker.FlightRunning);
+    }
+
+    // The hangar and menu scenes: a menu where a menu led to them, as the map does to MSFS 2024's aircraft page (14). Straight
+    // from a flight one may be MSFS 2020's pause menu, which is not measured: the flight goes on.
+    [Theory]
+    [InlineData(13)]
+    [InlineData(14)]
+    [InlineData(15)]
+    [InlineData(21)]
+    public void A_menu_scene_straight_from_a_flight_leaves_none(int scene)
+    {
+        var tracker = Seeded();
+        Assert.False(tracker.OnCameraState(scene));   // found at connect
+        Assert.False(tracker.FlightRunning);
+
+        tracker.OnCameraState(2);
+        Assert.False(tracker.OnCameraState(scene));
+        Assert.True(tracker.FlightRunning);
+        Assert.Equal(SimStateChange.Paused, tracker.OnPauseFlags(8));
+
+        tracker.OnCameraState(2);
+        tracker.OnCameraState(35);
+        Assert.True(tracker.OnCameraState(scene));
+        Assert.False(tracker.FlightRunning);
+    }
+
     [Fact]
     public void A_flight_camera_is_no_flight_while_Sim_says_stopped_and_a_reset_forgets_the_menu()
     {
