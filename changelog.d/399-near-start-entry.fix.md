@@ -1,0 +1,1 @@
+When ATC clears you to the runway by a taxiway a little before the usual full-length point, such as M5 for runway 02 at Lisbon, that taxiway is now in the Runway entry list as "start of runway", and a SayIntentions route that ends with it chooses it. The route used to run down M5 and turn back for N2.
