@@ -294,3 +294,10 @@ test('Nearest VOR: a frequency button says its station (captured 2026-12-29)', (
   assert.ok(r.includes('[BRG 163°, DIS 4.9 NM, SAF SANTA FE]'), r.join('\n'));
   assert.ok(r.includes('[BRG 163°, DIS 4.9 NM, SAF SANTA FE: 110.60]'), r.join('\n'));
 });
+
+test('a status picture is said after the name it stands beside (captured 2026-12-29)', () => {
+  let r = rows(load('charts-options').A);
+  for (const x of ['LIDO: ok', 'FAA: ok', 'Navigraph: ok']) assert.ok(r.includes(x), x + ' not in\n' + r.join('\n'));
+  r = rows(load('acars-2024').A);
+  for (const x of ['VHF - Digital: green', 'SATCOM: green']) assert.ok(r.includes(x), x + ' not in\n' + r.join('\n'));
+});

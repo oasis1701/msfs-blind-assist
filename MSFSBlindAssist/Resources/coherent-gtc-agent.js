@@ -921,6 +921,14 @@
       }
       items.push({ t: t, x: Math.round(r.left), xr: Math.round(r.right), y: Math.round(r.top + r.height / 2), pop: inPopup(e) ? 0 : 1, p: e, o: items.length, slots: slots });
     }
+    // A state drawn only as a picture beside its name: Charts Options' sources (icon_lru_status_ok.png) and ACARS' links
+    // (link_status_green.png). The picture's word after "status" follows the name ("LIDO: ok"; 2026-12-29).
+    for (var sp = 0; sp < items.length; sp++) {
+      var holder = items[sp].solo ? null : items[sp].p.parentNode, pics = holder && holder.nodeType === 1 ? holder.querySelectorAll("img") : [];
+      if (pics.length !== 1 || !visible(pics[0]) || clean(holder.textContent) !== items[sp].t) continue;
+      var state = /_status_([a-z]+)\.\w+$/i.exec(String(pics[0].getAttribute("src") || ""));
+      if (state) items[sp].t += ": " + state[1].toLowerCase();
+    }
     for (var pl = 0; pl < items.length; pl++) place(items[pl]);
     // Popup first, then block (column), then screen row; same parent keeps document order (x ties
     // inside one element); otherwise x.
