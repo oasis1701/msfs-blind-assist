@@ -95,11 +95,13 @@ test('the weather radar reads its mode, banner, range rings and settings, never 
     '<div class="weather-radar-indicator-info-row"><div class="weather-radar-indicator-info-title">Tilt</div><div class="weather-radar-indicator-info-value">UP 0.00°</div></div>' +
     '<div class="weather-radar-indicator-info-row"><div class="weather-radar-indicator-info-title">BRG</div><div class="weather-radar-indicator-info-value">L 0°</div></div>' +
     '<div class="weather-radar-indicator-info-row"><div class="weather-radar-indicator-info-title">Gain</div><div class="weather-radar-indicator-info-value">Calibrated</div></div></div>' +
+    '<div class="weather-radar-indicator weather-radar-indicator-feature-status"><div class="weather-radar-indicator-feature-status-item hidden">Altitude Comp Tilt</div>' +
+    '<div class="weather-radar-indicator-feature-status-item">GND CLTR Suppress</div></div>' +
     '<div class="weather-radar-banner' + (banner ? '' : ' hidden hide') + '">' + banner + '</div></div></div></div>';
   let A = load(pane('Off', 'OFF', true));
   let r = JSON.parse(A.pane('right'));
   assert.deepStrictEqual(r.rows, ['Pane: Weather Radar', 'Weather radar: Off', 'Range: 20 NM, rings 5 NM, 10 NM, 15 NM, 20 NM',
-    'Tilt: UP 0.00°', 'BRG: L 0°', 'Gain: Calibrated']);
+    'Tilt: UP 0.00°', 'BRG: L 0°', 'Gain: Calibrated', 'GND CLTR Suppress']);
   assert.strictEqual(r.radar, true);
   assert.strictEqual(r.range, 'Range: 20 NM, rings 5 NM, 10 NM, 15 NM, 20 NM');
   A = load(pane('Fail', 'RADAR FAIL', true));

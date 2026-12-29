@@ -4,7 +4,7 @@ Each section is the complete text of one rule. Its one-line form, under the same
 
 ## C680-6
 
-- Liveness is per `.gtc-view`: skip `hidden`, `occlude-hidden` and any `-close-…animation` class, AND every view but the topmost live popup when one is open (overlay-stack popups above main-stack ones, last in the DOM on top). Audio & Radios slides over PFD Home without marking Home at all, so class checks alone are not enough. Rect checks are useless: the slid-away page keeps a 480-px rect at x = -480. A press reads the new page after 400 ms. (Measured 2026-09-15.) → [citation680.md](../citation680.md)
+- Liveness is per `.gtc-view`: skip `hidden`, `occlude-hidden` and any `-close-…animation` class, AND every view but the topmost live popup when one is open (overlay-stack popups above main-stack ones, last in the DOM on top, except that a popup carrying `occlude-darken` lies under another of its stack: Charts Options' choice lists stand before it in the DOM, 2026-12-29). Audio & Radios slides over PFD Home without marking Home at all, so class checks alone are not enough. Rect checks are useless: the slid-away page keeps a 480-px rect at x = -480. A press reads the new page after 400 ms. (Measured 2026-09-15.) → [citation680.md](../citation680.md)
 
 ## C680-7
 

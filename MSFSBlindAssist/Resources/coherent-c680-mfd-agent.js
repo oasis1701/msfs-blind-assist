@@ -810,6 +810,8 @@
       var title = shownText(info[k].querySelector(".weather-radar-indicator-info-title")), value = shownText(info[k].querySelector(".weather-radar-indicator-info-value"));
       if (title && value) rows.push(title + ": " + value);
     }
+    var features = radar.querySelectorAll(".weather-radar-indicator-feature-status-item");   // "GND CLTR Suppress" (2026-12-29)
+    for (var f = 0; f < features.length; f++) if (!hasClass(features[f], "hidden") && shownText(features[f])) rows.push(shownText(features[f]));
     var scale = radar.querySelector(".weather-radar-indicator-scale");
     if (scale && visible(scale) && !hasClass(scale, "hidden")) {
       var sl = scale.querySelectorAll(".weather-radar-indicator-scale-label"), words = [];

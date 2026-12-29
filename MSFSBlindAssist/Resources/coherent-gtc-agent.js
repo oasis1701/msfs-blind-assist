@@ -305,7 +305,8 @@
       // last row holds Checklist and Services, which name only themselves.
       if (rbs.length >= 2 && rbs.length <= 4 && rbs[0] !== e && sameLine(rbs[0], e) && !hasClass(e, "gtc-directory-button") && !hasClass(rbs[0], "gtc-directory-button")) {
         var lead = labelOf(rbs[0]);
-        if (lead && base.indexOf(lead) < 0 && !BARE_VALUE.test(lead)) return lead + ": " + label;
+        // The ADF's frequency button holds its name only in "Mode ADF", so a frequency pair is always named.
+        if (lead && (base.indexOf(lead) < 0 || (act && stby && base.indexOf(lead) > 0)) && !BARE_VALUE.test(lead)) return lead + ": " + label;
       }
     }
     // Where the button sits on the page: the section heading over it, and on a grid its column (see placeName).
@@ -871,7 +872,7 @@
     }
     for (var pj = 0; pj < pairs.length; pj++) {
       var pr = pairs[pj]; pr.lab.__msfsbaPair = pairStamp; pr.val.__msfsbaPair = pairStamp;
-      if (merged.indexOf(pr) < 0) add(pr.cap + ": " + pr.v, pr.lab, true);
+      if (merged.indexOf(pr) < 0) add(pr.cap.replace(/\s*:$/, "") + ": " + pr.v, pr.lab, true);   // User Waypoint draws its own colon ("DIS:")
     }
     var sl = main().querySelectorAll(".touch-slider");
     for (var sk = 0; sk < sl.length; sk++) { var st2 = sliderText(sl[sk]); if (st2) add(st2, sl[sk], true); }

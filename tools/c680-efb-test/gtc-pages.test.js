@@ -4,7 +4,9 @@
 // C680-FINDINGS/touchscreen-audit-2026-12-14.md).
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { load, loadHtml, rows, liveRows } = require('./gtc-fixture.js');
+const fs = require('fs');
+const path = require('path');
+const { load, loadHtml, rows, liveRows, DIR } = require('./gtc-fixture.js');
 
 const has = (name, row) => assert.ok(rows(load(name).A).includes(row), name + ' lists ' + JSON.stringify(row) + '\n' + rows(load(name).A).join('\n'));
 const lacks = (name, row) => assert.ok(!rows(load(name).A).includes(row), name + ' does not list ' + JSON.stringify(row));
@@ -300,4 +302,12 @@ test('a status picture is said after the name it stands beside (captured 2026-12
   for (const x of ['LIDO: ok', 'FAA: ok', 'Navigraph: ok']) assert.ok(r.includes(x), x + ' not in\n' + r.join('\n'));
   r = rows(load('acars-2024').A);
   for (const x of ['VHF - Digital: green', 'SATCOM: green']) assert.ok(r.includes(x), x + ' not in\n' + r.join('\n'));
+});
+
+test('User Waypoint has one colon after DIS and BRG, and the ADF frequency its name', () => {
+  let r = rows(load('user-waypoint').A);
+  assert.ok(r.includes('DIS: blank NM') && r.includes('BRG: blank °') && !r.some(x => x.includes('::')), r.join('\n'));
+  // MSFS 2024 has one ADF, named plain "ADF"; the capture is of MSFS 2020, with ADF1 and ADF2.
+  r = rows(loadHtml(fs.readFileSync(path.join(DIR, 'audio-radios.html'), 'utf8').replace('>ADF1<', '>ADF<')).A);
+  assert.ok(r.some(x => /^\[ADF: \d+\.\d, standby \d+\.\d, Mode ADF\]$/.test(x)), r.join('\n'));
 });
