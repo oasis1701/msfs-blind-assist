@@ -283,189 +283,59 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     {
         var vars = GetBaseVariables();
 
-        foreach (var kv in BuildElectricalVariables(IsNG))
+        // The order below matters: a key two builders share keeps the LATER one's definition.
+        void Merge(Dictionary<string, SimConnect.SimVarDefinition> built)
         {
-            vars[kv.Key] = kv.Value;
+            foreach (var kv in built) vars[kv.Key] = kv.Value;
         }
 
-        foreach (var kv in BuildLightingVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildIcePitotVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildStandbyVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildAnnunciatorVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildSharedReadoutVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
+        Merge(BuildElectricalVariables(IsNG));
+        Merge(BuildLightingVariables());
+        Merge(BuildIcePitotVariables());
+        Merge(BuildStandbyVariables());
+        Merge(BuildAnnunciatorVariables());
+        Merge(BuildSharedReadoutVariables());
 
         // The readouts FS Copilot's definition for this airframe lists and nothing above has.
         // See CowsDA40Definition.FsCopilotFinds.cs.
-        foreach (var kv in BuildFsCopilotFindVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
+        Merge(BuildFsCopilotFindVariables());
+        Merge(BuildFsCopilotSecondPassVariables(IsNG));
+        Merge(BuildFsCopilotThirdPassVariables());
 
-        foreach (var kv in BuildFsCopilotSecondPassVariables(IsNG))
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildFsCopilotThirdPassVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-
-        foreach (var kv in BuildFlapsVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildAutopilotVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildFlightControlVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildTrimVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildBrakeVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildAudioVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        if (!IsNG)
-        {
-            foreach (var kv in BuildXlsFailureVariables()) vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildBreakerVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildDoorVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildEltVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildCabinAirVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildRadioVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildPayloadVariables())
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildOptionVariables(IsNG))
-        {
-            vars[kv.Key] = kv.Value;
-        }
-
-        foreach (var kv in BuildCows120Variables(IsNG)) vars[kv.Key] = kv.Value;
-        foreach (var kv in BuildFailureVariables(IsNG))
-        {
-            vars[kv.Key] = kv.Value;
-        }
+        Merge(BuildFlapsVariables());
+        Merge(BuildAutopilotVariables());
+        Merge(BuildFlightControlVariables());
+        Merge(BuildTrimVariables());
+        Merge(BuildBrakeVariables());
+        Merge(BuildAudioVariables());
+        if (!IsNG) Merge(BuildXlsFailureVariables());
+        Merge(BuildBreakerVariables());
+        Merge(BuildDoorVariables());
+        Merge(BuildEltVariables());
+        Merge(BuildCabinAirVariables());
+        Merge(BuildRadioVariables());
+        Merge(BuildPayloadVariables());
+        Merge(BuildOptionVariables(IsNG));
+        Merge(BuildCows120Variables(IsNG));
+        Merge(BuildFailureVariables(IsNG));
 
         if (IsNG)
         {
-            foreach (var kv in BuildPowerVariables())
-            {
-                vars[kv.Key] = kv.Value;
-            }
-
-            foreach (var kv in BuildFuelVariables())
-            {
-                vars[kv.Key] = kv.Value;
-            }
+            Merge(BuildPowerVariables());
+            Merge(BuildFuelVariables());
+            Merge(BuildEngineStartVariables());
+            Merge(BuildEcuVariables());
         }
-
-        if (IsNG)
+        else
         {
-            foreach (var kv in BuildEngineStartVariables())
-            {
-                vars[kv.Key] = kv.Value;
-            }
-
-            foreach (var kv in BuildEcuVariables())
-            {
-                vars[kv.Key] = kv.Value;
-            }
-        }
-
-        // The XLS's Lycoming, each panel measured on the live aircraft
-        // (docs/da40-xls-variables.md).
-        if (!IsNG)
-        {
-            foreach (var kv in BuildMagnetoVariables())
-            {
-                vars[kv.Key] = kv.Value;
-            }
-
-            foreach (var kv in BuildXlsPowerVariables())
-            {
-                vars[kv.Key] = kv.Value;
-            }
-
-            foreach (var kv in BuildPrimingVariables())
-            {
-                vars[kv.Key] = kv.Value;
-            }
-
-            foreach (var kv in BuildXlsFuelVariables())
-            {
-                vars[kv.Key] = kv.Value;
-            }
-
-            foreach (var kv in BuildXlsStartVariables())
-            {
-                vars[kv.Key] = kv.Value;
-            }
-
-            foreach (var kv in BuildXlsMixtureVariables())
-            {
-                vars[kv.Key] = kv.Value;
-            }
+            // The XLS's Lycoming, each panel measured on the live aircraft
+            // (docs/da40-xls-variables.md).
+            Merge(BuildMagnetoVariables());
+            Merge(BuildXlsPowerVariables());
+            Merge(BuildPrimingVariables());
+            Merge(BuildXlsFuelVariables());
+            Merge(BuildXlsStartVariables());
+            Merge(BuildXlsMixtureVariables());
         }
 
         PromoteHotkeyReadouts(vars);
@@ -482,15 +352,15 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
 
         // The POH's own performance tables need the conditions they are entered with, and
         // one row per airframe to report them on.
-        foreach (var kv in BuildPerfTableVariables(IsNG)) vars[kv.Key] = kv.Value;
+        Merge(BuildPerfTableVariables(IsNG));
 
         // The engine's per-airframe variation, the priming charge line by line, per-plug
         // fouling power, the oil cooler, and the damage the XLS spells without an index.
         if (!IsNG)
         {
-            foreach (var kv in BuildXlsVariationVariables()) vars[kv.Key] = kv.Value;
-            foreach (var kv in BuildXlsPrimingDetailVariables()) vars[kv.Key] = kv.Value;
-            foreach (var kv in BuildXlsEngineDetailVariables()) vars[kv.Key] = kv.Value;
+            Merge(BuildXlsVariationVariables());
+            Merge(BuildXlsPrimingDetailVariables());
+            Merge(BuildXlsEngineDetailVariables());
         }
 
         // Last, after every shared builder has run: each airframe drops the other's
