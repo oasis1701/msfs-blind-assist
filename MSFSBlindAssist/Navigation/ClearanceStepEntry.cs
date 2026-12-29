@@ -349,7 +349,7 @@ public static class ClearanceStepEntry
         ClearanceStepKind.HoldShort =>
             "The runway, taxiway or holding point ATC told you to hold short of. Runways come first, then the taxiways and holding points together by name; a holding point is marked \"(holding point)\". Press Enter to add the step.",
         _ =>
-            "The taxiway ATC named. After a taxiway, the taxiways it meets come first. Press a name's first letter to jump to it, then Enter to add the step.",
+            "The taxiway ATC named. After a taxiway, the taxiways it meets come first. Type a name to jump to it, for example A5, then press Enter to add the step.",
     };
 
     /// <summary>Why a step cannot be added from what is chosen: <see cref="ChooseANameFirst"/> with no name,

@@ -90,7 +90,7 @@ test('a control flagged announceChange speaks its new label after the pilot\'s o
   assert.deepStrictEqual(s.posted, [JSON.stringify({ type: 'click', idx: '5' })]);
   // The next scrape shows the field one step on: patched in place (focus kept) and spoken.
   s.render('Perf', [btn(5, 'Runway next (now 06R)', { announceChange: true, key: 'step-next:Runway' })]);
-  assert.strictEqual(s.buttonByLabel('Runway next'), b, 'stepper button was rebuilt instead of patched');
+  assert.ok(s.buttonByLabel('Runway next') === b, 'stepper button was rebuilt instead of patched');
   assert.strictEqual(b.textContent, 'Runway next (now 06R)', 'visible label did not update');
   assert.strictEqual(await s.spoken(), 'Runway next (now 06R)');
 });
@@ -106,7 +106,7 @@ test('a flagged tile speaks the state its own press produced', async (t) => {
   door.focus(); door.click();
   assert.strictEqual(await s.spoken(), 'Activating Passenger 1L: Closed');
   s.render('Services', [btn(9, 'Passenger 1L: Open', { announceChange: true, key: 'tile:Passenger 1L' })]);
-  assert.strictEqual(s.buttonByLabel('Passenger 1L'), door, 'tile was rebuilt instead of patched');
+  assert.ok(s.buttonByLabel('Passenger 1L') === door, 'tile was rebuilt instead of patched');
   assert.strictEqual(await s.spoken(), 'Passenger 1L: Open');
 });
 
@@ -119,7 +119,7 @@ test('a control without the flag stays silent when its label changes after a pre
   perf.focus(); perf.click();
   assert.strictEqual(await s.spoken(), 'Activating Performance');
   s.render('Dashboard', [tab(1, 'Dashboard'), tab(2, 'Performance (current page)'), btn(7, 'Baggage')]);
-  assert.strictEqual(s.buttonByLabel('Performance'), perf, 'tab was rebuilt instead of patched');
+  assert.ok(s.buttonByLabel('Performance') === perf, 'tab was rebuilt instead of patched');
   assert.strictEqual(perf.textContent, 'Performance (current page)', 'visible label did not update');
   assert.strictEqual(await s.spoken(), 'Activating Performance', 'the press echo "(current page)" was announced');
   // The flyPad's service tiles: the pressed tile gains ' (called)'.
@@ -127,7 +127,7 @@ test('a control without the flag stays silent when its label changes after a pre
   bag.focus(); bag.click();
   assert.strictEqual(await s.spoken(), 'Activating Baggage');
   s.render('Dashboard', [tab(1, 'Dashboard'), tab(2, 'Performance (current page)'), btn(7, 'Baggage (called)')]);
-  assert.strictEqual(s.buttonByLabel('Baggage'), bag, 'tile was rebuilt instead of patched');
+  assert.ok(s.buttonByLabel('Baggage') === bag, 'tile was rebuilt instead of patched');
   assert.strictEqual(bag.textContent, 'Baggage (called)', 'visible label did not update');
   assert.strictEqual(await s.spoken(), 'Activating Baggage', 'the press echo "(called)" was announced');
 });
@@ -146,8 +146,8 @@ test('without a key, two labels that differ only after a colon are two keys, and
   assert.strictEqual(active.getAttribute('data-key'), 'btn|UNICOM 122.800: Set Active#1');
   assert.strictEqual(standby.getAttribute('data-key'), 'btn|UNICOM 122.800: Set Standby#1');
   s.render('ATC', [btn(3, 'UNICOM 122.800: Set Standby'), btn(4, 'UNICOM 122.800: Set Active')]);
-  assert.strictEqual(s.buttonByLabel('UNICOM 122.800: Set Active'), active, 'Set Active was re-homed onto another node');
-  assert.strictEqual(s.buttonByLabel('UNICOM 122.800: Set Standby'), standby, 'Set Standby was re-homed onto another node');
+  assert.ok(s.buttonByLabel('UNICOM 122.800: Set Active') === active, 'Set Active was re-homed onto another node');
+  assert.ok(s.buttonByLabel('UNICOM 122.800: Set Standby') === standby, 'Set Standby was re-homed onto another node');
   assert.strictEqual(active.getAttribute('data-idx'), '4', 'the moved node carries its own current idx');
   assert.strictEqual(standby.getAttribute('data-idx'), '3');
 });
@@ -160,7 +160,7 @@ test('an explicit key keeps a control on its node when its label changes shape',
   const b = s.buttonByLabel('Ready to Fly');
   assert.strictEqual(b.getAttribute('data-key'), 'btn|k:tile-action:Ready to Fly#1');
   s.render('State', [btn(12, 'Ready to Fly is the default', { key: 'tile-action:Ready to Fly' })]);
-  assert.strictEqual(s.buttonByLabel('Ready to Fly'), b, 'the keyed control was rebuilt instead of patched');
+  assert.ok(s.buttonByLabel('Ready to Fly') === b, 'the keyed control was rebuilt instead of patched');
   assert.strictEqual(b.textContent, 'Ready to Fly is the default', 'visible label did not update');
 });
 
@@ -181,7 +181,7 @@ test('a flagged control that arrives disabled keeps its node, speaks its outcome
   assert.deepStrictEqual(s.posted, [JSON.stringify({ type: 'click', idx: '12' })]);
 
   s.render('State', [btn(12, 'Ready to Fly is the default', { announceChange: true, disabled: true, key: 'tile-action:Ready to Fly' })]);
-  assert.strictEqual(s.buttonByLabel('Ready to Fly'), b, 'the keyed control was rebuilt instead of patched');
+  assert.ok(s.buttonByLabel('Ready to Fly') === b, 'the keyed control was rebuilt instead of patched');
   assert.strictEqual(b.textContent, 'Ready to Fly is the default, dimmed', 'visible label did not update');
   assert.strictEqual(b.getAttribute('data-disabled'), 'true');
   assert.strictEqual(await s.spoken(), 'Ready to Fly is the default, dimmed', 'the outcome of the press went unspoken');
@@ -200,8 +200,8 @@ test('a keyed field keeps its node and the focus when its label gains a result',
   const inp = s.window.document.querySelector('#list input');
   inp.focus();
   s.render('T.O PERF', [field(4, 'AIRP, OK', 'VCBI', { key: 'field:AIRP' })]);
-  assert.strictEqual(s.window.document.querySelector('#list input'), inp, 'the field was rebuilt');
-  assert.strictEqual(s.window.document.activeElement, inp, 'the focus left the field');
+  assert.ok(s.window.document.querySelector('#list input') === inp, 'the field was rebuilt');
+  assert.ok(s.window.document.activeElement === inp, 'the focus left the field');
   assert.strictEqual(inp.getAttribute('aria-label'), 'AIRP, OK', 'the result is not in the name');
 });
 
@@ -214,7 +214,7 @@ test('a secret field is a password field, and plain again once no longer secret'
   assert.strictEqual(inp.type, 'password');
   assert.strictEqual(inp.value, 'ABCD', 'the box keeps the value it holds, never an empty one');
   s.render('Options', [field(8, 'HOPPIE LOGON', 'ABCD', { key: 'field:HOPPIE LOGON' })]);
-  assert.strictEqual(s.window.document.querySelector('#list input'), inp, 'the field was rebuilt');
+  assert.ok(s.window.document.querySelector('#list input') === inp, 'the field was rebuilt');
   assert.strictEqual(inp.type, 'text');
   s.render('Options', [field(8, 'HOPPIE LOGON, 4 characters', 'ABCD', { key: 'field:HOPPIE LOGON', secret: true })]);
   assert.strictEqual(inp.type, 'password');
@@ -228,9 +228,9 @@ test('a slider or a choice kept on its node is named by its new label', (t) => {
   const sel = selectOf(s, 'NAVDATA');
   s.render('Options', [Object.assign({}, slider, { text: 'MASTER VOLUME, muted' }),
     choice(7, 'NAVDATA, restart needed', 'MSFS', ['NAVIGRAPH', 'MSFS'], { commit: 'enter', key: 'choice:NAVDATA' })]);
-  assert.strictEqual(s.window.document.querySelector('#list input[type=range]'), rg, 'the slider was rebuilt');
+  assert.ok(s.window.document.querySelector('#list input[type=range]') === rg, 'the slider was rebuilt');
   assert.strictEqual(rg.getAttribute('aria-label'), 'MASTER VOLUME, muted');
-  assert.strictEqual(selectOf(s, 'NAVDATA'), sel, 'the choice was rebuilt');
+  assert.ok(selectOf(s, 'NAVDATA') === sel, 'the choice was rebuilt');
   assert.strictEqual(sel.getAttribute('aria-label'), 'NAVDATA, restart needed, Enter applies');
 });
 
@@ -239,7 +239,7 @@ test('the explicit key wins over the label: the same text under another key is a
   s.render('Perf', [btn(5, 'Runway next', { key: 'step-next:Runway' })]);
   const first = s.buttonByLabel('Runway next');
   s.render('Perf', [btn(5, 'Runway next', { key: 'step-next:Arrival Runway' })]);
-  assert.notStrictEqual(s.buttonByLabel('Runway next'), first, 'a different key was patched onto the old node');
+  assert.ok(s.buttonByLabel('Runway next') !== first, 'a different key was patched onto the old node');
 });
 
 // With the heuristics gone, an element WITHOUT a key is keyed by its whole label again (the flyPad's
@@ -252,8 +252,8 @@ test('without a key, "(now …)" and an after-colon tail are part of the key aga
   assert.strictEqual(step.getAttribute('data-key'), 'btn|Runway next (now 06L)#1');
   assert.strictEqual(gpu.getAttribute('data-key'), 'btn|GPU: Connect#1');
   s.render('Perf', [btn(5, 'Runway next (now 06R)'), btn(6, 'GPU: Disconnect')]);
-  assert.notStrictEqual(s.buttonByLabel('Runway next'), step, 'an unkeyed "(now …)" change was patched in place');
-  assert.notStrictEqual(s.buttonByLabel('GPU'), gpu, 'an unkeyed after-colon change was patched in place');
+  assert.ok(s.buttonByLabel('Runway next') !== step, 'an unkeyed "(now …)" change was patched in place');
+  assert.ok(s.buttonByLabel('GPU') !== gpu, 'an unkeyed after-colon change was patched in place');
 });
 
 // A choice as BuildRenderJson posts it (the A350 OIS turns radio groups into these).
@@ -339,7 +339,7 @@ test('with focus following, a press whose button the new page lacks puts focus o
   assert.strictEqual(await s.spoken(), 'Activating T.O PERF');
   follow(s, 'T.O PERF', [btn(3, 'SYNC FMGS'), btn(4, 'COMPUTE')]);
   const title = s.window.document.getElementById('pgttl');
-  assert.strictEqual(s.window.document.activeElement, title, 'focus did not move to the new page');
+  assert.ok(s.window.document.activeElement === title, 'focus did not move to the new page');
   assert.strictEqual(title.textContent, 'EFB: T.O PERF');
   assert.strictEqual(await s.spoken(), 'Activating T.O PERF', 'the title was said a second time through the live region');
 });
@@ -349,7 +349,7 @@ test('with focus following, a page that changes by itself leaves focus alone and
   follow(s, 'GROUND', [btn(1, 'CLOSE ALL')]);
   await s.spoken();
   follow(s, 'LOADSHEET', [btn(2, 'SET FUEL')]);   // nobody pressed anything, focus was not in the list
-  assert.notStrictEqual(s.window.document.activeElement, s.window.document.getElementById('pgttl'));
+  assert.ok(s.window.document.activeElement !== s.window.document.getElementById('pgttl'));
   assert.strictEqual(await s.spoken(), 'EFB page: LOADSHEET');
 });
 
@@ -360,7 +360,7 @@ test('with focus following, a pressed control rebuilt under a new label keeps fo
   compute.focus(); compute.click();
   // The OIS writes its result into the button's label, which no suffix rule strips: a new node.
   follow(s, 'T.O PERF', [btn(1, 'SYNC FMGS'), btn(2, 'COMPUTE DONE'), btn(3, 'SEND TO FMGS')]);
-  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('COMPUTE DONE'), 'focus left the pressed control');
+  assert.ok(s.window.document.activeElement === s.buttonByLabel('COMPUTE DONE'), 'focus left the pressed control');
 });
 
 // Since #328 every EFB keeps the focus on a focused control rebuilt in its place (the shared focus rescue, pinned by
@@ -373,11 +373,11 @@ test('without focus following, a page change only announces; a rebuilt control k
   const arm = s.buttonByLabel('Arm');
   arm.focus(); arm.click();
   s.render('Dashboard', [btn(1, 'Ground'), btn(2, 'Armed now')]);
-  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('Armed now'));
+  assert.ok(s.window.document.activeElement === s.buttonByLabel('Armed now'));
   const ground = s.buttonByLabel('Ground');
   ground.focus(); ground.click();
   s.render('Ground', [btn(3, 'Doors')]);
-  assert.notStrictEqual(s.window.document.activeElement, s.window.document.getElementById('pgttl'));
+  assert.ok(s.window.document.activeElement !== s.window.document.getElementById('pgttl'));
   assert.strictEqual(await s.spoken(), 'EFB page: Ground');
 });
 
@@ -392,10 +392,10 @@ test('with focus following, a dialog takes focus on its first button and gives i
   follow(s, 'FLT OPS MENU', [dialogItem(3, 'TURNAROUND START: Are you sure?'), btn(4, 'CANCEL'), btn(5, 'START'),
     btn(1, 'FLT OPS PLAN'), btn(2, 'TURNAROUND')]);
   const cancel = s.buttonByLabel('CANCEL');
-  assert.strictEqual(s.window.document.activeElement, cancel, 'focus did not go to the dialog');
+  assert.ok(s.window.document.activeElement === cancel, 'focus did not go to the dialog');
   cancel.click();
   follow(s, 'FLT OPS MENU', [btn(1, 'FLT OPS PLAN'), btn(2, 'TURNAROUND')]);
-  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('TURNAROUND'), 'focus did not come back to the opener');
+  assert.ok(s.window.document.activeElement === s.buttonByLabel('TURNAROUND'), 'focus did not come back to the opener');
 });
 
 // Plan 27 Task 11 (D11, D6, D4): only the OIS agent emits the 'ois-' keys and 'jump', so the FAP's windows are unchanged.
@@ -409,7 +409,7 @@ test('with focus following, a bar press keeps focus on the bar button and announ
   const bar = s.buttonByLabel('LOADSHEET');
   bar.focus(); bar.click();
   follow(s, 'LOADSHEET', [btn(9, 'LOADSHEET (current page)', { key: 'ois-bar:LOADSHEET' }), btn(10, 'SET FUEL')]);
-  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('LOADSHEET (current page)'), 'focus left the bar button');
+  assert.ok(s.window.document.activeElement === s.buttonByLabel('LOADSHEET (current page)'), 'focus left the bar button');
   assert.strictEqual(await s.spoken(), 'EFB page: LOADSHEET');
 });
 
@@ -419,7 +419,7 @@ test('with focus following, a bar press from the menu page keeps focus on the ba
   await s.spoken();
   nodeByIdx(s, 20).click();   // buttonByLabel would return the menu's first
   follow(s, 'LOADSHEET', [btn(9, 'LOADSHEET (current page)', { key: 'ois-bar:LOADSHEET' }), btn(10, 'SET FUEL')]);
-  assert.strictEqual(s.window.document.activeElement, nodeByIdx(s, 9), 'focus did not go to the bar button');
+  assert.ok(s.window.document.activeElement === nodeByIdx(s, 9), 'focus did not go to the bar button');
   assert.strictEqual(await s.spoken(), 'EFB page: LOADSHEET');
 });
 
@@ -429,7 +429,7 @@ test('with focus following, a FAP tab press still puts focus on the title', (t) 
   const lights = s.buttonByLabel('Lights');
   lights.focus(); lights.click();
   follow(s, 'FAP LIGHTS', [btn(3, 'Lights', { key: 'tab:Lights' }), btn(5, 'Landing')]);
-  assert.strictEqual(s.window.document.activeElement, s.window.document.getElementById('pgttl'));
+  assert.ok(s.window.document.activeElement === s.window.document.getElementById('pgttl'));
 });
 
 test('with focus following, a tab press keeps focus on the tab', async (t) => {
@@ -439,7 +439,7 @@ test('with focus following, a tab press keeps focus on the tab', async (t) => {
   const tb = s.buttonByLabel('CALLOUTS');
   tb.focus(); tb.click();
   follow(s, 'OPTIONS, CALLOUTS', [btn(1, 'OIS SETTINGS', { key: 'ois-tab:OIS SETTINGS' }), btn(2, 'CALLOUTS (current page)', { key: 'ois-tab:CALLOUTS' })]);
-  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('CALLOUTS (current page)'));
+  assert.ok(s.window.document.activeElement === s.buttonByLabel('CALLOUTS (current page)'));
   assert.strictEqual(await s.spoken(), 'EFB page: OPTIONS, CALLOUTS');
 });
 
@@ -449,7 +449,7 @@ test('with focus following, a toast the press brought up leaves focus on the con
   const load = s.buttonByLabel('LOAD');
   load.focus(); load.click();
   follow(s, 'FLT OPS PLAN', [popup('Please enter a departure airport', 'ois-toast:Please enter a departure airport'), btn(2, 'CLEAR'), btn(1, 'LOAD')]);
-  assert.strictEqual(s.window.document.activeElement, load);
+  assert.ok(s.window.document.activeElement === load);
 });
 
 test('with focus following, a COMPUTE result leaves focus on COMPUTE', (t) => {
@@ -458,7 +458,7 @@ test('with focus following, a COMPUTE result leaves focus on COMPUTE', (t) => {
   const c = s.buttonByLabel('COMPUTE');
   c.focus(); c.click();
   follow(s, 'T.O PERF', [btn(1, 'COMPUTE'), popup('Results: V1 140', 'ois-result:compute'), btn(2, 'SEND TO FMGS')]);
-  assert.strictEqual(s.window.document.activeElement, c);
+  assert.ok(s.window.document.activeElement === c);
 });
 
 test('with focus following, an OIS warning line leaves focus on COMPUTE like a result', (t) => {
@@ -467,7 +467,7 @@ test('with focus following, an OIS warning line leaves focus on COMPUTE like a r
   const c = s.buttonByLabel('COMPUTE');
   c.focus(); c.click();
   follow(s, 'LDG Perf', [btn(1, 'COMPUTE'), popup('WARNING: FACTORED LD ABOVE RUNWAY LENGTH', 'ois-warning:WARNING: FACTORED LD ABOVE RUNWAY LENGTH'), btn(2, 'CLEAR')]);
-  assert.strictEqual(s.window.document.activeElement, c);
+  assert.ok(s.window.document.activeElement === c);
 });
 
 test('with focus following, an arrowed choice keeps focus through a toast', (t) => {
@@ -477,7 +477,7 @@ test('with focus following, an arrowed choice keeps focus through a toast', (t) 
   sel.focus();
   arrowTo(s, sel, 'MSFS');
   follow(s, 'OPTIONS', [popup('NAVDATA changed', 'ois-toast:NAVDATA changed'), choice(7, 'NAVDATA', 'NAVIGRAPH', ['NAVIGRAPH', 'MSFS'])]);
-  assert.strictEqual(s.window.document.activeElement, selectOf(s, 'NAVDATA'));
+  assert.ok(s.window.document.activeElement === selectOf(s, 'NAVDATA'));
 });
 
 test('with focus following, a section button moves focus to its heading', (t) => {
@@ -489,7 +489,7 @@ test('with focus following, a section button moves focus to its heading', (t) =>
   b.focus(); b.click();
   follow(s, 'OFP', items.concat([btn(2, 'Fuel', { jump: '' })]));
   const h = s.window.document.querySelector('#list h2');
-  assert.strictEqual(s.window.document.activeElement, h);
+  assert.ok(s.window.document.activeElement === h);
   assert.strictEqual(h.getAttribute('tabindex'), '-1');
 });
 
@@ -506,7 +506,7 @@ test('a press after a section jump keeps its own focus', (t) => {
   const load = nodeByIdx(s, 5);
   load.focus(); load.click();
   follow(s, 'OFP', items.concat([para('Loaded')]));
-  assert.strictEqual(s.window.document.activeElement, load);
+  assert.ok(s.window.document.activeElement === load);
 });
 
 test('a jump whose heading never came does not fire on a later press', (t) => {
@@ -518,7 +518,7 @@ test('a jump whose heading never came does not fire on a later press', (t) => {
   const load = nodeByIdx(s, 5);
   load.focus(); load.click();
   follow(s, 'OFP', items.concat([para('x'), h2('Fuel', 'ofp:Fuel')]));
-  assert.strictEqual(s.window.document.activeElement, load);
+  assert.ok(s.window.document.activeElement === load);
 });
 
 test('a bar press after a section jump keeps focus on the bar button', (t) => {
@@ -531,7 +531,7 @@ test('a bar press after a section jump keeps focus on the bar button', (t) => {
   follow(s, 'GROUND', [bar(false)]);
   nodeByIdx(s, 30).focus(); nodeByIdx(s, 30).click();
   follow(s, 'OFP', ofp);
-  assert.strictEqual(s.window.document.activeElement, nodeByIdx(s, 30));
+  assert.ok(s.window.document.activeElement === nodeByIdx(s, 30));
 });
 
 test('with focus following, a list that opens under a button takes focus on its first item, and back on the button when it closes', (t) => {
@@ -541,10 +541,10 @@ test('with focus following, a list that opens under a button takes focus on its 
   states.focus(); states.click();
   follow(s, 'OPTIONS', [btn(1, 'PANEL STATES (expanded)'), btn(5, 'COLD & DARK'), btn(6, 'TURNAROUND'), btn(2, 'AIRCRAFT')]);
   const cold = s.buttonByLabel('COLD & DARK');
-  assert.strictEqual(s.window.document.activeElement, cold, 'focus did not go to the list');
+  assert.ok(s.window.document.activeElement === cold, 'focus did not go to the list');
   cold.click();
   follow(s, 'OPTIONS', [btn(1, 'PANEL STATES (collapsed)'), btn(2, 'AIRCRAFT')]);
-  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('PANEL STATES'), 'focus did not come back to the button');
+  assert.ok(s.window.document.activeElement === s.buttonByLabel('PANEL STATES'), 'focus did not come back to the button');
 });
 
 test('with focus following, a dialog that appears by itself leaves focus where it was', (t) => {
@@ -553,7 +553,7 @@ test('with focus following, a dialog that appears by itself leaves focus where i
   const zfw = s.buttonByLabel('SET ZFW');
   zfw.focus();   // reading, no press
   follow(s, 'LOADSHEET', [dialogItem(3, 'REFUEL: complete'), btn(4, 'OK'), btn(1, 'SET FUEL'), btn(2, 'SET ZFW')]);
-  assert.strictEqual(s.window.document.activeElement, zfw);
+  assert.ok(s.window.document.activeElement === zfw);
 });
 
 // The flyPad's error notices: the pilot presses an error's Dismiss button and the next scrape no
@@ -566,7 +566,7 @@ test('dismissing a focused notice moves focus to the next control, or the page h
   s.render('Performance', notice.concat([btn(7, 'Calculate')]));
   s.buttonByLabel('Dismiss').focus();
   s.render('Performance', [btn(7, 'Calculate')]);
-  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('Calculate'));
+  assert.ok(s.window.document.activeElement === s.buttonByLabel('Calculate'));
 
   s.render('Performance', notice);
   s.buttonByLabel('Dismiss').focus();
@@ -581,7 +581,7 @@ test('a focused button rebuilt by a label change keeps the focus in its place', 
   s.render('Ground', [btn(1, 'Back'), btn(2, 'GPU Connect'), btn(3, 'Next')]);
   s.buttonByLabel('GPU Connect').focus();
   s.render('Ground', [btn(1, 'Back'), btn(2, 'GPU Disconnect'), btn(3, 'Next')]);
-  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('GPU Disconnect'));
+  assert.ok(s.window.document.activeElement === s.buttonByLabel('GPU Disconnect'));
 });
 
 // A notice at the top of the page going (a warning expiring, an error cleared by a retry) must not
@@ -593,7 +593,7 @@ test('a notice going from above keeps the focus on the control the pilot is on',
   const calc = s.buttonByLabel('Calculate');
   calc.focus();
   s.render('Performance', [btn(6, 'Clear'), btn(7, 'Calculate')]);
-  assert.strictEqual(s.window.document.activeElement, calc);
+  assert.ok(s.window.document.activeElement === calc);
 });
 
 // The removed control was the last one on the page: focus stays near it, on the control before it,
@@ -603,7 +603,7 @@ test('a focused last control going moves the focus to the control before it', (t
   s.render('Ground', [btn(1, 'Back'), btn(2, 'Catering'), btn(3, 'Fuel Truck')]);
   s.buttonByLabel('Fuel Truck').focus();
   s.render('Ground', [btn(1, 'Back'), btn(2, 'Catering')]);
-  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('Catering'));
+  assert.ok(s.window.document.activeElement === s.buttonByLabel('Catering'));
 });
 
 // With no control before it that stays, a notice listed at the top in the same render is not the
@@ -615,12 +615,12 @@ test('with nothing before it, a rebuilt first control keeps the focus over a new
   s.render('Ground', [btn(2, 'GPU Connect'), btn(3, 'Next')]);
   s.buttonByLabel('GPU Connect').focus();
   s.render('Ground', notice.concat([btn(2, 'GPU Disconnect'), btn(3, 'Next')]));
-  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('GPU Disconnect'));
+  assert.ok(s.window.document.activeElement === s.buttonByLabel('GPU Disconnect'));
 
   s.render('Ground', [btn(5, 'Fuel Truck'), btn(6, 'Next')]);
   s.buttonByLabel('Fuel Truck').focus();
   s.render('Ground', notice.concat([btn(5, 'Next')]));    // the agent re-stamps Next as idx 5
-  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('Next'));
+  assert.ok(s.window.document.activeElement === s.buttonByLabel('Next'));
 });
 
 // A control that stays but is moved by a re-sort loses the focus to insertBefore: it gets it back.
@@ -630,8 +630,8 @@ test('a focused control moved by a re-sort keeps the focus', (t) => {
   const fuel = s.buttonByLabel('Fuel Truck');
   fuel.focus();
   s.render('Ground', [btn(1, 'Fuel Truck'), btn(2, 'Catering'), btn(3, 'Baggage')]);
-  assert.strictEqual(s.buttonByLabel('Fuel Truck'), fuel, 'the node was rebuilt, not moved');
-  assert.strictEqual(s.window.document.activeElement, fuel);
+  assert.ok(s.buttonByLabel('Fuel Truck') === fuel, 'the node was rebuilt, not moved');
+  assert.ok(s.window.document.activeElement === fuel);
 });
 
 // ---- opt-in Enter-only edit box (item key commit = 'enter') ----
@@ -706,7 +706,7 @@ test('An_enter_only_box_left_after_the_tablet_changed_the_text_shows_it_and_says
   box.dispatchEvent(new s.window.Event('input', { bubbles: true }));
   keydown(s.window, box, 'Enter');
   s.render('PERF calc', [fld(3, 'Airport', 'KPDX', { commit: 'enter' })]);
-  assert.strictEqual(s.window.document.activeElement, box, 'the re-render kept the focus');
+  assert.ok(s.window.document.activeElement === box, 'the re-render kept the focus');
   assert.strictEqual(box.value, 'kpdx', 'the box the pilot is in is never written');
   keydown(s.window, box, 'Enter');
   assert.deepStrictEqual(sets(s).map((m) => m.value), ['kpdx', 'kpdx'], 'a second Enter on the typed text types it again');
@@ -1047,7 +1047,7 @@ test('A_protected_box_left_with_unsent_text_says_its_label_alone', async (t) => 
   assert.strictEqual(sets(s).length, 0);
   // Built protected, read in plain since: the name it has now, without the length it had.
   s.render('Settings', [fld(5, 'SimBrief User ID', 'TESTVALUE12345', { commit: 'enter', sensitive: true, key: 'field:SimBrief User ID' })]);
-  assert.strictEqual(s.window.document.querySelector('input.in'), box);
+  assert.ok(s.window.document.querySelector('input.in') === box);
   box.focus();
   await s.spoken(); liveCleared(s);
   typeIn(s.window, box, 'TESTVALUE99999');
@@ -1101,7 +1101,7 @@ test('An_account_box_follows_streamer_mode_on_its_own_node', (t) => {
   const box = s.window.document.querySelector('input.in');
   // Streamer Mode turned on: the same node becomes a password box and what it showed is gone.
   s.render('Settings', [fld(5, 'SimBrief User ID, 14 characters', '', { commit: 'enter', secret: true, key: 'field:SimBrief User ID' })]);
-  assert.strictEqual(s.window.document.querySelector('input.in'), box, 'the box was rebuilt');
+  assert.ok(s.window.document.querySelector('input.in') === box, 'the box was rebuilt');
   assert.strictEqual(box.type, 'password');
   assert.strictEqual(box.value, '');
   assert.strictEqual(box.getAttribute('aria-label'), 'SimBrief User ID, 14 characters');
@@ -1147,7 +1147,7 @@ test('A_press_says_the_name_and_the_new_state_only_never_the_hover_text', async 
   b.focus(); b.click();
   assert.strictEqual(await s.spoken(), 'Activating Cabin Lights Persistence, off');
   s.render('Settings', [cabin('on')]);
-  assert.strictEqual(s.buttonByLabel('Cabin Lights Persistence'), b, 'the switch was rebuilt instead of patched');
+  assert.ok(s.buttonByLabel('Cabin Lights Persistence') === b, 'the switch was rebuilt instead of patched');
   assert.strictEqual(b.textContent, 'Cabin Lights Persistence, on. ' + TIP);
   assert.strictEqual(await s.spoken(), 'Cabin Lights Persistence, on');
   // Pressed again, the press echo follows the new state.
@@ -1236,7 +1236,7 @@ test('A_quiet_press_comes_and_goes_with_the_readers_word', async (t) => {
   b.focus();
   // The reader starts to mark it: the same node, patched, is quiet from then on.
   s.render('Settings', [quietCabin('off')]);
-  assert.strictEqual(s.buttonByLabel('Cabin Lights Persistence'), b, 'the switch was rebuilt instead of patched');
+  assert.ok(s.buttonByLabel('Cabin Lights Persistence') === b, 'the switch was rebuilt instead of patched');
   await s.spoken();
   b.click();
   assert.strictEqual(await s.spoken(), 'EFB page: Settings');
@@ -1276,7 +1276,7 @@ test('A_list_says_its_value_note_after_its_value_and_a_pick_posts_the_value_alon
   // The failure fires: the same node, the mark following the value.
   s.render('Failures', [choice(4, 'GEN 1A FAULT', 'Instant', MODES, { key: 'dropdown:GEN 1A FAULT', valueNote: 'active' }),
     choice(5, 'GEN 1B FAULT', 'Disabled', MODES, { key: 'dropdown:GEN 1B FAULT' })]);
-  assert.strictEqual(selectOf(s, 'GEN 1A FAULT'), gen, 'the list was rebuilt');
+  assert.ok(selectOf(s, 'GEN 1A FAULT') === gen, 'the list was rebuilt');
   assert.strictEqual(gen.value, 'Instant');
   assert.deepStrictEqual(optionsOf(gen), [['Disabled', 'Disabled'], ['Instant', 'Instant, active'], ['Dynamic', 'Dynamic']]);
   // The mark gone: the plain modes again.

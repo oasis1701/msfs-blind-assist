@@ -14,8 +14,19 @@ namespace MSFSBlindAssist.Forms
     /// focused). Windows swap their multiline TextBox for this and call
     /// <see cref="SetLines"/>/<see cref="SetText"/> instead of DisplayText.SetPreserveCaret.
     /// </summary>
-    public class DisplayListBox : ListBox
+    public class DisplayListBox : ListBox, MSFSBlindAssist.Controls.ITypedWordTarget
     {
+        private bool _takesTypedWords = true;
+
+        /// <summary>Whether letters typed one after another go to the row that starts with all of them
+        /// (<see cref="MSFSBlindAssist.Controls.ListTypeAhead"/>); never while <see cref="SuppressTypeAhead"/>.</summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool TakesTypedWords
+        {
+            get => _takesTypedWords && !SuppressTypeAhead;
+            set => _takesTypedWords = value;
+        }
+
         public DisplayListBox()
         {
             SelectionMode = SelectionMode.One;

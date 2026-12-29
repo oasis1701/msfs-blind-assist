@@ -13,8 +13,11 @@ namespace MSFSBlindAssist.Forms.BBS757;
 /// while BlueBird's settings are read-only. Held or not, Ctrl+Page Up and Ctrl+Page Down do nothing
 /// (<see cref="IsTabKeyWithControl"/>: the old window's tab switch); held, they are an attempt like the others.
 /// </summary>
-internal sealed class Bbs757LockableComboBox : ComboBox
+internal sealed class Bbs757LockableComboBox : ComboBox, MSFSBlindAssist.Controls.ITypedWordTarget
 {
+    // Held, every letter reaches OnKeyPress, which refuses it.
+    bool MSFSBlindAssist.Controls.ITypedWordTarget.TakesTypedWords => !_locked;
+
     // Bit 30 of a key message's lParam: the key was down before this message, so the message is a held key's repeat.
     private const long KeyWasDownBit = 1L << 30;
 

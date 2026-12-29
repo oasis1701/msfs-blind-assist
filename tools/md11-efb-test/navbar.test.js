@@ -14,7 +14,7 @@ test('the Charts strip is never taken for the nav bar, even ahead of it in the D
   const root = document.getElementById('MSFS_REACT_MOUNT');
   const nav = root.firstElementChild;              // the harness prepends the nav bar …
   root.appendChild(nav);                           // … move it after the page content
-  assert.equal(A.findTabBar(), nav);
+  assert.ok(A.findTabBar() === nav);
   const els = JSON.parse(A.scrape()).elements;
   assert.deepStrictEqual(els.slice(0, 7).map(e => e.text), TAB_TEXTS('Charts'));
   assert.ok(els.some(e => e.kind === 'tab' && e.text === 'STAR (selected)'), 'the strip still reads as its own tabs');
@@ -22,7 +22,7 @@ test('the Charts strip is never taken for the nav bar, even ahead of it in the D
 
 test('with no nav bar on the page, the Charts strip still does not become one', () => {
   const { A } = load('charts-list', { autoVis: true });
-  assert.equal(A.findTabBar(), null);
+  assert.ok(A.findTabBar() === null);
 });
 
 // React keeps inactive views mounted; a hidden row of buttons is not the bar the pilot is looking at.
@@ -36,7 +36,7 @@ test('a hidden row of buttons ahead of the nav bar is skipped', () => {
     ghost.appendChild(b);
   }
   root.insertBefore(ghost, root.firstChild);
-  assert.notEqual(A.findTabBar(), ghost);
+  assert.ok(A.findTabBar() !== ghost);
   assert.deepStrictEqual(JSON.parse(A.scrape()).elements.slice(0, 7).map(e => e.text), TAB_TEXTS('Options'));
 });
 
@@ -48,7 +48,7 @@ test('a non-button child in the nav row keeps the bar, and is still read', () =>
   clock.setAttribute('data-vis', '1');
   clock.textContent = '12:34Z';
   nav.appendChild(clock);
-  assert.equal(A.findTabBar(), nav);
+  assert.ok(A.findTabBar() === nav);
   const ls = lines(JSON.parse(A.scrape()).elements);
   assert.deepStrictEqual(ls.slice(0, 7), TAB_TEXTS('Perf').map(t => 'tab|' + t));
   assert.ok(ls.includes('static|12:34Z'), 'the other child in the nav row is still read: ' + ls.join('; '));

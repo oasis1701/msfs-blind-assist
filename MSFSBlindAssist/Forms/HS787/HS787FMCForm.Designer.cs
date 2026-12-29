@@ -52,7 +52,7 @@ public partial class HS787FMCForm
         y += 30;
 
         // FMC display
-        fmcDisplay = new ListBox
+        fmcDisplay = new MSFSBlindAssist.Controls.FirstLetterListBox
         {
             Location = new Point(10, y),
             Size = new Size(590, 215),

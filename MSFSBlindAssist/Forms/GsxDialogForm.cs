@@ -226,7 +226,7 @@ public sealed class GsxDialogForm : Form
             if (dialog.Choices.Count > 0)
             {
                 AddRow(NewLabel("Choices"), SizeType.AutoSize);
-                _choiceList = new ListBox
+                _choiceList = new MSFSBlindAssist.Controls.FirstLetterListBox
                 {
                     Dock = DockStyle.Fill,
                     IntegralHeight = false,

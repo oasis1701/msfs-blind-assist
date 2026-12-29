@@ -70,6 +70,8 @@ BA speaks through your screen reader. When you are working in BA's own windows, 
 
 **Your screen reader** reads everything you touch: the name of a button as you Tab to it, the new value of a combo box as you arrow through it, the text of a list item. That is ordinary Windows behaviour and BA does not interfere with it.
 
+In the combo boxes and lists of BA's windows, the lists that show a cockpit display included, you can type what you are looking for, not only its first letter: type 34L in the Landing Exit Planner's runway box and it goes to 34L. Type the item from its beginning, as your screen reader reads it: where every line begins with the word Runway, type runway 34L. You can leave spaces out: A5 finds stand "A 5". A pause of a second starts a new word. The switches on the aircraft's panels, where every choice moves the switch at once, the MCDU and CDU screens (not the A380's and A350's MFD windows, which take whole words), the A380 checklist and the Monitor Manager's list still go by one letter at a time, and in the radio panels and the GSX menu your keys go to the radio or the menu instead.
+
 **BA** adds its own announcements on top, but only for things your screen reader cannot know about. BA deliberately does not repeat what you have just done. When you choose "On" in a combo box, your screen reader has already said "On", so BA stays quiet rather than saying it a second time. BA speaks in only three situations:
 
 - **A number you typed has been set.** When you type a value into a box and press Enter, BA confirms the exact value, because you need to know the aircraft took exactly the number you meant.
@@ -143,7 +145,7 @@ Muting only affects automatic announcements. The on-demand readout hotkeys alway
 1. Press Output Ctrl+M. The Monitor Manager opens with the cursor in the **Search** box.
 2. Type a few letters of the announcement you want, for example "flap" or "seat belt". The list below narrows to the matching rows as you type.
 3. Press Tab to move to the **Show** combo box, and Tab again to reach the list. As you enter the list, your screen reader tells you what it holds and how many rows, for example *"All variables, 12 of 300"*.
-4. Arrow up and down through the rows. Each row is a checkbox. **Checked means BA announces it; unchecked means it is muted.**
+4. Arrow up and down through the rows, or type a letter to jump to the next row that begins with it. Each row is a checkbox. **Checked means BA announces it; unchecked means it is muted.**
 5. Press Space to untick a row and mute it, or tick it again to bring the announcement back.
 6. Press Escape to close the window.
 

@@ -450,7 +450,7 @@ test('An_open_More_options_menu_is_read_right_after_its_button', async () => {
     assert.deepStrictEqual(pressed(window, backdrop, ' '), { caught: true, clicks: 1 });
 
     // The menu was open when the layer first saw it: the focus is on its first item.
-    assert.strictEqual(window.document.activeElement, items[0]);
+    assert.ok(window.document.activeElement === items[0]);
   } finally {
     window.close();
   }
@@ -466,29 +466,29 @@ test('Opening_a_More_options_menu_takes_the_focus_to_its_first_item_and_closing_
     const container = origin.closest('div.settings-overflow');
     const items = [...overlay.querySelectorAll('button.overflow-menu__item')];
     const backdrop = overlay.querySelector('.cdk-overlay-backdrop');
-    assert.strictEqual(doc.activeElement, items[0], 'the focus is on the first item');
+    assert.ok(doc.activeElement === items[0], 'the focus is on the first item');
     assert.strictEqual(container.getAttribute('aria-owns'), 'cdk-overlay-0');
     assert.strictEqual(nameOf(backdrop), 'Close menu');
 
     // The user moves within the menu: a later pass does not take the focus back to the first item.
     items[1].focus();
     window.__msfsbaFenixEfb.pass();
-    assert.strictEqual(doc.activeElement, items[1]);
+    assert.ok(doc.activeElement === items[1]);
 
     // The page closes the menu (an item was chosen): the overlay goes and the button is collapsed. The focus, lost with
     // the item, goes back to the button; what the layer wrote for the menu is taken back.
     origin.setAttribute('aria-expanded', 'false');
     overlay.innerHTML = '';
-    assert.strictEqual(doc.activeElement, doc.body, 'the focus is lost with the menu');
+    assert.ok(doc.activeElement === doc.body, 'the focus is lost with the menu');
     await turns();
-    assert.strictEqual(doc.activeElement, origin, 'and comes back to the button');
+    assert.ok(doc.activeElement === origin, 'and comes back to the button');
     assert.strictEqual(container.hasAttribute('aria-owns'), false);
     assert.deepStrictEqual(layerStamp(backdrop), NO_STAMP);
     assert.strictEqual(all(window, '[id^="msfsba-"]').length, 0, 'no id is left behind');
 
     // It opens again: the focus goes in again.
     await openFirstMenu(window, markup);
-    assert.strictEqual(doc.activeElement, overlay.querySelector('button.overflow-menu__item'));
+    assert.ok(doc.activeElement === overlay.querySelector('button.overflow-menu__item'));
   } finally {
     window.close();
   }
@@ -509,7 +509,7 @@ for (const backdropLingers of [true, false]) {
       const backdrop = overlay.querySelector('.cdk-overlay-backdrop');
       assert.strictEqual(nameOf(backdrop), 'Close menu');
       backdrop.focus();
-      assert.strictEqual(doc.activeElement, backdrop, 'the focus is on "Close menu"');
+      assert.ok(doc.activeElement === backdrop, 'the focus is on "Close menu"');
 
       // The page closes the menu: the button is collapsed, the pane (in its bounding box) goes at once.
       origin.setAttribute('aria-expanded', 'false');
@@ -517,7 +517,7 @@ for (const backdropLingers of [true, false]) {
       if (!backdropLingers) overlay.removeChild(backdrop);
       assert.strictEqual(backdrop.isConnected, backdropLingers, 'as the test set it up');
       await turns();
-      assert.strictEqual(doc.activeElement, origin, 'the focus is back on the button');
+      assert.ok(doc.activeElement === origin, 'the focus is back on the button');
       assert.deepStrictEqual(layerStamp(backdrop), NO_STAMP, 'the backdrop is no button of the layer\'s any more');
       assert.strictEqual(origin.closest('div.settings-overflow').hasAttribute('aria-owns'), false);
     } finally {
@@ -538,7 +538,7 @@ test('A_menu_that_closes_while_the_focus_is_elsewhere_leaves_the_focus_there', a
     origin.setAttribute('aria-expanded', 'false');
     one(window, 'div.app-overlay-container').innerHTML = '';
     await turns();
-    assert.strictEqual(doc.activeElement, category, 'the focus is not lost: it stays where the user put it');
+    assert.ok(doc.activeElement === category, 'the focus is not lost: it stays where the user put it');
   } finally {
     window.close();
   }
@@ -569,7 +569,7 @@ test('A_disabled_first_menu_item_is_passed_over', async () => {
     await openFirstMenu(window, markup);
     const items = all(window, 'button.overflow-menu__item');
     assert.strictEqual(items[0].disabled, true, 'the first item is disabled');
-    assert.strictEqual(window.document.activeElement, items[1]);
+    assert.ok(window.document.activeElement === items[1]);
   } finally {
     window.close();
   }
@@ -588,19 +588,19 @@ test('No_menu_is_followed_while_no_button_or_more_than_one_says_it_is_open', asy
     const backdrop = one(window, '.cdk-overlay-backdrop');
     assert.strictEqual(all(window, 'div.settings-overflow[aria-owns]').length, 0);
     assert.deepStrictEqual(layerStamp(backdrop), NO_STAMP);
-    assert.strictEqual(doc.activeElement, first);
+    assert.ok(doc.activeElement === first);
     // Two say so: still nothing.
     first.setAttribute('aria-expanded', 'true');
     second.setAttribute('aria-expanded', 'true');
     window.__msfsbaFenixEfb.pass();
     assert.strictEqual(all(window, 'div.settings-overflow[aria-owns]').length, 0);
     assert.deepStrictEqual(layerStamp(backdrop), NO_STAMP);
-    assert.strictEqual(doc.activeElement, first);
+    assert.ok(doc.activeElement === first);
     // One does: the menu is followed.
     second.setAttribute('aria-expanded', 'false');
     window.__msfsbaFenixEfb.pass();
     assert.strictEqual(first.closest('div.settings-overflow').getAttribute('aria-owns'), 'cdk-overlay-0');
-    assert.strictEqual(doc.activeElement, one(window, 'button.overflow-menu__item'));
+    assert.ok(doc.activeElement === one(window, 'button.overflow-menu__item'));
   } finally {
     window.close();
   }
@@ -1016,7 +1016,7 @@ test('Failure_states_are_spoken_in_the_name_and_follow_the_page', async () => {
     const chapters = all(window, 'div.manual-failure-ata-title');
     const navigation = chapters[7];
     const chapterOf = title => title.closest('div.manual-failure-ata');
-    assert.strictEqual(chapterOf(navigation), navigation.parentElement);
+    assert.ok(chapterOf(navigation) === navigation.parentElement);
     assert.ok(chapterOf(navigation).classList.contains('manual-failure-ata--ata-failed'), 'as captured');
     assert.strictEqual(nameOf(navigation), 'ATA 34 - Navigation, has failures');
     assert.strictEqual(chapters.filter(c => /, has/.test(nameOf(c))).length, 1, 'no other chapter has a state');
@@ -1192,10 +1192,10 @@ test('A_documents_row_with_controls_of_its_own_makes_its_label_the_button', asyn
     assert.deepStrictEqual(icons.map(nameOf), ['Open documents folder', 'Upload document']);
     for (const icon of icons) {
       assert.deepStrictEqual(layerStamp(icon), NO_STAMP);
-      assert.strictEqual(icon.closest('[role=button]'), null);
+      assert.ok(icon.closest('[role=button]') === null);
       assert.deepStrictEqual(pressed(window, icon), { caught: false, clicks: 0 });
     }
-    assert.strictEqual(one(window, 'input[type=file]').closest('[role=button]'), null);
+    assert.ok(one(window, 'input[type=file]').closest('[role=button]') === null);
     assert.strictEqual(all(window, '.folder-name [role=button], .file [role=button]').length, 1, 'only the label');
 
     // Enter and Space on the label press once, as the label's own click.
@@ -1434,7 +1434,7 @@ test('Charts_and_quick_settings_controls_are_named', async () => {
     const zoomIn = one(charts, '#mapZoomInBtn');
     const zoomOut = one(charts, '#mapZoomOutBtn');
     assert.deepStrictEqual([zoomIn, zoomOut].map(nameOf), ['Zoom in', 'Zoom out']);
-    assert.strictEqual(zoomIn.parentElement, zoomOut.parentElement, 'the parent holds both, so the icons are the buttons');
+    assert.ok(zoomIn.parentElement === zoomOut.parentElement, 'the parent holds both, so the icons are the buttons');
     for (const icon of [zoomIn, zoomOut]) {
       assert.strictEqual(icon.getAttribute('role'), 'button');
       assert.strictEqual(icon.tabIndex, 0);

@@ -185,7 +185,7 @@ You enter the clearance one step at a time, in the order ATC said it. Each step 
 To enter a step:
 
 1. Press the key for its kind, from anywhere in the window: **Alt+V** for Via, **Alt+L** for Left onto, **Alt+R** for Right onto, **Alt+X** for Cross, or **Alt+H** for Hold short of. Focus moves to the name box, and your screen reader says its name, for example "Left onto taxiway".
-2. Press the first letter or digit of the name to jump to it. Press it again if another name starting the same way comes first.
+2. Type the name to jump to it, for example A, A5 or 22R. Type its letters without a long pause: after a second, the next letter starts a new name.
 3. Press Enter. BA reads the step back, for example *"Step 2: left onto P."* (see [Add Step](#add-taxiway)).
 
 If you press a kind key while you are already in the name box, you stay there, and BA says the box's new name, for example *"Hold short of runway, taxiway or holding point"*.
@@ -240,7 +240,7 @@ Use **Cross** when ATC clears you across a runway: "cross runway 24L". A Cross s
 To enter a crossing:
 
 1. Press Alt+X. Focus moves to the name box, "Runway or taxiway to cross". It lists the runways first, with those the taxiway of your last Via step crosses at the top, then the taxiways.
-2. Choose the runway: press its first digit.
+2. Choose the runway: type its name, for example 24L.
 3. If ATC said where ("cross runway 24L at P"), press Tab to reach the **At (optional)** box and choose the place. Otherwise leave it on **(none)**.
 4. Press Enter. You hear, for example, *"Step 3: cross runway 24L at P."* The step reads *"Cross runway 24L at P"*, or *"Cross runway 24L"* with no place.
 
@@ -290,7 +290,7 @@ Use **Hold short of** when ATC tells you to stop before something: "hold short o
 To enter a hold short:
 
 1. Press Alt+H. Focus moves to the name box, "Hold short of runway, taxiway or holding point".
-2. Choose what to hold short of: press its first letter or digit. The list has every runway first, with those the taxiway of your last Via step crosses at the top. Then come every taxiway and every named holding point at the airport, together in name order. A taxiway is listed by its name alone, and a holding point has "(holding point)" after its name: "L", "L1 (holding point)", "L2 (holding point)", "M".
+2. Choose what to hold short of: type its name, for example 04R or L2. The list has every runway first, with those the taxiway of your last Via step crosses at the top. Then come every taxiway and every named holding point at the airport, together in name order. A taxiway is listed by its name alone, and a holding point has "(holding point)" after its name: "L", "L1 (holding point)", "L2 (holding point)", "M".
 3. For a runway, if ATC said where ("hold short of runway 27L on B"), press Tab to reach the **At (optional)** box and choose the place, here B.
 4. Press Enter. You hear, for example, *"Step 2: hold short of runway 27L at B."* The step reads, for example, *"Hold short of runway 04R"*, *"Hold short of runway 27L at B"*, *"Hold short of taxiway L"* or *"Hold short of L2 (holding point)"*.
 
@@ -504,8 +504,8 @@ BA follows your clearance in order. It does not take a shortcut down some other 
 2. Check the airport.
 3. Choose the destination type and the destination: the runway or stand ATC gave you, or **Progressive Taxi (no destination)** when ATC gave you none.
 4. Set any runway option ATC gave you: an intersection or a named holding point in the Runway entry list (Alt+I), and the low visibility or backtrack box.
-5. Enter the first taxiway ATC said: Alt+V, choose it (press its first letter), Enter. You hear it back, for example *"Step 1: via A."*
-6. Enter each instruction after it the same way. After each step you are back in the name box on Via taxiway, so another taxiway is just a letter and Enter. For a crossing, Alt+X, choose the runway, Enter (Tab to the At box first if ATC said where). For a hold short, Alt+H, choose the runway, taxiway or holding point, Enter (for a runway, Tab to the At box first if ATC said where).
+5. Enter the first taxiway ATC said: Alt+V, choose it (type its name), Enter. You hear it back, for example *"Step 1: via A."*
+6. Enter each instruction after it the same way. After each step you are back in the name box on Via taxiway, so another taxiway is just its name and Enter. For a crossing, Alt+X, choose the runway, Enter (Tab to the At box first if ATC said where). For a hold short, Alt+H, choose the runway, taxiway or holding point, Enter (for a runway, Tab to the At box first if ATC said where).
 7. If ATC named the direction of a turn, choose Left onto or Right onto for that taxiway (Alt+L or Alt+R) instead of Via.
 8. Arrow through the **Clearance** list (Alt+U) and check it against what ATC said.
 9. Press **Calculate Route** (Alt+C), then listen to the summary, or read it in the **Last route summary** box, and check it matches what ATC said.
@@ -570,7 +570,7 @@ The airports in these examples are made up, but the phraseology is real.
 ATC: *"Speedbird 123, taxi to holding point runway 27L via A, B, hold short of runway 22R."*
 
 1. Destination type: **Runway**. Destination: **Runway 27L**.
-2. Steps: **Via A**, **Via B**, **Hold short of runway 22R**. That is Alt+V, choose A, Enter; choose B, Enter; Alt+H, choose 22R, Enter. To choose a name, press its first letter or digit, again if another name starting the same way comes first.
+2. Steps: **Via A**, **Via B**, **Hold short of runway 22R**. That is Alt+V, choose A, Enter; choose B, Enter; Alt+H, choose 22R, Enter. To choose a name, type it: 22R goes straight to runway 22R.
 3. Calculate Route.
 
 You will hear a summary along the lines of *"Route to Runway 27L via A, B. 1450 metres, crossing runway 22R."* As you near the 22R hold line on B, BA counts you down (see [Hold Shorts and Continue](#taxi-holds)) and stops you with *"Stop. Hold short of runway 22R. Press continue when cleared."* When ATC says "cross runway 22R", press Input Y. You hear *"Continuing. Taxiway B."* and carry on to the 27L hold.

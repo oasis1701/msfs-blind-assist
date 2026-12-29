@@ -82,6 +82,8 @@ See [Access GSX](gsx.md) for the full feature reference.
 - **`Forms/GateTeleportForm.cs`**: Gate selection dialog
 - **`Forms/Settings/AnnouncementsPanel.cs`**: the Announcements settings panel (announcement mode, nearest-city interval, seconds in time readouts, 1,000-foot altitude crossings)
 - **`Controls/AccessiblePanel.cs`**: Accessible navigation control
+- **`Controls/ListTypeAhead.cs`**: letters typed one after another ("34L") choose the item that starts with all of them (spaces may be left out: "A5" finds "A 5 - Gate"), in every `DropDownList` combo box and every single-choice `ListBox`, `DisplayListBox` included. It is a message filter added in `Program.cs`, so a form needs nothing for it, and it raises the events Windows raises for a letter. A letter it takes never reaches the control's `KeyPress`: a control whose letters mean something else opts out, a plain list as `FirstLetterListBox` (the MCDU and CDU screens, but not the A380's MFD window, whose list has no letter keys; the A380 checklist, whose selection follows the cockpit's cursor; the GSX choices), a `DisplayListBox` by `SuppressTypeAhead` or `TakesTypedWords = false`, any other through `ITypedWordTarget`. An aircraft panel's box is a `PanelComboBox`, which opts out: every choice in it moves a switch, and a word would move it twice (Windows' pick for the first letter, then the word). Any new control that acts on a choice at once needs the same. A `CheckedListBox` is left alone.
+- **`Controls/TypedPanelField.cs`**: a panel's typed field: Enter applies it, and what stands in it is selected after Enter and on coming back to it, so that the next value typed replaces it
 
 ### Input Management
 

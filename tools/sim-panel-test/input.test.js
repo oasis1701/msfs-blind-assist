@@ -249,12 +249,12 @@ test('a number box is set by the call M3 measured, with no focus', () => {
   assert.equal(A.setValue(e.idx, '51'), true);
   assert.equal(input.value, '51');
   assert.equal(seen.length, 1);
-  assert.equal(seen[0].target, input);
+  assert.ok(seen[0].target === input);
   assert.equal(seen[0].bubbles, true);
   assert.equal(seen[0].value, '51');
   assert.deepEqual(window.__presses, []);
   assert.deepEqual(window.__focused, []);
-  assert.equal(document.activeElement, document.body);
+  assert.ok(document.activeElement === document.body);
 });
 
 test('a number box takes typed numbers by the app\'s rule', () => {
@@ -582,7 +582,7 @@ test('a time slider gone from the page reads nothing back', async () => {
   assert.equal(A.setValue(find(els, TIME, 'text').idx, '15:30'), true);
   document.querySelector('[name=Sliderelement_Time]').remove();
   await sleep(300);
-  assert.equal(A._timeReadBack, null);
+  assert.ok(A._timeReadBack === null);
   assert.deepEqual(alertTexts(pass(A)), []);
 });
 
@@ -729,7 +729,7 @@ test('a choice the dropdown lacks, or one unavailable, is refused', async () => 
   assert.equal(A.setValue(e.idx, 'AMSL'), false);
   assert.equal(A.setValue(e.idx, 'AMSL (unavailable)'), false);
   assert.equal(A.setValue(e.idx, 'Feet'), false);
-  assert.equal(A._pickWaiting, null);
+  assert.ok(A._pickWaiting === null);
   await sleep(400);
   assert.deepEqual(window.__presses, []);
 });
@@ -1024,10 +1024,10 @@ test('after the reader\'s own press a focused field is blurred', async () => {
   const { els, A, window, document } = read('camera');
   const input = document.querySelector('[name=Panel_Camera] input');
   window.__focusDirectly(input);
-  assert.equal(document.activeElement, input);
+  assert.ok(document.activeElement === input);
   assert.equal(A.clickElement(find(els, 'Reset position').idx), true);
   await sleep(450);
-  assert.equal(document.activeElement, document.body);
+  assert.ok(document.activeElement === document.body);
   assert.deepEqual(window.__focused, []);
 });
 
@@ -1038,10 +1038,10 @@ test('a field focused again soon after the press is blurred again', async () => 
   await sleep(50);
   window.__focusDirectly(input);
   await sleep(150);   // the 150 ms blur
-  assert.equal(document.activeElement, document.body);
+  assert.ok(document.activeElement === document.body);
   window.__focusDirectly(input);
   await sleep(250);   // the 400 ms blur
-  assert.equal(document.activeElement, document.body);
+  assert.ok(document.activeElement === document.body);
 });
 
 test('only the first scrape hands the keyboard back', async () => {
@@ -1049,16 +1049,16 @@ test('only the first scrape hands the keyboard back', async () => {
   const { window, document, agent: A } = loaded;
   const input = document.querySelector('[name=Panel_Camera] input') || document.querySelector('input');
   window.__focusDirectly(input);
-  assert.equal(document.activeElement, input);
+  assert.ok(document.activeElement === input);
   assert.equal(JSON.parse(A.scrape()).ok, true);
-  assert.equal(document.activeElement, document.body);
+  assert.ok(document.activeElement === document.body);
   await sleep(450);   // past the first scrape's last blur
   window.__focusDirectly(input);
   A._dirty = true;
   const r = JSON.parse(A.scrape());
   assert.equal(r.unchanged, undefined);   // a full pass
   await sleep(450);
-  assert.equal(document.activeElement, input);
+  assert.ok(document.activeElement === input);
   assert.deepEqual(window.__focused, []);
 });
 
@@ -1069,11 +1069,11 @@ test('a first scrape that fails leaves the hand-back to the next full pass', () 
   A.collect = function () { A.collect = collect; throw new Error('boom'); };
   window.__focusDirectly(input);
   assert.equal(JSON.parse(A.scrape()).ok, false);
-  assert.equal(document.activeElement, input);
+  assert.ok(document.activeElement === input);
   const r = JSON.parse(A.scrape());
   assert.equal(r.ok, true);
   assert.ok(r.elements.length > 0);
-  assert.equal(document.activeElement, document.body);
+  assert.ok(document.activeElement === document.body);
 });
 
 test('a later pass that fails is tried again at the next scrape, not at the 10th', async () => {
@@ -1098,7 +1098,7 @@ test('a field outside the panel is left alone', () => {
   document.body.appendChild(outside);
   window.__focusDirectly(outside);
   A.handBackKeyboard();
-  assert.equal(document.activeElement, outside);
+  assert.ok(document.activeElement === outside);
 });
 
 // --- Weather's Live and Custom tabs say the live weather state ---
@@ -1190,9 +1190,10 @@ test('a live weather state the panel does not show is never said', async () => {
   const runs = Object.keys(cases).map(async name => {
     const { els, A } = read('weather-live', cases[name]);
     assert.equal(A.clickElement(find(els, 'Live (selected)').idx), true, name);
-    await sleep(3400);
+    // Its 30 looks of 100 ms take 3.4 s and more where a timer runs late (Windows), so its end is
+    // waited for, never a fixed time.
+    await waitFor(() => A._liveWeatherReadBack === null, 'the last look: ' + name, 10000);
     assert.deepEqual(alertTexts(pass(A)), [], name);
-    assert.equal(A._liveWeatherReadBack, null, name);
   });
   await Promise.all(runs);
 });

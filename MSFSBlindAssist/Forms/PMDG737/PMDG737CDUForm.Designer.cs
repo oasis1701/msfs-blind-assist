@@ -67,7 +67,7 @@ public partial class PMDG737CDUForm
         y += 30;
 
         // CDU display
-        cduDisplay = new ListBox
+        cduDisplay = new MSFSBlindAssist.Controls.FirstLetterListBox
         {
             Location = new Point(10, y),
             Size = new Size(570, 210),

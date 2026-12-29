@@ -10,7 +10,7 @@ namespace MSFSBlindAssist.Forms.FBWA380;
 ///
 /// The A380's FMS is the MFD — a cursor-driven page, not a classic LSK MCDU.
 /// We present it as a flat, screen-reader-friendly LIST: one interactive
-/// element per line, numbered, e.g. "11: FLT NBR: 320". The page title is
+/// element per line, e.g. "FLT NBR: 320, edit". The page title is
 /// NOT shown in the list; it is announced once each time the page changes
 /// (so pressing INIT just says "INIT").
 ///
@@ -242,7 +242,7 @@ public class FBWA380MCDUForm : Form
         Controls.Add(_statusLabel);
         y += 82;
 
-        _display = new ListBox
+        _display = new ListBox   // no letter is a key here: a typed word finds its line, as in the A350's MFD window
         {
             Location = new Point(10, y),
             Size = new Size(620, 380),

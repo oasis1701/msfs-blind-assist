@@ -272,7 +272,7 @@ test('a dropdown that draws its list a moment after the first click gets its sec
   assert.strictEqual(A.setValue(irs.idx, 'Fast'), 'ok');
   await new Promise(r => setTimeout(r, 150));
   assert.strictEqual(byKey(scrape(), 'dropdown:IRS Align Time').value, 'Fast');
-  assert.strictEqual(window.document.querySelector('div.dropdown[data-expanded="true"]'), null);
+  assert.ok(window.document.querySelector('div.dropdown[data-expanded="true"]') === null);
 });
 
 test('a tab row reads the picked tab as current', () => {

@@ -59,7 +59,7 @@ public partial class BBS757CduForm
         };
         y += 30;
 
-        cduDisplay = new ListBox
+        cduDisplay = new MSFSBlindAssist.Controls.FirstLetterListBox
         {
             Location = new Point(10, y),
             Size = new Size(605, 230),

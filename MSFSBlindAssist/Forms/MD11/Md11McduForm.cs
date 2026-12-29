@@ -159,9 +159,11 @@ public class Md11McduForm : Form
         // The shared read-only display list every live display window uses (one configuration,
         // one reconcile path — DisplayList.UpdateInPlace behind SetLines). The font, colours and
         // height below are this window's own and override the shared defaults; type-ahead stays
-        // on, as it was on the plain ListBox, because no character key is MCDU input here.
+        // on, as it was on the plain ListBox, because no character key is MCDU input here; one
+        // letter at a time, as in every other aircraft's MCDU and CDU list.
         mcduDisplay = new DisplayListBox
         {
+            TakesTypedWords = false,
             Location = new Point(10, y),
             Size = new Size(600, 290),
             Font = new Font("Consolas", 11f),

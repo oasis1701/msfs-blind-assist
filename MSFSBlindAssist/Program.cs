@@ -124,6 +124,9 @@ static class Program
                 InstallGlobalExceptionHandlers();
                 Startup.Info("Global exception handlers installed");
 
+                // Every drop-down box and list of the app takes a typed word ("34L"), not one letter at a time.
+                Application.AddMessageFilter(new Controls.ListTypeAhead());
+
                 Startup.Info("Creating main form...");
                 var mainForm = new MainForm();
                 Startup.Info("Main form created successfully");

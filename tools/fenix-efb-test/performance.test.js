@@ -14,6 +14,8 @@ const { load, loadCounting, press, attributesOf, hiddenByLayer, turns, LAYER } =
 const nameOf = el => computeAccessibleName(el);
 const all = (window, selector) => [...window.document.querySelectorAll(selector)];
 const textOf = window => window.__msfsbaFenixEfb.textOf;
+// Page elements are compared here, never handed to assert.equal: a failure would print the whole page.
+const sameNodes = (a, b) => a.length === b.length && a.every((el, i) => el === b[i]);
 
 // Every .departure-label of the Takeoff capture, in page order, as the layer reads them (<br> and nbsp are
 // spaces; "ANTI-<br>ICE" is "ANTI- ICE"). The last three belong to the results, not to a field.
@@ -217,7 +219,7 @@ const fullOrder = window => {
 function assertOwned(window, expected, message) {
   const owned = ownedOf(window);
   assert.strictEqual(owned.length, expected.length, (message || '') + ': how many');
-  owned.forEach((el, i) => assert.strictEqual(el, expected[i], (message || '') + ': entry ' + i));
+  owned.forEach((el, i) => assert.ok(el === expected[i], (message || '') + ': entry ' + i));
 }
 
 // Each column's label and value, as captured (the three empty speeds are "not computed").
@@ -262,7 +264,7 @@ test('Takeoff_results_read_each_label_right_before_its_value_and_every_other_chi
     expected.push(outputOf(window));
     assertOwned(window, expected, 'the full order');
     assert.deepStrictEqual(reading(window), READING);
-    assert.strictEqual(ownedOf(window)[0], titleOf(window), 'nothing is read before the title');
+    assert.ok(ownedOf(window)[0] === titleOf(window), 'nothing is read before the title');
 
     // The ids are the layer's own: on the listed elements and nowhere else, each new (none had an id on the page).
     const ids = screen.getAttribute('aria-owns').split(' ');
@@ -279,10 +281,10 @@ test('Takeoff_results_read_each_label_right_before_its_value_and_every_other_chi
     // No picture but the three empty speeds, nothing hidden, no other name: the labels and values are read as text. An
     // empty speed is read as a value, not a graphic (aria-roledescription "value").
     const pictures = all(window, '[role=img]');
-    assert.deepStrictEqual(pictures, [1, 3, 5].map(r => cellsOf(rows[r])[0]), 'V1, VR and V2');
+    assert.ok(sameNodes(pictures, [1, 3, 5].map(r => cellsOf(rows[r])[0])), 'V1, VR and V2');
     assert.ok(pictures.every(p => p.getAttribute('aria-label') === 'not computed' && nameOf(p) === 'not computed'));
     assert.ok(pictures.every(p => p.getAttribute('aria-roledescription') === 'value'));
-    assert.deepStrictEqual(all(window, '[aria-roledescription]'), pictures, 'nothing else gets one');
+    assert.ok(sameNodes(all(window, '[aria-roledescription]'), pictures), 'nothing else gets one');
     assert.strictEqual(all(window, '.mcdu-screen [aria-hidden]').length, 0);
     assert.strictEqual(all(window, '.mcdu-screen [aria-label]').length, 3);
     // The grid gets its order and nothing else.
@@ -745,22 +747,22 @@ test('The_runway_condition_arrows_press_the_next_code_and_move_to_it_wrapping_ro
 
     assert.ok(arrow(0, 'ArrowDown').defaultPrevented);
     assert.deepStrictEqual(clicks, [1], 'the next code, once');
-    assert.strictEqual(doc.activeElement, items[1], 'and the focus with it');
+    assert.ok(doc.activeElement === items[1], 'and the focus with it');
     assert.ok(arrow(1, 'ArrowRight').defaultPrevented);
     assert.deepStrictEqual(clicks, [1, 2]);
-    assert.strictEqual(doc.activeElement, items[2]);
+    assert.ok(doc.activeElement === items[2]);
     assert.ok(arrow(2, 'ArrowUp').defaultPrevented);
     assert.ok(arrow(1, 'ArrowLeft').defaultPrevented);
     assert.deepStrictEqual(clicks, [1, 2, 1, 0]);
-    assert.strictEqual(doc.activeElement, items[0]);
+    assert.ok(doc.activeElement === items[0]);
 
     // Round the ends.
     assert.ok(arrow(0, 'ArrowUp').defaultPrevented);
     assert.deepStrictEqual(clicks.slice(-1), [5]);
-    assert.strictEqual(doc.activeElement, items[5]);
+    assert.ok(doc.activeElement === items[5]);
     assert.ok(arrow(5, 'ArrowRight').defaultPrevented);
     assert.deepStrictEqual(clicks.slice(-1), [0]);
-    assert.strictEqual(doc.activeElement, items[0]);
+    assert.ok(doc.activeElement === items[0]);
 
     // A held arrow moves once (as a held Enter presses once); an arrow with Alt, Ctrl or the Windows key, and any other
     // key, is the page's.
@@ -772,27 +774,27 @@ test('The_runway_condition_arrows_press_the_next_code_and_move_to_it_wrapping_ro
     assert.strictEqual(arrow(0, 'a').defaultPrevented, false);
     assert.strictEqual(arrow(0, 'Home').defaultPrevented, false);
     assert.strictEqual(clicks.length, count);
-    assert.strictEqual(doc.activeElement, items[0]);
+    assert.ok(doc.activeElement === items[0]);
     // An arrow on any other button the layer made is the page's too.
     const option = doc.querySelector('div.one-click-change');
     let optionClicks = 0;
     option.click = () => { optionClicks++; };
     assert.strictEqual(press(window, option, { key: 'ArrowDown' }).defaultPrevented, false);
     assert.strictEqual(optionClicks, 0);
-    assert.strictEqual(doc.activeElement, items[0]);
+    assert.ok(doc.activeElement === items[0]);
 
     // Enter and Space still press the code itself, and move nothing.
     assert.ok(arrow(3, 'Enter').defaultPrevented);
     assert.ok(arrow(3, ' ').defaultPrevented);
     assert.deepStrictEqual(clicks.slice(-2), [3, 3]);
-    assert.strictEqual(doc.activeElement, items[0]);
+    assert.ok(doc.activeElement === items[0]);
 
     // A code the page disables is passed over by the arrows, and is never the Tab stop.
     items[2].setAttribute('aria-disabled', 'true');
     await turns();
     assert.ok(arrow(1, 'ArrowDown').defaultPrevented);
     assert.deepStrictEqual(clicks.slice(-1), [3]);
-    assert.strictEqual(doc.activeElement, items[3]);
+    assert.ok(doc.activeElement === items[3]);
     items[0].classList.remove('section-selected');
     items[2].classList.add('section-selected');
     await turns();
@@ -825,7 +827,7 @@ test('Typing_in_a_text_box_is_unaffected_by_the_runway_condition_arrows', async 
       assert.strictEqual(press(window, box, { key }).defaultPrevented, false, key);
     }
     assert.strictEqual(clicks, 0);
-    assert.strictEqual(doc.activeElement, icao);
+    assert.ok(doc.activeElement === icao);
   } finally {
     window.close();
   }
@@ -912,9 +914,9 @@ test('The_runway_condition_is_reached_right_after_RUNWAY_in_the_Landing_Tab_orde
     const [icao] = all(window, 'app-keyboard-input input');
     const runway = window.document.querySelector('app-arrival mat-select');
     let order = tabOrder(window);
-    assert.strictEqual(order[0], icao, 'ICAO CODE first');
-    assert.strictEqual(order[1], runway, 'then RUNWAY');
-    assert.strictEqual(order[2], items[0], 'then the runway condition, at its checked code');
+    assert.ok(order[0] === icao, 'ICAO CODE first');
+    assert.ok(order[1] === runway, 'then RUNWAY');
+    assert.ok(order[2] === items[0], 'then the runway condition, at its checked code');
     assert.deepStrictEqual(items.map(i => order.includes(i)), [true, false, false, false, false, false], 'one stop');
     assert.strictEqual(nameOf(order[2]), '6 DRY');
 
@@ -923,7 +925,7 @@ test('The_runway_condition_is_reached_right_after_RUNWAY_in_the_Landing_Tab_orde
     items[3].classList.add('section-selected');
     await turns();
     order = tabOrder(window);
-    assert.strictEqual(order[order.indexOf(runway) + 1], items[3]);
+    assert.ok(order[order.indexOf(runway) + 1] === items[3]);
     assert.deepStrictEqual(items.map(i => order.includes(i)), [false, false, false, true, false, false]);
   } finally {
     window.close();

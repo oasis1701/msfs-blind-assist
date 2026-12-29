@@ -74,7 +74,7 @@ test('a field whose caption sits several wrappers up is still named (Perf "Runwa
 
 test('capture support: findRoot and isVisible exist for tools/coherent.ps1', () => {
   const { A, document } = load('charts-signedout');
-  assert.equal(A.findRoot(), document.getElementById('MSFS_REACT_MOUNT'));
+  assert.ok(A.findRoot() === document.getElementById('MSFS_REACT_MOUNT'));
   assert.equal(A.isVisible(document.querySelector('h1')), true);
   assert.equal(A.isVisible(document.querySelector('.hidden') || document.createElement('i')), false);
 });

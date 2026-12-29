@@ -48,3 +48,7 @@ Reworded 2026-10-07 from "All seven per-aircraft monitor managers are subclasses
 ## MON-11
 
 - `MonitorVariableFilter` must use `OrdinalIgnoreCase`, never `ToLower()`/`ToLowerInvariant()` — tr-TR folds "I" to dotless "ı" and the search silently stops matching.
+
+## MON-12
+
+- The list is a `MonitorManagerListBox`, never a plain `CheckedListBox`. Windows Forms ticks a row of a `CheckOnClick` list on every selection change the list box reports, sparing only the arrow, Home, End and page keys; the jump to the next row beginning with a typed letter is such a change. A pilot typing F to find "Flaps" muted Flaps, with nothing but the row's new "not checked" to say so. `MonitorManagerListBoxTests` holds the plain list's fault as well, so the class can go the day Windows Forms changes. Only Space and a click tick a row.
