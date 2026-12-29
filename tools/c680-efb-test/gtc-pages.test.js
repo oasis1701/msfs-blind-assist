@@ -288,3 +288,9 @@ test('Charts Options: a choice list opened over it is read, not the page under i
   assert.strictEqual(A.press('FAA'), 'ok');
   assert.deepStrictEqual(pressed, ['FAA']);
 });
+
+test('Nearest VOR: a frequency button says its station (captured 2026-12-29)', () => {
+  const r = rows(load('nearest-vor').A);
+  assert.ok(r.includes('[BRG 163°, DIS 4.9 NM, SAF SANTA FE]'), r.join('\n'));
+  assert.ok(r.includes('[BRG 163°, DIS 4.9 NM, SAF SANTA FE: 110.60]'), r.join('\n'));
+});

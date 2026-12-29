@@ -286,7 +286,12 @@
     // "BVI4MF / EGNX-EKCH / Ready for Import" beside an [Import] or [Request] button, and read as
     // four bare "Request" buttons without it (measured 2026-09-15).
     var rt = item ? rowText(item) : "";
-    if (rt) return rt + ", " + label;
+    if (rt) {
+      // A later button of the row says whose it is: Nearest VOR's and Nearest Weather's frequency buttons read
+      // "BRG 163°, DIS 4.9 NM, 110.60" beside "…, SAF SANTA FE" (2026-12-29).
+      var named = liveRowButtons(item), whose = named.length >= 2 && named[0] !== e && !BARE_VALUE.test(labelOf(named[0])) ? labelOf(named[0]) : "";
+      return rt + ", " + (whose && base.indexOf(whose) < 0 ? whose + ": " : "") + label;
+    }
     // A group title beside the buttons ("XPDR/TCAS Mode", "Altitude Display", "ADS-B" over their
     // choices; the Exterior Lights <label> "Navigation" before On / Off) names them.
     var gl = groupLabel(e);
