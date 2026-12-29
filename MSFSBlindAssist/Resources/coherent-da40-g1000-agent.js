@@ -5657,12 +5657,14 @@
         return out;
     };
 
-    /// The rows of the second list and of the PFD at rest, as lines.
+    /// The rows of the second list and of the PFD at rest, as lines. The rows indented under a
+    /// heading there are the CAS messages, the alerts and the engine strip: their state is
+    /// "moving", for they change on their own and never because of a key (DA40G-2).
     A.W.asLines = function (rows) {
         return rows.filter(function (r) { return String(r).trim(); }).map(function (r) {
             var kind = /^Altimeter setting: /.test(r) ? "baro" : /^Transponder: /.test(r) ? "xpdr" : "text";
             if (A.side() !== "PFD") kind = "text";
-            return A.W.line(0, kind, r);
+            return A.W.line(0, kind, r, { state: /^ /.test(r) ? "moving" : "" });
         });
     };
 

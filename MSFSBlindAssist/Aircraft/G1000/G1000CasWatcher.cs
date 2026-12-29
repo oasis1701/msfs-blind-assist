@@ -7,7 +7,7 @@ namespace MSFSBlindAssist.Aircraft.G1000;
 
 /// <summary>
 /// An aircraft flown through the stock Working Title G1000's display windows
-/// (<see cref="Forms.DA40.CowsDA40DisplayForm"/>): the COWS DA40 and the Cessna 172. The window
+/// (<see cref="Forms.G1000.G1000Window"/>): the COWS DA40 and the Cessna 172. The window
 /// hands it what it reads, and MainForm starts and stops its CAS watcher in both
 /// <c>MainForm_Load</c> and <c>SwitchAircraft</c> (DA40S-7).
 /// </summary>

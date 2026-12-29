@@ -859,7 +859,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
             // KEYED BY DISPLAY, not by form type: both windows are the same class, so
             // the type-keyed tracker handed Alt+N the PFD window it had already opened.
             ShowTrackedWindow("DA40_PFD",
-                () => new Forms.DA40.CowsDA40DisplayForm(
+                () => new Forms.G1000.G1000Window(
                     "G1000 PFD", "AS1000_PFD", "PFD", simConnect, announcer, this),
                 w => w.ShowForm());
             return true;
@@ -876,7 +876,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
             else
                 hotkeyManager?.ExitOutputHotkeyMode();
             ShowTrackedWindow("DA40_MFD",
-                () => new Forms.DA40.CowsDA40DisplayForm(
+                () => new Forms.G1000.G1000Window(
                     "G1000 MFD", "AS1000_MFD", "MFD", simConnect, announcer, this),
                 w => w.ShowForm());
             return true;

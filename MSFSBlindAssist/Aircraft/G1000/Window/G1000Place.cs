@@ -10,10 +10,14 @@ public sealed class G1000Place
     /// <summary>The screens under the one showing, each with the line it was left on, the page first.</summary>
     private readonly List<(string View, G1000Line? Line, int Index)> _under = new();
 
+    /// <summary>Whether the last <see cref="After"/> was a window closing: the pilot is back where they were, so its title is no news.</summary>
+    public bool Returned { get; private set; }
+
     /// <summary>The line to select in <paramref name="now"/>, -1 when it has none. <paramref name="selected"/>
     /// is the line the pilot is on in <paramref name="before"/>, the screen the list shows now.</summary>
     public int After(G1000Screen? before, int selected, G1000Screen now)
     {
+        Returned = false;
         if (before == null || before.Page != now.Page)
         {
             _under.Clear();
@@ -29,6 +33,7 @@ public sealed class G1000Place
         {
             var (_, left, index) = _under[back];
             _under.RemoveRange(back, _under.Count - back);
+            Returned = true;
             return left != null ? Follow(left, index, now) : Landing(now);
         }
         if (now.Over) _under.Add((before.View, line, selected));
@@ -50,7 +55,7 @@ public sealed class G1000Place
                 if (now.Lines[i].Id == line.Id) return i;
 
         int found = Nearest(now, index, l => l.Text == line.Text);
-        if (found < 0 && NameOf(line) is { } name) found = Nearest(now, index, l => NameOf(l) == name);
+        if (found < 0 && G1000Screen.NameOf(line) is { } name) found = Nearest(now, index, l => G1000Screen.NameOf(l) == name);
         return found >= 0 ? found : Math.Min(index, now.Lines.Count - 1);
     }
 
@@ -60,12 +65,5 @@ public sealed class G1000Place
         for (int i = 0; i < now.Lines.Count; i++)
             if (matches(now.Lines[i]) && (best < 0 || Math.Abs(i - index) < Math.Abs(best - index))) best = i;
         return best;
-    }
-
-    /// <summary>What a line is called whatever it reads now: a leg's waypoint, else the words before the colon.</summary>
-    private static string? NameOf(G1000Line line)
-    {
-        int end = line.Text.IndexOf(line.Kind == G1000Kind.Leg ? "," : ": ", StringComparison.Ordinal);
-        return end > 0 ? line.Text[..end] : line.Kind == G1000Kind.Leg ? line.Text : null;
     }
 }

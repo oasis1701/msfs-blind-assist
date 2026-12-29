@@ -254,6 +254,17 @@ test('the PFD at rest lists its messages, modes and instruments; a window sends 
   assert.ok(r.extra.some(l => l.kind === 'baro'));
 });
 
+test('what moves on its own under a heading says so, and only that', () => {
+  const g = F.start('PFD');
+  g.doc.body.appendChild(F.el('div.cas-display', F.el('div.annunciation.caution', 'PITOT HT OFF')));
+  g.doc.body.appendChild(F.el('div.pressure-box', '29.92IN'));
+  const r = g.read();
+  assert.equal(find(r, 'Caution: PITOT HT OFF').state, 'moving');
+  assert.equal(find(r, 'CAS messages: 1').state, '');
+  assert.equal(find(r, 'Autopilot: ').state, '');
+  assert.equal(find(r, 'Altimeter setting: ').state, '');
+});
+
 test('the softkeys carry their number and whether they are dimmed', () => {
   const g = setup();
   F.softkeys(['Engine', '', 'Activate*']);

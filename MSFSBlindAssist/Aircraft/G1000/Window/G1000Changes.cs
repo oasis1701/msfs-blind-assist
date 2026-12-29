@@ -1,0 +1,40 @@
+namespace MSFSBlindAssist.Aircraft.G1000.Window;
+
+/// <summary>
+/// What a key changed on the display: the first line that reads differently, a line that moves with the
+/// clock or the aeroplane left out (DA40G-2). Lines are matched by their control, else by their name and
+/// which line of that name they are, never by position, because a key can add a line above.
+/// </summary>
+public static class G1000Changes
+{
+    public static string First(G1000Screen before, G1000Screen after)
+    {
+        var old = Named(before).ToDictionary(p => p.Key, p => p.Line.Text);
+        foreach (var (key, line) in Named(after))
+            if (line.State != "moving" && !(line.Id == 0 && ChangesOnItsOwn(G1000Screen.NameOf(line)!))
+                && old.TryGetValue(key, out string? was) && was != line.Text) return line.Text;
+        return "";
+    }
+
+    private static IEnumerable<(string Key, G1000Line Line)> Named(G1000Screen screen)
+    {
+        var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var line in screen.Lines.Concat(screen.Extra))
+        {
+            // A control's swap line has an id of its own, so an id names one line.
+            string? name = line.Id > 0 ? FormattableString.Invariant($"id {line.Id}") : G1000Screen.NameOf(line);
+            if (name == null) continue;
+            int n = seen.GetValueOrDefault(name);
+            seen[name] = n + 1;
+            yield return (FormattableString.Invariant($"{name}#{n}"), line);
+        }
+    }
+
+    /// <summary>Rows that move with the clock or the aeroplane and that no key sets.</summary>
+    public static bool ChangesOnItsOwn(string name) => name switch
+    {
+        "Time" or "Information bar" or "Data bar" or "Active waypoint" or "Wind" or "Cross track" or "Vertical deviation"
+            or "DME" or "CAS messages" or "Alert messages" or "Waypoint alert" => true,   // the last, a turn countdown
+        _ => name.StartsWith("Bearing pointer", StringComparison.Ordinal)
+    };
+}

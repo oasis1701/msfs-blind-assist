@@ -48,7 +48,7 @@ public class CowsDA40CasSocketHandoverTests
     public void ThePfdWindowLendsItsSocketWhenItTakesIt()
     {
         string src = File.ReadAllText(Path.Combine(RepoRoot(),
-            "MSFSBlindAssist", "Forms", "DA40", "CowsDA40DisplayForm.cs"));
+            "MSFSBlindAssist", "Forms", "G1000", "G1000Window.cs"));
         Assert.Contains("SuspendCasMonitor(true, _client.InvokeAsync)", src);
     }
 }

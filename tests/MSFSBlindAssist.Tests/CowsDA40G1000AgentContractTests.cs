@@ -70,6 +70,31 @@ public class CowsDA40G1000AgentContractTests
         }
     }
 
+    /// <summary>The new window's half: every function it calls, and every verb it sends, is the agent's.</summary>
+    [Fact]
+    public void EveryAgentFunctionAndVerbTheG1000WindowUsesExists()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "MSFSBlindAssist.sln"))) dir = dir.Parent;
+        string app = Path.Combine(dir!.FullName, "MSFSBlindAssist");
+        string agent = Agent();
+        string window = string.Concat(Directory.GetFiles(Path.Combine(app, "Forms", "G1000"), "*.cs").Select(File.ReadAllText));
+        string keys = File.ReadAllText(Path.Combine(app, "Aircraft", "G1000", "Window", "G1000Keys.cs"));
+
+        var called = Regex.Matches(window, @"__MSFSBA_DA40G1000\.(\w+)\(").Select(m => m.Groups[1].Value).Distinct().ToList();
+        Assert.Contains("winRead", called);
+        Assert.Contains("winAct", called);
+        Assert.All(called, name => Assert.Contains("A." + name + " = function", agent, StringComparison.Ordinal));
+
+        var verbs = Regex.Matches(window, @"ActAsync\([^,()]+(?:\.Id)?, ""(\w+)""").Concat(Regex.Matches(keys, @"Act\((?:\w+(?:\.\w+)? == ""\w+"" \? |up \? )?""(\w+)""(?: : ""(\w+)"")?"))
+            .SelectMany(m => new[] { m.Groups[1].Value, m.Groups[2].Value }).Where(v => v.Length > 0).Concat(new[] { "menu", "directto" }).Distinct().ToList();
+        Assert.Contains("ent", verbs);
+        Assert.Contains("focus", verbs);
+        Assert.Contains("dec", verbs);
+        Assert.Contains("altclr", verbs);
+        Assert.All(verbs, v => Assert.Matches(@"(case|verb ===) """ + v + @"""", agent));
+    }
+
     [Fact]
     public void TheWindowsScrapeEntryPointExists()
     {

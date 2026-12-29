@@ -12,7 +12,8 @@ public enum G1000Kind
 /// One line. <paramref name="Id"/> is the control it stands for, 0 for a line that stands for none.
 /// <paramref name="State"/> is a check line's "checked" or "not checked", a standby frequency's
 /// "tuning", "radio" on the MFD's read-only radios, "runway" on a flight plan line that opens Set
-/// Runway, and "pick" on a list item that Enter chooses instead of selecting.
+/// Runway, "pick" on a list item that Enter chooses instead of selecting, and "moving" on a CAS message,
+/// an alert or an engine gauge, which changes on its own.
 /// </summary>
 public sealed record G1000Line(int Id, G1000Kind Kind, string Text, bool Dim, bool Current, string State);
 
@@ -60,6 +61,18 @@ public sealed record G1000Screen(string Side, string View, string Page, string T
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 
     private static bool Flag(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+
+    /// <summary>What a line is called whatever it reads now: a leg's waypoint, a radio, else the words before
+    /// the colon; null for a line that has no such name.</summary>
+    public static string? NameOf(G1000Line line)
+    {
+        if (line.Kind == G1000Kind.Leg) return line.Text.Split(',')[0];
+        string[] words = line.Text.Split(' ');
+        if (line.State == "radio" && words.Length > 2) return words[0] + " " + words[1];
+        if (line.Kind is G1000Kind.RadioActive or G1000Kind.RadioStandby && words.Length > 3) return string.Join(' ', words.Take(3));
+        int colon = line.Text.IndexOf(": ", StringComparison.Ordinal);
+        return colon > 0 ? line.Text[..colon] : null;
+    }
 
     /// <summary>The line as the list shows it: its words, then what it is, in the A350 and A380 windows' words.</summary>
     public static string Shown(G1000Line line)
