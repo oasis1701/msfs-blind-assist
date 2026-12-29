@@ -271,6 +271,42 @@ test('what moves on its own under a heading says so, and only that', () => {
   assert.equal(find(r, 'Altimeter setting: ').state, '');
 });
 
+// The page the MFD starts on. It is a picture with no control, and its list was empty (KPDK, 2026-12-29).
+function mapPage(range) {
+  const g = F.start('MFD');
+  g.service.setPage(new F.View('NavMapPage', F.el('div.mfd-page.open', F.el('div.mfd-navmap',
+    [F.el('div.map-range-display', range), F.el('div.map-orientation', 'NORTH UP')]))));
+  g.doc.body.appendChild(F.el('div.nav-data-bar', 'GS 0 KT'));
+  return g;
+}
+
+test('a page that is only a map lists the map\'s own words, and the second list does not repeat them', () => {
+  const r = mapPage('25 NM').read();
+  assert.deepStrictEqual(texts(r), ['Map orientation: NORTH UP', 'Map range: 25 NM', 'Map detail: all']);
+  assert.deepStrictEqual(kinds(r), ['text', 'text', 'text']);
+  assert.deepStrictEqual(r.extra.filter(l => l.text.startsWith('Map ')), []);
+});
+
+test('an automatic map range is said once on the map page', () => {
+  assert.deepStrictEqual(texts(mapPage('AUTO 25 NM').read()), ['Map orientation: NORTH UP', 'Map range: AUTO 25 NM', 'Map detail: all']);
+});
+
+test('a page with controls keeps its small map in the second list', () => {
+  const g = setup();
+  g.page.element.appendChild(F.el('div.map-range-display', '15 NM'));
+  const r = g.read();
+  assert.ok(!texts(r).some(t => t.startsWith('Map range')));
+  assert.ok(r.extra.some(l => l.text === 'Map range: 15 NM'));
+});
+
+test('a window open over the map page sends the map to the second list', () => {
+  const g = mapPage('25 NM');
+  g.service.open(F.messageDialog('Reset?', [['OK']]));
+  const r = g.read();
+  assert.deepStrictEqual(texts(r), ['OK']);
+  assert.ok(r.extra.some(l => l.text === 'Map range: 25 NM'));
+});
+
 test('the softkeys carry their number and whether they are dimmed', () => {
   const g = setup();
   F.softkeys(['Engine', '', 'Activate*']);

@@ -414,7 +414,11 @@ public sealed partial class G1000Window
         if (_screen == null) { Say(NoAnswer); return; }
         string answer = await Invoke($"window.__MSFSBA_DA40G1000 && window.__MSFSBA_DA40G1000.goPage({JsonSerializer.Serialize(page)})");
         if (_disposed) return;
-        if (answer.StartsWith("ok|", StringComparison.Ordinal)) await AfterAsync(null);
+        if (answer.StartsWith("ok|", StringComparison.Ordinal))
+        {
+            _place.WindowReplaced();
+            await AfterAsync(null);
+        }
         else await FailedAsync(answer.Length > 0 ? "The page did not open" : NoAnswer);
     });
 

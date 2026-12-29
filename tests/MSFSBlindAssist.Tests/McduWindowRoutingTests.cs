@@ -78,7 +78,8 @@ public class McduWindowRoutingTests
         // before MainForm's routing is ever asked.
         Assert.True(CowsDA40Definition.OpensMfdWindow(HotkeyAction.ShowFenixMCDU));
         Assert.True(CowsDA40Definition.OpensMfdWindow(HotkeyAction.ReadDisplayMFD));
-        Assert.True(CowsDA40Definition.OpensMfdWindow(HotkeyAction.ReadDisplayND));
+        // Alt+N is the navigation display on the airliners, and the DA40 has none.
+        Assert.False(CowsDA40Definition.OpensMfdWindow(HotkeyAction.ReadDisplayND));
         Assert.False(CowsDA40Definition.OpensMfdWindow(HotkeyAction.ReadDisplayPFD));
     }
 }

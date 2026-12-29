@@ -816,7 +816,9 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         => new Dictionary<string, string>();
 
     /// <summary>
-    /// The keys that open the G1000 MFD window: Alt+M, Alt+N, and input mode Shift+M.
+    /// The keys that open the G1000 MFD window: output mode Alt+M and input mode Shift+M. Alt+N,
+    /// the navigation display's key, opened it too until the owner took it away (2026-12-29): the
+    /// aeroplane has no ND.
     ///
     /// ⚠️ Shift+M is the MCDU key on every airliner (<see cref="Hotkeys.HotkeyAction.ShowFenixMCDU"/>,
     /// named for the aircraft that had it first) and this aeroplane has no MCDU. Unanswered
@@ -826,9 +828,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     /// that, the same remapping Alt+S, Alt+I and Alt+E already make for this aeroplane.
     /// </summary>
     public static bool OpensMfdWindow(Hotkeys.HotkeyAction action) =>
-        action is Hotkeys.HotkeyAction.ReadDisplayND
-            or Hotkeys.HotkeyAction.ReadDisplayMFD
-            or Hotkeys.HotkeyAction.ShowFenixMCDU;
+        action is Hotkeys.HotkeyAction.ReadDisplayMFD or Hotkeys.HotkeyAction.ShowFenixMCDU;
 
     /// <summary>
     /// Ctrl+M opens this aircraft's Monitor Manager, where the pilot ticks and un-ticks
@@ -849,15 +849,12 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
 
         if (HandleDA40Readout(action, simConnect, announcer, parentForm)) return true;
 
-        // Alt+P and Alt+N. The display windows are DIRECT Alt keys app-wide - the A380
-        // uses Alt+E, Alt+S, Alt+N, Alt+P and Alt+I for exactly this - so the DA40 follows
-        // the same convention rather than inventing a parallel output-mode chord. The MFD
-        // borrows the ND key, which this aeroplane has no other use for.
+        // Output mode Alt+P, the PFD's key on every aircraft that has a window for one.
         if (action == Hotkeys.HotkeyAction.ReadDisplayPFD)
         {
             hotkeyManager?.ExitOutputHotkeyMode();
             // KEYED BY DISPLAY, not by form type: both windows are the same class, so
-            // the type-keyed tracker handed Alt+N the PFD window it had already opened.
+            // the type-keyed tracker handed the MFD's key the PFD window it had already opened.
             ShowTrackedWindow("DA40_PFD",
                 () => new Forms.G1000.G1000Window(
                     "G1000 PFD", "AS1000_PFD", "PFD", simConnect, announcer, this),
@@ -865,10 +862,8 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
             return true;
         }
 
-        // Alt+M and Alt+N both open it. M is the obvious letter on a G1000 - the aeroplane
-        // has a PFD and an MFD and no ND at all - and N is kept because the docs have said
-        // so since the window was built. Input mode Shift+M, the MCDU key on every
-        // airliner, opens it too: see OpensMfdWindow.
+        // Output mode Alt+M, and input mode Shift+M, the MCDU key on every airliner: see
+        // OpensMfdWindow.
         if (OpensMfdWindow(action))
         {
             if (action == Hotkeys.HotkeyAction.ShowFenixMCDU)

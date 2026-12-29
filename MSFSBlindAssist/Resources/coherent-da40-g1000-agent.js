@@ -5818,6 +5818,16 @@
             } else {
                 A.pushMfdStatus(rows);
                 A.pushMap(rows);
+                // The Navigation Map has no control and is the page the MFD starts on: its words are
+                // the page's lines there, and stay in the second list for a small map beside controls.
+                if (!r.over && !r.lines.some(function (l) { return l.id > 0; })) {
+                    var isMap = function (x) { return /^Map /.test(x); }, map = rows.filter(isMap);
+                    var words = map.join(" ").toUpperCase().match(/[A-Z0-9.]+/g) || [];
+                    r.lines = A.W.asLines(map).concat(r.lines.filter(function (l) {
+                        return (l.text.toUpperCase().match(/[A-Z0-9.]+/g) || []).some(function (w) { return words.indexOf(w) < 0; });
+                    }));
+                    rows = rows.filter(function (x) { return !isMap(x); });
+                }
             }
             r.extra = r.extra.concat(A.W.radioLines());
             if (r.side === "PFD") {

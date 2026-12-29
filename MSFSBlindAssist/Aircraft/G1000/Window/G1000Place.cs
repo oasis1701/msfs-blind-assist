@@ -13,11 +13,19 @@ public sealed class G1000Place
     /// <summary>Whether the last <see cref="After"/> was a window closing: the pilot is back where they were, so its title is no news.</summary>
     public bool Returned { get; private set; }
 
+    private bool _replaced;
+
+    /// <summary>The page box shuts every open window before it opens the next, so the one the next <see cref="After"/> finds
+    /// has nothing but the page under it, and none of those passed through is there to come back to.</summary>
+    public void WindowReplaced() => _replaced = true;
+
     /// <summary>The line to select in <paramref name="now"/>, -1 when it has none. <paramref name="selected"/>
     /// is the line the pilot is on in <paramref name="before"/>, the screen the list shows now.</summary>
     public int After(G1000Screen? before, int selected, G1000Screen now)
     {
         Returned = false;
+        bool replaced = _replaced;
+        _replaced = false;
         if (before == null || before.Page != now.Page)
         {
             _under.Clear();
@@ -28,6 +36,7 @@ public sealed class G1000Place
         if (before.View == now.View)
             return before.Question == now.Question && line != null && !IsAnotherList(before, now) ? Follow(line, selected, now) : Landing(now);
 
+        if (replaced) _under.RemoveAll(u => u.View != now.Page);
         int back = _under.FindIndex(u => u.View == now.View);
         if (back >= 0)
         {
@@ -36,7 +45,7 @@ public sealed class G1000Place
             Returned = true;
             return left != null ? Follow(left, index, now) : Landing(now);
         }
-        if (now.Over) _under.Add((before.View, line, selected));
+        if (now.Over && !(replaced && before.Over)) _under.Add((before.View, line, selected));
         return Landing(now);
     }
 

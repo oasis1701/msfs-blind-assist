@@ -300,6 +300,40 @@ public class G1000WindowTests
         Assert.Equal(-1, rig.Window.GoTo.SelectedIndex);
     }
 
+    /// <summary>The box closes the window that is open before it opens the next, so going back to an earlier one is an opening
+    /// too. It was heard as "Timer and References closed" (DA40, 2026-12-29).</summary>
+    [Fact]
+    public void ThePfdsPageBoxAlwaysNamesTheWindowItOpens()
+    {
+        var rest = Setup with { Side = "PFD", View = "", Page = "", Title = "" };
+        using var rig = new G1000WindowRig(rest, "PFD") { Pages = "PFD|Nearest Airports|Nearest\nPFD|Timer and References|TimerRef" };
+        rig.OnAct = (_, verb, key) =>
+        {
+            rig.Screen = verb == "back" ? rest : key switch
+            {
+                "Nearest" => Over(rest, "Nearest", "Nearest Airports", L(40, G1000Kind.Item, "KPDK")),
+                "TimerRef" => Over(rest, "TimerRef", "Timer and References", L(50, G1000Kind.Digits, "Timer: 0:00:00")),
+                _ => rest
+            };
+            return "";
+        };
+        rig.Drew("a");
+        rig.Window.ActiveControl = rig.Window.GoTo;
+        foreach (int page in new[] { 0, 1, 0, 1 })
+        {
+            rig.Choose(page);
+            rig.Clock = rig.Clock.AddSeconds(1);
+            rig.Window.GoToTick();
+        }
+        Assert.Equal(new[] { "Nearest Airports", "Timer and References", "Nearest Airports", "Timer and References" }, rig.Speech.All);
+
+        // One Backspace is then the way out, whichever windows were passed through.
+        rig.Window.ActiveControl = rig.List;
+        rig.Press(Keys.Back);
+        Assert.Equal("0 back TimerRef", rig.Acts.Last());
+        Assert.False(rig.Screen!.Over);
+    }
+
     [Fact]
     public void APageChosenWhileAPressRunsIsOpenedOnceItIsDone()
     {
