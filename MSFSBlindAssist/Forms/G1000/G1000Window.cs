@@ -452,7 +452,7 @@ public sealed partial class G1000Window : Form
                     else _ = RunAsync(G1000Keys.Backspace(_screen, _scratchpad.Text), null);
                     return true;
                 // With a window open, and on the PFD, these move through the lines, so a half-finished window is never thrown away.
-                case Keys.PageUp or Keys.PageDown when on == _list && _side == "MFD" && _screen is { Over: false, Dark: false, Startup: false }:
+                case Keys.PageUp or Keys.PageDown when on == _list && _side != "PFD" && _screen is { Over: false, Dark: false, Startup: false }:
                     StepPage(keyData == Keys.PageDown);
                     return true;
             }
