@@ -87,7 +87,7 @@ public static class G1000Keys
 
     public static G1000Action Delete(G1000Line line) =>
         line.Dim ? Say(Unavailable)
-        : line.Kind == G1000Kind.Leg ? Act("clr", keeps: true)
+        : line.Kind == G1000Kind.Leg || line is { Kind: G1000Kind.Text, State: "heading" } ? Act("clr", keeps: true)
         : line.Kind == G1000Kind.Edit ? Act("empty", keeps: true)
         : Say(CannotClear);
 

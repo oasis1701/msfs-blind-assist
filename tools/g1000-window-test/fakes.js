@@ -379,11 +379,11 @@ class FPLEmptyRow extends HardwareUiControl {
 }
 
 class FPLHeader extends HardwareUiControl {
-  constructor(name) { super(); this.element = el('div.header-name', el('span', name)); this.rootRef = ref(this.element); }
+  constructor(name, props) { super({ onClr: props && props.onClrHeader }); this.element = el('div.header-name', el('span', name)); this.rootRef = ref(this.element); }
 }
 
 function section(id, header, legs, emptyRow, props) {
-  const h = new FPLHeader(header);
+  const h = new FPLHeader(header, props);
   const list = new HwList(legs);
   if (!legs.length) list.setDisabled(true);
   const e = new FPLEmptyRow(emptyRow, props);

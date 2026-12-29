@@ -12,7 +12,8 @@ public enum G1000Kind
 /// One line. <paramref name="Id"/> is the control it stands for, 0 for a line that stands for none.
 /// <paramref name="State"/> is a check line's "checked" or "not checked", a standby frequency's
 /// "tuning", "radio" on the MFD's read-only radios, "runway" on a flight plan line that opens Set
-/// Runway, "pick" on a list item that Enter chooses instead of selecting, and "moving" on a CAS message,
+/// Runway, "pick" on a list item that Enter chooses instead of selecting, "heading" on a
+/// flight plan heading, which Delete can clear with all that is under it, and "moving" on a CAS message,
 /// an alert or an engine gauge, which changes on its own.
 /// </summary>
 public sealed record G1000Line(int Id, G1000Kind Kind, string Text, bool Dim, bool Current, string State);
@@ -79,7 +80,7 @@ public sealed record G1000Screen(string Side, string View, string Page, string T
     {
         string kind = line.Kind switch
         {
-            G1000Kind.Text => "",
+            G1000Kind.Text => line.State == "heading" ? "heading" : "",
             G1000Kind.Combo => "combo box, collapsed",
             G1000Kind.Edit or G1000Kind.Number or G1000Kind.Digits or G1000Kind.Blank or G1000Kind.Baro or G1000Kind.Xpdr => "edit",
             G1000Kind.RadioStandby => line.State == "tuning" ? "tuning, edit" : "edit",

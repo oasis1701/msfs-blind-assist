@@ -352,7 +352,8 @@ public sealed partial class G1000Window
         var after = line == null ? null : Same(now, line);
         if (after != null && selecting) Say(after.Text + ", selected");
         else if (after != null && (after.Text != line!.Text || after.State != line.State)) Say(Spoken(after));
-        else Say(G1000Changes.First(Settings(before), Settings(now)) is { Length: > 0 } other ? other : NoChange);
+        else Say(G1000Changes.First(Settings(before), Settings(now)) is { Length: > 0 } other ? other
+            : line?.State == "heading" ? G1000Keys.CannotClear : NoChange);   // a plain heading: Delete is its only key
     }
 
     private static bool Answers(G1000Screen before, G1000Screen now, G1000Line? line)

@@ -110,6 +110,31 @@ public class G1000WindowActionTests
         Assert.Equal(new[] { "Remove AHN?" }, rig.Speech.All);
     }
 
+    /// <summary>The owner, 2026-12-29: Delete on a heading removes the whole departure, arrival, approach or airway, and the G1000 asks first.</summary>
+    [Fact]
+    public void DeleteOnAHeadingAsksToRemoveItAllAndAPlainHeadingCannotBeCleared()
+    {
+        var plan = Page("FPLPage", "FPL", L(5, G1000Kind.Text, "Airway - V222.MTL", "heading"), L(6, G1000Kind.Text, "Enroute", "heading"), L(10, G1000Kind.Leg, "MTL, 127°"));
+        using var rig = Rig(plan, "Airway");
+        Assert.Equal("Airway - V222.MTL, heading", rig.Row);
+        rig.OnAct = (id, _, _) =>
+        {
+            if (id == 5) rig.Screen = Over(plan, "MessageDialog", "", L(20, G1000Kind.Button, "OK")) with { Question = "Remove V222 from flight plan?" };
+            return "";
+        };
+        rig.Press(Keys.Delete);
+        Assert.Equal(new[] { "Remove V222 from flight plan?" }, rig.Speech.All);
+
+        rig.Screen = plan;
+        rig.Drew("b");
+        rig.Speech.All.Clear();
+        rig.Select("Enroute");
+        rig.Press(Keys.Delete);
+        rig.Enter();
+        Assert.Equal(new[] { "5 clr", "6 clr" }, rig.Acts);
+        Assert.Equal(new[] { "Cannot be cleared", "Nothing to press on this line" }, rig.Speech.All);
+    }
+
     [Fact]
     public void ATickSaysTheItemAndItsState()
     {

@@ -5430,7 +5430,11 @@
             return o.dim ? null : A.W.line(id, "blank", A.W.segmentOf(el) + ", blank row", o);
         }
         if (el && classList(el).indexOf("header-name") >= 0) {
-            return o.dim ? null : A.W.line(0, "text", spacedText(el), {});
+            if (o.dim) return null;
+            // CLR on a heading removes the whole departure, arrival, approach or airway, and the
+            // G1000 asks first; on a plain one its own handler does nothing (FPLSection*.onClrHeader).
+            var clears = !!(c.props && typeof c.props.onClr === "function");
+            return A.W.line(clears ? id : 0, "text", spacedText(el), { state: clears ? "heading" : "" });
         }
 
         // ---- the aircraft's checklist

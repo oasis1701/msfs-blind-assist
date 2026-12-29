@@ -47,6 +47,23 @@ test('a page loaded afresh does not take up the ids of the one before', () => {
   assert.notEqual(id(tenButtons(), 'Button 1'), first);
 });
 
+test('clr on a heading reaches the heading and no leg', () => {
+  const g = F.start('MFD');
+  let header = null, leg = null;
+  const props = { onClrHeader: c => { header = c || true; return true; }, onClr: c => { leg = c; return true; } };
+  const airway = F.section('enroute', 'Airway - V222.MTL', [new F.FixInfo('AHN', '064', '52.3', 0, props)], false, props);
+  const plain = F.section('destination', 'Destination - KCHA', [new F.FixInfo('KCHA', '010', '20', 0, props)], false);
+  g.page = g.service.setPage(F.flightPlanPage([airway, plain]));
+  const line = g.line('Airway - V222.MTL');
+  assert.equal(line.kind, 'text');
+  assert.equal(line.state, 'heading');
+  assert.deepStrictEqual(g.act(line.id, 'clr'), { ok: true });
+  assert.ok(header);
+  assert.equal(leg, null);
+  // One the G1000 gives no CLR of its own stays a line for reading.
+  assert.equal(g.line('Destination - KCHA').id, 0);
+});
+
 test('ent on the ninth field presses it and no other', () => {
   const g = tenButtons();
   assert.deepStrictEqual(g.act(id(g, 'Button 9'), 'ent'), { ok: true });
