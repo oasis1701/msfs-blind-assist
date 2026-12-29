@@ -314,6 +314,78 @@ test('the page selector over a page still reads the page', () => {
   assert.ok(find(r, 'Temperature: Celsius').id > 0);
 });
 
+// The three windows below are the PFD's own markup, read off the display on 2026-12-29.
+test('the timer window names its timer, its direction and the minimums', () => {
+  const g = F.start('PFD');
+  const v = new F.View('TimerRef', F.el('div.popout-dialog.open'));
+  const timer = v.add(new F.DigitsInput([0, 0, 0, 0, 0], [':', '', ':'])), way = v.add(new F.SelectControl(['Up', 'Dn'], 'Up'));
+  const on = v.add(new F.ArrowToggle(['Off', 'Baro'], 0)), feet = v.add(new F.NumberInput(500));
+  timer.element.firstElementChild.classList.add('timerref-timer-container');
+  way.element.classList.add('timerref-timer-updown');
+  on.element.classList.add('timerref-mins-toggle');
+  v.element.appendChild(F.el('div.timerref-container', [F.el('div.timerref-timer-title', 'Timer'), timer.element, way.element,
+    F.el('div.timerref-mins-title', 'MINS'), on.element, F.el('div.timerref-mins-value', feet.element)]));
+  g.service.open(v);
+  assert.deepStrictEqual(g.read().lines.filter(l => l.id > 0).map(l => [l.text, l.kind]),
+    [['Timer: 0:00:00', 'digits'], ['Timer direction: Up', 'combo'], ['Minimums: Off', 'spin'], ['Minimums altitude: 500', 'spin']]);
+});
+
+test('the ADF window names both frequencies, the modes and the volume', () => {
+  const g = F.start('PFD');
+  const v = new F.View('ADFDME', F.el('div.popout-dialog.open'));
+  const adf = v.add(new F.DigitsInput([1, 4, 0, 0, 0], ['', '', '', '.'])); adf.props.adfInputSubject = {};
+  adf.element.firstElementChild.classList.add('ADFDME-standby-adf');
+  const mode = v.add(new F.ArrowToggle(['ANT', 'ADF'], 1)), dme = v.add(new F.ArrowToggle(['NAV1', 'NAV2'], 0));
+  mode.element.classList.add('ADFDME-adf-select-toggle'); dme.element.classList.add('ADFDME-dme-select-toggle');
+  [F.el('h1', 'ADF/DME TUNING'), F.el('div.ADFDME-adf-row1', [F.el('div', 'ADF'), F.el('div.ADFDME-active-adf', '890.0'), F.el('div', adf.element)]),
+    F.el('div.ADFDME-adf-row2', [F.el('div', 'MODE'), mode.element, F.el('div', 'VOL'), F.el('div.cyan', '100%')]),
+    F.el('div.ADFDME-dme-row1', [F.el('div', 'DME'), F.el('div', 'MODE'), F.el('div', dme.element)]),
+    F.el('div.ADFDME-ent-transfer', 'ENT TO TRANSFER')].forEach(x => v.element.appendChild(x));
+  g.service.open(v);
+  assert.deepStrictEqual(texts(g.read()), ['ADF standby: 1400.0', 'ADF, swap active and standby', 'ADF mode: ADF', 'DME mode: NAV1', 'ADF active: 890.0', 'ADF volume: 100%']);
+});
+
+test('each backlight line says which light it is', () => {
+  const g = F.start('PFD');
+  const v = new F.View('PFDSetup', F.el('div.popout-dialog.open'));
+  ['PFD', 'MFD'].forEach(name => {
+    const what = v.add(new F.ArrowToggle([name + ' Display', name + ' Key'], 0)), mode = v.add(new F.SelectControl(['Auto', 'Manual'], 'Auto'));
+    v.element.appendChild(F.el('div.pfd-setup-row', [F.el('div.pfd-setup-mode-toggle', what.element),
+      F.el('div.pfd-setup-item-block', [F.el('div.pfd-setup-mode-switch', mode.element)])]));
+  });
+  g.service.open(v);
+  assert.deepStrictEqual(g.read().lines.filter(l => l.id > 0).map(l => [l.text, l.kind]), [['Light: PFD Display', 'spin'], ['PFD Display mode: Auto', 'combo'],
+    ['Light: MFD Display', 'spin'], ['MFD Display mode: Auto', 'combo']]);
+});
+
+test('a list entry that keeps no element is the row at its place, and none is guessed when the counts differ', () => {
+  const g = F.start('MFD');
+  g.service.setPage(F.setupPage('Da40NgChecklistPage', []));
+  const v = new F.View('Da40NgChecklistCategorySelectionPopup', F.el('div.popout-dialog.open'));
+  const items = ['EMERGENCY', 'NORMAL'].map(t => { const i = new F.HwItem(F.el('div.checklist-category-selection-item', t)); delete i.el; return i; });
+  const list = new F.HwList(items, 'Da40-checklist-category-selection-list');
+  v.hwRoot = list; v.uiRoot = F.ref(list); v.element.appendChild(list.element);
+  g.service.open(v);
+  items[1].focus('First');
+  assert.deepStrictEqual(g.read().lines.map(l => [l.text, l.kind, l.state, l.cur]), [['EMERGENCY', 'item', 'pick', false], ['NORMAL', 'item', 'pick', true]]);
+  list.itemsContainer.instance.appendChild(F.el('div', 'EXTRA'));
+  assert.equal(g.read().lines.filter(l => l.kind === 'item').length, 0);
+});
+
+test('page text that only repeats a control is left out, and what the G1000 has not filled in', () => {
+  const g = F.start('MFD');
+  const page = new F.View('VorInformation', F.el('div.mfd-page.open'));
+  const w = page.add(new F.WaypointInput('KPDK', 'Dekalb-Peachtree', 'Atlanta GE'));
+  page.element.appendChild(F.groupbox('VOR', w.element));
+  page.element.appendChild(F.groupbox('Location', F.el('div', "undefined, _, blankblank', _, blankblank'")));
+  page.element.appendChild(F.groupbox('Information', F.el('div', 'High Altitude')));
+  g.service.setPage(page);
+  const t = texts(g.read());
+  assert.equal(t.filter(x => /KPDK/.test(x)).length, 1, JSON.stringify(t));
+  assert.ok(!t.some(x => /blankblank|undefined|^VOR:|^Location:/.test(x)), JSON.stringify(t));
+  assert.ok(t.includes('High Altitude'), JSON.stringify(t));
+});
+
 test('an empty list, a control that draws nothing and a whole box are no lines', () => {
   const g = F.start('MFD');
   const page = new F.View('NearestVors', F.el('div.mfd-page.open'));

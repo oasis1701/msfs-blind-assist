@@ -26,7 +26,7 @@ public sealed class G1000Place
 
         var line = selected >= 0 && selected < before.Lines.Count ? before.Lines[selected] : null;
         if (before.View == now.View)
-            return before.Question == now.Question && line != null ? Follow(line, selected, now) : Landing(now);
+            return before.Question == now.Question && line != null && !IsAnotherList(before, now) ? Follow(line, selected, now) : Landing(now);
 
         int back = _under.FindIndex(u => u.View == now.View);
         if (back >= 0)
@@ -38,6 +38,14 @@ public sealed class G1000Place
         }
         if (now.Over) _under.Add((before.View, line, selected));
         return Landing(now);
+    }
+
+    /// <summary>Whether a list of choices has given way to another in the same window: picking an approach opens the list of its
+    /// transitions where its own was.</summary>
+    public static bool IsAnotherList(G1000Screen before, G1000Screen now)
+    {
+        static IEnumerable<int> Choices(G1000Screen s) => s.Lines.Where(l => l is { Kind: G1000Kind.Item, State: "pick", Id: > 0 }).Select(l => l.Id);
+        return before.View == now.View && Choices(before).Any() && Choices(now).Any() && !Choices(before).Intersect(Choices(now)).Any();
     }
 
     private static int Landing(G1000Screen screen)

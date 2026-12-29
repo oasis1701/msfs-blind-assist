@@ -110,6 +110,19 @@ public class G1000WindowTests
         Assert.Equal("Fahrenheit, list item, selected", rig.Row);
     }
 
+    /// <summary>"Select Approach" opens its page with the list of approaches already over it (measured 2026-12-29).</summary>
+    [Fact]
+    public void AListThatOpensWithItsPageIsNamedAndSoIsThePageOnceTheListCloses()
+    {
+        using var rig = Rig(Over(Setup, "PROC", "Procedures", L(20, G1000Kind.Menu, "Select Approach")));
+        var approach = Page("SelectProcedurePage", "PROC - Approach Loading", L(30, G1000Kind.Edit, "Waypoint: KCHA"));
+        rig.Screen = Over(approach, "ContextMenuDialog", "", L(40, G1000Kind.Item, "ILS 02", "pick", cur: true));
+        rig.Drew("c");
+        rig.Screen = approach;
+        rig.Drew("d");
+        Assert.Equal(new[] { "Select Approach", "PROC - Approach Loading" }, rig.Speech.All);
+    }
+
     [Fact]
     public void ARefreshThatChangesNothingSpeaksNothing()
     {

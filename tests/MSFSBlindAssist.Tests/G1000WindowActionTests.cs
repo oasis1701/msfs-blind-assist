@@ -100,6 +100,24 @@ public class G1000WindowActionTests
         Assert.Equal(new[] { "Vx: 66" }, rig.Speech.All);
     }
 
+    /// <summary>ENT on an airport's frequency loads it into the standby of the radio with the tuning box (measured 2026-12-29). The
+    /// window says that radio, and tells the aircraft so its own call-out does not repeat it.</summary>
+    [Theory]
+    [InlineData("MFD", "COM 1 active 127.850, standby 124.850, tuning", "COM 1 active 127.850, standby 120.900, tuning", "COM 1 standby 120.900", "mark DA40_RADIO_COM1_SET")]
+    [InlineData("PFD", "NAV 2 standby 110.50", "NAV 2 standby 109.10", "NAV 2 standby 109.10", "mark DA40_RADIO_NAV2_SET")]
+    public void AFrequencyLoadedFromAPageIsSaid(string side, string before, string after, string said, string marked)
+    {
+        G1000Screen With(string radio) => Page("NearestAirports", "NRST", L(1, G1000Kind.Button, "TOWER, 120.900")) with
+        {
+            Side = side, Extra = new[] { L(0, side == "PFD" ? G1000Kind.RadioStandby : G1000Kind.Text, radio, side == "PFD" ? "" : "radio") }
+        };
+        using var rig = Rig(With(before), "TOWER");
+        rig.OnAct = (_, _, _) => { rig.Screen = With(after); return ""; };
+        rig.Enter();
+        Assert.Equal(new[] { said }, rig.Speech.All);
+        Assert.Equal(new[] { marked }, rig.Owner);
+    }
+
     [Fact]
     public void AWindowThatOpensSaysItsQuestionAndNothingElse()
     {
@@ -306,6 +324,22 @@ public class G1000WindowActionTests
         Assert.Equal(0, rig.List.SelectedIndex);
     }
 
+    /// <summary>Picking an approach opens the list of its transitions in the place of its own list (measured 2026-12-29).</summary>
+    [Fact]
+    public void AListThatFollowsAListStartsAtItsCurrentChoiceAndSaysIt()
+    {
+        var approaches = Over(Setup, "ContextMenuDialog", "", L(30, G1000Kind.Item, "ILS 02", "pick", cur: true), L(31, G1000Kind.Item, "ILS 20", "pick"), L(32, G1000Kind.Item, "RNAV 02", "pick"));
+        using var rig = Rig(approaches, "RNAV");
+        rig.OnAct = (_, _, _) =>
+        {
+            rig.Screen = approaches with { Lines = new[] { L(40, G1000Kind.Item, "VECTORS", "pick", cur: true), L(41, G1000Kind.Item, "DUBBS", "pick"), L(42, G1000Kind.Item, "MORRT iaf", "pick") } };
+            return "";
+        };
+        rig.Enter();
+        Assert.Equal("VECTORS, list item, selected", rig.Row);
+        Assert.Equal(new[] { "VECTORS, list item, selected" }, rig.Speech.All);
+    }
+
     [Fact]
     public void AnUnknownNameIsSaidTheListClosedAndTheTextKept()
     {
@@ -363,7 +397,10 @@ public class G1000WindowActionTests
     [Fact]
     public void AWindowClosedFromAButtonSaysItClosed()
     {
-        using var rig = Rig(Info("blank"), "");
+        using var rig = Rig(Plan, "MTL");
+        rig.Screen = Info("blank");
+        rig.Drew("b");
+        rig.Speech.All.Clear();
         rig.OnAct = (_, _, _) => { rig.Screen = Plan; return ""; };
         rig.Window.ActiveControl = rig.Window.Scratchpad;
         rig.Press(Keys.Alt | Keys.F);

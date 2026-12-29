@@ -227,7 +227,7 @@ public sealed partial class G1000Window
             return;
         }
         if (!await WentAsync(await ActAsync(choice.Id, "ent"), typed, title)) return;
-        var (now, closed) = await ReadUntilAsync(s => s.View != list.View);
+        var (now, closed) = await ReadUntilAsync(s => s.View != list.View || G1000Place.IsAnotherList(list, s));
         if (_disposed) return;
         if (!closed) { await FailedAsync(now == null ? NoAnswer : "The list did not close", title); return; }
 
@@ -349,9 +349,16 @@ public sealed partial class G1000Window
             return;
         }
 
+        if (G1000Place.IsAnotherList(before, now) && SelectedLine(_list) is { } first) { Say(G1000Screen.Shown(first)); return; }
+
         var after = line == null ? null : Same(now, line);
         if (after != null && selecting) Say(after.Text + ", selected");
         else if (after != null && (after.Text != line!.Text || after.State != line.State)) Say(Spoken(after));
+        else if (G1000Changes.Standby(before, now) is { Said.Length: > 0 } tuned)
+        {
+            _owner?.MarkRadioTunedByWindow(tuned.VarKey);
+            Say(tuned.Said);
+        }
         else Say(G1000Changes.First(Settings(before), Settings(now)) is { Length: > 0 } other ? other
             : line?.State == "heading" ? G1000Keys.CannotClear : NoChange);   // a plain heading: Delete is its only key
     }
@@ -361,7 +368,7 @@ public sealed partial class G1000Window
         if (MustRedrawNow(before, now)) return true;
         // Not Current: the press itself puts the G1000's cursor on the line, before its effect shows.
         if (line != null && Same(now, line) is { } after && (after.Text, after.State) != (line.Text, line.State)) return true;
-        return G1000Changes.First(Settings(before), Settings(now)).Length > 0;
+        return G1000Changes.First(Settings(before), Settings(now)).Length > 0 || G1000Changes.Standby(before, now).Said.Length > 0;
     }
 
     /// <summary>The page's own controls alone: a press on one of them changes another, never the page's text.</summary>

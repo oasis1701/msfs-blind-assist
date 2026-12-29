@@ -344,12 +344,14 @@ public sealed partial class G1000Window : Form
     {
         if (now.Dark) return before is { Dark: true } ? "" : DarkSaid;
         bool page = before == null || before.Page != now.Page || before.Dark || before.Startup != now.Startup;
-        if (!now.Over) return page ? now.Title : "";
+        // A page that opened under a list ("Select Approach") is named once the list has gone.
+        if (!now.Over) return page || before!.Over && !returned ? now.Title : "";
         if (returned || !page && !Moved(before!, now)) return "";
         if (now.Question.Length > 0) return now.Question;
         if (now.Title.Length > 0) return now.Title;
         // A list of choices has no title: it is the line it was opened from.
-        return before != null && selected >= 0 && selected < before.Lines.Count ? G1000Screen.NameOf(before.Lines[selected]) ?? "" : "";
+        return before != null && selected >= 0 && selected < before.Lines.Count
+            ? G1000Screen.NameOf(before.Lines[selected]) ?? before.Lines[selected].Text : "";
     }
 
     private G1000Line? SelectedLine(DisplayListBox list)

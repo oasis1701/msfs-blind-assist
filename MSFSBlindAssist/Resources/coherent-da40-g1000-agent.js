@@ -5220,6 +5220,16 @@
             var v = A.M.inst(c[names[i]]);
             if (v && v.nodeType === 1) return v;
         }
+        return A.W.rowAtPlace(c);
+    };
+
+    /// ⚠️ THE ENTRIES OF A LIST OF CHOICES AND OF THE CHECKLIST LISTS KEEP NO ELEMENT AT ALL
+    /// (measured 2026-12-29), so each is the row at its place in the list. The list draws its
+    /// rows in its controls' own order; when it does not draw as many as it holds, none is guessed.
+    A.W.rowAtPlace = function (c) {
+        var list = c.parent, box = list && list.itemsContainer ? A.M.inst(list.itemsContainer) : null;
+        if (!box || !box.children || box.children.length !== list.length) return null;
+        for (var i = 0; i < list.length; i++) if (list.getChild(i) === c) return box.children[i];
         return null;
     };
 
@@ -5394,6 +5404,24 @@
         return A.M.siblingLabelOf(el) || A.M.boxTitleOf(el);
     };
 
+    /// Names for the controls the G1000 leaves without one, or draws beside another's.
+    var OWN_NAMES = [
+        [".timerref-timer-container", "Timer"], [".timerref-timer-updown", "Timer direction"],
+        [".timerref-mins-toggle", "Minimums"], [".timerref-mins-value", "Minimums altitude"],
+        [".ADFDME-standby-adf", "ADF standby"], [".ADFDME-adf-select-toggle", "ADF mode"], [".ADFDME-dme-select-toggle", "DME mode"],
+        [".pfd-setup-mode-toggle", "Light"], [".pfd-dto-course", "Course"]
+    ];
+    A.W.ownName = function (el) {
+        if (!el || !el.closest) return "";
+        for (var i = 0; i < OWN_NAMES.length; i++) {
+            var sel = OWN_NAMES[i][0], first = el.firstElementChild;
+            if (el.closest(sel) || (first && first.closest(sel))) return OWN_NAMES[i][1];
+        }
+        // The backlight window: the row's first box says which light, its others are that light's.
+        var row = el.closest(".pfd-setup-row"), light = row ? text(row.querySelector(".arrow-toggle-value")) : "";
+        return light ? light + (el.closest(".pfd-setup-mode-switch") ? " mode" : " brightness") : "";
+    };
+
     /// One line for one control, or null for one that is not on the screen or says nothing.
     /// <paramref name="f"/> is what the field walk (A.M.fields) made of it, if it met it.
     A.W.lineOf = function (c, f, over) {
@@ -5401,20 +5429,22 @@
         var id = A.W.idOf(c);
         var isNewer = c._UICONTROL_ !== undefined;
         var el = isNewer ? A.W.elementOf(c) : A.M.hostOf(c);
-        if (!el && c.element && c.element.nodeType === 1) el = c.element;
         var inner = c.control;
         var number = (c.digitValues && c.inputGroupRef) ? c : (inner && inner.digitValues) ? inner : null;
         if (!el && inner) el = A.W.elementOf(inner);
         var input = A.W.inputOf(c);
         if (!el && input) el = A.M.hostOf(input);
-        if (el && !A.W.shown(el)) return null;
+        // The timer's outer div is laid out with no height; what is in it is on the screen.
+        if (el && !A.W.shown(el) && !A.W.shown(el.firstElementChild)) return null;
         if (!el && !f) return null;
         // A control that is a whole titled box takes the cursor and does nothing with it; its
         // words come with the page's.
         if (isNewer && !input && el.querySelector(".groupbox-title")) return null;
         if (typeof c.getIsVisible === "function" && !c.getIsVisible()) return null;
 
-        var said = f ? (f.group ? f.group + ", " : "") + (f.label ? f.label + ": " : "") : "";
+        // A field with a box and no label of its own takes the box's name: "Transition: VECTORS".
+        var own = A.W.ownName(el);
+        var said = own ? own + ": " : f ? (f.group ? f.group + (f.label ? ", " : ": ") : "") + (f.label ? f.label + ": " : "") : "";
 
         // ---- the flight plan
         if (c.fixEl) {
@@ -5648,13 +5678,34 @@
         } else {
             body = A.page().map(function (p) { return p.replace(/^\s+empty$/, ""); });
         }
+        if (over && A.W.viewKey() === "ADFDME") {
+            // Its row reader runs the active frequency into the standby one: "890.01400.0".
+            var active = text(firstVisible(".ADFDME-active-adf")), row2 = firstVisible(".ADFDME-adf-row2");
+            var volume = row2 ? /(\d+)\s*%/.exec(text(row2)) : null;
+            body = [active ? "ADF active: " + active : "", volume ? "ADF volume: " + volume[1] + "%" : ""];
+        }
+
+        // What a control's line says already, in whatever order or split the page draws it.
+        var said = lines.filter(function (l) { return l.id > 0; }).map(function (l) {
+            return { key: A.W.key(l.text).replace(/BLANK/g, ""), words: l.text.toUpperCase().match(/[A-Z0-9.]+/g) || [] };
+        });
+        function repeats(b) {
+            var k = A.W.key(b).replace(/BLANK/g, ""), ws = String(b).toUpperCase().match(/[A-Z0-9.]+/g) || [];
+            if (!ws.length) return true;
+            return said.some(function (l) {
+                return (k.length > 3 && l.key.indexOf(k) >= 0) || ws.every(function (w) { return l.words.indexOf(w) >= 0; });
+            });
+        }
+        // An entry window draws a location before it has one, and its small map's own labels.
+        function unfilled(b) { return b.replace(/undefined,?/g, "").replace(/,?\s*_,\s*blankblank'/g, "").replace(/^(\s*)[\d.]+ NM( [NESW])?( (NORTH|TRK|HDG|DTK) UP)$/, "$1"); }
 
         // Tidied first, as the lines above are: "blank FT" and "blank" are one leg, not two.
-        body = body.map(A.tidy).filter(function (b) {
+        body = body.map(function (b) { return unfilled(A.tidy(b)); }).filter(function (b) {
             if (!String(b).trim() || /^\s*Press .*\b(ENT|CLR)\b/i.test(String(b).replace(/"/g, ""))) return false;
             if (/^\s*\d+ (to \d+ )?(empty|blank)$/.test(String(b))) return false;    // the catalog's empty slots, said above
             // A heading is kept or pruned below; "note: If ... be used:" is not one.
             if (/:$/.test(String(b).trim())) return !/:\s/.test(String(b).trim()) || !already[A.W.key(b)];
+            if (repeats(b)) return false;
             if (!over) return true;
             // A window's row reader runs a whole row together; one that only repeats the lines
             // above is no news.
@@ -5953,11 +6004,9 @@
             case "directto": return bezel("DIRECTTO");
             case "menu": return bezel("MENU_Push");
             case "open": {
-                var before = A.M.viewKey(), did = bezel("FMS_Upper_INC");
-                // The checklist page's own boxes are not stock selectors; if the knob did not open
-                // the list, ENT is their other key.
-                if (did.ok && /ChecklistPage$/.test(before) && A.M.viewKey() === before && A.W.landed(entry, target)) return bezel("ENT_Push");
-                return did;
+                // The checklist page's boxes open with ENT; the small knob leaves them for the next
+                // one (measured 2026-12-29).
+                return bezel(/ChecklistPage$/.test(A.M.viewKey()) ? "ENT_Push" : "FMS_Upper_INC");
             }
             case "type": return A.M.type(str, input) === "ok" ? { ok: true } : A.W.no("badtext");
             case "empty": input.setText("", 0, true); return { ok: true };

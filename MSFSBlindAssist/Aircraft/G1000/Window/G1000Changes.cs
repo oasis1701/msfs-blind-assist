@@ -17,6 +17,26 @@ public static class G1000Changes
         return "";
     }
 
+    /// <summary>The radio whose standby frequency changed, as a page's frequency loaded with ENT does, and the key the aircraft knows
+    /// it by (<see cref="IG1000DisplayOwner.MarkRadioTunedByWindow"/>); "" when none did.</summary>
+    public static (string Said, string VarKey) Standby(G1000Screen before, G1000Screen after)
+    {
+        var old = Standbys(before);
+        foreach (var (radio, mhz) in Standbys(after))
+            if (old.TryGetValue(radio, out string? was) && was != mhz)
+                return ($"{radio} standby {mhz}", $"DA40_RADIO_{radio.Replace(" ", "")}_SET");
+        return ("", "");
+    }
+
+    private static Dictionary<string, string> Standbys(G1000Screen screen)
+    {
+        var found = new Dictionary<string, string>();
+        foreach (var line in screen.Extra)
+            if (Regex.Match(line.Text, @"^((?:COM|NAV) [12]) (?:.*, )?standby ([\d.]+)") is { Success: true } m)
+                found[m.Groups[1].Value] = m.Groups[2].Value;
+        return found;
+    }
+
     /// <summary>A leg's and a nearest airport's distance change as the aeroplane flies, and a timer runs.</summary>
     private static bool MovesByItself(G1000Line line) =>
         line.State == "moving" || line.Kind is G1000Kind.Leg or G1000Kind.Item

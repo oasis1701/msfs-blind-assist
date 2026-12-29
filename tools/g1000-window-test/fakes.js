@@ -203,6 +203,7 @@ class DigitsInput extends UiControl {
     this.inputCtrls = digits.map(d => new NumberInput(d));
     this.accepted = null;
     const box = this.element.firstElementChild;
+    this.element.flat = true;                     // the outer div is laid out with no height (measured 2026-12-29)
     this.inputCtrls.forEach((c, i) => { box.appendChild(c.element); if (separators[i]) box.appendChild(doc.createTextNode(separators[i])); });
   }
   handle(evt) {
@@ -311,9 +312,13 @@ class HardwareUiControl {
 }
 
 /** A plain control drawn by one element, focused with a highlight. */
+/** Its `el` is what the G1000's control holds; the fakes' own handles are symbols, which the agent cannot see. */
+const ELEMENT = Symbol('element'), LIT = Symbol('lit');
 class HwItem extends HardwareUiControl {
-  constructor(element, props, highlightEl) { super(props); this.el = ref(element); this.h = highlightEl || element; this.element = element; }
-  highlight() { return this.h; }
+  constructor(element, props, highlightEl) { super(props); this.el = ref(element); this[LIT] = highlightEl || element; this.element = element; }
+  get element() { return this[ELEMENT]; }
+  set element(e) { this[ELEMENT] = e; }
+  highlight() { return this[LIT]; }
 }
 
 class HwList extends HardwareUiControl {
@@ -534,7 +539,9 @@ function messageDialog(question, buttons) {
 function choiceList(names, at, onPick) {
   const items = names.map((n, i) => {
     const e = el('div.contextmenu-item', el('span', n));
-    return new HwItem(e, { onEnter: () => { onPick && onPick(i); return true; } });
+    const item = new HwItem(e, { onEnter: () => { onPick && onPick(i); return true; } });
+    delete item.el;                               // these keep no element of their own (measured 2026-12-29)
+    return item;
   });
   const list = new HwList(items);
   const v = new View('ContextMenuDialog', el('div.contextmenu-dialog.open', el('div.contextmenu-background', list.element)));
@@ -574,7 +581,8 @@ function start(side) {
   // jsdom lays nothing out: an element has a size unless it or an ancestor is display:none.
   dom.window.Element.prototype.getBoundingClientRect = function () {
     for (let e = this; e && e.nodeType === 1; e = e.parentElement) if (e.style.display === 'none') return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
-    return { left: 0, top: 0, right: 100, bottom: 20, width: 100, height: 20 };
+    const h = this.flat ? 0 : 20;
+    return { left: 0, top: 0, right: 100, bottom: h, width: 100, height: h };
   };
   const inst = doc.createElement(side === 'PFD' ? 'wtg1000-pfd' : 'wtg1000-mfd');
   doc.body.appendChild(inst);

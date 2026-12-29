@@ -64,6 +64,18 @@ test('clr on a heading reaches the heading and no leg', () => {
   assert.equal(g.line('Destination - KCHA').id, 0);
 });
 
+test('the checklist page opens its lists with ENT, and never turns the knob that leaves the box', () => {
+  const g = F.start('MFD');
+  const page = new F.View('Da40NgChecklistPage', F.el('div.mfd-page.open'));
+  const group = new F.HardwareUiControl({ onEnter: () => true }), title = new F.HardwareUiControl({});
+  page.hwRoot = new F.HardwareUiControl({}, [group, title]);
+  page.uiRoot = F.ref(page.hwRoot);
+  page.element.appendChild(F.el('div', [F.el('div.checklist-category', 'NORMAL'), F.el('div.checklist-title', 'BEFORE START')]));
+  g.service.setPage(page);
+  assert.deepStrictEqual(g.act(id(g, 'Checklist group'), 'open'), { ok: true });
+  assert.deepStrictEqual(g.keys, ['AS1000_MFD_ENT_Push']);
+});
+
 test('ent on the ninth field presses it and no other', () => {
   const g = tenButtons();
   assert.deepStrictEqual(g.act(id(g, 'Button 9'), 'ent'), { ok: true });
