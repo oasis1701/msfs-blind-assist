@@ -79,6 +79,7 @@ public static class UnusualAttitudeMonitor
     public readonly struct State
     {
         public bool BankAlerted { get; init; }
+        /// <summary>The bank last spoken, left-positive.</summary>
         public double BankSpokenDeg { get; init; }
         public bool PitchAlerted { get; init; }
         public double PitchSpokenDeg { get; init; }
@@ -109,9 +110,11 @@ public static class UnusualAttitudeMonitor
         // ---- bank, which is the one that kills ------------------------------------------
         if (bankMagnitude >= BankAlertDeg)
         {
-            bool onset = !state.BankAlerted;
-            bool worse = state.BankAlerted &&
-                         bankMagnitude >= state.BankSpokenDeg + WorseningStepDeg;
+            // The other side is a new upset whatever its size: the last thing said names a
+            // direction, and it is now the wrong one.
+            bool onset = !state.BankAlerted ||
+                         Math.Sign(bankDegLeftPositive) != Math.Sign(state.BankSpokenDeg);
+            bool worse = bankMagnitude >= Math.Abs(state.BankSpokenDeg) + WorseningStepDeg;
 
             if (onset || worse)
             {
@@ -123,7 +126,7 @@ public static class UnusualAttitudeMonitor
                     Next = new State
                     {
                         BankAlerted = true,
-                        BankSpokenDeg = bankMagnitude,
+                        BankSpokenDeg = bankDegLeftPositive,
                         PitchAlerted = state.PitchAlerted,
                         PitchSpokenDeg = state.PitchSpokenDeg
                     }

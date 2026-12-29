@@ -71,6 +71,12 @@ public partial class ValueInputForm : Form
         private readonly Func<string, (bool isValid, string message)> validator;
         private readonly Action<string>? onValueSet;
         private readonly IntPtr previousWindow;
+
+        /// <summary>Gives the focus back to the window the pilot came from, usually the simulator:
+        /// every path that closes this one calls it. Tests replace it.</summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        internal Action ReturnToPreviousWindow { get; set; }
+
         /// <summary>
         /// An ADDITIONAL labelled entry beside the main one.
         ///
@@ -148,6 +154,7 @@ public partial class ValueInputForm : Form
         {
             _extraDefs = extraFields ?? new List<ExtraFieldDef>();
             previousWindow = GetForegroundWindow();
+            ReturnToPreviousWindow = () => { if (previousWindow != IntPtr.Zero) SetForegroundWindow(previousWindow); };
             this.announcer = announcer;
             this.parameterType = parameterType;
             this.validator = validator;
@@ -521,8 +528,7 @@ public partial class ValueInputForm : Form
             if (keyData == Keys.Escape)
             {
                 Close();
-                if (previousWindow != IntPtr.Zero)
-                    SetForegroundWindow(previousWindow);
+                ReturnToPreviousWindow();
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -559,12 +565,7 @@ public partial class ValueInputForm : Form
                 e.Handled = true;
                 DialogResult = DialogResult.Cancel;
                 Close();
-
-                // Restore focus to the previous window (likely the simulator)
-                if (previousWindow != IntPtr.Zero)
-                {
-                    SetForegroundWindow(previousWindow);
-                }
+                ReturnToPreviousWindow();
             }
         }
 
@@ -581,7 +582,7 @@ public partial class ValueInputForm : Form
         /// never asked for; here the pilot has asked for exactly one, so the others are not
         /// their business and must not block them.
         /// </summary>
-        private void SetOneField(int index)
+        internal void SetOneField(int index)
         {
             var box = index == 0 ? valueTextBox : _extraBoxes[index - 1];
             var check = index == 0 ? validator : (_extraDefs[index - 1].Validator ?? validator);
@@ -625,6 +626,7 @@ public partial class ValueInputForm : Form
 
             DialogResult = DialogResult.OK;
             Close();
+            ReturnToPreviousWindow();
         }
 
         private void SetValue()
@@ -683,11 +685,7 @@ public partial class ValueInputForm : Form
                     // Legacy mode: close dialog, caller reads InputValue
                     DialogResult = DialogResult.OK;
                     Close();
-
-                    if (previousWindow != IntPtr.Zero)
-                    {
-                        SetForegroundWindow(previousWindow);
-                    }
+                    ReturnToPreviousWindow();
                 }
             }
             else

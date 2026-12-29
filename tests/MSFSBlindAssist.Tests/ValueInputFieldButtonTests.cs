@@ -66,4 +66,45 @@ public class ValueInputFieldButtonTests
         Assert.Equal(new[] { "heading value", "Heading mode: On", "Cancel" }, TabOrder(form));
         Assert.True(Named(form, "Heading mode: On").Top < Named(form, "heading value").Top);
     }
+
+    /// <summary>
+    /// A window that closes on a Set gives the simulator the focus back, whichever Set it was: the
+    /// DA40's Ctrl+B left the pilot in BA's main window after setting one altimeter.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void SettingOneFieldReturnsToTheWindowThePilotCameFrom(int field)
+    {
+        int returned = 0;
+        using var form = new ValueInputForm("Set Altimeters", "Main altimeter setting", "", new Silent(), Any,
+            new List<ValueInputForm.ExtraFieldDef> { new() { Label = "Standby altimeter setting", InitialValue = "29.92" } })
+        {
+            ReturnToPreviousWindow = () => returned++
+        };
+        Named(form, "Main altimeter setting value").Text = "29.92";
+
+        form.SetOneField(field);
+
+        Assert.True(form.IsValidInput);
+        Assert.Equal(field, form.SetFieldIndex);
+        Assert.Equal(1, returned);
+    }
+
+    [Fact]
+    public void AWindowThatStaysOpenAfterASetKeepsTheFocus()
+    {
+        int returned = 0;
+        using var form = new ValueInputForm("Set NAV Standby", "NAV 1 standby frequency", "", new Silent(), Any,
+            new List<ToggleButtonDef>(), _ => { }, null,
+            new List<ValueInputForm.ExtraFieldDef> { new() { Label = "NAV 2 standby frequency", InitialValue = "110.50" } })
+        {
+            ReturnToPreviousWindow = () => returned++
+        };
+
+        form.SetOneField(1);
+
+        Assert.True(form.IsValidInput);
+        Assert.Equal(0, returned);
+    }
 }

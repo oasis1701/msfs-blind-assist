@@ -178,4 +178,24 @@ public class UnusualAttitudeMonitorTests
         Assert.Equal("Pitch up 27 degrees.", up.Message);
         Assert.Equal("Pitch down 12 degrees.", UnusualAttitudeMonitor.Evaluate(0, -12, false, up.Next).Message);
     }
+
+    /// <summary>
+    /// A roll through level sampled at 1 Hz either side of the clear band: the last thing said was
+    /// "Bank right", so the new side is said even though it is not 20 degrees worse.
+    /// </summary>
+    [Fact]
+    public void ABankReversalIsAnnounced()
+    {
+        var right = UnusualAttitudeMonitor.Evaluate(-46, 0, false, Fresh);
+        var rolling = UnusualAttitudeMonitor.Evaluate(-25, 0, false, right.Next);
+        var through = UnusualAttitudeMonitor.Evaluate(21, 0, false, rolling.Next);
+        Assert.Equal("", through.Message);
+
+        var left = UnusualAttitudeMonitor.Evaluate(60, 0, false, through.Next);
+        Assert.Equal("Bank left 60 degrees.", left.Message);
+
+        // The new side then follows the same rules: quiet until 20 degrees worse.
+        Assert.Equal("", UnusualAttitudeMonitor.Evaluate(70, 0, false, left.Next).Message);
+        Assert.Equal("Bank left 80 degrees.", UnusualAttitudeMonitor.Evaluate(80, 0, false, left.Next).Message);
+    }
 }
