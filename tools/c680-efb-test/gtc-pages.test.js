@@ -304,6 +304,13 @@ test('a status picture is said after the name it stands beside (captured 2026-12
   for (const x of ['VHF - Digital: green', 'SATCOM: green']) assert.ok(r.includes(x), x + ' not in\n' + r.join('\n'));
 });
 
+test('Direct To Hold names its two uncaptioned choices, and Cabin Briefing whose Priority it is (captured 2026-12-29)', () => {
+  let r = rows(load('direct-to-hold').A);
+  for (const x of ['[Direction: Inbound]', '[Leg Length: Time]', '[Course 022 °]', '[Leg Time 1:30]', '[Turn Right]']) assert.ok(r.includes(x), x + ' not in\n' + r.join('\n'));
+  r = rows(load('cabin-briefing').A);
+  for (const x of ['[Language: English, on]', '[Language: English Priority, on]', '[Language: French Priority, off]']) assert.ok(r.includes(x), x + ' not in\n' + r.join('\n'));
+});
+
 test('User Waypoint has one colon after DIS and BRG, and the ADF frequency its name', () => {
   let r = rows(load('user-waypoint').A);
   assert.ok(r.includes('DIS: blank NM') && r.includes('BRG: blank °') && !r.some(x => x.includes('::')), r.join('\n'));

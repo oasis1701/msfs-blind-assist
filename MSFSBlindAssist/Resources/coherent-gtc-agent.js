@@ -309,6 +309,9 @@
         if (lead && (base.indexOf(lead) < 0 || (act && stby && base.indexOf(lead) > 0)) && !BARE_VALUE.test(lead)) return lead + ": " + label;
       }
     }
+    // Toggles laid out in pairs, the second of each reading the same (Cabin Briefing: English | Priority, German |
+    // Priority …; 2026-12-29): each says the one to its left, whose it is.
+    var pair = pairedWith(e, base); if (pair) label = pair + " " + label;
     // Where the button sits on the page: the section heading over it, and on a grid its column (see placeName).
     var place = placeName(e, base);
     if (place) return place + ": " + label;
@@ -462,9 +465,27 @@
     for (var c = p.firstElementChild; c; c = c.nextElementSibling) if (hasClass(c, "gtc-panel-title") && visible(c)) return txt(c);
     return "";
   }
+  function pairedWith(e, base) {
+    var left = e.previousElementSibling;
+    if (!hasClass(e, "touch-button-toggle") || !left || !hasClass(left, "touch-button-toggle") || !sameLine(left, e)) return "";
+    var lead = labelOf(left), mine = 0, leads = 0;
+    for (var c = e.parentNode.firstElementChild; c; c = c.nextElementSibling) {
+      if (!hasClass(c, "touch-button-toggle")) continue;
+      var t = labelOf(c); if (t === base) mine++; if (t === lead) leads++;
+    }
+    return mine >= 2 && leads === 1 ? lead : "";
+  }
+  // A value button the page gives no caption (WT's `no-label`) is captioned by its panel's title: Direct To Hold's
+  // "Inbound" under Direction and "Time" under Leg Length (2026-12-29).
+  function uncaptionedTitle(e) {
+    var p = hasClass(e, "no-label") ? ancestorWith(e, "gtc-panel") : null;
+    for (var c = p && p.firstElementChild; c; c = c.nextElementSibling)
+      if (hasClass(c, "gtc-panel-title") && visible(c) && txt(c) !== A.title()) return txt(c);
+    return "";
+  }
   function placeName(e, base) {
     if (keyboardPage() || ancestorWith(e, "list-item")) return "";
-    var panel = innerPanelTitle(e); if (panel) return panel;
+    var panel = innerPanelTitle(e) || uncaptionedTitle(e); if (panel) return panel;
     var parts = [], h = headingOver(e); if (h) parts.push(h);
     if (TERSE.test(base) || BARE_VALUE.test(base) || STATE_WORD.test(base)) { var col = columnOver(e); if (col && col !== h) parts.push(col); }
     return parts.join(", ");
