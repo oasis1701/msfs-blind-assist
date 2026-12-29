@@ -271,6 +271,16 @@ test('what moves on its own under a heading says so, and only that', () => {
   assert.equal(find(r, 'Altimeter setting: ').state, '');
 });
 
+// The owner, 2026-12-29: the group in front ("FPL - Active Flight Plan") only delays the page's name on every Page Down.
+for (const [drawn, said] of [['Aux - System Setup 1', 'System Setup 1'], ['FPL – Active Flight Plan', 'Active Flight Plan'],
+  ['PROC – Approach Loading', 'Approach Loading'], ['Navigation Map', 'Navigation Map']]) {
+  test('a page is named without its group: ' + drawn, () => {
+    const g = setup();
+    g.doc.body.appendChild(F.el('div.nav-data-bar-page-title', drawn));
+    assert.equal(g.read().title, said);
+  });
+}
+
 // The page the MFD starts on. It is a picture with no control, and its list was empty (KPDK, 2026-12-29).
 function mapPage(range) {
   const g = F.start('MFD');

@@ -4989,7 +4989,8 @@
 
     A.W.title = function (view, over) {
         var key = A.W.viewKey();
-        if (!over) return A.side() === "PFD" ? "" : A.tidy(A.pageTitle());
+        // Without its group: "FPL - Active Flight Plan" kept the page's name waiting on every Page Down.
+        if (!over) return A.side() === "PFD" ? "" : A.tidy(A.pageTitle().replace(/^\S+\s+[-–—]\s+/, ""));
         if (key === "MessageDialog" || key === "ContextMenuDialog") return "";
         var lists = [A.M.PFD_WINDOWS, A.M.DIALOGS, A.M.MFD_WINDOWS];
         for (var l = 0; l < lists.length; l++) {
