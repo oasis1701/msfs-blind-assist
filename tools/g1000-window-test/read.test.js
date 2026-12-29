@@ -73,6 +73,12 @@ test('a leg is one line, a disabled empty row is none', () => {
   assert.deepStrictEqual(texts(r).slice(0, 3).map(t => t.split(',')[0]), ['Origin - KPDK', 'RW21L', 'Enroute']);
 });
 
+test('no leg is listed a second time as text, one without an altitude included', () => {
+  const r = plan().read();
+  for (const leg of ['RW21L', 'MTL', 'AHN']) assert.equal(texts(r).filter(t => t.startsWith(leg)).length, 1, JSON.stringify(texts(r)));
+  assert.ok(!r.lines.some(l => l.id === 0 && /^Enroute:|^Active Flight Plan:/.test(l.text)), JSON.stringify(texts(r)));
+});
+
 test('the line that sets a runway says so', () => {
   const r = plan().read();
   assert.equal(find(r, 'RW21L').state, 'runway');

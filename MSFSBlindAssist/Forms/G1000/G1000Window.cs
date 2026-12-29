@@ -93,12 +93,7 @@ public sealed partial class G1000Window : Form
 
         _goTo = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Go to page", TabIndex = 0 };
         _goTo.SelectionChangeCommitted += (_, _) => { _goToChoice.Changed(_goTo.SelectedIndex, Now()); _goToTimer.Start(); };
-        _goToTimer.Tick += (_, _) =>
-        {
-            if (_goToChoice.Due(Now()) is not int i) return;
-            _goToTimer.Stop();
-            if (i >= 0 && i < _pages.Count) _ = GoToAsync(_pages[i].Key);
-        };
+        _goToTimer.Tick += (_, _) => GoToTick();
 
         // SuppressTypeAhead: plus and minus are keys of the list, and a letter must not move the pilot off their line.
         _list = NewList(1, side == "PFD" ? "Display" : "Page", DockStyle.Fill, 0);
@@ -327,7 +322,8 @@ public sealed partial class G1000Window : Form
         Fill(_extra, now.Extra.Select(G1000Screen.Shown).ToList(), empty ?? "No radios or gauges shown.", extraAt);
 
         int page = _pages.FindIndex(p => p.Key == (_side == "PFD" ? now.View : now.Page));
-        if (page >= 0 && !_goTo.ContainsFocus && _goTo.SelectedIndex != page) _goTo.SelectedIndex = page;
+        // None for the PFD at rest, so the window that was open last can be chosen again.
+        if (!_goTo.ContainsFocus && _goTo.SelectedIndex != page) _goTo.SelectedIndex = page;
         return news;
     }
 
@@ -379,6 +375,15 @@ public sealed partial class G1000Window : Form
         if (_pages.Count == 0) return;
         foreach (var page in _pages) _goTo.Items.Add(page.Label);
         _goTo.SelectedIndex = _pages.FindIndex(p => p.Key == (_side == "PFD" ? now.View : now.Page));
+    }
+
+    /// <summary>Opens the page the box settled on.</summary>
+    internal void GoToTick()
+    {
+        // Kept until a running press is done: the box shows the page already, so there would be nothing to press again.
+        if (_disposed || Busy || _goToChoice.Due(Now()) is not int i) return;
+        _goToTimer.Stop();
+        if (i >= 0 && i < _pages.Count) _ = GoToAsync(_pages[i].Key);
     }
 
     private void StepPage(bool down)

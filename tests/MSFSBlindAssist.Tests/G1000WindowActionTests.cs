@@ -68,6 +68,28 @@ public class G1000WindowActionTests
         Assert.Equal(new[] { "no change" }, rig.Speech.All);
     }
 
+    /// <summary>The press itself puts the G1000's cursor on the line; only what comes after it is the answer.</summary>
+    [Fact]
+    public void TheCursorArrivingOnTheLineIsNotYetTheAnswer()
+    {
+        using var rig = Rig(Setup, "Trim");
+        G1000Screen Now(string text) => Setup with { Cursor = true, Lines = Setup.Lines.Select(l => l.Id == 3 ? l with { Text = text, Current = true } : l).ToArray() };
+        rig.OnAct = (_, _, _) => { rig.Screen = Now("Trim Speed: 1.0"); return ""; };
+        int waits = 0;
+        rig.Window.Wait = _ => { if (++waits == 4) rig.Screen = Now("Trim Speed: 1.1"); return Task.CompletedTask; };
+        rig.Type('+');
+        Assert.Equal(new[] { "Trim Speed: 1.1" }, rig.Speech.All);
+    }
+
+    [Fact]
+    public void TextTypedWhileAnEntryRunsIsNotErased()
+    {
+        using var rig = Rig(Setup, "Minimum");
+        rig.OnAct = (_, _, _) => { rig.Window.Scratchpad.Text = "AHN"; rig.Screen = With(Setup, 2, "Minimum Length: 4500FT"); return ""; };
+        rig.Enter("4500");
+        Assert.Equal("AHN", rig.Window.Scratchpad.Text);
+    }
+
     [Fact]
     public void AButtonThatChangesAnotherLineSaysThatLine()
     {
@@ -468,6 +490,21 @@ public class G1000WindowActionTests
         rig.Enter();
         Assert.Equal(new[] { "0 key COM_Push" }, rig.Acts);
         Assert.Equal(new[] { "COM 2 tuning", "COM 2 tuning" }, rig.Speech.All);
+    }
+
+    /// <summary>A failed radio takes no tuning, and the pilot has just chosen it (the old window's own lesson).</summary>
+    [Fact]
+    public void AFailedRadioIsNamedWhenTheTuningBoxGoesToIt()
+    {
+        var failed = Pfd with { Extra = Pfd.Extra.Prepend(L(0, G1000Kind.RadioActive, "COM 2 active 127.000, failed")).ToArray() };
+        using var rig = Rig(failed, "COM 2 standby");
+        rig.OnAct = (_, _, _) =>
+        {
+            rig.Screen = failed with { Extra = failed.Extra.Select(l => l.Text.StartsWith("COM 2 standby") ? l with { State = "tuning" } : l with { State = "" }).ToArray() };
+            return "";
+        };
+        rig.Enter();
+        Assert.Equal(new[] { "COM 2 tuning, failed" }, rig.Speech.All);
     }
 
     [Fact]

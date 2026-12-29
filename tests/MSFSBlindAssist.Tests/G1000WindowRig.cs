@@ -121,6 +121,13 @@ internal sealed class G1000WindowRig : IDisposable
 
     public void Type(char c) => typeof(Control).GetMethod("OnKeyPress", Hidden)!.Invoke(Window.ActiveControl!, new object[] { new KeyPressEventArgs(c) });
 
+    /// <summary>The pilot arrows to a page in the page box.</summary>
+    public void Choose(int page)
+    {
+        Window.GoTo.SelectedIndex = page;
+        typeof(ComboBox).GetMethod("OnSelectionChangeCommitted", Hidden)!.Invoke(Window.GoTo, new object[] { EventArgs.Empty });
+    }
+
     public void Enter(string typed = "")
     {
         Window.Scratchpad.Text = typed;

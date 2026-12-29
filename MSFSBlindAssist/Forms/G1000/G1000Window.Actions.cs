@@ -39,6 +39,7 @@ public sealed partial class G1000Window
         async Task Guarded()
         {
             _running = true;
+            _sent = _scratchpad.Text;
             try { await work(); }
             catch (Exception ex)
             {
@@ -64,7 +65,7 @@ public sealed partial class G1000Window
                 break;
             case G1000Do.Act:
                 if (await WentAsync(await ActAsync(line!.Id, action.Verb, action.Text), action.Text) is false) return;
-                if (!action.KeepsText) _scratchpad.Clear();
+                if (!action.KeepsText) EntryTaken();
                 await AfterAsync(line, action.Verb == "focus");
                 break;
             case G1000Do.Pick:
@@ -112,7 +113,9 @@ public sealed partial class G1000Window
                 if (moved != null) Show(moved);
                 if (!there) { Say(moved == null ? NoAnswer : NoChange); return; }
             }
-            Say(name + " tuning");
+            // A failed radio takes no tuning, and the pilot has just chosen it: a sighted one sees its red X now (DA40A-7).
+            bool failed = _screen!.Extra.Any(l => l.Text.StartsWith(name + " ", StringComparison.Ordinal) && l.Text.EndsWith(", failed", StringComparison.Ordinal));
+            Say(name + (failed ? " tuning, failed" : " tuning"));
             return;
         }
 
@@ -136,7 +139,7 @@ public sealed partial class G1000Window
             case G1000Do.SetBaro: _owner.SetMainAltimeter(value, _sim, _announcer); break;
             case G1000Do.SetXpdr: _owner.SetTransponder(code, _sim, _announcer); break;
         }
-        if (!action.KeepsText) _scratchpad.Clear();
+        if (!action.KeepsText) EntryTaken();
 
         var (now, _) = await ReadUntilAsync(s => Same(s, line) is { } after && after.Text != line.Text);
         if (_disposed) return;
@@ -177,7 +180,7 @@ public sealed partial class G1000Window
             await FailedAsync(found.StartsWith("error", StringComparison.Ordinal) ? ident + " was not taken" : found, opened);
             return;
         }
-        _scratchpad.Clear();
+        EntryTaken();
         Say(found);   // before the selection moves, so the reader's "Accept, button" comes after it
         Show(now, speak: false, select: AcceptRow(now));
     }
@@ -228,7 +231,7 @@ public sealed partial class G1000Window
         if (_disposed) return;
         if (!closed) { await FailedAsync(now == null ? NoAnswer : "The list did not close", title); return; }
 
-        _scratchpad.Clear();
+        EntryTaken();
         string set = (Same(now!, combo) ?? now!.Lines.FirstOrDefault(l => G1000Screen.NameOf(l) == G1000Screen.NameOf(combo)))?.Text ?? choice.Text;
         if (opened != null && now!.View == opened.View)
         {
@@ -250,6 +253,15 @@ public sealed partial class G1000Window
         }
         string name = Plain(choice), wanted = Plain(typed);
         return wanted.Length > 0 && (name == wanted || name == "RW" + wanted);
+    }
+
+    /// <summary>The scratchpad as it was when the running press began.</summary>
+    private string _sent = "";
+
+    /// <summary>The entry was taken: the scratchpad is emptied, unless the pilot has begun the next one in it meanwhile.</summary>
+    private void EntryTaken()
+    {
+        if (_scratchpad.Text == _sent) _scratchpad.Clear();
     }
 
     private void ClearScratchpad()
@@ -346,13 +358,13 @@ public sealed partial class G1000Window
     private static bool Answers(G1000Screen before, G1000Screen now, G1000Line? line)
     {
         if (MustRedrawNow(before, now)) return true;
-        if (line != null && Same(now, line) is { } after && (after.Text, after.State, after.Current) != (line.Text, line.State, line.Current)) return true;
+        // Not Current: the press itself puts the G1000's cursor on the line, before its effect shows.
+        if (line != null && Same(now, line) is { } after && (after.Text, after.State) != (line.Text, line.State)) return true;
         return G1000Changes.First(Settings(before), Settings(now)).Length > 0;
     }
 
-    /// <summary>The lines a press can change: the G1000's settings, never its text, its flight plan or its lists, which move by themselves in flight.</summary>
-    private static G1000Screen Settings(G1000Screen s) =>
-        s with { Extra = Array.Empty<G1000Line>(), Lines = s.Lines.Where(l => l.Id > 0 && l.Kind is not (G1000Kind.Leg or G1000Kind.Item)).ToList() };
+    /// <summary>The page's own controls alone: a press on one of them changes another, never the page's text.</summary>
+    private static G1000Screen Settings(G1000Screen s) => s with { Extra = Array.Empty<G1000Line>(), Lines = s.Lines.Where(l => l.Id > 0).ToList() };
 
     private static G1000Line? Same(G1000Screen now, G1000Line line) => line.Id > 0
         ? now.Lines.FirstOrDefault(l => l.Id == line.Id)

@@ -588,12 +588,15 @@ function start(side) {
     if (evt && top) top.processHEvent(evt);
   });
   dom.window.eval(AGENT);
-  const A = dom.window.__MSFSBA_DA40G1000;
+  const agent = () => dom.window.__MSFSBA_DA40G1000;
   return {
-    A, service, keys, window: dom.window, doc,
-    read: () => JSON.parse(A.winRead()),
-    act: (id, verb, text) => JSON.parse(A.winAct(id, verb, text)),
-    line: text => { const r = JSON.parse(A.winRead()); return r.lines.concat(r.extra).find(l => l.text.indexOf(text) >= 0); },
+    get A() { return agent(); },
+    service, keys, window: dom.window, doc,
+    /** What a reconnect, and every opening of the window, does to the page. */
+    installAgain: () => dom.window.eval(AGENT),
+    read: () => JSON.parse(agent().winRead()),
+    act: (id, verb, text) => JSON.parse(agent().winAct(id, verb, text)),
+    line: text => { const r = JSON.parse(agent().winRead()); return r.lines.concat(r.extra).find(l => l.text.indexOf(text) >= 0); },
     rows: () => JSON.parse(dom.window.__MSFSBA_DISP.scrape())
   };
 }

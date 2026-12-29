@@ -33,6 +33,17 @@ public class G1000ChangesTests
             Pfd(T("Speed: 1", id: 4, kind: G1000Kind.Spin)),
             Pfd(T("Speed: 9", id: 7, kind: G1000Kind.Spin), T("Speed: 2", id: 4, kind: G1000Kind.Spin))));
 
+    /// <summary>In flight a leg's distance, a nearest airport's and a running timer move by themselves; the range key's answer is the range.</summary>
+    [Fact]
+    public void ALegAListEntryAndARunningTimerAreNeverTheAnswer()
+    {
+        G1000Screen At(string leg, string item, string timer, string adf, string range) => Pfd(T(leg, id: 1, kind: G1000Kind.Leg), T(item, id: 2, kind: G1000Kind.Item),
+            T(timer, id: 3, kind: G1000Kind.Digits), T(adf, id: 4, kind: G1000Kind.Digits), T(range));
+        var before = At("MTL, 127°, 91.7 NM", "KPDK, 10 NM", "Timer: 0:05:00", "ADF: 0400.0", "Map range: 15 NM");
+        Assert.Equal("Map range: 25 NM", G1000Changes.First(before, At("MTL, 127°, 91.6 NM", "KPDK, 9.9 NM", "Timer: 0:04:59", "ADF: 0400.0", "Map range: 25 NM")));
+        Assert.Equal("ADF: 0350.0", G1000Changes.First(before, At("MTL, 127°, 91.7 NM", "KPDK, 10 NM", "Timer: 0:05:00", "ADF: 0350.0", "Map range: 15 NM")));
+    }
+
     [Fact]
     public void ARadioInTheSecondListCounts()
     {

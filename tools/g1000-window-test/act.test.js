@@ -25,6 +25,28 @@ function plan() {
   return g;
 }
 
+test('an agent installed again never gives a new control the id of an old one', () => {
+  const g = tenButtons();
+  const old = id(g, 'Button 1');
+  g.read();
+  g.installAgain();
+  const added = ['A', 'B', 'C'].map(n => new F.ActionButton('Added ' + n, () => {}));
+  added.forEach(b => { g.page.add(b); g.page.element.appendChild(b.element); });
+  const r = g.read(), ids = r.lines.filter(l => l.id > 0).map(l => l.id);
+  assert.equal(ids.length, 13);
+  assert.equal(new Set(ids).size, 13, ids.join());
+  assert.equal(id(g, 'Button 1'), old);
+  assert.deepStrictEqual(g.act(id(g, 'Added A'), 'ent'), { ok: true });
+  assert.deepStrictEqual(added[0].log, ['Enter']);
+  empty(g.buttons);
+});
+
+test('a page loaded afresh does not take up the ids of the one before', () => {
+  const first = id(tenButtons(), 'Button 1');
+  const until = Date.now() + 5; while (Date.now() < until);
+  assert.notEqual(id(tenButtons(), 'Button 1'), first);
+});
+
 test('ent on the ninth field presses it and no other', () => {
   const g = tenButtons();
   assert.deepStrictEqual(g.act(id(g, 'Button 9'), 'ent'), { ok: true });

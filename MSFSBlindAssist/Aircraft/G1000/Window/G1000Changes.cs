@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace MSFSBlindAssist.Aircraft.G1000.Window;
 
 /// <summary>
@@ -11,10 +13,15 @@ public static class G1000Changes
     {
         var old = Named(before).ToDictionary(p => p.Key, p => p.Line.Text);
         foreach (var (key, line) in Named(after))
-            if (line.State != "moving" && !(line.Id == 0 && ChangesOnItsOwn(G1000Screen.NameOf(line)!))
-                && old.TryGetValue(key, out string? was) && was != line.Text) return line.Text;
+            if (!MovesByItself(line) && old.TryGetValue(key, out string? was) && was != line.Text) return line.Text;
         return "";
     }
+
+    /// <summary>A leg's and a nearest airport's distance change as the aeroplane flies, and a timer runs.</summary>
+    private static bool MovesByItself(G1000Line line) =>
+        line.State == "moving" || line.Kind is G1000Kind.Leg or G1000Kind.Item
+        || line.Kind == G1000Kind.Digits && Regex.IsMatch(line.Text, @"\d:\d\d")
+        || line.Id == 0 && G1000Screen.NameOf(line) is { } name && ChangesOnItsOwn(name);
 
     private static IEnumerable<(string Key, G1000Line Line)> Named(G1000Screen screen)
     {

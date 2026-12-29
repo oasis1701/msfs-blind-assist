@@ -269,6 +269,41 @@ public class G1000WindowTests
         Assert.Equal(new[] { "goPage FPLPage", "goPage SystemSetupPage" }, rig.Acts);
     }
 
+    private const string TwoPages = "MAP|Navigation Map|NavMapPage\nAUX|System Setup|SystemSetupPage\nFPL|Active Flight Plan|FPLPage";
+
+    /// <summary>On the PFD the box names the window that is open, and none is once it has closed, so the same one can be chosen again.</summary>
+    [Fact]
+    public void ThePageBoxIsEmptyOnceThePfdsWindowHasClosed()
+    {
+        var rest = Setup with { Side = "PFD", View = "", Page = "", Title = "" };
+        using var rig = new G1000WindowRig(rest, "PFD") { Pages = "PFD|Nearest Airports|Nearest\nPFD|Alerts|Alerts" };
+        rig.Drew("a");
+        Assert.Equal(-1, rig.Window.GoTo.SelectedIndex);
+        rig.Screen = Over(rest, "Alerts", "Alerts", L(40, G1000Kind.Button, "x"));
+        rig.Drew("b");
+        Assert.Equal(1, rig.Window.GoTo.SelectedIndex);
+        rig.Screen = rest;
+        rig.Drew("c");
+        Assert.Equal(-1, rig.Window.GoTo.SelectedIndex);
+    }
+
+    [Fact]
+    public void APageChosenWhileAPressRunsIsOpenedOnceItIsDone()
+    {
+        using var rig = new G1000WindowRig(Setup) { Pages = TwoPages };
+        rig.Drew("a");
+        rig.Gate = new TaskCompletionSource();
+        rig.Enter();
+        rig.Choose(2);
+        rig.Clock = rig.Clock.AddSeconds(1);
+        rig.Window.GoToTick();
+        Assert.Equal(new[] { "1 open" }, rig.Acts);
+        rig.Gate.SetResult();
+        rig.Window.GoToTick();
+        Assert.Equal(new[] { "1 open", "goPage FPLPage" }, rig.Acts);
+        Assert.DoesNotContain("The G1000 is still busy; press it again", rig.Speech.All);
+    }
+
     [Fact]
     public void PageDownMovesThroughTheLinesWithAWindowOpen()
     {

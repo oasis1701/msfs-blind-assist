@@ -5179,12 +5179,17 @@
     // ⚠️ A LINE IS KNOWN BY ITS ID, NEVER BY ITS ROW NUMBER OR ITS TEXT. The id is an expando on
     // the control object from a counter that never restarts, so a page that redraws between the
     // read and the press leaves the old id pointing at nothing instead of at its neighbour.
+    //
+    // ⚠️ THE COUNTER LIVES ON THE PAGE, NOT ON A. This script is installed again at every reconnect
+    // and every time a window opens, while the ids stay on the G1000's own controls: a counter that
+    // began again gave a new leg the id of an old one, and CLR reached the old one. It begins at the
+    // clock's milliseconds, so a display that restarted does not take up the ids of the one before.
     A.W = {};
-    A.W._next = 1;
+    if (!window.__msfsbaNextId) window.__msfsbaNextId = 1 + (Date.now() % 1000000) * 1000;
 
     A.W.idOf = function (c, field) {
         var name = field || "__msfsbaId";
-        if (!c[name]) c[name] = A.W._next++;
+        if (!c[name]) c[name] = window.__msfsbaNextId++;
         return c[name];
     };
 
@@ -5637,10 +5642,11 @@
                 if (auth) body.push(auth);
             }
         } else {
-            body = A.page().map(function (p) { return p.replace(/^  empty$/, ""); });
+            body = A.page().map(function (p) { return p.replace(/^\s+empty$/, ""); });
         }
 
-        body = body.filter(function (b) {
+        // Tidied first, as the lines above are: "blank FT" and "blank" are one leg, not two.
+        body = body.map(A.tidy).filter(function (b) {
             if (!String(b).trim() || /^\s*Press .*\b(ENT|CLR)\b/i.test(String(b).replace(/"/g, ""))) return false;
             if (/^\s*\d+ (to \d+ )?(empty|blank)$/.test(String(b))) return false;    // the catalog's empty slots, said above
             // A heading is kept or pruned below; "note: If ... be used:" is not one.
