@@ -107,7 +107,7 @@ public class ClaudeRulesHookTests : IDisposable
     }
 
     [Theory]
-    [InlineData("MSFSBlindAssist/Navigation/TaxiGraph.cs", "gsx-stands-docking.md;landing-exits.md;rollout-geometry.md;"
+    [InlineData("MSFSBlindAssist/Navigation/TaxiGraph.cs", "landing-exits.md;rollout-geometry.md;"
         + "runway-holds-call-sites.md;stand-naming-call-sites.md;taxi-graph.md;taxi-position.md;taxi-routing.md")]
     [InlineData("MSFSBlindAssist/Aircraft/FlyByWireA380Definition.Rmp.cs",
         "a380-coherent.md;a380-fcu.md;a380-systems.md;fbw-arinc.md;tcas-ra.md;troubleshooting.md;variable-definitions.md")]

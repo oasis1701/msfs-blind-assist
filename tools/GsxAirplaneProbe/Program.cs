@@ -39,14 +39,15 @@ int pass = 0, fail = 0;
 
 void Assert(string icao, double expected)
 {
-    if (map.TryGetValue(icao, out var g) && Math.Abs(g.DoorLongitudinalMetres - expected) <= 0.01)
+    // The first door: the preferred one may be the second (preferredexit counts from 0).
+    if (map.TryGetValue(icao, out var g) && Math.Abs(g.ForemostDoorMetres - expected) <= 0.01)
     {
-        Console.WriteLine($"  PASS  {icao}: expected {expected:F2}, got {g.DoorLongitudinalMetres:F2}");
+        Console.WriteLine($"  PASS  {icao}: expected {expected:F2}, got {g.ForemostDoorMetres:F2}");
         pass++;
     }
     else
     {
-        string got = map.TryGetValue(icao, out var v2) ? $"{v2.DoorLongitudinalMetres:F2}" : "(not found)";
+        string got = map.TryGetValue(icao, out var v2) ? $"{v2.ForemostDoorMetres:F2}" : "(not found)";
         Console.WriteLine($"  FAIL  {icao}: expected {expected:F2}, got {got}");
         fail++;
     }

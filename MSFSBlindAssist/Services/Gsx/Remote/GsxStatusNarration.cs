@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace MSFSBlindAssist.Services.Gsx.Remote;
@@ -62,11 +63,27 @@ internal static class GsxStatusNarration
     private static readonly Regex BusLine =
         new(@"^\s*bus\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    // The meter of a jetway, ground power or stairs connection: "0:48:01 paused $180". GsxBillingTimerAnnouncer owns it: both were
+    // read within a millisecond as pushback began (OTHH, 2026-12-26).
+    private static readonly Regex MeterLine =
+        new(@"^\s*\d+:\d\d:\d\d\s+(?:running|paused)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     // A comma NOT sitting inside a number: "fuel 4,801 lb" is ONE clause, and splitting it
     // would leave "801 lb" to re-announce on every tick. The negative lookahead is what keeps
     // a thousands separator joined, since GSX writes those with no following space.
+    // Nor one inside brackets: "front hold 0/6 ULDs (train 1 of 2, on the way)" cut there left "on the way)" to be
+    // read alone, a repeated status with a stray bracket (OTHH, 2026-12-24).
     private static readonly Regex ClauseSeparator =
-        new(@",\s*(?!\d)", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+        new(@",\s*(?!\d)(?![^()]*\))",RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    // GSX's own object names inside a sentence: "waiting for BaggageTrainEmptyRear to clear the way" (OMDB, 2026-12-24).
+    // Three humps or more, so a brand of two ("FedEx", "EasyJet") stays as it is written.
+    private static readonly Regex ObjectName =
+        new(@"\b[A-Z][a-z]+(?:[A-Z][a-z]+){2,}\b", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>The clause with GSX's run-together object names as words.</summary>
+    internal static string Spelled(string clause) =>
+        ObjectName.Replace(clause, m => Regex.Replace(m.Value, "(?<=[a-z])(?=[A-Z])", " ").ToLowerInvariant());
 
     /// <summary>The narration lines of one row's status block, in GSX's own order, with the
     /// quantity lines the typed announcers own removed.</summary>
@@ -88,16 +105,21 @@ internal static class GsxStatusNarration
             {
                 string clause = raw.Trim();
                 if (clause.Length == 0) continue;
-                if (QuantityLine.IsMatch(clause) || BusLine.IsMatch(clause)) continue;
-                lines.Add(clause);
+                if (QuantityLine.IsMatch(clause) || BusLine.IsMatch(clause) || MeterLine.IsMatch(clause)) continue;
+                lines.Add(Spelled(clause));
             }
         }
         return lines;
     }
 
+    /// <summary>Whether GSX stands still until the pilot does something: "waiting for your action: close L1". Its "waiting for
+    /// baggage train empty rear to clear the way" waits for its own vehicles.</summary>
+    internal static bool WaitsForThePilot(string line) => line.StartsWith("waiting for your action", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// The lines in <paramref name="current"/> worth speaking given <paramref name="lastSpoken"/>
-    /// — anything neither already said nor a digit-run variant of something already said.
+    /// — anything neither already said nor a digit-run variant of something already said, unless a count in it
+    /// started over (<see cref="CountStartedOver"/>).
     /// </summary>
     public static IReadOnlyList<string> NewSince(IReadOnlyList<string> current, IReadOnlyList<string> lastSpoken)
     {
@@ -107,10 +129,32 @@ internal static class GsxStatusNarration
             bool known = false;
             foreach (string old in lastSpoken)
             {
-                if (GsxPhraseGate.IsDigitRunOnlyChange(old, line)) { known = true; break; }
+                if (GsxPhraseGate.IsDigitRunOnlyChange(old, line) && !CountStartedOver(old, line)) { known = true; break; }
             }
             if (!known) fresh.Add(line);
         }
         return fresh;
+    }
+
+    // "6/6 ULDs", "124/10969 kg": how many of how many.
+    private static readonly Regex Count =
+        new(@"(?<![\d/.,:])(?<done>\d+)/\d+(?![\d/])", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Whether a count out of a total stands lower in <paramref name="line"/> than in <paramref name="old"/>, which reads the
+    /// same but for its numbers: GSX's counts only rise in a run, a defuel's too, so a lower one is a new run ("front hold 6/6
+    /// ULDs", then "0/6"), and news. A time still to go ("ETA 33 secs") falls all the time and is no count.
+    /// </summary>
+    internal static bool CountStartedOver(string old, string line)
+    {
+        MatchCollection before = Count.Matches(old), after = Count.Matches(line);
+        for (int i = 0; i < Math.Min(before.Count, after.Count); i++)
+        {
+            if (long.TryParse(before[i].Groups["done"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out long was)
+                && long.TryParse(after[i].Groups["done"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out long now)
+                && now < was)
+                return true;
+        }
+        return false;
     }
 }

@@ -24,6 +24,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Services.Gsx.Remote;
@@ -203,26 +204,32 @@ public sealed class GsxService : IDisposable
     /// <c>handlerData</c> patch has arrived yet, or it arrived in an unexpected shape.
     /// <c>handlerData</c> itself (the flat state store's "handlerData" key) is the ~1.7 MB
     /// <c>{aircraft, airport, gate, simbrief}</c> blob GSX republishes once per airport or
-    /// aircraft change; only its <c>airport</c> member is read here, and only on demand —
+    /// aircraft change; its <c>airport</c> member is read only on demand —
     /// <see cref="Services.GateDataSource"/> calls this once per airport change (it keeps its
     /// own cache), never on a hot path. Never throws: a malformed shape degrades to null,
     /// exactly like the capability genuinely being absent. Thread-safe — reads through
     /// <see cref="GsxRemoteState.TryGet"/>, which locks internally, so this is safe to call
     /// from the UI thread regardless of when the WebSocket receive loop last wrote it.
     /// </summary>
-    public JsonElement? GetHandlerDataAirport()
+    public JsonElement? GetHandlerDataAirport() => HandlerDataMember("airport");
+
+    /// <summary>GSX's current <c>handlerData.aircraft</c>, the aircraft it has loaded (see
+    /// <see cref="Services.Gsx.Remote.GsxRemoteAircraftReader"/>); the same guarantees as <see cref="GetHandlerDataAirport"/>.</summary>
+    public JsonElement? GetHandlerDataAircraft() => HandlerDataMember("aircraft");
+
+    private JsonElement? HandlerDataMember(string name)
     {
         try
         {
             if (!_state.TryGet("handlerData", out var handlerData) || handlerData.ValueKind != JsonValueKind.Object)
                 return null;
-            if (!handlerData.TryGetProperty("airport", out var airport) || airport.ValueKind != JsonValueKind.Object)
+            if (!handlerData.TryGetProperty(name, out var member) || member.ValueKind != JsonValueKind.Object)
                 return null;
-            return airport;
+            return member;
         }
         catch (Exception ex)
         {
-            Log.Debug("Gsx", $"GetHandlerDataAirport failed: {ex.Message}");
+            Log.Debug("Gsx", $"Reading handlerData.{name} failed: {ex.Message}");
             return null;
         }
     }
@@ -271,6 +278,8 @@ public sealed class GsxService : IDisposable
     // (and disturb screen-reader focus) on every progress tick.
     public event EventHandler? ActiveServicesChanged;
     public event EventHandler? SettingsChanged;
+    // Fires with every move of HandlerDataVersion: GSX (re)published its airport, aircraft or gate.
+    public event EventHandler? HandlerDataChanged;
 
     // ─────────────────────────────────────────────────────────────────────
     // Internal state.
@@ -311,6 +320,8 @@ public sealed class GsxService : IDisposable
     private bool _receiptsBaselined;
     // The GSX "message" slot text last SPOKEN (not last seen) — see AnnounceMessageIfChanged.
     private string _lastAnnouncedMessage = string.Empty;
+    private readonly GsxSaidBanner _saidBanner = new();
+    private readonly GsxPassengerCount _passengerCount = new();
     // False until the first snapshot has seeded _lastAnnouncedMessage — see AnnounceMessageIfChanged.
     private bool _messageBaselined;
     // Longer than one phrase: what separates GSX's rotating progress ticker from its
@@ -448,6 +459,7 @@ public sealed class GsxService : IDisposable
         _lastAnnouncedMessage = string.Empty;
         // A NEW session must narrate in full: a phrase surviving from the dead one must not
         // silence its first showing here.
+        _saidBanner.Clear();
         _slotRotation.Clear();
         _slotRotationHushed = false;
         if (clearReceiptDigests)
@@ -723,6 +735,7 @@ public sealed class GsxService : IDisposable
             _lastAnnouncedMessage = string.Empty;
             // Same reasoning: the restarted engine re-narrates from the top, and its first
             // showing must not be mistaken for the dead engine's ticker cycling back.
+            _saidBanner.Clear();
             _slotRotation.Clear();
             _slotRotationHushed = false;
 
@@ -753,6 +766,7 @@ public sealed class GsxService : IDisposable
                 // events an equivalent set of individual patches would have,
                 // so a form already open resyncs instead of going stale.
                 HandlerDataVersion++;
+                HandlerDataChanged?.Invoke(this, EventArgs.Empty);
                 ApplyMenu();
                 MenuChanged?.Invoke(this, EventArgs.Empty);
                 // ApplyServices recomputes LastTooltip itself (see its
@@ -876,8 +890,9 @@ public sealed class GsxService : IDisposable
 
             case "handlerData":
                 // Not parsed here — GateDataSource reads it on demand via
-                // GetHandlerDataAirport(). Only the staleness token moves.
+                // GetHandlerDataAirport(), MainForm the aircraft's doors. Only the staleness token moves.
                 HandlerDataVersion++;
+                HandlerDataChanged?.Invoke(this, EventArgs.Empty);
                 break;
         }
     }
@@ -979,11 +994,14 @@ public sealed class GsxService : IDisposable
         // reading that GSX actually made.
         // An OBJECT-valued key: GSX does publish null-valued snapshot keys
         // ("prompt": null in the live fixture), and a null billing is no reading.
-        bool billingPublished = _state.TryGet("billing", out var billingEl)
-                                && billingEl.ValueKind == JsonValueKind.Object;
-        foreach (string phrase in _timerAnnouncer.Update(Billing, DateTime.UtcNow, billingPublished))
+        foreach (string phrase in _timerAnnouncer.Update(Billing, DateTime.UtcNow, BillingPublished(_state)))
             Announce(phrase, GsxSpeechSource.BillingTimer);
     }
+
+    /// <summary>Whether the state holds a billing reading of GSX's running engine. A stopped one still sends a patch while it settles
+    /// the invoice, a docked jetway's clock back at zero: no connection starts there.</summary>
+    internal static bool BillingPublished(GsxRemoteState state) =>
+        state.GsxRunning && state.TryGet("billing", out var billing) && billing.ValueKind == JsonValueKind.Object;
 
     /// <summary>
     /// Reparses the invoice and announces it AT MOST ONCE — and never one that was
@@ -1123,6 +1141,13 @@ public sealed class GsxService : IDisposable
             return;
 
         _lastAnnouncedMessage = text;
+        if (_saidBanner.Repeats(text, nowUtc))
+        {
+            if (_saidBanner.FirstHushed())   // one line a run, as above
+                GsxDiagnosticLog.Hushed(GsxSpeechSource.Message, text, "said",
+                                        "the banner last said, or a progress figure moved on; further ones this run are silent");
+            return;
+        }
         if (!_messageBaselined)
         {
             // Recorded, not spoken — see summary. Low-rate (once per session), so unlike a
@@ -1132,6 +1157,7 @@ public sealed class GsxService : IDisposable
                                     "first message of the session is recorded, not spoken");
             return;
         }
+        _saidBanner.Said(text, nowUtc);
         Announce(text, GsxSpeechSource.Message);
     }
 
@@ -1177,7 +1203,7 @@ public sealed class GsxService : IDisposable
     }
 
     private string RawMessageText() =>
-        _state.TryGet("message", out var v) ? GsxActiveServiceResolver.MessageText(v) : string.Empty;
+        _state.TryGet("message", out var v) ? GsxStatusNarration.Spelled(GsxActiveServiceResolver.MessageText(v)) : string.Empty;
 
     /// <summary>
     /// The spoken invoice line. GSX's <c>/receipt</c> frame publishes NO figure
@@ -1216,6 +1242,13 @@ public sealed class GsxService : IDisposable
     private void Announce(string phrase, GsxSpeechSource source)
     {
         if (string.IsNullOrWhiteSpace(phrase)) return;
+
+        // GSX's banner and the service row count the same passengers: a milestone is said once. Low-rate, so logged.
+        if (_passengerCount.JustSaidByTheOther(phrase, DateTime.UtcNow))
+        {
+            GsxDiagnosticLog.Hushed(source, phrase, "pax-twice", "the same passenger count was just said from the other source");
+            return;
+        }
 
         // Record the ROUTE, never "spoke": background monitoring is OFF by default and
         // AccessGSXForm is built lazily, so a pilot who has never opened Access GSX has
@@ -1407,10 +1440,17 @@ internal static class GsxActiveServiceResolver
     /// </summary>
     public static string ComposeTooltip(GsxServiceState service)
     {
-        string text = string.IsNullOrWhiteSpace(service.StateText) ? NameOf(service) : service.StateText;
+        string text = string.IsNullOrWhiteSpace(service.StateText) ? NameOf(service) : StateSentence(service);
         string detail = ComposeDetail(service);
         return detail.Length == 0 ? text : $"{text} ({detail})";
     }
+
+    /// <summary>GSX's own sentence for the row's state. GSX writes the row's id into it, and "OperateJetways" and
+    /// "OperateStairs" are no words: such an id reads as the name the row shows ("Jetway service has been requested").</summary>
+    public static string StateSentence(GsxServiceState service) =>
+        Regex.IsMatch(service.Id, "[a-z][A-Z]")
+            ? service.StateText.Replace(service.Id, NameOf(service), StringComparison.Ordinal)
+            : service.StateText;
 
     /// <summary>
     /// GSX's own tooltip slot, the fallback whenever no service is performing —
@@ -1445,9 +1485,10 @@ internal static class GsxActiveServiceResolver
         if (!string.IsNullOrWhiteSpace(service.StatusText))
             // GSX writes statusText as separate lines; the tooltip box is one
             // field and Ctrl+G speaks it as one utterance, so join with commas.
-            return string.Join(", ", service.StatusText
+            // GSX's object names read as words, as the speech has them.
+            return GsxStatusNarration.Spelled(string.Join(", ", service.StatusText
                 .ReplaceLineEndings("\n")
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
 
         var parts = new List<string>();
         if (service.PaxDone is { } done)
@@ -1483,4 +1524,77 @@ internal static class GsxMessageAnnounceGate
     // standalone-digit-run change is a tick, not news.
     public static bool ShouldAnnounce(string lastSpoken, string current) =>
         GsxPhraseGate.ShouldAnnounce(lastSpoken, current);
+
+    // "Baggage loading progress 37%", "40/286 passengers boarded": a share or a count out of a total. Not the two times in
+    // the answer to Reload SimBrief, "UAE 841 to OTHH - 1715/1735 UTC - 361 PAX ...", which was then said once a session.
+    private static readonly System.Text.RegularExpressions.Regex ProgressFigure =
+        new(@"\b\d+\s*(?:%|/\s*\d+\b(?!\s*UTC\b))", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Whether a banner is the progress figure last said, moved on or not. GSX shows one, blanks it and shows it again
+    /// every 15 s, and the blank made each of them news: "Baggage loading progress 37%" four times over (OMDB, 2026-12-24). The
+    /// typed pax and bags announcers carry the figures; an instruction with a number in it has no share or total ([GSX-26]).</summary>
+    public static bool IsProgressTick(string lastSaid, string current) =>
+        ProgressFigure.IsMatch(current) && GsxPhraseGate.IsDigitRunOnlyChange(lastSaid, current);
+
+    /// <summary>A progress figure without its numbers, which names what it counts, and how far it has got; null for any other
+    /// banner.</summary>
+    public static (string Counts, int Figure)? ProgressOf(string text) =>
+        ProgressFigure.Match(text) is { Success: true } m
+        && int.TryParse(Digits.Match(m.Value).Value, NumberStyles.None, CultureInfo.InvariantCulture, out int figure)
+            ? (Digits.Replace(text, "#"), figure) : null;
+
+    private static readonly System.Text.RegularExpressions.Regex Digits =
+        new("[0-9]+", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>How soon the same banner, back after a blank, is still the one just said and no reminder. GSX showed its
+    /// SimBrief error five times in five seconds as a flight loaded, 0.2 to 3.7 s apart (2026-12-24).</summary>
+    internal static readonly TimeSpan FlickerWindow = TimeSpan.FromSeconds(5);
+
+    /// <summary>Whether a banner is the one just said, only gone for a moment. Counted from when it was SAID, so a banner that
+    /// keeps flickering is still said again once the window is over ([GSX-26]).</summary>
+    public static bool IsFlicker(string lastSaid, DateTime saidUtc, string current, DateTime nowUtc) =>
+        current == lastSaid && nowUtc >= saidUtc && nowUtc - saidUtc < FlickerWindow;
+}
+
+/// <summary>The banner last SAID and when, kept over a blank of the slot. It ends with the GSX session that showed it (the
+/// engine stopped, or the connection gone): the next one speaks from the top ([GSX-26]).</summary>
+internal sealed class GsxSaidBanner
+{
+    private string _text = string.Empty;
+    private DateTime _saidUtc;
+
+    /// <summary>How far each progress figure said in this session has got, by what it counts. Other lines stand between two of
+    /// them all through a boarding, and each figure was news again after one (OMDB, 2026-12-25).</summary>
+    private readonly Dictionary<string, int> _progress = new(StringComparer.Ordinal);
+
+    /// <summary>Whether a banner is only one already said, back after a blank: a flicker, or a progress figure's next tick. A
+    /// figure lower than it had got is another run and speaks, unless it follows straight on.</summary>
+    public bool Repeats(string current, DateTime nowUtc)
+    {
+        if (GsxMessageAnnounceGate.ProgressOf(current) is { } at && _progress.TryGetValue(at.Counts, out int got)
+            && (at.Figure >= got || GsxMessageAnnounceGate.IsProgressTick(_text, current)))
+        {
+            _progress[at.Counts] = at.Figure;
+            return true;
+        }
+        return GsxMessageAnnounceGate.IsFlicker(_text, _saidUtc, current, nowUtc);
+    }
+
+    private bool _hushed;
+
+    /// <summary>Whether this is the first banner kept silent since one was said: worth a line in the log ([GSX-8]).</summary>
+    public bool FirstHushed() => !_hushed && (_hushed = true);
+
+    /// <summary>A banner was handed to speech; never told of one only recorded.</summary>
+    public void Said(string text, DateTime nowUtc)
+    {
+        (_text, _saidUtc, _hushed) = (text, nowUtc, false);
+        if (GsxMessageAnnounceGate.ProgressOf(text) is { } at) _progress[at.Counts] = at.Figure;
+    }
+
+    public void Clear()
+    {
+        (_text, _saidUtc) = (string.Empty, default);
+        _progress.Clear();
+    }
 }

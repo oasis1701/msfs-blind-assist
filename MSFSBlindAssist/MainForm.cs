@@ -315,11 +315,11 @@ public partial class MainForm : Form
     private MSFSBlindAssist.Services.Gsx.Dialogs.GsxDialogWatcher? _gsxDialogWatcher;
     private Forms.GsxDialogForm? _gsxDialogForm;
 
-    // Per-aircraft gsx.cfg geometry — docking consumes only the door SIDE (the spoken
-    // "jetway on your left/right" cue); the stop math is datum-aligned and takes no door
-    // offset. Constructed once; background scan is warmed at startup so the first docking
-    // session has the side ready. Thread-safe internally (single-flight Lazy build).
-    private readonly MSFSBlindAssist.Services.Gsx.GsxAirplaneProfile _gsxAirplaneProfile = new();
+    // Per-aircraft gsx.cfg geometry — docking consumes the door SIDE (the spoken "jetway on
+    // your left/right" cue), the nosewheel distance, and the doors for a stand without a stop function ([DCK-50]).
+    // Constructed once; background scan is warmed at startup so the first docking session has them ready.
+    // Thread-safe internally (single-flight Lazy build).
+    private MSFSBlindAssist.Services.Gsx.GsxAirplaneProfile _gsxAirplaneProfile = null!;
 
     // Tracks ICAOs that have already triggered a Refresh() so we only rebuild the map once
     // per distinct ICAO miss (a Refresh re-scans the package folders — seconds on a cold
@@ -786,11 +786,14 @@ public partial class MainForm : Form
         simConnectManager.QueuedEventDispatched += OnQueuedEventDispatched;
         simConnectManager.TakeoffRunwayReferenceSet += OnTakeoffRunwayReferenceSet;
         simConnectManager.AircraftIcaoTypeDetected += OnAircraftIcaoTypeDetected;
+        simConnectManager.LoadedAircraftFileChanged += OnLoadedAircraftFileChanged;
         simConnectManager.AircraftLoaded += OnAircraftLoaded;
         simConnectManager.SimStateChanged += OnSimStateChanged;
         simConnectManager.SimRateChanged += OnSimRateChanged;
         simConnectManager.ConnectionLost += OnConnectionLost;
 
+        // With both simulators installed, the packages of the one that is flown.
+        _gsxAirplaneProfile = new(packages: () => AircraftCfgCatalog.FindInstalledPackagesPath(simConnectManager.DetectedSimulatorVersion));
         // Warm the GSX door-offset map in the background so docking sessions have
         // offsets ready without blocking the UI thread for the ~12 s scan.
         System.Threading.Tasks.Task.Run(() =>
@@ -822,6 +825,7 @@ public partial class MainForm : Form
         // stopped on disconnect; tolerates GSX not being installed (the
         // service logs and exposes a status string for the form to bind to).
         _gsxService = new GsxService(this.Handle, announcer);
+        _gsxService.HandlerDataChanged += OnGsxHandlerDataChanged;
         _gsxService.AnnounceWhenFormHidden =
             MSFSBlindAssist.Settings.SettingsManager.Current.GsxBackgroundMonitoring;
 
@@ -928,12 +932,14 @@ public partial class MainForm : Form
         sayIntentionsService = new SayIntentionsService();
 
         // Initialize docking guidance manager
-        dockingGuidanceManager = new DockingGuidanceManager(announcer);
+        dockingGuidanceManager = new DockingGuidanceManager(announcer) { Paused = () => simConnectManager.IsPaused };
 
         // When docking reaches the precise GSX stop ("GSX docking complete."), stop taxi
         // guidance so the whole flow ends cleanly instead of taxi sitting in LiningUp forever.
         // Raised on the SimConnect position thread; StopGuidance is thread-safe + silent (docking
         // already announced the stop), so no marshalling and no contradictory second callout.
+        // After a BAD ending docking still needs frames for the second approach, so the state
+        // change this causes must not stop the position stream (DockingPositionFeed).
         dockingGuidanceManager.DockingCompleted += () => taxiGuidanceManager.StopGuidance();
 
         // Subscribe to taxi guidance state changes ONCE, here at construction time.

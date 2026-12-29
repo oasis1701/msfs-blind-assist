@@ -10,8 +10,9 @@ namespace MSFSBlindAssist.Services.Gsx.Remote;
 /// trimmed form, and <c>uiName</c> all return <c>not_found</c>. Only a stand NUMBER sent
 /// as a JSON int, or a <c>bglName</c>, resolve — and <c>bglName</c> is absent from
 /// <c>handlerData.airport.parkings</c>, reaching a client only inside an <c>ambiguous</c>
-/// reply. Hence: number first, then the candidate's own <c>bglName</c>, then the verbatim
-/// identifier as a last resort so nothing is worse than before.</para>
+/// reply, or as the title of the stand's section in the profile (<see cref="ParkingSpot.GsxSectionName"/>).
+/// Hence: number first, then the candidate's own <c>bglName</c>, then the section's title, then the
+/// verbatim identifier as a last resort so nothing is worse than before.</para>
 ///
 /// <para>The "verbatim identifier" rule is unbroken. Its purpose is that the app must
 /// never rebuild a label out of its OWN parsed fields (<c>Name</c>/<c>Number</c>/
@@ -44,19 +45,27 @@ public static class GsxGateSelectPlan
         // Silent wrong-stand selection is exactly the failure this whole path exists to avoid.
         if (spot is null || string.IsNullOrWhiteSpace(spot.GsxIdentifier)) return null;
 
-        return SendsNumberFirst(spot) ? spot.Number : spot.GsxIdentifier;
+        return SendsNumberFirst(spot) ? spot.Number : Section(spot) ?? spot.GsxIdentifier;
     }
 
     /// <summary>
-    /// The last-resort <c>gate</c> value — today's behaviour, the verbatim identifier —
-    /// or null when <see cref="FirstAttempt"/> already WAS that value and there is nothing
-    /// further to try.
+    /// The last-resort <c>gate</c> value: after the number the profile section's title, else the verbatim
+    /// identifier, or null when <see cref="FirstAttempt"/> already WAS that and there is nothing further to try.
     /// </summary>
     public static string? FallbackAttempt(ParkingSpot? spot)
     {
-        if (spot is null || !SendsNumberFirst(spot)) return null;
-        return string.IsNullOrWhiteSpace(spot.GsxIdentifier) ? null : spot.GsxIdentifier;
+        if (spot is null || string.IsNullOrWhiteSpace(spot.GsxIdentifier)) return null;
+        if (SendsNumberFirst(spot)) return Section(spot) ?? spot.GsxIdentifier;
+        return Section(spot) is null ? null : spot.GsxIdentifier;
     }
+
+    /// <summary>
+    /// The title of the stand's section in the GSX profile. GSX compares it without regard to case, and it is the
+    /// <c>bglName</c>: at LOWW "gate f 26" prepared the stand published as " F 26 / G26" (measured 2026-12-27), which
+    /// neither that name nor "F26" does, and whose number the app cannot read.
+    /// </summary>
+    private static string? Section(ParkingSpot spot)
+        => string.IsNullOrWhiteSpace(spot.GsxSectionName) ? null : spot.GsxSectionName;
 
     /// <summary>
     /// Whether the stand's NUMBER is what <see cref="FirstAttempt"/> puts on the wire. The
@@ -73,9 +82,10 @@ public static class GsxGateSelectPlan
     /// <c>RequestedNumber</c> and clears
     /// <see cref="GsxGateSelectResult.ResolvedGateContradictsRequest"/>, so GSX prepares
     /// "Ramp 5" for a pilot who picked "Ramp 5B" and NOTHING is spoken. A suffixed stand
-    /// goes as its verbatim identifier instead — the pre-existing behaviour, which fails
-    /// loudly with <c>not_found</c> and leaves the pilot on the GSX menu. Losing the stand
-    /// is recoverable; silently servicing the wrong one is not.</para>
+    /// goes as its profile section's title instead, which names the one stand, and without a
+    /// section as its verbatim identifier, which fails loudly with <c>not_found</c> and leaves
+    /// the pilot on the GSX menu. Losing the stand is recoverable; silently servicing the wrong
+    /// one is not.</para>
     /// </summary>
     private static bool SendsNumberFirst(ParkingSpot spot)
         => spot.Number > 0 && string.IsNullOrEmpty(spot.Suffix);

@@ -8,6 +8,7 @@
 // the other way around.
 
 using MSFSBlindAssist.Database.Models;
+using MSFSBlindAssist.Services;
 using MSFSBlindAssist.Services.Gsx;
 
 namespace MSFSBlindAssist.Tests;
@@ -125,10 +126,51 @@ public class GsxNavdataMergerTests
 
         var result = GsxNavdataMerger.Merge(nav, gates, "EDDF");
 
+        // The stop is where the NOSEWHEEL goes: a parked datum stands behind it, here north of a stand facing south.
         var spot = Assert.Single(result);
-        Assert.Equal(1.5, spot.Latitude);
-        Assert.Equal(2.5, spot.Longitude);
-        Assert.Equal(180.0, spot.Heading);
+        Assert.Equal(1.5 + 11.4 / DockingGeometry.MetresPerDegLat, spot.Latitude, 1e-7);
+        Assert.Equal(2.5, spot.Longitude, 1e-7);
+        Assert.Equal((180.0, 1.5, 2.5), (spot.Heading, spot.StopLatitude, spot.StopLongitude));
+    }
+
+    // Taken for the parking position itself, the stop put the datum on it, one nosewheel distance too far.
+    [Theory]
+    [InlineData(24.2, null)]
+    [InlineData(24.2, 5.0)]   // LGAV: a circle of 5 m, about a position nobody knows
+    [InlineData(5.0, null)]
+    public void A_stand_known_only_by_its_stop_still_stops_the_nosewheel_there(double nosewheel, double? threshold)
+    {
+        GsxGate gate = Gate("A", 12, stopLat: 0, stopLon: 2.5, stopHdg: 0);
+        gate.GateDistanceThreshold = threshold;
+        ParkingSpot spot = GsxNavdataMerger.Merge([], [gate], "LTFM").Single();
+        DockingStop stop = DockingStopResolver.Resolve(spot, GsxOffset.Zero, nosewheel);
+        Assert.Equal(-nosewheel, stop.Latitude * DockingGeometry.MetresPerDegLat, 0.01);
+    }
+
+    // LittleNavMapProvider calls them "Parking" and "North"; a profile writes [parking 12] and [n parking 12].
+    [Theory]
+    [InlineData("parking 12", "Parking")]
+    [InlineData("n parking 12", "North")]
+    [InlineData("sw parking 12", "Southwest")]
+    [InlineData("gate n 12", "N")]
+    public void A_section_takes_the_position_of_the_navdata_stand_of_its_own_name(string header, string name)
+    {
+        var gate = GsxProfileParser.ParseLines([$"[{header}]", "parkingsystem_stopposition = 1.0001 2.0 0"]);
+        var others = new[] { "Parking", "North", "Southwest", "N", "P" }.Where(n => n != name).Select(n => Nav(n, 12, lat: 1.00005, hdg: 0));
+        var result = GsxNavdataMerger.Merge([.. others, Nav(name, 12, hdg: 0)], gate, "WSSS");
+        Assert.Equal((1.0, 2.0), (result[0].Latitude, result[0].Longitude));
+        Assert.Equal(5, result.Count);
+    }
+
+    // ZBAD [gate 101] took the position of K 101, 2.9 km from its own stop.
+    [Theory]
+    [InlineData("", 2)]
+    [InlineData("K", 1)]
+    public void A_navdata_stand_the_stop_does_not_belong_to_gives_no_position(string concourse, int stands)
+    {
+        var result = GsxNavdataMerger.Merge([Nav("K", 101, lat: 1.03, hdg: 0)], [Gate(concourse, 101, stopLat: 1.0, stopLon: 2.0, stopHdg: 0)], "ZBAD");
+        Assert.Equal(1.0 - 11.4 / DockingGeometry.MetresPerDegLat, result[0].Latitude, 1e-7);
+        Assert.Equal((concourse, stands), (result[0].Name, result.Count));
     }
 
     [Fact]

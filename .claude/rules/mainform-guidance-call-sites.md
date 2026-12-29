@@ -10,6 +10,7 @@ paths:
 MIRRORS: copied word for word from gsx-docking.md, landing-exits.md and landing-touchdown.md, whose globs leave these partials out; change both together (ClaudeContextBudgetTests checks).
 
 - [DCK-20] `DockingCompleted` must fire `taxiGuidanceManager.StopGuidance()` exactly once, with the event raised outside the docking lock, or taxi guidance stays stuck in LiningUp. Full: docs/invariants/gsx-docking.md#dck-20
+- [DCK-46] A BAD ending (overshoot, lateral miss, askew) keeps docking fed: `NeedsPositionFeed` holds until a good park stands still, 300 m away, 10 min still (a pause is not), a new destination, a lost connection or docking off; MainForm stops the shared stream only when `DockingPositionFeed` says so. While it holds, docking engages only on the way IN. Full: docs/invariants/gsx-docking.md#dck-46
 - [DCK-28] Takeoff-assist activation and `LandingRollout` entry must both call `SetDestinationGate(null)`, or a stale gate keeps docking `IsActive` and mutes the rollout tone. Full: docs/invariants/gsx-docking.md#dck-28
 - [DCK-32] MainForm must call `taxiGuidanceManager.SetSteeringToneSuppressed(dockingGuidanceManager.IsActive)` every frame so taxi and docking tones never pan at once. Full: docs/invariants/gsx-docking.md#dck-32
 - [EXIT-1] The Landing Exit Planner's `SIM_ON_GROUND` handler must use `RequestAircraftPositionAsync`, never `LastKnownPosition`: that cache can be stale from a prior mode and silently fails the GS≥40 kt real-landing gate. Full: docs/invariants/landing-exits.md#exit-1

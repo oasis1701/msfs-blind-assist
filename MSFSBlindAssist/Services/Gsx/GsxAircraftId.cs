@@ -18,6 +18,9 @@ public sealed record GsxAircraftId(string Icao, int IdMajor, int IdMinor, string
     /// <summary>Back-compat 4-arg ctor (no ARC) — used by older callers/tests.</summary>
     public GsxAircraftId(string Icao, int IdMajor, int IdMinor, string Group)
         : this(Icao, IdMajor, IdMinor, Group, string.Empty) { }
+
+    /// <summary>A second <c>idMinor</c> to look up when <see cref="IdMinor"/> is not in a profile's table; null for none.</summary>
+    public int? AlternateIdMinor { get; init; }
 }
 
 /// <summary>
@@ -54,23 +57,58 @@ public static class GsxAircraftIdMap
             ["B38M"] = new("B38M", 737, 800, "Medium", "ARC-C"),
             ["B39M"] = new("B39M", 737, 900, "Medium", "ARC-C"),
             ["B3XM"] = new("B3XM", 737, 900, "Medium", "ARC-C"),
-            // A350: GSX uses idMinor 1000 for both -900 and -1000K (irregular vs. the
-            // A33x->Z*100 rule that would give 900 / 0).
-            ["A359"] = new("A359", 350, 1000, "Heavy", "ARC-E"),
-            ["A35K"] = new("A35K", 350, 1000, "Heavy", "ARC-F"),
+            // A350-900 (idMinor 900) and A350-1000 (1000). GSX's own log, iniBuilds A350-900:
+            // "Airplane major/minor version 350/900", "Aircraft group is ARC-E". 1000 was once
+            // written here for both, which gave the -900 the -1000's offset (OTHH A7: 12.52 m for 9.62).
+            ["A359"] = new("A359", 350, 900, "Heavy", "ARC-E"),
+            ["A35K"] = new("A35K", 350, 1000, "Heavy", "ARC-E"),
             // A380: 4th char '8' would derive idMinor 800 via the widebody rule, which is
             // correct — but pin idMajor/group/ARC explicitly so it's unmistakable.
             ["A388"] = new("A388", 380, 800, "Super", "ARC-F"),
+            // Boeing 747-8: UNMEASURED, GSX's own number for it was never read from a log. Most
+            // profiles key it on the bare 8 like the 787, a few on 800, so both are looked up.
+            ["B748"] = new("B748", 747, 8, "Super", "ARC-F") { AlternateIdMinor = 800 },
             // Airbus neo narrowbodies: idMajor follows the literal A32x but GSX tags the neo
             // with idMinor 1 (the only place idMinor is non-zero on a narrowbody).
             ["A20N"] = new("A20N", 320, 1, "Medium", "ARC-C"),
             ["A19N"] = new("A19N", 319, 1, "Medium", "ARC-C"),
             ["A21N"] = new("A21N", 321, 1, "Medium", "ARC-C"),
-            // Bombardier C-Series / Airbus A220 — no clean numeric family.
-            ["BCS1"] = new("BCS1", 0, 0, "Medium", "ARC-C"),
-            ["BCS3"] = new("BCS3", 0, 0, "Medium", "ARC-C"),
-            ["A223"] = new("A223", 0, 0, "Medium", "ARC-C"),
-            ["A221"] = new("A221", 0, 0, "Medium", "ARC-C"),
+            // The rest carry the id GSX's manual lists for the family ("idMajor"), which their
+            // designators do not spell.
+            ["BCS1"] = new("BCS1", 221, 0, "Medium", "ARC-C"),
+            ["A221"] = new("A221", 221, 0, "Medium", "ARC-C"),
+            ["BCS3"] = new("BCS3", 223, 0, "Medium", "ARC-C"),
+            ["A223"] = new("A223", 223, 0, "Medium", "ARC-C"),
+            ["A306"] = new("A306", 300, 600, "Heavy", "ARC-D"),
+            ["A30B"] = new("A30B", 300, 0, "Heavy", "ARC-D"),
+            ["A3ST"] = new("A3ST", 300, 600, "Heavy", "ARC-D"),
+            ["B712"] = new("B712", 717, 200, "Medium", "ARC-C"),
+            ["MD11"] = new("MD11", 11, 0, "Heavy", "ARC-D"),
+            ["DC10"] = new("DC10", 10, 0, "Heavy", "ARC-D"),
+            ["MD82"] = new("MD82", 82, 0, "Medium", "ARC-C"),
+            ["MD83"] = new("MD83", 83, 0, "Medium", "ARC-C"),
+            ["MD87"] = new("MD87", 87, 0, "Medium", "ARC-C"),
+            ["MD88"] = new("MD88", 88, 0, "Medium", "ARC-C"),
+            ["MD90"] = new("MD90", 90, 0, "Medium", "ARC-C"),
+            ["E75L"] = new("E75L", 175, 0, "Medium", "ARC-C"),
+            ["E75S"] = new("E75S", 175, 0, "Medium", "ARC-C"),
+            ["CRJ2"] = new("CRJ2", 200, 0, "Light", "ARC-B"),
+            ["CRJ7"] = new("CRJ7", 700, 0, "Light", "ARC-B"),
+            ["CRJ9"] = new("CRJ9", 900, 0, "Medium", "ARC-C"),
+            ["CRJX"] = new("CRJX", 1000, 0, "Medium", "ARC-C"),
+            ["AT43"] = new("AT43", 42, 0, "Medium", "ARC-C"),
+            ["AT45"] = new("AT45", 42, 0, "Medium", "ARC-C"),
+            ["AT46"] = new("AT46", 42, 0, "Medium", "ARC-C"),
+            ["AT72"] = new("AT72", 72, 0, "Medium", "ARC-C"),
+            ["AT75"] = new("AT75", 72, 0, "Medium", "ARC-C"),
+            ["AT76"] = new("AT76", 72, 0, "Medium", "ARC-C"),
+            ["DH8A"] = new("DH8A", 1008, 0, "Medium", "ARC-C"),
+            ["DH8B"] = new("DH8B", 1008, 0, "Medium", "ARC-C"),
+            ["DH8C"] = new("DH8C", 1008, 0, "Medium", "ARC-C"),
+            ["DH8D"] = new("DH8D", 1008, 0, "Medium", "ARC-C"),
+            ["B461"] = new("B461", 146, 0, "Medium", "ARC-C"),
+            ["B462"] = new("B462", 146, 0, "Medium", "ARC-C"),
+            ["B463"] = new("B463", 146, 0, "Medium", "ARC-C"),
         };
 
     /// <summary>
@@ -80,7 +118,8 @@ public static class GsxAircraftIdMap
     /// </summary>
     public static bool TryResolve(string? icaoType, double wingspanMetres, out GsxAircraftId id)
     {
-        string key = (icaoType ?? string.Empty).Trim();
+        // The A380X reports "A380" and the TFDi MD-11 freighter "MD11F": neither is a designator.
+        string key = GsxNosewheel.CanonicalIcao(icaoType);
         string upper = key.ToUpperInvariant();
         string arc = wingspanMetres > 0 ? ArcFromWingspanMetres(wingspanMetres) : string.Empty;
         string grp = wingspanMetres > 0 ? CategoryFromWingspanMetres(wingspanMetres) : string.Empty;

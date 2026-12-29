@@ -2,8 +2,8 @@
 // (DockingGuidanceManager.CompletionPhrase) — the one cue that means "you are parked,
 // guidance is finished". Two independent facts decide its wording:
 //   • deice      — a deice pad is not a gate: no "GSX docking complete.", no alignment claim.
-//   • hasGsxStop — the gate carries a real GSX VDGS stop position (ParkingSpot.StopLatitude);
-//                  navdata-only gates target the parking-spot centre and keep a plain "Stop."
+//   • hasGsxStop — the nosewheel is on GSX's own stop position (DockingStop.AtGsxStop); gates that
+//                  end at the parking position or another point keep a plain "Stop."
 // The alignment claim is only truthful because the caller reaches this phrase solely from the
 // square + on-centerline + in-stop-band branch (see DockingSquareGateTests for that gate).
 

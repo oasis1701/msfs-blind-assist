@@ -21,6 +21,7 @@ public class ParkingSpot
     public GateSource Source { get; set; } = GateSource.Navdata;
     public string? VdgsType { get; set; }              // e.g. "SafeDockT42", "Marshaller"
     public double? MaxWingspanMeters { get; set; }     // GSX "maxwingspan"
+    public bool GsxIgnorePreferredExit { get; set; }   // GSX "ignorepreferredexit": its docking takes the foremost door ([DCK-50])
     /// <summary>
     /// True for a stand GSX's Remote API published with NONE of its profile-derived fields: no
     /// <c>heading</c> and no <c>hasJetway</c>. No GSX profile section covers such a stand, so its
@@ -41,6 +42,10 @@ public class ParkingSpot
     public double? StopLatitude { get; set; }          // GSX parkingsystem_stopposition lat
     public double? StopLongitude { get; set; }         // GSX parkingsystem_stopposition lon
     public double? StopHeading { get; set; }           // GSX stop-position nose heading (deg true); null for navdata-only
+    /// <summary>The profile has a stop position for this stand, or may have one, and which cannot be told ([DCK-48]): docking says so.</summary>
+    public bool GsxStopUnknown { get; set; }
+    /// <summary>Latitude and longitude are only estimated from the stop position: nothing else says where the stand is ([DCK-3]).</summary>
+    public bool PositionEstimated { get; set; }
     public bool IsDeiceArea { get; set; }              // true when parsed from a GSX is_deicearea = 1 section
     /// <summary>
     /// GSX "gatedistancethreshold" (metres) — the distance at which GSX activates the VDGS
@@ -49,6 +54,27 @@ public class ParkingSpot
     /// the fixed 50 m default when non-null.
     /// </summary>
     public double? GateDistanceThreshold { get; set; }
+
+    /// <summary>
+    /// Length (metres) of the rectangle, centred on the parking position, in which GSX counts an aircraft as parked at this
+    /// stand; it replaces the circle of <see cref="GateDistanceThreshold"/> ([DCK-18]). Null without one: it needs a width too.
+    /// </summary>
+    public double? GsxRectLength { get; set; }
+
+    /// <summary>
+    /// The group a GSX <c>.py</c> profile lists this stand in ("GATE_E", "E_PARKING", "PARKING"), from the
+    /// <c>.ini</c> section <see cref="StopLatitude"/> came from ([DCK-47]). Null without such a section.
+    /// </summary>
+    public string? GsxParkingGroup { get; set; }
+
+    /// <summary>The stop table of that section (GSX 4.1.3): where each aircraft type stops ([DCK-49]). Null for a stand without one.</summary>
+    public Services.Gsx.GsxStopTable? GsxStopTable { get; set; }
+
+    /// <summary>
+    /// The title of this stand's section in the GSX profile ("gate f 26"), found by the stand's exact position: GSX's
+    /// <c>bglName</c> for it but for the case, which <c>gate.select</c> answers to. Null when no section is at that position.
+    /// </summary>
+    public string? GsxSectionName { get; set; }
 
     /// <summary>
     /// GSX's own identifier for this stand — the raw <c>uiGateName</c> value from

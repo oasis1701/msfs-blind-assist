@@ -35,6 +35,24 @@ public class GsxStatusNarrationTests
         "rear stairs in position\nfront loader raising belt\nrear loader raising belt\n" +
         "front train on the way\nrear train on the way, ETA 33 secs\nbus idle\npax 0/93";
 
+    // Heard at OMDB, 2026-12-24.
+    [Theory]
+    [InlineData("waiting for BaggageTrainEmptyRear to clear the way", "waiting for baggage train empty rear to clear the way")]
+    [InlineData("front loader waiting for train", "front loader waiting for train")]
+    [InlineData("FedEx truck on the way", "FedEx truck on the way")]
+    public void An_object_name_run_together_reads_as_words(string gsx, string spoken) =>
+        Assert.Equal(new[] { spoken }, GsxStatusNarration.VehicleLines(gsx));
+
+    // The meter's figures are GsxBillingTimerAnnouncer's. Every wording is one GSX sent (gsx.log, gsx-services.json).
+    [Theory]
+    [InlineData("docked\n0:10:06 running $117", "docked")]
+    [InlineData("all 2 docked, 0:00:00 running $0", "all 2 docked")]
+    [InlineData("1 docked, 1 undocked, 0:00:00 running $0", "1 docked|1 undocked")]
+    [InlineData("1:07:59 paused $213", null)]
+    [InlineData("defuel 124/10969 kg, aircraft 17769 kg", "defuel 124/10969 kg|aircraft 17769 kg")]
+    public void A_connections_meter_is_no_narration(string gsx, string? spoken) =>
+        Assert.Equal(spoken?.Split('|') ?? Array.Empty<string>(), GsxStatusNarration.VehicleLines(gsx));
+
     [Fact]
     public void Every_vehicle_line_of_the_live_capture_is_narration()
     {
@@ -205,6 +223,42 @@ public class GsxStatusNarrationTests
         // "801 lb" two clauses, and the second would re-announce on every tick.
         Assert.Equal(new[] { "pumping", "fuel 4,801 lb" },
                      GsxStatusNarration.VehicleLines("pumping, fuel 4,801 lb"));
+    }
+
+    // OTHH, 2026-12-24 (gsx.log 14:51:48 to 15:00:52). Said as "Deboard front loader raising belt, rear loader
+    // approaching, front train on the way, on the way).", "... front train unloading bags, unloading bags)." and
+    // "... front loader lowering belt, front train leaving, leaving).".
+    [Fact]
+    public void A_hold_with_its_train_in_brackets_is_one_clause()
+    {
+        string[] blocks =
+        {
+            "front loader approaching, rear loader on the way, front hold 0/6 ULDs (train 1 of 2, idle), rear hold 0/5 ULDs (idle)",
+            "front loader raising belt, rear loader approaching, front train on the way, front hold 0/6 ULDs (train 1 of 2, on the way), rear hold 0/5 ULDs (idle)",
+            "front loader unloading, rear loader approaching, front train unloading bags, front hold 0/6 ULDs (train 1 of 2, unloading bags), rear hold 0/5 ULDs (idle)",
+            "front loader lowering belt, rear loader approaching, front train leaving, front hold 6/6 ULDs (train 2 of 2, leaving), rear hold 0/5 ULDs (idle)",
+        };
+        var said = new List<string>();
+        for (int i = 1; i < blocks.Length; i++)
+            said.Add(string.Join(", ", GsxStatusNarration.NewSince(
+                GsxStatusNarration.VehicleLines(blocks[i]), GsxStatusNarration.VehicleLines(blocks[i - 1]))));
+
+        Assert.Equal(new[]
+        {
+            "front loader raising belt, rear loader approaching, front train on the way, front hold 0/6 ULDs (train 1 of 2, on the way)",
+            "front loader unloading, front train unloading bags, front hold 0/6 ULDs (train 1 of 2, unloading bags)",
+            "front loader lowering belt, front train leaving, front hold 6/6 ULDs (train 2 of 2, leaving)",
+        }, said);
+    }
+
+    [Fact]
+    public void A_countdown_inside_the_brackets_stays_a_tick()
+    {
+        // gsx.log 2026-12-23 20:14:44: "rear hold 0/4 ULDs (on the way, ETA 13 mins 11 secs)".
+        var before = GsxStatusNarration.VehicleLines("rear hold 0/4 ULDs (on the way, ETA 13 mins 11 secs)");
+        Assert.Single(before);
+        Assert.Empty(GsxStatusNarration.NewSince(
+            GsxStatusNarration.VehicleLines("rear hold 0/4 ULDs (on the way, ETA 13 mins 10 secs)"), before));
     }
 
     [Fact]
