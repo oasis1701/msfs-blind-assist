@@ -401,15 +401,18 @@ node tools/coherent-coverage.js AS1000_PFD
 
 ⚠️ **It is not a G1000 tool** — it was one only by accident of implementation. Every argument
 after the first exists so it is not: the agent and its global differ per aircraft, and the
-*says* expression differs per **display**, because no two agents in this codebase share an entry
-point (only the DA40's publishes `rows()`). For another display, pass its own:
+*says* expression differs per **display**, because the agents in this codebase share no entry
+point. For another display, pass its own:
 
 ```bash
-node tools/coherent-coverage.js A380X_EWD __MSFSBA_EWD MSFSBlindAssist/Resources/coherent-ewd-agent.js "A.scrape()"
+node tools/coherent-coverage.js A380X_SD __MSFSBA_DISP MSFSBlindAssist/Resources/coherent-display-agent.js "A.scrape()"
 ```
 
-A display that cannot enumerate its own pages — an E/WD, a CDU, a flyPad — sweeps whatever is
-**on screen**: drive it to the page you care about and run it again.
+The agent's install must return `MSFSBA_DISP_INSTALLED`, or the sweep stops. The E/WD, flyPad and
+MCDU agents return tokens of their own, so the tool cannot sweep those displays as it stands.
+
+For a display that cannot enumerate its own pages, the tool sweeps whatever is **on screen**: drive
+it to the page you care about and run it again.
 
 ⚠️ **Every read-coverage hole in this project was previously found by a pilot flying into it**,
 one at a time, months apart — the CAS block read off a hidden duplicate, the flight plan page
