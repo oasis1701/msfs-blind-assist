@@ -48,7 +48,7 @@ DA40S-3, DA40S-4 and DA40S-6 govern every aircraft definition, so they live in [
 
 ## DA40S-12
 
-- The take-off-roll speed calls an aircraft gets are decided in ONE place, `Services/TakeoffRollCallouts` (`For(aircraft)` returns the profile, `Apply(manager, aircraft)` sets it), and EVERY path that configures `TakeoffAssistManager` applies it for the CURRENT aircraft — the aircraft switch AND the Settings save, which rebuilds the manager with the defaults. The DA40's profile (one call at Vr, 67 KIAS NG / 59 XLS) used to be applied and never taken back, so every aircraft flown after it lost its 80 and 100 knot calls for the session, and a Settings save silently took the DA40's own call away. An aircraft without a profile keeps the airliner pair (`Default`: 80 and 100 knots). Pinned by `TakeoffRollCalloutsTests`.
+- The take-off-roll speed calls an aircraft gets are its own `IAircraftDefinition.TakeoffRollSpeedCalls`, and ONE place hands them to the manager, `Services/TakeoffRollCallouts.Apply(manager, aircraft)`. EVERY path that configures `TakeoffAssistManager` applies it for the CURRENT aircraft — startup, the aircraft switch AND the Settings save, which rebuilds the manager with the defaults. No path calls `ConfigureSpeedCallouts` itself. The DA40's profile (one call at Vr, 67 KIAS NG / 59 XLS) used to be applied and never taken back, so every aircraft flown after it lost its 80 and 100 knot calls for the session, and a Settings save silently took the DA40's own call away. An aircraft that does not override the property keeps the airliner pair (`TakeoffRollCallouts.Default`: 80 and 100 knots, in `BaseAircraftDefinition`), and so does no aircraft at all. Pinned by `TakeoffRollCalloutsTests`.
 
 ## DA40S-13
 

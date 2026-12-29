@@ -29,5 +29,5 @@ MIRRORS: copied word for word from the rule file each Full: link names, whose gl
 
 Mirrored from da40-shared-code.md and da40.md (they govern `SwitchAircraft` and `SwapDA40ProfileToMatch`; change them there and here together):
 - [DA40S-7] A background monitor starts in BOTH `MainForm_Load` and `SwitchAircraft`, or it never runs for the aircraft the app opens with. Full: docs/invariants/da40-shared-code.md#da40s-7
-- [DA40S-12] Take-off-roll speed calls are decided only by `TakeoffRollCallouts` and applied for the CURRENT aircraft on every path that configures `TakeoffAssistManager` (aircraft switch AND Settings save); a profile is never applied without being taken back. Full: docs/invariants/da40-shared-code.md#da40s-12
+- [DA40S-12] An aircraft's take-off-roll speed calls are its own `TakeoffRollSpeedCalls` (80 and 100 knots by default), applied only by `TakeoffRollCallouts.Apply` and for the CURRENT aircraft on every path that configures `TakeoffAssistManager` (startup, aircraft switch AND Settings save); a profile is never applied without being taken back. Full: docs/invariants/da40-shared-code.md#da40s-12
 - [DA40-15] A DA40 profile follows the airframe the sim has loaded (`DA40Airframe` + `MainForm.SwapDA40ProfileToMatch`): on connect from the TITLE and on every load from the AircraftLoaded path, NG<->XLS only. Full: docs/invariants/da40.md#da40-15

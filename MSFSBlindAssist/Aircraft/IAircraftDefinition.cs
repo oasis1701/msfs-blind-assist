@@ -625,6 +625,13 @@ public interface IAircraftDefinition
     bool PlaysOwnTakeoffSpeedCallouts { get; }
 
     /// <summary>
+    /// The speed calls Takeoff Assist makes on this aircraft's roll: 80 and 100 knots by default, which
+    /// a light aircraft that is flying before then overrides with one call at its own Vr. Only
+    /// <see cref="Services.TakeoffRollCallouts.Apply"/> hands them to the manager (DA40S-12).
+    /// </summary>
+    Services.TakeoffRollCallouts.Profile TakeoffRollSpeedCalls { get; }
+
+    /// <summary>
     /// Null when this aircraft's COM 1 takes the stock tuning events (COM_STBY_RADIO_SET_HZ,
     /// COM1_RADIO_SWAP) the surroundings window's Frequencies list sends on Enter / Shift+Enter;
     /// otherwise the sentence to speak INSTEAD of sending them. The FBW A380 ignores them

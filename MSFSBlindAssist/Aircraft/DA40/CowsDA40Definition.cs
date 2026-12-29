@@ -68,6 +68,12 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     public override string AircraftCode =>
         IsNG ? "COWS_DA40NG" : "COWS_DA40XLS";
 
+    /// <summary>
+    /// One call, at Vr. The DA40 rotates at 67 KIAS (XLS 59), so 80 and 100 land after it is flying:
+    /// two announcements during the busiest ten seconds of the flight, neither marking anything.
+    /// </summary>
+    public override Services.TakeoffRollCallouts.Profile TakeoffRollSpeedCalls =>
+        new(DA40Speeds.For(_variant).Vr, "Rotate", null, string.Empty);
 
     // ==================================================================================
     // Panel structure — Sections → Panels
