@@ -236,6 +236,34 @@ public partial class CowsDA40Definition
         announcer.AnnounceImmediate($"{radio} swapped");
     }
 
+    /// <summary>The panel row that sets a radio's standby, or swaps it.</summary>
+    internal static string RadioKey(bool com, int radio, bool swap) =>
+        FormattableString.Invariant($"DA40_RADIO_{(com ? "COM" : "NAV")}{radio}_{(swap ? "SWAP" : "SET")}");
+
+    void G1000.IG1000DisplayOwner.SetStandby(bool com, int radio, double mhz, SimConnectManager sim, ScreenReaderAnnouncer announcer) =>
+        HandleRadioSet(RadioKey(com, radio, swap: false), mhz, sim, announcer);
+
+    void G1000.IG1000DisplayOwner.SwapRadio(bool com, int radio, SimConnectManager sim, ScreenReaderAnnouncer announcer) =>
+        HandleRadioSet(RadioKey(com, radio, swap: true), 1, sim, announcer);
+
+    /// <summary>
+    /// The squawk typed in the G1000 window. It says nothing here: the window reads the code back off
+    /// the display, which also shows whether the transponder took it, so the row's own background
+    /// call-out of the same code is held back (<see cref="IsOwnSquawk"/>).
+    /// </summary>
+    void G1000.IG1000DisplayOwner.SetTransponder(string code, SimConnectManager sim, ScreenReaderAnnouncer announcer)
+    {
+        sim.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{G1000.Window.G1000Entry.SquawkBcd(code)} (>K:XPNDR_SET)"));
+        _ownSquawk = double.Parse(code, System.Globalization.CultureInfo.InvariantCulture);
+        MarkRadioSetByUs(SquawkKey);
+    }
+
+    private const string SquawkKey = "DA40_XPDR_CODE";
+    private double? _ownSquawk;
+
+    private bool IsOwnSquawk(string varKey, double value) =>
+        varKey == SquawkKey && value == _ownSquawk && WrittenByUs(SquawkKey, DateTime.UtcNow);
+
     private bool HandleRadioSet(string varKey, double value, SimConnectManager simConnect,
         ScreenReaderAnnouncer announcer)
     {

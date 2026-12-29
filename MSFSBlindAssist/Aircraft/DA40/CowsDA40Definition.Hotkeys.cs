@@ -138,11 +138,7 @@ public partial class CowsDA40Definition
         // ⚠️ THE TWO ALTIMETERS TAKE DIFFERENT TRANSPORTS - see this method's own summary.
         // The G1000 subscale is the stock unindexed K:KOHLSMAN_SET in millibars times
         // sixteen; the standby is a real L:var written through the calculator.
-        if (doMain)
-        {
-            simConnect.ExecuteCalculatorCodeUnique(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"{mainInHg * 33.8639 * 16:0.###} (>K:KOHLSMAN_SET)"));
-        }
+        if (doMain) WriteMainBaro(simConnect, mainInHg);
         if (doStby) SetStandbyBaro(simConnect, stbyInHg);
         MarkBaroSetByUs();
 
@@ -152,9 +148,24 @@ public partial class CowsDA40Definition
         // altimeter, because saying "both" over one write would be a lie.
         announcer.AnnounceImmediate(
             doMain && doStby ? BaroSetPhrase(mainInHg, stbyInHg)
-            : doMain ? $"Main altimeter set, {BaroBothUnits(mainInHg)}"
+            : doMain ? MainBaroSetPhrase(mainInHg)
                      : $"Standby altimeter set, {BaroBothUnits(stbyInHg)}");
         return true;
+    }
+
+    /// <summary>The G1000 subscale's own transport (see <see cref="HandleDA40BaroSet"/>).</summary>
+    private static void WriteMainBaro(SimConnectManager simConnect, double inHg) =>
+        simConnect.ExecuteCalculatorCodeUnique(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{inHg * 33.8639 * 16:0.###} (>K:KOHLSMAN_SET)"));
+
+    private static string MainBaroSetPhrase(double inHg) => $"Main altimeter set, {BaroBothUnits(inHg)}";
+
+    /// <summary>The G1000 window's altimeter line: Ctrl+B's main altimeter alone.</summary>
+    void G1000.IG1000DisplayOwner.SetMainAltimeter(double inHg, SimConnectManager sim, ScreenReaderAnnouncer announcer)
+    {
+        WriteMainBaro(sim, inHg);
+        MarkBaroSetByUs();
+        announcer.AnnounceImmediate(MainBaroSetPhrase(inHg));
     }
 
     /// <summary>

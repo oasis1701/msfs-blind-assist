@@ -43,6 +43,9 @@ public static class G1000Entry
         return ok;
     }
 
+    /// <summary>A squawk as the stock XPNDR_SET takes it, one digit a nibble: "7000" is 0x7000.</summary>
+    public static int SquawkBcd(string code) => code.Aggregate(0, (bcd, c) => (bcd << 4) | (c - '0'));
+
     /// <summary>An altitude for a flight plan leg: "/5000" is 5000 feet and "/" alone removes it, as on the Airbus MCDUs.</summary>
     public static bool TryAltitude(string typed, out string digits)
     {

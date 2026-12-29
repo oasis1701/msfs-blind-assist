@@ -378,6 +378,8 @@ public partial class CowsDA40Definition
         if (NoteCdiSource(varName, value)) return true;
         // A COM audio flag that moved because MSFSBA just set one of the others. Silent.
         if (IsComAudioSideEffect(varName)) return true;
+        // The squawk the G1000 window just set and reads back itself. Silent.
+        if (IsOwnSquawk(varName, value)) return true;
 
         if (IsSilentCachedReadout(varName)) return true;
 

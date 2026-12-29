@@ -33,6 +33,19 @@ public interface IG1000DisplayOwner
 
     /// <summary>A PFD softkey the window just pressed, so the watcher does not repeat what its read-back says.</summary>
     void NotePfdSoftkeyPress();
+
+    /// <summary>Tunes a standby frequency, inside the range <see cref="Window.G1000Entry"/> checked, and confirms it aloud.</summary>
+    void SetStandby(bool com, int radio, double mhz, SimConnectManager sim, ScreenReaderAnnouncer announcer);
+
+    /// <summary>Swaps a radio's active and standby frequencies and says so.</summary>
+    void SwapRadio(bool com, int radio, SimConnectManager sim, ScreenReaderAnnouncer announcer);
+
+    /// <summary>Sets the altimeter the PFD shows and confirms it aloud.</summary>
+    void SetMainAltimeter(double inHg, SimConnectManager sim, ScreenReaderAnnouncer announcer);
+
+    /// <summary>Sets the squawk, four digits 0 to 7. The window says what the display then shows; the
+    /// aircraft keeps its own background call-out of that code quiet.</summary>
+    void SetTransponder(string code, SimConnectManager sim, ScreenReaderAnnouncer announcer);
 }
 
 /// <summary>
