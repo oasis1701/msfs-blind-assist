@@ -370,7 +370,7 @@ public class TaxiRouter
             if (entryNode != firstTarget)
             {
                 // Route along the taxiway, bridging disconnected sections if needed
-                var taxiwayPath = AStarSearchWithGapChaining(entryNode, firstTarget, taxiwaySequence[0]);
+                var taxiwayPath = WithoutLoops(AStarSearchWithGapChaining(entryNode, firstTarget, taxiwaySequence[0]));
                 if (taxiwayPath == null)
                 {
                     failedEntries.Add($"node {entryNode}: no path on '{taxiwaySequence[0]}' to intersection {firstTarget}");
@@ -695,7 +695,17 @@ public class TaxiRouter
             if (currentNode != targetNode)
             {
                 // Route along the taxiway, bridging disconnected sections if needed
-                var segment = AStarSearchWithGapChaining(currentNode, targetNode, currentTaxiway);
+                var leg = AStarSearchWithGapChaining(currentNode, targetNode, currentTaxiway);
+                // The far end of a last taxiway is only the end of the route where that taxiway leads there: a leg bridged over
+                // a gap and back through its own nodes does not, and the route goes on to the runway from here ([RTE-52]).
+                if (lastTaxiwayTerminal && leg != null && PassesANodeTwice(leg))
+                {
+                    Log($"Last taxiway '{currentTaxiway}': not driven on to {targetNode}, its leg passes a node twice (a gap in the taxiway chained through its own nodes)");
+                    lastTaxiwayTerminal = false;
+                    terminalEntryNode = -1;
+                    continue;
+                }
+                var segment = WithoutLoops(leg);
                 if (segment == null)
                 {
                     string reason = $"Step {i + 1}: No path on '{currentTaxiway}' from {currentNode} to {targetNode}";
@@ -1600,6 +1610,21 @@ public class TaxiRouter
     {
         var seen = new HashSet<int>();
         return path.Any(n => !seen.Add(n));
+    }
+
+    // The same leg as it is driven, to the junction where the clearance goes on: the bridge aims at the next piece's node
+    // nearest as the crow flies, which can lie past the junction it comes in by, and out to it and back is no way along (OMDB K7).
+    private static List<int>? WithoutLoops(List<int>? leg)
+    {
+        if (leg == null || !PassesANodeTwice(leg)) return leg;
+        var way = new List<int>();
+        foreach (int node in leg)
+        {
+            int before = way.IndexOf(node);
+            if (before >= 0) way.RemoveRange(before, way.Count - before);
+            way.Add(node);
+        }
+        return way;
     }
 
     /// <summary>
