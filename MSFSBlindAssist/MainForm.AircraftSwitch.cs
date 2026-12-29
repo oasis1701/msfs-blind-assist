@@ -1457,8 +1457,8 @@ public partial class MainForm
 
         // Same trap the line above documents: by now currentAircraft is the NEW aircraft,
         // so the OUTGOING definition is the one that has to be told to let its Coherent
-        // socket go.
-        (oldAircraft as Aircraft.G1000.IG1000DisplayOwner)?.StopCasMonitor();
+        // socket and its timers go.
+        (oldAircraft as Aircraft.G1000.IG1000DisplayOwner)?.StopBackgroundWork();
 
         // Dispose HS 787 forms when switching aircraft
         if (hs787FMCForm != null && !hs787FMCForm.IsDisposed)

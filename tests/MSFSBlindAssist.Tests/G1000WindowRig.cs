@@ -141,7 +141,7 @@ internal sealed class G1000WindowRig : IDisposable
         private readonly List<string> _log;
         public FakeOwner(List<string> log) => _log = log;
         public void StartCasMonitor(ScreenReaderAnnouncer announcer) { }
-        public void StopCasMonitor() { }
+        public void StopBackgroundWork() { }
         public void ProcessCasRows(List<string> rows) => _log.Add("cas " + rows.Count);
         public void SuspendCasMonitor(bool suspended, Func<string, Task<string>>? invokeWhileSuspended = null) => _log.Add("suspend " + suspended);
         public void NoteDisplayUnits(IEnumerable<string> rows) => _log.Add("units " + rows.Count());

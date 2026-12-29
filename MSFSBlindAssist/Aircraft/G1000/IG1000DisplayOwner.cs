@@ -6,16 +6,20 @@ namespace MSFSBlindAssist.Aircraft.G1000;
 /// <summary>
 /// An aircraft flown through the stock Working Title G1000's display windows
 /// (<see cref="Forms.G1000.G1000Window"/>): the COWS DA40 and the Cessna 172. The window
-/// hands it what it reads, and MainForm starts and stops its CAS watcher in both
-/// <c>MainForm_Load</c> and <c>SwitchAircraft</c> (DA40S-7).
+/// hands it what it reads. MainForm starts its CAS watcher in both <c>MainForm_Load</c> and
+/// <c>SwitchAircraft</c> (DA40S-7), and stops all its background work when the pilot switches away.
 /// </summary>
 public interface IG1000DisplayOwner
 {
     /// <summary>Starts the always-on CAS and FMA watcher (<see cref="G1000CasWatcher"/>).</summary>
     void StartCasMonitor(ScreenReaderAnnouncer announcer);
 
-    /// <summary>Stops it, and anything else the aircraft ties to the same lifetime.</summary>
-    void StopCasMonitor();
+    /// <summary>
+    /// The aircraft is being switched away: stops the CAS watcher and everything else this definition
+    /// left running (settle timers, held presses, a window reading through it), so nothing speaks for
+    /// it or writes to the aircraft that comes next.
+    /// </summary>
+    void StopBackgroundWork();
 
     /// <summary>The PFD window's rows, fed in while the window holds the AS1000_PFD socket.</summary>
     void ProcessCasRows(List<string> rows);

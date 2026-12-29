@@ -7,8 +7,8 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// The DA40's side of the always-on CAS and FMA watcher, which lives in
 /// <see cref="G1000CasWatcher"/> and is shared with the Cessna 172's G1000. What stays here is
 /// the DA40's: its post-load quiet period (<see cref="DA40LoadSettle"/>), the display units the
-/// watcher hands it from every scrape, and everything else <see cref="StopCasMonitor"/> ties to
-/// the same lifetime.
+/// watcher hands it from every scrape, and <see cref="StopBackgroundWork"/>, which stops the watcher
+/// and everything else this definition left running.
 /// </summary>
 public partial class CowsDA40Definition : IG1000DisplayOwner
 {
@@ -31,11 +31,10 @@ public partial class CowsDA40Definition : IG1000DisplayOwner
 
     public void StartCasMonitor(ScreenReaderAnnouncer announcer) => Cas.Start(announcer);
 
-    public void StopCasMonitor()
+    public void StopBackgroundWork()
     {
-        // The barometric settle timer belongs to the same lifetime: it is armed from
-        // ProcessSimVarUpdate and would otherwise keep a Forms timer alive against a
-        // definition the app has finished with.
+        // The settle timers are armed from ProcessSimVarUpdate and would otherwise keep a Forms
+        // timer alive against a definition the app has finished with.
         StopBaroAnnounce();
         StopMagnetoAnnounce();
         ResetPrimingState();
