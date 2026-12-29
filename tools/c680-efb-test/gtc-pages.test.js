@@ -279,3 +279,12 @@ test('Home on a home page answers "home"; elsewhere a missing Home is still "non
   assert.strictEqual(A.pressHome(), 'ok');
   assert.strictEqual(pressed.length, 1);
 });
+
+test('Charts Options: a choice list opened over it is read, not the page under it (captured 2026-12-29)', () => {
+  const { A, pressed } = load('charts-options-source');
+  const r = rows(A).filter(x => x.startsWith('['));
+  const own = r.slice(0, r.findIndex(x => /^\[(XPDR|COM|Audio)/.test(x)));
+  assert.deepStrictEqual(own.map(x => x.replace(', selected', '')), ['[LIDO]', '[FAA]', '[Navigraph]'], r.join('\n'));
+  assert.strictEqual(A.press('FAA'), 'ok');
+  assert.deepStrictEqual(pressed, ['FAA']);
+});

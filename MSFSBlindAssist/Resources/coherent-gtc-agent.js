@@ -52,11 +52,14 @@
   // sit above main-stack ones; within a stack the one opened last (last in the DOM) is on top.
   // Computed once per scrape (A._top), since every visibility test consults it.
   function findTopPopup() {
-    var ps = document.querySelectorAll(".gtc-popup-wrapper"), top = null, topOverlay = false;
+    var ps = document.querySelectorAll(".gtc-popup-wrapper"), top = null, topOverlay = false, topCovered = false;
     for (var i = 0; i < ps.length; i++) {
       if (deadView(ps[i]) || !visible(ps[i])) continue;
       var overlay = !!ancestorWith(ps[i], "gtc-overlay-view-stack");
-      if (!top || overlay || !topOverlay) { top = ps[i]; topOverlay = overlay; }
+      // A popup under another of its own stack carries occlude-darken. DOM order alone is not enough: Charts Options'
+      // choice lists (Preferred Source, Light Mode) reuse a dialog that stands BEFORE it in the page (2026-12-29).
+      var covered = hasClass(ps[i], "occlude-darken");
+      if (!top || (overlay && !topOverlay) || (overlay === topOverlay && (topCovered || !covered))) { top = ps[i]; topOverlay = overlay; topCovered = covered; }
     }
     return top;
   }
