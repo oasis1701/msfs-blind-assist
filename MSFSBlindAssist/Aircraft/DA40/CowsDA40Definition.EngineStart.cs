@@ -105,6 +105,13 @@ public partial class CowsDA40Definition
         return false;
     }
 
+    /// <summary>The Engine row, registered on the combustion flag, shows the RPM's answer too.</summary>
+    private bool TryGetEngineRunningDisplayOverride(string varKey, out string text)
+    {
+        text = _engineRunning switch { true => "Running", false => "Stopped", null => "Not available yet" };
+        return varKey == "DA40_START_COMBUSTION";
+    }
+
     private static Dictionary<string, SimVarDefinition> BuildEngineStartVariables()
     {
         var v = new Dictionary<string, SimVarDefinition>();
@@ -346,7 +353,7 @@ public partial class CowsDA40Definition
                 // starter itself the instant it does — so say which of the two happened rather
                 // than a bare "released" that leaves them guessing.
                 announcer.AnnounceImmediate(
-                    (simConnect.GetCachedVariableValue("DA40_START_COMBUSTION") ?? 0) > 0.5
+                    _engineRunning == true
                         ? "Start key released, engine running"
                         : "Start key released");
                 return true;

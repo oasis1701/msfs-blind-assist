@@ -116,15 +116,13 @@ public partial class CowsDA40Definition
             v[$"DA40_XLS_CHT_{n}"] = Temperature($"DISP_CHT:{n}", $"Cylinder {n} Head");
         }
 
-        // The spread between the hottest and coolest exhaust, derived from the four above.
-        // Hung on the model's own per-cylinder EGT variation, a real variable; the number
-        // shown is the spread.
+        // The spread between the hottest and coolest exhaust, derived from the four above. It
+        // hangs on cylinder 1's variation only because a row needs a real variable; that
+        // variation has its own row on the Engine Variation panel.
         v["DA40_XLS_EGT_SPREAD"] = new SimVarDefinition
         {
             Name = "CYL_SPREAD_EGT:1",
-            // Named to match cylinders 2-4, which live with the rest of the engine's
-            // per-airframe variation on the Engine Variation panel.
-            DisplayName = "Cylinder 1 EGT Variation",
+            DisplayName = "EGT Spread",
             Type = SimVarType.LVar,
             UpdateFrequency = UpdateFrequency.OnRequest,
             IsAnnounced = false,

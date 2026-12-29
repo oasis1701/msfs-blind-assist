@@ -559,9 +559,8 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     /// name, so a duplicate shifts every later variable's struct slot and quietly corrupts
     /// the whole read. Four of these have OnRequest twins on the same SimVar
     /// (DA40_START_LOAD, DA40_START_RPM, DA40_ECU_PROP_SENSED, DA40_ECU_PRE_GEARBOX,
-    /// DA40_FUEL_FLOW) and those twins must STAY OnRequest. Two more - standby airspeed and
-    /// standby altitude - are deliberately absent from this list because their twins
-    /// (DA40_AIRSPEED, INDICATED_ALTITUDE) are already batched, and the hotkey reads those.
+    /// DA40_FUEL_FLOW) and those twins must STAY OnRequest. The standby airspeed is deliberately
+    /// absent because its twin (DA40_AIRSPEED) is already batched, and the hotkey reads that.
     /// </summary>
     private static readonly string[] HotkeyCachedReadouts =
     {
@@ -585,6 +584,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         "DA40_XLS_OIL_TEMP",
 
         // Alt+I, the standby instruments.
+        "DA40_STBY_ALTITUDE",
         "DA40_STBY_COMPASS",
         "DA40_STBY_GYRO_PITCH",
         "DA40_STBY_GYRO_BANK",
@@ -914,8 +914,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     {
         if (TryGetEcuDeadIndication(varKey, out displayText)) return true;
         if (TryGetXlsStartDisplayOverride(varKey, value, out displayText)) return true;
-        // ⚠️ This was listed TWICE. Harmless - the second call can never run - but it is
-        // dead code in the one place a reader checks to find out which override owns a key.
+        if (TryGetEngineRunningDisplayOverride(varKey, out displayText)) return true;
         if (TryGetXlsMixtureDisplayOverride(varKey, value, out displayText)) return true;
         if (TryGetStandbyDisplayOverride(varKey, value, out displayText)) return true;
         if (TryGetFsCopilotDisplayOverride(varKey, value, out displayText)) return true;

@@ -88,12 +88,10 @@ public partial class CowsDA40Definition
 
         for (int c = 1; c <= 4; c++)
         {
-            // ⚠️ CYLINDER 1's EGT VARIATION IS ALREADY BOUND, as DA40_XLS_EGT_SPREAD on the
-            // Mixture panel — one variable keeps ONE key, so the family is completed round
-            // it rather than redefined. Its DisplayName is renamed to match these three.
-            if (c > 1)
-                XlsNum(v, $"DA40_XLS_EGT_SPREAD_{c}", $"CYL_SPREAD_EGT:{c}",
-                    $"Cylinder {c} EGT Variation");
+            // Cylinder 1's L:var also carries the Mixture panel's EGT Spread row
+            // (DA40_XLS_EGT_SPREAD); both are OnRequest, so the two keys may share it (VAR-7).
+            XlsNum(v, $"DA40_XLS_EGT_SPREAD_{c}", $"CYL_SPREAD_EGT:{c}",
+                $"Cylinder {c} EGT Variation");
 
             XlsNum(v, $"DA40_XLS_INJ_SPREAD_{c}", $"CYL_SPREAD_INJ:{c}",
                 $"Cylinder {c} Injector Variation");
@@ -147,8 +145,7 @@ public partial class CowsDA40Definition
             "DA40_XLS_VAR_PROP_HI"
         };
 
-        l.Add("DA40_XLS_EGT_SPREAD");
-        for (int c = 2; c <= 4; c++) l.Add($"DA40_XLS_EGT_SPREAD_{c}");
+        for (int c = 1; c <= 4; c++) l.Add($"DA40_XLS_EGT_SPREAD_{c}");
         for (int c = 1; c <= 4; c++) l.Add($"DA40_XLS_INJ_SPREAD_{c}");
         for (int c = 1; c <= 4; c++) l.Add($"DA40_XLS_COOL_SPREAD_{c}");
 

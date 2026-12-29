@@ -58,10 +58,10 @@ public class CowsDA40HotkeyCacheTests
     {
         string src = HotkeySource();
 
-        // Both roads into the cache: ReadNow(simConnect, "KEY") and the Add(...) helper,
-        // which reads through ReadNow itself.
-        var keys = Regex.Matches(src, @"ReadNow\(simConnect,\s*""([A-Z0-9_]+)""\)")
-            .Select(m => m.Groups[1].Value)
+        // The roads into the cache: ReadNow(simConnect, "KEY"), the Add(...) helper, which reads
+        // through ReadNow itself, and the read("KEY") a composed readout is handed.
+        var keys = Regex.Matches(src, @"ReadNow\(simConnect,\s*""([A-Z0-9_]+)""\)|\bread\(""([A-Z0-9_]+)""\)")
+            .Select(m => m.Groups[1].Value + m.Groups[2].Value)
             .Concat(Regex.Matches(src, @"Add\(bits,\s*simConnect,\s*""([A-Z0-9_]+)""")
                 .Select(m => m.Groups[1].Value))
             .Distinct()

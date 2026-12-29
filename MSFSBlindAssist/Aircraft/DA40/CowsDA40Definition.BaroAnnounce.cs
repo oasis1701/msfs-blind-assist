@@ -74,24 +74,40 @@ public partial class CowsDA40Definition
         if (varKey != "DA40_G1000_BARO" && varKey != "DA40_STBY_ALTIMETER_SET") return false;
 
         _baroAnnouncer = announcer;
+        if (StageBaroValue(varKey, value)) RestartBaroSettle();
+        return true;
+    }
 
+    /// <summary>
+    /// Queues a subscale value for the settle and says whether there is anything to settle.
+    /// </summary>
+    internal bool StageBaroValue(string varKey, double value)
+    {
         // A first reading is not a change. Without this the very first batch after a
         // connect announces both subscales at a pilot who did nothing.
-        bool known = _baroSpoken.ContainsKey(varKey);
-        if (!known)
+        if (!_baroSpoken.ContainsKey(varKey))
         {
             _baroSpoken[varKey] = value;
-            return true;
+            return false;
         }
 
         // Below the display's own resolution there is nothing to say. The subscale steps
-        // 0.01 inHg, so anything smaller is float noise on the wire rather than a turn.
-        if (Math.Abs(value - _baroSpoken[varKey]) < 0.005) return true;
+        // 0.01 inHg, so anything smaller is float noise on the wire rather than a turn. A value
+        // BACK where the pilot last heard it takes any queued one with it: spoken, the queued
+        // one would name a setting the altimeter no longer has.
+        if (Math.Abs(value - _baroSpoken[varKey]) < 0.005)
+        {
+            _baroPending.Remove(varKey);
+            return false;
+        }
 
         _baroPending[varKey] = value;
-        RestartBaroSettle();
         return true;
     }
+
+    /// <summary>What the settle would speak for a subscale, null when nothing is queued. For the suite.</summary>
+    internal double? PendingBaroValue(string varKey) =>
+        _baroPending.TryGetValue(varKey, out double v) ? v : null;
 
     private void RestartBaroSettle()
     {

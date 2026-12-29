@@ -398,23 +398,9 @@ public partial class CowsDA40Definition
         double? mainGal, double? auxGal,
         double capacityGal = FuelTankCapacityGal, bool? engineRunning = null)
     {
-        // ⚠️ SIM_ON_GROUND, NOT DA40_ECU_PRE_ON_GROUND. Both carry the same SimVar, but the
-        // ECU one is OnRequest - never polled, so the cache has nothing and the ?? default
-        // would have let a pilot refuel in the cruise. The generic key is already batched,
-        // and only ONE of the two may be (the batch sorts by SimVar name), so this is the
-        // one to read.
-        bool onGround = (simConnect.GetCachedVariableValue("SIM_ON_GROUND") ?? 1) > 0.5;
-        // ⚠️ The NG's combustion key does not exist on the XLS, and "?? 0" on an absent key
-        // reads as "not running" - so the XLS passes its own answer in rather than letting
-        // a running engine be refuelled through a key it never registers.
-        bool running = engineRunning
-            ?? (simConnect.GetCachedVariableValue("DA40_START_COMBUSTION") ?? 0) > 0.5;
-
-        if (!onGround || running)
+        if (RefuelRefusal(simConnect, engineRunning) is { } refusal)
         {
-            announcer.AnnounceImmediate(running
-                ? "Shut the engine down before refuelling."
-                : "Refuelling is only possible on the ground.");
+            announcer.AnnounceImmediate(refusal);
             return true;
         }
 
@@ -441,6 +427,20 @@ public partial class CowsDA40Definition
         // asked to work in litres, and a refuelling figure is exactly where that matters.
         string Quantity(double gal)
             => TryUnitText("gallons", gal, "0.0", out string t) ? t : FormattableString.Invariant($"{gal:0.0} gallons");
+    }
+
+    /// <summary>Why fuel cannot go in now, or null when it can.</summary>
+    /// <param name="engineRunning">The XLS's own answer; null on the NG, whose engine runs or not by
+    /// its RPM (DA40E-16).</param>
+    internal string? RefuelRefusal(SimConnectManager simConnect, bool? engineRunning = null)
+    {
+        if (engineRunning ?? (_engineRunning == true)) return "Shut the engine down before refuelling.";
+
+        // ⚠️ SIM_ON_GROUND, never DA40_ECU_PRE_ON_GROUND: that one is OnRequest, so the cache has
+        // nothing for it and the default would allow refuelling in the cruise (DA40F-9).
+        return (simConnect.GetCachedVariableValue("SIM_ON_GROUND") ?? 1) > 0.5
+            ? null
+            : "Refuelling is only possible on the ground.";
     }
 
     private bool HandleFuelSet(string varKey, double value, SimConnectManager simConnect,

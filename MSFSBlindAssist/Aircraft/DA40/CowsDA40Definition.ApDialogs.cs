@@ -131,26 +131,23 @@ public partial class CowsDA40Definition
         }
 
         var dialog = new ValueInputForm(title, kind, range, ann,
-            input =>
-            {
-                if (double.TryParse(input, System.Globalization.NumberStyles.Float,
-                        System.Globalization.CultureInfo.InvariantCulture, out double v)
-                    && v >= lo && v <= hi)
-                    return (true, "");
-                return (false, $"Enter a value between {lo:0} and {hi:0}");
-            },
+            input => TryParseApValue(input, lo, hi, out _)
+                ? (true, "")
+                : (false, $"Enter a value between {lo:0} and {hi:0}"),
             toggles,
             input =>
             {
-                if (double.TryParse(input, System.Globalization.NumberStyles.Float,
-                        System.Globalization.CultureInfo.InvariantCulture, out double v))
-                    HandleAutopilotSet(setKey, v, sc, ann);
+                if (TryParseApValue(input, lo, hi, out double v)) HandleAutopilotSet(setKey, v, sc, ann);
             });
 
         dialog.ShowCancelButton = false;
         dialog.Show(parent);
         return true;
     }
+
+    /// <summary>A selected value as typed, when it is inside the G1000's own range.</summary>
+    internal static bool TryParseApValue(string input, double lo, double hi, out double value) =>
+        Utils.NumberParsing.TryParseTyped(input, out value) && value >= lo && value <= hi;
 
     /// <summary>
     /// Ctrl+P - every GFC 700 button in one place, with no value box. The mode buttons are

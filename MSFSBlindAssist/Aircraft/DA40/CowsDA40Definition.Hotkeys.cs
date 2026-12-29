@@ -40,8 +40,7 @@ public partial class CowsDA40Definition
     internal static (double? MainInHg, double? StbyInHg)? PlanBaroSet(int setFieldIndex, string? main, string? standby)
     {
         static double? Parse(string? text) =>
-            double.TryParse(text, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out double v)
+            Utils.NumberParsing.TryParseTyped(text, out double v)
                 ? Math.Clamp(v > 100 ? v / 33.8639 : v, 28.00, 31.50)
                 : null;
 
@@ -195,10 +194,9 @@ public partial class CowsDA40Definition
         return $"Main altimeter {P(mainInHg)}. Standby altimeter {P(stbyInHg)}.";
     }
 
-    private static (bool isValid, string message) ValidateBaroEntry(string text)
+    internal static (bool isValid, string message) ValidateBaroEntry(string text)
     {
-        if (!double.TryParse(text, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out double value))
+        if (!Utils.NumberParsing.TryParseTyped(text, out double value))
         {
             return (false, "Enter a number.");
         }
@@ -348,8 +346,10 @@ public partial class CowsDA40Definition
     /// green" would be a second, worse answer to the same question.
     /// </summary>
     private void Add(List<string> bits, SimConnectManager simConnect, string varKey, string label)
+        => AddValue(bits, varKey, ReadNow(simConnect, varKey), label);
+
+    private void AddValue(List<string> bits, string varKey, double? value, string label)
     {
-        double? value = ReadNow(simConnect, varKey);
         if (value is null) return;
 
         string text = TryGetDisplayOverride(varKey, value.Value, out string rendered)
@@ -709,44 +709,8 @@ public partial class CowsDA40Definition
             // reversion to standbys is the one moment a pilot needs all four at once and
             // has no G1000 to read them from.
             case HotkeyAction.ReadDisplayISIS:
-            {
-                var bits = new List<string>();
-
-                // ⚠️ NOT DA40_STBY_AIRSPEED / DA40_STBY_ALTITUDE. Those read the very same
-                // SimVars as DA40_AIRSPEED and INDICATED_ALTITUDE - the standby ASI and
-                // altimeter share the pitot-static system with the G1000 on this aeroplane
-                // - and those two are ALREADY in the continuous batch. Promoting the
-                // standby copies as well would put two keys with one SimVar name into a
-                // batch that sorts by name, which shifts every later variable's slot.
-                // Spelled out here because neither key carries a unit or a display
-                // override: through Add() they read "Standby airspeed 0, altitude 29.1".
-                if (ReadNow(simConnect, "DA40_AIRSPEED") is double ias)
-                    bits.Add(FormattableString.Invariant($"Standby airspeed {ias:0} knots"));
-                if (ReadNow(simConnect, "INDICATED_ALTITUDE") is double alt)
-                    bits.Add(FormattableString.Invariant($"altitude {alt:0} feet"));
-                Add(bits, simConnect, "DA40_STBY_COMPASS", "compass");
-
-                double? pitch = ReadNow(simConnect, "DA40_STBY_GYRO_PITCH");
-                double? bank = ReadNow(simConnect, "DA40_STBY_GYRO_BANK");
-                if (pitch is not null && bank is not null)
-                {
-                    // Sign, not a bare number: "minus three" is not an attitude.
-                    bits.Add($"attitude {Math.Abs(pitch.Value):0} degrees nose " +
-                             (pitch.Value >= 0 ? "up" : "down") +
-                             $", {Math.Abs(bank.Value):0} degrees bank " +
-                             (Math.Abs(bank.Value) < 1 ? "level" : bank.Value > 0 ? "right" : "left"));
-                }
-
-                // A CAGED or TOPPLED gyro is the whole point of reading it - the
-                // instrument is showing something that is not the aeroplane's attitude.
-                if (ReadNow(simConnect, "DA40_STBY_GYRO_CAGED") is > 0.5) bits.Add("gyro CAGED");
-                if (ReadNow(simConnect, "DA40_STBY_GYRO_TOPPLE") is > 0.5) bits.Add("gyro TOPPLED");
-
-                announcer.AnnounceImmediate(bits.Count == 0
-                    ? "Standby instruments not available yet"
-                    : string.Join(", ", bits) + ".");
+                announcer.AnnounceImmediate(StandbyInstrumentsReadout(key => ReadNow(simConnect, key)));
                 return true;
-            }
 
             // ---------- X: squawk ----------
             case HotkeyAction.ReadSquawkCode:
@@ -851,9 +815,36 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// A barometric setting in BOTH units. ATIS gives one or the other depending where you
-    /// are, and converting in your head while flying is not the pilot's job.
+    /// What Alt+I says: the four standby instruments, from <paramref name="read"/> (the cache, by
+    /// variable key).
     /// </summary>
+    internal string StandbyInstrumentsReadout(Func<string, double?> read)
+    {
+        var bits = new List<string>();
+
+        // The airspeed is one SimVar for both indicators, batched as DA40_AIRSPEED: DA40_STBY_AIRSPEED
+        // must stay out of the batch (VAR-7). The altitude is the standby altimeter's own needle,
+        // which follows the standby subscale; INDICATED_ALTITUDE follows the G1000's.
+        if (read("DA40_AIRSPEED") is double ias)
+            bits.Add(FormattableString.Invariant($"Standby airspeed {ias:0} knots"));
+        AddValue(bits, "DA40_STBY_ALTITUDE", read("DA40_STBY_ALTITUDE"), "altitude");
+        AddValue(bits, "DA40_STBY_COMPASS", read("DA40_STBY_COMPASS"), "compass");
+
+        if (read("DA40_STBY_GYRO_PITCH") is double pitch && read("DA40_STBY_GYRO_BANK") is double bank)
+        {
+            // ⚠️ The gyro's pitch is nose-up positive, its bank LEFT-positive, like PLANE BANK DEGREES
+            // (see BuildStandbyVariables).
+            bits.Add($"attitude {Math.Abs(pitch):0} degrees nose {(pitch >= 0 ? "up" : "down")}, " +
+                     $"{Math.Abs(bank):0} degrees bank {(Math.Abs(bank) < 1 ? "level" : bank > 0 ? "left" : "right")}");
+        }
+
+        // Caged or toppled, the horizon is not showing the aeroplane's attitude.
+        if (read("DA40_STBY_GYRO_CAGED") is > 0.5) bits.Add("gyro CAGED");
+        if (read("DA40_STBY_GYRO_TOPPLE") is > 0.5) bits.Add("gyro TOPPLED");
+
+        return bits.Count == 0 ? "Standby instruments not available yet" : string.Join(", ", bits) + ".";
+    }
+
     /// <summary>
     /// An altimeter setting, LEADING with the unit the pilot set on the G1000.
     ///

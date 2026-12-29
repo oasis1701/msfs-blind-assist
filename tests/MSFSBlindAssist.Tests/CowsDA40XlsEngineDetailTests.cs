@@ -119,6 +119,30 @@ public class CowsDA40XlsEngineDetailTests
     }
 
     /// <summary>
+    /// Each cylinder's EGT variation is its own figure under its own name, cylinder 1's too, and the
+    /// gap between the hottest and coolest exhaust is called what it is, on the Mixture panel.
+    /// </summary>
+    [Fact]
+    public void TheEgtSpreadIsNotCalledACylindersVariation()
+    {
+        var xls = Xls();
+        var vars = xls.GetVariables();
+        var variation = xls.GetPanelDisplayVariables()["Engine Variation"];
+
+        for (int c = 1; c <= 4; c++)
+        {
+            string key = Assert.Single(variation, k => vars[k].DisplayName == $"Cylinder {c} EGT Variation");
+            Assert.Equal($"CYL_SPREAD_EGT:{c}", vars[key].Name);
+            xls.TryGetDisplayOverride(key, 1.02, out string text);
+            Assert.DoesNotContain("hottest", text);
+        }
+
+        Assert.Equal("EGT Spread", vars["DA40_XLS_EGT_SPREAD"].DisplayName);
+        Assert.Contains("DA40_XLS_EGT_SPREAD", xls.GetPanelDisplayVariables()["Mixture and Propeller"]);
+        Assert.DoesNotContain("DA40_XLS_EGT_SPREAD", variation);
+    }
+
+    /// <summary>
     /// The priming charge, line by line: the spider and all four injector lines, each with
     /// its gram count and its primed latch, plus the system as a whole.
     /// </summary>
