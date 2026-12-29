@@ -614,17 +614,8 @@ public partial class MainForm : Form
 
         // ⚠️ Started here AND in SwitchAircraft, like the A380 and HS787 monitors above (DA40S-7):
         // startup takes the aircraft from the saved setting without SwitchAircraft, so a monitor
-        // started only there never runs for the aircraft the app opens with. Every G1000 aircraft
-        // has one (the DA40 and the Cessna 172, G1000CasWatcher).
-        if (currentAircraft is Aircraft.G1000.IG1000DisplayOwner g1000Cas)
-            g1000Cas.StartCasMonitor(announcer);
-        if (currentAircraft is Aircraft.DA40.CowsDA40Definition da40Cas)
-        {
-            da40Cas.AttachLampWatch(simConnectManager);
-            da40Cas.AttachWaypointSequencer(simConnectManager, announcer);
-            da40Cas.UiEchoMark = SuppressUiEcho;
-            da40Cas.RelabelControl = RefreshDescribedState;
-        }
+        // started only there never runs for the aircraft the app opens with.
+        StartG1000Monitors(currentAircraft);
 
         // The roll speed calls for the aircraft the app opens with (Vr on the DA40, 80 and
         // 100 knots elsewhere) — SwitchAircraft and the Settings rebuild apply the same rule.

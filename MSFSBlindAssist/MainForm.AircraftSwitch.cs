@@ -962,6 +962,26 @@ public partial class MainForm
         coherentEWDClient = null;
     }
 
+    // Start the background monitors of an aircraft flown through the stock G1000 (the DA40 and the
+    // Cessna 172); does nothing for any other. ⚠️ Called from MainForm_Load AND SwitchAircraft (DA40S-7).
+    // The CAS/FMA watcher (G1000CasWatcher) runs whether or not the PFD window is open, because a
+    // caution appearing is not something a pilot should have to be already watching for - and on these
+    // aeroplanes the CAS window is the only place most failures are announced at all (the DA40 has
+    // four annunciator lamps, the C172 none). The PFD window suspends it while open: one inspector
+    // socket per view.
+    private void StartG1000Monitors(IAircraftDefinition? aircraft)
+    {
+        if (aircraft is Aircraft.G1000.IG1000DisplayOwner g1000)
+            g1000.StartCasMonitor(announcer);
+        if (aircraft is Aircraft.DA40.CowsDA40Definition da40)
+        {
+            da40.AttachLampWatch(simConnectManager);
+            da40.AttachWaypointSequencer(simConnectManager, announcer);
+            da40.UiEchoMark = SuppressUiEcho;
+            da40.RelabelControl = RefreshDescribedState;
+        }
+    }
+
     // Start the always-on HS787 Coherent monitors (idempotent): the IRS-alignment reader (writes
     // MSFSBA_IRS_ALIGN_STATE/_MINUTES from the PFD view) and the EICAS CAS alert monitor (announces
     // new cautions/warnings from the MFD_1 view).
@@ -1493,21 +1513,8 @@ public partial class MainForm
             StartA380EWDMonitor();
         }
 
-        // The G1000's CAS/FMA watcher (the DA40 and the Cessna 172, G1000CasWatcher). It runs
-        // whether or not the PFD window is open, because a caution appearing is not something
-        // a pilot should have to be already watching for - and on these aeroplanes the CAS
-        // window is the only place most failures are announced at all (the DA40 has four
-        // annunciator lamps, the C172 none). The PFD window suspends it while open: one
-        // inspector socket per view.
-        if (newAircraft is Aircraft.G1000.IG1000DisplayOwner g1000Cas)
-            g1000Cas.StartCasMonitor(announcer);
-        if (newAircraft is Aircraft.DA40.CowsDA40Definition da40Cas)
-        {
-            da40Cas.AttachLampWatch(simConnectManager);
-            da40Cas.AttachWaypointSequencer(simConnectManager, announcer);
-            da40Cas.UiEchoMark = SuppressUiEcho;
-            da40Cas.RelabelControl = RefreshDescribedState;
-        }
+        // Here AND in MainForm_Load (DA40S-7).
+        StartG1000Monitors(newAircraft);
 
         // Every switch, not only onto the DA40: its single "Rotate" call must be taken back
         // when the next aircraft is loaded, or that aircraft has no 80 and 100 knot calls.
