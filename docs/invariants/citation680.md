@@ -125,7 +125,7 @@ Each section is the complete text of one rule. Its one-line form, under the same
 
 ## C680-27
 
-- **AP DISC: the `_Pressed` pulse is the real actuator here.** [DBG-10] says a `_Pressed` L:var is almost always a model-only press-animation flag, to be replaced by the real K-event. On the Sovereign+ it is not: the vendor plugin owns the yoke AP DISC buttons through their `_Pressed` L:vars and intercepts `AUTOPILOT_OFF` (measured 2026-09-10, docs/citation680-variables.md). So AP DISC pulses `L:SW_SOV_AUTOPILOT_Push_Disconnect_1_Pressed` (1, then 0 after 300 ms, [C680-24]) AND sends `K:AUTOPILOT_OFF` on the unique path. Never "clean up" either half: the pulse is what the plugin acts on, and the K-event is what the stock autopilot hears. The press is confirmed by the AP row's change ([C680-25]). → [citation680.md](../citation680.md)
+- **AP DISC: the `_Pressed` pulse is the real actuator here.** [DBG-10] says a `_Pressed` L:var is almost always a model-only press-animation flag, to be replaced by the real K-event. On the Sovereign+ it is not: the vendor plugin owns the yoke AP DISC buttons through their `_Pressed` L:vars and intercepts `AUTOPILOT_OFF` (measured 2026-09-10, docs/citation680-variables.md). So AP DISC pulses `L:SW_SOV_AUTOPILOT_Push_Disconnect_1_Pressed` (1, then 0 after 600 ms, `C680Commands.ApDiscHoldMs`, [C680-24]; the plugin holds its own press for 500 ms, and BA's 0 at 300 ms cut it short: 2 presses in 15 did nothing, 2026-12-29) AND sends `K:AUTOPILOT_OFF` on the unique path. Never "clean up" either half: the pulse is what the plugin acts on, and the K-event is what the stock autopilot hears. The press is confirmed by the AP row's change ([C680-25]). → [citation680.md](../citation680.md)
 
 ## C680-28
 

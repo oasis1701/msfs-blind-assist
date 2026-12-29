@@ -21,6 +21,16 @@ public class C680CommandsTests
         Assert.Empty(C680Commands.For("C680_NOT_A_KEY", 1, Fs2020));
     }
 
+    [Theory]
+    [InlineData(Fs2024)]
+    [InlineData(Fs2020)]
+    public void TheYokeDisconnectIsHeldPastThePluginsOwnHalfSecond(C680Sim sim)
+    {
+        var release = C680Commands.For("C680_AP_DISC", 1, sim).Last();
+        Assert.Equal("0 (>L:SW_SOV_AUTOPILOT_Push_Disconnect_1_Pressed)", release.Code);
+        Assert.True(release.AfterMs > 500);
+    }
+
     [Fact]
     public void RunTogglesOnlyWhenTheRunInputSaysStopped()
         => Assert.Equal("(L:SW_SOV_ENGINE_RUN:1, Bool) ! if{ (>B:FUEL_RunStop_1_Toggle) }",

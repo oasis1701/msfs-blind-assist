@@ -222,12 +222,12 @@
 1:
   1 (>L:SW_SOV_AUTOPILOT_Push_Disconnect_1_Pressed)
   (>K:AUTOPILOT_OFF)
-  +300 ms 0 (>L:SW_SOV_AUTOPILOT_Push_Disconnect_1_Pressed)
+  +600 ms 0 (>L:SW_SOV_AUTOPILOT_Push_Disconnect_1_Pressed)
 ## C680_AP_DISC on Fs2024
 1:
   1 (>L:SW_SOV_AUTOPILOT_Push_Disconnect_1_Pressed)
   (>K:AUTOPILOT_OFF)
-  +300 ms 0 (>L:SW_SOV_AUTOPILOT_Push_Disconnect_1_Pressed)
+  +600 ms 0 (>L:SW_SOV_AUTOPILOT_Push_Disconnect_1_Pressed)
 ## C680_AP_FD_L on Fs2020
 0:
   (A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:1, Bool) 1 == if{ 1 (>K:TOGGLE_FLIGHT_DIRECTOR) }

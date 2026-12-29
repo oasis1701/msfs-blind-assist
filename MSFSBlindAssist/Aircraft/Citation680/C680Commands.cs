@@ -84,6 +84,10 @@ public static class C680Commands
     public const int IdleReverseSet = -1638;   // -10 %
     public const int MaxReverseSet = -4915;    // -30 %, the lever's lower limit
 
+    /// <summary>How long the yoke disconnect is held: past the 500 ms the vendor plugin holds its own press on
+    /// AUTOPILOT_OFF (SovereignMfdPlugins.js setApDiscSubject). Released at 300 ms, 2 presses in 15 did nothing.</summary>
+    public const int ApDiscHoldMs = 600;
+
     /// <summary>
     /// The writes for a control set to <paramref name="value"/> on <paramref name="sim"/>. <paramref name="lvarOf"/>
     /// names a plain switch's L:var (<see cref="PlainLVarKeys"/>): the definition's own row name, never a copy here;
@@ -348,7 +352,7 @@ public static class C680Commands
                 {
                     new C680Command("1 (>L:SW_SOV_AUTOPILOT_Push_Disconnect_1_Pressed)"),
                     new C680Command("(>K:AUTOPILOT_OFF)"),
-                    new C680Command("0 (>L:SW_SOV_AUTOPILOT_Push_Disconnect_1_Pressed)", 300)
+                    new C680Command("0 (>L:SW_SOV_AUTOPILOT_Push_Disconnect_1_Pressed)", ApDiscHoldMs)
                 };
             case "C680_MASTER_WARN_ACK": return One("(>K:MASTER_WARNING_ACKNOWLEDGE)");
             case "C680_MASTER_CAUT_ACK": return One("(>K:MASTER_CAUTION_ACKNOWLEDGE)");
