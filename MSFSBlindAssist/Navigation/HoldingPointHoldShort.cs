@@ -3,12 +3,12 @@ using MSFSBlindAssist.Database.Models;
 namespace MSFSBlindAssist.Navigation;
 
 /// <summary>
-/// A pilot's per-row pick "hold short of holding point L2" on an ordinary (runway, gate or
+/// A pilot's step "hold short of holding point L2" on an ordinary (runway, gate or
 /// place) route: the point's name and the graph node <see cref="NamedHoldingPointResolver"/>
 /// resolved it to.
 ///
 /// <para>The stop goes on the segment that ENDS at that node, the same placement the
-/// "end of taxiway" and "hold short of taxiway" picks use, and it is the pilot's own stop:
+/// "hold short of taxiway" picks use, and it is the pilot's own stop:
 /// nothing here moves or replaces a runway hold ([AUG-4] is about sharpening THOSE from online
 /// data, which this does not do). Its label, "holding point L2", names no runway, so every
 /// reader of a hold label takes it for the plain hold-short point it is; a runway hold the

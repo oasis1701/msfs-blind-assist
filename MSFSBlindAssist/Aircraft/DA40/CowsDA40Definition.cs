@@ -1067,37 +1067,34 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     // ==================================================================================
     // Visual landing guidance — light GA, not a transport jet
     //
-    // The inherited defaults are A320 numbers (Vref 140 kt, ±6° tone range) and are badly
-    // wrong for an airframe with a 66–77 kt Vref. Figures below are from the COWS POH
-    // p19-20 (NG, 2888 lb). The glideslope bias is the ILS reference datum height only:
-    // the DA40's SimConnect datum sits essentially at the GS antenna, so there is no
-    // meaningful airframe offset to add on top.
+    // The inherited defaults are A320 numbers. What a light single needs of its own is set
+    // here; how the tones sound and how fast they move is not: every aircraft sounds the
+    // same, and another rate has to be measured in the approach harness first, whose light
+    // runs (65 kt) fly with the shared ones. The final and the gate are those light runs'
+    // values too. The glideslope bias is the ILS reference datum height only: the DA40's
+    // SimConnect datum sits essentially at the GS antenna, so there is no meaningful
+    // airframe offset to add on top.
     // ==================================================================================
 
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
-        TypicalApproachAoaDeg     = 5.0,
-        ReferenceVrefKnots        = IsNG ? 72.0 : 73.0,
-        MaxPitchRateDegPerSec     = 5.0,    // light airframe: far more pitch authority
-        MaxBankRateDegPerSec      = 8.0,
-        TonePitchRangeDeg         = 10.0,   // wider GA attitude envelope than a jet
-        ToneBankRangeDeg          = 10.0,
         GlideslopeAltitudeBiasFt  = 50.0,   // ICAO TCH only
+        MinimumFinalNm            = 1.0,    // a light aircraft's circuit joins final at about a mile
+        StableGateFt              = 300.0,  // the light aircraft's gate (the owner, 2026-11-06)
         // The flare, for visual guidance and the manual landing assist. The datum sits 2.7 ft
         // above the wheels (STATIC CG TO GROUND, and PLANE ALT ABOVE GROUND parked; measured
-        // 2026-10-12): the A320's inherited 12 ft declared touchdown at ~17 ft real height and
-        // engaged the landing assist 12 ft high. A light single rounds out at 10-20 ft (FAA
+        // 2026-10-12): the A320's inherited 12 ft would start the flare and engage the landing
+        // assist over 9 ft high. A light single rounds out at 10-20 ft (FAA
         // Airplane Flying Handbook), not a jet's 30. The flare law holds the approach sink
         // (~360-400 fpm at the AFM's 66-77 KIAS on a 3 degree path) until the 3 s exponential
         // falls below it - at ~15 ft - and touches down at 80 fpm; a jet's 6 s law from 50 ft
         // asked a DA40 on a normal approach for 620 fpm ("floating") the whole way down.
         // Flown on the law at LOWG 16C (flaps LDG, 70 KIAS, -380 fpm): "Flare" at 16.9 ft gear
         // height, the sink followed the target down to a ~120 fpm touchdown at 63 kt, 720 ft past
-        // the threshold, the attitude rising from -2 to +2.5 degrees. So visual guidance's flare
-        // pitch is 3, not the A320's 6, which would balloon this aeroplane.
+        // the threshold, the attitude rising from -2 to +2.5 degrees. (Visual guidance has no flare
+        // pitch to set: its cue eases the sink from the aircraft's own, VG-27.)
         FlareAltitudeBiasFt       = 2.7,
         FlareTriggerWheelHeightFt = 15.0,
-        FlareTargetPitchDeg       = 3.0,
         FlareSinkTauSec           = 3.0,
         FlareTouchdownSinkFpm     = 80.0,
         FlareHoldsEntrySink       = true,

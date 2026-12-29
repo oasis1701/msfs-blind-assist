@@ -197,9 +197,10 @@ At any other airport that comparison is meaningless and is not made.
 
 ### Build taxi route
 
-Reads the current taxi clearance, works out the route against the airport's real taxi
-network — from SayIntentions' own published ground track when that agrees with the
-clearance, from the words otherwise — and fills in the Taxi Guidance dialog.
+Reads the taxi route SayIntentions publishes for your clearance, matches it against the
+airport's real taxi network, and fills in the Taxi Guidance dialog. When SayIntentions
+publishes no route as text, it falls back to the clearance's words and SayIntentions' own
+ground track, as before.
 
 **This one needs the SayIntentions API to be reachable.** The local flight file does
 not carry the clearance text, so every press fetches the recent transmissions over the
@@ -207,8 +208,8 @@ network and takes **the newest one that is a taxi clearance** — not simply the
 one, which is routinely an advisory the controller added afterwards. With SayIntentions
 itself not running there is nothing to read and you hear why. If the file is there but the request fails — the key rejected, or a five-second
 timeout — you are **told the reason out loud** and the import carries on with whatever
-else it has, which may be SayIntentions' own published ground track. Read the summary:
-it says so. The two readouts above are unaffected.
+else it has. When the route came from SayIntentions' published route, you lose only the
+hold-shorts, and the summary says so. The two readouts above are unaffected.
 
 By default the dialog opens with everything pre-filled so you can review it, then you
 press **Calculate Route** to start guidance. Enable **SayIntentions import starts taxi
@@ -221,13 +222,90 @@ fields; it does not start guidance, unless the setting above says otherwise. Pre
 while an import is already running is answered the same way as a second hotkey press.
 
 An import replaces the **whole** route, including anything you had set up by hand
-first — intersection departure, CAT III hold, hold-shorts. The clearance is the route.
+first — intersection departure, CAT III hold, hold-shorts. The imported route is the route.
 
 #### Where the taxiway sequence comes from
 
-There are two sources, and the import chooses between them on every press.
+There are three sources. The first one wins whenever SayIntentions publishes it.
 
-SayIntentions publishes its own **ground track** for the taxi — the pavement it expects
+**1. SayIntentions' own route, `taxi_route`.** As of December 2026, `flight.json` carries the
+taxi route as text, for example `"T, G1"` or `"Y, Y1, W, D, D3, RWY17L"`. When it names at
+least one taxiway, the import takes the taxiways from it, in order:
+
+- Each name is matched to the scenery's own spelling: first exactly (ignoring case,
+  spaces and punctuation), then through the airport's online alias list.
+- A name the scenery does not have at all is filled from SayIntentions' ground track for
+  that stretch only: the taxiways the track passes between the names on either side. A
+  fill that would be too long for the names it replaces is refused, and that name is
+  spoken as "Could not apply".
+- A name that did match is never replaced by the track.
+- When you press partway along the route, the taxiways already behind you are left out.
+  SayIntentions does not shorten the route as you taxi (measured unchanged for 20
+  minutes), so the import finds your place on its ground track and starts the route at the
+  first taxiway ahead that the route names. When in doubt it drops a taxiway rather than
+  keep one: the router reaches the next taxiway along the one you are on anyway (measured
+  at LEIB, EDDF and KJFK: same route, same length), while a taxiway kept from behind would
+  send you backwards. One exception: when starting there would leave out taxiways the
+  track ahead still names, nothing is cut. A track can touch a later taxiway first, on a
+  short spur, and then go back over the earlier ones: route "A, B, C" against a track
+  ahead of "C, A, B, C" keeps all three, where a cut at C would lose A and B. More than
+  25 m from the track, nothing can say what is behind, so nothing is cut.
+- A taxiway the route only CROSSES is left out. SayIntentions sometimes names a taxiway
+  its path merely crosses: at KMCO `"… G, H1, G, H10, H, … H10"`, where G crosses H1 and
+  H10 crosses H. The planner drives every name it is given, so each of those became a
+  turn off the straight taxiway and a reversal back onto it. The import therefore looks
+  at one shape only, a taxiway named directly between two mentions of another one, and
+  leaves it out (with the second mention) when two things hold: the list matches the
+  ground track's taxiways as well without that name and the return, and it matches them
+  less well without that stretch of the taxiway around it. The first says the track
+  never turns onto the name in between; the second says the track does drive the taxiway
+  around it there. You hear "SayIntentions named taxiway H1, which its ground track only
+  crosses. Left out." Everything else stays as named: a taxiway the track does drive, a
+  bypass the track drives ("A, C, A" against a track of A, C, A), a pair the track cannot
+  judge, and any name not between two mentions of one taxiway. With no ground track
+  nothing is left out, and the check runs wherever the aircraft stands, also off the
+  track ([SITR-9]). A hold-short the controller gave after a left-out taxiway is put on
+  the taxiway around it ([SITR-10]). Three limits, all in [SITR-9]: a real jog over the
+  middle taxiway of about 110 m or less leaves no leg in the snapped track, so it is
+  left out as a crossing; a late press on the taxiway around a crossing takes the
+  crossing as already behind, says nothing about it, and reports a hold-short tied to
+  it as "Could not set"; and a name the scenery lacks right after a left-out pair is
+  not filled from the track.
+- A runway at the end (`RWY17L`) is the destination. A runway at the start is the runway
+  you are on (after landing, `"RWY24, E7, T, G1"`), never a destination. A runway in the
+  middle is dropped.
+- A taxiway named again directly after itself is one taxiway, driven once. SayIntentions
+  names a taxiway again after each runway it crosses: at KBOS
+  `"E, E2, K, B, N, RWY15R, N, RWY15L, N, RWY22R, N, RWY22L"`. With the runways in the
+  middle dropped, N stands four times in a row. The route gets N once, and you hear it
+  once: "Via E, E2, K, B, N." Nothing else is said about it. A hold-short the controller
+  gave after any of those mentions is set on that one step ([SITR-11], and the
+  [Sixth capture](#sixth-capture-kbos-departure-2026-12-05)). A taxiway the route really
+  returns to after driving another one ("A, B, A") stays as named.
+- On the first departure read (KMCO, 2026-12-03,
+  `"J3, J, G, H1, G, H10, H, RWY35L, H10"`) the departure runway was NOT at the end: one
+  taxiway followed it. That makes it a runway in the middle, so it is dropped, and the
+  destination comes from the clearance's words or the flight file, exactly as it did
+  before `taxi_route` was read (see
+  [Fifth capture](#fifth-capture-kmco-departure-2026-12-03)). On the next two (KMEM
+  `"N, M9, RWY18R"` and KBOS, both 2026-12-05) it was at the end, as in SayIntentions'
+  own example, and the destination came from the route.
+
+The route is **not** checked against the clearance's words, and no "differs" line is
+spoken: a press means you have your clearance (the owner's decision, 2026-12-02).
+SayIntentions does write the route before the clearance (its own plan, for about 90
+seconds at LEIB). A press before the clearance gets that plan.
+
+When `taxi_route` is empty, missing or names only a runway, the import falls back to the
+two older sources below, unchanged. It also falls back when none of the names in
+`taxi_route` can be used: no name matched the scenery and the ground track could fill none
+of them. The import then works exactly as if the field named no taxiway, using the ground
+track it already snapped (still one snap per import), and you hear the fallback path's own
+summary. A name the scenery lacks never leaves you worse off than the ground track or the
+clearance would ([SITR-8] in
+[invariants/sayintentions-taxi-route.md](invariants/sayintentions-taxi-route.md)).
+
+**2. The ground track, `taxi_path`.** SayIntentions publishes its own **ground track** for the taxi — the pavement it expects
 you to roll over, as plain coordinates. Matched against the airport's own taxiway graph,
 that track names the legs of the route without anyone having to parse the controller's
 phrasing, which is exactly where the text path keeps losing legs: Palma Ground said
@@ -236,7 +314,7 @@ route. So when the track **agrees with** what was spoken — every cleared taxiw
 present, in the order it was given — the sequence is taken from the track, and the
 summary says *"Route from SayIntentions ground track."*
 
-When the two disagree, the **clearance wins** and you are told so:
+**3. The clearance's words.** When the track and the words disagree, the **clearance wins** and you are told so:
 *"SayIntentions ground track differs from the clearance. Using the clearance."* The
 track is a live plan that exists before any clearance does, so before you have been
 cleared it is SayIntentions' own intended routing rather than a correction to what you
@@ -250,13 +328,17 @@ taxiways to check it against, so this is SayIntentions' own plan, not ATC's."* F
 by the reason the clearance is missing, when there is one. Treat that route as a
 suggestion, not a clearance.
 
-Either way, the **destination and the hold-shorts always come from the clearance**. The
-ground track carries neither.
+The **hold-shorts always come from the clearance**, whichever source gave the taxiways:
+neither `taxi_route` nor the ground track carries them. That is why the clearance is still
+fetched on every press. The **destination** comes from the clearance too, except that a
+runway at the end of `taxi_route` is tried first when you are not arriving at an assigned
+gate.
 
 #### What the summary tells you
 
-It names the destination, says where the sequence came from, then **everything that did
-not survive**, and only then the route it actually built. Warnings lead deliberately: with
+It names the destination, then **everything that did not survive**, and only then the
+route it actually built. A route from the ground track or the clearance also says where it
+came from; a route from `taxi_route` does not, since that is the normal case. Warnings lead deliberately: with
 "start guidance immediately" on, the summary is spoken standing still and the first
 turn-by-turn callout cuts off whatever is left of it once you start rolling, so the parts
 you can act on go first.
@@ -273,8 +355,17 @@ you can act on go first.
   thing saying you are being taxied to a stand the controller did not name — and they say
   different things: an alias means the label is spelled otherwise, a position means
   nothing here answers to that name at all.
+- **"SayIntentions named taxiway B, which this scenery lists as HAWKER."** — a
+  `taxi_route` name found through the airport's alias list. One line per alias.
+- **"This scenery does not have taxiway X. Using B2, B from the ground track
+  instead."** — a `taxi_route` name this scenery lacks, filled from the ground track
+  ("taxiways X, Y" when the fill stands in for several names). One line per fill.
+- **"SayIntentions comms history timed out. No hold-shorts were read."** — on a
+  `taxi_route` route, the clearance could not be read. The route is still SayIntentions'
+  own, but no hold-short step came from the clearance.
 - **"Route from SayIntentions ground track."** — the sequence came from the published
-  track, which agreed with the clearance.
+  track, which agreed with the clearance. Fallback only: never heard on a `taxi_route`
+  route, and neither are the next two lines nor the off-the-taxiways count below.
 - **"SayIntentions ground track differs from the clearance. Using the clearance."** —
   the two contradicted each other and the words won. You never hear both lines: a
   disagreement always resolves to the clearance.
@@ -288,7 +379,10 @@ you can act on go first.
 - **"Could not apply K."** — a leg the route does not use, either because this airport
   does not have the taxiway or because the dialog could not seat it. The route is still
   built from whatever did match. On a clearance route both kinds are named, however many
-  there are — every one of them is a word you heard.
+  there are — every one of them is a word you heard. On a `taxi_route` route the line
+  names every route name that matched nothing and could not be filled, then every name the
+  dialog could not seat, also uncapped; the clearance's own unknown words are not spoken
+  there.
 - **"Could not apply F, G, R and 1 more."** — the same line on a ground-track route,
   where the names come from the airport's graph rather than from the controller. Only the
   legs the dialog could not seat appear (a name the airport lacks cannot occur — the
@@ -298,13 +392,20 @@ you can act on go first.
   incomplete."** — most of the published track failed to match this airport's pavement.
   The last few points of a normal arrival are the turn into the stand, which is apron,
   so this only appears when a quarter or more of the track went unread.
-- **"Could not set hold short of runway 22."** — a hold-short that reached no row.
+- **"Could not set hold short of runway 22."** — a hold-short that became no step: it
+  followed no taxiway the airport has, or named a runway it lacks.
   Treat it as still in force: guidance will not stop you there.
 - **"Via A, B, C."** — the route that was built. On a ground-track route this is capped
   the same way the line above is (*"Via R7, E7, E6 and 9 more."*): those names come from
   the airport's graph rather than from the controller, and the real Zurich track runs
-  twelve legs. The whole sequence is always in the dialog's route-summary box and in
+  twelve legs. On a `taxi_route` route every leg is named, so you can check it against
+  your readback. The whole sequence is always in the dialog's route-summary box and in
   `sayintentions.log`.
+- **"No taxiways from the SayIntentions route matched this airport. Using shortest
+  path."** — the `taxi_route` route's version of the line: its names matched, but the
+  dialog could seat none of them. When no name of `taxi_route` could be used at all, this
+  line is never heard: the import takes the fallback path instead, and you hear that
+  path's summary.
 - **"Hold short of runway 15R after N."** — a hold-short from the clearance that was
   set, on the taxiway it follows. One line per hold-short, in clearance order, after the
   route they belong to.
@@ -313,9 +414,10 @@ you can act on go first.
   summary does *not* also claim to be routing you there.
 
 Nothing that came out of the clearance is dropped in silence — with one deliberate
-exception, above: on a **ground-track** route a taxiway the clearance named that this
-airport does not have is not spoken at all (it is in `sayintentions.log` as
-`notAtAirport`). Announcing it would mean saying "could not apply North" over a route that
+exception, above: on a **ground-track** or **`taxi_route`** route a taxiway the clearance
+named that this airport does not have is not spoken at all (it is in `sayintentions.log`
+as `notAtAirport`). On a `taxi_route` route the clearance's words do not build the route,
+so they have nothing to report. Announcing it would mean saying "could not apply North" over a route that
 does use taxiway N. A route shorter than the one you were cleared for is otherwise not
 something you can see, so it is always said out loud.
 
@@ -358,7 +460,49 @@ removing an excursion also merges its two anchors) and its stamp, the
 stamp of the transmission the clearance came from (`clearanceStamp` — which says whether
 the scan found the right one), the taxiways **applied**, the taxiways **skipped** (the
 airport has them, the dialog could not seat them), the taxiways **not at this airport**,
-the **hold-shorts** that were set and the ones that were **missed**. If the spoken summary and the dialog ever disagree, that line
+the **hold-shorts** that were set and the ones that were **missed**.
+
+The same line records the `taxi_route` path. `source=`, which comes just before
+`disagreed=`, gains the value `taxiRoute`: the route came from `taxi_route`. Its other
+values are `geometry` and `clearance`. These fields follow `disagreed=`, in this order:
+
+- `taxiRouteRaw='…'`: the field as SayIntentions wrote it. It holds taxiway and runway
+  names only, never personal data. Over 300 characters it is cut to 299 and ends in "…".
+- `routeRunways=[lead:…;dest:…;mid:…]`: its runway tokens by role. Middle runways are
+  joined with ","; an empty role reads `-`.
+- `trackPosition=`: where the aircraft stood on the ground track. `NoTrack`, `AtStart`,
+  `Along` (the only case that cuts) or `OffTrack`.
+- `aliasResolved=[B>HAWKER]`: each name found through an alias, as SayIntentions' name
+  `>` the scenery's name.
+- `trackFilled=[X>B2+B]`: each ground-track fill. The names it stands in for, joined
+  with "+", then `>`, then the taxiways it filled in, joined with "+" (`X+Y>B2+B` for a
+  fill standing in for two names).
+- `cutBehind=[…]`: the legs left out as already behind the aircraft.
+- `crossed=[…]`: the names left out because the ground track only crosses them, as
+  SayIntentions wrote them ([SITR-9]).
+- `unresolved=[…]`: names that matched nothing and could not be filled.
+- `clearanceAgrees=true|false|-`: whether the clearance's taxiways run through the
+  whole `taxi_route` sequence in order: the legs cut behind the aircraft and the legs
+  ahead, the ones left out as crossed included, without the unresolved names. So a late
+  press still reads `true` when the two agree. Logged, never spoken. `-` on the fallback
+  path, or when the clearance named no taxiway.
+
+Every value SayIntentions wrote (`taxiRouteRaw` and each name in `aliasResolved`,
+`trackFilled`, `cutBehind`, `crossed` and `unresolved`) is cleaned so the entry stays on
+one line and inside its quotes: a line break, tab or other control character becomes a
+space, and a single quote becomes a double quote.
+
+On the fallback path the five list fields (`aliasResolved`, `trackFilled`, `cutBehind`,
+`crossed`, `unresolved`) read `[]`, so every import writes the same format. The exception is a
+`taxi_route` none of whose names could be used ([SITR-8]): the source then reads
+`geometry` or `clearance`, `taxiRouteRaw` still shows the field, and `unresolved=[…]`
+lists the names that could not be used. When no snap ran,
+`geoPoints`, `geoUnsnapped`, `geoDroppedRuns`, `geoExcursions` and `geoLegsAsPublished`
+read `-`. That is normal on a `taxi_route` route with every name matched while the
+aircraft is at the start of the track, off the track, or there is no track: the track is
+then never snapped.
+
+If the spoken summary and the dialog ever disagree, that line
 is the record of what the import actually did — and it holds both sequences side by
 side, so a disputed route can be read back without re-flying it. API keys are never
 written to the log.
@@ -396,6 +540,8 @@ Pure logic lives in `MSFSBlindAssist/Services/SayIntentions/` and is unit-tested
 | `SayIntentionsClearanceParser.cs` | All regex. Runway/gate/taxiway extraction from ATC speech. |
 | `SayIntentionsClearanceSelector.cs` | Which transmission in a radio history is the taxi clearance. |
 | `SayIntentionsTaxiPathSnapper.cs` | `taxi_path` geometry → an ordered taxiway sequence, against the airport's own named edges; and the trim to what is still ahead of the aircraft. |
+| `SayIntentionsTaxiRouteParser.cs` | The `taxi_route` text → taxiway tokens, plus its leading, destination and middle runways. |
+| `SayIntentionsTaxiRouteResolver.cs` | `taxi_route` names → the scenery's own names (exact, alias, ground-track fill), and the cut of the legs behind the aircraft. |
 | `SayIntentionsTransmissionClassifier.cs` | Radio vs cabin/PA classification. |
 | `SayIntentionsInfoReport.cs` | The flight-information window's sections and line formatting. |
 | `SayIntentionsEndpoint.cs` | SAPI URL construction, host allowlist, log redaction. |
@@ -434,8 +580,12 @@ whatever follows the *last* gate/stand keyword.
 **`current_flight.taxi_path` is GEOMETRY, not taxiway names.** ~200 objects shaped
 `{"heading": 93.92, "point": {"lon": 8.52, "lat": 50.04}}` — no `taxiway`, `name`,
 `label` or `id` member anywhere in it. `point.lat`/`point.lon` ARE read, into
-`TaxiPathPoints`, and are the source of the imported route whenever it agrees with the
-clearance; no name-ish member ever is — see
+`TaxiPathPoints`. On the fallback path they are the source of the imported route whenever
+it agrees with the clearance; on the `taxi_route` path they only fill a name the scenery
+lacks and say which legs are behind the aircraft. No name-ish member of `taxi_path` is
+ever read. The route's names come from the separate text field `taxi_route` (see
+[Fourth capture](#fourth-capture-leib-arrival-2026-12-02)), and even those reach the route
+only after they are matched to the airport's own names — see
 [Reading `taxi_path`: coordinates only, never names](#reading-taxi_path-coordinates-only-never-names)
 and [The route comes from the ground track, when it agrees with the clearance](#the-route-comes-from-the-ground-track-when-it-agrees-with-the-clearance).
 The sibling `flight_details.timestamp` is a raw Unix epoch in **seconds**, fractional
@@ -510,6 +660,248 @@ The field values as captured:
 
 `SayIntentionsLiveClearanceTests` pins the captured clearance verbatim;
 `SayIntentionsLiveFlightJsonTests` pins the file shape and these field values.
+
+### Sixth capture: KBOS departure, 2026-12-05
+
+(A departure from KBOS, runway 22L. This is the import's own log line of the press at
+21:48:44 local time, 65 seconds after Ground's taxi clearance, stamp 20:47:39Z, together
+with the `flight.json` of that minute.) It is the first import on the `taxi_route` path with a
+hold-short. Its runway token came last, as on the KMEM departure earlier the same day
+(00:46 local time, `"N, M9, RWY18R"`, destination 18R from the route).
+
+| Field | Value |
+| --- | --- |
+| `taxi_route` | `"E, E2, K, B, N, RWY15R, N, RWY15L, N, RWY22R, N, RWY22L"` |
+| `taxi_path` | 135 points |
+| The log's `routeRunways=` | `[lead:-;dest:22L;mid:15R,15L,22R]` |
+| The log's `trackPosition=` | `OffTrack` |
+| The log's `clearanceTaxiways=` | `[E,E2,K,B,N]`, `clearanceAgrees=true` |
+| The log's `holdShorts=` | `[15R after N]` |
+| The log's `applied=` | `[E,E2,K,B,N,N,N,N]` |
+
+What follows from it:
+
+1. **The runway token can be last on a departure.** `RWY22L` ends the string, as in
+   SayIntentions' own example, and the import took runway 22L from it ([SITR-2]). The
+   KMEM departure of the same day ended the same way. At KMCO two days earlier one
+   taxiway followed the runway. Three departures, two forms.
+2. **SayIntentions lists the runways a taxiway crosses, and names the taxiway again after
+   each.** N is named four times, with `RWY15R`, `RWY15L` and `RWY22R` between the
+   mentions. The clearance's words named N once.
+3. **The import seated every mention as its own step.** The window got "Via E, Via E2,
+   Via K, Via B, Via N, Hold short of runway 15R, Via N, Via N, Via N", and both summaries
+   read "via E, E2, K, B, N, N, N, N". The owner reported it as a bug the same day; a
+   taxiway named again directly after itself is now one leg ([SITR-11]).
+4. **The hold-short came from the clearance's words** ([SITR-6]) and was set after the
+   first N.
+5. **The route itself was right.** Guidance loaded 62 segments and 3,702 m, with
+   `crosses=15R,22R` and no runway without a stop. The router read "N, N, N, N" as a
+   repeat, built its plain and its honoured route ([RTE-33]) and took the plain one.
+6. **`RWY15L` is in the string, and on that day the app did not count 15L.** In the
+   FS2024 navdata no edge of N crosses 15L's centerline between the runway's ends: N meets
+   that line 27 m beyond the pavement end, between two hold lines named "runway 15L at N".
+   The app counted 15R and 22R only and never stopped for 15L. The owner ruled the same
+   day that this is a crossing to hold short of, and the hold pass now counts a runway
+   passed round its end between its own hold lines ([HLD-27],
+   [invariants/runway-end-crossings.md](invariants/runway-end-crossings.md)): the same
+   route says "crossing runways 15R at N, 15L at N and 22R at N" and stops at the near
+   line.
+
+**The same route with N named once.** Run outside the simulator the same day with
+`tools/VirtualPilot` on the FS2024 navdata, from the logged position of the press
+(42.3601804, -71.0204418, heading 301) to runway 22L, with a hold short of runway 15R
+after N:
+
+| Taxiways given | Route to runway 22L |
+| --- | --- |
+| E, E2, K, B, N, N, N, N (the import before the fix) | 61 segments, 3,702 m |
+| E, E2, K, B, N (the import now) | the same 61 segments, 3,702 m |
+
+Both runs stop before runways 15R, 22R and 22L at the same places and end lined up on
+22L. Only the first sentence differs: "Route to Runway 22L via E, E2, K, B, N.
+3.7 kilometres, crossing runways 15R at N and 22R at N." (VirtualPilot's graph has no
+online taxiway names, which is why it has one segment fewer than the app's 62.)
+
+Both runs also end with the same finding, which is therefore not from the repeat: after
+the stop before runway 15R and "Continuing. Taxiway N.", the aircraft enters 15R with no
+"Crossing" call naming it. Not looked into here.
+
+Not checked: the window and the spoken summary in the simulator after the fix.
+
+### Fifth capture: KMCO departure, 2026-12-03
+
+(A KMCO → KPIT flight, still parked. `flight.json` was read ONCE, at 00:37:29 local time,
+one second after SayIntentions wrote it and 99 seconds after Ground's taxi clearance,
+stamp 00:35:50.) This is the first departure on which `current_flight.taxi_route` was
+read.
+
+| Field | Value |
+| --- | --- |
+| `taxi_route` | `"J3, J, G, H1, G, H10, H, RWY35L, H10"` |
+| `taxi_path` | 154 points |
+| `taxi_object` | `"si_orb_s_cyan"` |
+| `flight_plan_departing_runway` | `35L` |
+| `flight_plan_origin_runway_entry_lat`/`_lon` | the last point of `taxi_path`, to the last digit |
+| `flight_plan_origin_hold_point_lat`/`_lon` | about 97 m before that point |
+| `assigned_gate` | `Gate A13`, its coordinates at KPIT (the arrival gate, as always) |
+| `atc.phase` | `pre_departure` (stale, as at LEIB) |
+
+The pilot had pressed the import 80 seconds earlier (00:36:09) in the released build,
+which does not read `taxi_route`. Its log line gives the other two sources for the same
+clearance:
+
+- the clearance's words parsed to J3, J, G, H1, G, H10, H, with runway 35L as the
+  destination;
+- the ground track snapped to 2, J3, J, G, H10 (154 points, nine short runs and one
+  excursion onto H dropped);
+- the two disagreed (`source=clearance disagreed=True`), the clearance won, and all
+  seven taxiways were applied.
+
+What follows from it:
+
+1. **On a departure the runway token is not always last.** Here it was second to last,
+   and one taxiway followed it. The changelog's runway-last form was measured two days
+   later, at KMEM and at KBOS (the sixth capture).
+2. **The name after the runway is the taxiway the track ends on.** The snapped track's
+   last leg is H10 too, and the track's last point is SayIntentions' own runway entry
+   point. The hold point SayIntentions publishes lies about 97 m before it. So the
+   trailing name is most likely the connector from the hold line onto the runway. That
+   reading is a guess from one string.
+3. **What the import makes of this string.** `RWY35L` is neither the first nor the last
+   token, so it is a middle runway and is dropped ([SITR-1]). The taxiways are J3, J, G,
+   H1, G, H10, H, H10 (`SayIntentionsTaxiRouteParserTests` pins this string). The route
+   gives no destination runway, so the destination candidates are the list as it was
+   before `taxi_route` was read ([SITR-2]); from that list the released build seated
+   Runway 35L on this press.
+4. **The transcript carried the same names.** Its seven taxiways are the first seven
+   names of the string, in the same order. The string adds only `RWY35L, H10`.
+5. **The old logic disagreed over a correct clearance again**, as at EDDF the day
+   before: H1 and H are not legs of the snapped track.
+
+**The route the planner builds from it.** Run outside the simulator the same day, with
+`tools/VirtualPilot` built from the `taxi_route` branch, on the FS2024 navdata, from the
+aircraft's logged position at the press (28.4364189, -81.3037828, heading 52):
+
+| Taxiways given | Route to the runway 35L hold |
+| --- | --- |
+| J3, J, G, H1, G, H10, H, H10 (`taxi_route`) | 75 segments, 4,232 m |
+| J3, J, G, H1, G, H10, H (the transcript) | the same 75 segments, 4,232 m |
+| J3, J, G, H10 (the snapped track, without its apron leg 2) | 64 segments, 4,149 m |
+
+`VP_NOOSM=1 VirtualPilot.exe taxi --sim fs2024 --trace "KMCO:pick:28.4364189,-81.3037828,52.2:35L:<taxiways>"`.
+The eight names are what the import would hand the planner: each is a name this scenery
+has, and from that position no leg is behind the aircraft (derived from the rules, not run
+through the resolver).
+
+1. **The trailing H10 changes nothing but the first spoken line.** The eight names route
+   exactly as the transcript's seven do, and as they did in the released build on the real
+   press (its log: 75 segments, 4,232 m). The simulated taxi ended lined up on 35L with no
+   finding.
+2. **SayIntentions names taxiways its path only CROSSES, and the planner drives them.**
+   H1 is named where G crosses it, and H where H10 crosses it. The planner treats each
+   name as a taxiway to drive along, so at both junctions the route leaves the straight
+   taxiway on one curve of the crossed one, reverses, and returns on the other:
+   - at G and H1, segment bearings 186, 204, 223, 249, then 109, 128, 151, 167: 115 m
+     where G runs straight in 81 m, spoken "sharp left, 120 degrees";
+   - at H10 and H, bearings 71, 47, 24, 13, then 168, 150, 128, 109: 125 m where H10
+     runs straight in 78 m, spoken "sharp right, 140 degrees", 100 m before the runway
+     hold.
+3. **The real taxi shows both.** At G and H1, at 21 knots, the aircraft's heading went
+   180, 211, 161 within ten seconds, following the tone. At H10 and H, at 6 knots, it stayed
+   between 71 and 121 degrees: the pilot went nearly straight across while the route's
+   segments turned north and back.
+4. **The snapped track's taxiways give the straight route.** It is 83 m shorter, has no
+   sharp turn, and says "Crossing taxiway H". The snapper had dropped H as an excursion
+   and H1 among the short runs.
+5. **The router did build the straight way at H10 and H** for the eight-name list, as its
+   honoured reading of "H10, H, H10" (4,279 m against 4,326 m, [RTE-33]), and did not take
+   it: the plain route already drives the names in order. Neither reading is straight at
+   G and H1.
+6. **None of this is new with `taxi_route`.** The released build got the same names from
+   the transcript. They are also why the old logic "disagreed" (item 5 above): a name the
+   track only crosses is never one of its legs.
+
+What it does not show:
+
+- **How often SayIntentions names a taxiway it only crosses.** Two junctions on this one
+  route; none at LEIB.
+- **What the field holds before the clearance on a departure.** There was one read, after
+  the clearance.
+- **Whether the runway token is always second to last on a departure.** This is one
+  string at one airport. (It is not: at KMEM and at KBOS, two days later, it was last.)
+
+The parser is unchanged. From the string alone, a runway that is second to last can be a
+destination followed by its entry taxiway (this departure) or a runway crossed just
+before the last taxiway to a gate; one string does not justify telling them apart.
+
+**What was done about the crossed taxiways.** The owner decided on 2026-12-03 to leave
+them out in the import, in a narrow form ([SITR-9], and
+[Where the taxiway sequence comes from](#where-the-taxiway-sequence-comes-from)): a
+taxiway named between two mentions of another one, which the ground track does not drive.
+A review the same day found that the first version left out only one of two crossings
+when the track began with a leg the route does not name, as this track does (its apron
+leg "2"); how a crossing is told apart was rewritten before the merge ([SITR-9]).
+Checked outside the simulator, on the final version:
+
+- The capture itself (its 154 points and its `taxi_route`, the FS2024 navdata, the logged
+  position of the press) run through the import's own steps gives J3, J, G, H10, with
+  `crossed=[H1,H]` and `clearanceAgrees=true`. The press was 27 m from the track's first
+  point, so `trackPosition=OffTrack`.
+- The same capture pressed from every sixth point of its own track, as a late press,
+  gives the same route less what is behind: J, G, H10 once J3 is behind, G, H10 from G
+  onwards, H10 at the end. Once the press is on G, the cut takes "G, H1" as behind, so
+  only H is in the left-out list from there (a limit of [SITR-9]).
+- `tools/VirtualPilot` flies J3, J, G, H10 from the press position in 64 segments and
+  4,149 m, with no sharp turn and no finding, and says "Crossing taxiway H1" and
+  "Crossing taxiway H". That is the third row of the table above; the route is 83 m
+  shorter than the one the eight names gave.
+
+Not checked: the spoken line and the route in the simulator.
+
+### Fourth capture: LEIB arrival, 2026-12-02
+
+(An EDDF → LEIB flight in the Fenix A320. `flight.json` was polled once a second, from
+19 minutes before touchdown until after arrival at the gate.) This is where `current_flight.taxi_route` was
+first measured. The assigned gate was "Terminal North Apron Gate 24".
+
+| Local time | State | `taxi_route` | `taxi_path` | `taxi_object` |
+| --- | --- | --- | --- | --- |
+| 20:39 to 20:57 | airborne | `""` | `null` | `null` |
+| 20:58:31 | touchdown, on Tower | `"RWY24, E7, T, G1"` | 81 points | `"si_orb_s_cyan"` |
+| 21:00:06 | 3 s after Ground's taxi clearance (stamp 21:00:03) | `"T, G1"` | 24 points | same |
+| 21:00:06 to 21:20:45 | taxi to the gate and after | unchanged | unchanged | same |
+
+What follows from it:
+
+1. **The field is a plain string.** Names are separated by a comma and a space. A runway
+   is written `RWY` plus its designator. On this arrival the runway came FIRST: the runway
+   landed on, then the exit. The changelog's example, `"Y, Y1, W, D, D3, RWY17L"`, has it
+   LAST on a departure; that form is not yet measured. The one departure read since had
+   it second to last (see [Fifth capture](#fifth-capture-kmco-departure-2026-12-03)).
+2. **`taxi_route` and `taxi_path` are written together.** Both appeared in the write that
+   set `on_ground` to 1, and both were replaced in the same write after the clearance.
+3. **Before the clearance the field holds SayIntentions' own plan.** It was there for 92
+   seconds before Ground spoke.
+4. **Neither field is shortened as the aircraft taxis.** Both were unchanged 20 minutes
+   later. (At KDTW in July the track still held 76 of 124 points behind the aircraft after
+   "continue taxi via K, Q", so a continuation clearance may not rebuild them either.)
+5. **The gate is not in the string.**
+6. **Nothing else in the file says whether the route is cleared or only planned.** The new
+   `flight_details.atc` block is partly stale (`atc.phase` read `departure_readback`
+   through the whole arrival), and the import does not use it.
+7. **All three sources agreed.** The import pressed at 21:01:24 read T, G1 from the
+   clearance, T, G1 from the snapped track, and `"T, G1"` from the field.
+8. **SayIntentions writes an object's keys in a different order on every write.** Nothing
+   may depend on key order.
+
+One arrival at one airport. A later capture that contradicts this wins.
+
+**The same day at EDDF**, before the flight, the old logic spoke a disagreement over a
+correct clearance: the clearance's words parsed to N7, N8, N, while the ground track
+snapped to N8, N. The walk failed on N7, the clearance won, and the pilot heard
+*"SayIntentions ground track differs from the clearance."* Taking the route from
+`taxi_route` removes both of those indirect sources. The rules are in
+[invariants/sayintentions-taxi-route.md](invariants/sayintentions-taxi-route.md).
 
 ### Third capture: KMEM at the origin — the arrival gate only through getParking
 
@@ -765,8 +1157,10 @@ on a gate-bound clearance — became the leftmost "runway NN" the destination
 capture found: an aircraft routed AT a runway it was cleared to cross. The list
 tail (`RunwayList`) is one spelling shared by the mask and the hold-short
 capture, plural "runways" included, and a plural hold-short yields one
-hold-short per runway (the dialog carries one per row, so the second is
-announced as "could not set" rather than dropped in silence). The tail admits
+hold-short per runway, each its own Hold short of runway step after the same Via
+step (`ClearanceHoldShort.SameMentionAsPrevious` keeps the second after that same
+mention; until the step list of 2026-11 the dialog carried one per row, and the second
+was announced as "could not set"). The tail admits
 WRITTEN runways only (`WrittenRunwayTailToken`, at most two digits, never the
 full spoken-word branch) — a spoken multi-runway list ("runways four left and
 four right") therefore still masks only its first runway, the same coverage as
@@ -799,11 +1193,14 @@ read as a route leg. That is acceptable while the phrase cannot occur on the
 wire; if SI ever adds taxiway hold-shorts this is the first thing to revisit —
 the fix belongs in the shared `HoldPrefix`/`RunwayList` consts (mask the span,
 report "could not set hold short of taxiway …"), never in a second copy of the
-phrasing. The per-row hold-short combo the import populates is runway-only too
-("Hold short of runway"), so parsing alone would not be enough — Progressive
-Taxi's separate terminator block does offer a taxiway-terminator option, but
-that block is self-contained with its own combos and sits outside the import's
-path entirely.
+phrasing. The fill writes only Hold short of RUNWAY steps (`BuildImportedSteps`
+matches the airport's runway list alone), so parsing alone would not be enough: a
+taxiway hold short would need its own branch there too. The step list itself takes a
+Hold short of taxiway step anywhere, so nothing else in the window stands in the way.
+The fill never writes a Cross step, even when the clearance says "cross": a crossing
+is cleared only by a Cross step the pilot entered or by Continue ([CLR-1]). Nor does it
+write a Left onto or Right onto step: every taxiway it adds is a Via step, as PR
+#355's import set every Turn list back to Automatic.
 
 ### Taxiway matching case asymmetry
 
@@ -892,7 +1289,7 @@ Three things can go missing between the clearance and the route. All three are s
 | --- | --- | --- |
 | A taxiway this airport does not have | `ScanTaxiways` → `Unresolved` | `Could not apply …` *(clearance-sourced routes only — see below)* |
 | A taxiway the dialog could not seat | `ApplyExternalRoute` → `SkippedTaxiways` | `Could not apply …` |
-| A hold-short that reached no row | `ApplyExternalRoute` → `SkippedHoldShortRunways` | `Could not set hold short of runway …` |
+| A hold-short that became no step (no taxiway the airport has before it, or a runway it lacks) | `ApplyExternalRoute` → `BuildImportedSteps` → `SkippedHoldShortRunways` | `Could not set hold short of runway …` |
 
 The first row could not exist before: `ParseTaxiways` returns only names the graph
 knows, so a taxiway the airport lacked evaporated between the clearance and the
@@ -962,13 +1359,23 @@ the sequence survives. Cutting on the parser's own mask is what keeps a second c
 the hold-short phrasing out of `MainForm.SayIntentions.cs`; two copies would drift.
 
 A taxiway repeated across a hold-short is **kept** (the KBOS "N, hold short 15R, N"
-pattern): the form carries one hold-short per row, so collapsing the repeat throws the
-second one away. A repeat across a plain crossing still collapses.
+pattern): each mention becomes its own Via step, and a hold-short given after the second
+belongs after that one, so collapsing the repeat would put it at the wrong crossing. A
+repeat across a plain crossing still collapses.
 
 `MapHoldShortsToTaxiways` then turns each hold-short's taxiway NAME into a position in
-the sequence being applied. A name that sequence does not carry maps to `-1` and gets
-reported, never hung on whatever row happens to be last — the case a clearance produces
-by naming a hold-short before it names any taxiway.
+the sequence being applied. Repeats are consumed in order; a hold-short the clearance gave
+after the SAME mention as the one before it ("hold short of runways 4L and 4R", or two
+spans with no taxiway between) carries `ClearanceHoldShort.SameMentionAsPrevious` and takes
+that one's position. A name the sequence does not carry maps to `-1` and gets reported,
+never hung on whatever Via step happens to be last — the case a clearance produces by
+naming a hold-short before it names any taxiway.
+
+The form writes the steps (`TaxiAssistForm.BuildImportedSteps`, silently, `AppendStep(speak:
+false)`): a Via step per taxiway the airport's graph knows, and after it a Hold short of
+runway step for each hold-short mapped to it, in the order given, as many as the clearance
+gave (until the step list of 2026-11 the form carried one hold-short per row, and a second
+on the same row was reported as unset). It never writes a Cross step or a turn word.
 
 ### Reading `taxi_path`: coordinates only, never names
 
@@ -999,10 +1406,15 @@ the same rule stated at the code site.
 
 Turning those coordinates into a route is a separate concern:
 `SayIntentionsTaxiPathSnapper.Snap` snaps each point to the nearest edge of the
-airport's own named taxiway graph — never to anything SI publishes as a name — and the
-import uses that sequence whenever it agrees with the clearance. How it is snapped, and
-what "agrees" means, is
+airport's own named taxiway graph — never to anything SI publishes as a name. When
+`taxi_route` names no taxiway, or none of its names can be used, the import uses that
+sequence whenever it agrees with the clearance. How it is snapped, and what "agrees" means, is
 [the next section](#the-route-comes-from-the-ground-track-when-it-agrees-with-the-clearance).
+SI does publish names, but in a different field: `taxi_route`, a plain text list read by
+`SayIntentionsTaxiRouteParser`. Those names are matched against the graph before any of
+them becomes a step ([SITR-4] in
+[invariants/sayintentions-taxi-route.md](invariants/sayintentions-taxi-route.md)). The
+rule above is about `taxi_path` only.
 
 `flight_details.timestamp` is read alongside it, into `TaxiPathStampUtc`, purely as
 diagnostic data — it goes in the log line and nothing branches on it. See
@@ -1022,10 +1434,14 @@ at once before this range check existed).
 
 ### The route comes from the ground track, when it agrees with the clearance
 
-The imported taxiway sequence is derived from SayIntentions' published `taxi_path`
-geometry, snapped to the airport's own taxiway graph, **whenever that track agrees with
-the spoken clearance**. Otherwise the clearance wins and the disagreement is announced.
-The clearance always owns the destination and the hold-shorts; geometry carries neither.
+This section is the **fallback path**: it runs only when `taxi_route` names no taxiway,
+or none of its names can be used (see [Where the taxiway sequence comes from](#where-the-taxiway-sequence-comes-from)).
+
+On that path the imported taxiway sequence is derived from SayIntentions' published
+`taxi_path` geometry, snapped to the airport's own taxiway graph, **whenever that track
+agrees with the spoken clearance**. Otherwise the clearance wins and the disagreement is
+announced. The clearance owns the hold-shorts, and the destination unless `taxi_route` ends
+in a runway; geometry carries neither.
 
 This exists because deriving the route from the **phrasing** keeps failing on naming
 variance, and failing silently. Palma Ground, live: *"Taxi to holding point runway 24R
@@ -1148,10 +1564,10 @@ that actually agreed. One import in fifty-six measured.
 
 There is a second cost with the same cause, and it is worth stating separately because it
 is not about the route: dropping the filling also merges the two anchor runs into **one
-row**, and rows are what hold-shorts hang on. A clearance with two hold-shorts on the same
-taxiway — the KBOS `N, hold short 15R, N` shape — has the second one consumed against the
-second `N` row by `MapHoldShortsToTaxiways`' forward-only scan. Remove that row and the
-hold-short maps to -1 and is announced as *"Could not set hold short of runway ..."*.
+Via step**, and a hold-short follows the Via step of the mention it was given after. A
+clearance with two hold-shorts on the same taxiway — the KBOS `N, hold short 15R, N` shape —
+has the second one consumed against the second `N` by `MapHoldShortsToTaxiways`'
+forward-only scan. Remove that second `N` and the hold-short maps to -1 and is announced as *"Could not set hold short of runway ..."*.
 Announced, never silent, and the clearance still owns the destination — but it is a runway
 hold-short, so weigh it before widening anything in this filter.
 
@@ -1245,15 +1661,16 @@ compares them — spacing and punctuation stripped, case-insensitive, so `"n 5 e
 
 **The comparison collapses consecutive duplicates; the delivered sequence does not.**
 `ParseClearanceTaxiPlan` deliberately keeps a taxiway repeated across a hold-short — the
-KBOS pattern, *"via November, hold short of 15R, then November, Kilo"* — because the form
-carries one hold-short per row and collapsing the repeat throws the second stop away. The
+KBOS pattern, *"via November, hold short of 15R, then November, Kilo"* — because each
+mention becomes its own Via step, and collapsing the repeat would move a later stop to the
+wrong crossing. The
 snapper structurally cannot produce that repeat: it drops unsnapped and too-short runs
 **before** collapsing consecutive duplicates, so `[N … N]` arrives as a single `N`.
 Walked raw, `[N, N, K]` could never agree with its own track `[N, K]`, and the pilot heard
 "the ground track differs from the clearance" about two descriptions of the same pavement
 — which also switched the geometry path, and the dropped-leg recovery it exists for, off
 for **every clearance of that shape**. So the walk runs against `CollapseConsecutive` and
-only the walk does; the raw list still reaches the form, and each November keeps its row.
+only the walk does; the raw list still reaches the form, and each November keeps its Via step.
 Only *adjacent* repeats collapse, so a genuine later revisit stays a leg the track has to
 carry twice.
 
@@ -1387,7 +1804,7 @@ These are decisions with their evidence attached, not open bugs.
 - **Hold-short anchors cross sources on the geometry path.** They are parsed from the
   clearance and then mapped onto whichever sequence is being applied, so a clearance
   anchor naming a taxiway the track lacks maps to `-1` and is announced as unsettable
-  rather than hung on the wrong row (see
+  rather than hung after the wrong Via step (see
   [Hold-shorts belong to their own taxiway](#hold-shorts-belong-to-their-own-taxiway)).
   A mid-taxi import whose shortened track begins after an already-crossed hold-short will
   report it that way — which is correct, and audible.
@@ -1495,6 +1912,23 @@ A gate candidate is resolved in **three steps** — its name, then this scenery'
 names for it, then the coordinate SayIntentions published beside the name. Each is weaker
 evidence than the one above, so each runs only where the one above found nothing, on that
 same candidate.
+
+**The name can match more than one stand, and then the published position chooses.**
+`NormalizeParkingName` keeps only what follows the kind word, so a terminal "Gate 7" and a
+general aviation ramp's "Spot 7" are one name, and a scenery can carry both.
+`MatchDestinationLabels` collects every match and `ChooseNameMatch` seats the one nearest
+the position published for that name (`SayIntentionsGatePositionMatcher.NearestNamesake`,
+with no radius test: the name has already said which stands are meant). `PublishedPositionFor`
+gives the controller's gate ("7") the coordinate published beside the assigned gate
+("Terminal 1 Gate 7") when the two are one stand spelled two ways, and never when the
+controller named another gate. A single match is seated wherever the point is, since the
+name outranks the position. With no published position the first listed stand still
+stands. `destProbe` records which happened, for example
+`gate'7'=name(nearest of 2 to the published position)`. KMEM arrival, live, 2026-12-04: the
+list, sorted by taxi distance from the aircraft, held the ramp's "Spot 7" ahead of the
+terminal's Gate 7, and the first match sent a 737 4 km along the cleared C, J, T, N to the
+general aviation ramp, 1,288 m from the assigned gate, while the published point lay 30 m
+from the right stand ([SI-32]).
 
 **Step two is the scenery's own alias.** Online data (OSM / apt.dat) routinely labels a
 stand differently from the navdata, `GateAliasResolver` already collects those as
@@ -1616,39 +2050,51 @@ like once two absent numbers are read as zero.
 ### An import owns the whole route
 
 `ApplyExternalRoute` calls `ResetRouteShapingControls` first. `OnDestTypeChanged` only
-clears the runway-only boxes when the destination TYPE changes, so a runway route
-imported over a hand-built runway route otherwise keeps the old intersection departure
-and CAT III hold — a different lineup point, with nothing in the announcement to reveal
-it. `chkFitFilter` is deliberately exempt: it describes the aircraft's wingspan rather
-than the route, and forcing it either way could hide the very gate the clearance names.
+clears the runway-only controls when the destination TYPE changes, so a runway route
+imported over a hand-built runway route otherwise keeps the old runway entry (an
+intersection or a holding point) and CAT III hold — a different lineup point, with nothing
+in the announcement to reveal it. The reset puts the Runway entry list back on Full length
+(`SelectFullLengthRunwayEntry`) and unticks the CAT III box, silently. `chkFitFilter` is
+deliberately exempt: it describes the aircraft's wingspan rather than the route, and forcing
+it either way could hide the very gate the clearance names.
+
+The step list goes with them ([SI-26]): `ResetRouteShapingControls` empties it, silently,
+before the fill writes its own steps, so a hand-entered "Cross runway 22R" can never clear
+a runway the controller did not clear on this clearance, a "Left onto C" can never turn the
+imported route, and a leftover "Hold short of" adds no stop. Emptying it also leaves the
+list holding no calculated leg, so a leg end queued before the fill never empties the
+steps the fill wrote.
 
 **A FAILED import owns nothing, and that needs its own restore.**
 `TryResolveExternalDestination` documents "probing leaves no mark", but probing a *gate*
-candidate sets `cmbDestType`, and `OnDestTypeChanged` unticks `chkIntersection` (which via
-`OnIntersectionToggled` also empties `cmbIntersection` and `_intersectionMap`) and
-`chkCatIiiHold` on the way out of runway mode. Putting the *type* back re-shows both boxes,
-unticked. So the mirror image of the bug above: a pilot hand-builds "Runway 27L,
+candidate sets `cmbDestType`, and `OnDestTypeChanged` puts the Runway entry list back on Full
+length and unticks `chkCatIiiHold` on the way out of runway mode. Putting the *type* back
+re-shows both, reset. So the mirror image of the bug above: a pilot hand-builds "Runway 27L,
 intersection departure at T4, CAT III hold", presses Ctrl+Shift+Y, the clearance names a
 gate this airport does not have, everything fails, and they hear *"SayIntentions route
 unavailable. No usable assigned runway or gate found."* — "nothing happened" — while their
 intersection departure and LVP hold are gone, and the next Calculate lines them up at the
 full-length threshold holding at the CAT I line. `RestoreDestinationState` therefore
-restores those three as well as the type, search and destination, in that order (the
-intersection list is rebuilt against whichever runway is selected, so the destination has
-to be back first).
+restores the runway entry and the CAT III box as well as the type, search and destination,
+in that order (the Runway entry list is rebuilt against whichever runway is selected, so the
+destination has to be back first).
 
-The intersection restore does **not** go through the checkbox: `OnIntersectionToggled` →
-`ShowIntersectionListOrFallback` moves focus to the combo and can announce "No runway
-intersections available. Full length departure." Neither belongs to a silent restore — the
-pilot performed no action. The handler is detached, `PopulateIntersections` is called
-directly, and `RestoredIntersectionIndex` picks the entry that was selected, the first if
-that intersection is no longer offered, or `-1` (untick) if the runway has none.
+The runway entry restore (`RestoreRunwayEntryState`) sets the choice DIRECTLY on the rebuilt
+list, never through the refill that keeps a choice (`PopulateRunwayEntries(keepSelection:
+true)`), which says *"B3 is no longer offered. Full length departure."* when the choice is
+gone: nothing belongs in a silent restore — the pilot performed no action. It rebuilds the
+list at Full length, then `RestoredRunwayEntryIndex` picks the entry that was chosen
+(`RunwayEntryList.IndexToKeep`: same kind, name and hold kind, its runway remaining within
+300 m), Full length when it is no longer offered, or `-1` for an empty list. Since stage 4 of
+the Taxi UI Redesign (2026-11) this keeps a picked holding point too, which the old restore,
+built for the "Intersection departure" box alone, lost; and a gone intersection now falls to
+Full length, where the old restore picked the first intersection still offered.
 
 **Apply atomically.** Everything that can throw — reading the graph's named edges,
 snapping the ground track, showing the form — now runs *before* the destination probe, so
 `TryResolveExternalDestination` and `ApplyExternalRoute` are adjacent statements. The probe
 mutates the form on success and only restores on failure, so a throw between the two left
-the form holding SayIntentions' destination on top of the pilot's leftover taxiway rows,
+the form holding SayIntentions' destination on top of the pilot's leftover steps,
 announced as nothing more than *"SayIntentions taxi route failed."*
 
 ### One import at a time, one airport load at a time
@@ -1671,7 +2117,8 @@ path, so a click never contends with itself, and the airport load *chains* rathe
 rejects, so a nested call waits for pending work instead of deadlocking on it.
 
 `LoadAirportDataAsync` needs its own guard for a different reason: it *clears*
-`cmbFirstTaxiway`, `cmbDestination` and the dynamic taxiway rows before its awaits and
+`cmbDestination`, the airport's runway list and the step block's name box (until the step
+list of 2026-11, `cmbFirstTaxiway` and the dynamic taxiway rows) before its awaits and
 repopulates them after. A second load interleaving in that window leaves one caller
 resolving its clearance against emptied combos — every `combo.Items.IndexOf` returns `-1`,
 and the pilot hears *"No taxiways from the clearance matched this airport. Using shortest

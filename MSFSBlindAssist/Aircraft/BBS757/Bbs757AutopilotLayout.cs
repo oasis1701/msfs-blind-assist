@@ -13,16 +13,17 @@ namespace MSFSBlindAssist.Aircraft.BBS757;
 /// </summary>
 public static class Bbs757AutopilotLayout
 {
-    /// <summary>A/T ARM: a toggle on <c>L:AT_ARM_SWITCH</c> (0 On, 10 Off, the map's positions).</summary>
+    /// <summary>A/T ARM: a toggle on <c>L:AT_ARM_SWITCH</c> (0 On, 1 Off, the map's positions; Off was 10 before BlueBird 1.2).</summary>
     public const string AutothrottleArmNode = "B757_MCP_SW_AP_throttle";
     public const string CaptainFdNode = "B757_MCP_SW_FD_Cap";
     public const string FirstOfficerFdNode = "B757_MCP_SW_FD_FO";
 
     /// <summary>
     /// BlueBird's own autothrottle-armed flag, <c>L:BBS_AUTO_THROTTLE</c> (1 armed, 0 not): what the
-    /// A/T Arm button shows, the A/T's real state (ruling R40). The switch's click code sets the flag
-    /// with the switch, so the two agree whenever the click moved them; every BlueBird panel state
-    /// loads the flag 1 with the switch ON (session 7). A press still flips the switch.
+    /// A/T Arm button shows, the A/T's real state (ruling R40). Since BlueBird 1.2 the switch's click code
+    /// sets the switch alone (before, it set the flag too), so the flag follows only when BlueBird's own
+    /// code moves it; every BlueBird panel state loaded the flag 1 with the switch ON (session 7, release
+    /// 1.0). A press still flips the switch.
     /// </summary>
     public const string AutothrottleArmedVar = "BBS_AUTO_THROTTLE";
 

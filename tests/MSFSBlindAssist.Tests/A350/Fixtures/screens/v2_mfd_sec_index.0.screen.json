@@ -1,0 +1,823 @@
+{
+  "side": 0,
+  "pageClass": "",
+  "bodyDescribed": true,
+  "texts": [
+    {
+      "text": "NAV ACCURACY UPGRADED",
+      "x": 146,
+      "y": 979,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": -1,
+      "background": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      }
+    },
+    {
+      "text": "SEC 3",
+      "x": 651.5,
+      "y": 182.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 1
+    },
+    {
+      "text": "SEC 2",
+      "x": 404.5,
+      "y": 182.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "SEC 1",
+      "x": 160.5,
+      "y": 182.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 3
+    },
+    {
+      "text": "INIT",
+      "x": 686,
+      "y": 727.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 4
+    },
+    {
+      "text": "XFER TO",
+      "x": 510.5,
+      "y": 902.25,
+      "colour": {
+        "R": 0.39607844,
+        "G": 0.39607844,
+        "B": 0.4392157,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "MAILBOX",
+      "x": 510.5,
+      "y": 928,
+      "colour": {
+        "R": 0.39607844,
+        "G": 0.39607844,
+        "B": 0.4392157,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "*",
+      "x": 577,
+      "y": 913.5,
+      "colour": {
+        "R": 0.39607844,
+        "G": 0.39607844,
+        "B": 0.4392157,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "SWAP",
+      "x": 510.5,
+      "y": 822.25,
+      "colour": {
+        "R": 0.39607844,
+        "G": 0.39607844,
+        "B": 0.4392157,
+        "A": 1
+      },
+      "owner": 6
+    },
+    {
+      "text": "ACTIVE",
+      "x": 510.5,
+      "y": 848,
+      "colour": {
+        "R": 0.39607844,
+        "G": 0.39607844,
+        "B": 0.4392157,
+        "A": 1
+      },
+      "owner": 6
+    },
+    {
+      "text": "*",
+      "x": 577,
+      "y": 833.5,
+      "colour": {
+        "R": 0.39607844,
+        "G": 0.39607844,
+        "B": 0.4392157,
+        "A": 1
+      },
+      "owner": 6
+    },
+    {
+      "text": "F-PLN",
+      "x": 686,
+      "y": 533.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 7
+    },
+    {
+      "text": "PERF",
+      "x": 686,
+      "y": 582.5,
+      "colour": {
+        "R": 0.39607844,
+        "G": 0.39607844,
+        "B": 0.4392157,
+        "A": 1
+      },
+      "owner": 8
+    },
+    {
+      "text": "WIND",
+      "x": 686,
+      "y": 630.5,
+      "colour": {
+        "R": 0.39607844,
+        "G": 0.39607844,
+        "B": 0.4392157,
+        "A": 1
+      },
+      "owner": 9
+    },
+    {
+      "text": "FUEL&LOAD",
+      "x": 686,
+      "y": 678.5,
+      "colour": {
+        "R": 0.39607844,
+        "G": 0.39607844,
+        "B": 0.4392157,
+        "A": 1
+      },
+      "owner": 10
+    },
+    {
+      "text": "PRINT",
+      "x": 686.5,
+      "y": 913.5,
+      "colour": {
+        "R": 0.39607844,
+        "G": 0.39607844,
+        "B": 0.4392157,
+        "A": 1
+      },
+      "owner": 11
+    },
+    {
+      "text": "*",
+      "x": 753,
+      "y": 913.5,
+      "colour": {
+        "R": 0.39607844,
+        "G": 0.39607844,
+        "B": 0.4392157,
+        "A": 1
+      },
+      "owner": 11
+    },
+    {
+      "text": "WHAT IF",
+      "x": 686,
+      "y": 776.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 12
+    },
+    {
+      "text": "DELETE",
+      "x": 102.5,
+      "y": 834,
+      "colour": {
+        "R": 0.39607844,
+        "G": 0.39607844,
+        "B": 0.4392157,
+        "A": 1
+      },
+      "owner": 13
+    },
+    {
+      "text": "*",
+      "x": 169,
+      "y": 834,
+      "colour": {
+        "R": 0.39607844,
+        "G": 0.39607844,
+        "B": 0.4392157,
+        "A": 1
+      },
+      "owner": 13
+    },
+    {
+      "text": "CPNY F-PLN",
+      "x": 685,
+      "y": 366.25,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 16
+    },
+    {
+      "text": "REQUEST",
+      "x": 685,
+      "y": 392,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 16
+    },
+    {
+      "text": "IMPORT",
+      "x": 685,
+      "y": 318.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 17
+    },
+    {
+      "text": "DLH350",
+      "x": 613,
+      "y": 36,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 18
+    },
+    {
+      "text": "SEC INDEX",
+      "x": 34,
+      "y": 137,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": 18,
+      "background": {
+        "R": 0.7019608,
+        "G": 0.7647059,
+        "B": 0.76862746,
+        "A": 1
+      }
+    },
+    {
+      "text": "CLEAR",
+      "x": 74.5,
+      "y": 978.80286,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 19
+    },
+    {
+      "text": "INFO",
+      "x": 74.5,
+      "y": 1002.2885,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 19
+    },
+    {
+      "text": "ACTIVE",
+      "x": 115.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 21
+    },
+    {
+      "text": "POSITION",
+      "x": 307.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 22
+    },
+    {
+      "text": "SEC INDEX",
+      "x": 499.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 23
+    },
+    {
+      "text": "DATA",
+      "x": 691.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 24
+    },
+    {
+      "text": "",
+      "x": 12,
+      "y": 35.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 28
+    },
+    {
+      "text": "FMS 1",
+      "x": 27,
+      "y": 37,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.7411765,
+        "B": 0.8392157,
+        "A": 1
+      },
+      "owner": 28
+    }
+  ],
+  "elements": [
+    {
+      "kind": "other",
+      "class": "WidgetSwitcherUI",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "tab",
+      "class": "WidgetSwitcherTab",
+      "x": 512,
+      "y": 152,
+      "w": 279,
+      "h": 44,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "tab",
+      "class": "WidgetSwitcherTab",
+      "x": 265,
+      "y": 152,
+      "w": 279,
+      "h": 44,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "tab",
+      "class": "WidgetSwitcherTab",
+      "x": 21,
+      "y": 152,
+      "w": 279,
+      "h": 44,
+      "state": [
+        "shown",
+        "enabled",
+        "selected"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 611,
+      "y": 699,
+      "w": 150,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "DualTextButton",
+      "x": 436,
+      "y": 876,
+      "w": 149,
+      "h": 58,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "DualTextButton",
+      "x": 436,
+      "y": 796,
+      "w": 149,
+      "h": 58,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 611,
+      "y": 505,
+      "w": 150,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 611,
+      "y": 554,
+      "w": 150,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 611,
+      "y": 602,
+      "w": 150,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 611,
+      "y": 650,
+      "w": 150,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 612,
+      "y": 876,
+      "w": 149,
+      "h": 58,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 611,
+      "y": 748,
+      "w": 150,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 28,
+      "y": 796,
+      "w": 149,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 240,
+      "y": 795,
+      "w": 63,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 309,
+      "y": 795,
+      "w": 63,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "DualTextButton",
+      "x": 592,
+      "y": 340,
+      "w": 186,
+      "h": 58,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 592,
+      "y": 290,
+      "w": 186,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "popup",
+      "class": "PopupDialog",
+      "x": 306,
+      "y": 727,
+      "w": 279,
+      "h": 128,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MessageListButton",
+      "x": 25,
+      "y": 951,
+      "w": 99,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "list",
+      "class": "DropdownMenuContainer",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 21,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 213,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 405,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 597,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "NotepadTextbox",
+      "x": 129,
+      "y": 960,
+      "w": 597,
+      "h": 39,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 735,
+      "y": 955,
+      "w": 48,
+      "h": 48,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "popup",
+      "class": "EULADialog",
+      "x": 114,
+      "y": 212,
+      "w": 600,
+      "h": 600,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "menu",
+      "class": "MainHeaderDropdownMenu",
+      "x": 21,
+      "y": 6,
+      "w": 190,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    }
+  ]
+}

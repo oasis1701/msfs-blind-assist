@@ -135,6 +135,7 @@ public class HotkeyManager : IDisposable
         private const int HOTKEY_READ_ENGINE_TEMPS = 9262;
         private const int HOTKEY_DESCRIBE_SCENE = 9074;
         private const int HOTKEY_SHOW_OANS = 9099; // A380 ND OANS / BTV control panel
+        private const int HOTKEY_SHOW_STANDBY_NAV_DISPLAY = 9276; // Alt+Shift+N: the A350's standby navigation display window
 
         // Hand fly mode global hotkey IDs (separate from output mode)
         private const int HOTKEY_HANDFLY_HEADING = 9077;
@@ -159,6 +160,10 @@ public class HotkeyManager : IDisposable
         private const int HOTKEY_PMDG_EFB = 9094;
         private const int HOTKEY_PMDG_EFB_FO = 9109; // Ctrl+Shift+T (PMDG EFB First Officer, input mode)
 
+        // The A350's OIS windows (input mode): Alt+T the captain's, Alt+Shift+T the first officer's.
+        private const int HOTKEY_SHOW_A350_OIS = 9277;
+        private const int HOTKEY_SHOW_A350_OIS_FO = 9278;
+
         // Nearest city announcement hotkey ID
         private const int HOTKEY_NEAREST_CITY = 9093;
 
@@ -179,6 +184,7 @@ public class HotkeyManager : IDisposable
         private const int HOTKEY_TAXI_FORM = 9202;          // Input mode: Shift+Y (Open taxi form)
         private const int HOTKEY_TAXI_CONTINUE = 9203;      // Input mode: Y (Continue past hold-short)
         private const int HOTKEY_TAXI_STOP = 9204;          // Input mode: Ctrl+Y (Stop guidance)
+        private const int HOTKEY_TAXI_HOLD_SHORT = 9221;    // Input mode: Alt+Y (Hold short of the next cleared runway)
         private const int HOTKEY_TAXI_WHERE_AM_I = 9205;    // Output mode: Alt+Y (Describe current location)
         private const int HOTKEY_LOOK_AROUND = 9219;        // Output mode: Alt+L (surroundings readout)
         private const int HOTKEY_SHOW_SURROUNDINGS = 9220;  // Output mode: Ctrl+Shift+L (surroundings window)
@@ -526,6 +532,9 @@ public class HotkeyManager : IDisposable
                         case HOTKEY_READ_DISPLAY_MFD:
                             TriggerHotkey(HotkeyAction.ReadDisplayMFD);
                             break;
+                        case HOTKEY_SHOW_STANDBY_NAV_DISPLAY:
+                            TriggerHotkey(HotkeyAction.ShowStandbyNavDisplay);
+                            break;
                         case HOTKEY_READ_DISPLAY_PFD:
                             TriggerHotkey(HotkeyAction.ReadDisplayPFD);
                             break;
@@ -672,6 +681,12 @@ public class HotkeyManager : IDisposable
                         case HOTKEY_PMDG_EFB_FO:
                             TriggerHotkey(HotkeyAction.ShowPMDGEFBFirstOfficer);
                             break;
+                        case HOTKEY_SHOW_A350_OIS:
+                            TriggerHotkey(HotkeyAction.ShowA350Ois);
+                            break;
+                        case HOTKEY_SHOW_A350_OIS_FO:
+                            TriggerHotkey(HotkeyAction.ShowA350OisFirstOfficer);
+                            break;
                         case HOTKEY_SHOW_RMP:
                             TriggerHotkey(HotkeyAction.ShowRMP);
                             break;
@@ -686,6 +701,9 @@ public class HotkeyManager : IDisposable
                             break;
                         case HOTKEY_TAXI_CONTINUE:
                             TriggerHotkey(HotkeyAction.TaxiContinue);
+                            break;
+                        case HOTKEY_TAXI_HOLD_SHORT:
+                            TriggerHotkey(HotkeyAction.TaxiHoldShort);
                             break;
                         case HOTKEY_TAXI_STOP:
                             TriggerHotkey(HotkeyAction.TaxiStop);
@@ -828,6 +846,7 @@ public class HotkeyManager : IDisposable
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_LOWER_ECAM, MOD_ALT, 0x53);  // Alt+S (Read SD)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ND, MOD_ALT, 0x4E);          // Alt+N (Read ND)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_MFD, MOD_ALT, 0x4D);         // Alt+M (Read MFD)
+            RegisterHotKey(windowHandle, HOTKEY_SHOW_STANDBY_NAV_DISPLAY, MOD_ALT | MOD_SHIFT, 0x4E); // Alt+Shift+N (A350 SND window)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_PFD, MOD_ALT, 0x50);         // Alt+P (Read PFD)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ISIS, MOD_ALT, 0x49);        // Alt+I (Read ISIS)
 
@@ -951,6 +970,7 @@ public class HotkeyManager : IDisposable
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_UPPER_ECAM);
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_LOWER_ECAM);
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ND);
+            UnregisterHotKey(windowHandle, HOTKEY_SHOW_STANDBY_NAV_DISPLAY);
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_PFD);
             // Alt+M. Its two siblings on the line above were released and this one was not —
             // a plain omission, and PRE-EXISTING rather than part of the engine-key leak. Less
@@ -1039,6 +1059,8 @@ public class HotkeyManager : IDisposable
             RegisterHotKey(windowHandle, HOTKEY_FENIX_MCDU, MOD_SHIFT, 0x4D);       // Shift+M (Fenix MCDU)
             RegisterHotKey(windowHandle, HOTKEY_PMDG_EFB, MOD_SHIFT, 0x54);        // Shift+T (PMDG EFB Tablet)
             RegisterHotKey(windowHandle, HOTKEY_PMDG_EFB_FO, MOD_CONTROL | MOD_SHIFT, 0x54); // Ctrl+Shift+T (PMDG EFB First Officer)
+            RegisterHotKey(windowHandle, HOTKEY_SHOW_A350_OIS, MOD_ALT, 0x54);               // Alt+T (A350 OIS, captain)
+            RegisterHotKey(windowHandle, HOTKEY_SHOW_A350_OIS_FO, MOD_ALT | MOD_SHIFT, 0x54); // Alt+Shift+T (A350 OIS, first officer)
             RegisterHotKey(windowHandle, HOTKEY_SHOW_RMP, MOD_CONTROL | MOD_SHIFT, 0x52);  // Ctrl+Shift+R (A380 Radio Management Panel)
             RegisterHotKey(windowHandle, HOTKEY_SHOW_DCDU, MOD_CONTROL | MOD_SHIFT, 0x44); // Ctrl+Shift+D (A32NX DCDU / CPDLC window)
             RegisterHotKey(windowHandle, HOTKEY_SHOW_AIRCRAFT_WINDOWS, MOD_CONTROL | MOD_SHIFT, 0x46); // Ctrl+Shift+F (Fenix windows list)
@@ -1046,6 +1068,8 @@ public class HotkeyManager : IDisposable
             // Taxi guidance hotkeys (Input mode)
             RegisterHotKey(windowHandle, HOTKEY_TAXI_FORM, MOD_SHIFT, 0x59);            // Shift+Y (Open Taxi Form)
             RegisterHotKey(windowHandle, HOTKEY_TAXI_CONTINUE, MOD_NONE, 0x59);         // Y (Continue past hold-short)
+            // Alt+Y is free in Input mode: Output mode's Alt+Y (Where Am I) is the other, exclusive mode's.
+            RegisterHotKey(windowHandle, HOTKEY_TAXI_HOLD_SHORT, MOD_ALT, 0x59);        // Alt+Y (Hold short of the next cleared runway)
             RegisterHotKey(windowHandle, HOTKEY_TAXI_STOP, MOD_CONTROL, 0x59);          // Ctrl+Y (Stop guidance)
             RegisterHotKey(windowHandle, HOTKEY_LANDING_EXIT, MOD_SHIFT, 0x58);         // Shift+X (Landing Exit Planner)
             // Fourth of the Y family, because what it builds is a TAXI ROUTE: Y continues
@@ -1100,6 +1124,8 @@ public class HotkeyManager : IDisposable
             UnregisterHotKey(windowHandle, HOTKEY_FENIX_MCDU);
             UnregisterHotKey(windowHandle, HOTKEY_PMDG_EFB);
             UnregisterHotKey(windowHandle, HOTKEY_PMDG_EFB_FO);
+            UnregisterHotKey(windowHandle, HOTKEY_SHOW_A350_OIS);
+            UnregisterHotKey(windowHandle, HOTKEY_SHOW_A350_OIS_FO);
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_RMP);
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_DCDU);
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_AIRCRAFT_WINDOWS);
@@ -1107,6 +1133,7 @@ public class HotkeyManager : IDisposable
             // Taxi guidance hotkeys
             UnregisterHotKey(windowHandle, HOTKEY_TAXI_FORM);
             UnregisterHotKey(windowHandle, HOTKEY_TAXI_CONTINUE);
+            UnregisterHotKey(windowHandle, HOTKEY_TAXI_HOLD_SHORT);
             UnregisterHotKey(windowHandle, HOTKEY_TAXI_STOP);
             UnregisterHotKey(windowHandle, HOTKEY_LANDING_EXIT);
             UnregisterHotKey(windowHandle, HOTKEY_SI_BUILD_TAXI_ROUTE);
@@ -1462,6 +1489,7 @@ public class HotkeyManager : IDisposable
         ShowRMP,
         ShowDCDU,
         ShowOANS,
+        ShowStandbyNavDisplay,
         ReadNearestCity,
         ReadDistanceToTOD,
         ReadDistanceToDest,
@@ -1477,6 +1505,7 @@ public class HotkeyManager : IDisposable
         TaxiStatus,
         TaxiRepeat,
         TaxiContinue,
+        TaxiHoldShort,  // Input Alt+Y — put the stop back at the next cleared runway (never clears one)
         TaxiStop,
         TaxiWhereAmI,
         LookAround,
@@ -1489,4 +1518,6 @@ public class HotkeyManager : IDisposable
         SayIntentionsAssignedStatus,
         SayIntentionsBuildTaxiRoute,
         ShowAircraftWindows,   // Ctrl+Shift+F (input) — the aircraft's own window list (the Fenix windows)
+        ShowA350Ois,           // Alt+T (input) — the A350's OIS, captain
+        ShowA350OisFirstOfficer, // Alt+Shift+T (input) — the A350's OIS, first officer
     }

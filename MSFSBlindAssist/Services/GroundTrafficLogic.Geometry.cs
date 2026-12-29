@@ -3,8 +3,13 @@ namespace MSFSBlindAssist.Services;
 /// <summary>A point on the route ahead, with its cumulative route distance.</summary>
 public readonly record struct GroundTrafficRoutePoint(double Lat, double Lon, string Taxiway, double RouteMetres);
 
-/// <summary>Where a traffic aircraft sits relative to the route ahead; <see cref="SegmentBearingDeg"/> is the true bearing of the leg it projects onto, in route order.</summary>
-internal readonly record struct RouteProjection(double LateralMetres, double RouteMetres, string Taxiway, double SegmentBearingDeg);
+/// <summary>
+/// Where a traffic aircraft sits relative to the route ahead; <see cref="SegmentBearingDeg"/> is the true bearing of the leg it projects onto, in route order.
+/// <see cref="SideMetres"/> is how far it is to the SIDE of that leg's line, positive to the right of the leg's
+/// direction: 0 for a point straight beyond the leg's end, whatever its <see cref="LateralMetres"/>.
+/// </summary>
+internal readonly record struct RouteProjection(double LateralMetres, double RouteMetres, string Taxiway, double SegmentBearingDeg,
+    double SideMetres = 0.0);
 
 internal static partial class GroundTrafficLogic
 {
@@ -93,9 +98,57 @@ internal static partial class GroundTrafficLogic
                 bestD = d;
                 double segLen = route[i + 1].RouteMetres - route[i].RouteMetres;
                 double bearing = LocalBearingDeg(dx, dy);
-                best = new RouteProjection(d, route[i].RouteMetres + segLen * t, route[i + 1].Taxiway, bearing);
+                double side = len2 < 1e-6 ? 0.0 : (dy * (px - ax) - dx * (py - ay)) / Math.Sqrt(len2);
+                best = new RouteProjection(d, route[i].RouteMetres + segLen * t, route[i + 1].Taxiway, bearing, side);
             }
         }
         return best;
     }
+
+    /// <summary>How far along the route, either side of an aircraft's own place on it, its outline is looked for.</summary>
+    public const double RouteClearanceReachM = 150.0;
+
+    /// <summary>
+    /// The clear space in metres between an aircraft's outline and the strip the own aircraft's wings sweep
+    /// as it follows the route: the least distance from the outline to the route line, less the own half
+    /// span. Negative when the outline lies inside the strip. The aircraft's reported point is
+    /// <paramref name="lat"/>, <paramref name="lon"/>, <paramref name="routeMetres"/> its place along the
+    /// route (<see cref="ProjectOntoRoute"/>): only the route within <see cref="RouteClearanceReachM"/> of
+    /// that place is measured against.
+    /// </summary>
+    public static double RouteClearanceM(IReadOnlyList<GroundTrafficRoutePoint> route, AircraftHull hull,
+        double headingTrueDeg, double lat, double lon, double routeMetres, double ownHalfSpanM)
+    {
+        if (route.Count < 2) return double.MaxValue;
+        double refLat = route[0].Lat, refLon = route[0].Lon;
+        var (px, py) = ToLocal(refLat, refLon, lat, lon);
+        var placed = Place(hull, headingTrueDeg, px, py);
+        double best = double.MaxValue;
+        for (int i = 0; i + 1 < route.Count; i++)
+        {
+            if (route[i + 1].RouteMetres < routeMetres - RouteClearanceReachM || route[i].RouteMetres > routeMetres + RouteClearanceReachM) continue;
+            var (ax, ay) = ToLocal(refLat, refLon, route[i].Lat, route[i].Lon);
+            var (bx, by) = ToLocal(refLat, refLon, route[i + 1].Lat, route[i + 1].Lon);
+            foreach (var s in placed)
+            {
+                double d = SegmentDistance(ax, ay, bx, by, s.X1, s.Z1, s.X2, s.Z2);
+                if (d < best) best = d;
+            }
+        }
+        return best == double.MaxValue ? double.MaxValue : best - ownHalfSpanM;
+    }
+
+    /// <summary>
+    /// How far the own aircraft's present place moves the strip its wings sweep TOWARD an aircraft: its
+    /// sideways offset from its route leg's line (<see cref="RouteProjection.SideMetres"/>) while it rolls
+    /// along that leg (within <see cref="ParallelMaxDeg"/> of it) on the same side of the route as that
+    /// aircraft; else 0. <see cref="RouteClearanceM"/> is measured from the route LINE: a pilot 8 m off it
+    /// toward a parked aircraft has 8 m less than it says ([TRF-17]). Not while it turns or joins the route
+    /// (at its stand the aircraft stands across the taxilane, 30 m from the line), and never for a point
+    /// straight beyond a leg's end, which is to neither side.
+    /// </summary>
+    public static double OwnOffsetTowardM(RouteProjection own, double ownDirectionTrue, RouteProjection traffic)
+        => own.SideMetres * traffic.SideMetres > 0.0
+           && Math.Abs(AngleDiff(ownDirectionTrue, own.SegmentBearingDeg)) <= ParallelMaxDeg
+            ? Math.Abs(own.SideMetres) : 0.0;
 }

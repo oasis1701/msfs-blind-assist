@@ -1,14 +1,14 @@
 namespace MSFSBlindAssist.SimConnect.BBS757;
 
 /// <summary>
-/// BlueBird's tablet words the reader still needs: the five apps, each app's side menu, the sentence-case
+/// BlueBird's tablet words the reader still needs: the home screen's apps, each app's side menu, the sentence-case
 /// spelling of a label (<see cref="Pretty"/>) and the edit distance the top bar uses. The tablet is read from the
 /// module's memory with BlueBird's exact text, so nothing here corrects a read. Pure.
 /// </summary>
 public static class Bbs757EfbVocabulary
 {
-    /// <summary>The five apps on the home screen, as their page titles read.</summary>
-    public static readonly string[] Apps = { "AIRCRAFT", "NAVIGATION", "SYSTEMS", "CHECKLIST", "SETTINGS" };
+    /// <summary>The apps on the home screen, as their page titles read (REPOSITION since the 757-200's v1.2; the home screen lists only the icons the tablet draws).</summary>
+    public static readonly string[] Apps = { "AIRCRAFT", "NAVIGATION", "SYSTEMS", "REPOSITION", "CHECKLIST", "SETTINGS" };
 
     /// <summary>Each app's side menu, top to bottom (the menu items the side column offers).</summary>
     public static readonly IReadOnlyDictionary<string, string[]> Menus = new Dictionary<string, string[]>
@@ -71,5 +71,7 @@ public static class Bbs757EfbVocabulary
         "VR", "TODA", "TORA", "ASDA", "LDA",
         // Callouts' DH rows, Weather's WX and ALT/LVL, the ACARS dashboard's ETOPS, PERF calc's FLX TMP.
         "DH", "WX", "ALT", "LVL", "ETOPS", "FLX", "TMP",
+        // The barometer sync's CA / FO (757-200 v1.2): captain and first officer.
+        "CA", "FO",
     };
 }

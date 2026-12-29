@@ -309,6 +309,16 @@ public partial class HorizonSim787Definition : BaseAircraftDefinition
     public override FCUControlType GetSpeedControlType()          => FCUControlType.SetValue;
     public override FCUControlType GetVerticalSpeedControlType()  => FCUControlType.SetValue;
 
+    // Visual guidance and the landing flare assist: the defaults, with the 787-9's own wheel
+    // offset. Read from its flight_model.cfg by danielw97 (2026-11-09): the main wheels hang
+    // 17.9 ft below the datum at 3° of pitch (17.3 level, 18.2 at 5°). Until then the 787
+    // used the A320's estimated 12, which started its flare about half a second late. Not yet
+    // checked against a recorded landing.
+    public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
+    {
+        FlareAltitudeBiasFt = 18.0
+    };
+
     // No button state mapping needed — 787 uses standard toggle logic
     public override Dictionary<string, string> GetButtonStateMapping() =>
         new Dictionary<string, string>();

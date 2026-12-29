@@ -1,3 +1,5 @@
+using MSFSBlindAssist.DisplayLayouts;
+
 namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>
@@ -67,6 +69,15 @@ public sealed record Bbs757EhsiMapOptions(
     int RoundLimit,
     int MaxItems)
 {
+    /// <summary>Whether a navaid's ident is a string object at <see cref="NavaidIdent"/> (from BlueBird 1.2, whose
+    /// <see cref="NavaidIdentLength"/> is then 0), not characters in the record; false in a layout file made before the
+    /// member existed.</summary>
+    [LayoutFileOptional] public bool NavaidIdentIsString { get; init; }
+
+    /// <summary>The same for a waypoint's and an NDB's ident (<see cref="WaypointIdent"/>, <see cref="NdbIdent"/>), which one
+    /// function draws.</summary>
+    [LayoutFileOptional] public bool PlaceIdentIsString { get; init; }
+
     public bool Equals(Bbs757EhsiMapOptions? other) =>
         other is not null
         && NavAidSwitch == other.NavAidSwitch
@@ -80,6 +91,8 @@ public sealed record Bbs757EhsiMapOptions(
         && Navaids == other.Navaids
         && NavaidIdent == other.NavaidIdent
         && NavaidIdentLength == other.NavaidIdentLength
+        && NavaidIdentIsString == other.NavaidIdentIsString
+        && PlaceIdentIsString == other.PlaceIdentIsString
         && NavaidFrequency == other.NavaidFrequency
         && NavaidKind == other.NavaidKind
         && NavaidClass == other.NavaidClass
@@ -134,6 +147,8 @@ public sealed record Bbs757EhsiMapOptions(
         h.Add(Navaids);
         h.Add(NavaidIdent);
         h.Add(NavaidIdentLength);
+        h.Add(NavaidIdentIsString);
+        h.Add(PlaceIdentIsString);
         h.Add(NavaidFrequency);
         h.Add(NavaidKind);
         h.Add(NavaidClass);

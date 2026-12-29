@@ -40,9 +40,11 @@ Once installed, the app checks GitHub for updates at startup and installs them f
 
 Windows 10 or 11 (64-bit) with the **.NET 10 Desktop Runtime (x64)**; see [Download](#download).
 
+A screen reader: announcements are spoken (and brailled, where the screen reader supports it) through [Prism](https://github.com/ethindp/prism), which reaches NVDA, JAWS, ZDSR (Zhengdu Screen Reader), PC-Talker, Boy PC Reader, ZoomText, Sense Reader, System Access and Window-Eyes. With none running, MSFS Blind Assist speaks with Windows' built-in voice (SAPI).
+
 ### MobiFlight WASM module
 
-To operate cockpit switches and knobs on the **FlyByWire (A32NX and A380X)** and **Fenix A320** aircraft, MSFS Blind Assist needs the free **MobiFlight WASM module** installed. The app uses it to reliably set the aircraft's internal variables; without it, many controls on these aircraft will not respond (reading and announcements still work). PMDG and HorizonSim aircraft do not require it.
+To operate cockpit switches and knobs on the **FlyByWire (A32NX and A380X)**, **Fenix A320** and **iniBuilds A350** aircraft, MSFS Blind Assist needs the free **MobiFlight WASM module** installed. The app uses it to reliably set the aircraft's internal variables; without it, many controls on these aircraft will not respond (reading and announcements still work). PMDG and HorizonSim aircraft do not require it.
 
 Download it from the [MobiFlight WASM module download page](https://mobiflight.com/download/thank-you), then place the module in your MSFS Community folder (the same place your add-on aircraft live) and restart the simulator.
 
@@ -138,6 +140,21 @@ Full accessibility support for the FlyByWire A380X — the free, high-fidelity A
 - All our shared features are integrated as well, including taxi guidance, the landing exit planner, route viewer, gate/runway teleport, METAR report, location info and text-based map.
 - A complete screen-reader-first manual ships in the `Guides` folder (`Guides/a380-manual.html`).
 
+### iniBuilds Airbus A350
+
+Full accessibility support for the iniBuilds A350 (A350-900, A350-900 ULR and A350-1000), version 2.0.0 or later. The A350's displays are pictures with no text to ask for; MSFS Blind Assist reads what they show, and **nothing is written into the simulator, and no add-on or Developer Mode is needed for it** (operating the controls needs the MobiFlight WASM module, above). The first start after an A350 update, and after some updates of MSFS Blind Assist, says "A350 displays getting ready" while it prepares them (a few seconds on a fast PC, half a minute or more on an older one); leave MSFS Blind Assist open until it says the displays are ready.
+
+- Every cockpit control that does something in the simulator, one panel for each panel of the cockpit, in the order the flows work them: overhead, glareshield, instrument panel, pedestal, the displays and the cockpit around you. Each button shows its light or state; switches and lights speak when they change on their own.
+- Every display read as text: the **E/WD** (warnings, cautions, memos and procedures, spoken as they appear), every **SD** page, both **PFDs** (with FMA call-outs) and **NDs**, the FCU, the RMPs, the standby displays and the BAT display.
+- The **MFD**, driven through the KCCU, as a list you arrow through and operate with Enter: flight planning, performance, the checklists, radio navigation and ATC COM. FMS messages are spoken even with the window closed. The ATC mailbox has a window of its own.
+- The **OIS** on both sides as an accessible web document: T.O and LDG performance with spoken results, loadsheet, flight folder and company messages.
+- The **EFB tablet** on both sides: the dashboard, the SimBrief import and flight planner, weight and balance, ground services and doors, failures, autosaves and settings. Its Streamer Mode hides your account names in MSFS Blind Assist too.
+- The **First Officer**: flows from cold and dark to securing the aircraft, with the aircraft's own checklists as its read-backs.
+- The FCU windows (speed, heading, altitude, V/S, autopilot, altimeter) and an RMP window (type a frequency, load it as standby, swap it in; squawk).
+- **Brake-To-Vacate** from the ND window: the exits the aircraft offers, armed in one step, with rollout call-outs.
+- Automatic announcements: the FMA, V1, Rotate and V2 and the V-speeds as entered, the FCU altitude window and baros, IRS aligned, lever positions, Master Warning and Caution; METRIC ALT is honored in the altitude read-outs and call-outs.
+- All our shared features are integrated as well, including taxi guidance, the landing exit planner, route viewer, gate/runway teleport, METAR report, location info and text-based map.
+
 ## VATSIM (vPilot)
 
 MSFS Blind Assist can announce VATSIM network activity reported by [vPilot](https://vpilot.rosscarlson.dev/) through your screen reader: connections and disconnections, private messages, radio chatter on the frequencies you're tuned to, and SELCAL alerts.
@@ -158,7 +175,7 @@ Blind and visually impaired users can use screen reading software to navigate an
 For more information, please see:
 https://abilitynet.org.uk/factsheets/introduction-screen-readers
 
-###  What's the point of using a flight simulation software to fly if user can't see the screen properly?
+### What's the point of using a flight simulation software to fly if user can't see the screen properly?
 
 This is a common question and a curiosity within the aviation community and other industries that are less accessible and exposed to people with disabilities. While I can't speak for every individual, it's worth noting that users with disabilities should not only have access to essential services and infrastructure, but also be supported in hobbies they enjoy, enabling them to engage with topics they're interested in and socialize within those communities.
 In our case, a person who is totally blind or lacks the vision to interact with a simulated aircraft might enjoy a lot of the aspects of the simulation, such as:

@@ -1,4 +1,5 @@
 using System.Globalization;
+using MSFSBlindAssist.Services.WasmMemory;
 
 namespace MSFSBlindAssist.Services.BBS757;
 
@@ -320,9 +321,9 @@ public static partial class Bbs757EhsiText
     /// Nothing else is ever spoken: no mode, range, CTR, DATA, heading, bug,
     /// route edit, map item, traffic, TFC or TCAS TEST. Going dark or lit is the monitor's.
     /// </summary>
-    public static IReadOnlyList<Bbs757SpokenLine> Changes(Bbs757EhsiReading heard, Bbs757EhsiReading now, bool withPrefix)
+    public static IReadOnlyList<DisplaySpokenLine> Changes(Bbs757EhsiReading heard, Bbs757EhsiReading now, bool withPrefix)
     {
-        var lines = new List<Bbs757SpokenLine>();
+        var lines = new List<DisplaySpokenLine>();
         bool sameMode = heard.ModeValue == now.ModeValue;
         // The TCAS messages the nd's gate holds back come and go with the EFIS mode alone: compared only while the gate
         // is the same in both.
@@ -356,7 +357,7 @@ public static partial class Bbs757EhsiText
         return lines;
     }
 
-    private static void Diff(List<Bbs757SpokenLine> lines, List<Item> before, List<Item> after, string newLine, string goneLine,
+    private static void Diff(List<DisplaySpokenLine> lines, List<Item> before, List<Item> after, string newLine, string goneLine,
         Func<Item, bool> comparable)
     {
         var added = after.Where(i => comparable(i) && !before.Any(b => b.Key == i.Key)).Select(i => i.Word).ToList();
@@ -365,7 +366,7 @@ public static partial class Bbs757EhsiText
         if (gone.Count > 0) lines.Add(Spoken(goneLine + string.Join(", ", gone)));
     }
 
-    private static Bbs757SpokenLine Spoken(string text) => new(Bbs757EhsiDisplay.MuteKey, text);
+    private static DisplaySpokenLine Spoken(string text) => new(Bbs757EhsiDisplay.MuteKey, text);
 
     private static string WaypointChange(Bbs757EhsiReading r)
     {

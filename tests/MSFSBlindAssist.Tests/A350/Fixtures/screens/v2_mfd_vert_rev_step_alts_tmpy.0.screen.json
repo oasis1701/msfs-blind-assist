@@ -1,0 +1,900 @@
+{
+  "side": 0,
+  "pageClass": "",
+  "bodyDescribed": true,
+  "texts": [
+    {
+      "text": "NAV ACCURACY UPGRADED",
+      "x": 146,
+      "y": 979,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": -1,
+      "background": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      }
+    },
+    {
+      "text": "INSERT",
+      "x": 705.5,
+      "y": 933,
+      "colour": {
+        "R": 1,
+        "G": 0.9411765,
+        "B": 0.52156866,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "ALT",
+      "x": 549.10004,
+      "y": 182.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 4
+    },
+    {
+      "text": "CMS",
+      "x": 404.5,
+      "y": 182.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "SPD",
+      "x": 259.90002,
+      "y": 182.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 6
+    },
+    {
+      "text": "RTA",
+      "x": 118.3,
+      "y": 182.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 7
+    },
+    {
+      "text": "STEP ALTs",
+      "x": 693.7,
+      "y": 182.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 8
+    },
+    {
+      "text": "STEP ALTs NOT ALLOWED IN DES",
+      "x": 404,
+      "y": 512,
+      "colour": {
+        "R": 1,
+        "G": 0.55,
+        "B": 0,
+        "A": 1
+      },
+      "owner": 8
+    },
+    {
+      "text": "RETURN",
+      "x": 92,
+      "y": 932.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 9
+    },
+    {
+      "text": "TMPY F-PLN",
+      "x": 706,
+      "y": 932.5,
+      "colour": {
+        "R": 1,
+        "G": 0.9411765,
+        "B": 0.52156866,
+        "A": 1
+      },
+      "owner": 10
+    },
+    {
+      "text": "DLH350",
+      "x": 613,
+      "y": 36,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 35
+    },
+    {
+      "text": "ACTIVE/F-PLN/VERT REV/ALT",
+      "x": 34,
+      "y": 137,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": 35,
+      "background": {
+        "R": 0.7019608,
+        "G": 0.7647059,
+        "B": 0.76862746,
+        "A": 1
+      }
+    },
+    {
+      "text": "TMPY",
+      "x": 701,
+      "y": 137,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": 35,
+      "background": {
+        "R": 0.9372549,
+        "G": 0.8627451,
+        "B": 0.3372549,
+        "A": 1
+      }
+    },
+    {
+      "text": "CLEAR",
+      "x": 74.5,
+      "y": 978.80286,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 36
+    },
+    {
+      "text": "INFO",
+      "x": 74.5,
+      "y": 1002.2885,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 36
+    },
+    {
+      "text": "ACTIVE",
+      "x": 115.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 38
+    },
+    {
+      "text": "POSITION",
+      "x": 307.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 39
+    },
+    {
+      "text": "SEC INDEX",
+      "x": 499.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 40
+    },
+    {
+      "text": "DATA",
+      "x": 691.5,
+      "y": 85.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 41
+    },
+    {
+      "text": "",
+      "x": 12,
+      "y": 35.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 45
+    },
+    {
+      "text": "FMS 1",
+      "x": 27,
+      "y": 37,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.7411765,
+        "B": 0.8392157,
+        "A": 1
+      },
+      "owner": 45
+    }
+  ],
+  "elements": [
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 25,
+      "y": 904,
+      "w": 128,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 629,
+      "y": 904,
+      "w": 153,
+      "h": 41,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 629,
+      "y": 904,
+      "w": 153,
+      "h": 41,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "WidgetSwitcherUI",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "tab",
+      "class": "WidgetSwitcherTab",
+      "x": 460.80002,
+      "y": 152,
+      "w": 176.6,
+      "h": 44,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "tab",
+      "class": "WidgetSwitcherTab",
+      "x": 316.2,
+      "y": 152,
+      "w": 176.6,
+      "h": 44,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "tab",
+      "class": "WidgetSwitcherTab",
+      "x": 171.6,
+      "y": 152,
+      "w": 176.6,
+      "h": 44,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "tab",
+      "class": "WidgetSwitcherTab",
+      "x": 30,
+      "y": 152,
+      "w": 176.6,
+      "h": 44,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "tab",
+      "class": "WidgetSwitcherTab",
+      "x": 605.4,
+      "y": 152,
+      "w": 176.6,
+      "h": 44,
+      "state": [
+        "shown",
+        "enabled",
+        "selected"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 28,
+      "y": 904,
+      "w": 128,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 630,
+      "y": 904,
+      "w": 152,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 335,
+      "y": 645,
+      "w": 63,
+      "h": 59,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 406,
+      "y": 645,
+      "w": 63,
+      "h": 59,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 101,
+      "y": 759,
+      "w": 151,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "DualTextButton",
+      "x": 101,
+      "y": 809,
+      "w": 132,
+      "h": 57,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "popup",
+      "class": "PopupDialog",
+      "x": 489,
+      "y": 328,
+      "w": 280,
+      "h": 120,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 286,
+      "y": 828,
+      "w": 151,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "dropdown",
+      "class": "DropdownTextBox",
+      "x": 77,
+      "y": 828,
+      "w": 176,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 286,
+      "y": 771,
+      "w": 151,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "dropdown",
+      "class": "DropdownTextBox",
+      "x": 77,
+      "y": 771,
+      "w": 176,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 286,
+      "y": 714,
+      "w": 151,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "dropdown",
+      "class": "DropdownTextBox",
+      "x": 77,
+      "y": 714,
+      "w": 176,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 286,
+      "y": 657,
+      "w": 151,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "dropdown",
+      "class": "DropdownTextBox",
+      "x": 77,
+      "y": 657,
+      "w": 176,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 286,
+      "y": 600,
+      "w": 151,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "dropdown",
+      "class": "DropdownTextBox",
+      "x": 77,
+      "y": 600,
+      "w": 176,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 286,
+      "y": 543,
+      "w": 151,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "dropdown",
+      "class": "DropdownTextBox",
+      "x": 77,
+      "y": 543,
+      "w": 176,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 286,
+      "y": 486,
+      "w": 151,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "dropdown",
+      "class": "DropdownTextBox",
+      "x": 77,
+      "y": 486,
+      "w": 176,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 286,
+      "y": 429,
+      "w": 151,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "dropdown",
+      "class": "DropdownTextBox",
+      "x": 77,
+      "y": 429,
+      "w": 176,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 286,
+      "y": 372,
+      "w": 151,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "dropdown",
+      "class": "DropdownTextBox",
+      "x": 77,
+      "y": 372,
+      "w": 176,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 286,
+      "y": 315,
+      "w": 151,
+      "h": 39,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "dropdown",
+      "class": "DropdownTextBox",
+      "x": 77,
+      "y": 315,
+      "w": 176,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MessageListButton",
+      "x": 25,
+      "y": 951,
+      "w": 99,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "list",
+      "class": "DropdownMenuContainer",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 21,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 213,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 405,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MainHeaderUIButton",
+      "x": 597,
+      "y": 49,
+      "w": 189,
+      "h": 55,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "NotepadTextbox",
+      "x": 129,
+      "y": 960,
+      "w": 597,
+      "h": 39,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseTexturedButton",
+      "x": 735,
+      "y": 955,
+      "w": 48,
+      "h": 48,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "popup",
+      "class": "EULADialog",
+      "x": 114,
+      "y": 212,
+      "w": 600,
+      "h": 600,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "menu",
+      "class": "MainHeaderDropdownMenu",
+      "x": 21,
+      "y": 6,
+      "w": 190,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    }
+  ]
+}

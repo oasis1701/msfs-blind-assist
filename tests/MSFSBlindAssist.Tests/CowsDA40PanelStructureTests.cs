@@ -135,14 +135,25 @@ public class CowsDA40PanelStructureTests
                      Ng().GetAltitudeControlType());
     }
 
-    [Fact]
-    public void VisualGuidanceIsScaledForLightGa_NotTheA320Defaults()
+    [Theory]
+    [InlineData(DA40Variant.NG)]
+    [InlineData(DA40Variant.XLS)]
+    public void VisualGuidanceJoinsALightAircraftsFinal_AndSoundsLikeEveryOtherAircraft(DA40Variant variant)
     {
-        var p = Ng().GetVisualGuidanceProfile();
+        var p = new CowsDA40Definition(variant).GetVisualGuidanceProfile();
 
-        Assert.Equal(72.0, p.ReferenceVrefKnots);          // A320 default is 140
-        Assert.True(p.MaxPitchRateDegPerSec > 2.5);        // light airframe, more authority
-        Assert.True(p.TonePitchRangeDeg > 6.0);            // wider GA attitude envelope
+        // The light aircraft's values the approach harness's light runs fly with.
+        Assert.Equal(1.0, p.MinimumFinalNm);               // the airliner default is 6
+        Assert.Equal(300.0, p.StableGateFt);               // the airliner default is 1,000
+
+        // The tones, and the rates until the harness has measured others here
+        // (VisualGuidanceToneSoundTests, VisualGuidanceToneRateTests).
+        Assert.Equal(6.0, p.TonePitchRangeDeg);
+        Assert.Equal(10.0, p.ToneBankRangeDeg);
+        Assert.Equal(200f, p.ToneMinFrequencyHz);
+        Assert.Equal(800f, p.ToneMaxFrequencyHz);
+        Assert.Equal(2.5, p.MaxPitchRateDegPerSec);
+        Assert.Equal(3.0, p.MaxBankRateDegPerSec);
     }
 
     // ==============================================================================

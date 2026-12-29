@@ -4,6 +4,7 @@
 // 287; RW16L; the two green rings; TCM's capability set {9, 19, 18, 3}), placed through the test layout.
 
 using MSFSBlindAssist.Services.BBS757;
+using MSFSBlindAssist.Services.WasmMemory;
 using Xunit;
 using static MSFSBlindAssist.Tests.Bbs757EhsiReaderTests;
 
@@ -93,17 +94,17 @@ public class Bbs757EhsiMapExtrasTests
     private static void I16(byte[] b, long at, short v) => System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(b.AsSpan(checked((int)at)), v);
 
     /// <summary>The simulator's inputs for one reading: the wind and the gear (null: not delivered).</summary>
-    private static Bbs757SimValues Sim(double? windSpeed = 70, double? windDirection = 287, double? gear = 0)
+    private static DisplaySimValues Sim(double? windSpeed = 70, double? windDirection = 287, double? gear = 0)
     {
         var values = new Dictionary<string, double>();
         if (windSpeed is { } s) values[Bbs757EhsiReader.WindSpeedKey] = s;
         if (windDirection is { } d) values[Bbs757EhsiReader.WindDirectionKey] = d;
         if (gear is { } g) values[Bbs757EhsiReader.GearKey] = g;
-        return new Bbs757SimValues(values);
+        return new DisplaySimValues(values);
     }
 
     internal static Bbs757EhsiReading Read(Extras extras, int mode = 2, double range = 160, bool full = true,
-        Bbs757SimValues? sim = null, Action<Scene>? scene = null, Bbs757EhsiLayout? layout = null)
+        DisplaySimValues? sim = null, Action<Scene>? scene = null, Bbs757EhsiLayout? layout = null)
     {
         var s = new Scene { Mode = mode, Range = range, Tweak = extras.Write };
         scene?.Invoke(s);

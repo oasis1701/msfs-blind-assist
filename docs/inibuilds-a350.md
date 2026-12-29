@@ -1,0 +1,526 @@
+# iniBuilds A350 (version 2.0.0)
+
+MSFSBA reads and operates the iniBuilds A350-900, A350-900 ULR and A350-1000, version 2.0.0 and later; version 1.2.8 and
+older are refused. What the displays show comes from the A350's display component (below), which only reads ([A350-1]); the
+cockpit is operated through the aircraft's own input events, clicks and KCCU keys.
+
+This document describes 2.0.0 as the code at the time of writing does it and as it was measured. The rules are the
+`.claude/rules/inibuilds-a350*.md` files, each in full in `docs/invariants/` under the same name. The pilot's description is
+the guide's A350 section (`guide/airbus-aircraft.md`).
+
+## The display component
+
+The A350's displays are pictures; the aircraft publishes no text of them. MSFSBA gets what they show from a component of its
+own, `A350DisplayEngine.dll` with the libraries it needs, in the folder `a350-display` beside the app. **The component is
+closed**: its source is not public, and only the release and preview builds carry it ([updates.md](updates.md)). It writes
+nothing into the simulator and needs no add-on and no Developer Mode.
+
+- **What is public** is everything it is asked and everything done with its answers. The library `MSFSBlindAssist.A350Display`
+  holds the contract: `IA350DisplayEngine`, the types a reading is made of (`A350DrawCapture` with its texts, frames, elements
+  and shapes, `A350UnitFacts`, `A350TakeoffSpeeds`, `A350Minimums`, `A350BtvRollout`, `A350SimPause`, `A350LandingExits`,
+  `A350ArrivalRunways`) and `A350EngineLoader`. The readers that turn a capture into lines, the windows, the call-outs and
+  the clicks are the app's own code.
+- **A build from the public source has no component.** The A350 then says "A350 displays not available: this build of MSFSBA
+  has no A350 display component". What does not come from the displays works without it: the panels and their lights, the OIS,
+  the tablet, the cabin panel, the printer and the levers.
+- **Working on the A350 without it.** The readers' tests run on saved captures (`tests/MSFSBlindAssist.Tests/A350/Fixtures`)
+  and the service's on a stand-in (`A350FakeEngine`), so all of the A350's code builds and is tested without the component.
+  Whoever has it puts its files into the folder `a350-display` at the root of the repository (git-ignored): the build then
+  copies them beside the exe (the target `CopyA350Display`).
+- **The contract has a version** (`A350EngineContract.Version`). Raise it with any change to the library a component built
+  before cannot answer; a component of another version is refused ("the A350 display component is for another version of
+  MSFSBA"), never half used, and a release or preview build without one of its own version fails (UPD-11).
+- **Preparing.** At the first start after an A350 update, and after some updates of MSFSBA, the component gets ready for the
+  installed aircraft: "A350 displays getting ready", then "A350 displays ready" (about 13 s on the owner's PC); later starts
+  say nothing. A package whose manifest version is below 2 is refused in one sentence, said once: "This A350 is version <x>.
+  Blind Assist needs version 2 or later."
+- **Checked at every start** against the A350's own L:vars ([A350-15]).
+
+## The display units
+
+Six `DU_A350` display units draw the flight, engine and FMS displays:
+
+| Type | Unit | panel.cfg | At home: left / right display |
+| --- | --- | --- | --- |
+| 1 | captain's outer | `DU_OUTER_L` | 9 / 9 (blank; the OIS is an HTML texture over it) |
+| 2 | captain's inner | `DU_INNER_L` | 1 PFD / 3 ND |
+| 3 | center upper | `DU_CENTER_UPPER` (also loads the crash reporter) | 5 EWD / 6 SD |
+| 4 | center lower | `DU_CENTER_LOWER` | 7 / 8, the two MFDs |
+| 5 | first officer's inner | `DU_INNER_R` | 4 ND / 2 PFD |
+| 6 | first officer's outer | `DU_OUTER_R` | 9 / 9 |
+
+- **States**: 0 off (its power key), 1 starting (about 30 s; the unit's own "SAFETY TEST IN PROGRESS" and "(MAX 30
+  SECONDS)"), 2 on, 3 failed. A failed unit stays failed until its power key is pressed off and on.
+- **Display types**: 1 and 2 the PFDs, 3 and 4 the NDs, 5 the EWD, 6 the SD, 7 and 8 the MFDs (FMS 1 and 2), 9 blank, 10 and
+  11 a third and fourth MFD display (the captain's outer unit with OIS ON CENTER, the first officer's outer after DISPLAY
+  CYCLE). The display type names the screen; the unit and the half only say where it is shown. A moved display draws at the
+  same own coordinates. A unit that is not on shows nothing, whatever it reports.
+- **Coordinates.** The canvas is 1644 by 1024; the left display's origin is (-9, 0), the right's (841, 0), scale 1, on
+  every unit in every state.
+- **What moves.** The captain's inner unit off: the captain's ND and PFD go to the captain's outer unit (3 / 1, ND left).
+  The center upper unit off: the EWD and SD go to the center lower unit, and the two MFDs are on no unit. The center
+  lower unit off: the MFDs are on no unit. OIS ON CENTER (captain): the captain's outer unit shows 10 / 7. DISPLAY CYCLE
+  (first officer, its AVAIL light lit): the first officer's outer unit shows 8 / 11. VIEW OFFSIDE changes no unit.
+- **The other gauges** draw on their own: the FCU, the three RMPs, the BAT display, the ISIS as `SFD` and the standby
+  navigation display as `SND`, the two HUDs, and on 2.0.0 the refuel panel's `REFUEL_PANEL` (450 by 180).
+
+## The display service, by screen
+
+`A350DisplayService` reads a screen through the unit that shows it ([A350-29], [A350-32]): the six units' facts first,
+then the On unit hosting the screen (its home first, else the first in cockpit order), drawn and split into its two
+displays. What the windows and status displays then say (`A350ScreenReading`):
+
+- at home, the display itself; on another unit, the first line "On the center lower screen." and the display;
+- a unit starting reads the unit's own words (its safety test notice); a screen on no On unit, "Not shown on any screen.";
+- a display the draw shows dark reads one line saying so ([A350-31]: dark is what the draw shows, `A350ScreenReading.Dark`,
+  with the closing black overlay of a dimmed display counted, `DrewDark`), in every window, panel and hotkey the same
+  sentence, `IniBuildsA350Definition.DarkScreen` ("Dark: its screen is off or has no power."): the PFD, E/WD, SD, ISIS and
+  SND windows too since owner check 24 (2026-12-20, `A350DisplayRows.Status` for `DisplayOff`), where they said
+  "<display>: not available, display off"; "not read yet", "nothing shown" and "read failed" keep that form. The ECAM
+  panel's SD page status display (under its "<page> page" line), the E/WD text with both displays dark, and the MFD window
+  with an empty capture say it too (`A350SdText`, `A350EwdText.FromView`, `A350MfdWindow.NoPower`), where they said "The SD
+  is off: no power.", "The E/WD and SD are off: no power." and "The MFD is off: no power.";
+- a unit type the tables do not know makes the reading "The A350's display units could not be read." ([A350-32]).
+
+**Display reconfiguration call-out** (`A350UnitChangeCallout`, row "Display reconfiguration call-out"): from two agreeing
+readings of the six units, "Captain's inner screen failed.", "Center lower screen off.", "Engine and warning display now on
+the center lower screen."; failures first, then units off, then moves. Silent on the first reading, for 5 s after a display
+key pressed through MSFSBA (a failure still speaks; the window renews while a unit starts), and when more than three
+units change at once (power up or down). **Monitor source** (`A350MonitorSource`): while the captain's PFD is on no screen,
+the call-outs and readouts follow the first officer's, said "Call-outs from the first officer's PFD." and back.
+
+## Operating the displays
+
+- **Unit views.** Each unit has a Coherent view; MSFSBA tells them apart by the guid order of their `DU_A350` instruments,
+  checked by the crash reporter, which only the center upper unit's view holds (`A350UnitViews.Resolve`, [A350-8]):
+  captain's inner, first officer's inner, center upper, center lower, captain's outer, first officer's outer. Never by
+  VCockpit number.
+- **A click** goes to the unit view that shows the display, at the display's own point moved by its unit's origin
+  (`A350UnitClick.ToView`, [A350-30]): MOVE, DOWN, 120 ms, UP, CLICK. The ND takes the mouse only with the side's KCCU
+  cursor on it and the MFD only with it on the MFD; the side's KCCU key is held 180 ms first ([A350-4], [A350-3]).
+- **The display power keys** are momentary and named by unit: Captain outer and inner display, Center upper and lower
+  display, F/O inner and outer display.
+
+## The displays
+
+### PFD
+
+Read from the captain's or first officer's PFD wherever it is shown (`A350Pfd`). 2.0.0's scales: altitude tape 0.35 px a
+foot, its index at y 393.3; the drum 1.0 px a foot, window center 390.9; speed tape 4.8 px a knot; heading 7.2 px a degree,
+index at x 356.0. Flags read one line each (V/S, TCAS among them). Also read: the take-off trim reminder ("T.O THS FOR: 41.1
+%, amber", "FMS CG: 26.4 %, magenta"), the LS type ("LS: ILS, …"), the white selected altitude, a linear deviation off its
+scale. Several sprite-drawn lines are not read on 2.0.0, and about 50 PFD tests are skipped with "needs a 2.0.0 capture".
+The alpha speeds have no source on 2.0.0: Shift+5 says "Alpha protection not available".
+
+### ND, the airport map and BTV
+
+The ND window (Output Alt+N) reads the ND line by line and clicks where a sighted pilot clicks (`A350NdPage`,
+`A350NdInput`). Mode and range are encoders on 2.0.0, stepped: mode 0 LS, 1 VOR, 2 NAV, 3 ARC, 4 PLAN; range 0 to 4 the zoom
+ranges, 5 to 11 10 to 640 NM. Never send one side's mode step and range step in one calculator string. In ROSE NAV the
+aircraft draws the selected heading as a bug with no figure and no cross-track figure, so neither is read; ARC draws both
+(flight 2026-12-19, F3). The draw cannot tell a selected heading from a selected track, so the ND window names the mark by
+the FCU's own selection, `L:INI_TRACK_FPA_STATE` (already streamed for the FCU windows): "Selected track" in TRK/FPA,
+"Selected heading" otherwise or while unread (owner check 25, 2026-12-20). The ND window (its list and the reads its BTV
+steps make), the Displays panels' Captain ND and First Officer ND and their hotkey read it alike, from one test,
+`IniBuildsA350Definition.TrackSelected` (through `ReadDisplay`). Changing ARC to ROSE moves the aircraft's own range
+selector (80 to 160 and back), and MSFSBA says that range change (F4).
+
+BTV's exits are the aircraft's own ([A350-23]); measured against the MFD at EDDB 06R: M4 1218.4 m … END 3718.3 m. The
+rollout distances are BTV's own (`A350BtvRollout`); on the autoland of 2026-12-19 the app said "1190 meters to exit", 790,
+480, 290, 140.
+
+Arm exit (`A350BtvArming.ArmSteps`, run by `A350NdWindow`) sets the landing runway, types the exit's distance into the
+LANDING tab's BTV EXIT AT and presses A/BRK. Three things it does since the owner's approach to KMIA of 2026-12-21, each
+from his logs: a LANDING tab just clicked is read until it holds the runway; A/BRK is pressed only once the field shows the
+typed distance, typed once more if it does not, and left alone if it still does not ([A350-52]); with BTV already armed,
+A/BRK goes off before the new exit is typed, as the aircraft wipes the exit when A/BRK goes off on BTV ([A350-51]). SET LDG
+RWY on the map needs the airport in the active F-PLN (else it is grey under "ARPT NOT IN ACTIVE F-PLN", and BTV EXIT AT is
+grey too); the MFD's note pad, open, takes a typed ND entry's keys, and the entry's ESC closes it.
+
+After the last A/BRK press and before the ND goes back, Arm exit reads the BTV block's exit row
+(`A350BtvArming.ReadExitRow`, the run's last step on the zoomed map) and its read-back says what the row shows beside the
+distance, in the aircraft's own words and without the color: "BTV armed, exit K9, 1839 meters. The ND shows TOO SHORT. ND
+back to Arc, 40 NM. …", and the same sentence in the not-armed read-back, ahead of its advice (`ExitRowRemark`; the owner,
+2026-12-22, "Yes, say it"). With the distance alone in the row nothing is added. Seen at OMDB 30L that day, at cruise with
+BTV armed on K9 (1839 m): the row drew "EXIT" white, "1970" amber (the aircraft's own figure, 131 m more than the typed
+one), "M" cyan and " TOO SHORT" amber. The words are drawn with the entry, seconds before the step reads the row (the
+owner's logs of that flight): the first arming's entry (K11, 1583) was done at 13:07:03.756 and the ND message call-out had
+the words in two reads running by 13:07:04.124 ("ND message: TOO SHORT, amber"); A/BRK was pressed at 13:07:08.5, and the
+step reads 1.5 s after that press. They stayed: 17 reads of the first officer's ND between 13:20 and 13:29, at three zoom
+steps, ten of them with the function panel closed as the step finds it, each gave "BTV exit: 1970 M, TOO SHORT, amber", the
+line `ExitRowRemark`'s test holds. So the step waits for the row (`ExitRowDrawMs`), not for the words. The sentence with the
+words is not heard in the sim yet. Two things follow from the call-out (`A350NdMessageCallout`, which takes the row's words
+for an ND message). At a first arming the words are said twice, by the call-out as they appear and by the read-back.
+Changing the exit with BTV armed, the call-out says nothing (the 13:10 run): the words stand when the knob reaches Plan,
+inside the knob's quiet window (`ModeChangeQuietMs`), are taken silently, and do not change with the new exit; there the
+read-back alone says them. Not known: whether the aircraft shows TOO SHORT at cruise for the cruise speed alone.
+
+Seen in the owner's Clear BTV of that flight (BTV armed on K9), not looked into: after the click on BTV EXIT AT and the CLR
+and ENTER, "ENTRY OUT OF RANGE" was spoken (an FMS message); the A/BRK press that followed took BTV off and wiped the exit
+("BTV off.", the aircraft's exit offset 0 afterwards).
+
+The window's BTV row reads Read exits, BTV exit, Arm exit, Landing runway, Arm runway, Clear BTV, BTV (the owner,
+2026-12-22: the runway chosen in the MFD is set already, so its two controls come after the exits'). The Landing runway box
+lists the runways of the flight plan's arrival airport as the aircraft's own airport map has them (`A350ArrivalRunways`, the
+ND not touched), from the window's opening, with BTV's landing runway selected; it is empty until the aircraft has loaded
+that airport's map, which Read exits does where it has to. Arm runway clicks such a runway on the map only while the ND
+shows that airport ([A350-53]): on the ground the ND in Plan shows the departure's map.
+
+### FCU, RMP, standby displays, BAT, HUD
+
+- **FCU**: its texts are drawn at about 0.8 size on 2.0.0; read under their own labels. A bearing pointer key that draws its
+  pointer's glyph is named as its panel row is, "VOR 1" or "VOR 2", with no "symbol" (owner check 26, 2026-12-20).
+- **RMP**: every page is read as drawn (`A350RmpPage`); keys are pressed in the RMP window.
+- **SFD** (the ISIS) reads its tapes and baro; the **SND** is not fitted unless the livery fits it (`INI_OPTION_FO_ISIS`
+  0; the tablet shows it grayed), and its window, status display and keys say so.
+- **BAT**: the voltages; only position 2 draws a background without figures.
+- **HUD**: fitted with `INI_IS_HUD` (the tablet's Settings, Aircraft tab); stowed (`INI_HUD_LEFT_STATE`) it draws one
+  black fill. Heading scale 64 px a degree. Its darkness is the closing black overlay at alpha 1 minus brightness.
+
+### E/WD, SD and the ECAM control panel
+
+The center upper unit's left display (class `EWD`) draws the engine display, the SD page and the permanent data; its right
+display (class `SD`) draws the warning display and the mailbox.
+
+- **E/WD** (`A350Ewd`, `A350EcamMonitor`): every warning line with its color, procedure steps by color (to do, done), the
+  aircraft's own questions (YES or NO) read as drawn; the three call-out rows (warnings, cautions, memos) and "cleared".
+- **SD pages** (`A350SdPage`, `A350_SD_PAGE`): per-page tables for ENG, APU, BLEED, COND, CAB PRESS, HYD, ELEC DC, ELEC AC,
+  FUEL, WHEEL, F/CTL, DOOR, CRUISE and STATUS; VIDEO reads "picture, not readable"; C/B is refused in words. WHEEL has
+  two tables, the A350-900's eight brakes and the A350-1000's twelve, and reads the one whose white brake numbers the draw
+  holds, all at their places (`A350SdPage.WheelBrakes`, rule A350-39); a draw holding neither set has its brakes refused
+  in words. The STS key opens STATUS only when there is status to show. STATUS's "PRESS STS FOR NEXT STATUS PAGE" (black
+  letters on a white box) is read with no color word, every other line with its own (owner check 33, 2026-12-20). A
+  range a page draws as three texts, a figure, a word and a figure (COND's and CRUISE's cabin temperature: a green "19",
+  a white "TO", a green "21"), is said as one range in the figures' color, "Cabin temperature: 19 TO 21 °C, green"
+  (`A350SdPage.AsOneRange`; owner check 16: "Yes, one range"). Two figures of different colors stay as drawn, each with
+  its own color.
+- **SD symbols** (`A350SdSymbols`) are read from strokes and fills, each kind only where a pair of 2.0.0 captures proved
+  both states: valve (a ring and a bar along or across its flow line), pump (running, standby, off, LO), flow line, marker,
+  contactor, door, a flight control surface, and on WHEEL the arc over the hottest brake's wheel ("Brake 12: hottest,
+  amber": green, or amber over an amber temperature; a wheel itself is drawn alike hot or cold). Generators have no rule
+  yet. Two kinds read groups of boxes instead ([A350-38]): F/CTL's actuators and WHEEL's hydraulic supplies (each box its
+  system's letter or "electric", its color, "failed" in an amber frame) and F/CTL's flight control computers (a number or X
+  and its color), one named line a group; the texts such a line says leave the page's text lines (`A350Symbol.Covers`).
+  WHEEL with MORE also names each tire's pressure, only under the PSI the page draws with them (`A350SdPage.WheelLayout`).
+  On the A350-1000 a bogie's brakes are one line with two supplies, the yellow system's box between the first and second
+  rows and the green system's between the second and third ("Left brakes hydraulic supply: Y green, G green"); each is drawn
+  by its own system's pressure, so each is said on its own (`A350SymbolPlace.TextsInstead`).
+- **ECP keys** are L:vars the aircraft resets: one write of 1 ([A350-3]). The SD knob's light reads 1 while a page the pilot
+  chose is shown.
+
+### MFD and the mailbox
+
+The MFD window (Input Shift+M) reads the side's MFD wherever it is shown and clicks through its unit view. The header menus
+keep their positions on 2.0.0; WHAT IF is new (SEC INDEX, its revision menu); DATA, STATUS has two navigation databases and
+SWAP. Pages titled differently from their menu path: DATA, PRINTER titles itself ACTIVE/PRINTER; DATA, NAVAID prints no
+title.
+
+- **A typed field must be confirmed with the KCCU's ENTER key**: left unconfirmed, the entry is discarded when another field
+  is clicked.
+- **PERF's phase tabs**: the tab of the current flight phase is drawn green and reads "active" after it ("DES tab, selected,
+  active" on that tab, "DES tab, active" from another); only on a page titled .../PERF (owner check 34, 2026-12-20).
+- **The notepad key says what it did** (the owner, 2026-12-22: "Yes, say it"). The KCCU's NOTEPAD key (Alt+N in the window)
+  opens the notepad over the scratchpad's row and closes it, and changes no page, so nothing told the two apart: a slip of
+  the key left it open, and the next typed entry went into it (the owner's landing at KMIA, 2026-12-21, [A350-52]'s case).
+  `A350MfdWindow.NotepadKeyAsync` reads the page before the key and then every 300 ms until it shows the other state (2.1 s
+  at most; the display showed the key within 0.7 s, live 2026-12-22), and says "Notepad open" or "Notepad closed" as the
+  last read has it (`A350MfdPage.NotepadOpen`), also when the aircraft took no key; a screen with no page says nothing, and
+  of several presses only the last speaks. The page under the open notepad reads as an empty scratchpad
+  (`A350MfdPage.Scratchpad`), so an FMS message still standing is said again once the closed notepad shows it ("Notepad
+  closed", then "D-ATIS RECEIVED", live 2026-12-22): left so, as any message that shows again is said (the owner,
+  2026-11-25: no change to how a message is said when it resurfaces). Pinned by `A350MfdNotepadKeyTests` and
+  `A350MfdWindowMessagesTests`, on the captures `v2_mfd_fo_notepad_*` (the first officer's MFD, open on DATA/STATUS and on
+  the checklists, which have no box).
+- The **mailbox** is drawn by the center upper unit's SD display, own y 0 to 270; its keys SEND (637, 9), CANCEL (637, 61),
+  PRINT (29, 163). Its window is Input Ctrl+Shift+D. Its lines are said without colours (`A350Mailbox.Said`, [A350-37]);
+  the reader (`A350Mailbox.Read`) keeps them.
+- **The mailbox's page arrows are no lines of its window** (the owner, 2026-12-19: it "should behave similarly to the MFD
+  where there are no controls for this"). The mailbox draws them at own (557, 50) and (557, 94), in a one-page message
+  too; `A350Mailbox.Read` still returns them, `A350MailboxWindow.PageLines` leaves them out (`A350Mailbox.IsPageArrow`),
+  and Page Up, Page Down, Alt+Up and Alt+Down (`A350MailboxWindow.PageKeys`) press them where the reading has them
+  (`PageArrow`), saying "Next page" or "Previous page" once the click is made; with no arrow drawn, "No pages to scroll".
+  The arrows between messages stay buttons of the list. Pinned by `A350MailboxTests`.
+- **A page key turns only inside the message** ([A350-42]; the owner's flight of 2026-12-20: a clearance of two pages, "PGE 1/2";
+  Page Down to "PGE 2/2", and Page Down once more showed "PGE 3/2" over an empty page). The aircraft neither greys nor
+  hides an arrow at a message's first or last page, and takes a click on the lower one on the last page (that flight's
+  debug.log: "Mailbox: click 591,116" twice). So an arrow drawn is no page to turn to: the display's own count is
+  (`A350Mailbox.PageCount`, the line "PGE n/m"). `A350MailboxWindow.PageTurn` clicks only while the count has a page that
+  way; on the last page the next-page key says "Last page", on the first the previous-page key says "First page", and
+  with no count drawn (a message of one page draws none) both say "No pages to scroll"; nothing is pressed. A count
+  already past its end still turns back. The key decides on a fresh reading (`NowOrListedAsync`), not on the list's,
+  which is up to a second old, and a key pressed while a turn runs does nothing. The capture `v2_mailbox_uplink` is that
+  clearance on page 1 of 2, the sixth of six messages (recalled in cruise, 2026-12-20): the count under the page arrows
+  ("PGE" at own (590, 195) over "1/2"), the page arrows drawn exactly as a one-page message draws them, and the message
+  arrows drawn with their fills at own (28, 9) and (29, 125), both on the last message too.
+- **Enter presses a button only while the mailbox still shows the message the list does** ([A350-42]): a message that has
+  just arrived draws its own answers at the same places ("The message changed: nothing was pressed").
+- **The ND, MFD and mailbox windows take turns at the KCCU** ([A350-54], `A350KccuTurn`): while one of them presses or
+  types, or runs steps with waits between them (BTV's steps, "Go to MFD page", a list's paging), the other two press
+  nothing and say whose turn it is.
+
+### The crash window and the watchdog
+
+On 2026-12-19 at 02:36 UTC a click into an MFD revision menu while a temporary flight plan was pending stopped the
+aircraft's systems. The displays froze, and the aircraft's crash window came up on the center upper unit's view
+(`#CrashWindow` in `ini-crash-report`): "The WASM module has encountered a fatal error and stopped responding.", a manifest
+ID, the reporting lines. It has no key; the tablet's Load Save did not bring them back: the flight has to be loaded again.
+
+- `A350ModuleWatchdog` says "A350 module stopped responding: its displays and controls no longer work" once
+  `INI_UPDATELOOP_HEARTBEAT` has stood still 10 s of sim time and of wall time, and "A350 module responding again".
+- `A350CrashWindow` (with `Resources/coherent-a350-crash-window.js`) reads the window's lines into one sentence and
+  `A350CrashWatch` says it once. They are wired ([A350-35]): `A350CrashPoll` asks the window through `A350CrashView` every
+  3 s, in the center upper unit's view, on a loop of its own and only in a free turn of `A350UnitViews.Gate`, only while
+  an A350 flight runs (`MainForm.AircraftSwitch.cs` starts it with the display service); the sentence is said once,
+  queued, and heads every A350 display window while the window shows (`A350DisplayRows.Headed`).
+
+## Panels and announcements
+
+The control map is generated from three behavior files on 2.0.0 (`A350_Interior`, `A350_Interior_SST`, `Fuel_Panel`): 740
+controls and 449 lamps; against 1.2.8, 53 controls added, 13 removed, 42 changed. What changed in kind:
+
+- the display power keys are momentary, named by unit; the ADR and IR keys are momentary, their state from their lamps;
+- the ND mode and range knobs are encoders, stepped (above);
+- each baro unit selector is 1 hPa, 0 inHg (its tooltip's words are reversed and overridden); the sides are linked;
+- the speed brake lever is the app's own lever, written with `INI.SPOILERS_SET` key events;
+- new: the EFB visibility and charging cable rows, the HUD visor rows; the refuel panel's controls are deferred (its
+  panel and its display reader are not built);
+- `INI_managed_speed` and `INI_Airspeed_is_mach` are matched case-insensitively: the variables that vanished with 2.0.0 are
+  listed in the tests (`variables-gone-in-2.0.0.txt`).
+
+**Measured live.** The lamp sweep: 299 offered lights, every one matching its rule; the battery fault light flashes about 8
+s at switch-on; the fire test latches. The panel sweep: 95 panels, 323 set and slider rows and 243 presses, 14 rows not
+answering, each for the aircraft's reason (the HUD not fitted, the brake fans set by the livery, gear Up on the ground, the
+ELT guard, the gear bay doors' question, the runway condition knob, which needs the display service); 18 typed rows were not
+driven by the sweep.
+
+**The layout since 2026-12-21** (after that sweep; not swept again): 73 panels in six sections. A section's panels stand in
+the order the First Officer's flows touch them, one app panel per cockpit panel, both pilots' rows on it under their full
+names; only the oxygen masks are split by seat ([A350-44]). 38 controls that do nothing in the sim have no row
+(`A350PanelLayout.NoFunctionControls`, [A350-45]); the cosmetic ones that move a cockpit object keep theirs. A slider's
+panel label says "(percent)" and the four temperature selectors are lists of the aircraft's own tooltip words ([A350-46]).
+On the seven panels named for one unit (ECAM Control Panel, Weather Radar, HUD, SND, ISIS, EFB, Evacuation) a label leaves
+that unit's word out and keeps its pilot: "BLEED", "Captain clear", "Menu" (`A350PanelLayout.PanelWords`, [A350-47]).
+Each RMP audio panel's status display is two lines that name the lights lit, "Microphone: VHF1" and "Reception: VHF1, VHF2,
+INT", where it listed its 22 lights one by one (`A350RmpAudioLights`, [A350-48]), and the ECAM Control Panel's names its 14
+page keys' lights on one, "Page key lights: BLEED, HYD", right above the SD page (`A350LightSummary`, [A350-49]).
+A light both pilots' keys share, lit by one variable (ECAM CLR, ATC MSG, AUTOLAND), is one status line without a pilot,
+"Clear light", "ATC message light", "Autoland light", where it was listed once for each pilot; each pilot's master
+lights, a variable each, keep their lines ([A350-50]).
+
+**The runway condition knob** ([A350-41]; Instrument, Autobrake) is three rows that work the cockpit's own knob, in this
+order: "Runway condition knob pull", "Runway condition", "Runway condition knob push". No variable gives the selection, so
+everything comes from the knob's menu, which 2.0.0 draws on the E/WD (not the SD) with the selected row in cyan
+(`A350RunwayConditionMenu`). The combo is empty while the menu is closed; after a pull, from the row or in the cockpit, it
+holds the six codes and stands on the cyan row; each arrow step is one click, checked on the E/WD; the push empties it and
+the app says the code the aircraft holds ("Runway condition 5, wet, good"). `A350RunwayConditionKnob` sends everything
+through one pump, 300 ms apart, and holds a pull or a push until the E/WD was read since the send before it. It makes no
+read of its own: the display monitor's tick reads the E/WD anyway and MainForm hands each tick on, so a change is followed
+within about 0.5 to 2 s. One reading may be torn across two frames ([A350-2]), so only the menu open with one whole cyan
+row, and the menu closed right after a push, are taken from one reading; closed, dark and "no selected row" are taken when
+the next reading agrees (a tick more), and a code read before the E/WD went dark or unread is never said as taken. A pull,
+turn or push made in the cockpit is a call-out behind its own Ctrl+M row, "Runway condition call-outs"; the answer to the
+rows' own pull, step and push is always said. The combo is a run-time combo (`SimVarDefinition.RunTimeComboItems`,
+MainForm's `FillRunTimeCombo`, `RunTimeComboPicked` and `RefreshRunTimeCombo`), the first of its kind. The old one-pick
+sequence (pull, five clicks up, n down, push on timers, nothing read) is gone; nothing else used it, the First Officer's
+landing checklist only reminds of the runway condition.
+
+**Announcements** are the A380's where the aircraft has the same thing, each behind its own row in the A350 Monitor Manager
+(Output Ctrl+M): switches moved from outside, lights as the cockpit lights them, the FCU windows and baros, IRS aligned, the
+take-off speeds and V1, Rotate, V2, the approach minimums, the FMA, the flight phase, the PFD flags, the ND messages, the
+next waypoint, TCAS, doors, VHF and squawk, the printer, the aircraft's own pauses, BTV, the display reconfiguration, the
+runway condition knob worked in the cockpit ("Runway condition call-outs", [A350-41]) and the module watchdog. What interrupts follows [A350-27]; the tablet's own questions (`ois-dialog:`) are among the interrupts.
+
+**The ATC message light is a reminder** ([A350-43], the owner, 2026-12-21). A light that flashes is otherwise one "on" and,
+once it stops, one "off" (`A350LampSpeech`). This light flashes until the message in the mailbox is answered, and its
+repeated sentence is how the owner knows a message still waits, so `A350LampReminder` speaks it: "ATC message light on" at
+the first batch end after it comes on, again at the first batch end that finds it lit once 15 seconds have passed since
+it was last said, and "ATC message light off" once it has stayed dark 6 seconds. Nothing is said between the flashes. Its
+flash, as the once-a-second read delivers it (the owner's flight of 2026-12-20, 234 flips): lit 1 to 3 s, dark 2.0 to
+3.5 s, 98 of 107 dark phases at 3 s. Its Ctrl+M row "ATC message light" mutes it, asked as each sentence falls due.
+
+**Said once** (the owner's checks of 2026-12-20, fix wave): a baro unit changed in the cockpit is said by the two altimeter
+sentences in the new unit; the unit rows' own sentences are consumed where the side's altimeter names a unit and is not muted
+(`A350FcuCallouts.NamesUnit`; on STD with no preset in view the row still speaks). A QNH typed on one side holds the other side's
+baro change for the echo's window (`ReleaseQnhFollows`): ending at the typed side's setting it is recorded silently, else said.
+The cabin doors are named as the 2.0.0 tablet and the SD name them ("Door 1L open"); their keys (`A350_DOOR_L1`) stay. The
+OIS cover banners ("Engine covers are still in place.") are said only at the first look after a load, a reconnect, an aircraft
+switch or an app start (`A350CoverAlerts`); covers fitted later say only "Engine and pitot covers: Fitted".
+
+**No low memory warning.** The app's own "Memory low: N gigabytes left. The sim may close soon" (2026-10-30, said when
+Windows' free commit fell under 10 and under 5 GB) was taken out on 2026-12-19 at the owner's word, with its Ctrl+M row.
+It was never the aircraft's. On his PC (64 GB of RAM, a page file Windows manages) free commit fell to 1.8 GB with 24 GB
+of RAM free, and Windows grows the page file then, so it alarmed without cause. `a350_display.log` still writes the
+machine's memory once a minute (`A350MachineMemory`: sim commit, free commit, free physical, MSFSBA). Pinned by
+`A350NoMemoryWarningTests`.
+
+**Measured against the MFD**: the take-off speeds said once confirmed (139, 139, 145), never the proposed (yellow) ones; the
+minimums Baro 350 and Radio 200 said as entered.
+
+## The OIS
+
+Input Alt+T opens the captain's OIS window, Alt+Shift+T the first officer's. Two views whose page is `iniEfbA350`, told
+apart by page, never by VCockpit number (`A350OisSideProbe`, [A350-8]); the OIS agent reads and presses them. Pages: FLT OPS
+MENU, T.O PERF, LDG PERF, LOADSHEET, TERML CHART, ENROUTE, FLT FOLDER, FLT OPS STS, the turnaround question, OPTIONS and
+AOC; eight picture-only shortcut keys named by the page they open. The OIS's own messages and its question are read in its
+words. What 2.0.0 moved from the OIS to the tablet (ground services, doors, failures, saves, settings) is in the tablet.
+
+Where it is shown: `INI_DU_OIS_x_POS` 0 at home, 3 on center; `INI_DU_OUTER_x_VIS`; VIEW OFFSIDE shows the other side's
+OIS; switching the center lower unit off sends the OIS home. When no screen shows a side's OIS, its window says why with the
+one cockpit key that brings it back (the screen's power key, VIEW OFFSIDE or DISPLAY CYCLE); a starting or failed screen
+says so with no key.
+
+## The tablet
+
+New in 2.0.0. Two views, page `iniEfbA350V2_1` and `_2`, query `?Index=1` and `2`, found by Index (`A350EfbSideProbe`; the
+agent's needle `iniEfbA350V2`, `CoherentPmdgEfbClient.ForA350Efb`); Input Shift+T captain, Ctrl+Shift+T first officer.
+
+**The windows list** (Input Ctrl+Shift+F, `A350WindowsForm`, its entries in `IniBuildsA350Definition.WindowEntries`) holds
+every A350 window, each naming its own key: the PFD, ND, E/WD, SD, ISIS and SND display windows, the MFD, the RMP, the
+Mailbox, the FAP, the Printer, the EFB and EFB (First Officer), and the OIS and OIS (First Officer). The tablets' and the
+OISes' four windows have their own keys too; the FAP and the printer are opened only from this list.
+
+- **Pages**: Dashboard, Flight Ops, Ground Ops (Weight & Balance, Ground Services with the doors, Maintenance with the
+  covers), Failures & Situations, Autosave, Settings (Simulation, Aircraft, Equipment, External, Printer, EFB, Audio,
+  Callout, 3rd Party), Charts, Throttle Calibration, Notepad, the quick menu and Notifications.
+- **Header keys** are pictures, named by what they do: Back, Notifications, Quick menu ([A350-33]).
+- **A Ground Ops picture gets no line** (the owner, 2026-12-19, of the "picture, not readable" line above ZFW: "if it's
+  not readable then it just shouldn't be there"): the Weight & Balance graph (`.weight-balance-graph`) and Maintenance's
+  wheels drawing (`.maintenance-wheels`) are skipped by `A.readWeightBalance` and `A.readMaintenance`; their figures are
+  the page's own, read beside them (`efb-groundops.test.js`, "a Ground Ops picture the reader cannot read gets no
+  line"). Where the picture is the page's content the line stays: a chart and the map on Charts, a chart in the OFP, the
+  OIS's chart and map, the SD's VIDEO page.
+- **Power and visibility.** `INI_EFB1_POWERED`/`INI_EFB2_POWERED` do not say whether the tablet is on: the tablet's own
+  power-off overlay does. Hidden in the cockpit is `INI_EFB_HIDE_CLICKSPOT_LEFT`/`_RIGHT`; the window then says so with
+  the side's visibility key.
+- **Its own questions only** (D4, [A350-34]): a press goes to the aircraft at once; where the tablet asks (a panel state's
+  "Confirm Panel State", a new save's name, the turnaround) its question is read with its own keys. MSFSBA asks none.
+- **A press or a set lands on the item it was meant for, or nowhere** ([A350-55]; the OIS and the FAP too): it carries the
+  item's `key`, since the reader numbers the items from 1 again on every full read. An item gone by then says "The page
+  changed, nothing was pressed." (or "nothing was set.").
+- **Account boxes** follow the tablet's own Streamer Mode switch (Settings, 3rd Party tab; the owner, 2026-12-20): with
+  it off the SimBrief, Hoppie and SayIntentions boxes read as any other box, name and value; with it on, or when the
+  switch cannot be read, each is a password box named by its label and length ("SimBrief User ID, 13 characters",
+  without the word "hidden": the screen reader says "protected"). Either way no value is announced, logged or captured:
+  what the window says of a set names the box or a length ("SimBrief User ID not changed", "SimBrief User ID was not
+  taken", the list view's "Set, hidden, 14 characters") ([A350-12]).
+- **After a press** the window says the control's name and its new state only ("Cabin Lights Persistence, off"). The
+  hover text the tablet shows for a control stays in its line when the pilot moves onto it (the agent's `pressText`,
+  the line without the hover text, which the shell says around a press; the owner's check 39).
+- **A switch's press is quiet.** The shell says "Activating" and a control's line at every press; on the tablet's
+  on/off switches that came right before the read-back ("Activating Cabin Lights Persistence, on", then "Cabin Lights
+  Persistence, off"). The owner's word at check 69: "Drop it on switches". The tablet's reader marks each control whose
+  line ends in its state, on or off, and is read back after a press (`quietPress`: the settings' switches, the
+  connections and maintenance covers of Ground Ops, the quick menu's Noise Cancelling); for a marked control the shell
+  says nothing at the press and the read-back alone says it. A dimmed switch still says "Unavailable". Not marked, so
+  with the echo as before: a plain key (no read-back), the door keys (a door's new state can take seconds), the OIS's
+  unit keys and menus, and every other aircraft's tablet window, whose readers never set the mark.
+- **A failure's mark.** The tablet colors an armed failure's list yellow (class `armed`) and an active one's red
+  (`failure-active`); the list says it after its mode, "Dynamic, armed" or "Instant, active", active winning
+  (`A.failureMark`, the item's `valueNote`; the list view, whose list is a box, says it at the end of the name,
+  "GEN 1A FAULT, armed"). Taken from the tablet's style sheet: no page with either state has been captured, so the
+  words are unheard in the sim.
+
+## The cabin panel and the printer
+
+The cabin panel is `ini-fap-a350` on 2.0.0; its agent and window are the 1.2.8 ones, opened from the windows list (Input
+Ctrl+Shift+F, entry FAP), and its pages have not been walked on 2.0.0. The printer is read from the printer's paper over the
+Coherent debugger (`A350Printout`, `A350PrinterWatch`, `A350PrinterWindow`); 2.0.0 keeps two printer paintings. A printer
+that cannot be read says so in the window's box while nothing was read yet, and on F5. Its two
+status lights read `INI_PRINTER_STATUS_1` and `_2`, both 0 with the printer idle on AC; what each tells is not measured.
+
+## Variants
+
+Six presets: A350-900, A350-900 ULR and A350-1000, each with the default cabin or none; the title still holds "A350". One
+set of systems, one cockpit and one control map serve all three. The HUD is an option on every variant, switched on the
+tablet's Settings page (Aircraft tab); the brake fans, fuel jettison and the standby navigation display are set by the
+livery, shown grayed there. The -1000's SD WHEEL page (twelve brakes in three rows) has its own table, measured on the
+owner's aircraft at KDEN on 2026-12-20; the aircraft draws it while its own variable `INI_IS_1000` is 1, and the reader
+tells it by the brake numbers the page draws, never by the aircraft's title ([A350-39]).
+
+## Flying the aircraft from a script
+
+From the test flights of 2026-12-19 (EDHI 05 to EDDB 06R, and two take-offs at EDDB), flown from a script through the app's
+own rows, hotkeys and readers.
+
+- **Set-up.** The tablet's panel state "Ready for Takeoff" (with the aircraft's own "Confirm Panel State"), then a
+  SimConnect placement on the runway; the FMS kept its flight plan through the panel states. An engine start while the IRs
+  were still aligning gave NAV IR 1+2+3 FAULT and F/CTL DIRECT LAW, and the IRs did not align again: the panel state cleared it.
+- **Thrust and SRS.** On 2.0.0 none of the three take-offs of 2026-12-19 had SRS: the first, from idle straight to FLX, gave
+  MAN FLX with no A/THR armed; the second went to "50 percent N1" on the "All thrust levers" row first, then TOGA, and still
+  had no SRS and no RWY mode; the third, after a new placement, had its armed modes but no SRS. Each time the FMS phase
+  stayed 1 (preflight): no top-of-descent pause, no ACTIVATE APPR. On 1.2.8 the 50 % N1 step was what armed SRS; on 2.0.0
+  the cause is not proven (it seems tied to the set-up after a landing and the placements: the owner's own three take-offs of
+  2026-12-19 and 2026-12-20 all had SRS and the climb phase after it). The rescue
+  used in the climb was `3 (>L:INI_flight_phase)`; the phases then ran on their own.
+- **Take-off trim.** After a placement the trim stood at "T.O THS FOR 41.1 %" against the FMS's 26.4 %, and T.O CONFIG
+  gave F/CTL PITCH TRIM/FMS/CG DISAGREE: trim to the FMS figure before the roll.
+- **Axes.** `K:AXIS_AILERONS_SET` has no effect on this aircraft (the aileron position stays 0), so a script cannot bank
+  it; `K:AXIS_ELEVATOR_SET` works.
+- **Gear.** The gear lever was never refused, by the aircraft or by the app. The owner's hardware throttle quadrant has its
+  gear lever down, and the simulator repeats its button's `GEAR_DOWN` 15 times a second (180 in 12 s with nobody touching
+  anything); every gear-up sent (the app's row, the cockpit lever's event, `K:GEAR_UP`, `K:GEAR_TOGGLE`) moved the handle
+  for at most a fifteenth of a second before the next repeat put it back, so "Gear lever did not move" was the true reading.
+  The aircraft's own gear-up handler asks only that the aircraft is off the ground and the handle down. With a hardware gear
+  lever the gear is moved with that lever; the app's gear key and the First Officer's gear steps can only report. **Before
+  calling a control refused, count the key events the simulator reports**: a listener (a SimConnect notification group that
+  only counts key events, sending nothing) found this in 12 seconds.
+- **The top-of-descent pause** came ("PAUSED AT TOD", the app's pause sentence) and was resumed with RESUME FLIGHT on the
+  OIS, through the app's OIS client.
+- **The approach** (ILS Z 06R, selected speeds, both autopilots): the FMA through LOC and G/S, LAND3 DUAL, "Entering
+  Approach phase" by itself, LAND, FLARE, ROLL OUT, BTV and its distance call-outs; touchdown at 117 kt.
+- **Two take-offs lost.** The first started with the autoland's ROLL OUT and speed target still on the FMA; the autopilot,
+  engaged with no SRS, followed that stale guidance into the ground beyond the runway. The second had a control loop that
+  paused 3 s at a time to read a display while holding a pull: 37 degrees of pitch, A.FLOOR, a departure from controlled
+  flight, recovered only by a placement.
+- **On the MFD**, confirm a typed field with the KCCU's ENTER key, and never click into a revision menu while a temporary
+  flight plan is pending (the stop above).
+
+Lessons: read the FMA before the take-off roll and never start with landing modes on it; never engage the autopilot
+without SRS or CLB; a script that flies by hand does nothing else in its loop; this aircraft cannot be banked by key events;
+a SimConnect placement drops the autopilots and, in the air, leaves the take-off trim against a much higher speed. After a
+flight that ends like the lost take-offs, load the flight again before measuring anything.
+
+## Not yet proven on 2.0.0
+
+Read or pressed by code that runs on 2.0.0, but not yet seen in the state that proves it:
+
+- **PFD**: about 50 reader tests skipped "needs a 2.0.0 capture" and several sprite-drawn lines; the alpha speeds
+  (their bands show only at a low speed); the Mach target's line in Mach mode (F5).
+- **FCU**: a stale preset said at a heading pull (F6).
+- **E/WD and SD**: the C/B page, the generator and door symbols.
+- **HUD** in flight; **TCAS** resolution advisories; the automatic emergency descent.
+- **BTV's arming** ([A350-51], [A350-52]): the LANDING tab's wait and the field's check before A/BRK ran in the owner's
+  cockpit at TJSJ on 2026-12-22 (parked). A/BRK off before a new exit with BTV armed did not there (on the ground A/BRK arms
+  BRK RTO, never BTV); it ran on his flight to OMDB the same day, at cruise: Read exits said runway 30L's 25 exits with the
+  ND not moved, the Landing runway box holding 30L from the window's opening (the aircraft had loaded OMDB's map by itself
+  once the arrival was in the MFD); Arm exit on K11 armed BTV at the first press, the distance typed once ("BTV armed, exit
+  K11, 1583 meters."; the aircraft's exit offset 1714.98, its own 131.98 m more); Arm exit on K9 with BTV armed pressed
+  A/BRK off, typed 1839 once, pressed A/BRK on and armed BTV on K9 (the aircraft's own "AUTO BRK OFF, amber" spoken in
+  between; exit offset 1970.98). His words: "BTV armed", "New exit armed". The exit row's read-back (TOO SHORT, above) is
+  not heard yet. With BRK RTO on the FMA the not-armed sentence ends "BTV arms only in flight." since that day (the owner:
+  "Yes, change it"), not "Press Arm exit again."; not heard by him yet. Seen there too: with an exit set on the ground the
+  ND draws its prompt "FOR BTV:SELECT EXIT" first and then the row "EXIT 1759 M" over it at the same place, on a black
+  backing shorter than the prompt, so the prompt's tail (about "LECT EXIT") stays on the screen beside the row. The two read
+  as one line ("BTV exit: FOR, BTV:SELECT EXIT, 1759 M") and the window's BTV box said "exit not shown". Since that day (the
+  owner: "Yes, leave it out") a text at a BTV row's own label's place is one the row was drawn over and is not read
+  (`A350GroundDisplays.ReadNd`): the row reads "BTV exit: 1759 M" and the box "exit 1759 m"; with no exit the prompt reads
+  as its own line, as before. ROT and TURNAROUND read 0 on the ground. Not heard by him yet. In flight the row is drawn over
+  the prompt too (OMDB, 2026-12-22; no capture saved as a fixture).
+- **The Landing runway box** ([A350-53]): its list was read at TJSJ on 2026-12-22 (parked, departure and arrival both TJSJ)
+  and at cruise to OMDB the same day (12L, 12R, 30L, 30R, landing runway 30L). Arm runway to another runway ran on that
+  flight and was refused, truly: 30R's name on the zoomed map has the names of taxiways M15A and N12 3 pixels from it, and
+  the click opened a taxiway's menu (`HiddenRunwaySentence`; nothing changed in the aircraft). Its success (SET LDG RWY
+  pressed) is still not run on 2.0.0, nor is the refusal of a runway of the arrival on the departure's map. [A350-53]'s full
+  text has what the first officer's ND showed at closer zoom steps.
+- **The notepad key's read-back**: run through the window's own code on the first officer's MFD at TJSJ on 2026-12-22
+  (parked; DATA/STATUS and the checklists, a D-ATIS RECEIVED message standing): "Notepad open" and "Notepad closed" each
+  time, on DATA/STATUS the message after "Notepad closed". Heard by the owner the same day ("Heard both, works as
+  expected"). Still open: the notepad's saved notes list and an ATC COM page were not captured on 2.0.0 (their reader tests
+  stay skipped).
+- **The crash window**: wired ([A350-35]), but not yet heard in the app: a crash with the app reading it.
+- **The refuel panel**: no panel or reader built.
+- **The cabin panel**: its pages not walked on 2.0.0; the printer's titles and its status lights not checked against a
+  2.0.0 print.
+- **Tablet**: a failure armed or active.
+- **Pauses**: the autopilot-disconnect protection's pause.
+- **Panels**: the 18 typed rows the sweep did not drive.

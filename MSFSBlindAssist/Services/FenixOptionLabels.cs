@@ -1,5 +1,5 @@
 // The Fenix EFB's own words for its settings: label, description, control hint and, for the options that
-// list their values, a label per value (EFB bundle 3.0.0.7852, the chunk that defines the humanizeKey
+// list their values, a label per value (EFB bundle 3.0.0.8462, the chunk that defines the humanizeKey
 // pipe). The rows below are that table, one per line as `key|value|label|description|control`; an empty
 // `value` is the option's own row, any other is a value label of the option above it.
 //
@@ -27,7 +27,7 @@ public sealed record FenixOptionText(string Label, string Description, string? C
 public static class FenixOptionLabels
 {
     /// <summary>The Fenix software version whose EFB bundle the table was taken from.</summary>
-    public const string SourceVersion = "3.0.0.7852";
+    public const string SourceVersion = "3.0.0.8462";
 
     /// <summary>
     /// True when the running Fenix, spelled as <c>FenixDataService.GetSoftwareVersionAsync</c> gives it, is known and
@@ -225,11 +225,12 @@ start_pack_inhibit_type||Start Pack Inhibit|Changes the pack inhibition logic du
 start_pack_inhibit_type|PreSb|Pre-SB||
 start_pack_inhibit_type|WithSb|With-SB||
 takeoff_performance_packs_on_enabled||Packs On for Takeoff Performance|Whether the packs should be on or off by default for takeoff performance calculations.|
-takeoff_shift_unit||Takeoff Shift Unit|The unit for the takeoff shift value.|
+takeoff_shift_unit||Length Units|Units for FMGS runway lengths, takeoff shift, and EFB runway dimensions.|
 tcas_ap_enabled||AP/FD TCAS|Whether the autopilot (AP) and flight director (FD) should respond to TCAS resolution advisories.|
 tpis_enabled||Tire Pressure Indicating System (TPIS)|Whether TPIS is installed, sending tire pressure data to the ECAM SD WHEEL page.|
 virtual_acars_enabled||Virtual ACARS|Simulates Airline Operations Centre (AOC) messages being sent, e.g. for delay codes.|
 virtual_purser_announcements_enabled||Virtual Purser: Announcements|Simulates the purser making announcements in the cabin, e.g. for safety briefings.|
+virtual_purser_auto_safety_check_height||Virtual Purser: Auto Safety Check Height|Height above destination airport at which the purser will automatically start preparing the cabin for landing.|
 virtual_purser_boarding_music_control_enabled||Virtual Purser: Boarding Music|Simulates the purser controlling music during boarding.|
 virtual_purser_cabin_lights_control_enabled||Virtual Purser: Cabin Lights|Simulates the purser controlling the cabin lights, e.g. dimming them for takeoff and landing.|
 virtual_purser_cruise_cabin_lights_brightness_in_dark||Virtual Purser: Cruise Lights Brightness in Darkness|Brightness level of cabin lights the purser should set during flights in hours of darkness.|

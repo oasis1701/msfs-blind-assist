@@ -1,3 +1,5 @@
+using MSFSBlindAssist.DisplayLayouts;
+
 namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>
@@ -7,7 +9,9 @@ namespace MSFSBlindAssist.Services.BBS757;
 /// <see cref="IrsAttitude"/> is set and the i32 at <see cref="IrsState"/> holds <see cref="IrsStateValid"/>. Otherwise
 /// the <see cref="AttWord"/> flag is drawn, except while the state holds <see cref="IrsStateAligning"/>: then the
 /// center is blank, no horizon and no flag. The pitch and bank themselves are simulator inputs, never memory. The word
-/// is the screen's own. Records compare by content.
+/// is the screen's own. Records compare by content. BlueBird 1.2 gave the IRS an ATT mode: the horizon is drawn there too,
+/// while the state holds <see cref="IrsStateAttitudeOnly"/> with the attitude byte set, but not the ground speed or the
+/// flight director.
 /// </summary>
 public sealed record Bbs757AdiAttitude(
     int IrsAttitude,
@@ -16,7 +20,12 @@ public sealed record Bbs757AdiAttitude(
     int IrsState,
     int IrsStateValid,
     int IrsStateAligning,
-    string AttWord);
+    string AttWord)
+{
+    /// <summary>The state in which the irs gives an attitude alone; null where the aircraft has none (before BlueBird 1.2),
+    /// and in a layout file made before the member existed.</summary>
+    [LayoutFileOptional] public int? IrsStateAttitudeOnly { get; init; }
+}
 
 /// <summary>
 /// The ADI's speed tape, an optional part of <see cref="Bbs757AdiLayout"/> (plan 27), all from the layout file.

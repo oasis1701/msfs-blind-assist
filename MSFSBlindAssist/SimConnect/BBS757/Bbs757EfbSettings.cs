@@ -602,7 +602,10 @@ public static class Bbs757EfbSettings
             TwoWords(section, "tiller_realistic", "Nosewheel steering", "Realistic", "Rudder"),
             Switch(section, "throttle_lockout_enabled", "Throttle lockout"),
             TwoWords(section, "displays_bootup_realistic", "Displays bootup speed", "Realistic", "Fast"),
-            Switch(section, "baro_sync", "Sync barometers"),
+            // A true or false switch until the 757-200's v1.2, which made it a button cycling these three in this order (its own help
+            // line) and stores a number, not in that order (measured 2026-12-22). In CA / FO the standby altimeter stays independent.
+            Pick(section, "baro_sync", "Sync barometers", Bbs757ValueType.Integer,
+                Choice("Off", 0L), Choice("CA / FO", 2L), Choice("All three", 1L)),
             TwoWords(section, "cockpit_door_initial_open", "Initial cockpit door", "Open", "Closed"),
             TwoWords(section, "parking_brake_realistic", "Parking brake mode", "Realistic", "Easy"),
             Pick(section, "irs_align_time", "IRS alignment time", Bbs757ValueType.Integer,

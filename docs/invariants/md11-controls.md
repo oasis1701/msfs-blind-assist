@@ -98,3 +98,33 @@ Moved 2026-10-10 from md11.md (split for the rule budget).
 Split from MD11-8 on 2026-10-09: one mechanism per ID.
 
 Moved 2026-10-10 from md11.md (split for the rule budget).
+
+## MD11-29
+
+- The First Officer never presses APU PWR over a running APU unless every engine reads stopped (N2 read and below 10 % on all three): `Md11FoActionExecutor.ApuPowerOnAsync`, reached from `ApuStart` (Before Start, After Landing) and `ApuPower` (Before Start's `BS_APU_PWR`, Parking's `PK_APU_PWR`).
+- With an engine read running (N2 50 % or more) and AVAIL lit, the APU is standing by: the step is done with nothing pressed. With an engine neither read running nor read stopped, nothing is pressed and the step is not done.
+- Parking's fuel-cut guard (`PK_POWER_SOURCE`) and its "Fuel switches: OFF" tick read `FO_POWER_SOURCE_READY`: external or APU power on the busses, or the APU standing by (`FO_APU_STANDING_BY`: running, AVAIL lit, ON dark, an engine read running, the aft-overhead APU START button's latch read 0 and the aft-overhead APU ON lamp lit). Never the two ON lamps alone.
+- Standing by means started from APU PWR. With the START latch read 1, that lamp dark, or either unread, the power request is unknown: nothing is pressed, the step is not done, and Parking stops before the fuel cut.
+
+Why. APU PWR ON lights only while the APU feeds the busses, not when its power has been requested. Measured 2026-12-16 at a KCVG gate, all three engines at 63 % N2, the APU started from APU PWR by After Landing:
+
+- for six minutes it read running (`MD11_APU_STATE` 2) with `MD11_OVHD_ELEC_APU_PWR_AVAIL_LT` lit and `MD11_OVHD_ELEC_APU_PWR_ON_LT` dark;
+- one APU PWR press (CEVENT 90144, 90145) put it to stopping at once, AVAIL dark, and it was off within 25 s;
+- restarted the same way, it ran again with AVAIL lit and ON dark;
+- 10 s after the three fuel switches went off, ON was lit and the DC 1 bus OFF light dark, the APU still running.
+
+Before then `ApuPowerOnAsync` took a dark ON lamp with AVAIL lit, read twice 3 s apart, for "power never requested" and pressed. Parking's `PK_APU_PWR` did that on 13 and 16 December 2026 and shut down the APU After Landing had started; the guard after it then waited for an ON lamp that cannot light while an engine runs. With external power connected and the engines stopped, ON does light by itself within seconds of an APU PWR start (Before Start logs, 13 and 16 December 2026), which is the case the settle was written for.
+
+Measured the same evening, the APU started from the aft-overhead APU START button (CEVENT 73728) with the engines at idle:
+
+- it read exactly the same: running, AVAIL lit, ON dark, aft-overhead `MD11_AOVHD_APU_ON_LT` lit, OFF and GEN dark;
+- an APU PWR press there left it running (it toggles the power request; the START button holds the APU);
+- 10 s after the fuel cut with its power not requested, the APU was stopping, both APU PWR lamps dark, DC 1 bus OFF lit: a dark aircraft. It then restarted by itself and ran on the battery with AVAIL lit and ON dark;
+- one APU PWR press there, every engine stopped, lit ON at once with the APU still running (the press `ApuPowerOnAsync` makes, measured);
+- a START button press over the running APU stops it, APU PWR requested or not.
+
+What tells the starts apart is the START button's own variable `MD11_AOVHD_APU_START_BT` (read under `TFDiMD11Definition.FoApuStartLatchKey`): 1 from a START-button start until that button's next press, 0 after an APU PWR start. A latched START says nothing of a power request made since, so it is never taken as standing by. An APU only its bleed kept running (neither button asking) read aft-overhead ON dark and OFF lit, which is why that lamp must be lit too.
+
+Not measured: the fuel cut over a START-button APU whose power was then requested with APU PWR.
+
+Tests: `Md11FoApuEnginesRunningTests`.

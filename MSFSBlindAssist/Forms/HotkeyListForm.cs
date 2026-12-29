@@ -143,6 +143,7 @@ public partial class HotkeyListForm : Form
             { "COWS_DA40NG", "COWS_DA40_Hotkeys.txt" },
             { "COWS_DA40XLS", "COWS_DA40_Hotkeys.txt" },
             { "TFDI_MD11", "TFDi_MD11_Hotkeys.txt" },
+            { "INI_A350", "iniBuilds_A350_Hotkeys.txt" },
             { "BBS_757", "BBS757_Hotkeys.txt" }
         };
 

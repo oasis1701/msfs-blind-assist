@@ -7,14 +7,14 @@ using AppLog = MSFSBlindAssist.Utils.Logging.Log;
 namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>
-/// The app's side of every 757 display monitor (<see cref="Bbs757DisplayMonitor{TLayout, TReading}"/>), one per module
+/// The app's side of every 757 display monitor (<see cref="DisplayMonitor{TLayout, TReading}"/>), one per module
 /// session, shared by every reader on it: the readers' simulator inputs from SimConnect's batch cache, the 757's Ctrl+M rows,
 /// the non-interrupting announce (S5), the readers' named logs, and the session's one file analysis and memory search
 /// (WASM-11) with its one "display files could not be loaded" notice (S14). The monitor calls every member on the UI
 /// thread except <see cref="Log"/>, which an abandoned job's clean-up may call from a pool thread (the log is safe from
 /// any thread).
 /// </summary>
-public sealed class Bbs757DisplayEnvironment : IBbs757DisplayEnvironment
+public sealed class Bbs757DisplayEnvironment : IDisplayEnvironment
 {
     /// <summary>In every BlueBird 757 title (all ten of the package's, plan 23 Task 1 Step 6), matched in any case.</summary>
     public const string TitleMark = "757";
@@ -28,7 +28,7 @@ public sealed class Bbs757DisplayEnvironment : IBbs757DisplayEnvironment
     private readonly ScreenReaderAnnouncer _announcer;
     private readonly ModuleSession _session;
 
-    /// <param name="cacheKeys">Each reader input's <see cref="Bbs757SimInput.Key"/>, to the key of the variable whose
+    /// <param name="cacheKeys">Each reader input's <see cref="DisplaySimInput.Key"/>, to the key of the variable whose
     /// cached value it is (<c>BBS757Definition.DisplayCacheKeys</c>).</param>
     public Bbs757DisplayEnvironment(SimConnectManager sim, ScreenReaderAnnouncer announcer, ModuleSession session,
         Bbs757DisplayFilesNotice filesNotice, IReadOnlyDictionary<string, string> cacheKeys)
@@ -60,7 +60,7 @@ public sealed class Bbs757DisplayEnvironment : IBbs757DisplayEnvironment
     }
 
     /// <summary>The session's notice, shared with every other reader's monitor (S14).</summary>
-    public Bbs757DisplayFilesNotice FilesNotice { get; }
+    public IDisplayFilesNotice FilesNotice { get; }
 
     public long NowMs => Environment.TickCount64;
 
@@ -69,7 +69,7 @@ public sealed class Bbs757DisplayEnvironment : IBbs757DisplayEnvironment
         title is not null && title.Contains(TitleMark, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The cached values of the reader inputs whose <see cref="Bbs757SimInput.Key"/>s are <paramref name="keys"/>, each
+    /// The cached values of the reader inputs whose <see cref="DisplaySimInput.Key"/>s are <paramref name="keys"/>, each
     /// under its key (an L:var's or a stock variable's alike); null, so the monitor waits silently, while the simulator is
     /// disconnected, while no flight runs (the "Sim" system event: the menus, a flight's load), while the loaded title is
     /// no 757's (another aircraft under the 757 profile), or while a key has no value yet. With no keys (a reader that
@@ -79,7 +79,7 @@ public sealed class Bbs757DisplayEnvironment : IBbs757DisplayEnvironment
     /// memory not found" two minutes later. The flight comes next for the same reason: in the menus the title stays the last
     /// flight's, so the title alone would send the monitor searching there.
     /// </summary>
-    public Bbs757SimValues? ReadSimulator(IReadOnlyList<string> keys)
+    public DisplaySimValues? ReadSimulator(IReadOnlyList<string> keys)
     {
         if (!_connected()) return null;
         if (!_flightRunning()) return null;
@@ -90,7 +90,7 @@ public sealed class Bbs757DisplayEnvironment : IBbs757DisplayEnvironment
             if (!_cacheKeys.TryGetValue(key, out string? varKey) || _cached(varKey) is not { } value) return null;
             values[key] = value;
         }
-        return new Bbs757SimValues(values);
+        return new DisplaySimValues(values);
     }
 
     /// <summary>Whether the 757 Monitor Manager (Ctrl+M) has <paramref name="muteKey"/>'s row muted.</summary>

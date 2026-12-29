@@ -1,0 +1,1897 @@
+{
+  "side": 0,
+  "pageClass": "",
+  "bodyDescribed": true,
+  "texts": [
+    {
+      "text": "CONTROLS",
+      "x": 92.5,
+      "y": 86.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 1
+    },
+    {
+      "text": "WXR",
+      "x": 163,
+      "y": 178,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 1
+    },
+    {
+      "text": "ELEVN/TILT",
+      "x": 607,
+      "y": 178,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 1
+    },
+    {
+      "text": "SURV",
+      "x": 669,
+      "y": 841,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 1
+    },
+    {
+      "text": "TAWS",
+      "x": 153,
+      "y": 404,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 1
+    },
+    {
+      "text": "XPDR",
+      "x": 153,
+      "y": 598,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 1
+    },
+    {
+      "text": "SQWK",
+      "x": 62,
+      "y": 648,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 1
+    },
+    {
+      "text": "TCAS",
+      "x": 153,
+      "y": 787,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 1
+    },
+    {
+      "text": "AUTO",
+      "x": 641,
+      "y": 219,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "ELEVN",
+      "x": 641,
+      "y": 261,
+      "colour": {
+        "R": 0.3,
+        "G": 0.3,
+        "B": 0.3,
+        "A": 1
+      },
+      "owner": 3
+    },
+    {
+      "text": "TILT",
+      "x": 641,
+      "y": 302,
+      "colour": {
+        "R": 0.3,
+        "G": 0.3,
+        "B": 0.3,
+        "A": 1
+      },
+      "owner": 4
+    },
+    {
+      "text": "WXR/PWS",
+      "x": 92.5,
+      "y": 227,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "AUTO",
+      "x": 92.5,
+      "y": 265,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 6
+    },
+    {
+      "text": "OFF",
+      "x": 92.5,
+      "y": 300,
+      "colour": {
+        "R": 0.3,
+        "G": 0.3,
+        "B": 0.3,
+        "A": 1
+      },
+      "owner": 7
+    },
+    {
+      "text": "TURB",
+      "x": 259.5,
+      "y": 227,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 8
+    },
+    {
+      "text": "AUTO",
+      "x": 259.5,
+      "y": 265,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 9
+    },
+    {
+      "text": "OFF",
+      "x": 259.5,
+      "y": 300,
+      "colour": {
+        "R": 0.3,
+        "G": 0.3,
+        "B": 0.3,
+        "A": 1
+      },
+      "owner": 10
+    },
+    {
+      "text": "MODE",
+      "x": 389.5,
+      "y": 227,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 11
+    },
+    {
+      "text": "WX",
+      "x": 389.5,
+      "y": 265,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 12
+    },
+    {
+      "text": "MAP",
+      "x": 389.5,
+      "y": 300,
+      "colour": {
+        "R": 0.3,
+        "G": 0.3,
+        "B": 0.3,
+        "A": 1
+      },
+      "owner": 13
+    },
+    {
+      "text": "GAIN",
+      "x": 517.5,
+      "y": 227,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 14
+    },
+    {
+      "text": "AUTO",
+      "x": 517.5,
+      "y": 265,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 15
+    },
+    {
+      "text": "MAN",
+      "x": 517.5,
+      "y": 300,
+      "colour": {
+        "R": 0.3,
+        "G": 0.3,
+        "B": 0.3,
+        "A": 1
+      },
+      "owner": 16
+    },
+    {
+      "text": "TERR",
+      "x": 92.5,
+      "y": 427,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 22
+    },
+    {
+      "text": "SYS",
+      "x": 92.5,
+      "y": 450,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 22
+    },
+    {
+      "text": "ON",
+      "x": 92.5,
+      "y": 490,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 23
+    },
+    {
+      "text": "OFF",
+      "x": 92.5,
+      "y": 525,
+      "colour": {
+        "R": 0.3,
+        "G": 0.3,
+        "B": 0.3,
+        "A": 1
+      },
+      "owner": 24
+    },
+    {
+      "text": "GPWS",
+      "x": 259.5,
+      "y": 452,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 25
+    },
+    {
+      "text": "ON",
+      "x": 259.5,
+      "y": 490,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 26
+    },
+    {
+      "text": "OFF",
+      "x": 259.5,
+      "y": 525,
+      "colour": {
+        "R": 0.3,
+        "G": 0.3,
+        "B": 0.3,
+        "A": 1
+      },
+      "owner": 27
+    },
+    {
+      "text": "G/S",
+      "x": 389.5,
+      "y": 427,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 28
+    },
+    {
+      "text": "MODE",
+      "x": 389.5,
+      "y": 450,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 28
+    },
+    {
+      "text": "ON",
+      "x": 389.5,
+      "y": 490,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 29
+    },
+    {
+      "text": "OFF",
+      "x": 389.5,
+      "y": 525,
+      "colour": {
+        "R": 0.3,
+        "G": 0.3,
+        "B": 0.3,
+        "A": 1
+      },
+      "owner": 30
+    },
+    {
+      "text": "FLAP",
+      "x": 518.5,
+      "y": 427,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 31
+    },
+    {
+      "text": "MODE",
+      "x": 518.5,
+      "y": 450,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 31
+    },
+    {
+      "text": "ON",
+      "x": 518.5,
+      "y": 490,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 32
+    },
+    {
+      "text": "OFF",
+      "x": 518.5,
+      "y": 525,
+      "colour": {
+        "R": 0.3,
+        "G": 0.3,
+        "B": 0.3,
+        "A": 1
+      },
+      "owner": 33
+    },
+    {
+      "text": "",
+      "x": 20,
+      "y": 684.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 34
+    },
+    {
+      "text": "2000",
+      "x": 91,
+      "y": 684,
+      "colour": {
+        "R": 0.4,
+        "G": 0.85882354,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 34
+    },
+    {
+      "text": "IDENT",
+      "x": 91,
+      "y": 725.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 35
+    },
+    {
+      "text": "MODE",
+      "x": 259.5,
+      "y": 651,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 36
+    },
+    {
+      "text": "AUTO",
+      "x": 259.5,
+      "y": 689,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 37
+    },
+    {
+      "text": "STBY",
+      "x": 259.5,
+      "y": 724,
+      "colour": {
+        "R": 0.3,
+        "G": 0.3,
+        "B": 0.3,
+        "A": 1
+      },
+      "owner": 38
+    },
+    {
+      "text": "ALT",
+      "x": 387.5,
+      "y": 626,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 39
+    },
+    {
+      "text": "RPTG",
+      "x": 387.5,
+      "y": 649,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 39
+    },
+    {
+      "text": "ON",
+      "x": 387.5,
+      "y": 689,
+      "colour": {
+        "R": 0.3,
+        "G": 0.3,
+        "B": 0.3,
+        "A": 1
+      },
+      "owner": 40
+    },
+    {
+      "text": "OFF",
+      "x": 387.5,
+      "y": 724,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 41
+    },
+    {
+      "text": "ADS-B",
+      "x": 516.5,
+      "y": 626,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 42
+    },
+    {
+      "text": "RPTG",
+      "x": 516.5,
+      "y": 649,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 42
+    },
+    {
+      "text": "ON",
+      "x": 516.5,
+      "y": 689,
+      "colour": {
+        "R": 0.3,
+        "G": 0.3,
+        "B": 0.3,
+        "A": 1
+      },
+      "owner": 43
+    },
+    {
+      "text": "OFF",
+      "x": 516.5,
+      "y": 724,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 44
+    },
+    {
+      "text": "TA/RA",
+      "x": 72,
+      "y": 833,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 45
+    },
+    {
+      "text": "TA ONLY",
+      "x": 72,
+      "y": 875,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 46
+    },
+    {
+      "text": "STBY",
+      "x": 72,
+      "y": 916,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 47
+    },
+    {
+      "text": "NORM",
+      "x": 240,
+      "y": 833,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 48
+    },
+    {
+      "text": "ABV",
+      "x": 240,
+      "y": 875,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 49
+    },
+    {
+      "text": "BLW",
+      "x": 240,
+      "y": 916,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 50
+    },
+    {
+      "text": "ADS-B",
+      "x": 390.5,
+      "y": 817,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 51
+    },
+    {
+      "text": "TRAFFIC",
+      "x": 390.5,
+      "y": 840,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 51
+    },
+    {
+      "text": "ON",
+      "x": 390.5,
+      "y": 880,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 52
+    },
+    {
+      "text": "OFF",
+      "x": 390.5,
+      "y": 915,
+      "colour": {
+        "R": 0.3,
+        "G": 0.3,
+        "B": 0.3,
+        "A": 1
+      },
+      "owner": 53
+    },
+    {
+      "text": "DEFAULT",
+      "x": 696.5,
+      "y": 877.25,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 54
+    },
+    {
+      "text": "SETTINGS",
+      "x": 696.5,
+      "y": 903,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 54
+    },
+    {
+      "text": "STATUS & SWITCHING",
+      "x": 315.5,
+      "y": 86.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 55
+    },
+    {
+      "text": "TRAFFIC",
+      "x": 535.5,
+      "y": 86.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 56
+    },
+    {
+      "text": "SELECT XPDR IN STBY?",
+      "x": 335,
+      "y": 469,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 57
+    },
+    {
+      "text": "",
+      "x": 335,
+      "y": 509,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 57
+    },
+    {
+      "text": "CANCEL",
+      "x": 207.5,
+      "y": 552,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 58
+    },
+    {
+      "text": "CONFIRM *",
+      "x": 442,
+      "y": 552,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 59
+    },
+    {
+      "text": "SELECT TCAS IN STBY?",
+      "x": 335,
+      "y": 469,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 60
+    },
+    {
+      "text": "",
+      "x": 335,
+      "y": 509,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 60
+    },
+    {
+      "text": "CANCEL",
+      "x": 207.5,
+      "y": 552,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 61
+    },
+    {
+      "text": "CONFIRM *",
+      "x": 442,
+      "y": 552,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 62
+    },
+    {
+      "text": "-----------",
+      "x": 609,
+      "y": 38,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 63
+    },
+    {
+      "text": "CONTROLS",
+      "x": 34,
+      "y": 137,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": 63,
+      "background": {
+        "R": 0.7019608,
+        "G": 0.7647059,
+        "B": 0.76862746,
+        "A": 1
+      }
+    },
+    {
+      "text": "MSG",
+      "x": 74.5,
+      "y": 978.80286,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 64
+    },
+    {
+      "text": "LIST",
+      "x": 74.5,
+      "y": 1002.2885,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 64
+    },
+    {
+      "text": "",
+      "x": 12,
+      "y": 35.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 65
+    },
+    {
+      "text": "SURV",
+      "x": 27,
+      "y": 37,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.7411765,
+        "B": 0.8392157,
+        "A": 1
+      },
+      "owner": 65
+    }
+  ],
+  "elements": [
+    {
+      "kind": "other",
+      "class": "WidgetSwitcherUI",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "WidgetSwitcherTabButton",
+      "x": 21,
+      "y": 48,
+      "w": 143,
+      "h": 57,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "checkbox",
+      "class": "BaseUICheckbox",
+      "x": 609,
+      "y": 197,
+      "w": 106,
+      "h": 26,
+      "state": [
+        "shown",
+        "enabled",
+        "checked"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "checkbox",
+      "class": "BaseUICheckbox",
+      "x": 609,
+      "y": 239,
+      "w": 106,
+      "h": 26,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "checkbox",
+      "class": "BaseUICheckbox",
+      "x": 609,
+      "y": 280,
+      "w": 106,
+      "h": 26,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBox",
+      "x": 34,
+      "y": 236,
+      "w": 117,
+      "h": 77,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 34,
+      "y": 236,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 34,
+      "y": 271,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBox",
+      "x": 201,
+      "y": 236,
+      "w": 117,
+      "h": 77,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 201,
+      "y": 236,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 201,
+      "y": 271,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBox",
+      "x": 331,
+      "y": 236,
+      "w": 117,
+      "h": 77,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 331,
+      "y": 236,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 331,
+      "y": 271,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBox",
+      "x": 459,
+      "y": 236,
+      "w": 117,
+      "h": 77,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 459,
+      "y": 236,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 459,
+      "y": 271,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 458,
+      "y": 320,
+      "w": 119,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 609,
+      "y": 320,
+      "w": 129,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 609,
+      "y": 320,
+      "w": 139,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 609,
+      "y": 320,
+      "w": 139,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 609,
+      "y": 320,
+      "w": 139,
+      "h": 40,
+      "state": [
+        "shown"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBox",
+      "x": 34,
+      "y": 461,
+      "w": 117,
+      "h": 77,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 34,
+      "y": 461,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 34,
+      "y": 496,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBox",
+      "x": 201,
+      "y": 461,
+      "w": 117,
+      "h": 77,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 201,
+      "y": 461,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 201,
+      "y": 496,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBox",
+      "x": 331,
+      "y": 461,
+      "w": 117,
+      "h": 77,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 331,
+      "y": 461,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 331,
+      "y": 496,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBox",
+      "x": 460,
+      "y": 461,
+      "w": 117,
+      "h": 77,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 460,
+      "y": 461,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 460,
+      "y": 496,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "textbox",
+      "class": "BaseUITextBox",
+      "x": 32,
+      "y": 655,
+      "w": 118,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 32,
+      "y": 697,
+      "w": 118,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBox",
+      "x": 201,
+      "y": 660,
+      "w": 117,
+      "h": 77,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 201,
+      "y": 660,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 201,
+      "y": 695,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBox",
+      "x": 329,
+      "y": 660,
+      "w": 117,
+      "h": 77,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 329,
+      "y": 660,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 329,
+      "y": 695,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBox",
+      "x": 458,
+      "y": 660,
+      "w": 117,
+      "h": 77,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 458,
+      "y": 660,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 458,
+      "y": 695,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "checkbox",
+      "class": "BaseUICheckbox",
+      "x": 40,
+      "y": 811,
+      "w": 106,
+      "h": 26,
+      "state": [
+        "shown",
+        "enabled",
+        "checked"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "checkbox",
+      "class": "BaseUICheckbox",
+      "x": 40,
+      "y": 853,
+      "w": 106,
+      "h": 26,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "checkbox",
+      "class": "BaseUICheckbox",
+      "x": 40,
+      "y": 894,
+      "w": 106,
+      "h": 26,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "checkbox",
+      "class": "BaseUICheckbox",
+      "x": 208,
+      "y": 811,
+      "w": 106,
+      "h": 26,
+      "state": [
+        "shown",
+        "enabled",
+        "checked"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "checkbox",
+      "class": "BaseUICheckbox",
+      "x": 208,
+      "y": 853,
+      "w": 106,
+      "h": 26,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "checkbox",
+      "class": "BaseUICheckbox",
+      "x": 208,
+      "y": 894,
+      "w": 106,
+      "h": 26,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBox",
+      "x": 332,
+      "y": 851,
+      "w": 117,
+      "h": 77,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 332,
+      "y": 851,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvControlsBoxItem",
+      "x": 332,
+      "y": 886,
+      "w": 117,
+      "h": 35,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "DualTextButton",
+      "x": 623,
+      "y": 851,
+      "w": 147,
+      "h": 58,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "WidgetSwitcherTabButton",
+      "x": 170,
+      "y": 48,
+      "w": 291,
+      "h": 57,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "WidgetSwitcherTabButton",
+      "x": 468,
+      "y": 48,
+      "w": 135,
+      "h": 57,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "popup",
+      "class": "PopupDialog",
+      "x": 150,
+      "y": 428,
+      "w": 370,
+      "h": 137,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 154,
+      "y": 524,
+      "w": 107,
+      "h": 39,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 367,
+      "y": 524,
+      "w": 150,
+      "h": 39,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "popup",
+      "class": "PopupDialog",
+      "x": 150,
+      "y": 428,
+      "w": 370,
+      "h": 137,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 154,
+      "y": 524,
+      "w": 107,
+      "h": 39,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "BaseUIButton",
+      "x": 367,
+      "y": 524,
+      "w": 150,
+      "h": 39,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "popup",
+      "class": "PopupDialog",
+      "x": 287,
+      "y": 788,
+      "w": 488,
+      "h": 137,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MessageListButton",
+      "x": 25,
+      "y": 951,
+      "w": 99,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "menu",
+      "class": "MainHeaderDropdownMenu",
+      "x": 21,
+      "y": 6,
+      "w": 190,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    }
+  ]
+}

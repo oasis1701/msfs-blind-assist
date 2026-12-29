@@ -2769,11 +2769,11 @@
      "label": "On"
     },
     {
-     "value": 10,
+     "value": 1,
      "label": "Off"
     }
    ],
-   "press": "(L:AT_ARM_SWITCH, enum) 0 == if{ 10 (>L:AT_ARM_SWITCH) 0 (>L:BBS_AUTO_THROTTLE, bool) } els{ 0 (>L:AT_ARM_SWITCH) 1 (>L:BBS_AUTO_THROTTLE, bool) }",
+   "press": "(L:AT_ARM_SWITCH, enum) 0 == if{ 1 (>L:AT_ARM_SWITCH) } els{ 0 (>L:AT_ARM_SWITCH) }",
    "release": null,
    "hold_ms": 0,
    "cw": null,
@@ -8646,7 +8646,7 @@
      "label": "Open"
     }
    ],
-   "press": "(L:B757_COCKPIT_DOOR, bool) ! (>L:B757_COCKPIT_DOOR, bool) 1 (>O:DOOR_DELAY_FDAS_TIMER_ACTIVE, bool) 0 (>O:FDAS_SoundFired, bool) (E:ABSOLUTE TIME, seconds) (>O:DOOR_FDAS_Timer)",
+   "press": "(L:B757_COCKPIT_DOOR, bool) ! (>L:B757_COCKPIT_DOOR, bool)",
    "release": null,
    "hold_ms": 0,
    "cw": null,
@@ -8742,30 +8742,6 @@
    "variant": null
   },
   {
-   "node": "B757_CABIN_WORK_LT002",
-   "section": "Other",
-   "panel": "Forward attendant panel",
-   "label": "Cabin Work Light",
-   "kind": "toggle",
-   "state_var": "B757_CABIN_WORK_LT002",
-   "positions": [
-    {
-     "value": 0,
-     "label": "Off"
-    },
-    {
-     "value": 1,
-     "label": "On"
-    }
-   ],
-   "press": "(L:B757_CABIN_WORK_LT002, bool) ! (>L:B757_CABIN_WORK_LT002, bool)",
-   "release": null,
-   "hold_ms": 0,
-   "cw": null,
-   "ccw": null,
-   "variant": null
-  },
-  {
    "node": "B757_GND_SVC_BUTTON",
    "section": "Other",
    "panel": "Forward attendant panel",
@@ -8797,7 +8773,7 @@
      "label": "Open"
     }
    ],
-   "press": "(L:B757_L_COCKPIT_WINDOW,bool) ! (>L:B757_L_COCKPIT_WINDOW,bool)",
+   "press": "1 (>L:B757_L_COCKPIT_WINDOW_TRANSIT_ATTEMPT,bool)",
    "release": null,
    "hold_ms": 0,
    "cw": null,
@@ -8821,7 +8797,7 @@
      "label": "Open"
     }
    ],
-   "press": "(L:B757_R_COCKPIT_WINDOW,bool) ! (>L:B757_R_COCKPIT_WINDOW,bool)",
+   "press": "1 (>L:B757_R_COCKPIT_WINDOW_TRANSIT_ATTEMPT,bool)",
    "release": null,
    "hold_ms": 0,
    "cw": null,

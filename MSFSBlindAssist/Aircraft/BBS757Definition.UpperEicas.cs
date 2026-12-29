@@ -3,6 +3,7 @@ using MSFSBlindAssist.Forms.BBS757;
 using MSFSBlindAssist.Hotkeys;
 using MSFSBlindAssist.Services;
 using MSFSBlindAssist.Services.BBS757;
+using MSFSBlindAssist.Services.WasmMemory;
 using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.SimConnect;
 using MSFSBlindAssist.Utils.Logging;
@@ -18,7 +19,7 @@ namespace MSFSBlindAssist.Aircraft;
 public partial class BBS757Definition
 {
     /// <summary>The upper EICAS: spoken as its messages change, and the window Alt+E opens.</summary>
-    internal Bbs757DisplayMonitor<Bbs757UpperEicasLayout, Bbs757UpperEicasReading> UpperEicas { get; } =
+    internal DisplayMonitor<Bbs757UpperEicasLayout, Bbs757UpperEicasReading> UpperEicas { get; } =
         new(new Bbs757UpperEicasDisplay());
 
     private BBS757DisplayForm? _upperEicasForm;

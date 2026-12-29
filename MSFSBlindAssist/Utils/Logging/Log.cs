@@ -30,14 +30,16 @@ public static class Log
     public static void Warn (string category, string message) => Emit(DebugFile, LogLevel.Warn,  category, message, null);
     public static void Error(string category, string message, Exception? ex = null) => Emit(DebugFile, LogLevel.Error, category, message, ex);
 
-    /// <summary>Handle to a dedicated named file. `name` may be given with or without ".log"; a bare name gets ".log".</summary>
-    public static LogChannel Channel(string name, bool truncateOnLaunch = false)
+    /// <summary>Handle to a dedicated named file. `name` may be given with or without ".log"; a bare name gets ".log".
+    /// `olderParts`: how many rotated 5 MB parts to keep instead of the usual 3, for a file that fills fast.</summary>
+    public static LogChannel Channel(string name, bool truncateOnLaunch = false, int? olderParts = null)
         => Channels.GetOrAdd(name, n =>
         {
             bool hasExt = n.EndsWith(".log", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".txt", StringComparison.OrdinalIgnoreCase);
             string file = hasExt ? n : n + ".log";
             string category = System.IO.Path.GetFileNameWithoutExtension(file);
             if (truncateOnLaunch) Writer.RegisterTruncateOnLaunch(file);
+            if (olderParts is int parts) Writer.RegisterRetention(file, parts);
             return new LogChannel(file, category);
         });
 

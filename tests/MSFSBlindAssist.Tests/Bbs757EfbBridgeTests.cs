@@ -613,11 +613,10 @@ public class Bbs757EfbBridgeTests
     public async Task A_settings_row_the_tablet_did_not_follow_is_named_in_sentence_case(string culture)
     {
         // The reader keeps a settings row's words as BlueBird writes them (SYNC BAROMETERS); the window and the press both say
-        // "Sync barometers".
+        // "Sync barometers". The capture is from before the 757-200's v1.2, when the row was a switch: judged by the page.
         var page = Bbs757EfbModelReader.Read(Bbs757EfbTreeJson.Load("51-settings-aircraft"))!;
         var sync = Assert.Single(page.Items, i => i.Text == "SYNC BAROMETERS");
         var tablet = new FakeTablet(page);
-        tablet.File["baro_sync"] = Bbs757Value.Of(true);
 
         await TestCulture.Run(culture, () => tablet.Runner().SwitchAsync(tablet.Press(sync), wantOn: false, CancellationToken.None));
 
@@ -766,31 +765,31 @@ public class Bbs757EfbBridgeTests
     [MemberData(nameof(Cultures))]
     public async Task A_settings_switch_not_followed_by_the_file_says_did_not_change(string culture)
     {
-        var sync = Switch("Sync barometers", "tgl:SYNC BAROMETERS", on: false);
-        var tablet = new FakeTablet(PageOf("SETTINGS", "AIRCRAFT", sync));
-        tablet.File["baro_sync"] = Bbs757Value.Of(false);
-        var press = tablet.Press(sync);
-        tablet.OnTap = _ => tablet.Show(PageOf("SETTINGS", "AIRCRAFT", sync with { On = true }));
+        var lockout = Switch("Throttle lockout", "tgl:THROTTLE LOCKOUT", on: false);
+        var tablet = new FakeTablet(PageOf("SETTINGS", "AIRCRAFT", lockout));
+        tablet.File["throttle_lockout_enabled"] = Bbs757Value.Of(false);
+        var press = tablet.Press(lockout);
+        tablet.OnTap = _ => tablet.Show(PageOf("SETTINGS", "AIRCRAFT", lockout with { On = true }));
 
         await TestCulture.Run(culture, () => tablet.Runner().SwitchAsync(press, wantOn: true, CancellationToken.None));
 
         Assert.Single(tablet.Taps);
-        Assert.Equal(new[] { "Sync barometers did not change." }, tablet.Alerts);
-        Assert.All(tablet.SettingsRead, path => Assert.Equal("baro_sync", path));
+        Assert.Equal(new[] { "Throttle lockout did not change." }, tablet.Alerts);
+        Assert.All(tablet.SettingsRead, path => Assert.Equal("throttle_lockout_enabled", path));
         Assert.True(tablet.Now >= Bbs757EfbPressRunner.FileMaxMs, "the file is read for two seconds");
     }
 
     [Fact]
     public async Task A_settings_switch_the_file_follows_says_nothing()
     {
-        var sync = Switch("Sync barometers", "tgl:SYNC BAROMETERS", on: false);
-        var tablet = new FakeTablet(PageOf("SETTINGS", "AIRCRAFT", sync));
-        tablet.File["baro_sync"] = Bbs757Value.Of(false);
-        var press = tablet.Press(sync);
+        var lockout = Switch("Throttle lockout", "tgl:THROTTLE LOCKOUT", on: false);
+        var tablet = new FakeTablet(PageOf("SETTINGS", "AIRCRAFT", lockout));
+        tablet.File["throttle_lockout_enabled"] = Bbs757Value.Of(false);
+        var press = tablet.Press(lockout);
         tablet.OnTap = _ =>
         {
-            tablet.File["baro_sync"] = Bbs757Value.Of(true);
-            tablet.Show(PageOf("SETTINGS", "AIRCRAFT", sync with { On = true }));
+            tablet.File["throttle_lockout_enabled"] = Bbs757Value.Of(true);
+            tablet.Show(PageOf("SETTINGS", "AIRCRAFT", lockout with { On = true }));
         };
 
         await tablet.Runner().SwitchAsync(press, wantOn: true, CancellationToken.None);
