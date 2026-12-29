@@ -49,4 +49,31 @@ public sealed class C680EngineDisplayedValuesTests : IDisposable
     public void Output_P_says_not_read_for_a_value_it_could_not_read()
         => Assert.Equal("N1 not read and 92.0 percent, N2 not read and 90.0 percent, levers not read and 70 percent",
             SkywardC680Definition.EnginesWords(null, 92, null, 90, null, 70));
+
+    [Theory]
+    [InlineData(0.5, false, 0.0)]      // the leftover of a stopped engine, MSFS 2020
+    [InlineData(1.17, false, 0.0)]     // the same, MSFS 2024
+    [InlineData(1.17, true, 0.0)]
+    [InlineData(90, false, 80.0)]
+    [InlineData(90, true, 160.0)]      // a running engine under 160 shows 160
+    [InlineData(1139.9, true, 1120.0)]
+    public void Fuel_flow_is_what_the_strip_shows(double pph, bool running, double shown)
+        => Assert.Equal(shown, SkywardC680Definition.DisplayedFuelFlow(pph, running));
+
+    [Fact]
+    public void Fuel_flow_not_read_stays_not_read() => Assert.Null(SkywardC680Definition.DisplayedFuelFlow(null, false));
+
+    [Theory]
+    [InlineData("C680_FF_L", "C680_COMB_L")]
+    [InlineData("C680_FF_R", "C680_COMB_R")]
+    public void Fuel_flow_rows_say_what_the_strip_shows(string row, string engine)
+    {
+        var def = new SkywardC680Definition();
+        def.SetLiveForTest(engine, 0);
+        Assert.True(def.TryGetDisplayOverride(row, 1.17, out var stopped));
+        Assert.Equal("0", stopped);
+        def.SetLiveForTest(engine, 1);
+        Assert.True(def.TryGetDisplayOverride(row, 1139.9, out var running));
+        Assert.Equal("1120", running);
+    }
 }

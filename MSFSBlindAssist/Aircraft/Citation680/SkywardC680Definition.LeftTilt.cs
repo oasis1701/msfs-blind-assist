@@ -29,6 +29,21 @@ public partial class SkywardC680Definition
     /// <summary>The ITT the MFD's ITT gauge shows for an engine: the EISPublisher's itt_n topic.</summary>
     internal static string DisplayedItt(int engine) => $"TURB ENG ITT:{engine}";
 
+    /// <summary>
+    /// The fuel flow the MFD's FUEL PPH row shows: down to a step of 20 pounds per hour, and 160 for a running engine
+    /// under that (SovereignMfdPlugins.js formatFuelFlow, package 1.0.7). A stopped engine never reads 0 in the sim: 0.5
+    /// on MSFS 2020 (2026-12-09), 1.17 on MSFS 2024 (2026-12-29), while the row shows 0.
+    /// </summary>
+    internal static double? DisplayedFuelFlow(double? pph, bool running)
+        => pph is not { } v || !double.IsFinite(v) ? null : running && v > 7 && v < 160 ? 160 : Math.Floor(v / 20) * 20;
+
+    private bool TryFuelFlowDisplay(string varKey, double value, out string displayText)
+    {
+        displayText = varKey is "C680_FF_L" or "C680_FF_R"
+            ? N(DisplayedFuelFlow(value, Live(varKey == "C680_FF_L" ? "C680_COMB_L" : "C680_COMB_R") > 0.5)) : string.Empty;
+        return displayText.Length > 0;
+    }
+
     private static Dictionary<string, SimVarDefinition> BuildLeftTiltVariables()
     {
         var v = new Dictionary<string, SimVarDefinition>();

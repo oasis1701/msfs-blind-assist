@@ -86,10 +86,10 @@ public partial class SkywardC680Definition
                 return true;
             }
             case HotkeyAction.ReadFuelQuantity:
-                ann.AnnounceImmediate($"Fuel left {N(ReadNow(sc, "C680_FUEL_L_LB"))}, right {N(ReadNow(sc, "C680_FUEL_R_LB"))}, total {N(ReadNow(sc, "C680_FUEL_TOTAL_LB"))} pounds; fuel flow {N(Floor(ReadNow(sc, "C680_FF_L")))} and {N(Floor(ReadNow(sc, "C680_FF_R")))} pounds per hour");
+                ann.AnnounceImmediate($"Fuel left {N(ReadNow(sc, "C680_FUEL_L_LB"))}, right {N(ReadNow(sc, "C680_FUEL_R_LB"))}, total {N(ReadNow(sc, "C680_FUEL_TOTAL_LB"))} pounds; fuel flow {N(FuelFlowNow(sc, "L"))} and {N(FuelFlowNow(sc, "R"))} pounds per hour");
                 return true;
             case HotkeyAction.ReadFuelInfo:
-                ann.AnnounceImmediate($"Fuel left {Kg(ReadNow(sc, "C680_FUEL_L_LB"))}, right {Kg(ReadNow(sc, "C680_FUEL_R_LB"))}, total {Kg(ReadNow(sc, "C680_FUEL_TOTAL_LB"))} kilograms; fuel flow {N(Floor(KgValue(ReadNow(sc, "C680_FF_L"))))} and {N(Floor(KgValue(ReadNow(sc, "C680_FF_R"))))} kilograms per hour");
+                ann.AnnounceImmediate($"Fuel left {Kg(ReadNow(sc, "C680_FUEL_L_LB"))}, right {Kg(ReadNow(sc, "C680_FUEL_R_LB"))}, total {Kg(ReadNow(sc, "C680_FUEL_TOTAL_LB"))} kilograms; fuel flow {Kg(FuelFlowNow(sc, "L"))} and {Kg(FuelFlowNow(sc, "R"))} kilograms per hour");
                 return true;
             // W pounds, Shift+W kilograms, as on every other aircraft.
             case HotkeyAction.ReadWaypointInfo:
@@ -337,9 +337,8 @@ public partial class SkywardC680Definition
         catch (Exception) { return ""; }
     }
 
-    // Fuel flow rounds down: a stopped engine reports a leftover 0.5 pounds per hour (2026-12-09), which rounded to "1".
-    private static double? Floor(double? v) => v == null ? null : Math.Floor(v.Value);
-    private static double? KgValue(double? lb) => lb / 2.20462;
+    private static double? FuelFlowNow(SimConnectManager sc, string side)
+        => DisplayedFuelFlow(ReadNow(sc, "C680_FF_" + side), ReadNow(sc, "C680_COMB_" + side) > 0.5);
 
     private static string Kg(double? lb) => lb == null ? "not read" : (lb.Value / 2.20462).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
 
