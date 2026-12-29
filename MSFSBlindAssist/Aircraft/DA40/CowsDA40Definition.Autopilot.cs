@@ -760,6 +760,12 @@ public partial class CowsDA40Definition
     /// The GFC 700's own health, which is read-only and belongs in the scan rather than
     /// among the controls: there is nothing for a pilot to press here, only something to
     /// check before relying on the autopilot.
+    ///
+    /// The selected values and modes never go on this Ctrl+3 status display. Each is a control
+    /// that reads its own position when you tab to it, and a scan does not repeat controls
+    /// (ScansDoNotRepeatControls). The values announce themselves on settle when anything moves
+    /// them, and output mode + A, H, S and V answer with the current value and the selected one
+    /// together.
     /// </summary>
     private static readonly List<string> AutopilotDisplayRows = new()
     {
@@ -791,16 +797,6 @@ public partial class CowsDA40Definition
         "DA40_AP_HDG_SET",
         "DA40_AP_CRS_SET",
     };
-
-    /// <summary>
-    /// Empty and not registered: the selected values and modes never go on this panel's Ctrl+3
-    /// status display. Each is a control that reads its own position when you tab to it, and a
-    /// scan does not repeat controls (ScansDoNotRepeatControls). The values announce themselves
-    /// on settle when anything moves them, and output mode + A, H, S and V answer with the
-    /// current value and the selected one together. The panel's read-only rows are
-    /// <see cref="AutopilotDisplayRows"/>.
-    /// </summary>
-    private static readonly List<string> AutopilotDisplay = new();
 
     // Empty, but registered: a display-only panel needs its controls entry or it renders nothing
     // (HS-5). The FD key is on the GFC 700 panel.

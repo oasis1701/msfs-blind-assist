@@ -19,7 +19,7 @@ The text is verbatim from the CLAUDE.md invariants PR #242 added; where two bull
 
 ## DA40A-4
 
-- The DA40 heading bug and course knob live on the **GFC 700 panel, not Radios** — they are PFD bezel knobs (which is why they started beside the radio knobs) but functionally they are what the autopilot flies. MOVED, never copied: two panels showing one knob lets a pilot set it in one place and read a stale value in the other (`TheAutopilotOwnsTheHeadingBugAndCourse` pins both halves). `AutopilotDisplay` is EMPTY for the same reason — every selected value is already a control, and a control shows its own value. → [da40.md](../da40.md)
+- The DA40 heading bug and course knob live on the **GFC 700 panel, not Radios** — they are PFD bezel knobs (which is why they started beside the radio knobs) but functionally they are what the autopilot flies. MOVED, never copied: two panels showing one knob lets a pilot set it in one place and read a stale value in the other (`TheAutopilotOwnsTheHeadingBugAndCourse` pins both halves). The panel's status display (`AutopilotDisplayRows`) leaves the selected values out for the same reason — every selected value is already a control, and a control shows its own value. → [da40.md](../da40.md)
 - The **FD key** moved to the GFC 700 panel too (2026-10-27): it is one of the GFC 700's keys, beside AP, and sat alone on the Flight Director panel. That panel keeps the command bars' pitch and bank and an empty controls entry, since a display-only panel without one renders nothing (HS-5). `TheMasterAndFlightDirectorAreButtonsOnTheGfc700Panel` pins the move.
 
 ## DA40A-5
@@ -28,7 +28,7 @@ The text is verbatim from the CLAUDE.md invariants PR #242 added; where two bull
 
 ## DA40A-6
 
-- **⚠️ RETRACTED: "COM IGNORES `COM_STBY_RADIO_SET_HZ` AND IS 25 kHz ONLY" IS WRONG, AND THE BCD16 IT JUSTIFIED WAS THE "COM TUNING IS UNRELIABLE" BUG.** Re-measured live on the DA40: `121705000 (>K:COM_STBY_RADIO_SET_HZ)` reads back **121.705** and `118185000 (>K:COM2_STBY_RADIO_SET_HZ)` reads back **118.185** — full 8.33 kHz resolution on both radios. BCD16 carries four digits, so it could not express `.705` at all and silently ROUNDED every 8.33 channel to the nearest 25 kHz. BOTH radio families now take RAW HERTZ (`NAV{n}_STBY_SET_HZ`, `COM_STBY_RADIO_SET_HZ`/`COM2_STBY_RADIO_SET_HZ`) and differ only in the event name. `ComBcd16` is retained with its test because the encoding is correct for what it is; nothing in the tuning path calls it. → [da40.md](../da40.md)
+- **⚠️ RETRACTED: "COM IGNORES `COM_STBY_RADIO_SET_HZ` AND IS 25 kHz ONLY" IS WRONG, AND THE BCD16 IT JUSTIFIED WAS THE "COM TUNING IS UNRELIABLE" BUG.** Re-measured live on the DA40: `121705000 (>K:COM_STBY_RADIO_SET_HZ)` reads back **121.705** and `118185000 (>K:COM2_STBY_RADIO_SET_HZ)` reads back **118.185** — full 8.33 kHz resolution on both radios. BCD16 carries four digits, so it could not express `.705` at all and silently ROUNDED every 8.33 channel to the nearest 25 kHz. BOTH radio families now take RAW HERTZ (`NAV{n}_STBY_SET_HZ`, `COM_STBY_RADIO_SET_HZ`/`COM2_STBY_RADIO_SET_HZ`) and differ only in the event name. → [da40.md](../da40.md)
 
 ## DA40A-7
 

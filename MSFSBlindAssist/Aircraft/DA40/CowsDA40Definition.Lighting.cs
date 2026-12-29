@@ -198,10 +198,6 @@ public partial class CowsDA40Definition
             case "DA40_LIGHT_CABIN_BAGGAGE":
                 simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"3 {on} (>K:2:CABIN_LIGHTS_SET)"));
                 return true;
-
-            case "DA40_LIGHT_CABIN_ALL":
-                simConnect.ExecuteCalculatorCodeUnique("(>K:TOGGLE_CABIN_LIGHTS)");
-                return true;
         }
 
         return false;

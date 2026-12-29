@@ -2174,24 +2174,6 @@ public class CowsDA40PanelStructureTests
     }
 
     [Theory]
-    [InlineData(124.80, 0x2480)]
-    [InlineData(118.00, 0x1800)]
-    [InlineData(136.975, 0x3697)]   // the third decimal is LOST - see below
-    [InlineData(127.85, 0x2785)]
-    public void ComFrequenciesEncodeAsBcd16(double mhz, int expected)
-    {
-        // The COM radios take BCD16 and NOTHING else - COM1_STBY_RADIO_SET_HZ was measured
-        // doing nothing at all, while the BCD form moved the standby immediately. The NAV
-        // radios are the opposite, taking raw hertz. Two encodings, one aeroplane.
-        //
-        // BCD16 carries FOUR digits, so it holds 25 kHz spacing and no finer: 136.975
-        // encodes as 0x3697 and comes back 136.97. That is a real limit of the only event
-        // this radio accepts, not a rounding choice - and it is why the help text says
-        // 25 kHz rather than pretending 8.33 channels can be typed.
-        Assert.Equal(expected, CowsDA40Definition.ComBcd16(mhz));
-    }
-
-    [Theory]
     [InlineData(DA40Variant.NG)]
     [InlineData(DA40Variant.XLS)]
     public void EveryPlainReadoutCarriesItsUnit(DA40Variant variant)

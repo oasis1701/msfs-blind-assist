@@ -146,21 +146,6 @@ public partial class CowsDA40Definition
     };
 
     /// <summary>
-    /// A COM frequency as BCD16: 124.80 MHz becomes 0x2480, which is 9344. Used only by its
-    /// test. ⚠️ Never tune with it: four digits cannot express an 8.33 kHz channel (DA40A-6).
-    /// </summary>
-    public static int ComBcd16(double megahertz)
-    {
-        // Only the four digits after the leading "1" are encoded: 124.800 -> 2 4 8 0.
-        int scaled = (int)Math.Round(megahertz * 1000.0) % 100000;   // 24800
-        int d1 = scaled / 10000;                                      // 2
-        int d2 = scaled / 1000 % 10;                                  // 4
-        int d3 = scaled / 100 % 10;                                   // 8
-        int d4 = scaled / 10 % 10;                                    // 0
-        return (d1 << 12) | (d2 << 8) | (d3 << 4) | d4;
-    }
-
-    /// <summary>
     /// Writes one NAV standby and marks it as ours, so the radio's own change is not spoken
     /// over the setter's confirmation. The Radios panel and Ctrl+N both write through here.
     /// </summary>

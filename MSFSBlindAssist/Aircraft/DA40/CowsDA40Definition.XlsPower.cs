@@ -224,9 +224,6 @@ public partial class CowsDA40Definition
         "DA40_XLS_AFR"
     };
 
-    /// <summary>Bar to inches of mercury - the conversion the G1000 itself applies to DISP_MAP.</summary>
-    private const double BarToInHg = 29.53;
-
     /// <summary>
     /// The XLS readouts the generic renderer would get wrong. The DISP_ indications are
     /// L:vars, registered Units = "number" (DA40S-3), so it would say "1010 number"; each

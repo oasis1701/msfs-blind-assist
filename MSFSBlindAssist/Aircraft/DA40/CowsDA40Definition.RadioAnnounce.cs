@@ -172,18 +172,6 @@ public partial class CowsDA40Definition
     internal void MarkRadioTunedByWindow(string varKey) => MarkRadioSetByUs(varKey);
 
     /// <summary>
-    /// A standby FREQUENCY the pilot typed, which the panel field already read back - never
-    /// an autopilot selected value, which shares the "_SET" suffix and nothing else.
-    /// </summary>
-    /// <remarks>
-    /// Used only by its test, which pins which keys are radio standbys. The suppression goes by
-    /// key (see <see cref="MarkRadioSetByUs"/>), never by this category.
-    /// </remarks>
-    internal static bool IsRadioStandbyKey(string key)
-        => key.StartsWith("DA40_RADIO_", StringComparison.Ordinal)
-           && key.EndsWith("_SET", StringComparison.Ordinal);
-
-    /// <summary>
     /// An autopilot setter just SPOKE <paramref name="value"/>: that is now what the pilot last
     /// heard, so the settle measures the next change from it.
     ///
