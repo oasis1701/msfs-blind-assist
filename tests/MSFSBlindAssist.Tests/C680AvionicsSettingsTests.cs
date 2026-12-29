@@ -56,6 +56,22 @@ public class C680AvionicsSettingsTests
         finally { CultureInfo.CurrentCulture = prior; }
     }
 
+    [Fact]
+    public void The_script_sets_the_avionics_own_settings_before_it_falls_back_to_the_bus()
+    {
+        // MSFS 2024 ignores the bus message: "Radar: WX" was said with the radar in standby (2026-12-29).
+        string js = C680AvionicsSettings.Script(C680AvionicsSettings.For(C680AvionicsSettings.RadarKey, 2), 1);
+        Assert.Contains("\"wxrActive\":true", js);
+        Assert.Contains("\"wxrOperatingMode_4\":\"Weather\"", js);
+        Assert.InRange(js.IndexOf("WeatherRadarUserSettings.getMasterManager", StringComparison.Ordinal), 0, js.IndexOf("RegisterGenericDataListener", StringComparison.Ordinal));
+        Assert.Contains("TrafficUserSettings.getManager", js);
+        Assert.Contains("'refused'", js);
+    }
+
+    [Fact]
+    public async Task A_setting_the_avionics_refuse_is_not_reported_as_sent()
+        => Assert.False(await C680AvionicsSettings.SendAndConfirmAsync(_ => Task.FromResult("refused"), "x", _ => Task.CompletedTask));
+
     [Theory]
     [InlineData("C680_FO_XPDR_MODE", 1, "1 (>A:TRANSPONDER STATE:1, number)")]
     [InlineData("C680_FO_XPDR_MODE", 4, "4 (>A:TRANSPONDER STATE:1, number)")]

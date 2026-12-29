@@ -11,7 +11,10 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// The wire form is the SDK's own sync (msfssdk.js <c>EventBusListenerSync</c>, <c>DefaultUserSettingManager</c>):
 /// a GenericDataListener message <c>wt.eb.evt</c> carrying <c>usersetting_sync_&lt;name&gt;</c> with
 /// <c>{value, syncTime}</c>. Measured live 2026-12-09 on MSFS 2020 (WT G3000): the touchscreen's Transponder and
-/// Weather Radar Settings pages showed each value sent. Pure: builds the script, sends nothing.
+/// Weather Radar Settings pages showed each value sent. MSFS 2024's avionics ignore that message (the First Officer said
+/// "Radar: WX" with the radar in standby, 2026-12-29), so the script sets the avionics' own setting objects in the MFD
+/// view (<c>WeatherRadarUserSettings</c>, <c>TrafficUserSettings</c>), which every display follows, and reads them back;
+/// the message is what is left where the view has no such objects. Pure: builds the script, sends nothing.
 /// </summary>
 internal static class C680AvionicsSettings
 {
@@ -95,9 +98,10 @@ internal static class C680AvionicsSettings
     }
 
     /// <summary>
-    /// The script that sends <paramref name="settings"/> on the bus, stamped with <paramref name="syncTimeMs"/>. The
-    /// listener it opens in the view is kept for the next send; a send made before it is ready waits for it. Returns
-    /// "sent" or "queued" in the view.
+    /// The script that sets <paramref name="settings"/> on the avionics' own setting objects and answers "sent" when they
+    /// read back so, else "refused". Where the view lacks them it sends them on the bus, stamped with
+    /// <paramref name="syncTimeMs"/>: the listener it opens in the view is kept for the next send, a send made before it
+    /// is ready waits for it, and it answers "sent" or "queued".
     /// </summary>
     public static string Script(IReadOnlyList<(string Name, object Value)> settings, long syncTimeMs)
     {
@@ -107,7 +111,14 @@ internal static class C680AvionicsSettings
             ["data"] = new Dictionary<string, object> { ["value"] = s.Value, ["syncTime"] = syncTimeMs },
             ["isCached"] = true,
         }));
+        string values = JsonSerializer.Serialize(settings.ToDictionary(s => s.Name, s => s.Value));
         return "(function(){var w=window;var d=" + data + ";"
+            // The avionics' own setting objects first, read back; the bus message only where the view has none of them.
+            + "var v=" + values + ",e=document.querySelector('wtg3000-mfd'),i=e&&(e.fsInstrument||e.instrument),own={};"
+            + "[function(){return w.wtg3000common.WeatherRadarUserSettings.getMasterManager(i.bus);},function(){return w.garminsdk.TrafficUserSettings.getManager(i.bus);}]"
+            + ".forEach(function(m){try{m().getAllSettings().forEach(function(s){own[s.definition.name]=s;});}catch(x){}});"
+            + "var n=Object.keys(v);if(n.every(function(k){return own[k];})){n.forEach(function(k){own[k].value=v[k];});"
+            + "return n.every(function(k){return own[k].value===v[k];})?'sent':'refused';}"
             + "function send(){w.__MSFSBA_C680_BUS.send('wt.eb.evt',{busId:" + BusId + ",packagedId:Math.floor(Math.random()*1e9),data:d});}"
             + "if(w.__MSFSBA_C680_BUS_READY){send();return 'sent';}"
             + "if(!w.__MSFSBA_C680_BUS){w.__MSFSBA_C680_BUS_Q=[];w.__MSFSBA_C680_BUS=RegisterGenericDataListener(function(){"
