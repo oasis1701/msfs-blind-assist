@@ -532,6 +532,9 @@
     }
     out("L-GEN-OUTPUT", "Left generator"); out("R-GEN-OUTPUT", "Right generator"); out("APU-GEN-OUTPUT", "APU generator");
     out("L-BATT-OUTPUT", "Left battery"); out("R-BATT-OUTPUT", "Right battery");
+    // External power is a circle, green on line and white off it, cart or no cart (measured 2026-12-29, MSFS 2024).
+    var ext = root.querySelector("[id='EXT-PWR-GEN']"), extColour = ext && visible(ext) ? colorOf(ext) : "";
+    if (extColour) rows.push("External power: " + (extColour === "green" ? "online" : "offline"));
     out("L-TRU", "Left TRU"); out("R-TRU", "Right TRU");
     var buses = ["L-AVN", "L-INT", "L-ELEC", "L-EMER", "R-AVN", "R-INT", "R-ELEC", "R-EMER"], on = [], offl = [];
     for (var i = 0; i < buses.length; i++) {

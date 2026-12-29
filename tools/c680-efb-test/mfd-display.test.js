@@ -311,3 +311,12 @@ test('the Traffic Map reports no traffic while its layer is hidden (TCAS standby
   withTrafficPane([intruder('TrafficAdvisory', 2, 0, 0, 0)], { key: 'connext-weather' });
   assert.strictEqual(JSON.parse(A.pane('left')).traffic, undefined);
 });
+
+test('the Electrical synoptic says whether external power is on line (measured 2026-12-29)', () => {
+  const page = colour => '<div class="display-pane display-pane-left"><div class="display-pane-content"><svg><g id="Electrical">' +
+    (colour ? '<circle id="EXT-PWR-GEN" stroke="' + colour + '"></circle>' : '') + '</g></svg></div></div>';
+  const said = colour => JSON.parse(load(page(colour)).pane('left')).rows.filter(x => /^External power/.test(x));
+  assert.deepStrictEqual(said('#00BF4A'), ['External power: online']);
+  assert.deepStrictEqual(said('white'), ['External power: offline']);
+  assert.deepStrictEqual(said(''), []);
+});
