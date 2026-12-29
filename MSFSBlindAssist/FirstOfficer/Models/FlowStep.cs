@@ -265,7 +265,7 @@ public class FlowStep<TState> : IFlowStepDispatch
     public Func<TState, bool>? LeaveAloneWhen { get; set; }
 
     /// <summary>What is spoken when <see cref="LeaveAloneWhen"/> holds. Say what stays as it is.
-    /// Defaults to "Skipping: {AnnounceText}".</summary>
+    /// Defaults to "Skipping: {AnnounceText}". Steps left alone for the same reason say it once a run.</summary>
     public string? LeaveAloneText { get; set; }
 
     // -----------------------------------------------------------------------

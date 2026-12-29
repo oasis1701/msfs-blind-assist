@@ -265,6 +265,7 @@ public class FlowManager<TExec, TState>
         // steps, in a pause, a wait, a verify or the inter-step delay. Each of those once caught
         // its own cancellation and raised FlowCancelled without a word, so Stop was silent
         // unless it landed exactly between two steps.
+        string? leftAloneSaid = null;
         try
         {
             for (int i = 0; i < flow.Steps.Count; i++)
@@ -296,8 +297,11 @@ public class FlowManager<TExec, TState>
                 // the aircraft is already there.
                 if (step.LeaveAloneWhen != null && _state.IsAvailable && step.LeaveAloneWhen(_state))
                 {
-                    await RecordSkipAsync(flow, step, i,
-                        step.LeaveAloneText ?? $"Skipping: {step.AnnounceText}", ct);
+                    // Steps in a row left alone for one reason say it once: the C680's four APU steps with external
+                    // power on said "External power is on line: APU left alone." four times (2026-12-29).
+                    string why = step.LeaveAloneText ?? $"Skipping: {step.AnnounceText}";
+                    await RecordSkipAsync(flow, step, i, why == leftAloneSaid ? null : why, ct);
+                    leftAloneSaid = why;
                     continue;
                 }
 

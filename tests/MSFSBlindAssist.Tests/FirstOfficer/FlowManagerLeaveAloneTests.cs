@@ -117,6 +117,19 @@ public class FlowManagerLeaveAloneTests
     }
 
     [Fact]
+    public async Task Steps_left_alone_for_one_reason_say_it_once_and_another_reason_is_said()
+    {
+        var h = new Harness();
+
+        await h.RunAsync(Flow(Step("A", _ => true, Reason), Step("B", _ => true, Reason), Step("C", _ => true, "Other."), Step("D")));
+
+        Assert.Equal(new[] { "D" }, h.Executor.Sent.ToArray());
+        Assert.Single(h.Speech.All, Reason);
+        Assert.Contains("Other.", h.Speech.All);
+        Assert.Equal(new[] { "A", "B", "C" }, h.SkippedEvents);
+    }
+
+    [Fact]
     public async Task A_step_whose_state_allows_it_runs_as_before()
     {
         var h = new Harness();
