@@ -729,7 +729,7 @@ Full explanations: [COWS Diamond DA40](diamond-da40.md). The keys are the same o
 ### Output keys {#output-keys-da40}
 
 - **Output Alt+P** — Open the G1000 PFD window.
-- **Output Alt+M**, **Alt+N** — Open the G1000 MFD window.
+- **Output Alt+M** — Open the G1000 MFD window.
 - **Output Alt+E** — Read the CAS messages showing now.
 - **Output Alt+S** — Open the engine window, every gauge with its arc.
 - **Output Alt+I** — The standby instruments, with a caged or toppled gyro warning.
@@ -750,16 +750,19 @@ B reads both altimeters, L reads UP, T/O or LDG, Shift+G says "Fixed gear", F an
 
 ### G1000 windows (Output Alt+P and Alt+M) {#g1000-windows-da40}
 
-- **Arrow keys** — Read; **Enter** presses the softkey on the selected row.
-- **Shift+Enter** — FMS cursor on or off.
-- **Ctrl+Left/Right** — Large FMS knob. **Ctrl+Up/Down** — Small FMS knob. **Ctrl+Enter** — ENT.
-- **Ctrl+D** Direct-To, **Ctrl+F** Flight Plan, **Ctrl+P** Procedures, **Ctrl+E** Menu, **Ctrl+L** Clear.
-- **Ctrl+G** — List every page and open one. **Ctrl+T** — Type an ident into the waypoint box.
-- **Ctrl+Shift+L** — Close a window open over the page.
-- **Ctrl+Page Up/Down** — Map range.
-- **Alt+Up/Down**, **Alt+Left/Right** — COM tuning; with **Ctrl+Alt**, NAV tuning (PFD window).
-- **Alt+Enter**, **Ctrl+Alt+Enter** — Move the COM or NAV tuning box. **Alt+Shift+Enter**, **Ctrl+Alt+Shift+Enter** — Swap COM or NAV.
-- **Ctrl+Shift+Up/Down** — Baro knob.
+- **Up**, **Down** — Move through the lines. Each says what it is (button, edit, combo box and so on).
+- **Enter** — Act on the line. An edit line takes what you typed in the scratchpad.
+- **Alt+S** — To the scratchpad. **Escape** there empties it.
+- **Alt+K** — To the softkeys, where **Enter** presses one.
+- **Delete** — Remove a flight plan waypoint, or on a heading everything under it. The G1000 asks first.
+- **Plus**, **Minus** — Change a spin button.
+- **Backspace** — Empty the scratchpad, else close the small window or list that is open.
+- **Page Up**, **Page Down** — Previous and next page (MFD).
+- **Alt+F** Flight plan, **Alt+D** Direct-To, **Alt+P** Procedures, **Alt+M** Menu.
+- **Ctrl+Page Up**, **Ctrl+Page Down** — Map range out and in.
+- **F5** — Refresh. **Escape** — Close.
+- On a flight plan waypoint, `/5000` sets its altitude and `/` removes it.
+- In the PFD window, a radio's standby line takes a typed frequency and **Enter** on its active line swaps the two. The Altimeter setting and Transponder lines take a typed value.
 
 ### General keys that differ or don't work here {#general-keys-that-differ-or-don-t-work-here-da40}
 

@@ -416,7 +416,7 @@ public sealed partial class G1000Window
         if (_screen == null) { Say(NoAnswer); return; }
         string answer = await Invoke($"window.__MSFSBA_DA40G1000 && window.__MSFSBA_DA40G1000.goPage({JsonSerializer.Serialize(page)})");
         if (_disposed) return;
-        if (answer.StartsWith("ok|", StringComparison.Ordinal))
+        if (answer == "ok")
         {
             _place.WindowReplaced();
             await AfterAsync(null);

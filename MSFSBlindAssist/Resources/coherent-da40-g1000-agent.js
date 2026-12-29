@@ -17,7 +17,7 @@
 (function () {
     var A = {};
 
-    A.VERSION = 37;
+    A.VERSION = 38;
 
     function visible(el) {
         if (!el) return false;
@@ -26,7 +26,6 @@
         var r = el.getBoundingClientRect();
         return r.width > 0 && r.height > 0;
     }
-    A.visible = visible;
 
     // ⚠️ TEXT THE SCREEN IS NOT SHOWING MUST NOT BE READ, AND textContent SHOWS IT ALL.
     //
@@ -153,14 +152,11 @@
         }
         return null;
     }
-    A.firstVisible = firstVisible;
 
     // ⚠️ classList() returns an ARRAY, so its indexOf is an EXACT-token search. That is
     // right for a whole class name ("cyan", "hide-element") and WRONG for a partial one:
     // classList(e).indexOf("row") never matches "mfd-system-setup-row-right", because no
-    // token IS "row". Two call sites assumed a string and both failed silently - the
-    // cursor read back with no label at all, and pfdPopout called .split on an array,
-    // threw, and left summary() empty so every bezel key announced its fallback text.
+    // token IS "row". Two call sites assumed a string and both failed silently.
     // Use this when the class is a FRAGMENT.
     /// The aeroplane marks something as not-shown under MORE THAN ONE NAME, and they
     /// differ by a single letter: "hide-element" AND "hidden-element" both occur on the
@@ -1096,7 +1092,7 @@
     // NDB and Nearest VOR all announced "NRST - Nearest Airports"; Airport Information
     // announced "WPT - Airport Chart". The pageKey was correct every single time — only the
     // drawn title lagged, and it is not BLANK when it lags, so the page-selector fallback
-    // below never ran. A pilot who jumps with Ctrl+G and is told they are still on the page
+    // below never ran. A pilot who picks a page in the page box and is told they are still on the page
     // they left has no way to tell a stale title from a jump that failed.
     //
     // So the INSTRUMENT decides which page this is — the same rule the cursor, the field
@@ -1145,7 +1141,7 @@
             }
 
             // The GROUP always comes from the model, so the name a pilot hears back is the
-            // name they picked out of the Ctrl+G jump list.
+            // name they picked in the page box.
             return model.group + " - " + ((drawnPage && !stale) ? drawnPage : model.page);
         }
 
@@ -1893,26 +1889,10 @@
         return [];
     };
 
-    /// The checklist the page is showing, or "" off the checklist page.
-    A.checklistTitle = function () {
-        var host = firstVisible(".Da40-checklist-page-container");
-        return host ? text(host.querySelector(".checklist-title")) : "";
-    };
-
     /// Whether a checklist row is ticked: its checkbox carries `completed`.
     A.checklistItemDone = function (item) {
         var box = item && item.querySelector ? item.querySelector(".Da40-checklist-checkbox") : null;
         return !!(box && classList(box).indexOf("completed") >= 0);
-    };
-
-    /// The checklist row the cursor is on, if the checklist page is up and it is a checkable
-    /// item: its element, its words and whether it is ticked.
-    A.checklistFocused = function () {
-        var item = firstVisible(".Da40-checklist-display-list .checklist-focus");
-        if (!item || !item.querySelector(".Da40-checklist-checkbox")) return null;
-        var words = text(item.querySelector(".Da40-checklist-checkbox") || item)
-            .replace(/\.{2,}/g, " ... ").replace(/\s+/g, " ").trim();
-        return { el: item, text: words, done: A.checklistItemDone(item) };
     };
 
     A.checklistPage = function (p) {
@@ -1974,104 +1954,10 @@
         return lines;
     };
 
-    /// The MFD ENGINE page, read a field at a time.
-    ///
-    /// Its lower half is four boxes - Fluids, Electrical, Fuel System, Fuel Calculator -
-    /// and the generic walk rendered each box as ONE line, so a screen reader said
-    /// "Fluids Coolant °C 82 Gearbox °C 81" and, worse,
-    /// "Fuel System FFlow GPH 0.641°C 34 L R Main 14105 Gal 814", in which no value can be
-    /// arrowed to and two numbers run together into a third that does not exist.
-    ///
-    /// Every value on the page is an .engine-page-gauge, and there are exactly two shapes:
-    /// a VERTICAL gauge splits into .gauge-label and .gauge-value, and a HORIZONTAL one
-    /// welds both into a single .gauge-text ("Volts28.2"), which has to be split on the
-    /// numeric tail because the DOM offers no boundary. The fuel calculator uses its own
-    /// .fuel-calculator-field, label and value already separate.
     /// Collapses a line that is immediately repeated. The engine page draws Load % twice
     /// - once in the EIS strip and once in the page body - and a screen reader reading
     /// "Load %: 4  Load %: 4" sounds like a stutter or a fault rather than two gauges.
     /// Adjacent only: two identical values far apart on a page are two real readings.
-    /// WHERE THE G1000 CURSOR IS, which is the single fact that makes the setup pages
-    /// usable and the one nothing was reporting.
-    ///
-    /// On a real G1000 the knobs change PAGES until you push the FMS knob to turn the
-    /// cursor ON; only then do they move between fields and change values. That is why the
-    /// Aux setup page read as completely inert - the knobs were paging (to Navigraph one
-    /// way, the flight plan catalogue the other) and ENT had nothing focused to act on.
-    /// The behaviour was correct; it was simply invisible, and a sighted pilot sees a cyan
-    /// box that a blind one had no equivalent for.
-    ///
-    /// The cursor is the element carrying BOTH "cyan" and "highlight-select". Requiring
-    /// cyan is what separates it from the page selector and the checklist lists, which use
-    /// highlight-select on its own.
-    A.cursorField = function () {
-        // ⚠️ THE CURSOR IS NOT MARKED THE SAME WAY ON EVERY PAGE, which is why it read as
-        // absent on half of them. The setup pages put "cyan" on a "highlight-select"
-        // element; the WPT pages instead add a highlight class to an
-        // "input-component-value" and use no cyan at all - found by counting every class
-        // on the instrument before and after a cursor push and diffing the two, which is
-        // the only way to see a marking you do not already know the name of.
-        //
-        // Requiring cyan alone therefore reported "cursor off" on a page where it was
-        // plainly on. Both markings are accepted; what they have in common is a highlight
-        // class, and the two qualifiers keep the page selector and the checklist lists -
-        // which use bare "highlight-select" - from being mistaken for an edit cursor.
-        var all = document.querySelectorAll("[class*=highlight]");
-
-        for (var i = 0; i < all.length; i++) {
-            var cls = classList(all[i]);
-            // THREE markings, not one. The setup pages use "cyan"; the WPT pages mark an
-            // "input-component-value"; and a NUMERIC field uses "number-input-active".
-            // All three were found by class inventory rather than by being reported.
-            var isCursor = cls.indexOf("cyan") >= 0 ||
-                           cls.indexOf("input-component-value") >= 0 ||
-                           cls.indexOf("number-input-active") >= 0;
-            if (!isCursor) continue;
-            if (!hasClassContaining(all[i], "highlight")) continue;
-            if (!visible(all[i])) continue;
-
-            var value = text(all[i]);
-            var label = "";
-
-            // The row above carries label AND value run together ("Time FormatUTC"), so
-            // the label is what is left once the value is taken off the end.
-            // ⚠️ Do NOT stop at the first ancestor whose class mentions "row". The setup
-            // page nests three of them - row-right inside row-title-right inside row - and
-            // the innermost holds ONLY the value, so stopping there yields no label at all
-            // ("Cursor on. UTC" rather than "Cursor on. Time Format: UTC"). Keep climbing
-            // until a row is found that carries MORE than the value.
-            var e = all[i].parentElement;
-            for (var d = 0; d < 6 && e; d++) {
-                var whole = text(e);
-                if (hasClassContaining(e, "row") &&
-                    whole.length > value.length &&
-                    whole.lastIndexOf(value) === whole.length - value.length) {
-                    label = whole.substring(0, whole.length - value.length).trim();
-                    break;
-                }
-                e = e.parentElement;
-            }
-
-            // TWO CURSOR STATES, and telling them apart is the difference between a
-            // usable setup page and an incomprehensible one. "highlight-select" means the
-            // cursor is ON the field and the knob will move to the NEXT field;
-            // "highlight-active" means the field is OPEN FOR EDITING and the knob is
-            // meant to change it. A pilot who cannot see the box has no other way to know
-            // which of those two things the next turn will do.
-            //
-            // This is also what made the old detector lie: it matched only
-            // "highlight-select", so ACTIVATING a field looked exactly like the cursor
-            // being switched off, and the aeroplane appeared to fight every attempt to
-            // edit anything.
-            var editing = hasClassContaining(all[i], "highlight-active") ||
-                          cls.indexOf("number-input-active") >= 0;
-            var text0 = label ? label + ": " + value : value;
-            return editing ? text0 + ", editing" : text0;
-        }
-
-        return "";
-    };
-
     A.dedupeAdjacent = function (lines) {
         var out = [];
         for (var i = 0; i < lines.length; i++) {
@@ -2145,6 +2031,19 @@
         return whole || "";
     };
 
+    /// The MFD ENGINE page, read a field at a time.
+    ///
+    /// Its lower half is four boxes - Fluids, Electrical, Fuel System, Fuel Calculator -
+    /// and the generic walk rendered each box as ONE line, so a screen reader said
+    /// "Fluids Coolant °C 82 Gearbox °C 81" and, worse,
+    /// "Fuel System FFlow GPH 0.641°C 34 L R Main 14105 Gal 814", in which no value can be
+    /// arrowed to and two numbers run together into a third that does not exist.
+    ///
+    /// Every value on the page is an .engine-page-gauge, and there are exactly two shapes:
+    /// a VERTICAL gauge splits into .gauge-label and .gauge-value, and a HORIZONTAL one
+    /// welds both into a single .gauge-text ("Volts28.2"), which has to be split on the
+    /// numeric tail because the DOM offers no boundary. The fuel calculator uses its own
+    /// .fuel-calculator-field, label and value already separate.
     A.enginePageLines = function (p) {
         var boxes = [
             [".fluids-container", ".fluids-container-label"],
@@ -2425,10 +2324,8 @@
     // Blank slots are real and are reported as blank: on that sub-page keys 2, 6 and 8 do
     // nothing, and a pilot needs to know that rather than wonder whether the key is
     // missing.
-    // ⚠️ THERE IS NO A.press FOR SOFTKEYS, and there must not be one. A softkey press
-    // goes over SimConnect from CowsDA40DisplayForm - see the split described below - and
-    // an A.press(index, side) that lived here was silently overwritten by the bezel
-    // A.press(name) a few lines further down, so it had never once been callable.
+    // ⚠️ THE AGENT HAS NO FUNCTION FOR A SOFTKEY, and must not get one: G1000Window sends
+    // softkeys over SimConnect, see the split described below.
 
     // ---------------------------------------------------- the BEZEL, not the keys
     //
@@ -2451,142 +2348,15 @@
     // The instrument element is the one custom tag that carries the handler —
     // wtg1000-pfd on one screen, wtg1000-mfd on the other — so the lookup asks for the
     // handler rather than for a name, and this agent stays identical on both displays.
-    /// Fire a bezel key AND answer what the display now says, in ONE round trip.
-    ///
-    /// The window used to spend FOUR round trips on a single arrow key - read the summary
-    /// before, fire the key, wait, read the summary again, then scrape - and each one is a
-    /// full socket exchange with the Coherent debugger. Four of those per keystroke is
-    /// what made the whole window feel slow, and no amount of shortening the settle could
-    /// fix it because the round trips, not the wait, were the cost.
-    ///
-    /// Fired and read in the same call, the answer is occasionally the state from just
-    /// BEFORE the key - the page needs a frame. That is why the caller compares it with
-    /// what it last spoke and only then pays for a second look. In the common case, a
-    /// highlight moving inside a list, the value has already changed and one trip is all
-    /// it costs.
-    A.press = function (name) {
-        // ⚠️ ENT ON A CHECKLIST ITEM TICKS IT AND MOVES ON, AND ONLY THE MOVE WAS SAID. The
-        // read-back is the item the cursor lands on, so a pilot working down a checklist
-        // never heard that the item they pressed ENT on was ticked (or, pressed again,
-        // unticked). The item is read before the key and its tick after it.
-        var ck = null;
-        if (/_ENT_Push$/.test(String(name))) {
-            try { ck = A.checklistFocused(); } catch (e) { ck = null; }
-        }
-
-        // ⚠️ AND A NEW CHECKLIST IS NAMED. "Go to Next Checklist?" swaps the checklist on the
-        // same page, so no view change announces it, and the read-back was the new list's
-        // first line with nothing to say which checklist it belonged to.
-        var titleBefore = A.checklistTitle();
-
-        var fired = A.key(name);
-        if (fired !== "ok") return fired;
-        var st = A.state();
-
-        var titleAfter = A.checklistTitle();
-        if (titleBefore && titleAfter && titleAfter !== titleBefore) {
-            var tp = st.split("|");
-            if (tp.length >= 5) {
-                var rest = tp.slice(4).join("|");
-                st = tp.slice(0, 4).join("|") + "|Checklist, " + titleAfter + (rest ? ". " + rest : "");
-            }
-            ck = null;
-        }
-
-        if (ck) {
-            var now = A.checklistItemDone(ck.el);
-            if (now !== ck.done) {
-                var parts = st.split("|");
-                if (parts.length >= 5) {
-                    var said = parts.slice(4).join("|");
-                    parts = parts.slice(0, 4);
-                    // Unticking leaves the cursor where it was, so the item is not said twice.
-                    if (said === ck.text) said = "";
-                    parts.push((now ? "Checked, " : "Unchecked, ") + ck.text + (said ? ". " + said : ""));
-                    st = parts.join("|");
-                }
-            }
-        }
-        return st;
-    };
-
-    /// The display's state as ONE string: "ok|<cursor 0 or 1>|<view>|<focus>|<editing 0 or 1>|<summary>".
-    ///
-    /// The cursor flag is reported SEPARATELY rather than sniffed out of the summary text,
-    /// because the caller has to tell "the cursor just came on" from "the summary happens
-    /// to read the same as last time", and those are different questions. Inferring it
-    /// from a "Cursor on." prefix meant a cursor that armed a frame later looked identical
-    /// to a key that did nothing - which is exactly how pressing the cursor appeared to
-    /// need TWO presses before it said anything.
-    A.state = function () {
-        // THE CURSOR COMES FROM THE INSTRUMENT NOW, not from a colour. A.M.cursor() asks
-        // the page's own scroll controller, which is the flag the aeroplane itself tests,
-        // so it cannot be wrong about a page whose highlight class this reader has never
-        // seen - which is what every previous cursor bug was. The DOM reader stays as the
-        // fallback for the one case the model cannot answer: a display whose instrument
-        // element is not up yet, where A.M.cursor() returns null rather than false.
-        var cursor;
-        var modelCursor = null;
-        try { modelCursor = A.M.cursor(); } catch (e) { modelCursor = null; }
-        if (modelCursor === null) {
-            var domCursor = "";
-            try { domCursor = A.cursorField(); } catch (e) { domCursor = ""; }
-            cursor = domCursor ? "1" : "0";
-        } else {
-            cursor = modelCursor ? "1" : "0";
-        }
-
-        var summary = "";
-        try { summary = A.tidy(A.summary()); } catch (e) { summary = ""; }
-
-        // The VIEW KEY rides along because the caller has to know WHAT it is looking at
-        // before it can decide how long to wait for it. The page selector commits about a
-        // second after the last turn and needs the long settle; a list highlight moves on
-        // the frame it is asked to and waiting a second for it is an eternity.
-        var key = "";
-        try { key = A.M.viewKey(); } catch (e) { key = ""; }
-
-        // A CHANGE OF VIEW SAYS WHERE IT LANDED. Accepting the Catalog's "Activate SimBrief
-        // flight plan?" jumps to the flight plan page, and the readback was "SILVA" - the
-        // leg the new page happened to focus - with nothing to say the page had changed.
-        // The first readback after the view changes leads with the page title (a dialog
-        // already leads with its own question). Only the first: a title on every field of
-        // a page is the "Cursor on" fourteen times over again.
-        if (A._saidView !== undefined && key !== A._saidView && key !== "MessageDialog") {
-            // A window over a page leads with the window's name, not the page behind it.
-            var title = "";
-            try { title = A.M.windowName(key) || A.pageTitle(); } catch (e) { title = ""; }
-            if (title && summary.indexOf(title) < 0) summary = title + (summary ? ", " + summary : "");
-        }
-        A._saidView = key;
-
-        // WHICH field the cursor is on, as a number. Without it the window cannot tell a
-        // knob turn that moved from one that could not - the knob does NOT wrap at the end
-        // of a page, so a pilot at the bottom of a setup page heard the same field read
-        // back a dozen times with nothing to say it was the last one.
-        var focus = "";
-        // AND WHETHER THAT FIELD IS OPEN FOR EDITING. Inside an open number the large knob
-        // moves between its DIGITS and the focus stays put, so without this every digit
-        // move read as the knob stopping at the page's end: "0400.0, editing, end of the
-        // page" on the ADF frequency (2026-10-26). The same two sources the readback's
-        // ", editing" comes from: the model's field, else the DOM cursor's highlight.
-        var editing = "0";
+    A.key = function (name) {
+        var el = document.querySelector("wtg1000-mfd") || document.querySelector("wtg1000-pfd");
+        if (!el || typeof el.onInteractionEvent !== "function") return "no instrument";
         try {
-            var f = A.M.fields();
-            for (var i = 0; i < f.length; i++) {
-                if (f[i].focused) { focus = String(i); if (f[i].active) editing = "1"; break; }
-            }
-        } catch (e) { focus = ""; }
-        if (editing === "0") {
-            try { if (/, editing$/.test(A.cursorField())) editing = "1"; } catch (e) { }
+            el.onInteractionEvent([name]);
+            return "ok";
+        } catch (e) {
+            return "error " + e;
         }
-
-        return "ok|" + cursor + "|" + key + "|" + focus + "|" + editing + "|" + summary;
-    };
-
-    /// Type an ident into whatever text field the cursor is on.
-    A.typeIdent = function (str) {
-        try { return A.M.type(str); } catch (e) { return "error " + e; }
     };
 
     /// What the aeroplane resolved the typed ident to, once its search has run.
@@ -2632,81 +2402,9 @@
         return out.join(String.fromCharCode(10));
     };
 
-    /// Open a page directly, then answer with the same state string a key press does.
+    /// Opens a page or a PFD window directly: "ok", or why not.
     A.goPage = function (key) {
-        var r;
-        try { r = A.M.goPage(key); } catch (e) { r = "error " + e; }
-        if (r !== "ok") return r;
-        return A.state();
-    };
-
-    A.key = function (name) {
-        var el = document.querySelector("wtg1000-mfd") || document.querySelector("wtg1000-pfd");
-        if (!el || typeof el.onInteractionEvent !== "function") return "no instrument";
-        try {
-            el.onInteractionEvent([name]);
-            return "ok";
-        } catch (e) {
-            return "error " + e;
-        }
-    };
-
-    // ------------------------------------------------- what to say after a key
-    //
-    // THE FIRST TURN OF THE FMS KNOB DOES NOT CHANGE THE PAGE. It opens the page
-    // SELECTOR, showing where you are; the next turn moves. That is how the real G1000
-    // behaves and it is deliberately not smoothed over here — a sighted pilot gets the
-    // same two-step, and quietly sending a second turn would make the knob skip a page
-    // every time the selector had closed.
-    //
-    // But it does mean that reading back the page TITLE after a turn reports the page the
-    // pilot is still on, which sounds exactly like a key that did nothing. So while the
-    // selector is up, what gets spoken is the SELECTOR: the group and page it is offering.
-    /// The PFD's open window, which is its equivalent of the MFD's page.
-    ///
-    /// The PFD has no .nav-data-bar-page-title - that is an MFD thing - so A.summary()
-    /// fell all the way through to A.pageTitle() and answered every bezel key on the PFD
-    /// with a page name that does not exist there. Exactly the fault the MFD had when it
-    /// said "CHKLST - Checklist" to everything, one display over.
-    ///
-    /// What a PFD keystroke actually changes is which POPOUT is open - nearest airports,
-    /// the timer, the transponder - and which entry inside it is selected. A popout is
-    /// open iff its opacity is non-zero: they all stay display:block and full size whether
-    /// open or shut, which is the trap this aeroplane has sprung four times now.
-    A.pfdPopout = function () {
-        // ⚠️ PFD ONLY, and this was NOT belt-and-braces - it fired on the MFD and said
-        // "mfd pageselect, System Setup" to a pilot, because the MFD's own page selector
-        // is itself a .popout-dialog. The MFD has its own, better branches for the
-        // selector and the page menu further down summary(); this one exists purely
-        // because the PFD has no page title to fall back on.
-        if (A.side() !== "PFD") return "";
-
-        var dialogs = document.querySelectorAll(".popout-dialog");
-
-        for (var i = 0; i < dialogs.length; i++) {
-            var d = dialogs[i];
-            if (!visible(d)) continue;
-            if (parseFloat(window.getComputedStyle(d).opacity || "1") < 0.05) continue;
-
-            // The class carries the identity ("pfd-nearest-airport"); turn it into words
-            // rather than reading a CSS class name aloud.
-            var name = "";
-            var parts = classList(d);
-            for (var c = 0; c < parts.length; c++) {
-                var t = parts[c];
-                if (!t || t === "popout-dialog" || t === "open" || t === "subview") continue;
-                name = t.replace(/^pfd-/, "").replace(/-/g, " ");
-                break;
-            }
-            if (!name) continue;
-
-            var chosen = d.querySelector(".highlight-select");
-            var entry = chosen && visible(chosen) ? text(chosen) : "";
-
-            return name + (entry ? ", " + entry : "");
-        }
-
-        return "";
+        try { return A.M.goPage(key); } catch (e) { return "error " + e; }
     };
 
     // ================================================== THE INSTRUMENT'S OWN VIEW MODEL
@@ -2789,8 +2487,7 @@
             // ⚠️ AIRPORT INFORMATION KEEPS ITS CURSOR ON A SUB-PAGE. Its own processHEvent
             // answers UPPER_PUSH by focusing or blurring `currentPage` (Info, DP, STAR, APR or
             // WX) and never enables the view's scroll controller, so this answered "off" with
-            // the cursor on and every Shift+Enter there said "Cursor off" (2024 G1000, DA40,
-            // 2026-10-26). It is the only view on the 2024 MFD with a currentPage.
+            // the cursor on (2024 G1000, DA40, 2026-10-26). It is the only view on the 2024 MFD with a currentPage.
             var sub = A.M.get(view.currentPage);
             return !!(sub && sub.isFocused === true);
         } catch (e) { return null; }
@@ -3359,36 +3056,6 @@
         }
     };
 
-    A.M.focused = function () {
-        var f = A.M.fields();
-        for (var i = 0; i < f.length; i++) if (f[i].focused) return f[i];
-        return null;
-    };
-
-    /// A LIST - the page selector, a page menu, or the choices behind a setup field. All
-    /// three are the same newer-framework list component, so one reader serves them all.
-    A.M.list = function () {
-        var view = A.M.view();
-        var lr = view ? A.M.inst(view.listRef) : null;
-        if (!lr) return null;
-
-        var items = [];
-        try {
-            var ic = (lr.itemsContainer && lr.itemsContainer.instance)
-                ? lr.itemsContainer.instance : lr.itemsContainer;
-            var kids = (ic && ic.children) ? ic.children : [];
-            for (var i = 0; i < kids.length; i++) {
-                var v = text(kids[i]);
-                if (v) items.push(v);
-            }
-        } catch (e) { }
-
-        var sel = -1;
-        try { sel = lr.getSelectedIndex(); } catch (e) { }
-        if (!items.length) return null;
-        return { items: items, sel: sel, len: items.length };
-    };
-
     /// The text input the pilot is on, if any. Preferring the ACTIVATED one matters: a
     /// page can hold several boxes and only the open one is being typed into.
     A.M.input = function () {
@@ -3426,9 +3093,8 @@
         // ⚠️ AND NOW THE OTHER FRAMEWORK, WITHOUT WHICH TYPING WAS DEAD ON THE ONE PAGE THAT
         // NEEDS IT MOST. This function used to give up at the top on `!view.scrollController`,
         // so on the FLIGHT PLAN PAGE - whose scroll controller is EMPTY, because it is built on
-        // G1000UiControl - it always returned null and Ctrl+T answered "Nothing to type into.
-        // Put the cursor on a waypoint field first." at a pilot whose cursor was sitting
-        // exactly where it should be, on the destination box.
+        // G1000UiControl - it always returned null with the cursor sitting exactly where it
+        // should be, on the destination box.
         //
         // The READER was taught to walk both frameworks when the flight plan page first read
         // as dead. This, the WRITER, was not, and the split went unnoticed because reading the
@@ -3449,36 +3115,6 @@
         } catch (e) { }
 
         return best || fallback;
-    };
-
-    /// Which character of a text field the knob is sitting on. A pilot editing an ident one
-    /// character at a time has no other way to know where in the box they are.
-    /// ⚠️ THE POSITION IS NEWS ONLY WHEN IT MOVES. Spelling an ident is dozens of knob
-    /// clicks, and this said "character 1" before every one of them: "character 1, A",
-    /// "character 1, B", "character 1, C" as the pilot cycled ONE letter. Reported from the
-    /// cockpit as "clunky as hell", and the ruling is exact - "I should only say the number
-    /// of the character when moving to it first, and then when pressing up and down... just
-    /// say A, B, C".
-    ///
-    /// So the LOWER knob, which steps between characters, changes the index and earns the
-    /// number; the UPPER knob, which cycles the character in place, does not and answers
-    /// with the letter alone. Nothing here has to know which knob was turned - the index
-    /// itself is the signal, which is why this is a comparison and not a key-name test.
-    ///
-    /// Returning to a position later says its number again, because the pilot has moved.
-    A.M.charSay = function () {
-        var ic = A.M.input();
-        if (!ic) return "";
-        try {
-            var t = ic.dataEntry.text, i = ic.dataEntry.highlightIndex;
-            var ch = t.charAt(i);
-            var said = (ch === "_" || ch === "") ? "blank" : ch;
-
-            var moved = (A.M._edIdx !== i);
-            A.M._edIdx = i;
-
-            return moved ? ("character " + (i + 1) + ", " + said) : said;
-        } catch (e) { return ""; }
     };
 
     /// TYPE AN IDENT. This is the display's own text input driven at full speed rather than
@@ -3771,79 +3407,6 @@
             if (parts.length) return parts.join(", ");
         }
         return text(el2);
-    };
-
-    A.M.f2Say = function () {
-        var view = A.M.view();
-        if (!view) return "";
-
-        var roots = A.M.f2Roots(view);
-        for (var i = 0; i < roots.length; i++) {
-            var focused = false;
-            try { focused = !!roots[i].isFocused; } catch (e) { }
-            if (!focused) continue;
-
-            var chain = A.M.f2Chain(roots[i]);
-            var t2 = "";
-            // Deepest first: the innermost thing with any text of its own is the one the
-            // cursor is actually on. The root itself is skipped - its text is the whole
-            // page.
-            var t2El = null;
-            for (var c = chain.length - 1; c >= 1; c--) {
-                var el2 = A.M.f2Element(chain[c]);
-                var candidate = A.M.rowText(el2);
-                if (candidate) { t2 = candidate; t2El = el2; break; }
-            }
-
-            // ⚠️ A ROOT WITH NO CHILDREN IS ITSELF THE FIELD. The Nearest VOR page's FREQ
-            // softkey focuses NearestVorFrequencyGroup, a control with no children of its own
-            // that draws the frequency in `frequencyEl`. Reached as a root, its chain is the
-            // root alone and the walk above skips a root, so the window answered "nothing
-            // under the cursor" with the frequency highlighted on screen (reported from the
-            // cockpit as the VOR frequency showing wrongly with the cursor on). A childless
-            // root that is not the page's own UI root is read.
-            if (!t2 && chain.length === 1 && roots[i] !== view.uiRoot) {
-                var own = A.M.f2Element(roots[i]);
-                var ownText = A.M.rowText(own);
-                if (ownText && ownText.length <= 60) { t2 = ownText; t2El = own; }
-            }
-            if (!t2) continue;
-
-            var rwy = A.M.runwayLine(t2El);
-            if (rwy) t2 = rwy;
-
-            // A CHECKLIST ROW SAYS WHETHER IT IS TICKED, and a condition says it is one, the
-            // same as the window's rows do - walking a checklist with the knob otherwise gave
-            // no way to tell what was done.
-            if (t2El && t2El.closest) {
-                var ckRow = t2El.closest(".Da40-checklist-item-display");
-                if (ckRow) {
-                    if (ckRow.querySelector(".Da40-checklist-subtitle")) t2 = "condition: " + t2.replace(/^[>#]\s*/, "");
-                    else if (A.checklistItemDone(ckRow)) t2 += ", checked";
-                }
-            }
-
-            // A BARE NUMBER IS NAMED BY ITS BOX. "112.70" alone does not say it is the
-            // frequency ENT will load; the box it is drawn in does ("Frequency"). Only a value
-            // with no letters gets the name: a row that already says what it is keeps its
-            // own words.
-            if (!/[A-Za-z]/.test(t2) && t2El) {
-                var box = A.M.boxTitleOf(t2El);
-                if (box) t2 = box + ", " + t2;
-            }
-
-            // A checklist item draws its LEADER as a run of seventy dots ("Parking brake
-            // .......... SET"), which the window's rows already read as " ... " but the
-            // knob readback spoke raw. Same tidy as the rows, so the two never disagree.
-            t2 = t2.replace(/\s*\.{3,}\s*/g, " ... ");
-
-            // A checklist NOTE or a terms-and-conditions paragraph is a legitimate item and
-            // it can run to five hundred characters. Speaking all of it after every knob
-            // click would bury the next one, and the window itself still carries the whole
-            // text for a pilot who wants to read it.
-            return t2.length > 160 ? t2.substring(0, 160) + ", continues in the window" : t2;
-        }
-        return "";
     };
 
     // ------------------------------------------------------------- the DISPLAY UNITS
@@ -4167,16 +3730,6 @@
         } catch (e) { return "|"; }
     };
 
-    A.M.escape = function () {
-        var vs = A.M.vs();
-        if (!vs) return "no instrument";
-        var guard = 0;
-        try {
-            while (A.M.viewKey() !== A.M.pageKey() && guard++ < 6) vs.closeActiveView();
-        } catch (e) { return "error " + e; }
-        return guard > 0 ? "closed" : "nothing open";
-    };
-
     A.M.goPage = function (key) {
         var vs = A.M.vs();
         if (!vs) return "no instrument";
@@ -4194,31 +3747,6 @@
         } catch (e) { return "error " + e; }
     };
 
-    // ---------------------------------------------------------- what to say after a key
-    //
-    // ONE sentence, and it answers "what am I on now" rather than "what key did I press".
-    // The order is the order of what covers what on the screen: a list is drawn OVER the
-    // page, a focused field is INSIDE the page, and the page title is what is left when
-    // neither of those is true.
-    /// A dialog's own instruction line ("Press "ENT" to accept"), the FIRST time a view is
-    /// answered and never again inside it. ⚠️ Set Runway needs a second ENT after the runway
-    /// is chosen from its list, and nothing said so: the pilot heard "Runway: 22", the box
-    /// sat there, and the plan kept "RW blank" (VCBI gate, 2026-10-15). A sighted pilot reads
-    /// the line under the box; once per dialog is the same information without the repeat.
-    A.M.enterHint = function (key) {
-        if (A.M._hintKey === key) return "";
-        A.M._hintKey = key;
-        // By the TEXT, never a class: each dialog names its line differently
-        // (mfd-setrunway-press-ent, mfd-wptinfo-bottom-prompt, mfd-wpt-dup-prompt).
-        var all = document.querySelectorAll(".popout-dialog.open *");
-        for (var i = 0; i < all.length; i++) {
-            if (all[i].children.length || !visible(all[i])) continue;
-            var t = spacedText(all[i]).replace(/"/g, "");
-            if (/^Press /.test(t)) return t;
-        }
-        return "";
-    };
-
     /// The hold dialog's heading, "Hold South of MTL": which side of the fix the hold is on.
     /// It is text, not a control, so the field walk never met it, and it is the one thing
     /// the course and its Inbound/Outbound toggle change: course 000 inbound holds south,
@@ -4233,158 +3761,6 @@
             return fix ? t + " " + fix : t;
         }
         return "";
-    };
-
-    A.M.say = function () {
-        var key = A.M.viewKey();
-
-        // A message dialog answers with its QUESTION before anything the list or the
-        // fields would say - it is the reason the pilot is looking at the screen.
-        if (key === "MessageDialog") {
-            var asked = A.dialogSay();
-            if (asked) return asked;
-        }
-
-        var L = A.M.list();
-        if (L) {
-            var lead = key === "PageSelect" ? "Page" :
-                       key === "ContextMenuDialog" ? "Choose" :
-                       (key === "PageMenuDialog" || key === "EnginePageMenuDialog" ||
-                        key === "ChecklistPageMenuDialog") ? "Menu" : "List";
-
-            var group = "";
-            if (key === "PageSelect") {
-                var d = A.M.view();
-                try {
-                    var gi = A.M.get(d.activeGroupIndex);
-                    if (d.tabRefs && d.tabRefs[gi]) group = text(d.tabRefs[gi].instance);
-                } catch (e) { }
-            }
-
-            var item = (L.sel >= 0 && L.sel < L.len) ? L.items[L.sel] : "";
-            return lead + (group ? " " + group : "") + ", " + (item || "nothing selected") +
-                   ", " + (L.sel + 1) + " of " + L.len;
-        }
-
-        // ⚠️ THE PAGE SELECTOR MUST BE READ AS A SELECTOR, NOT WALKED AS CONTROLS.
-        //
-        // Turning the knob with the cursor OFF opens PageSelect, and its list is not always
-        // reachable through listRef the instant the key lands. When it is not, the generic
-        // walk below takes over and lands on whatever control it can find on the page
-        // UNDERNEATH - which on the system-setup page is a field whose value is the word
-        // "NONE". So a pilot changing pages heard, in full, "none": measured live as
-        // A.press("AS1000_MFD_FMS_Upper_INC") answering "ok|1|PageSelect||NONE" (before the editing flag).
-        //
-        // The selector's own DOM carries its active tab and highlighted entry whether or not
-        // the list component is ready - that is the same reading pageTitle() already falls
-        // back on while the selector is CLOSED - so it is used here rather than guessing.
-        if (A.M.viewKey() === "PageSelect") {
-            var sel = A.pageTitle();
-            return sel ? ("Page selector, " + sel) : "Page selector";
-        }
-
-        var f = A.M.focused();
-        // Leaving edit mode forgets the position too, so re-entering a field announces
-        // where the cursor is rather than assuming the pilot remembers.
-        if (!f || !f.active) { A.M._edKey = null; A.M._edWho = null; A.M._edIdx = null; }
-        if (f) {
-            // The BOX first, then the field. "Nearest Airport, Minimum Length: 3000FT"
-            // answers what a pilot actually wants to know, and it is what the screen says.
-            var s = (f.group ? f.group + ", " : "") +
-                    (f.label ? f.label + ": " : "") + (f.value || "blank");
-            if (f.able === false) s += ", dimmed";
-            if (f.active) {
-                // "Editing" is not decoration. It is the difference between the next turn
-                // moving to the next field and the next turn changing this one, and a pilot
-                // who cannot see the box has nothing else to tell them which.
-                // ⚠️ SAY THE WHOLE FIELD ONCE, NOT ON EVERY KNOB CLICK. Spelling one ident is
-                // dozens of clicks, and each was answering with the box, the value, the word
-                // "editing", the character position AND the autocomplete - "Waypoint: VCRI__,
-                // editing, character 4, I, Mattala Rajapaksa Intl" - twenty-eight times over.
-                // Reported from the cockpit as "verbose as hell", and it is: the pilot chose
-                // this field and is holding the knob, so the only NEWS is the character under
-                // it and any facility the aeroplane has just matched.
-                var key = (f.group || "") + "|" + (f.label || "");
-                var fresh = (A.M._edKey !== key);
-                // A DIFFERENT FIELD starts a new spelling, so its first character announces
-                // its position even if it happens to sit at the same index as the last one.
-                if (fresh) A.M._edIdx = null;
-                A.M._edKey = key;
-
-                var cs = A.M.charSay();
-                var who = "";
-                if (f.kind === "waypoint" || f.kind === "input") {
-                    who = A.M.entryText(A.M.input(), ".wpt-entry-name") || "";
-                }
-
-                // ⚠️ ONLY A FIELD BEING SPELT EARNS THE SHORT FORM, AND DROPPING THAT TEST
-                // BROKE A DIFFERENT FIELD IMMEDIATELY. The short form exists because spelling
-                // an ident is dozens of knob clicks and the only news each time is the
-                // character. A field that CYCLES A VALUE - the approach's runway box, a units
-                // choice - has no character position at all, so the short form fell back to the
-                // bare value and announced a runway field as, in full, "none". Reported from
-                // the cockpit exactly that way, and it is worse than the verbosity it replaced:
-                // a value with no label is a word with no meaning.
-                //
-                // The presence of a character position IS the test for "being spelt", so it
-                // gates the whole thing rather than merely decorating it.
-                if (!fresh && cs) {
-                    // Mid-spell: the character, and the match ONLY when it has changed.
-                    var quiet = cs;
-                    if (who && who !== A.M._edWho) quiet += ", " + who;
-                    A.M._edWho = who;
-                    return quiet;
-                }
-
-                A.M._edWho = who;
-                s += ", editing";
-                if (f.kind === "waypoint" || f.kind === "input") {
-                    if (cs) s += ", " + cs;
-
-                    // AUTOCOMPLETE HAS TO BE HEARD, not just happen. The aeroplane fills
-                    // in the rest of the ident and looks up the facility as soon as enough
-                    // letters are in, and a sighted pilot sees both appear - so a pilot
-                    // turning the knob one letter at a time is told which aerodrome they
-                    // have landed on the moment the aircraft knows.
-                    if (who) s += ", " + who;
-                }
-            }
-            // The course box is what moves the hold to the other side of the fix, so its
-            // fields say where the hold now is.
-            if (/^Direction\b/.test(f.group || "")) {
-                var side = A.M.holdSubject();
-                if (side) s += ", " + side;
-            }
-            var hint = A.M.enterHint(A.M.viewKey());
-            if (hint) s += ", " + hint;
-            return s;
-        }
-
-        // NOTHING IN THE FLAT FRAMEWORK - so try the other one. This is what makes the
-        // flight plan page and the checklist speak: their controls are not in the scroll
-        // controller at all.
-        var f2 = A.M.f2Say();
-
-        // A DIALOG WITH NO CONTROLS IS STILL SOMETHING THE PILOT OPENED. The Navigraph
-        // sign-in is the case that found this: pressing ENT on "Sign In" DOES work - it
-        // opens the Auth view, which shows a device code and the address to type it at -
-        // but that view registers no controls at all, so the readback said nothing and the
-        // button read as dead. Reported as "either it's not clickable, or it's clickable
-        // and it's not being clicked"; it was neither.
-        // A MESSAGE DIALOG IS ITS QUESTION. "Activate SimBrief flight plan?" read back as
-        // "NAV, OK" - a group label borrowed from the wrong ancestor and the focused
-        // button - so a pilot who pressed Activate heard nothing that said what OK would do.
-        if (!f2) return A.M.dialogText();
-
-        // A CHECKLIST POPUP HAS TO SAY WHICH LIST IT IS. Both popups are plain lists of
-        // capitals, and "NORMAL OPERATING PROCEDURES" alone does not tell a pilot whether
-        // they are choosing a GROUP or a CHECKLIST inside one - which is two different
-        // presses of ENT away from two different places.
-        if (key === "Da40NgChecklistCategorySelectionPopup" ||
-            key === "Da40ChecklistCategorySelectionPopup") return "Checklist group, " + f2;
-        if (key === "Da40NgChecklistSelectionPopup" ||
-            key === "Da40ChecklistSelectionPopup") return "Checklist, " + f2;
-        return f2;
     };
 
     /// The text of a DIALOG that carries no controls - an instruction, a code, a warning.
@@ -4471,143 +3847,6 @@
         return rows;
     };
 
-    /// The checklist page's GROUP or CHECKLIST box, when the cursor is on it.
-    A.checklistSelectorSay = function () {
-        var boxes = [[".checklist-category", "Checklist group"], [".checklist-title", "Checklist"]];
-        for (var i = 0; i < boxes.length; i++) {
-            var box = firstVisible(boxes[i][0]);
-            if (!box) continue;
-            var hl = box.querySelector(".highlight-select");
-            if (hl && visible(hl)) return boxes[i][1] + ", " + (text(hl) || "blank");
-        }
-        // The button at the foot of a checklist. The cursor lands on it the moment it is
-        // armed on a checklist with nothing left to check, and the knob walks onto it past
-        // the last item; the XLS spells it .Da40-next-checklist-label, so it is matched by
-        // the class's tail. Unmatched it read "nothing under the cursor" with the cursor
-        // sitting on a button ENT would press.
-        var next = document.querySelectorAll("[class*='next-checklist-label']");
-        for (var n = 0; n < next.length; n++) {
-            if (visible(next[n]) && classList(next[n]).indexOf("highlight-select") >= 0)
-                return text(next[n]) || "Go to Next Checklist";
-        }
-        return "";
-    };
-
-    A.summary = function () {
-        // A SELECTION POPUP outranks everything, and this is why the checklist page felt
-        // like a dead end: the knob really was moving the highlight, but the readback fell
-        // through to the page TITLE and said "CHKLST - Checklist" after every press. The
-        // pilot heard the same four words whichever way they turned, so the page looked
-        // frozen when it was working perfectly.
-        // THE MODEL FIRST. A.M.say() answers from the instrument's own view objects - the
-        // open list and its position in it, the focused field and whether it is open for
-        // editing - and it is right on pages whose markup this reader has never seen,
-        // which is every page that has ever read as dead. The DOM branches below it are
-        // kept for what the model does not carry: the checklist, the startup screens and
-        // the PFD's popouts.
-        var modelSaid = "";
-        try { modelSaid = A.M.say(); } catch (e) { modelSaid = ""; }
-        // ⚠️ NO "Cursor on." PREFIX. It was on EVERY field, and a pilot walking fourteen
-        // fields down a setup page heard it fourteen times for one bit of information they
-        // already had. The window announces the cursor when it CHANGES, which is the only
-        // moment it is news; the rest of the time the answer to "where am I" is the field.
-        if (modelSaid) return modelSaid;
-
-        // THE CURSOR OUTRANKS EVERYTHING. If it is on, the pilot is editing a field and
-        // the only thing a keystroke has to answer is which field and what it now says.
-        var cursor = A.cursorField();
-        if (cursor) return cursor;
-
-        // The PFD's open window, before the MFD-only branches below it - which on the PFD
-        // all miss and drop through to a page title the PFD does not have.
-        var popout = A.pfdPopout();
-        if (popout) return popout;
-
-        var picking = A.checklistSelection();
-        if (picking.length) {
-            // Lead with the item under the knob. The whole list is still available from
-            // the window itself; what a keypress must answer is "where am I now".
-            for (var c = 0; c < picking.length; c++) {
-                if (picking[c].indexOf("Currently on: ") === 0) return picking[c];
-            }
-            return picking[0];
-        }
-
-        var d = document.querySelector(".mfd-pageselect");
-        if (d && visible(d) && parseFloat(window.getComputedStyle(d).opacity || "1") >= 0.05) {
-            var group = "";
-            var tabs = d.querySelectorAll(".mfd-pageselect-tabs > *");
-            for (var i = 0; i < tabs.length; i++) {
-                if (classList(tabs[i]).indexOf("active-tab") >= 0) { group = text(tabs[i]); break; }
-            }
-
-            var page = "";
-            var pgs = d.querySelectorAll(".mfd-pageselect-group .popout-menu-item");
-            for (var q = 0; q < pgs.length; q++) {
-                if (classList(pgs[q]).indexOf("highlight-select") >= 0 ||
-                    pgs[q].querySelector(".highlight-select")) { page = text(pgs[q]); break; }
-            }
-
-            var bits = [];
-            if (group) bits.push(group);
-            if (page) bits.push(page);
-            return "Page selector" + (bits.length ? ", " + bits.join(", ") : "");
-        }
-
-        // A page menu is the other window a bezel key opens, and its selected entry is
-        // the thing the pilot is about to press ENT on.
-        var pm = document.querySelector(".mfd-pagemenu");
-        if (pm && visible(pm) && parseFloat(window.getComputedStyle(pm).opacity || "1") >= 0.05) {
-            var items = pm.querySelectorAll(".popout-menu-item");
-            for (var m = 0; m < items.length; m++) {
-                if (classList(items[m]).indexOf("highlight-select") >= 0 ||
-                    items[m].querySelector(".highlight-select")) {
-                    return "Page menu, " + text(items[m]);
-                }
-            }
-            return "Page menu";
-        }
-
-        // THE CURSOR IS ON AND NOTHING IS UNDER IT. That happens for real - the knob runs
-        // off the end of a checklist, or the cursor arms a page whose only control is the
-        // map pointer - and answering with the page title alone is indistinguishable from a
-        // key that did nothing, which is the complaint that started all of this. Say which
-        // it is.
-        // ⚠️ THE PFD HAS NO PAGES, only windows, so its FMS knob and cursor do nothing at
-        // all until one is open - and a key that does nothing in silence is the fault this
-        // whole file exists to avoid. Say what would make it work.
-        if (A.side() === "PFD" && !A.M.viewKey()) {
-            return "No window open. The PFD cursor works inside a window - " +
-                   "press Control G, or a softkey such as Nearest or Timer and References.";
-        }
-
-        // THE CHECKLIST PAGE'S TWO SELECTORS. COWS 1.2.0's checklist plugin registers its
-        // group and checklist boxes as controls whose element the model cannot hand back, so
-        // with the cursor on either of them the readback said "nothing under the cursor".
-        // The box under the cursor carries the instrument's own highlight-select.
-        var chkSel = A.checklistSelectorSay();
-        if (chkSel) return chkSel;
-
-        var title = A.pageTitle();
-        var on = false;
-        try { on = A.M.cursor() === true; } catch (e) { on = false; }
-        return on ? title + ", nothing under the cursor" : title;
-    };
-
-    A.snapshot = function () {
-        return JSON.stringify({
-            v: A.VERSION,
-            cas: A.cas(),
-            panes: A.panes(),
-            side: A.side(),
-            fma: A.fma(),
-            nav: A.nav(),
-            eis: A.eis(),
-            page: A.pageTitle(),
-            softkeys: A.softkeys()
-        });
-    };
-
     // ------------------------------------------------- the shared display contract
     //
     // CoherentDisplayClient is generic: it resolves a view by title needle, installs an
@@ -4624,9 +3863,8 @@
     // fields, and every setup-page enum. The coverage sweep found it: 13 departure names
     // and 15 arrival names visible on screen and absent from everything MSFSBA said.
     //
-    // A.M.list() could not see it. That reads the VIEW's own listRef, and a context menu
-    // is a separate overlay view stacked on top — so the field walk kept describing the
-    // page underneath while the pilot was actually inside a list.
+    // A context menu is a separate overlay view stacked on top, so the field walk kept
+    // describing the page underneath while the pilot was actually inside a list.
     //
     // ⚠️ ASK THE INSTRUMENT WHETHER IT IS OPEN. The checklist popups taught this the hard
     // way (they stay in the DOM at opacity 1 long after closing), and although THIS overlay
@@ -5054,10 +4292,7 @@
     /// The values come from the instrument's own controls, so they are what the aeroplane
     /// has, not what a stylesheet happens to render.
     /// The open message dialog - the G1000's yes/no box (.popout-dialog.msgdialog): its
-    /// question, the focused button, and the other. Rendered as ONE row placed before the
-    /// fields, because CowsDA40DisplayForm speaks the FIRST ROW THAT CHANGED after a
-    /// softkey press: "Activate" opening this dialog used to change "Fields (99)" to
-    /// "Fields (2)" first, and that was what got spoken.
+    /// question and its buttons, the focused one marked, as ONE row placed before the fields.
     A.dialogSay = function () {
         var box = firstVisible(".popout-dialog.msgdialog.open");
         if (!box) return "";
@@ -5072,11 +4307,9 @@
         // "selected" is the word this display already uses for the focused item of a
         // softkey row and a choice list, so a dialog answers the same way.
         //
-        // ⚠️ "OK selected", NOT "OK, selected". A knob step drops the lead-in it shares with
-        // the last read-back (CowsDA40DisplayForm.DropRepeatedLead, split at ", "), and with
-        // the comma the button's name was part of that lead: moving onto OK read "selected,
-        // CANCEL", which sounds like CANCEL (Navigraph SimBrief dialog, 2026-10-26). One
-        // segment per button keeps the name with its mark.
+        // ⚠️ "OK selected", NOT "OK, selected": one segment per button keeps the name with its
+        // mark. With the comma, "OK, selected, CANCEL" sounds like CANCEL is the one selected
+        // (Navigraph SimBrief dialog, 2026-10-26).
         var buttons = box.querySelectorAll(".action-button");
         var labels = [];
         for (var i = 0; i < buttons.length; i++) {
@@ -5125,9 +4358,6 @@
         }
     };
 
-    // "Softkey N:" is a CONTRACT with CowsDA40DisplayForm, which matches that prefix to
-    // know which rows can be pressed and which key each one is. Change the wording here
-    // and Enter stops working there.
     A.pushSoftkeys = function (rows) {
         var keys = A.softkeys();
         for (var k = 0; k < keys.length; k++) {
@@ -5338,7 +4568,6 @@
         }
         return null;
     };
-    A.W.ctrl = function (id) { var e = A.W.entry(id); return e ? e.c : null; };
 
     A.W.isFocused = function (c) {
         try { return typeof c.getIsFocused === "function" ? !!c.getIsFocused() : c.isFocused === true; }
@@ -5585,8 +4814,8 @@
         return false;
     };
 
-    /// ⚠️ THE CHECKLIST PAGE'S GROUP AND CHECKLIST BOXES HAND BACK NO ELEMENT (COWS 1.2.0; see
-    /// A.checklistSelectorSay), so they are named by their place: the first two controls, and the
+    /// ⚠️ THE CHECKLIST PAGE'S GROUP AND CHECKLIST BOXES HAND BACK NO ELEMENT (COWS 1.2.0, whose
+    /// checklist plugin registers them so), so they are named by their place: the first two controls, and the
     /// next-checklist button after the items.
     A.W.checklistBox = function (c, before, afterItems) {
         var specs = [[".checklist-category", "Checklist group: ", "combo"], [".checklist-title", "Checklist: ", "combo"],

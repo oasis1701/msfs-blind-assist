@@ -58,7 +58,7 @@ internal sealed class G1000WindowRig : IDisposable
         {
             Acts.Add("goPage " + go.Groups[1].Value);
             OnAct(0, "goPage", go.Groups[1].Value);
-            return "ok|0|x||0|";
+            return "ok";
         }
         var m = ActCall.Match(expression);
         Assert.True(m.Success, "an expression the agent does not know: " + expression);

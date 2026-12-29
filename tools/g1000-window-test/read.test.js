@@ -89,7 +89,7 @@ test('flight plan follows activeFplRef, not the first copy', () => {
   const g = plan({ narrow: true });
   const r = g.read();
   assert.equal(texts(r).filter(t => t.startsWith('MTL')).length, 1);
-  assert.equal(g.A.W.ctrl(find(r, 'MTL').id), g.live[1].legs[0]);
+  assert.equal(g.A.W.entry(find(r, 'MTL').id).c,g.live[1].legs[0]);
 });
 
 test('an open choice list is the only content', () => {

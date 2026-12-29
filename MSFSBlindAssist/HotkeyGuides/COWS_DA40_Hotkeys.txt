@@ -9,35 +9,28 @@ Application Navigation:
   F5         Refresh the current panel's Status Display without leaving your place in it
 
 G1000 Windows (PFD and MFD):
-  Arrow keys        Read the window
-  Enter             Press the softkey on the selected row
-  Shift+Enter       FMS cursor (CRSR) on or off
-  Ctrl+Left/Right   Large FMS knob: next field with the cursor on, page group with it off
-  Ctrl+Up/Down      Small FMS knob: change the field or open its list with the cursor on,
-                    page with it off
-  Ctrl+Enter        ENT
-  Ctrl+D            Direct-To
-  Ctrl+F            Flight Plan
-  Ctrl+P            Procedures
-  Ctrl+E            Menu
-  Ctrl+L            CLR
-  Ctrl+G            List the display's pages and windows and open one
-  Ctrl+T            Type an ident into the waypoint box under the cursor
-  Ctrl+Shift+L      Close a window open over the page (CLR does not close it)
+  Arrow keys        Read the lines; each says what it is (button, edit, combo box and so on)
+  Enter             Act on the line; an edit line takes what is in the scratchpad
+  Alt+S             Go to the scratchpad (Escape there empties it)
+  Alt+K             Go to the softkeys (Enter presses one)
+  Delete            Remove a flight plan waypoint, or on a heading everything under it
+  Plus / Minus      Change a spin button
+  Backspace         Empty the scratchpad, or close the small window or list that is open
+  Page Up/Down      Previous / next page (MFD)
+  Alt+F             Flight plan
+  Alt+D             Direct-To
+  Alt+P             Procedures
+  Alt+M             Menu
   Ctrl+PageUp/Down  Map range out / in
   F5                Refresh
   Escape            Close
+  Typed on a flight plan waypoint, /5000 sets its altitude and / removes it.
 
-G1000 PFD Radios:
-  Alt+Up/Down             COM megahertz
-  Alt+Left/Right          COM kilohertz
-  Ctrl+Alt+Up/Down        NAV megahertz
-  Ctrl+Alt+Left/Right     NAV kilohertz
-  Alt+Enter               Move the COM tuning box between COM 1 and COM 2
-  Ctrl+Alt+Enter          Move the NAV tuning box between NAV 1 and NAV 2
-  Alt+Shift+Enter         Swap COM standby and active
-  Ctrl+Alt+Shift+Enter    Swap NAV standby and active
-  Ctrl+Shift+Up/Down      Baro knob, one step
+G1000 PFD Radios, Altimeter and Transponder (type in the scratchpad, then Enter on the line):
+  Standby line      Tune the typed frequency; with nothing typed, move the tuning box here
+  Active line       Swap active and standby
+  Altimeter setting Hectopascals or inches
+  Transponder       Four digits
 
 Tip: Press the same bracket key again to cancel a mode you activated by accident.
 

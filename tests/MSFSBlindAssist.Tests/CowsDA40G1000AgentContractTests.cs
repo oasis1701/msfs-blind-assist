@@ -8,19 +8,14 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// The contract between the DA40's G1000 window and the agent it injects.
+/// The contract between the G1000 window and the agent it injects.
 ///
-/// These two files talk to each other by NAME across a WebSocket, so nothing in the
-/// compiler notices when one side is renamed. Every fault guarded here has already
-/// happened once:
+/// The two talk to each other by NAME across a WebSocket, so nothing in the compiler notices
+/// when one side is renamed. Both faults guarded here have happened: the agent defined one
+/// function TWICE, so the first was silently unreachable, and the window called a function
+/// the agent no longer had, so the key went dead with no error anywhere.
 ///
-///   - the window parsed the agent's answer by field COUNT, and the agent grew a field;
-///   - the agent defined A.press TWICE, so the first one was silently unreachable;
-///   - the window called a function the agent no longer exposed, and the key went dead
-///     with no error anywhere.
-///
-/// So the shape of the answer, the names the window calls, and the absence of duplicate
-/// definitions are all asserted here rather than found in the cockpit.
+/// How the agent reads and acts on a line is tested in tools/g1000-window-test.
 /// </summary>
 public class CowsDA40G1000AgentContractTests
 {
@@ -32,45 +27,7 @@ public class CowsDA40G1000AgentContractTests
         return File.ReadAllText(path);
     }
 
-    private static string Form()
-    {
-        // Walk up out of bin/<config>/<tfm> to the repository, then to the form. The form
-        // is the OTHER half of the contract and there is no other way to compare them.
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "MSFSBlindAssist.sln")))
-        {
-            dir = dir.Parent;
-        }
-
-        Assert.NotNull(dir);
-        string path = Path.Combine(dir!.FullName, "MSFSBlindAssist", "Forms", "DA40",
-            "CowsDA40DisplayForm.cs");
-        Assert.True(File.Exists(path), "Display form not found: " + path);
-        return File.ReadAllText(path);
-    }
-
-    [Fact]
-    public void EveryAgentFunctionTheWindowCallsExists()
-    {
-        string agent = Agent();
-        string form = Form();
-
-        // Every __MSFSBA_DA40G1000.<name>( the form invokes must be defined in the agent.
-        var called = Regex.Matches(form, @"__MSFSBA_DA40G1000\.(\w+)\(")
-            .Select(m => m.Groups[1].Value)
-            .Distinct()
-            .ToList();
-
-        Assert.NotEmpty(called);
-
-        foreach (string name in called)
-        {
-            Assert.True(agent.Contains("A." + name + " = function", StringComparison.Ordinal),
-                "The window calls " + name + "() but the agent does not define it.");
-        }
-    }
-
-    /// <summary>The new window's half: every function it calls, and every verb it sends, is the agent's.</summary>
+    /// <summary>Every function the window calls, and every verb it sends, is the agent's.</summary>
     [Fact]
     public void EveryAgentFunctionAndVerbTheG1000WindowUsesExists()
     {
@@ -105,8 +62,8 @@ public class CowsDA40G1000AgentContractTests
     [Fact]
     public void NoFunctionIsDefinedTwiceOnTheAgent()
     {
-        // A.press was defined twice - once for softkeys, once for the bezel - and the
-        // second silently replaced the first, so a whole branch of the agent had never run.
+        // One was, once for softkeys and once for the bezel, and the second silently
+        // replaced the first, so a whole branch of the agent had never run.
         var names = Regex.Matches(Agent(), @"^\s*A\.(\w+) = function", RegexOptions.Multiline)
             .Select(m => m.Groups[1].Value)
             .ToList();
@@ -122,55 +79,6 @@ public class CowsDA40G1000AgentContractTests
     }
 
     [Fact]
-    public void TheStateAnswerCarriesSixFields()
-    {
-        // "ok|cursor|view|focus|editing|summary". The window splits on '|' and reads index 2
-        // as the view, 3 as the focused field, 4 as the editing flag and 5 onwards as the
-        // summary, so the agent growing or losing a field silently shifts every one of them.
-        // It has grown twice already.
-        Assert.Contains(
-            "\"ok|\" + cursor + \"|\" + key + \"|\" + focus + \"|\" + editing + \"|\" + summary",
-            Agent(), StringComparison.Ordinal);
-        Assert.Contains("if (parts.Length < 6", Form(), StringComparison.Ordinal);
-
-        // And ONE parser reads it: the page jump kept its own four-field split after the
-        // answer grew, and spoke the focus index in front of every page name.
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(Form(), @"result\.Split\('\|'\)"));
-    }
-
-    [Fact]
-    public void TheCursorIsNotAnnouncedOnEveryField()
-    {
-        // "Cursor on." used to prefix every single field, which is four syllables of
-        // nothing fourteen times down a setup page. The window says it on the TRANSITION.
-        Assert.DoesNotContain("\"Cursor on. \" + modelSaid", Agent(), StringComparison.Ordinal);
-
-        // ⚠️ AND COMPARED PER VIEW. Every view owns its own scroll controller, and the page
-        // SELECTOR is a view opened by the very knob the pilot is turning - so an unscoped
-        // comparison read the cursor as switching itself on and off while they changed
-        // pages.
-        //
-        // ⚠️ THE FIRST FIX FOR THAT REQUIRED THE VIEW TO BE UNCHANGED, AND THAT SWALLOWED
-        // THE ANNOUNCEMENT ENTIRELY on the first press after arriving somewhere - which is
-        // the normal habit, go to the page and then arm - reported from the cockpit as the
-        // arm/disarm message no longer being announced at all. Remembering the state PER
-        // VIEW keeps the selector measured against the selector and the page against the
-        // page, without discarding a real change.
-        Assert.Contains("_cursorByView", Form(), StringComparison.Ordinal);
-        Assert.DoesNotContain("if (view == _lastView && cursorOn != _lastCursorOn)", Form(),
-            StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void TheSoftkeyRowPrefixMatchesWhatTheWindowLooksFor()
-    {
-        // The window finds pressable rows with a regex on "Softkey N:", which is the other
-        // by-name contract between these two files.
-        Assert.Contains("\"Softkey \" + key.index", Agent(), StringComparison.Ordinal);
-        Assert.Contains("^Softkey (\\d{1,2}):", Form(), StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void TheAgentAsksTheInstrumentForTheCursorRatherThanTheStylesheet()
     {
         string agent = Agent();
@@ -179,10 +87,6 @@ public class CowsDA40G1000AgentContractTests
         // this reader had not met. It is the instrument's own scroll controller now.
         Assert.Contains("getIsScrollEnabled", agent, StringComparison.Ordinal);
         Assert.Contains("A.M.cursor = function", agent, StringComparison.Ordinal);
-
-        // And the DOM reader survives ONLY as the fallback for a display whose instrument
-        // element is not up yet - which is what the null answer means.
-        Assert.Contains("if (modelCursor === null)", agent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -190,8 +94,8 @@ public class CowsDA40G1000AgentContractTests
     {
         // ⚠️ AIRPORT INFORMATION NEVER ENABLES ITS SCROLL CONTROLLER. On the 2024 G1000 the
         // page holds sub-pages (Info, DP, STAR, APR, WX) and its own processHEvent answers the
-        // cursor push by focusing or blurring `currentPage`, so getIsScrollEnabled stayed false
-        // and every Shift+Enter said "Cursor off" with the cursor on (DA40, 2026-10-26).
+        // cursor push by focusing or blurring `currentPage`, so getIsScrollEnabled stays false
+        // with the cursor on (DA40, 2026-10-26).
         var body = Regex.Match(Agent(), @"A\.M\.cursor = function \(\) \{(.*?)\n    \};",
             RegexOptions.Singleline);
         Assert.True(body.Success, "A.M.cursor not found");
@@ -204,8 +108,8 @@ public class CowsDA40G1000AgentContractTests
     {
         // ⚠️ DIRECT-TO OVER THE ENGINE PAGE READ "Page: EIS – Engine". The bar at the top of
         // the screen keeps the page's title under a window and Direct-To draws no title of its
-        // own, so the window's first line and the spoken arrival both named the page behind
-        // it (DA40, 2026-10-26). The Garmin names come from the window table.
+        // own, so the first row named the page behind it (DA40, 2026-10-26). The Garmin names
+        // come from the window table.
         string agent = Agent();
         Assert.Contains("A.M.windowName = function", agent, StringComparison.Ordinal);
 
@@ -213,11 +117,6 @@ public class CowsDA40G1000AgentContractTests
             RegexOptions.Singleline);
         Assert.True(rows.Success, "A.mfdRows not found");
         Assert.Contains("A.M.windowName(", rows.Groups[1].Value, StringComparison.Ordinal);
-
-        var state = Regex.Match(agent, @"A\.state = function \(\) \{(.*?)\n    \};",
-            RegexOptions.Singleline);
-        Assert.True(state.Success, "A.state not found");
-        Assert.Contains("A.M.windowName(", state.Groups[1].Value, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -241,7 +140,7 @@ public class CowsDA40G1000AgentContractTests
         // in the scroll controller, and reading only the latter reported both as empty.
         Assert.Contains("_UICONTROL_", agent, StringComparison.Ordinal);
         Assert.Contains("getFocusedIndex", agent, StringComparison.Ordinal);
-        Assert.Contains("A.M.f2Say = function", agent, StringComparison.Ordinal);
+        Assert.Contains("A.M.f2Roots = function", agent, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -489,23 +388,4 @@ public class CowsDA40G1000AgentContractTests
                 line.Trim());
         }
     }
-    /// <summary>
-    /// THE SOFTKEY-ROW SUMMARY MUST NOT BE COMMA-JOINED, BECAUSE A LABEL NOW CONTAINS A COMMA.
-    ///
-    /// A dimmed key reads "Activate, dimmed". Comma-joining the twelve labels turned the
-    /// Flight Plan Catalog - nine of whose keys are dimmed until a flight is focused - into
-    /// "New, dimmed, Activate, dimmed, Invert, dimmed, ...", in which "dimmed" reads as a key
-    /// of its own and there is no telling where one label ends and the next begins.
-    /// </summary>
-    [Fact]
-    public void TheSoftkeyRowSummaryIsNotCommaJoined()
-    {
-        string form = Form();
-
-        Assert.DoesNotContain("string.Join(\", \", SoftkeyLabels", form, StringComparison.Ordinal);
-        Assert.Contains("string.Join(\"; \", SoftkeyLabels", form, StringComparison.Ordinal);
-    }
-
-
-
 }

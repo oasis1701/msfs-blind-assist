@@ -66,38 +66,70 @@ Switches and selectors speak when they change outside BA (moved in the cockpit, 
 
 ### What they are {#da40-g1000-what}
 
-The PFD and MFD windows are not summaries: they are the displays themselves, read a line at a time, with the bezel on your keyboard. Output **Alt+P** opens the PFD. Output **Alt+M** or **Alt+N** opens the MFD, and so does Input **Shift+M**, the key that opens the MCDU on the airliners, because the G1000 keeps the flight plan, Direct-To and procedures on the MFD.
+The PFD and MFD windows are the two G1000 screens themselves, read a line at a time and worked from your keyboard. Output **Alt+P** opens the PFD. Output **Alt+M** opens the MFD, and so does Input **Shift+M**, the key that opens the MCDU on the airliners, because the G1000 keeps the flight plan, Direct-To and procedures on the MFD.
+
+Both screens have the same keys around the edge, as on the real G1000. The MFD opens the full pages, for planning. The PFD opens small windows over the flight instruments, and it is where you tune the radios and set the altimeter and the squawk.
 
 ### How to use them {#da40-g1000-how}
 
-- Arrow keys read the window; Enter presses the softkey on the selected row.
-- **Shift+Enter** turns the FMS cursor on and off. Nothing on a page can be changed until it is on.
-- **Ctrl+Left** and **Ctrl+Right** turn the large FMS knob: between fields with the cursor on, between page groups with it off.
-- **Ctrl+Up** and **Ctrl+Down** turn the small FMS knob: change the field you are on (or open its list), or step the page with the cursor off.
-- **Ctrl+Enter** is ENT. **Ctrl+D** Direct-To, **Ctrl+F** Flight Plan, **Ctrl+P** Procedures, **Ctrl+E** Menu, **Ctrl+L** Clear.
-- **Ctrl+G** lists every page and opens the one you pick. On the PFD it lists its windows, five of which have no bezel button at all.
-- **Ctrl+T** types an ident straight into the waypoint box under the cursor; the aircraft completes it and BA reads back the facility it found. A blank flight plan row has no box until you press **Ctrl+Down**, which opens one, as the small knob does in the aircraft.
-- **Ctrl+Shift+L** closes a window that has opened over the page, such as a waypoint information window or a duplicate-ident list. While one is open the bezel buttons under it do nothing, and CLR does not close it.
-- **Ctrl+Page Up** and **Ctrl+Page Down** change the map range. **F5** refreshes, **Escape** closes.
+Each window has these parts, in Tab order:
 
-To load a SimBrief plan, use the G1000's own Flight Plan Catalog on the MFD, as a sighted pilot does; BA reads every step of it.
+1. **Go to page**, a combo box of every page the G1000 has. On the PFD it lists the small windows, such as Nearest Airports and Timer and References.
+2. The main list, called **Page** on the MFD and **Display** on the PFD. The window opens here. When a small window, a list or a question opens over the page, the main list shows only that.
+3. **Scratchpad**, where you type.
+4. **Softkeys**, the twelve keys under the screen.
+5. **Radios and gauges**, with the radios, the data bar and the engine strip.
+6. Buttons for Flight plan, Direct-To, Procedures, Menu, Clear and the map range.
+
+You never work the G1000's own cursor. Arrow to a line and press Enter, and BA puts the cursor there for you. To type something in, go to the line, press **Alt+S**, type it and press Enter. The end of each line tells you what Enter does there, and a line that ends with none of these words is only for reading.
+
+<div class="table-wrap" markdown="1">
+
+| The line ends with | What Enter does |
+| --- | --- |
+| button | Presses it. |
+| combo box, collapsed | Opens its list of choices, and Enter picks one. If you typed the name of a choice first, Enter picks that. |
+| edit | Enters what you typed. |
+| spin button | Nothing. Press **Plus** or **Minus** to change the value. |
+| list item | Selects it, or picks it in a list of choices. |
+| check box | Ticks or unticks it. |
+| dimmed | Nothing, because the G1000 does not offer it now. You hear *"Unavailable"*. |
+
+</div>
+
+- **Delete** on a flight plan waypoint removes it. On a heading it removes the whole departure, arrival, approach or airway under it. The G1000 asks first.
+- **Backspace** empties the scratchpad if you typed something. Otherwise it closes the small window or list that is open. It never removes anything from your flight plan.
+- **Page Up** and **Page Down** go to the previous and next page on the MFD.
+- **Alt+F** is Flight plan, **Alt+D** Direct-To, **Alt+P** Procedures and **Alt+M** Menu. **Alt+K** goes to the softkeys.
+- **Ctrl+Page Up** and **Ctrl+Page Down** change the map range. **F5** refreshes, **Escape** closes the window.
+
+**To add a waypoint**, go to the waypoint it should come before, or to a line that says "blank row". Type its ident in the scratchpad and press Enter. You hear the name of what the G1000 found, and you land on an Accept line. Press Enter there to put it in the plan. If several places share the ident, a list of them opens, and Enter picks one.
+
+**To set an altitude on a waypoint**, type a slash and the feet, for example `/5000`, and press Enter on its line. A slash alone removes the altitude. The word "blank" on a waypoint line stands for a course, distance or altitude the G1000 does not have.
+
+**To load a SimBrief plan**, press **Alt+F** and then **Page Down** for the Flight Plan Catalog. Press Enter on your flight to select it, press **Alt+K** and Enter on Activate, then go back to the main list and press Enter on OK.
+
+**To load a procedure**, press **Alt+P** and choose Select Approach, Select Arrival or Select Departure. Pick from the lists that open, check the page, and press Enter on *Load?* near its end.
 
 ### What you will hear {#da40-g1000-hear}
+
+After you press something you hear once what changed, or *"no change"*. A small window says so when it opens and closes, for example *"Nearest Airports page open"* and *"Nearest Airports page closed"*, and a question is read out as it opens.
 
 The CAS messages (warnings, cautions and advisories) are spoken as they appear, whether or not a window is open, and Output **Alt+E** reads the ones showing now. Mode changes on the flight mode annunciator are spoken as they happen, naming the autopilot's modes when it is engaged and the flight director's when it is not. When the autopilot engages or disconnects, or the flight director comes on, you hear all the modes. After that you hear only what changed, for example *"Flight director LOC armed, GS armed"* when you arm the approach, *"Autopilot GS"* when the glideslope captures, or *"Autopilot LOC disarmed, GS disarmed"* when armed modes go without capturing. Mode changes wait for whatever is being said to finish; a new warning or caution is still spoken at once. When the G1000 changes the course source by itself, as it does from GPS to LOC on an ILS, you hear the new source before the mode change it causes, for example *"Navigation source LOC1"*. When you switch the CDI with its softkey, the new course is said after the new source, never over it. When the flight plan sequences you hear the waypoint, for example *"Passing SOXOM. Next VEKIN, 14 miles."*; BA never makes the radio call for you. Untick **Waypoint Passing Call** in the Monitor Manager to silence it; Output **Ctrl+W** still reads the active waypoint.
 
 ## Radios, transponder and altimeters {#da40-radios}
 
-The G1000 tunes on the PFD, so the radio keys work in the PFD window:
+The G1000 tunes on the PFD, so these lines work in the PFD window. The radios are in its Radios and gauges list. The altimeter and the transponder are in the main list.
 
-- **Alt+Up/Down** and **Alt+Left/Right**: COM megahertz and kilohertz. **Ctrl+Alt** with the same arrows: NAV.
-- **Alt+Enter** and **Ctrl+Alt+Enter** move the tuning box between radio 1 and radio 2.
-- **Alt+Shift+Enter** swaps the COM standby into active, **Ctrl+Alt+Shift+Enter** the NAV. Tuning changes only the standby frequency: without the swap you are still on the old one.
-- **Ctrl+Shift+Up/Down** turns the baro knob one step.
+- **To tune a radio**, go to its standby line, type the frequency in the scratchpad and press Enter. Tuning changes only the standby frequency, so you are still on the old one until you swap.
+- **To swap**, press Enter on the radio's active line.
+- **To choose the radio a page tunes**, press Enter on a standby line with nothing typed. The G1000's tuning box moves to that radio, and a frequency you load from a page such as Nearest Airports goes there.
+- **To set the altimeter**, type hectopascals or inches and press Enter on the Altimeter setting line. This sets the G1000's altimeter alone.
+- **To set the squawk**, type four digits and press Enter on the Transponder line.
 
-The frequency speaks itself when the knob comes to rest. The **Radios** panel keeps a typed entry for when you already know the frequency, and Input **Ctrl+N** opens both NAV standby frequencies in one window, each filled in with its current value. Enter, or the Set button beside a box, sets that radio alone; **Set all** sets both. The window stays open, and **Swap NAV 1** and **Swap NAV 2** make the standby active.
+The **Radios** panel takes a typed frequency too, and Input **Ctrl+N** opens both NAV standby frequencies in one window, each filled in with its current value. Enter, or the Set button beside a box, sets that radio alone; **Set all** sets both. The window stays open, and **Swap NAV 1** and **Swap NAV 2** make the standby active.
 
-Input **Ctrl+B** opens both altimeter settings, the G1000's and the standby's, each filled in with its current value; type hectopascals or inches. Enter, or the Set button beside a box, sets that altimeter alone; **Set all** sets both. Output **B** reads both. The transponder is set with the PFD's XPDR softkeys; Output **X** reads the code and mode.
+Input **Ctrl+B** opens both altimeter settings, the G1000's and the standby's, each filled in with its current value; type hectopascals or inches. Enter, or the Set button beside a box, sets that altimeter alone; **Set all** sets both. Output **B** reads both. The transponder's mode is set with the PFD's XPDR softkeys, and Output **X** reads the code and mode.
 
 ## The GFC 700 autopilot {#da40-autopilot}
 
