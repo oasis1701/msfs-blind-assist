@@ -67,7 +67,189 @@ public sealed partial class G1000Window
                 if (!action.KeepsText) _scratchpad.Clear();
                 await AfterAsync(line, action.Verb == "focus");
                 break;
+            case G1000Do.Pick:
+                await PickAsync(line!, action.Text);
+                break;
+            case G1000Do.TypeWaypoint:
+                await TypeAsync(line!, action.Text);
+                break;
+            case G1000Do.OpenThenType:
+                await OpenThenTypeAsync(line!, action.Text);
+                break;
+            case G1000Do.Accept:
+                await AcceptAsync();
+                break;
+            case G1000Do.Back:
+                // "gone": the window has closed by itself since it was read.
+                string why = await ActAsync(0, "back", _screen!.View);
+                if (why == "gone") await FailedAsync(G1000Keys.NothingToGoBackFrom);
+                else if (await WentAsync(why)) await AfterAsync(null);
+                break;
+            default:
+                await RadioAsync(action, line!);
+                break;
         }
+    }
+
+    // ------------------------------------------------------------------ entries
+
+    /// <summary>The altimeter, the transponder and the radios, through the aircraft, which confirms its own sets aloud.</summary>
+    private async Task RadioAsync(G1000Action action, G1000Line line)
+    {
+        // "COM 2 standby 124.850"
+        string[] words = line.Text.Split(' ');
+        bool com = words[0] == "COM";
+        int radio = words.Length > 1 && words[1] == "2" ? 2 : 1;
+
+        if (action.Do == G1000Do.MoveTuningBox)
+        {
+            string name = words[0] + " " + words[1];
+            if (line.State != "tuning")
+            {
+                if (!await WentAsync(await ActAsync(0, "key", com ? "COM_Push" : "NAV_Push"))) return;
+                var (moved, there) = await ReadUntilAsync(s => Same(s, line)?.State == "tuning");
+                if (_disposed) return;
+                if (moved != null) Show(moved);
+                if (!there) { Say(moved == null ? NoAnswer : NoChange); return; }
+            }
+            Say(name + " tuning");
+            return;
+        }
+
+        string error = "", code = "";
+        double value = 0;
+        bool valid = action.Do switch
+        {
+            G1000Do.SetRadio => G1000Entry.TryFrequency(action.Text, com, out value, out error),
+            G1000Do.SetBaro => G1000Entry.TryBaro(action.Text, out value, out error),
+            G1000Do.SetXpdr => G1000Entry.TrySquawk(action.Text, out code, out error),
+            _ => true
+        };
+        if (!valid) { Say(error); return; }
+        if (_owner == null) { Say(G1000Keys.Unavailable); return; }
+        if (!Connected()) { Say(NotConnected); return; }
+
+        switch (action.Do)
+        {
+            case G1000Do.SetRadio: _owner.SetStandby(com, radio, value, _sim, _announcer); break;
+            case G1000Do.SwapRadio: _owner.SwapRadio(com, radio, _sim, _announcer); break;
+            case G1000Do.SetBaro: _owner.SetMainAltimeter(value, _sim, _announcer); break;
+            case G1000Do.SetXpdr: _owner.SetTransponder(code, _sim, _announcer); break;
+        }
+        if (!action.KeepsText) _scratchpad.Clear();
+
+        var (now, _) = await ReadUntilAsync(s => Same(s, line) is { } after && after.Text != line.Text);
+        if (_disposed) return;
+        if (now != null) Show(now);
+        // The code as the display shows it, taken or not (see IG1000DisplayOwner.SetTransponder).
+        if (action.Do == G1000Do.SetXpdr) Say(now == null ? NoAnswer : Same(now, line)?.Text ?? NoChange);
+    }
+
+    private async Task AcceptAsync()
+    {
+        if (_screen!.Startup)
+        {
+            // The start-up screen takes ENT over SimConnect alone (DA40G-1).
+            if (!Connected()) { Say(NotConnected); return; }
+            Calculate($"1 (>H:AS1000_{_side}_ENT_Push)");
+        }
+        else if (!await WentAsync(await ActAsync(0, "accept", _screen.View))) return;
+        await AfterAsync(null);
+    }
+
+    /// <summary>How long the aeroplane's own waypoint search takes to settle (DA40G-8): read sooner, it still names the last one.</summary>
+    private const int SearchMs = 900;
+
+    /// <summary>Types a waypoint into its box and says the facility the G1000 found, then goes to the Accept line: nothing enters
+    /// the plan until the pilot has heard it. One it does not know leaves them on the box with their text.</summary>
+    /// <param name="opened">The title of the window this press opened for the entry, "" when the box was there already.</param>
+    private async Task TypeAsync(G1000Line box, string ident, string opened = "")
+    {
+        if (!await WentAsync(await ActAsync(box.Id, "type", ident), ident, opened)) return;
+        await Wait(SearchMs);
+        if (_disposed) return;
+        string found = await Invoke("window.__MSFSBA_DA40G1000 && window.__MSFSBA_DA40G1000.typedResult()");
+        var now = await ReadAsync();
+        if (_disposed) return;
+        if (found.Length == 0 || now == null) { await FailedAsync(NoAnswer, opened); return; }
+        if (found.EndsWith(", no match", StringComparison.Ordinal) || found == "nothing entered" || found.StartsWith("error", StringComparison.Ordinal))
+        {
+            await FailedAsync(found.StartsWith("error", StringComparison.Ordinal) ? ident + " was not taken" : found, opened);
+            return;
+        }
+        _scratchpad.Clear();
+        Say(found);   // before the selection moves, so the reader's "Accept, button" comes after it
+        Show(now, speak: false, select: AcceptRow(now));
+    }
+
+    private static int? AcceptRow(G1000Screen s)
+    {
+        for (int i = s.Lines.Count - 1; i >= 0; i--) if (s.Lines[i].Kind == G1000Kind.Accept) return i;
+        return null;
+    }
+
+    /// <summary>A waypoint typed on a leg or a blank row, or a runway on a runway's line: the G1000 opens the window for it, which
+    /// the pilot sees only once the entry is in it.</summary>
+    private async Task OpenThenTypeAsync(G1000Line line, string typed)
+    {
+        var before = _screen!;
+        if (!await WentAsync(await ActAsync(line.Id, "open"), typed)) return;
+        var (window, open) = await ReadUntilAsync(s => s.Over && s.View != before.View);
+        if (_disposed) return;
+        if (!open) { await FailedAsync(window == null ? NoAnswer : "The entry window did not open"); return; }
+
+        if (window!.View == "SetRunway" && window.Lines.FirstOrDefault(l => l.Kind == G1000Kind.Combo && !l.Dim) is { } runway)
+            await PickAsync(runway, typed, window);
+        else if (window.Lines.FirstOrDefault(l => l.Kind == G1000Kind.Edit && !l.Dim) is { } box)
+            await TypeAsync(box, typed, window.Title);
+        else
+            await FailedAsync("Nothing to type into here", window.Title);
+    }
+
+    /// <summary>Picks the choice of that name. The list is opened, read and closed again without being shown, so the pilot never
+    /// leaves their line.</summary>
+    /// <param name="opened">The window this press opened for it, which then waits on its Accept line.</param>
+    private async Task PickAsync(G1000Line combo, string typed, G1000Screen? opened = null)
+    {
+        string title = opened?.Title ?? "", from = (opened ?? _screen!).View;
+        if (!await WentAsync(await ActAsync(combo.Id, "open"), typed, title)) return;
+        var (list, open) = await ReadUntilAsync(s => s.Over && s.View != from && s.Lines.Any(IsChoice));
+        if (_disposed) return;
+        if (!open) { await FailedAsync(list == null ? NoAnswer : "The list did not open", title); return; }
+
+        if (list!.Lines.FirstOrDefault(l => IsChoice(l) && !l.Dim && Matches(l.Text, typed)) is not { } choice)
+        {
+            await ActAsync(0, "back", list.View);
+            await FailedAsync(typed + " is not in the list", title);
+            return;
+        }
+        if (!await WentAsync(await ActAsync(choice.Id, "ent"), typed, title)) return;
+        var (now, closed) = await ReadUntilAsync(s => s.View != list.View);
+        if (_disposed) return;
+        if (!closed) { await FailedAsync(now == null ? NoAnswer : "The list did not close", title); return; }
+
+        _scratchpad.Clear();
+        string set = (Same(now!, combo) ?? now!.Lines.FirstOrDefault(l => G1000Screen.NameOf(l) == G1000Screen.NameOf(combo)))?.Text ?? choice.Text;
+        if (opened != null && now!.View == opened.View)
+        {
+            Say(set);
+            Show(now, speak: false, select: AcceptRow(now));
+        }
+        else if (Show(now!).Length == 0) Say(set);
+    }
+
+    private static bool IsChoice(G1000Line l) => l is { Kind: G1000Kind.Item, State: "pick" };
+
+    /// <summary>Whether a choice has the typed name: case, spaces and a unit in brackets aside, and a runway with or without its RW.</summary>
+    internal static bool Matches(string choice, string typed)
+    {
+        static string Plain(string s)
+        {
+            int bracket = s.IndexOf('(');
+            return string.Concat((bracket > 0 ? s[..bracket] : s).Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant();
+        }
+        string name = Plain(choice), wanted = Plain(typed);
+        return wanted.Length > 0 && (name == wanted || name == "RW" + wanted);
     }
 
     private void ClearScratchpad()
@@ -263,5 +445,20 @@ public sealed partial class G1000Window
         return names.Count > 0 ? string.Join("; ", names) : "all blank";
     }
 
-    internal Task PressSoftkeyAsync(G1000Softkey key) => Task.CompletedTask;
+    /// <summary>A softkey can act on the line the G1000's cursor is on, so with the cursor on it goes to the selected line first, and
+    /// if it does not get there the key is not pressed. With the cursor off it stays off.</summary>
+    internal Task PressSoftkeyAsync(G1000Softkey key)
+    {
+        if (key.Dim) { Say(G1000Keys.Unavailable); return Task.CompletedTask; }
+        if (!Connected()) { Say(NotConnected); return Task.CompletedTask; }
+        return BurstAsync(key.Label.Length > 0 ? key.Label : "blank", async () =>
+        {
+            if (_screen is { Cursor: true } && SelectedLine(_list) is { Id: > 0, Dim: false } line
+                && !await WentAsync(await ActAsync(line.Id, "focus"))) return false;
+            if (_disposed) return false;
+            Calculate(FormattableString.Invariant($"1 (>H:AS1000_{_side}_SOFTKEYS_{key.Number})"));
+            if (_side == "PFD") _owner?.NotePfdSoftkeyPress();
+            return true;
+        });
+    }
 }
