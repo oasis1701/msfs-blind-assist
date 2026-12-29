@@ -3969,13 +3969,14 @@ sealed class CountdownTiming
 /// in the same frame as its "… now" is dropped by the app, so it was never heard and does not count.
 /// An advance notice whose side (left, right or "continue") is not the side of the "… now" that follows
 /// it is TURN_ADVANCE_OTHER_WAY ("In 120 metres, continue onto taxiway L." then "Sharp left now").
+/// "In 80 metres, turn back onto taxiway C." names no side.
 /// </summary>
 sealed class TurnTiming
 {
     private const double RoomM = 150;
     private static readonly System.Text.RegularExpressions.Regex Now = new(@"^(?:Turn )?(?:Sharp |Slight )?(left|right) now\b",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-    private static readonly System.Text.RegularExpressions.Regex Advance = new(@"^In [^,]+, (?:sharp |slight )?(left|right|continue)\b",
+    private static readonly System.Text.RegularExpressions.Regex Advance = new(@"^In [^,]+, (?:sharp |slight )?(left|right|continue|turn back)\b",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     // "Taxiway M." on joining a taxiway: a "continue onto taxiway M" notice has no "… now" of its own, and is done.
     private static readonly System.Text.RegularExpressions.Regex Joined = new(@"^Taxiway \S+\.$",
@@ -3993,6 +3994,7 @@ sealed class TurnTiming
                 {
                     _advanceSide = am.Groups[1].Value.ToLowerInvariant(); _advanceText = s;
                     if (_advanceSide != "continue") _advance = true;
+                    if (_advanceSide == "turn back") _advanceSide = null;
                 }
                 else if (Joined.IsMatch(s) && _advanceSide == "continue") _advanceSide = null;
                 else if (Now.Match(s) is { Success: true } nm)

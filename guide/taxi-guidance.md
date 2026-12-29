@@ -1004,7 +1004,7 @@ Here is what happens along the way, and what you do.
 
 For each turn, you normally get two callouts:
 
-1. **Advance notice**, typically 10 seconds ahead at your current speed: *"In 100 metres, turn left onto taxiway B."*, *"In 80 metres, slight right onto taxiway C."*, or for a turn of 60 degrees or more, *"In 150 metres, sharp right onto taxiway D, 90 degrees."* Where the taxiway name changes but the route goes straight on, you hear *"In 100 metres, continue onto taxiway E."*
+1. **Advance notice**, typically 10 seconds ahead at your current speed: *"In 100 metres, turn left onto taxiway B."*, *"In 80 metres, slight right onto taxiway C."*, or for a turn of 60 degrees or more, *"In 150 metres, sharp right onto taxiway D, 90 degrees."* Where the taxiway name changes but the route goes straight on, you hear *"In 100 metres, continue onto taxiway E."* Where the route turns straight back on itself, the notice names no side, *"In 80 metres, turn back onto taxiway C."*, and the second callout tells you which way round.
 2. **Turn now**, a few seconds before the turn: *"Left now, taxiway B."*, *"Slight right now, taxiway C."* or *"Sharp right now, taxiway D."*
 
 "Slight" means a turn of between about 20 and 60 degrees. The direction word is worked out from the way you are actually pointing at the time, so it always agrees with the tone, even if you have drifted off line.
@@ -1393,6 +1393,7 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 | *"In 100 metres, turn left onto taxiway B."* | A turn is coming. | Get ready, slow if needed. |
 | *"In 80 metres, slight right onto taxiway C."* | A gentle turn (20 to 60 degrees) is coming. | Get ready. |
 | *"In 150 metres, sharp right onto taxiway D, 90 degrees."* | A big turn, with its angle. | Slow well before it. |
+| *"In 80 metres, turn back onto taxiway C."* | The route turns straight back on itself, about 180 degrees. | Slow well before it. The *"Sharp left now"* or *"Sharp right now"* that follows gives the side. |
 | *"In 45 metres, left bend, 170 degrees."* | A long bend, with how far it turns in all. | Slow down, then follow the tone all the way round. |
 | *"In 100 metres, continue onto taxiway E."* | The name changes but you go straight. | Carry straight on. |
 | *"Left now, taxiway B."* | Start the turn now. | Turn, following the tone. |

@@ -105,7 +105,7 @@ public sealed class SharpTurnAdviceRearmTests : IDisposable
     public void Braking_from_a_taxi_speed_warning_the_advice_comes_at_once()
     {
         var (_, speech, frame) = SBend();
-        frame(230, 0, 90, 32);
+        frame(170, 0, 90, 32);   // far enough out for the advice not to join the turn's notice
         Assert.Contains(speech.All, line => line.Contains("Taxi speed, 32 knots.", StringComparison.Ordinal));
         frame(270, 0, 90, 28);
         Assert.Equal(1, Advices(speech));

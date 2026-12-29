@@ -458,6 +458,8 @@ public partial class TaxiGuidanceManager : IDisposable
     // When the last "… now" was said, and in which frame: the advice joins it there, and never cuts it off after.
     private DateTime _turnNowSaidTime = DateTime.MinValue;
     private List<string>? _turnNowFrame;
+    // The frame the last "In X, turn…" was said in: advice to slow due within a few seconds of it joins it.
+    private List<string>? _advanceNoticeFrame;
 
     private void ResetJunctionCallouts()
     {
@@ -499,6 +501,7 @@ public partial class TaxiGuidanceManager : IDisposable
     private const double SHARP_TURN_APPROACH_FACTOR = 1.5;       // a sharp turn's advance notice comes this much earlier
     private const double TURN_WORD_APPROACH_M = RouteAhead.DirectionMetres;   // route taken for its direction into and out of a junction (RouteAhead)
     private const double ADVANCE_NOTICE_AHEAD_MIN_KTS = 1.0;     // a junction beyond the current segment is announced only once moving
+    private const double TURNS_BACK_WITHIN_DEG = 5.0;            // this close to 180 the route's own turn has no side (KLSV B)
     private const double TURN_IMMINENT_MIN_M = 20.0;             // floor: ~65ft (slow taxi, stopped)
     private const double TURN_IMMINENT_MAX_M = 75.0;             // ceiling: ~245ft (fast jet taxi)
     private const double TURN_IMMINENT_SEC_LEAD = 4.0;           // desired lead time at current ground speed
@@ -929,6 +932,9 @@ public partial class TaxiGuidanceManager : IDisposable
     private DateTime _lastSpeedWarningTime = DateTime.MinValue;
     private const double SPEED_WARNING_COOLDOWN_SEC = 8.0;
     private const double TURN_NOW_SPEAKING_SEC = 3.0;   // how long a "Sharp right now, taxiway B." is still being said
+    private const double TURN_NOW_SIDE_HEARD_SEC = 1.5; // how long its "Sharp right now" is
+    private const double ADVICE_JOINS_NOTICE_SEC = 3.0; // advice to slow due this soon after a turn's notice is said with it
+    private const double COOLDOWN_ENDS_EARLIER_WITH_NOTICE_SEC = 1.0; // the same for the cooldown's end (3 s said "Slow for turn." more often)
     private const double TAXIING_MIN_KTS = 5.0;   // below it no speed warning is said
     // FAA / airline standard taxi speeds:
     //   - Straight, unrestricted: 30 kt max (our cap)
@@ -3464,7 +3470,9 @@ public partial class TaxiGuidanceManager : IDisposable
                     _smoothedHeadingError, _yawRateDegSec, turnLead, TurnLeadMaxDegrees);
                 // Crossed centre: projected error now on the OPPOSITE side of the
                 // yaw direction (turning right but projected error says left).
-                if (projected * _yawEpisodeSign <= 0)
+                // Not over the "Sharp left now" of a next turn close by, just begun; still due after it, it is said then.
+                if (projected * _yawEpisodeSign <= 0
+                    && (MSFSBlindAssist.Utils.SimClock.UtcNow - _turnNowSaidTime).TotalSeconds >= TURN_NOW_SIDE_HEARD_SEC)
                 {
                     AnnounceInstruction("Straighten.");
                     _straightenFiredThisEpisode = true;
@@ -4344,10 +4352,16 @@ public partial class TaxiGuidanceManager : IDisposable
         if (_lastGroundSpeedKts < TAXIING_MIN_KTS) return;
 
         var now = MSFSBlindAssist.Utils.SimClock.UtcNow;
-        bool coolingDown = (now - _lastSpeedWarningTime).TotalSeconds < SPEED_WARNING_COOLDOWN_SEC;
+        // In the frame of a turn's advance notice also the advice due while that is still being said: alone, moments later, it
+        // cut the notice off ("In 50 metres, sharp left onto taxiway C, 90 degrees." after 0.9 s).
+        bool noticeFrame = ReferenceEquals(_advanceNoticeFrame, _frameSpeech) && _frameSpeech != null;
+        bool coolingDown = (now - _lastSpeedWarningTime).TotalSeconds
+            < SPEED_WARNING_COOLDOWN_SEC - (noticeFrame ? COOLDOWN_ENDS_EARLIER_WITH_NOTICE_SEC : 0.0);
 
         // Speed-scaled lookahead — at 20 kt (≈10 m/s), 6 s = 60 m of lead.
-        double turnWarnDist = TurnSpeedWarnMetres(_lastGroundSpeedKts, sharpTurn: false);
+        double withNotice = noticeFrame
+            ? ADVICE_JOINS_NOTICE_SEC * _lastGroundSpeedKts * StartWarningChatterGate.MetersPerSecondPerKnot : 0.0;
+        double turnWarnDist = TurnSpeedWarnMetres(_lastGroundSpeedKts, sharpTurn: false) + withNotice;
 
         // Any turn within the lookahead ALONG THE ROUTE, not only at the end of the current segment:
         // after a run of 4 to 9 m segments the cursor reached the segment before KEWR's F3 junction
@@ -4357,7 +4371,7 @@ public partial class TaxiGuidanceManager : IDisposable
             _route.Segments, _currentSegmentIndex, distToTargetM, turnWarnDist, SHARP_TURN_ANGLE_DEG, TURN_WORD_APPROACH_M);
         var (_, sharpTurnComing, sharpIndex, sharpMetres) = RouteAhead.TurnsWithin(
             _route.Segments, _currentSegmentIndex, distToTargetM,
-            TurnSpeedWarnMetres(_lastGroundSpeedKts, sharpTurn: true), SHARP_TURN_ANGLE_DEG, TURN_WORD_APPROACH_M);
+            TurnSpeedWarnMetres(_lastGroundSpeedKts, sharpTurn: true) + withNotice, SHARP_TURN_ANGLE_DEG, TURN_WORD_APPROACH_M);
         bool normalTurnComing = turnsAhead.Turn && !sharpTurnComing;
 
         if (sharpTurnComing && _lastGroundSpeedKts > MAX_TAXI_SPEED_SHARP_TURN_KTS)
@@ -4371,9 +4385,10 @@ public partial class TaxiGuidanceManager : IDisposable
                 && RouteAhead.IsSameJunction(_route.Segments, _sharpAdviceIndex, sharpIndex)
                 && (coolingDown || !_sharpAdviceRearmed && !SharpAdviceAgain(_lastGroundSpeedKts, sharpMetres)))
                 return;
-            if (!ReferenceEquals(_turnNowFrame, _frameSpeech) && (now - _turnNowSaidTime).TotalSeconds < TURN_NOW_SPEAKING_SEC)
+            // With a notice it goes behind that "now" as the notice does.
+            if (!ReferenceEquals(_turnNowFrame, _frameSpeech) && !noticeFrame && (now - _turnNowSaidTime).TotalSeconds < TURN_NOW_SPEAKING_SEC)
                 return;
-            SpeakNow("Slow for sharp turn.");
+            SpeakNow("Slow for sharp turn.", followsTurn: noticeFrame);
             _lastSpeedWarningTime = now;
             _sharpAdviceRoute = _route;
             _sharpAdviceIndex = sharpIndex;
