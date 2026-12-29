@@ -235,7 +235,7 @@ public class G1000WindowActionTests
         using var rig = Rig(Plan, "Enroute");
         ScriptWaypoint(rig, ", no match");
         rig.Enter("QQQQ");
-        Assert.Equal(new[] { "QQQQ, no match. Waypoint Information" }, rig.Speech.All);
+        Assert.Equal(new[] { "QQQQ, no match. Waypoint Information page open" }, rig.Speech.All);
         Assert.Equal("Waypoint: QQQQ, edit", rig.Row);
         Assert.Equal("QQQQ", rig.Window.Scratchpad.Text);
     }
@@ -262,7 +262,7 @@ public class G1000WindowActionTests
         rig.OnAct = (_, _, _) => { rig.Screen = twins; return ""; };
         rig.Enter();
         Assert.Equal(new[] { "0 accept WptInfo" }, rig.Acts);
-        Assert.Equal(new[] { "Duplicate Waypoints" }, rig.Speech.All);
+        Assert.Equal(new[] { "Duplicate Waypoints page open" }, rig.Speech.All);
         Assert.Equal("MTL, FRANCE, list item", rig.Row);
         rig.OnAct = (_, _, _) => { rig.Screen = Plan; return ""; };
         rig.Enter();
@@ -277,7 +277,7 @@ public class G1000WindowActionTests
         using var rig = Rig(Plan, "MTL");
         rig.OnAct = (_, verb, _) => { if (verb == "open") rig.Screen = Info("blank"); else rig.Dead = true; return ""; };
         rig.Enter("AHN");
-        Assert.Equal(new[] { "The display did not answer. Waypoint Information" }, rig.Speech.All);
+        Assert.Equal(new[] { "The display did not answer. Waypoint Information page open" }, rig.Speech.All);
         Assert.Equal("AHN", rig.Window.Scratchpad.Text);
         Assert.Equal(new[] { "10 open", "40 type AHN" }, rig.Acts);
 
@@ -391,20 +391,36 @@ public class G1000WindowActionTests
         Assert.Equal(new[] { "0 back WptInfo" }, rig.Acts);
         Assert.StartsWith("MTL", rig.Row);
         rig.Press(Keys.Back);
-        Assert.Equal(new[] { "Scratchpad cleared", "Nothing to go back from" }, rig.Speech.All);
+        Assert.Equal(new[] { "Scratchpad cleared", "Waypoint Information page closed", "Nothing to go back from" }, rig.Speech.All);
     }
 
-    [Fact]
-    public void AWindowClosedFromAButtonSaysItClosed()
+    /// <summary>From the list too: the screen reader did not read the line the pilot was back on (DA40, 2026-12-29).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AWindowThatABezelKeyClosesSaysItClosed(bool fromTheList)
     {
         using var rig = Rig(Plan, "MTL");
         rig.Screen = Info("blank");
         rig.Drew("b");
         rig.Speech.All.Clear();
         rig.OnAct = (_, _, _) => { rig.Screen = Plan; return ""; };
-        rig.Window.ActiveControl = rig.Window.Scratchpad;
+        rig.Window.ActiveControl = fromTheList ? rig.List : rig.Window.Scratchpad;
         rig.Press(Keys.Alt | Keys.F);
-        Assert.Equal(new[] { "Waypoint Information closed" }, rig.Speech.All);
+        Assert.Equal(new[] { "Waypoint Information page closed" }, rig.Speech.All);
+    }
+
+    /// <summary>A list of choices has no title of its own, so going back from one says nothing beyond the line.</summary>
+    [Fact]
+    public void BackspaceOutOfAListOfChoicesNamesNoPage()
+    {
+        using var rig = Rig(Setup, "Temperature");
+        ScriptList(rig, Setup, "Celsius (°C)", "Fahrenheit (°F)");
+        rig.Enter();
+        rig.Speech.All.Clear();
+        rig.Press(Keys.Back);
+        Assert.Empty(rig.Speech.All);
+        Assert.StartsWith("Temperature", rig.Row);
     }
 
     [Fact]

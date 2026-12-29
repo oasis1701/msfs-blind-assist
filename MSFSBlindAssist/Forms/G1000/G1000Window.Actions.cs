@@ -84,7 +84,7 @@ public sealed partial class G1000Window
                 // "gone": the window has closed by itself since it was read.
                 string why = await ActAsync(0, "back", _screen!.View);
                 if (why == "gone") await FailedAsync(G1000Keys.NothingToGoBackFrom);
-                else if (await WentAsync(why)) await AfterAsync(null);
+                else if (await WentAsync(why)) await AfterAsync(null, closing: true);
                 break;
             default:
                 await RadioAsync(action, line!);
@@ -165,7 +165,7 @@ public sealed partial class G1000Window
 
     /// <summary>Types a waypoint into its box and says the facility the G1000 found, then goes to the Accept line: nothing enters
     /// the plan until the pilot has heard it. One it does not know leaves them on the box with their text.</summary>
-    /// <param name="opened">The title of the window this press opened for the entry, "" when the box was there already.</param>
+    /// <param name="opened">What to say of the window this press opened for the entry, "" when the box was there already.</param>
     private async Task TypeAsync(G1000Line box, string ident, string opened = "")
     {
         if (!await WentAsync(await ActAsync(box.Id, "type", ident), ident, opened)) return;
@@ -204,9 +204,9 @@ public sealed partial class G1000Window
         if (window!.View == "SetRunway" && window.Lines.FirstOrDefault(l => l.Kind == G1000Kind.Combo && !l.Dim) is { } runway)
             await PickAsync(runway, typed, window);
         else if (window.Lines.FirstOrDefault(l => l.Kind == G1000Kind.Edit && !l.Dim) is { } box)
-            await TypeAsync(box, typed, window.Title);
+            await TypeAsync(box, typed, OpenSaid(window));
         else
-            await FailedAsync("Nothing to type into here", window.Title);
+            await FailedAsync("Nothing to type into here", OpenSaid(window));
     }
 
     /// <summary>Picks the choice of that name. The list is opened, read and closed again without being shown, so the pilot never
@@ -214,7 +214,7 @@ public sealed partial class G1000Window
     /// <param name="opened">The window this press opened for it, which then waits on its Accept line.</param>
     private async Task PickAsync(G1000Line combo, string typed, G1000Screen? opened = null)
     {
-        string title = opened?.Title ?? "", from = (opened ?? _screen!).View;
+        string title = opened == null ? "" : OpenSaid(opened), from = (opened ?? _screen!).View;
         if (!await WentAsync(await ActAsync(combo.Id, "open"), typed, title)) return;
         var (list, open) = await ReadUntilAsync(s => s.Over && s.View != from && s.Lines.Any(IsChoice));
         if (_disposed) return;
@@ -329,7 +329,9 @@ public sealed partial class G1000Window
     }
 
     /// <summary>What the press came to: shown, and said once.</summary>
-    private async Task AfterAsync(G1000Line? line, bool selecting = false)
+    /// <param name="closing">Backspace or a bezel key: a small window it closes is named from the list too, as the screen reader
+    /// did not read the line the pilot was back on (DA40, 2026-12-29).</param>
+    private async Task AfterAsync(G1000Line? line, bool selecting = false, bool closing = false)
     {
         var before = _screen!;
         var (now, _) = await ReadUntilAsync(s => selecting ? Same(s, line!) is not { Current: false } : Answers(before, s, line));
@@ -344,8 +346,8 @@ public sealed partial class G1000Window
         if (swapped) { Say(now.Lines[checklist].Text); return; }
         if (Moved(before, now))
         {
-            // The window closed. The screen reader reads the line the list went back to, if the pilot is in the list.
-            if (ActiveControl != _list) Say(ClosedSaid(before));
+            // The window closed. In the list, an entry accepted or a choice made is left to the screen reader.
+            if (ActiveControl != _list || closing && before is { Over: true, Title.Length: > 0 }) Say(ClosedSaid(before));
             return;
         }
 
@@ -388,7 +390,7 @@ public sealed partial class G1000Window
     }
 
     private string ClosedSaid(G1000Screen before) =>
-        before.Over && before.Title.Length > 0 ? before.Title + " closed" : SelectedLine(_list) is { } line ? G1000Screen.Shown(line) : NoChange;
+        before.Over && before.Title.Length > 0 ? before.Title + " page closed" : SelectedLine(_list) is { } line ? G1000Screen.Shown(line) : NoChange;
 
     // ------------------------------------------------------------------ the bezel and the page box
 
@@ -405,7 +407,7 @@ public sealed partial class G1000Window
         {
             if (_screen == null) { Say(NoAnswer); return; }
             string why = line == null ? await ActAsync(0, "key", key) : await ActAsync(line.Id, key == "MENU_Push" ? "menu" : "directto");
-            if (await WentAsync(why)) await AfterAsync(null);
+            if (await WentAsync(why)) await AfterAsync(null, closing: true);
         });
     }
 

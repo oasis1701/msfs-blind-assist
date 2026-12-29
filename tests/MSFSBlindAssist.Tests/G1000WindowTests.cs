@@ -325,7 +325,7 @@ public class G1000WindowTests
             rig.Clock = rig.Clock.AddSeconds(1);
             rig.Window.GoToTick();
         }
-        Assert.Equal(new[] { "Nearest Airports", "Timer and References", "Nearest Airports", "Timer and References" }, rig.Speech.All);
+        Assert.Equal(new[] { "Nearest Airports page open", "Timer and References page open", "Nearest Airports page open", "Timer and References page open" }, rig.Speech.All);
 
         // One Backspace is then the way out, whichever windows were passed through.
         rig.Window.ActiveControl = rig.List;

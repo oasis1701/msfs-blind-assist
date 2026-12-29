@@ -340,6 +340,9 @@ public sealed partial class G1000Window : Form
 
     private string DarkSaid => $"The {_side} is off.";
 
+    /// <summary>The owner's words for a small window that opens over the page (2026-12-29), "" for one with no title.</summary>
+    private static string OpenSaid(G1000Screen window) => window.Title.Length > 0 ? window.Title + " page open" : "";
+
     private string NewsOf(G1000Screen? before, int selected, G1000Screen now, bool returned)
     {
         if (now.Dark) return before is { Dark: true } ? "" : DarkSaid;
@@ -348,7 +351,7 @@ public sealed partial class G1000Window : Form
         if (!now.Over) return page || before!.Over && !returned ? now.Title : "";
         if (returned || !page && !Moved(before!, now)) return "";
         if (now.Question.Length > 0) return now.Question;
-        if (now.Title.Length > 0) return now.Title;
+        if (now.Title.Length > 0) return OpenSaid(now);
         // A list of choices has no title: it is the line it was opened from.
         return before != null && selected >= 0 && selected < before.Lines.Count
             ? G1000Screen.NameOf(before.Lines[selected]) ?? before.Lines[selected].Text : "";
