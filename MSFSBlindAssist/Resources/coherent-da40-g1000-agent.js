@@ -17,7 +17,7 @@
 (function () {
     var A = {};
 
-    A.VERSION = 36;
+    A.VERSION = 37;
 
     function visible(el) {
         if (!el) return false;
@@ -476,7 +476,8 @@
         if (name) rows.push("COM station: " + name);
     };
 
-    A.radios = function () {
+    /// Every radio drawn, as fields: {kind, n, active, standby, tuning, transmit, failed}.
+    A.radioList = function () {
         var out = [];
 
         var sides = [[".navcom-frequencies.left", "NAV"], [".navcom-frequencies.right", "COM"]];
@@ -496,18 +497,15 @@
                 var standby = rows[i].querySelector(".navcom-freqstandby");
                 if (!active && !standby) continue;
 
-                var bits = [sides[s][1] + " " + n];
-                if (active) bits.push("active " + text(active));
-                if (standby) bits.push("standby " + text(standby));
+                var radio = { kind: sides[s][1], n: n, active: active ? text(active) : null,
+                              standby: standby ? text(standby) : null };
 
                 // The knob acts on exactly one radio per side, and turning it while the
                 // box is on the other one retunes a radio the pilot did not mean to.
-                if (hasClassContaining(rows[i], "select")) bits.push("TUNING");
+                radio.tuning = hasClassContaining(rows[i], "select");
 
                 // Which COM the transmit key would key. There is no SimVar for it.
-                if (active && hasClassContaining(active, "transmit-selected")) {
-                    bits.push("TRANSMIT");
-                }
+                radio.transmit = !!(active && hasClassContaining(active, "transmit-selected"));
 
                 // ⚠️ A FAILED RADIO, WHICH IS WHY A KNOB CAN DO NOTHING AND LOOK BROKEN.
                 // Measured live on this airframe: NAV 2 and COM 2 carry "failed-instr" while
@@ -520,13 +518,25 @@
                 // ANNOUNCED for it - the pilot's ruling is that a state the display can report
                 // is scanned for, not spoken at them - but the row has to CARRY it or there is
                 // nothing to scan.
-                if (hasClassContaining(rows[i], "failed-instr")) bits.push("FAILED");
+                radio.failed = hasClassContaining(rows[i], "failed-instr");
 
-                out.push(bits.join(", "));
+                out.push(radio);
             }
         }
 
         return out;
+    };
+
+    A.radios = function () {
+        return A.radioList().map(function (r) {
+            var bits = [r.kind + " " + r.n];
+            if (r.active !== null) bits.push("active " + r.active);
+            if (r.standby !== null) bits.push("standby " + r.standby);
+            if (r.tuning) bits.push("TUNING");
+            if (r.transmit) bits.push("TRANSMIT");
+            if (r.failed) bits.push("FAILED");
+            return bits.join(", ");
+        });
     };
 
     A.pfdWindows = function () {
@@ -822,9 +832,10 @@
         return out;
     };
 
-    A.panes = function () {
+    /// <paramref name="only"/>, when given, is the one dialog to read.
+    A.panes = function (only) {
         var out = [];
-        var dialogs = document.querySelectorAll(".popout-dialog");
+        var dialogs = only ? [only] : document.querySelectorAll(".popout-dialog");
 
         for (var i = 0; i < dialogs.length; i++) {
             var d = dialogs[i];
@@ -3090,8 +3101,8 @@
     /// slots read the whole catalog about six hundred times, and one key's read-back took
     /// 1.6 s and one scrape 2.1 s (measured live, reported from the cockpit as the catalog
     /// lagging by seconds). The cache lives for one walk only, so nothing is ever stale.
-    A.M.fields = function () {
-        var view = A.M.view();
+    A.M.fields = function (of) {
+        var view = of || A.M.view();
         var out = [];
         if (!view || !view.scrollController) return out;
         A.M._tc = (typeof Map === "function") ? new Map() : null;
@@ -3358,9 +3369,9 @@
     /// three are the same newer-framework list component, so one reader serves them all.
     A.M.list = function () {
         var view = A.M.view();
-        if (!view || !view.listRef || !view.listRef.instance) return null;
+        var lr = view ? A.M.inst(view.listRef) : null;
+        if (!lr) return null;
 
-        var lr = view.listRef.instance;
         var items = [];
         try {
             var ic = (lr.itemsContainer && lr.itemsContainer.instance)
@@ -3544,9 +3555,25 @@
     // Where the text lives differs by control: a checklist item keeps it in `itemRef`, a
     // list in `el`, a number field in `rootRef`. All of them are tried rather than assumed,
     // because assuming one is how this went wrong the first four times.
+    /// What a reference (or a Subject holding one) points at, or null. ⚠️ Reading `.instance` on
+    /// an EMPTY reference throws "Instance was null" on this G1000 (measured 2026-12-29).
+    A.M.inst = function (r) {
+        try {
+            var v = A.M.get(r);
+            if (v && v.instance !== undefined) v = v.instance;
+            return (v && typeof v === "object") ? v : null;
+        } catch (e) { return null; }
+    };
+
     A.M.f2Roots = function (view) {
         var roots = [];
         if (!view) return roots;
+
+        // ⚠️ THE LIVE FLIGHT PLAN, NEVER THE FIRST COPY. The Navigraph plugin replaces the flight
+        // plan page with one that keeps a narrow and a wide plan, and names the live one here
+        // (measured 2026-12-29).
+        var live = A.M.inst(view.activeFplRef);
+        if (live && live._UICONTROL_ !== undefined) return [live];
 
         var names = Object.getOwnPropertyNames(view);
         for (var i = 0; i < names.length; i++) {
@@ -3554,10 +3581,9 @@
             try { v = view[names[i]]; } catch (e) { continue; }
             if (!v || typeof v !== "object") continue;
 
-            var inst = (v.instance !== undefined && v.instance !== null) ? v.instance : v;
-            if (inst && typeof inst === "object" && inst._UICONTROL_ !== undefined) {
-                roots.push(inst);
-            }
+            // A page keeps the same control under several names; each is one root.
+            var inst = v._UICONTROL_ !== undefined ? v : A.M.inst(v);
+            if (inst && inst._UICONTROL_ !== undefined && roots.indexOf(inst) < 0) roots.push(inst);
         }
         return roots;
     };
@@ -4706,7 +4732,23 @@
         A.pushUnits(rows);
         A.pushDialog(rows);
         A.pushFields(rows);
+        A.pushMfdStatus(rows);
+        A.pushMfdPage(rows);
+        A.pushMap(rows);
 
+        // A page that tells you how to leave it. The flight plan page carries one, and it
+        // is the only place the gesture is written down.
+        var prompt = firstVisible(".mfd-fpl-bottom-prompt");
+        if (prompt) rows.push(text(prompt));
+
+        A.pushPanes(rows);
+        A.pushSoftkeys(rows);
+        return rows;
+    };
+
+    /// What stands round the page: the data bar, the radios, the engine strip and the map's
+    /// orientation. The window lists these apart from the page (A.winRead).
+    A.pushMfdStatus = function (rows) {
         var bar = A.navDataBar();
         if (bar.length) rows.push("Data bar: " + bar.join(", "));
 
@@ -4741,7 +4783,9 @@
         // every bearing on it means and is a setting the pilot chose.
         var orient = firstVisible(".map-orientation");
         if (orient) rows.push("Map orientation: " + text(orient));
+    };
 
+    A.pushMfdPage = function (rows) {
         // ⚠️ SAY IT ONCE. On a setup page the field walk above and this content walk are two
         // descriptions of the SAME pavement: the walk reports what the knob can reach, in
         // knob order, and this reports what is drawn, in visual order - and on Aux System
@@ -4765,6 +4809,17 @@
                 if (kk) already[kk] = true;
             }
 
+            var kept = A.unsaid(page, already);
+            if (kept.length) {
+                rows.push("Page content:");
+                for (var q = 0; q < kept.length; q++) rows.push("  " + kept[q]);
+            }
+        }
+    };
+
+    /// The page's own text that has not been said yet. <paramref name="already"/> holds what has,
+    /// each as its capital letters and digits. Shared by the rows and the window's lines.
+    A.unsaid = function (page, already) {
             var kept = [];
             for (var g = 0; g < page.length; g++) {
                 // ⚠️ A HEADING IS STRUCTURE, NOT A REPEAT. "Date / Time:" names the box the
@@ -4827,14 +4882,10 @@
             for (var v = 0; v < kept.length; v++) {
                 if (!isHead(kept[v])) { anyValue = true; break; }
             }
-            if (!anyValue) kept = [];
+            return anyValue ? kept : [];
+    };
 
-            if (kept.length) {
-                rows.push("Page content:");
-                for (var q = 0; q < kept.length; q++) rows.push("  " + kept[q]);
-            }
-        }
-
+    A.pushMap = function (rows) {
         // ⚠️ THE MAP RANGE, WHICH FIVE PAGES DREW AND NONE OF THEM SAID. The WPT pages and
         // the flight plan catalogue each embed a small map, and its range sits in its own
         // .map-range-display - so "15 NM" was on screen and absent from everything MSFSBA
@@ -4891,15 +4942,6 @@
             // display shows by drawing no declutter marker at all.
             rows.push("Map detail: all");
         }
-
-        // A page that tells you how to leave it. The flight plan page carries one, and it
-        // is the only place the gesture is written down.
-        var prompt = firstVisible(".mfd-fpl-bottom-prompt");
-        if (prompt) rows.push(text(prompt));
-
-        A.pushPanes(rows);
-        A.pushSoftkeys(rows);
-        return rows;
     };
 
     // One gauge as one sentence. A gauge that prints a number says the number; a gauge
@@ -4925,9 +4967,8 @@
     };
 
     // ---------------------------------------------------------------- PFD rows
-    A.pfdRows = function () {
-        var rows = [];
-
+    /// The messages, the autopilot's modes and the navigation source.
+    A.pushMessagesAndModes = function (rows) {
         var cas = A.cas();
         rows.push("CAS messages: " + (cas.length === 0 ? "none" : cas.length));
         for (var i = 0; i < cas.length; i++) {
@@ -4964,6 +5005,11 @@
             + (n.suspended ? ", SUSPENDED" : ""));
         if (n.crossTrack) rows.push("Cross track: " + n.crossTrack);
         if (n.message) rows.push("GPS message: " + n.message);
+    };
+
+    A.pfdRows = function () {
+        var rows = [];
+        A.pushMessagesAndModes(rows);
 
         // ⚠️ THE RADIOS BELONG HERE MOST OF ALL - THE BOXES ARE ON THIS BEZEL. Moving the
         // frequencies onto the MFD row list and dropping A.pfdWindows()'s copy took them OFF
@@ -5120,6 +5166,607 @@
             .replace(/_(?:\s?_)+/g, "blank")
             .replace(/blank[\-‐‑‒–—―−]+/g, "blank")
             .replace(/blank\s*(?:°|(?:NM|KT|FT|FPM|GPH|IN|HPA|feet|knots|degrees)\b)/g, "blank");
+    };
+
+    // ====================================================== THE WINDOW'S LINES (Forms/G1000)
+    //
+    // A.winRead() gives the display as typed lines, each standing for one of the G1000's own
+    // controls. The kind comes from the control object: the published source's own fields where it
+    // is a stock control, and what it draws where it is not (the aircraft's checklist and the
+    // Navigraph pages are minified, so their class names say nothing).
+    //
+    // ⚠️ A LINE IS KNOWN BY ITS ID, NEVER BY ITS ROW NUMBER OR ITS TEXT. The id is an expando on
+    // the control object from a counter that never restarts, so a page that redraws between the
+    // read and the press leaves the old id pointing at nothing instead of at its neighbour.
+    A.W = {};
+    A.W._next = 1;
+
+    A.W.idOf = function (c, field) {
+        var name = field || "__msfsbaId";
+        if (!c[name]) c[name] = A.W._next++;
+        return c[name];
+    };
+
+    /// "TEXT" as its capital letters and digits, to tell a repeat from news.
+    A.W.key = function (t) { return normKey(t); };
+
+    /// Whether an element is drawn: neither it nor anything round it is hidden or marked hidden.
+    A.W.shown = function (el) {
+        if (!el || el.nodeType !== 1 || !visible(el)) return false;
+        for (var e = el; e && e.nodeType === 1; e = e.parentElement) if (isMarkedHidden(e)) return false;
+        return true;
+    };
+
+    /// The element a control of the newer system draws itself in: where A.M.f2Element looks, else
+    /// the first of its own references that holds one.
+    A.W.elementOf = function (c) {
+        var known = [c.fixEl, c.icaoEl, c.rootEl];
+        for (var k = 0; k < known.length; k++) {
+            var e = A.M.inst(known[k]);
+            if (e && e.nodeType === 1) return e;
+        }
+        var found = null;
+        try { found = A.M.f2Element(c); } catch (e2) { found = null; }
+        if (found) return found;
+        var names = Object.getOwnPropertyNames(c);
+        for (var i = 0; i < names.length; i++) {
+            if (names[i] === "parent" || names[i] === "props") continue;
+            var v = A.M.inst(c[names[i]]);
+            if (v && v.nodeType === 1) return v;
+        }
+        return null;
+    };
+
+    A.W.closest = function (el, sel) { return el && el.closest ? el.closest(sel) : null; };
+
+    /// The view whose controls the pilot is working. The page selector is a view the G1000 shows
+    /// for a second over a page while a knob turns; the page under it is what is read.
+    A.W.view = function () {
+        if (A.M.viewKey() === "PageSelect") {
+            var vs = A.M.vs();
+            return A.M.get(vs.openPage) || A.M.view();
+        }
+        return A.M.view();
+    };
+    A.W.viewKey = function () {
+        var k = A.M.viewKey();
+        return k === "PageSelect" ? A.M.pageKey() : k;
+    };
+
+    /// The select control inside a control: itself, or the one a GenericControl wraps (the
+    /// procedure pages wrap each selector so).
+    A.W.selectIn = function (c) {
+        if (c.MenuItems !== undefined || c.menuItems !== undefined) return c;
+        try {
+            var kid = c.props && c.props.children && c.props.children[0] && c.props.children[0].instance;
+            if (kid && kid.menuItems !== undefined) return kid;
+        } catch (e) { }
+        return null;
+    };
+
+    /// The text input of a control: a waypoint box's, a WPT page's facility box's, or its own.
+    A.W.inputOf = function (c) {
+        var ic = A.M.inst(c.inputComponentRef);
+        if (!ic) {
+            var box = A.M.inst(c.input);
+            if (box) ic = A.M.inst(box.inputComponentRef);
+        }
+        if (!ic && typeof c.getText === "function" && c.dataEntry) ic = c;
+        return ic && typeof ic.setText === "function" ? ic : null;
+    };
+
+    A.W.isEditingText = function (c) {
+        var ic = A.W.inputOf(c);
+        try { return !!(ic && ic.getIsActivated()); } catch (e) { return false; }
+    };
+
+    /// Every control of the view the cursor can visit, in the knob's order, each with the path
+    /// from the view down to it: [{ c, path, legacy }]. A path entry is {sc, c} in the older
+    /// system and {hw} in the newer one.
+    A.W.controls = function (view) {
+        var out = [], seen = [];
+        function add(c, path) {
+            if (seen.indexOf(c) >= 0) return;   // a page may register one list twice
+            seen.push(c);
+            out.push({ c: c, path: path });
+        }
+        function newer(c, path) {
+            // A leg, a number and an altitude hold controls of their own and are one line each.
+            var n = c.length || 0;
+            if (!n && c.itemsContainer) return;       // an empty list
+            if (c.fixEl || c.digitValues || c.inputGroupRef || !n) { add(c, path); return; }
+            for (var i = 0; i < n; i++) {
+                var kid = c.getChild(i);
+                if (kid) newer(kid, path);
+            }
+        }
+        function older(sc, path, depth) {
+            var n = 0;
+            try { n = sc.getControlsCount(); } catch (e) { return; }
+            for (var i = 0; i < n; i++) {
+                var c = sc.controls[i], here = path.concat([{ sc: sc, c: c }]);
+                if (A.W.inputOf(c)) { add(c, here); continue; }
+                var inner = c.control;
+                if (inner && inner._UICONTROL_ !== undefined) {
+                    if (inner.digitValues || !(inner.length > 0)) add(c, here);
+                    else newer(inner, here);
+                    continue;
+                }
+                if (c.scrollController && depth < 5) { older(c.scrollController, here, depth + 1); continue; }
+                add(c, here);
+            }
+        }
+        if (view.scrollController) older(view.scrollController, [], 0);
+
+        var roots = [];
+        var sub = A.M.inst(view.currentPage);
+        if (sub && sub._UICONTROL_ !== undefined) roots = [sub];
+        else roots = A.M.f2Roots(view);
+        for (var r = 0; r < roots.length; r++) {
+            // A root inside another root is reached through it.
+            var inside = false;
+            for (var p = roots[r].parent; p; p = p.parent) if (roots.indexOf(p) >= 0) inside = true;
+            if (!inside) newer(roots[r], []);
+        }
+        return out;
+    };
+
+    /// The control a line's id stands for, on the view that is up now; null once it has gone.
+    A.W.entry = function (id) {
+        if (!(id > 0)) return null;
+        var view = A.W.view();
+        if (!view) return null;
+        var all = A.W.controls(view);
+        for (var i = 0; i < all.length; i++) {
+            if (all[i].c.__msfsbaId === id || all[i].c.__msfsbaSwapId === id) return all[i];
+        }
+        return null;
+    };
+    A.W.ctrl = function (id) { var e = A.W.entry(id); return e ? e.c : null; };
+
+    A.W.isFocused = function (c) {
+        try { return typeof c.getIsFocused === "function" ? !!c.getIsFocused() : c.isFocused === true; }
+        catch (e) { return false; }
+    };
+    A.W.isDim = function (c) {
+        try {
+            var sel = A.W.selectIn(c);
+            if (sel && sel !== c && sel.isDisabled) return true;
+            if (c._UICONTROL_ !== undefined) {
+                for (var p = c; p; p = p.parent) if (p.isDisabled) return true;
+                return false;
+            }
+            return typeof c.getIsFocusable === "function" ? !c.getIsFocusable() : false;
+        } catch (e) { return false; }
+    };
+
+    var KNOB_HINT = /\s*\(Scroll w\/ inner FMS knob\)/i;
+
+    A.W.line = function (id, kind, t, o) {
+        o = o || {};
+        return { id: id, kind: kind, text: A.tidy(String(t).replace(/\s+/g, " ").trim()), dim: !!o.dim, cur: !!o.cur, state: o.state || "" };
+    };
+
+    /// The list row an element stands in, or the element itself.
+    A.W.rowOf = function (el) {
+        for (var e = el; e && e.parentElement; e = e.parentElement) {
+            if (classList(e.parentElement).indexOf("ui-control-list-content") >= 0) return e;
+        }
+        return el;
+    };
+
+    /// The segment a flight plan row is in: "Enroute", "Origin". A runway or an airport not yet
+    /// chosen is no part of its name.
+    A.W.segmentOf = function (el) {
+        for (var e = el; e && e.nodeType === 1; e = e.parentElement) {
+            var h = e.querySelector(".header-name");
+            if (h && !h.contains(el)) {
+                return spacedText(h).replace(/\s*[-–—]\s*(RW\s*)?blank.*$/i, "").trim() || "Segment";
+            }
+        }
+        return "Flight plan";
+    };
+
+    /// Whether the small knob on a leg opens Set Runway instead of Waypoint Information: the
+    /// first line under Origin or Destination (FPLDeparture, FPLDestination in the source).
+    A.W.setsRunway = function (c, el) {
+        if (!A.W.closest(el, "#fpln-departure, #fpln-destination")) return false;
+        try { return !!c.parent && c.parent.getChild(0) === c; } catch (e) { return false; }
+    };
+
+    /// A label for a field of the newer system: the label drawn before it, its row's title, or its
+    /// box's.
+    A.W.labelFor = function (el) {
+        for (var e = el, up = 0; e && e.nodeType === 1 && up < 3; e = e.parentElement, up++) {
+            for (var s = e.previousElementSibling; s; s = s.previousElementSibling) {
+                if (s.tagName === "LABEL" || hasClassContaining(s, "title") || hasClassContaining(s, "label")) {
+                    var t = spacedText(s);
+                    if (t && t.length <= 40 && /[A-Za-z]/.test(t)) return t;
+                }
+            }
+        }
+        return A.M.siblingLabelOf(el) || A.M.boxTitleOf(el);
+    };
+
+    /// One line for one control, or null for one that is not on the screen or says nothing.
+    /// <paramref name="f"/> is what the field walk (A.M.fields) made of it, if it met it.
+    A.W.lineOf = function (c, f, over) {
+        var o = { dim: A.W.isDim(c), cur: A.W.isFocused(c) };
+        var id = A.W.idOf(c);
+        var isNewer = c._UICONTROL_ !== undefined;
+        var el = isNewer ? A.W.elementOf(c) : A.M.hostOf(c);
+        if (!el && c.element && c.element.nodeType === 1) el = c.element;
+        var inner = c.control;
+        var number = (c.digitValues && c.inputGroupRef) ? c : (inner && inner.digitValues) ? inner : null;
+        if (!el && inner) el = A.W.elementOf(inner);
+        var input = A.W.inputOf(c);
+        if (!el && input) el = A.M.hostOf(input);
+        if (el && !A.W.shown(el)) return null;
+        if (!el && !f) return null;
+        // A control that is a whole titled box takes the cursor and does nothing with it; its
+        // words come with the page's.
+        if (isNewer && !input && el.querySelector(".groupbox-title")) return null;
+        if (typeof c.getIsVisible === "function" && !c.getIsVisible()) return null;
+
+        var said = f ? (f.group ? f.group + ", " : "") + (f.label ? f.label + ": " : "") : "";
+
+        // ---- the flight plan
+        if (c.fixEl) {
+            if (o.dim) return null;                  // a gap between two legs, or a folded airway
+            var leg = A.fieldsOf(el);
+            if (!leg || !leg.replace(/blank|[\s,_°]|NM|FT/g, "")) return null;
+            if (classList(el).indexOf("active-wpt") >= 0) leg += ", active";
+            o.cur = o.cur || !!(c.isFocused);
+            o.state = A.W.setsRunway(c, el) ? "runway" : "";
+            return A.W.line(id, "leg", leg, o);
+        }
+        if (c.nameContainerRef && A.W.closest(el, ".fix-container")) {
+            return o.dim ? null : A.W.line(id, "blank", A.W.segmentOf(el) + ", blank row", o);
+        }
+        if (el && classList(el).indexOf("header-name") >= 0) {
+            return o.dim ? null : A.W.line(0, "text", spacedText(el), {});
+        }
+
+        // ---- the aircraft's checklist
+        var check = A.W.closest(el, ".Da40-checklist-item-display") ||
+                    (A.W.closest(el, ".Da40-checklist-display-list") ? A.W.rowOf(el) : null);
+        if (check) {
+            var box = check.querySelector(".Da40-checklist-checkbox");
+            var words = text(box || check).replace(/\s*\.{2,}\s*/g, " ... ").replace(/\s+/g, " ").trim();
+            if (!words) return null;
+            if (box) { o.state = A.checklistItemDone(check) ? "checked" : "not checked"; return A.W.line(id, "check", words, o); }
+            return A.W.line(0, "text", check.querySelector(".Da40-checklist-subtitle")
+                ? "condition: " + words.replace(/^[>#]\s*/, "") : "note: " + words, {});
+        }
+        if (A.W.closest(el, ".checklist-category")) return A.W.line(id, "combo", "Checklist group: " + text(el), o);
+        if (A.W.closest(el, ".checklist-title")) return A.W.line(id, "combo", "Checklist: " + text(el), o);
+
+        // ---- lines the cursor can sit on and nothing can be done to
+        if (A.W.closest(el, ".alerts-message, .proc-sequence-item")) {
+            return A.W.line(0, "text", A.M.rowText(A.W.closest(el, ".proc-sequence-item")) ||
+                spacedText(A.W.closest(el, ".alerts-message")), {});
+        }
+
+        // ---- what is typed, chosen and stepped
+        if (input) {
+            var entry = A.W.closest(A.M.inst(input.textBoxRef) || el, ".wpt-entry") || (el && el.querySelector ? el.querySelector(".wpt-entry") : null);
+            var typed = entry ? A.wptEntry(entry) : String(input.getText() || "").replace(/_+$/, "") || "blank";
+            if (!said) said = (isNewer ? (A.M.boxTitleOf(el) ? A.M.boxTitleOf(el) + ", " : "") : "") + "Waypoint: ";
+            o.cur = o.cur || A.W.isFocused(input);
+            return A.W.line(id, "edit", said + typed, o);
+        }
+        if (number) {
+            var numberText = f ? f.value : text(el);
+            return A.W.line(id, "number", (said || A.W.lead(el)) + (numberText || "blank"), o);
+        }
+        if (c.inputCtrls) return A.W.line(id, "digits", (said || A.W.lead(el)) + (f && f.value ? f.value : text(el)), o);
+        if (A.M.captionOf(c)) return A.W.line(id, "button", (f && f.group ? f.group + ", " : "") + A.M.captionOf(c), o);
+        if (A.W.selectIn(c)) return A.W.line(id, "combo", said + ((f && f.value) || text(el) || "blank"), o);
+
+        var row = A.W.rowOf(el);
+        var body = f && f.value ? f.value : row ? A.M.rowText(row) : "";
+        if (c.props && c.props.def || A.W.closest(el, ".popout-menu-item")) {
+            var stepped = KNOB_HINT.test(body);
+            return A.W.line(id, stepped ? "spin" : "menu", body.replace(KNOB_HINT, ""), o);
+        }
+        if (KNOB_HINT.test(body)) return A.W.line(id, "spin", said + body.replace(KNOB_HINT, ""), o);
+        // The approach page's minimums take typed digits; every other number of the older system
+        // is stepped.
+        if (typeof c.handleMinimumsDigitInput === "function") return A.W.line(id, "number", said + body, o);
+        if (c.props && c.props.dataSubject && c.props.increment !== undefined) return A.W.line(id, "spin", said + body, o);
+        if (c.props && c.props.options && !isNewer) return A.W.line(id, "spin", said + body, o);
+
+        var stepping = isNewer ? c : inner;
+        if (stepping && stepping._UICONTROL_ !== undefined &&
+            (stepping.displayValueSub || (stepping.props && (stepping.props.options || stepping.props.fpa)) || stepping.runwayIndex !== undefined)) {
+            return A.W.line(id, "spin", A.W.steppedText(stepping, A.W.elementOf(stepping) || el, said), o);
+        }
+
+        // ---- a list's entries
+        if (A.W.closest(el, ".contextmenu-item")) { o.state = "pick"; o.cur = o.cur || classList(A.W.closest(el, ".contextmenu-item")).indexOf("highlight-select") >= 0; return A.W.line(id, "item", body, o); }
+        if (c.icaoEl) {
+            // The arrow is on the facility whose details the page shows, cursor or not.
+            var arrow = A.M.inst(c.arrowEl);
+            o.cur = o.cur || !!(arrow && arrow.style && arrow.style.visibility !== "hidden");
+            return A.W.line(id, "item", body, o);
+        }
+        if (A.W.closest(el, ".mfd-nearest-airport-approach")) return A.W.line(id, "item", body, o);
+        var near = A.W.closest(el, ".nearest-airport-item");
+        if (near) return A.W.nearestLine(id, near, el, o);
+        if (f && f.entry) { o.state = over ? "pick" : ""; return A.W.line(id, "item", body, o); }
+        if (A.W.closest(el, ".wpt-dup-listitem, [class*='checklist-selection-list'], [class*='checklist-category-selection-list']")) {
+            o.state = "pick";
+            return A.W.line(id, "item", body, o);
+        }
+
+        // ---- everything else can be pressed, and says so
+        if (el && !/[A-Za-z]/.test(body) && body) body = A.W.lead(el) + body;
+        return A.W.line(id, "button", said + (body || "blank"), o);
+    };
+
+    A.W.lead = function (el) { var t = el ? A.W.labelFor(el) : ""; return t ? t + ": " : ""; };
+
+    /// A stepped value of the newer system in words: a V-speed's row title, a runway's whole box.
+    A.W.steppedText = function (c, el, said) {
+        var runway = A.M.runwayLine(el);
+        if (runway) return runway;
+        var row = A.W.closest(el, ".timerref-ref-row");
+        if (row) {
+            var name = text(row.querySelector(".timerref-ref-title"));
+            var unit = c.displayValueSub ? text(row.querySelector(".timerref-ref-unit")) : "";
+            return name + (c.displayValueSub ? "" : " shown") + ": " + text(el) + (unit ? " " + unit : "");
+        }
+        return (said || A.W.lead(el)) + (spacedText(el) || "blank");
+    };
+
+    /// The PFD's Nearest window: an airport is a list item, its frequency a button.
+    A.W.nearestLine = function (id, item, el, o) {
+        function cell(name) { return text(item.querySelector(".nearest-airport-" + name)).replace(/^_+$/, ""); }
+        var ident = cell("name");
+        if (!ident) return null;
+        if (el.querySelector(".nearest-airport-frequency") || A.W.closest(el, ".nearest-airport-frequency")) {
+            var mhz = cell("frequency");
+            return mhz ? A.W.line(id, "button", [ident, cell("freqtype"), mhz].filter(Boolean).join(" "), o) : null;
+        }
+        var length = cell("rwy-number");
+        return A.W.line(id, "item", [ident, cell("bearing"), cell("distance"), cell("approach"), length ? "runway " + length : ""]
+            .filter(Boolean).join(", "), o);
+    };
+
+    /// Whether ENT would accept what is being entered: the window says "Press ENT", or a text box
+    /// is open.
+    A.W.enterPrompt = function (view) {
+        var root = A.M.inst(view.viewContainerRef);
+        var all = root ? root.querySelectorAll("*") : [];
+        for (var i = 0; i < all.length; i++) {
+            if (all[i].children.length || !visible(all[i])) continue;
+            if (/^Press "?ENT"?\b/i.test(text(all[i]))) return true;
+        }
+        return false;
+    };
+
+    /// ⚠️ THE CHECKLIST PAGE'S GROUP AND CHECKLIST BOXES HAND BACK NO ELEMENT (COWS 1.2.0; see
+    /// A.checklistSelectorSay), so they are named by their place: the first two controls, and the
+    /// next-checklist button after the items.
+    A.W.checklistBox = function (c, before, afterItems) {
+        var specs = [[".checklist-category", "Checklist group: ", "combo"], [".checklist-title", "Checklist: ", "combo"],
+                     ["[class*='next-checklist-label']", "", "button"]];
+        var spec = afterItems ? specs[2] : specs[before];
+        var el = spec ? firstVisible(spec[0]) : null;
+        return el ? A.W.line(A.W.idOf(c), spec[2], spec[1] + text(el), { cur: A.W.isFocused(c), dim: A.W.isDim(c) }) : null;
+    };
+
+    /// The lines of what the pilot is working: a window's controls, or the page's.
+    A.W.contentLines = function (view, over) {
+        var fields = [], unnamed = 0, items = false, i;
+        var onChecklist = /ChecklistPage$/.test(A.W.viewKey());
+        try { fields = A.M.fields(view); } catch (e) { fields = []; }
+        var all = A.W.controls(view), lines = [], isMenu = /MenuDialog$/.test(A.W.viewKey());
+        function fieldOf(c) {
+            for (var k = 0; k < fields.length; k++) if (fields[k].ctrl === c) return fields[k];
+            return null;
+        }
+
+        for (i = 0; i < all.length; i++) {
+            var f = fieldOf(all[i].c);
+            if (f && f.empty && !f.focused) {
+                // A RUN OF EMPTY SLOTS IS ONE LINE (see A.M.fieldRows): the catalog has 99.
+                var j = i;
+                while (j + 1 < all.length) {
+                    var g = fieldOf(all[j + 1].c);
+                    if (!g || !g.empty || g.focused) break;
+                    j++;
+                }
+                var first = /^(\d+)/.exec(f.value), last = /^(\d+)/.exec(fieldOf(all[j].c).value);
+                lines.push(A.W.line(0, "text", j > i && first && last ? "Slots " + first[1] + " to " + last[1] + " empty"
+                    : first ? "Slot " + first[1] + " empty" : "Empty"));
+                i = j;
+                continue;
+            }
+            if (f && isMenu) f.group = "";
+            var line = null;
+            try { line = A.W.lineOf(all[i].c, f, over); } catch (e2) { line = null; }
+            if (onChecklist) {
+                if (line && (line.kind === "check" || line.kind === "text")) items = true;
+                if (!line && !A.W.elementOf(all[i].c)) line = A.W.checklistBox(all[i].c, unnamed++, items);
+            }
+            if (!line || !line.text) continue;
+            lines.push(line);
+            if (line.kind === "edit" && A.W.isEditingText(all[i].c) && !A.W.enterPrompt(view)) {
+                lines.push(A.W.line(0, "accept", "Accept"));
+            }
+            // ENT on the ADF frequency at rest swaps it with the active one (ADFFreqInput).
+            if (line.kind === "digits" && all[i].c.props && all[i].c.props.adfInputSubject) {
+                lines.push(A.W.line(A.W.idOf(all[i].c, "__msfsbaSwapId"), "button", "ADF, swap active and standby"));
+            }
+        }
+        return lines;
+    };
+
+    /// The words of the page or window no control owns, under their headings, none said twice.
+    A.W.textLines = function (view, over, lines) {
+        var already = {}, words = {}, i, out = [];
+        function note(t) {
+            var k = A.W.key(t);
+            if (k) already[k] = true;
+        }
+        for (i = 0; i < lines.length; i++) {
+            var t = lines[i].text;
+            note(t);
+            note(t + (lines[i].cur ? ", selected" : ""));
+            note(t + ", selected");
+            note(t + (lines[i].state === "checked" ? ", checked" : ""));
+            note(t + " (current)"); note(t + ", checked (current)"); note(t + " (current), checked");
+            // "Display Units, Temperature: Celsius" is the box's "Temperature: Celsius" too.
+            var comma = t.indexOf(", ");
+            if (comma > 0) note(t.substring(comma + 2));
+            var w = t.toUpperCase().match(/[A-Z0-9.]+/g) || [];
+            for (var n = 0; n < w.length; n++) words[w[n]] = true;
+        }
+
+        var body = [];
+        if (over && /MenuDialog$/.test(A.W.viewKey())) return out;              // its entries are all it holds
+        if (over) {
+            var root = A.M.inst(view.viewContainerRef);
+            if (root && classList(root).indexOf("popout-dialog") >= 0) {
+                var panes = A.panes(root);
+                for (i = 0; i < panes.length; i++) body = body.concat(panes[i].lines);
+            } else if (A.M.viewKey() === "Auth") {
+                var auth = A.M.dialogText();
+                if (auth) body.push(auth);
+            }
+        } else {
+            body = A.page().map(function (p) { return p.replace(/^  empty$/, ""); });
+        }
+
+        body = body.filter(function (b) {
+            if (!String(b).trim() || /^\s*Press .*\b(ENT|CLR)\b/i.test(String(b).replace(/"/g, ""))) return false;
+            if (/^\s*\d+ (to \d+ )?(empty|blank)$/.test(String(b))) return false;    // the catalog's empty slots, said above
+            // A heading is kept or pruned below; "note: If ... be used:" is not one.
+            if (/:$/.test(String(b).trim())) return !/:\s/.test(String(b).trim()) || !already[A.W.key(b)];
+            if (!over) return true;
+            // A window's row reader runs a whole row together; one that only repeats the lines
+            // above is no news.
+            var ws = String(b).toUpperCase().match(/[A-Z0-9.]+/g) || [];
+            for (var x = 0; x < ws.length; x++) if (!words[ws[x]] && !/^SELECTED$|^DIMMED$|^EMPTY$/.test(ws[x])) return true;
+            return false;
+        });
+        var kept = A.unsaid(body, already);
+        for (i = 0; i < kept.length; i++) out.push(A.W.line(0, "text", kept[i]));
+        return out;
+    };
+
+    /// The rows of the second list and of the PFD at rest, as lines.
+    A.W.asLines = function (rows) {
+        return rows.filter(function (r) { return String(r).trim(); }).map(function (r) {
+            var kind = /^Altimeter setting: /.test(r) ? "baro" : /^Transponder: /.test(r) ? "xpdr" : "text";
+            if (A.side() !== "PFD") kind = "text";
+            return A.W.line(0, kind, r);
+        });
+    };
+
+    /// The radios: on the PFD, where they are tuned, each frequency is a line of its own.
+    A.W.radioLines = function () {
+        var out = [];
+        A.radioList().forEach(function (r) {
+            var name = r.kind + " " + r.n, tail = (r.transmit ? ", transmitting" : "") + (r.failed ? ", failed" : "");
+            if (A.side() === "PFD") {
+                if (r.active !== null) out.push(A.W.line(0, "radioactive", name + " active " + r.active + tail));
+                if (r.standby !== null) out.push(A.W.line(0, "radiostandby", name + " standby " + r.standby, { state: r.tuning ? "tuning" : "" }));
+            } else {
+                out.push(A.W.line(0, "text", name + (r.active !== null ? " active " + r.active : "") +
+                    (r.standby !== null ? ", standby " + r.standby : "") + (r.tuning ? ", tuning" : "") + tail, { state: "radio" }));
+            }
+        });
+        return out;
+    };
+
+    A.W.instrumentRows = function () {
+        var rows = [];
+        A.pushMessagesAndModes(rows);
+        return rows.concat(A.pfdWindows());
+    };
+
+    A.W.softkeys = function () {
+        return A.softkeys().map(function (k) {
+            return { n: k.index, label: A.tidy((k.label || "") + (k.label && k.value ? " " + k.value : "") + (k.label && k.active ? ", selected" : "")),
+                     dim: !!(k.disabled && k.label) };
+        });
+    };
+
+    A.W.title = function (view, over) {
+        var key = A.W.viewKey();
+        if (!over) return A.side() === "PFD" ? "" : A.tidy(A.pageTitle());
+        if (key === "MessageDialog" || key === "ContextMenuDialog") return "";
+        var lists = [A.M.PFD_WINDOWS, A.M.DIALOGS, A.M.MFD_WINDOWS];
+        for (var l = 0; l < lists.length; l++) {
+            for (var i = 0; i < lists[l].length; i++) if (lists[l][i][0] === key) return lists[l][i][1];
+        }
+        if (/ChecklistCategorySelectionPopup$/.test(key)) return "Checklist groups";
+        if (/ChecklistSelectionPopup$/.test(key)) return "Checklists";
+        if (/MenuDialog$/.test(key)) return "Menu";
+        var root = A.M.inst(view.viewContainerRef);
+        return (root && text(root.querySelector("h1"))) || "Window";
+    };
+
+    /// THE DISPLAY AS TYPED LINES, a JSON string:
+    /// { ok, dark, startup, cursor, side, view, page, title, over, question, lines, softkeys, extra },
+    /// a line being { id, kind, text, dim, cur, state }. `lines` is the page, or the window open
+    /// over it alone; `extra` the radios, the gauges and, under a PFD window, its instruments.
+    A.winRead = function () {
+        try {
+            var r = { ok: true, dark: !A.powered(), startup: false, cursor: false, side: A.side(), view: "", page: "", title: "",
+                      over: false, question: "", lines: [], softkeys: [], extra: [] };
+            if (r.dark) return JSON.stringify(r);
+
+            var starting = r.side === "MFD" ? A.startup() : null;
+            r.softkeys = A.W.softkeys();
+            if (starting) {
+                r.startup = true;
+                r.title = "Display starting up";
+                r.lines = [A.W.line(0, "text", starting), A.W.line(0, "accept", "Accept")];
+                return JSON.stringify(r);
+            }
+
+            var view = A.W.view();
+            r.view = A.W.viewKey();
+            r.page = A.M.pageKey();
+            r.over = !!r.view && r.view !== r.page;
+            r.cursor = A.M.cursor() === true;
+            r.title = A.W.title(view, r.over);
+
+            if (view && (r.over || r.side === "MFD")) {
+                r.lines = A.W.contentLines(view, r.over);
+                if (r.view === "MessageDialog") {
+                    var asked = firstVisible(".popout-dialog.msgdialog.open .msgdialog-content");
+                    r.question = A.tidy(spacedText(asked));
+                } else {
+                    r.lines = r.lines.concat(A.W.textLines(view, r.over, r.lines));
+                    if (r.over && A.W.enterPrompt(view)) r.lines.push(A.W.line(0, "accept", "Accept"));
+                }
+            }
+
+            var rows = [];
+            if (r.side === "PFD") {
+                var instruments = A.W.asLines(A.W.instrumentRows());
+                if (r.over) r.extra = instruments;
+                else r.lines = instruments;
+            } else {
+                A.pushMfdStatus(rows);
+                A.pushMap(rows);
+            }
+            r.extra = r.extra.concat(A.W.radioLines());
+            if (r.side === "PFD") {
+                A.pushComStation(rows);
+                A.navcom().forEach(function (n) { if (n.state) rows.push(n.kind + " armed state: " + n.state); });
+            }
+            var round = rows.filter(function (x) { return !/^Radio: /.test(x); });
+            A.pushUnits(round);
+            r.extra = r.extra.concat(A.W.asLines(round));
+            return JSON.stringify(r);
+        } catch (e) {
+            return JSON.stringify({ ok: false, error: String(e) });
+        }
     };
 
     window.__MSFSBA_DISP = {

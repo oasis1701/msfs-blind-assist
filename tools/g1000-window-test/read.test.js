@@ -1,0 +1,327 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert');
+const F = require('./fakes');
+
+const kinds = r => r.lines.map(l => l.kind);
+const texts = r => r.lines.map(l => l.text);
+const find = (r, text) => { const l = r.lines.find(x => x.text.includes(text)); assert.ok(l, text + ' in ' + JSON.stringify(texts(r))); return l; };
+
+function setup() {
+  const g = F.start('MFD');
+  const offset = new F.GenericNumberInput(0, 3, '+00:00');
+  offset.inactive.textContent = '+00:00';
+  offset.setDisabled(true);
+  g.temperature = new F.SelectControl(['Celsius', 'Fahrenheit'], 'Celsius');
+  g.length = new F.GenericNumberInput(3000, 5, 'FT');
+  g.page = g.service.setPage(F.setupPage('SystemSetupPage', [
+    ['Date / Time', [['Date', '10-SEP-26'], ['Time Format', new F.SelectControl(['UTC'], 'UTC')], ['Time Offset', new F.G1000UiControlWrapper(offset)]]],
+    ['Display Units', [['Temperature', g.temperature]]],
+    ['Nearest Airport', [['Minimum Length', new F.G1000UiControlWrapper(g.length)], ['Load Procedures', new F.ArrowToggle(['Off', 'On'], 1)]]]
+  ]));
+  g.page.scrollController.isEnabled = false;
+  return g;
+}
+
+test('setup page gives combo, number and dimmed lines in order', () => {
+  const r = setup().read();
+  assert.equal(r.ok, true);
+  assert.equal(r.side, 'MFD');
+  assert.equal(r.over, false);
+  assert.equal(r.cursor, false);
+  const controls = r.lines.filter(l => l.id > 0);
+  assert.deepStrictEqual(controls.map(l => [l.text, l.kind, l.dim]), [
+    ['Date / Time, Time Format: UTC', 'combo', false],
+    ['Date / Time, Time Offset: +00:00', 'number', true],
+    ['Display Units, Temperature: Celsius', 'combo', false],
+    ['Nearest Airport, Minimum Length: 3000FT', 'number', false],
+    ['Nearest Airport, Load Procedures: On', 'spin', false]
+  ]);
+});
+
+test('text no control owns follows under its heading, and nothing is said twice', () => {
+  const r = setup().read();
+  const t = texts(r);
+  const date = t.findIndex(x => x.startsWith('Date: '));
+  assert.ok(date > 4, JSON.stringify(t));
+  assert.equal(t[date - 1], 'Date / Time:');
+  assert.equal(r.lines[date].kind, 'text');
+  assert.equal(r.lines[date].id, 0);
+  assert.equal(t.filter(x => x.includes('Celsius')).length, 1);
+  assert.equal(t.filter(x => x === 'Display Units:').length, 0, 'a heading with nothing left under it');
+});
+
+function plan(opts) {
+  const g = F.start('MFD');
+  const legs = () => [new F.FixInfo('MTL', '127', '91.7', 2500), new F.FixInfo('AHN', '064', '52.3', 0, {}, { active: true })];
+  const sections = () => [
+    F.section('departure', 'Origin - KPDK', [new F.FixInfo('RW21L', '___', '____', undefined)], false),
+    F.section('enroute', 'Enroute', legs(), true),
+    F.section('destination', 'Destination - ____', [], true)
+  ];
+  g.live = sections();
+  g.dead = opts && opts.narrow ? sections() : null;
+  g.page = g.service.setPage(F.flightPlanPage(g.live, g.dead));
+  return g;
+}
+
+test('a leg is one line, a disabled empty row is none', () => {
+  const r = plan().read();
+  assert.deepStrictEqual(r.lines.filter(l => l.kind === 'leg').map(l => l.text),
+    ['RW21L, blank, blank', 'MTL, 127°, 91.7 NM, 2500FT', 'AHN, 064°, 52.3 NM, blank, active']);
+  assert.deepStrictEqual(r.lines.filter(l => l.kind === 'blank').map(l => l.text), ['Enroute, blank row', 'Destination, blank row']);
+  assert.deepStrictEqual(texts(r).slice(0, 3).map(t => t.split(',')[0]), ['Origin - KPDK', 'RW21L', 'Enroute']);
+});
+
+test('the line that sets a runway says so', () => {
+  const r = plan().read();
+  assert.equal(find(r, 'RW21L').state, 'runway');
+  assert.equal(find(r, 'MTL').state, '');
+});
+
+test('flight plan follows activeFplRef, not the first copy', () => {
+  const g = plan({ narrow: true });
+  const r = g.read();
+  assert.equal(texts(r).filter(t => t.startsWith('MTL')).length, 1);
+  assert.equal(g.A.W.ctrl(find(r, 'MTL').id), g.live[1].legs[0]);
+});
+
+test('an open choice list is the only content', () => {
+  const g = setup();
+  g.service.open(F.choiceList(['Celsius', 'Fahrenheit'], 1));
+  const r = g.read();
+  assert.equal(r.over, true);
+  assert.equal(r.view, 'ContextMenuDialog');
+  assert.equal(r.page, 'SystemSetupPage');
+  assert.deepStrictEqual(r.lines.map(l => [l.text, l.kind, l.cur, l.state]),
+    [['Celsius', 'item', false, 'pick'], ['Fahrenheit', 'item', true, 'pick']]);
+});
+
+test('a message dialog gives its question and two buttons', () => {
+  const g = plan();
+  g.service.open(F.messageDialog('Remove MTL?', [['OK'], ['CANCEL']]));
+  const r = g.read();
+  assert.equal(r.question, 'Remove MTL?');
+  assert.deepStrictEqual(r.lines.map(l => [l.text, l.kind]), [['OK', 'button'], ['CANCEL', 'button']]);
+});
+
+function setRunway(g) {
+  const v = new F.View('SetRunway', F.el('div.popout-dialog.mfd-setrunway.open'));
+  const runway = v.add(new F.SelectControl(['NONE', '21L'], 'NONE'));
+  runway.element.classList.add('mfd-setrunway-right');
+  v.element.appendChild(F.groupbox('Runway', F.el('div.mfd-setrunway-container', [
+    F.el('div.mfd-setrunway-left', 'Airport'), F.el('div.mfd-setrunway-right', 'KPDK'), F.el('div.mfd-setrunway-left', 'Runway'), runway.element])));
+  v.element.appendChild(F.el('div.mfd-setrunway-press-ent', 'Press "ENT" to accept'));
+  v.scrollController.gotoIndex(0);
+  return g.service.open(v);
+}
+
+test('a window that says Press ENT ends with an accept line', () => {
+  const g = plan();
+  setRunway(g);
+  const r = g.read();
+  assert.equal(r.title, 'Select Runway');
+  assert.equal(r.lines[0].kind, 'combo');
+  assert.deepStrictEqual(r.lines.slice(-1).map(l => [l.id, l.kind, l.text]), [[0, 'accept', 'Accept']]);
+  assert.ok(!texts(r).some(t => /Press/.test(t)));
+});
+
+test('a waypoint box being typed into has an accept line of its own', () => {
+  const g = plan();
+  const v = new F.View('DirectTo', F.el('div.popout-dialog.open'));
+  const w = v.add(new F.WaypointInput('MTL', 'Montelimar', 'Ancone'));
+  v.element.appendChild(F.groupbox('Ident, Facility, City', w.element));
+  const go = v.add(new F.ActionButton('Activate?')); v.element.appendChild(go.element);
+  g.service.open(v);
+  v.scrollController.gotoIndex(0);
+  assert.deepStrictEqual(g.read().lines.map(l => [l.text, l.kind]),
+    [['Waypoint: MTL, Montelimar, Ancone', 'edit'], ['Activate?', 'button']]);
+  w.input.activate();
+  assert.deepStrictEqual(kinds(g.read()), ['edit', 'accept', 'button']);
+});
+
+test('Trim Speed is a spin line without the knob hint', () => {
+  const g = setup();
+  g.service.open(F.menu([new F.PopoutMenuItem('Engine Damage: ON'), new F.PopoutMenuItem('Trim Speed: 1.0 (Scroll w/ inner FMS knob)'),
+    new F.PopoutMenuItem('Declutter', { dim: true })], 'EnginePageMenuDialog'));
+  assert.deepStrictEqual(g.read().lines.map(l => [l.text, l.kind, l.dim]),
+    [['Engine Damage: ON', 'menu', false], ['Trim Speed: 1.0', 'spin', false], ['Declutter', 'menu', true]]);
+});
+
+test('V-speeds inside a wrapped list are spin lines named by their row', () => {
+  const g = F.start('PFD');
+  const v = new F.View('TimerRef', F.el('div.popout-dialog.open'));
+  const timer = v.add(new F.DigitsInput([0, 0, 5, 0, 0], [':', '', ':']));
+  v.element.appendChild(F.el('div', [F.el('div.timerref-timer-title', 'Timer'), timer.element]));
+  const speed = new F.DigitInput(73);
+  const row = new F.HardwareUiControl({}, [speed]);
+  row.element = F.el('div.timerref-ref-row', [F.el('div.timerref-ref-title', 'Vr'), F.el('div.timerref-ref-value', [speed.element, F.el('span.timerref-ref-unit', 'KT')])]);
+  const w = v.add(new F.G1000UiControlWrapper(new F.HwList([row])));
+  v.element.appendChild(w.element);
+  g.service.open(v);
+  const r = g.read();
+  assert.equal(r.over, true);
+  assert.equal(r.title, 'Timer and References');
+  assert.equal(find(r, '0:05:00').kind, 'digits');
+  assert.deepStrictEqual([find(r, 'Vr').kind, find(r, 'Vr').text], ['spin', 'Vr: 73 KT']);
+});
+
+test('a nearest facility is an item, its frequency a button', () => {
+  const g = F.start('MFD');
+  const page = new F.View('NearestAirports', F.el('div.mfd-page.open'));
+  const apt = (id, brg, dis) => { const n = F.el('div.mfd-nearest-facility-icao', id);
+    const c = new F.HwItem(F.el('div.mfd-nearest-facility', [n, F.el('div', brg + '°'), F.el('div', dis + 'NM')]), {}, n); c.icaoEl = F.ref(n); delete c.el; return c; };
+  const num = F.el('div.mfd-nearest-airport-frequency-number', '118.700');
+  const freq = new F.HwItem(F.el('div.mfd-nearest-airport-frequency', [F.el('div.mfd-nearest-airport-frequency-name', 'TOWER'), num]), {}, num);
+  const list = new F.HwList([apt('KPDK', '250', '0.1'), apt('KATL', '220', '12.0')]), freqs = new F.HwList([freq]);
+  page.hwRoot = new F.HardwareUiControl({}, [list, freqs]);
+  page.uiRoot = F.ref(page.hwRoot); page.facilitiesGroup = F.ref(list); page.frequenciesGroup = F.ref(freqs);   // registered twice
+  page.element.appendChild(F.groupbox('Nearest Airports', list.element)); page.element.appendChild(F.groupbox('Frequencies', freqs.element));
+  g.service.setPage(page);
+  list.registeredControls[1].focus('First');
+  const r = g.read();
+  assert.deepStrictEqual(r.lines.map(l => [l.text, l.kind, l.cur, l.state]), [
+    ['KPDK, 250°, 0.1NM', 'item', false, ''], ['KATL, 220°, 12.0NM', 'item', true, ''], ['TOWER, 118.700', 'button', false, '']]);
+});
+
+test('a run of empty catalog slots is one line', () => {
+  const g = F.start('MFD');
+  const page = new F.View('FlightPlanCatalog', F.el('div.mfd-page.open'));
+  const slot = (n, t) => new F.UiControl({}, F.el('div', [F.el('span', String(n)), F.el('div', t)]));
+  const list = page.add(new F.List([slot(1, 'KPDK/KCHA'), slot(2, '_ _ _ _/_ _ _ _'), slot(3, '_ _ _ _/_ _ _ _')]));
+  page.element.appendChild(list.element);
+  g.service.setPage(page);
+  assert.deepStrictEqual(g.read().lines.map(l => [l.text, l.kind]), [['1, KPDK/KCHA', 'item'], ['Slots 2 to 3 empty', 'text']]);
+});
+
+test('checklist items are check lines, notes are text', () => {
+  const g = F.start('MFD');
+  const page = new F.View('Da40NgChecklistPage', F.el('div.mfd-page.open'));
+  const row = (cls, t) => { const e = F.el('div.Da40-checklist-item-display', F.el(cls, t)); const c = new F.HwItem(e); c.itemRef = F.ref(e); delete c.el; return c; };
+  const list = new F.HwList([row('div.Da40-checklist-checkbox.completed', 'Electric master........OFF'), row('div.Da40-checklist-checkbox', 'Fuel pumps.....ON'),
+    row('div.Da40-checklist-text', 'If External Power will be used:'), row('div.Da40-checklist-subtitle', '> If ECU A caution persists:')], 'Da40-checklist-display-list');
+  page.hwRoot = list; page.listRef2 = F.ref(list);
+  page.element.appendChild(F.el('div.Da40-checklist-page-container', [F.el('div.checklist-category', 'NORMAL'), F.el('div.checklist-title', 'BEFORE START'), list.element]));
+  g.service.setPage(page);
+  const r = g.read();
+  assert.deepStrictEqual(r.lines.filter(l => l.id > 0).map(l => [l.text, l.kind, l.state]),
+    [['Electric master ... OFF', 'check', 'checked'], ['Fuel pumps ... ON', 'check', 'not checked']]);
+  assert.deepStrictEqual(texts(r).filter(t => /^note|^condition/.test(t)), ['note: If External Power will be used:', 'condition: If ECU A caution persists:']);
+  assert.ok(texts(r).includes('Checklist: BEFORE START'));
+});
+
+test('the same control keeps its id across reads and a new control gets a new one', () => {
+  const g = plan();
+  const first = find(g.read(), 'MTL').id;
+  assert.ok(first > 0);
+  assert.equal(find(g.read(), 'MTL').id, first);
+  const l = new F.FixInfo('ODF', '010', '20.0', 0);
+  const list = g.live[1].registeredControls[1];
+  list.register(l); list.element.firstElementChild.appendChild(l.element);
+  const now = g.read();
+  assert.equal(find(now, 'MTL').id, first);
+  assert.ok(find(now, 'ODF').id > first);
+});
+
+const RADIOS = [['NAV', '110.30', '109.50'], ['COM', '127.850', '124.850', { tuning: true, transmit: true }]];
+
+test('radios are radioactive or radiostandby on the PFD, and text with state "radio" on the MFD', () => {
+  let g = F.start('PFD');
+  F.radios(RADIOS);
+  assert.deepStrictEqual(g.read().extra.filter(l => /^radio/.test(l.kind)).map(l => [l.text, l.kind, l.state, l.id]), [
+    ['NAV 1 active 110.30', 'radioactive', '', 0], ['NAV 1 standby 109.50', 'radiostandby', '', 0],
+    ['COM 1 active 127.850, transmitting', 'radioactive', '', 0], ['COM 1 standby 124.850', 'radiostandby', 'tuning', 0]]);
+  g = setup();
+  F.radios(RADIOS);
+  assert.deepStrictEqual(g.read().extra.filter(l => l.state === 'radio').map(l => [l.text, l.kind]), [
+    ['NAV 1 active 110.30, standby 109.50', 'text'], ['COM 1 active 127.850, standby 124.850, tuning, transmitting', 'text']]);
+});
+
+test('the PFD at rest lists its messages, modes and instruments; a window sends them to the second list', () => {
+  const g = F.start('PFD');
+  g.doc.body.appendChild(F.el('div.cas-display', F.el('div.annunciation.caution', 'PITOT HT OFF')));
+  g.doc.body.appendChild(F.el('div.pressure-box', '29.92IN'));
+  g.doc.body.appendChild(F.el('div.xpdr-container', [F.el('div', 'XPDR'), F.el('div', '1200'), F.el('div', 'ALT')]));
+  let r = g.read();
+  assert.equal(r.over, false);
+  assert.ok(texts(r).includes('Caution: PITOT HT OFF'));
+  assert.equal(find(r, 'Altimeter setting: 29.92').kind, 'baro');
+  assert.equal(find(r, 'Transponder: code 1 2 0 0').kind, 'xpdr');
+  g.service.open(F.messageDialog('Reset?', [['OK']]));
+  r = g.read();
+  assert.deepStrictEqual(texts(r), ['OK']);
+  assert.ok(r.extra.some(l => l.text === 'Caution: PITOT HT OFF'));
+  assert.ok(r.extra.some(l => l.kind === 'baro'));
+});
+
+test('the softkeys carry their number and whether they are dimmed', () => {
+  const g = setup();
+  F.softkeys(['Engine', '', 'Activate*']);
+  assert.deepStrictEqual(g.read().softkeys, [{ n: 1, label: 'Engine', dim: false }, { n: 2, label: '', dim: false }, { n: 3, label: 'Activate', dim: true }]);
+});
+
+test('a dark screen reads dark with no lines', () => {
+  const g = setup();
+  F.softkeys(['Engine']);
+  const e = F.el('div#Electricity'); e.setAttribute('state', 'off'); g.doc.body.appendChild(e);
+  const r = g.read();
+  assert.deepStrictEqual([r.ok, r.dark, r.lines, r.softkeys, r.extra], [true, true, [], [], []]);
+});
+
+test('the start-up screen reads startup with one accept line', () => {
+  const g = F.start('MFD');
+  g.doc.body.appendChild(F.el('div.startup-confirm-screen', [F.el('div', 'Navigation database expires 21-JAN-27'), F.el('div', 'Press ENT or rightmost softkey to continue')]));
+  const r = g.read();
+  assert.equal(r.startup, true);
+  assert.equal(r.lines.filter(l => l.kind === 'accept').length, 1);
+  assert.equal(r.lines[r.lines.length - 1].kind, 'accept');
+  assert.ok(r.lines[0].text.includes('expires 21'));
+});
+
+test('an empty reference does not break the read', () => {
+  const g = setup();
+  g.page.someRef = F.ref();
+  g.service.open(F.choiceList(['A', 'B'], 0)).otherRef = F.ref();
+  const r = g.read();
+  assert.equal(r.ok, true);
+  assert.equal(r.lines.length, 2);
+  assert.doesNotThrow(() => g.A.M.f2Roots(g.A.M.view()));
+});
+
+test('the page selector over a page still reads the page', () => {
+  const g = setup();
+  g.service.open(F.menu([new F.PopoutMenuItem('Navigation Map')], 'PageSelect'));
+  const r = g.read();
+  assert.equal(r.over, false);
+  assert.equal(r.view, 'SystemSetupPage');
+  assert.ok(find(r, 'Temperature: Celsius').id > 0);
+});
+
+test('an empty list, a control that draws nothing and a whole box are no lines', () => {
+  const g = F.start('MFD');
+  const page = new F.View('NearestVors', F.el('div.mfd-page.open'));
+  const info = new F.HardwareUiControl();
+  info.content = F.ref(F.el('div', F.groupbox('Information', F.el('div', 'ATLANTA GA'))));
+  page.hwRoot = new F.HardwareUiControl({}, [new F.HwList([]), new F.HardwareUiControl(), info]);
+  page.uiRoot = F.ref(page.hwRoot);
+  page.element.appendChild(info.content.instance);
+  g.service.setPage(page);
+  const r = g.read();
+  assert.deepStrictEqual(r.lines.filter(l => l.kind !== 'text'), []);
+  assert.ok(texts(r).includes('ATLANTA GA'), JSON.stringify(texts(r)));
+});
+
+test('the checklist page\'s boxes and its next button are named though the model hands back no element', () => {
+  const g = F.start('MFD');
+  const page = new F.View('Da40NgChecklistPage', F.el('div.mfd-page.open'));
+  const e = F.el('div.Da40-checklist-item-display', F.el('div.Da40-checklist-checkbox', 'Fuel pumps.....ON'));
+  const list = new F.HwList([new F.HwItem(e)], 'Da40-checklist-display-list');
+  page.hwRoot = new F.HardwareUiControl({}, [new F.HardwareUiControl(), new F.HardwareUiControl(), list, new F.HardwareUiControl()]);
+  page.uiRoot = F.ref(page.hwRoot);
+  page.element.appendChild(F.el('div.Da40-checklist-page-container', [F.el('div.checklist-category', 'NORMAL'), F.el('div.checklist-title', 'BEFORE START'),
+    list.element, F.el('div.Da40-next-checklist-label', 'Go to Next Checklist?')]));
+  g.service.setPage(page);
+  const r = g.read();
+  assert.deepStrictEqual(r.lines.map(l => [l.text, l.kind]), [['Checklist group: NORMAL', 'combo'], ['Checklist: BEFORE START', 'combo'],
+    ['Fuel pumps ... ON', 'check'], ['Go to Next Checklist?', 'button']]);
+});
