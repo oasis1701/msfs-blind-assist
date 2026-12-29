@@ -381,6 +381,12 @@ public interface IAircraftDefinition
     int MinimumAutopilotEngageAltitudeAgl { get; }
 
     /// <summary>
+    /// The highest indicated airspeed (kt) at which this aircraft's gear may be lowered, for the universal auto gear
+    /// down. Null = no limit of its own given: the service's shared 250 kt applies.
+    /// </summary>
+    double? GearDownMaxIasKts { get; }
+
+    /// <summary>
     /// Whether the autopilot is currently engaged: <c>true</c>/<c>false</c> when the aircraft
     /// can be read, <c>null</c> when it exposes no engaged state OR its data feed isn't ready
     /// yet. Never return <c>false</c> for "don't know" — the universal auto-engage retries a

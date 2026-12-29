@@ -148,6 +148,9 @@ public readonly record struct C680FlapStep(double SpeedKts, double LimitKts);
 /// <summary>The aircraft's numbers the flap schedule works from ([FOC-11]), by flap selector position; never BA's own.</summary>
 public sealed record C680FlapNumbers(IReadOnlyDictionary<int, C680FlapStep> Steps, int Last, double? V2Kts)
 {
+    /// <summary>The gear's own limit in the same Configuration group ("gr"), for the auto gear down; null when missing.</summary>
+    public double? GearKts { get; init; }
+
     public C680FlapStep? For(int position) => Steps.TryGetValue(position, out var s) ? s : null;
 
     /// <summary>
@@ -168,7 +171,8 @@ public sealed record C680FlapNumbers(IReadOnlyDictionary<int, C680FlapStep> Step
             if (speed > 0 && limit is { } v && (v.Active ?? v.Default) is > 0 and var knots) steps[(int)Math.Round(position)] = new C680FlapStep(speed, knots);
         }
         double? v2 = reading.Groups.FirstOrDefault(g => g.Type == C680Speeds.TakeoffGroup)?.Speeds.FirstOrDefault(s => s.Name == "2")?.Active;
-        return new C680FlapNumbers(steps, (int)Math.Round(positions.Keys.Max()), v2);
+        double? gear = limits?.FirstOrDefault(l => l.Name == "gr") is { } g && (g.Active ?? g.Default) is > 0 and var gearKts ? gearKts : null;
+        return new C680FlapNumbers(steps, (int)Math.Round(positions.Keys.Max()), v2) { GearKts = gear };
     }
 }
 

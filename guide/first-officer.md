@@ -140,7 +140,7 @@ The **First Officer** tab of Settings (File menu, Settings) has these options:
 | Setting | What it does | Default |
 |---|---|---|
 | Auto-raise gear on positive rate (climb) | Raises the gear after a takeoff BA watched from the ground: *"Positive rate. Gear up."* | Off |
-| Auto-lower gear at 2000 ft AGL (descent) | Lowers the gear on a real descent below 2,000 feet above the ground, at 250 knots or less: *"Gear down."* | Off |
+| Auto-lower gear at 2000 ft AGL (descent) | Lowers the gear on a real descent below 2,000 feet above the ground, at 250 knots or less (210 on the Citation Sovereign+, its own limit): *"Gear down."* | Off |
 | Auto-manage flaps (FBW A380, A32NX, Headwind A330, iniBuilds A350, Citation Sovereign+) | Extends and retracts the flaps, on those five aircraft only: by the speed tape on the Airbuses, by its own Flap Speeds page on the Citation (see [Automation](citation-sovereign.md#c680-fo-automation) there). | Off |
 | Auto-engage autopilot on climbout | Engages the autopilot climbing through the height below, after a takeoff BA watched, for example *"350 feet. Autopilot engaged."* On the BlueBird 757 it also has the First Officer press LNAV and VNAV at 400 feet (see [The BlueBird 757](#fo-bbs757)). | Off |
 | Autopilot engagement altitude (feet AGL) | The height for the setting above, 100 to 3,000 feet. An aircraft with a higher minimum uses its own, such as 400 feet on the PMDG 737. | 350 |

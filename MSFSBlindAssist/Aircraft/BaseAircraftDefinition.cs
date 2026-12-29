@@ -963,6 +963,10 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     /// </summary>
     public virtual int MinimumAutopilotEngageAltitudeAgl => 0;
 
+    /// <summary>Default: none, so the auto gear down keeps its shared 250 kt limit. An aircraft whose gear limit is
+    /// lower overrides it (the C680's 210).</summary>
+    public virtual double? GearDownMaxIasKts => null;
+
     /// <summary>
     /// Default: no readable engaged state, so the auto-engage can't be verified. Aircraft
     /// with an engage annunciator override this (the PMDG jets read theirs from the CDA).

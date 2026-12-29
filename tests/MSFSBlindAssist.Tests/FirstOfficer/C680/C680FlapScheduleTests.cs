@@ -76,7 +76,15 @@ public class C680FlapScheduleTests
     {
         var n = C680FlapNumbers.From(C680SpeedsReading.Parse("{\"ok\":true,\"groups\":[]}"), Positions)!;
         Assert.Null(n.For(1));
+        Assert.Null(n.GearKts);
         Assert.Null(C680FlapNumbers.From(null, Positions));
+    }
+
+    [Fact]
+    public void The_gear_limit_is_the_avionics_own_and_the_published_one_until_it_is_read()
+    {
+        Assert.Equal(210, Numbers().GearKts);
+        Assert.Equal(C680Speeds.Vlo, new SkywardC680Definition().GearDownMaxIasKts);
     }
 
     [Fact]

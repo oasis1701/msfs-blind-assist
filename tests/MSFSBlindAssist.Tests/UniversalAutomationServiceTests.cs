@@ -493,6 +493,33 @@ public class UniversalAutomationServiceTests
         Assert.Equal(new[] { "GEAR_DOWN" }, events);
     }
 
+    // The Citation's gear limit is 210: the shared 250 lowered it at 222 on the glideslope (KSAF, 2026-12-29).
+    [Fact]
+    public void GearDown_AnAircraftsOwnLimit_ReplacesTheSharedOne()
+    {
+        var s = new UniversalAutomationService(events.Add, spoken.Add, isGearHandleDown: () => false, gearDownMaxIasKts: () => 210);
+        s.AutoGearDownEnabled = true;
+        s.Update(9000, -1400, 2700, onGround: false, airspeedKts: 220);
+        s.Update(8200, -1400, 1950, onGround: false, airspeedKts: 222);
+        s.Update(8100, -1400, 1850, onGround: false, airspeedKts: 210.4);
+        Assert.Empty(events);
+        s.Update(8000, -1300, 1750, onGround: false, airspeedKts: 210);
+        Assert.Equal(new[] { "GEAR_DOWN" }, events);
+        Assert.Equal(new[] { "Gear down." }, spoken);
+    }
+
+    [Fact]
+    public void GearDown_AnAircraftWithNoLimitOfItsOwn_KeepsTheSharedOne()
+    {
+        var s = new UniversalAutomationService(events.Add, spoken.Add, isGearHandleDown: () => false, gearDownMaxIasKts: () => null);
+        s.AutoGearDownEnabled = true;
+        s.Update(9000, -1400, 2700, onGround: false, airspeedKts: 251);
+        s.Update(8200, -1400, 1950, onGround: false, airspeedKts: 251);
+        Assert.Empty(events);
+        s.Update(8100, -1400, 1850, onGround: false, airspeedKts: 249);
+        Assert.Equal(new[] { "GEAR_DOWN" }, events);
+    }
+
     // The pilot raising a gear the service lowered, on a descent, is taking it back: it stays up
     // for the rest of that descent, and comes down again after a go-around (the next climb).
     [Fact]

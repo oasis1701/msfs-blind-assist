@@ -34,6 +34,10 @@ public partial class SkywardC680Definition
 
     public override int MinimumAutopilotEngageAltitudeAgl => AutopilotMinimumEngageHeightFt;
 
+    /// <summary>The avionics' own gear speed (Configuration "Vgr"), else the published limit until it has been read. The
+    /// shared 250 kt lowered the gear at 222 on the glideslope and drew MAX SPD (KSAF, 2026-12-29).</summary>
+    public override double? GearDownMaxIasKts => FlapNumbersNow()?.GearKts ?? C680Speeds.Vlo;
+
     /// <summary>The AP button's own write ([C680-1]): on only, never a toggle.</summary>
     public override void EngageAutopilot(SimConnectManager simConnect) => RunCommands("C680_AP_MASTER", 1, simConnect);
 

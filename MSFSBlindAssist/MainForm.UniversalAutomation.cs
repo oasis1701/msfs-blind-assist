@@ -46,7 +46,9 @@ public partial class MainForm
             // AnnounceImmediate. Announce, unlike it, honours announcer.Suppressed (the first-detect grace).
             announceConfirmation: msg => announcer.Announce(msg),
             // The stock gear handle, so a gear the pilot already moved is left alone and unannounced.
-            isGearHandleDown: () => double.IsNaN(_universalLatestGearHandle) ? null : _universalLatestGearHandle > 0.5);
+            isGearHandleDown: () => double.IsNaN(_universalLatestGearHandle) ? null : _universalLatestGearHandle > 0.5,
+            // The aircraft's own gear limit where it is below the shared one (the C680's 210 kt).
+            gearDownMaxIasKts: () => currentAircraft?.GearDownMaxIasKts);
 
         simConnectManager.AircraftPositionReceived += OnUniversalAircraftPosition;
 
