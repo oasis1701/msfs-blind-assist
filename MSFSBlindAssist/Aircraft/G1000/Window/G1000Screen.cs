@@ -1,0 +1,85 @@
+using System.Text.Json;
+
+namespace MSFSBlindAssist.Aircraft.G1000.Window;
+
+/// <summary>What a line of the G1000 is, told by the G1000's own control object (A.winRead).</summary>
+public enum G1000Kind
+{
+    Text, Button, Combo, Edit, Number, Digits, Spin, Item, Check, Leg, Blank, Menu, Accept, RadioActive, RadioStandby, Baro, Xpdr
+}
+
+/// <summary>
+/// One line. <paramref name="Id"/> is the control it stands for, 0 for a line that stands for none.
+/// <paramref name="State"/> is a check line's "checked" or "not checked", a standby frequency's
+/// "tuning", "radio" on the MFD's read-only radios, "runway" on a flight plan line that opens Set
+/// Runway, and "pick" on a list item that Enter chooses instead of selecting.
+/// </summary>
+public sealed record G1000Line(int Id, G1000Kind Kind, string Text, bool Dim, bool Current, string State);
+
+public sealed record G1000Softkey(int Number, string Label, bool Dim);
+
+/// <summary>
+/// The PFD or MFD as the agent's <c>A.winRead()</c> gives it. <paramref name="Lines"/> is the page, or
+/// the window, list or question open over it (<paramref name="Over"/>) alone; <paramref name="Extra"/>
+/// is the radios and gauges list. <paramref name="Cursor"/> is whether the G1000's own cursor is on.
+/// </summary>
+public sealed record G1000Screen(string Side, string View, string Page, string Title, bool Over, bool Dark, bool Startup, string Question,
+    IReadOnlyList<G1000Line> Lines, IReadOnlyList<G1000Softkey> Softkeys, IReadOnlyList<G1000Line> Extra, bool Cursor = false)
+{
+    /// <summary>The agent's answer, or null when it is not one (nothing came back, or the page threw).</summary>
+    public static G1000Screen? Parse(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !Flag(root, "ok") || !root.TryGetProperty("lines", out var lines)) return null;
+            return new G1000Screen(Str(root, "side"), Str(root, "view"), Str(root, "page"), Str(root, "title"), Flag(root, "over"),
+                Flag(root, "dark"), Flag(root, "startup"), Str(root, "question"), ReadLines(lines),
+                root.TryGetProperty("softkeys", out var keys)
+                    ? keys.EnumerateArray().Select(k => new G1000Softkey(k.GetProperty("n").GetInt32(), Str(k, "label"), Flag(k, "dim"))).ToList()
+                    : Array.Empty<G1000Softkey>(),
+                root.TryGetProperty("extra", out var extra) ? ReadLines(extra) : Array.Empty<G1000Line>(), Flag(root, "cursor"));
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    private static List<G1000Line> ReadLines(JsonElement array) => array.EnumerateArray()
+        .Select(l => new G1000Line(l.GetProperty("id").GetInt32(), KindOf(Str(l, "kind")), Str(l, "text"), Flag(l, "dim"), Flag(l, "cur"), Str(l, "state")))
+        .ToList();
+
+    /// <summary>A kind this build does not know can still be pressed, so it is a button, never plain text.</summary>
+    private static G1000Kind KindOf(string kind) =>
+        Enum.TryParse(kind, ignoreCase: true, out G1000Kind known) && Enum.IsDefined(known) ? known : G1000Kind.Button;
+
+    private static string Str(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+    private static bool Flag(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+
+    /// <summary>The line as the list shows it: its words, then what it is, in the A350 and A380 windows' words.</summary>
+    public static string Shown(G1000Line line)
+    {
+        string kind = line.Kind switch
+        {
+            G1000Kind.Text => "",
+            G1000Kind.Combo => "combo box, collapsed",
+            G1000Kind.Edit or G1000Kind.Number or G1000Kind.Digits or G1000Kind.Blank or G1000Kind.Baro or G1000Kind.Xpdr => "edit",
+            G1000Kind.RadioStandby => line.State == "tuning" ? "tuning, edit" : "edit",
+            G1000Kind.RadioActive => "swap, button",
+            G1000Kind.Spin => "spin button",
+            G1000Kind.Item => line.Current ? "list item, selected" : "list item",
+            G1000Kind.Check => line.State.Length > 0 ? "check box, " + line.State : "check box",
+            _ => "button"
+        };
+        return line.Text + (kind.Length > 0 ? ", " + kind : "") + (line.Dim ? ", dimmed" : "");
+    }
+
+    /// <summary>"Activate, softkey 5"; a key the display leaves unlabelled is "blank, softkey 6".</summary>
+    public static string Shown(G1000Softkey key) =>
+        FormattableString.Invariant($"{(key.Label.Length > 0 ? key.Label : "blank")}, softkey {key.Number}") + (key.Dim ? ", dimmed" : "");
+}
