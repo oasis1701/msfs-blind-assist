@@ -26,7 +26,7 @@ public readonly record struct Bbs757FmaReading(
     bool FdFirstOfficer,
     int McpAltitude,
     int McpHeading,
-    bool Corrupt) : IBbs757Reading;
+    bool Corrupt) : IDisplayReading;
 
 /// <summary>The FMA's fields as read from memory, before the layout's words and BlueBird's draw rules are applied
 /// (<see cref="Bbs757FmaReader.Decode"/>). The MCP values are as stored, whatever <see cref="Bbs757McpValueType"/>.</summary>
@@ -44,14 +44,14 @@ public readonly record struct Bbs757FmaRaw(
 
 /// <summary>
 /// Reads FMA samples from the 757 module's memory through a derived layout (BBS757-D2, WASM-2: no hardcoded offset):
-/// the FMA reader's <see cref="IBbs757DisplaySampler{TReading}"/>. The Captain PFD is the first pointer in the gauge
+/// the FMA reader's <see cref="IDisplaySampler{TReading}"/>. The Captain PFD is the first pointer in the gauge
 /// manager (<see cref="Bbs757FmaLayout.ManagerBase"/>, within <see cref="Bbs757FmaLayout.ManagerSpan"/>) whose object's
 /// first word is the pfd class vptr; its autoflight and thrust objects hang off it, and the MCP object off the
 /// autoflight one (<see cref="Bbs757FmaLayout.AfdsToMcp"/>, the pointer the autoflight's own code reads the MCP
 /// through). Owns its lease of the simulator handle. Every read is bounds-checked against committed module memory
 /// (WASM-4), re-walked each call; the regions are asked about once per reading (WASM-15).
 /// </summary>
-public sealed class Bbs757FmaReader : IBbs757DisplaySampler<Bbs757FmaReading>
+public sealed class Bbs757FmaReader : IDisplaySampler<Bbs757FmaReading>
 {
     /// <summary>The MCP's selected altitude range, in feet: a 757's altitude window never leaves 0 to 50,000 ft.</summary>
     internal const double MaxMcpAltitude = 50_000;

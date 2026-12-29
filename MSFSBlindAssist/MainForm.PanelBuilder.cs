@@ -319,7 +319,7 @@ public partial class MainForm
         {
             case Button btn:
             {
-                string label = $"{def.DisplayName}: {state}";
+                string label = $"{def.LabelInPanel}: {state}";
                 if (btn.Text != label) { btn.Text = label; btn.AccessibleName = label; }
                 break;
             }
@@ -335,6 +335,87 @@ public partial class MainForm
     /// <see cref="RefreshDescribedState"/> composes nothing for it. Pinned by DescribedStateTargetTests.
     /// </summary>
     internal static bool ShowsDescribedState(Control control) => control is Button or TextBox { ReadOnly: true };
+
+    /// <summary>
+    /// Puts a run-time combo's items and selection on it (<see cref="SimVarDefinition.RunTimeComboItems"/>): the items in
+    /// the order given, the combo on the item whose value is <paramref name="selected"/> (on none for null or a value the
+    /// items lack). The same items again are not rebuilt and an unchanged selection is not set again, so a screen reader
+    /// in the combo keeps its place and is not made to read the item twice. Returns whether anything changed. The items
+    /// are kept in the combo's Tag for <see cref="RunTimeComboValue"/>. Pinned by RunTimeComboTests.
+    /// </summary>
+    internal static bool FillRunTimeCombo(ComboBox combo, IReadOnlyList<KeyValuePair<double, string>> items, double? selected)
+    {
+        bool changed = false;
+        var held = combo.Tag as KeyValuePair<double, string>[] ?? Array.Empty<KeyValuePair<double, string>>();
+        if (!held.SequenceEqual(items))
+        {
+            combo.BeginUpdate();
+            combo.Items.Clear();
+            foreach (var item in items)
+                combo.Items.Add(item.Value);
+            combo.EndUpdate();
+            combo.Tag = items.ToArray();
+            changed = true;
+        }
+        int index = -1;
+        for (int n = 0; selected is double value && n < items.Count && index < 0; n++)
+            if (items[n].Key == value)
+                index = n;
+        if (combo.SelectedIndex != index)
+        {
+            combo.SelectedIndex = index;
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>The value of the item a run-time combo stands on (<see cref="FillRunTimeCombo"/>); null on no item.</summary>
+    internal static double? RunTimeComboValue(ComboBox combo) =>
+        combo.Tag is KeyValuePair<double, string>[] items && combo.SelectedIndex >= 0 && combo.SelectedIndex < items.Length
+            ? items[combo.SelectedIndex].Key
+            : null;
+
+    /// <summary>
+    /// The pilot committed a pick in a run-time combo (its SelectionChangeCommitted): the picked item's value goes to the
+    /// aircraft through <paramref name="pick"/>. A fill (<paramref name="filling"/>) is no pick. A pick made while the panel
+    /// is still being built is not sent, as for every control; the aircraft, which never got it, has no change of its own to
+    /// fill the combo for, so the combo is put back at once (<paramref name="refill"/>) and never stands on an item the
+    /// aircraft was not given. A static so a test can reach it: pinned by RunTimeComboTests.
+    /// </summary>
+    internal static void RunTimeComboPicked(ComboBox combo, bool filling, bool buildingPanel, Action refill, Action<double> pick)
+    {
+        if (filling) return;
+        if (buildingPanel)
+        {
+            refill();
+            return;
+        }
+        if (RunTimeComboValue(combo) is double picked) pick(picked);
+    }
+
+    /// <summary>
+    /// An aircraft says the list or the item of its run-time combo changed (<see cref="SimVarDefinition.RunTimeComboItems"/>):
+    /// the open panel's combo for <paramref name="varKey"/> is filled again. Nothing when the panel showing it is not open.
+    /// UI thread only. The fill is no pick of the pilot's: it runs under <c>updatingFromSim</c>, so nothing is written.
+    /// </summary>
+    private void RefreshRunTimeCombo(string varKey)
+    {
+        if (!currentControls.TryGetValue(varKey, out var control) || control is not ComboBox combo || combo.IsDisposed)
+            return;
+        if (!currentAircraft.GetVariables().TryGetValue(varKey, out var varDef) || varDef.RunTimeComboItems is not { } source)
+            return;
+        var (items, selected) = source();
+        bool was = updatingFromSim;
+        updatingFromSim = true;
+        try
+        {
+            FillRunTimeCombo(combo, items, selected);
+        }
+        finally
+        {
+            updatingFromSim = was;
+        }
+    }
 
     /// <summary>
     /// Timer callback: Load panel controls after debounce delay.
@@ -443,7 +524,7 @@ public partial class MainForm
             // Create label. MaximumSize.Width makes an AutoSize label wrap instead of widening
             // the column (see the ColumnStyle comment above).
             Label label = new Label();
-            label.Text = varDef.DisplayName + ":";
+            label.Text = varDef.LabelInPanel + ":";
             label.TextAlign = ContentAlignment.MiddleLeft;
             label.AutoSize = true;
             label.MaximumSize = new Size(labelColumnMaxWidth, 0);
@@ -473,7 +554,7 @@ public partial class MainForm
                     TickStyle = TickStyle.None,
                     Size = new Size(240, 40),
                     Name = varKey,
-                    AccessibleName = varDef.DisplayName
+                    AccessibleName = varDef.LabelInPanel
                 };
                 if (currentSimVarValues.ContainsKey(varKey))
                 {
@@ -495,16 +576,16 @@ public partial class MainForm
             {
                 // Render as button (momentary pushbutton, action button, etc.)
                 // If StateVariable is set, show on/off state from the indicator LVar
-                string buttonText = varDef.DisplayName;
+                string buttonText = varDef.LabelInPanel;
                 if (currentAircraft.TryDescribeControlState(varKey, out string describedState))
                 {
                     // Definition-composed state (MD-11 legend lamps + latch + DC gate).
-                    buttonText = $"{varDef.DisplayName}: {describedState}";
+                    buttonText = $"{varDef.LabelInPanel}: {describedState}";
                 }
                 else if (!string.IsNullOrEmpty(varDef.StateVariable) && currentSimVarValues.ContainsKey(varDef.StateVariable))
                 {
                     double stateVal = currentSimVarValues[varDef.StateVariable];
-                    buttonText = $"{varDef.DisplayName}: {varDef.DescribeStateLight(stateVal)}";
+                    buttonText = $"{varDef.LabelInPanel}: {varDef.DescribeStateLight(stateVal)}";
                 }
                 else if (varDef.ValueDescriptions != null && varDef.ValueDescriptions.Count >= 2 && currentSimVarValues.ContainsKey(varKey))
                 {
@@ -520,7 +601,7 @@ public partial class MainForm
                     double val = currentSimVarValues[varKey];
                     if ((val != 0 || !varDef.SuppressRestingButtonState)
                         && varDef.ValueDescriptions.TryGetValue(val, out string? stateText))
-                        buttonText = $"{varDef.DisplayName}: {stateText}";
+                        buttonText = $"{varDef.LabelInPanel}: {stateText}";
                 }
 
                 Button controlButton = new Button();
@@ -538,7 +619,7 @@ public partial class MainForm
                     if (!handled)
                     {
                         simConnectManager?.SetLVar(varDef.Name, 1);
-                        announcer.Announce($"{varDef.DisplayName} pressed");
+                        announcer.Announce($"{varDef.LabelInPanel} pressed");
                     }
                     // Request state variable update after button press
                     if (!string.IsNullOrEmpty(varDef.StateVariable) && simConnectManager != null)
@@ -576,7 +657,7 @@ public partial class MainForm
                 readoutBox.TabStop = true;
                 readoutBox.Size = new Size(240, 25);
                 readoutBox.Name = varKey;
-                readoutBox.AccessibleName = varDef.DisplayName;
+                readoutBox.AccessibleName = varDef.LabelInPanel;
 
                 string initial = "—";
                 if (currentSimVarValues.ContainsKey(varKey))
@@ -608,7 +689,7 @@ public partial class MainForm
                 statusBox.TabStop = true;
                 statusBox.Size = new Size(240, 25);
                 statusBox.Name = varKey;
-                statusBox.AccessibleName = varDef.DisplayName;
+                statusBox.AccessibleName = varDef.LabelInPanel;
 
                 // Seed initial text from cached value, falling back to numeric string
                 // and finally to "—" if no value is known yet.
@@ -632,6 +713,28 @@ public partial class MainForm
                 layout.Controls.Add(statusBox, 1, rowIndex);
                 currentControls[varKey] = statusBox;
             }
+            else if (varDef.RunTimeComboItems is { } runTimeItems)
+            {
+                // A combo whose items the aircraft gives at run time (opt-in, SimVarDefinition.RunTimeComboItems; first
+                // user: the A350's runway condition, empty while the cockpit knob's menu is closed), whatever its
+                // ValueDescriptions hold. Filled here and again by RefreshRunTimeCombo whenever the definition says its
+                // list changed. A pick goes to the definition as the picked item's value and nothing else is written; no
+                // delivered value moves it (UpdateControlFromSimVar). SelectionChangeCommitted, as for every combo: it
+                // fires on the pilot's own change only, never on a fill. What a pick does is RunTimeComboPicked.
+                ComboBox combo = new ComboBox();
+                combo.DropDownStyle = ComboBoxStyle.DropDownList;
+                combo.Size = new Size(240, 25);
+                combo.Name = varKey;
+                combo.AccessibleName = varDef.LabelInPanel;
+                var (items, selected) = runTimeItems();
+                FillRunTimeCombo(combo, items, selected);
+                combo.SelectionChangeCommitted += (s2, e2) => RunTimeComboPicked(combo, updatingFromSim, _buildingPanel,
+                    refill: () => RefreshRunTimeCombo(varKey),
+                    pick: picked => currentAircraft.HandleUIVariableSet(varKey, picked, varDef, simConnectManager!, announcer));
+
+                layout.Controls.Add(combo, 1, rowIndex);
+                currentControls[varKey] = combo;
+            }
             else if (varDef.ValueDescriptions != null && varDef.ValueDescriptions.Count > 1)
             {
                 // Check if variable should be rendered as button instead of combo box (aircraft-specific)
@@ -639,11 +742,11 @@ public partial class MainForm
                 if (varDef.RenderAsButton)
                 {
                     Button controlButton = new Button();
-                    controlButton.Text = varDef.DisplayName;
+                    controlButton.Text = varDef.LabelInPanel;
                     controlButton.Size = new Size(240, 25);
                     controlButton.Name = varKey;
-                    controlButton.AccessibleName = varDef.DisplayName;
-                    controlButton.AccessibleDescription = varDef.HelpText ?? $"Press {varDef.DisplayName}";
+                    controlButton.AccessibleName = varDef.LabelInPanel;
+                    controlButton.AccessibleDescription = varDef.HelpText ?? $"Press {varDef.LabelInPanel}";
 
                     // Handle button click - send value 1 which triggers HandleUIVariableSet
                     controlButton.Click += (s2, e2) =>
@@ -663,7 +766,7 @@ public partial class MainForm
                         // Generic handling if aircraft didn't handle it
                         simConnectManager?.SetLVar(varDef.Name, 1);
                         currentSimVarValues[varKey] = 1;
-                        announcer.Announce($"{varDef.DisplayName} pressed");
+                        announcer.Announce($"{varDef.LabelInPanel} pressed");
                         // NOTE: No RequestRelatedVariables - see comment above
                     };
 
@@ -677,7 +780,7 @@ public partial class MainForm
                     combo.DropDownStyle = ComboBoxStyle.DropDownList;
                     combo.Size = new Size(240, 25);
                     combo.Name = varKey;
-                    combo.AccessibleName = varDef.DisplayName;
+                    combo.AccessibleName = varDef.LabelInPanel;
 
                     // Add items
                     combo.Items.Add("CRANK");
@@ -739,7 +842,7 @@ public partial class MainForm
                     combo.DropDownStyle = ComboBoxStyle.DropDownList;
                     combo.Size = new Size(240, 25);
                     combo.Name = varKey;
-                    combo.AccessibleName = varDef.DisplayName;
+                    combo.AccessibleName = varDef.LabelInPanel;
 
                     // Add items in order (reverse if ReverseDisplayOrder is set)
                     var sortedValues = varDef.ReverseDisplayOrder
@@ -943,7 +1046,7 @@ public partial class MainForm
                     combo.DropDownStyle = ComboBoxStyle.DropDownList;
                     combo.Size = new Size(240, 25);
                     combo.Name = varKey;
-                    combo.AccessibleName = varDef.DisplayName;
+                    combo.AccessibleName = varDef.LabelInPanel;
 
                     // Add items in order (reverse if ReverseDisplayOrder is set).
                     // Each distinct label is added ONCE: a composite-encoded field
@@ -1059,7 +1162,7 @@ public partial class MainForm
                 // added a stop to the Tab order (the owner's call), and it was removed.
                 TextBox textBox = new TextBox();
                 textBox.Size = new Size(240, 25);
-                textBox.AccessibleName = $"{varDef.DisplayName} value";
+                textBox.AccessibleName = $"{varDef.LabelInPanel} value";
                 // With no Set button after the field, this is the reader's only cue that Enter applies it.
                 // A field whose entry is not obvious (the Fenix pitch trim, in degrees) opts in with its own
                 // EntryHelpText, never HelpText: the MD-11's still says "press Set" and the PMDG 737's say nothing of Enter.
@@ -1232,7 +1335,7 @@ public partial class MainForm
                         else
                         {
                             simConnectManager?.SendEvent(varKey, (uint)value);
-                            announcer.Announce(FormattableString.Invariant($"{varDef.DisplayName} set to {value}"));
+                            announcer.Announce(FormattableString.Invariant($"{varDef.LabelInPanel} set to {value}"));
                         }
                     }
                     else
@@ -1249,9 +1352,9 @@ public partial class MainForm
             {
                 // Button for simple operations
                 Button button = new Button();
-                button.Text = varDef.DisplayName;
+                button.Text = varDef.LabelInPanel;
                 button.Size = new Size(240, 25);
-                button.AccessibleName = varDef.DisplayName;
+                button.AccessibleName = varDef.LabelInPanel;
                 
                 button.Click += (s2, e2) =>
                 {

@@ -173,7 +173,7 @@ public class Bbs757UpperEicasWiringTests
         var keys = def.DisplayCacheKeys();
 
         var input = Assert.Single(Bbs757UpperEicasDisplay.SimInputs);
-        Assert.Equal(Bbs757SimInput.LVar("BBS757_THRREF_PULL"), input);
+        Assert.Equal(DisplaySimInput.LVar("BBS757_THRREF_PULL"), input);
         var carrier = vars[keys[input.Key]];
         Assert.Equal((input.Name, SimVarType.LVar), (carrier.Name, carrier.Type));
         Assert.Equal(UpdateFrequency.Continuous, carrier.UpdateFrequency);
@@ -304,12 +304,12 @@ public class Bbs757UpperEicasWiringTests
         }
     }
 
-    private static void StartWithoutTimer(IBbs757DisplayMonitor monitor, IBbs757DisplayEnvironment env)
+    private static void StartWithoutTimer(IDisplayMonitor monitor, IDisplayEnvironment env)
     {
         switch (monitor)
         {
-            case Bbs757DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading> fma: fma.Start(env, startTimer: false); break;
-            case Bbs757DisplayMonitor<Bbs757UpperEicasLayout, Bbs757UpperEicasReading> eicas: eicas.Start(env, startTimer: false); break;
+            case DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading> fma: fma.Start(env, startTimer: false); break;
+            case DisplayMonitor<Bbs757UpperEicasLayout, Bbs757UpperEicasReading> eicas: eicas.Start(env, startTimer: false); break;
             default: monitor.Start(env); break;
         }
     }

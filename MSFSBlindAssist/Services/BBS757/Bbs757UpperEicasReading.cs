@@ -1,3 +1,5 @@
+using MSFSBlindAssist.Services.WasmMemory;
+
 namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>
@@ -30,7 +32,7 @@ public sealed record Bbs757UpperEicasReading(
     string? ThrustReference,
     IReadOnlyList<string> Envelope,
     bool Powered,
-    bool Corrupt) : IBbs757Reading
+    bool Corrupt) : IDisplayReading
 {
     public bool Equals(Bbs757UpperEicasReading? other) =>
         other is not null

@@ -27,6 +27,9 @@ Loaded when Claude reads matching code. Background: docs/aircraft-definitions.md
 Mirrored from visual-guidance.md (it governs `VisualGuidanceProfile` in IAircraftDefinition.cs; change it there and here together):
 - [VG-15] Never collapse `GlideslopeAltitudeBiasFt` and `FlareAltitudeBiasFt` into one shared constant: they apply in different code paths (glideslope error vs phase detection) and were measured separately. Full: docs/invariants/visual-guidance.md#vg-15
 
+Mirrored from ground-traffic-models.md (it governs what a new aircraft definition owes the ground-traffic monitor; change it there and here together):
+- [TRF-22] An aircraft added to BA is audited before it ships (`tools/TrafficModelAudit`): every model of it measured (OK, or a VARIANT of its own making; never UNREADABLE or NOT USED), every NOTES line understood, its type in `GroundTrafficAircraftSizes` with a `SpokenTypes` name. Most add-ons needed a `GroundTrafficModelReader` fix first. Full: docs/invariants/ground-traffic-models.md#trf-22
+
 Mirrored from core-simconnect.md (it governs SendEvent callers in the aircraft definitions; change it there and here together):
 - [SIM-20] Never add a `SimConnectManager.SendEvent` caller off the UI thread (`Task.Run`, a pool timer, after `ConfigureAwait(false)`): it maps each new event name into the unlocked `eventIds` Dictionary, bumping a non-atomic `nextEventId`. Marshal first, or `await` the delay on the UI thread. The FBW A320's `DeferReadback` sends are a known race. Full: docs/invariants/core-simconnect.md#sim-20
 
@@ -34,5 +37,5 @@ Mirrored from simconnect-data.md (they govern the definitions that issue `Reques
 - [SIM-5] `SimConnectManager.RequestVariable` must stay safe from ANY thread: off the UI thread it POSTS itself there (`UiThreadGate`; a post refused at shutdown is dropped, never run inline). Never read `continuousVariableIndexMap` or issue `RequestDataOnSimObject` from a pool thread directly. Full: docs/invariants/simconnect-data.md#sim-5
 - [SIM-6] Request ids 341–348 (camera reads), 505–508 (guidance frames) and 600–607 (ground-traffic sweeps) are reserved: never assign one elsewhere, and grep for raw `(DATA_REQUESTS)` casts before choosing a new id, because a reused id REPLACES the existing request. Pinned by `GroundTrafficRequestIdTests` and `CameraReadWaitersTests`. Full: docs/invariants/simconnect-data.md#sim-6
 
-Mirrored from waypoint-flight-director.md (change it there too):
-- [WFD-3] EVERY aircraft definition states `GetWaypointFlightDirectorProfile()`, even the baseline; one from another open PR keeps its numbers in `ForAircraftCode` until both merge; never derive `BankRateLeadSec` from `TaxiTurnLeadSeconds`. Full: docs/invariants/waypoint-flight-director.md#wfd-3
+Mirrored from waypoint-flight-director.md (change both):
+- [WFD-3] Every definition states `GetWaypointFlightDirectorProfile()`, even the baseline (more: see full); never derive `BankRateLeadSec` from `TaxiTurnLeadSeconds`. Full: docs/invariants/waypoint-flight-director.md#wfd-3

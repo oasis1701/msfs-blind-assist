@@ -2,6 +2,7 @@
 // screen draws it (BlueBird's own clip), top to bottom, in BlueBird's words and formats, culture-invariant.
 
 using MSFSBlindAssist.Services.BBS757;
+using MSFSBlindAssist.Services.WasmMemory;
 using Xunit;
 
 namespace MSFSBlindAssist.Tests;
@@ -62,7 +63,7 @@ public class Bbs757EhsiTextTests
 
     private static string[] MapRows(Bbs757EhsiReading r) => Bbs757EhsiText.Rows(r).Where(row => row.StartsWith("Map", StringComparison.Ordinal)).ToArray();
 
-    private static string[] Texts(IReadOnlyList<Bbs757SpokenLine> lines)
+    private static string[] Texts(IReadOnlyList<DisplaySpokenLine> lines)
     {
         Assert.All(lines, l => Assert.Equal("MSFSBA_BBS757_EHSI_MESSAGES", l.MuteKey));
         return lines.Select(l => l.Text).ToArray();

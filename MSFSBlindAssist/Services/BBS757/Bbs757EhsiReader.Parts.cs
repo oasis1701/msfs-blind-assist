@@ -1,3 +1,5 @@
+using MSFSBlindAssist.Services.WasmMemory;
+
 namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>Plan 28's parts: each read from its optional layout part, null with the layout's own reason when the part is
@@ -31,7 +33,7 @@ public sealed partial class Bbs757EhsiReader
     /// route walk, a tear of the map extras. False when a part tore below its limit (the reading is then corrupt).
     /// </summary>
     private bool TryParts(uint nd, uint source, int modeValue, bool full, bool irsValid, Bbs757EhsiLoopScene? map, int routeId,
-        Bbs757SimValues? sim, bool extrasTorn, out PartsRead parts)
+        DisplaySimValues? sim, bool extrasTorn, out PartsRead parts)
     {
         parts = null!;
         var l = Layout;

@@ -1,1 +1,1 @@
-In-Sim Tablet, PMDG and MD-11 tablets: the window now reconnects by itself after the simulator drops its connection, instead of waiting until BA restarts. When another program is using the tablet, the In-Sim Tablet and MD-11 windows say so.
+In-Sim Tablet, PMDG tablet and MD-11 EFB windows: if the simulator drops the connection, the window now reconnects by itself. Before, it stayed disconnected until you restarted BA. If the connection keeps being refused, the In-Sim Tablet and MD-11 windows tell you another program may be using the tablet.

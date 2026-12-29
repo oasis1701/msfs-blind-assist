@@ -265,6 +265,8 @@ public class Bbs757EfbSettingsTests
             ("automatic_step_climbs", TrueFalse("Enabled", "Disabled")),
             ("tiller_realistic", TrueFalse("Realistic", "Rudder")),
             ("displays_bootup_realistic", TrueFalse("Realistic", "Fast")),
+            // The tablet's button order, not the stored numbers' (All three is 1, CA / FO is 2), since the 757-200's v1.2.
+            ("baro_sync", Steps(("Off", 0), ("CA / FO", 2), ("All three", 1))),
             ("cockpit_door_initial_open", TrueFalse("Open", "Closed")),
             ("parking_brake_realistic", TrueFalse("Realistic", "Easy")),
             ("irs_align_time", Steps(("Instant", 0), ("1 min", 1), ("2 min", 2), ("5 min", 5), ("Full (7 min+)", 9))),
@@ -532,7 +534,7 @@ public class Bbs757EfbSettingsTests
     [Fact]
     public void A_switch_or_choice_takes_only_a_value_one_of_its_choices_stores()
     {
-        var switchSetting = Setting("baro_sync");
+        var switchSetting = Setting("throttle_lockout_enabled");
         var exclusiveCallout = Setting(Egpws + "decide");
         var choice = Setting("loading_speed");
         var units = Setting("options.general.weight_unit");

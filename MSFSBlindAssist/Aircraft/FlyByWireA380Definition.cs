@@ -111,22 +111,14 @@ public partial class FlyByWireA380Definition : BaseAircraftDefinition,
         TonePitchRangeDeg   = 10.0   // == MaxPitchDeg, so the tone spans the whole command range
     };
 
-    // Visual Landing Guidance: the A380 is a heavy widebody and must NOT use the A320 baseline
-    // (which flares ~one bias too late and reads high on the glidepath for a big jet). Modelled on
-    // the MEASURED PMDG 777 widebody profile + A380 published approach performance (Vref ~140 kt at
-    // typical landing weight, low approach AoA from the very large wing). The glidepath/flare biases
-    // are 777-class ESTIMATES pending an in-sim coupled-ILS-autoland calibration on the A380.
+    // Visual guidance and the landing flare assist: the defaults, with the A380's own wheel
+    // offset. Read from its flight_model.cfg (2026-11-09): the body gear hangs 16.0 ft below
+    // the datum at 3° of pitch (15.8 level, 16.2 at 5°). Until then the A380 used the A320's
+    // estimated 12, which started its flare about a third of a second late. Not yet checked
+    // against a recorded landing; nothing else in the profile has been measured on the A380.
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
-        TypicalApproachAoaDeg     = 4.0,
-        ReferenceVrefKnots        = 140.0,
-        MaxPitchRateDegPerSec     = 2.0,
-        MaxBankRateDegPerSec      = 3.0,
-        GlideslopeAltitudeBiasFt  = 80.0,   // 777-class estimate — calibrate vs a coupled ILS autoland
-        FlareAltitudeBiasFt       = 40.0,   // 777-class estimate
-        FlareTriggerWheelHeightFt = 50.0,   // A380 flares at the 50 ft RA callout (user-confirmed)
-        FlareTargetPitchDeg       = 4.5,
-        TonePitchRangeDeg         = 10.0
+        FlareAltitudeBiasFt = 16.0
     };
 
     // The FBW ice-stick announcer (see the A32NX_ICING_STATE_ICING_STICK_INDICATOR

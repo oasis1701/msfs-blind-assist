@@ -43,7 +43,7 @@ public class Bbs757AdiDisplayTests
         Assert.Equal(Key, Bbs757AdiDisplay.MuteKey);
         Assert.Equal("ADI messages", Bbs757AdiDisplay.MonitorRowLabel);
 
-        IBbs757DisplayReader<Bbs757AdiLayout, Bbs757AdiReading> reader = new Bbs757AdiDisplay();
+        IDisplayReader<Bbs757AdiLayout, Bbs757AdiReading> reader = new Bbs757AdiDisplay();
         Assert.Equal("ADI", reader.Name);
         Assert.Equal(Key, reader.MuteKey);
         Assert.Equal("bbs757-adi", reader.LogChannel);
@@ -58,15 +58,15 @@ public class Bbs757AdiDisplayTests
         // memory (B757-30).
         var inputs = new[]
         {
-            new Bbs757SimInput("PLANE BANK DEGREES", "PLANE BANK DEGREES", SimVarType.SimVar, "radians"),
-            new Bbs757SimInput("PLANE PITCH DEGREES", "PLANE PITCH DEGREES", SimVarType.SimVar, "radians"),
-            new Bbs757SimInput("GROUND VELOCITY", "GROUND VELOCITY", SimVarType.SimVar, "knots"),
-            new Bbs757SimInput("AIRSPEED MACH", "AIRSPEED MACH", SimVarType.SimVar, "mach"),
+            new DisplaySimInput("PLANE BANK DEGREES", "PLANE BANK DEGREES", SimVarType.SimVar, "radians"),
+            new DisplaySimInput("PLANE PITCH DEGREES", "PLANE PITCH DEGREES", SimVarType.SimVar, "radians"),
+            new DisplaySimInput("GROUND VELOCITY", "GROUND VELOCITY", SimVarType.SimVar, "knots"),
+            new DisplaySimInput("AIRSPEED MACH", "AIRSPEED MACH", SimVarType.SimVar, "mach"),
         };
-        IBbs757DisplayReader<Bbs757AdiLayout, Bbs757AdiReading> reader = new Bbs757AdiDisplay();
+        IDisplayReader<Bbs757AdiLayout, Bbs757AdiReading> reader = new Bbs757AdiDisplay();
         Assert.Equal(inputs, Bbs757AdiDisplay.SimInputs);
         Assert.Equal(inputs, reader.SimInputs);
-        Assert.False(Bbs757AdiDisplay.SimInputs is Bbs757SimInput[], "the inputs cannot be changed through a cast");
+        Assert.False(Bbs757AdiDisplay.SimInputs is DisplaySimInput[], "the inputs cannot be changed through a cast");
         // The sampler looks each up by the key the display declares.
         Assert.Equal(new[] { Bbs757AdiReader.BankKey, Bbs757AdiReader.PitchKey, Bbs757AdiReader.GroundSpeedKey, Bbs757AdiReader.MachKey },
             inputs.Select(i => i.Key));
@@ -127,28 +127,28 @@ public class Bbs757AdiDisplayTests
     [InlineData("en-US")]
     public void Rows_and_changes_are_the_adi_text(string culture)
     {
-        IBbs757DisplayReader<Bbs757AdiLayout, Bbs757AdiReading> reader = new Bbs757AdiDisplay();
+        IDisplayReader<Bbs757AdiLayout, Bbs757AdiReading> reader = new Bbs757AdiDisplay();
         Assert.Equal(TestCulture.Run(culture, () => Bbs757AdiText.Rows(Reading())), TestCulture.Run(culture, () => reader.Rows(Reading())));
         Assert.NotEmpty(reader.Rows(Reading()));
 
         // Every line is on the one Ctrl+M row.
-        Assert.Equal(new[] { new Bbs757SpokenLine(Key, "ADI flag: ATT") },
+        Assert.Equal(new[] { new DisplaySpokenLine(Key, "ADI flag: ATT") },
             TestCulture.Run(culture, () => reader.Changes(Reading(), Flagged(), withPrefix: true)));
-        Assert.Equal(new[] { new Bbs757SpokenLine(Key, "flag gone: ATT") },
+        Assert.Equal(new[] { new DisplaySpokenLine(Key, "flag gone: ATT") },
             TestCulture.Run(culture, () => reader.Changes(Flagged(), Reading(), withPrefix: false)));
         Assert.Empty(reader.Changes(Flagged(), Flagged(), withPrefix: true));
     }
 
     // ---- through the monitor ------------------------------------------------------------------------------------
 
-    private sealed class ScriptedSampler(Bbs757AdiReading reading) : IBbs757DisplaySampler<Bbs757AdiReading>
+    private sealed class ScriptedSampler(Bbs757AdiReading reading) : IDisplaySampler<Bbs757AdiReading>
     {
         public Bbs757AdiReading Reading { get; set; } = reading;
 
         /// <summary>The simulator's values of each read the monitor made, oldest first.</summary>
-        public List<Bbs757SimValues> Seen { get; } = new();
+        public List<DisplaySimValues> Seen { get; } = new();
 
-        public bool TryRead(Bbs757SimValues sim, out Bbs757AdiReading read)
+        public bool TryRead(DisplaySimValues sim, out Bbs757AdiReading read)
         {
             Seen.Add(sim);
             return TryRead(out read);
@@ -166,23 +166,23 @@ public class Bbs757AdiDisplayTests
     }
 
     /// <summary>The real display in every member but its sampler, which is <paramref name="sampler"/> whatever the module.</summary>
-    private sealed class OverScript(Bbs757AdiDisplay real, ScriptedSampler sampler) : IBbs757DisplayReader<Bbs757AdiLayout, Bbs757AdiReading>
+    private sealed class OverScript(Bbs757AdiDisplay real, ScriptedSampler sampler) : IDisplayReader<Bbs757AdiLayout, Bbs757AdiReading>
     {
-        private readonly IBbs757DisplayReader<Bbs757AdiLayout, Bbs757AdiReading> _real = real;
+        private readonly IDisplayReader<Bbs757AdiLayout, Bbs757AdiReading> _real = real;
 
         public string Name => _real.Name;
         public string MuteKey => _real.MuteKey;
         public string LogChannel => _real.LogChannel;
         public int TickMs => _real.TickMs;
-        public IReadOnlyList<Bbs757SimInput> SimInputs => _real.SimInputs;
+        public IReadOnlyList<DisplaySimInput> SimInputs => _real.SimInputs;
 
         public IReadOnlyList<Bbs757AdiLayout> LayoutsIn(ModuleAnalysis analysis) => _real.LayoutsIn(analysis);
 
-        public IBbs757DisplaySampler<Bbs757AdiReading>? SamplerFor(LocatedModule module, Bbs757AdiLayout layout) => sampler;
+        public IDisplaySampler<Bbs757AdiReading>? SamplerFor(LocatedModule module, Bbs757AdiLayout layout) => sampler;
 
         public bool? Lit(Bbs757AdiReading reading) => _real.Lit(reading);
 
-        public IReadOnlyList<Bbs757SpokenLine> Changes(Bbs757AdiReading heard, Bbs757AdiReading now, bool withPrefix) =>
+        public IReadOnlyList<DisplaySpokenLine> Changes(Bbs757AdiReading heard, Bbs757AdiReading now, bool withPrefix) =>
             _real.Changes(heard, now, withPrefix);
 
         public IReadOnlyList<string> Rows(Bbs757AdiReading reading) => _real.Rows(reading);
@@ -195,10 +195,10 @@ public class Bbs757AdiDisplayTests
         public Flight(Bbs757AdiReading first, params string[] muted)
         {
             Sampler = new ScriptedSampler(first);
-            Monitor = new Bbs757DisplayMonitor<Bbs757AdiLayout, Bbs757AdiReading>(new OverScript(Display, Sampler));
-            Env = new Bbs757DisplayMonitorTests.FakeEnvironment
+            Monitor = new DisplayMonitor<Bbs757AdiLayout, Bbs757AdiReading>(new OverScript(Display, Sampler));
+            Env = new DisplayMonitorTests.FakeEnvironment
             {
-                Simulator = new Bbs757SimValues(new Dictionary<string, double>
+                Simulator = new DisplaySimValues(new Dictionary<string, double>
                 {
                     ["PLANE PITCH DEGREES"] = -0.04, ["PLANE BANK DEGREES"] = 0.1, ["GROUND VELOCITY"] = 240, ["AIRSPEED MACH"] = 0.78,
                 }),
@@ -210,8 +210,8 @@ public class Bbs757AdiDisplayTests
 
         public Bbs757AdiDisplay Display { get; } = new();
         public ScriptedSampler Sampler { get; }
-        public Bbs757DisplayMonitor<Bbs757AdiLayout, Bbs757AdiReading> Monitor { get; }
-        public Bbs757DisplayMonitorTests.FakeEnvironment Env { get; }
+        public DisplayMonitor<Bbs757AdiLayout, Bbs757AdiReading> Monitor { get; }
+        public DisplayMonitorTests.FakeEnvironment Env { get; }
         public string State => Monitor.StateName;
         public string[] Spoken => Env.Spoken;
 

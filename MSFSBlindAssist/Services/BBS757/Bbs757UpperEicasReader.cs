@@ -73,7 +73,7 @@ public sealed record Bbs757UpperEicasRaw(
 
 /// <summary>
 /// Reads the upper EICAS from the 757 module's memory through a derived layout (BBS757-D2, WASM-2: every address and
-/// field offset from the layout): the upper EICAS reader's <see cref="IBbs757DisplaySampler{TReading}"/>. The object is
+/// field offset from the layout): the upper EICAS reader's <see cref="IDisplaySampler{TReading}"/>. The object is
 /// the one pointer in the gauge manager's span whose target starts with the class vptr; the computer, engines, TMC and
 /// the rest hang off it, and the two message lists are statics. Owns its lease of the simulator handle. Every read is
 /// bounds-checked against committed module memory (WASM-4), re-walked each call; the regions are asked about once per
@@ -82,7 +82,7 @@ public sealed record Bbs757UpperEicasRaw(
 /// field cannot be read: the memory moved or went away. A list read torn while BlueBird changes it is a reading, but
 /// <see cref="Bbs757UpperEicasReading.Corrupt"/>: never a partial list.</para>
 /// </summary>
-public sealed class Bbs757UpperEicasReader : IBbs757DisplaySampler<Bbs757UpperEicasReading>
+public sealed class Bbs757UpperEicasReader : IDisplaySampler<Bbs757UpperEicasReading>
 {
     /// <summary>The manual thrust reference flag, BlueBird's L:var (no prefix), as the draw reads it (S10).</summary>
     public const string ManualKey = "BBS757_THRREF_PULL";
@@ -135,13 +135,13 @@ public sealed class Bbs757UpperEicasReader : IBbs757DisplaySampler<Bbs757UpperEi
 
     /// <summary>Whether this tick's simulator values have the manual thrust reference set: <see cref="ManualKey"/> read,
     /// finite and over 0.5.</summary>
-    public static bool IsManual(Bbs757SimValues sim) => sim[ManualKey] is double v && double.IsFinite(v) && v > 0.5;
+    public static bool IsManual(DisplaySimValues sim) => sim[ManualKey] is double v && double.IsFinite(v) && v > 0.5;
 
     /// <summary>A reading from memory alone: the thrust reference as if the manual flag were off.</summary>
     public bool TryRead(out Bbs757UpperEicasReading reading) => Read(manual: false, out reading);
 
     /// <summary>The monitor's read: memory, with the manual flag from the simulator (S10).</summary>
-    public bool TryRead(Bbs757SimValues sim, out Bbs757UpperEicasReading reading) => Read(IsManual(sim), out reading);
+    public bool TryRead(DisplaySimValues sim, out Bbs757UpperEicasReading reading) => Read(IsManual(sim), out reading);
 
     private bool Read(bool manual, out Bbs757UpperEicasReading reading)
     {

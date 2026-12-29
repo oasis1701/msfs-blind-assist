@@ -1,0 +1,587 @@
+iniBUILDS AIRBUS A350 HOTKEY REFERENCE
+
+Application Navigation:
+  Ctrl+1     Focus Sections List
+  Ctrl+2     Focus Panels List
+  Ctrl+3     Focus Status Display field of the current panel (refreshes it if empty)
+  F5         Refresh the current panel's Status Display now (it also updates itself live)
+
+Tip: Press the same bracket key again to cancel a mode you activated by accident.
+
+
+READ THIS FIRST - WHAT THIS AIRCRAFT CAN DO TODAY
+
+MSFSBA supports version 2 of the iniBuilds A350 and later. With an older version no display
+is read: MSFSBA says once that the A350 displays are not available, names the version it
+found, and ends "Blind Assist needs version 2 or later."
+
+The A350 is being built section by section. Its overhead panel, its glareshield (the FCU
+and both EFIS control panels), its instrument panel (gear, autobrake, the ISIS and the
+SND, the standby navigation display, source switching, display power, both side and
+individual panels) and its pedestal (engines, thrust levers, the three RMPs, flaps and
+brakes, speed brake, trims, ECAM control panel, weather radar, transponder and cockpit)
+and the cockpit around you (doors and hatches, sun shades, oxygen masks, HUD units,
+tillers and the sidestick takeover buttons) are in the Sections list (Ctrl+1): every
+switch, selector, guarded button and knob, with the panels named and ordered as on the
+A380, except that each pilot's controls have panels of their own: a panel both pilots
+share on the A380 is split into the shared part, then a "Captain ..." panel and a "First
+Officer ..." panel right after it (Captain Wiper, First Officer Warnings, Captain ECAM
+Control Panel, Captain Weather Radar, First Officer Oxygen Mask). On a panel whose name
+says whose it is, each control and status line is named without the side ("ND mode" on
+EFIS Captain, "PFD: ..." on the Captain and First Officer PFD display panels);
+announcements, the Monitor Manager (Ctrl+M), hotkeys, windows and the First Officer keep
+the side in the name. A switch the aircraft did not move is said once ("BAT 1 did not
+move"). Each panel's status display (Ctrl+3) reads its lights, the FCU's four windows,
+each side's baro and the ISIS QNH setting as the cockpit shows them. A button shows its
+state beside its name wherever the cockpit shows one: its light On or Off, its lit legends
+("EXT 1: Available", "APU agent: Squib and discharged"), or what it switches ("SPD/MACH:
+Knots"); an FCU knob's push and pull show no mode, the mode call-out says it ("Speed Mode:
+Managed"). Each EFIS panel's baro unit is a two-position selector, a combo showing "in Hg"
+or "hPa", the unit that side shows. A display power key (Display Power panel) shows its
+screen's state: On, Off, Starting (its safety test, up to 30 seconds) or Failed. On the A350 a baro
+knob's push selects STD and its pull QNH (the A320's are the other way round). The runway
+condition (Autobrake panel) is one choice from 6 dry to 1 ice: the knob opens its menu on
+the SD, steps to it and closes it. The HUD is an option on the tablet's Settings page,
+Aircraft tab: without it the HUD panels' controls say "HUD is not fitted"; each side's
+declutter is an Off/On switch. The SND (standby navigation display) is fitted or not by
+the livery, shown on the tablet's Settings page, Equipment tab: without it its keys, its
+window, its status display and its read-out say "Standby navigation display is not fitted:
+the livery decides, and the tablet's Settings page shows it on its Equipment tab."
+
+What speaks on its own, and the Monitor Manager (Ctrl+M) row that mutes it, is listed under
+WHAT SPEAKS ON ITS OWN below.
+
+A knob whose value the cockpit shows is a typed field, as on the other Airbus aircraft: the
+FCU Speed, Heading, Altitude and VS/FPA fields, each side's QNH (in that side's unit), the
+ISIS QNH (hectopascals or inches) and the cabin altitude and V/S targets. Type the value and press Enter: the aircraft's own knob lands it
+and the value the cockpit then shows is said ("FCU speed 250, selected"). A value the knob
+cannot take is said instead (a Mach number while the speed window shows knots, a QNH while
+that side is on STD, the ISIS QNH while the ISIS is on its own STD: "ISIS not set: it is on
+STD.").
+
+The thrust levers, flaps and speed brake are combos with the A380's positions ("Thrust
+lever 1: Climb", "Flaps: 2"), and they say where they went ("All thrust levers Climb",
+"Spoilers 40 percent"). The rudder and pitch trims are nudge buttons, with the trim read
+on their panel ("Pitch trim: 1.3 degrees up"). The System display page combo shows the SD
+page and picks one.
+
+Each pilot has an EFB tablet and an OIS (the onboard information system, on the outer
+display). All four open in the window the PMDG tablets use and read in browse mode:
+Input mode > Shift+T the captain's tablet, Input mode > Ctrl+Shift+T the first officer's,
+Input mode > Alt+T the captain's OIS, Input mode > Alt+Shift+T the first officer's. All four
+are also in the windows list (Input mode > Ctrl+Shift+F).
+
+Ground services, the doors, the covers, failures and situations, saves, panel states, GSX
+and the aircraft's settings are on the tablet: the Dashboard, Flight Ops (the SimBrief
+import, the METAR and TAF, the route documents), Ground Ops (Weight & Balance; Ground
+Services with each door, the connections such as GPU and Chocks, and pushback; Maintenance
+with the covers), Failures & Situations, Autosave, Settings, Charts, Throttle Calibration,
+Notepad, the quick menu and the notifications. The OIS keeps the performance pages (T.O
+PERF and LDG PERF: type, pick the runway, COMPUTE, the results read out), the loadsheet,
+the charts, the flight folder and the company messages (AOC), with its OPTIONS and FLT OPS
+CLEAR / TURNAROUND. Fuel and payload load from either: the tablet's Ground Ops page or the
+OIS's LOADSHEET.
+
+A press goes to the aircraft at once. MSFSBA asks no question of its own: where the tablet
+or the OIS shows a question, it is read first, in the aircraft's words, with the aircraft's
+own buttons. While the tablet is hidden in the cockpit, its window says "Tablet hidden in
+the cockpit" with one button, the side's EFB visibility, that shows it; while it is switched
+off, "Tablet off" and a button that switches it on. An OIS window reads only what a screen
+shows: while no screen shows that OIS it says why ("Screen off", "Not shown: its screen
+shows the flight displays" and the others), with a button for the cockpit key that brings
+it back where there is one. An OIS moved to the center lower screen (OIS ON CENTER) reads
+as usual, its first line "On the center lower screen."
+
+The E/WD speaks on its own, window open or closed: each warning, caution, memo and procedure
+line that appears is said with its color, as the cockpit shows it ("APU EMER SHUTDOWN, amber",
+"APU MASTER SW: OFF, cyan"), from power-up on, and a warning or caution that has gone is said
+once as cleared ("ENG 1 FIRE cleared"). Ctrl+E turns these call-outs off and on; in the Monitor
+Manager (Ctrl+M) they are three rows, E/WD warnings, E/WD cautions and E/WD memos. Alt+E opens the whole E/WD as a window: the engine
+block, the warning display with the ECAM cursor ("selected") and each action box ("to do",
+"done"), the SD page and its permanent data line. The first start after an A350 update, and after
+some MSFSBA updates, says "A350 displays getting ready" while MSFSBA prepares them (a few
+seconds on a fast PC, half a minute or more on an older one), then "ready". Leave MSFSBA open
+until it says the displays are ready.
+
+The aircraft's own hotkeys are the A380's: the FCU read-outs and windows, the autopilot panel
+(Ctrl+P), the knob pushes and pulls, the characteristic speeds the A350 publishes, fuel, weight,
+flaps, gear, altimeter, squawk and each display read aloud. Each press drives the FCU panel's own
+row, so a hotkey does exactly what that row does; what changed is said by the FMA call-out.
+
+The A350 tunes its radios only through its radio management panels; the stock COM radio
+the other aircraft use does not exist in it. Each RMP has a tuning panel (Captain RMP, First
+Officer RMP, RMP 3) and an audio panel (Captain RMP audio and the others). The tuning panel
+holds, for VHF 1 to 3, a standby frequency field and a swap button. Type the frequency
+and press Enter: the field reads digits as the RMP's own keypad does, the point and the
+leading 1 optional (121.9, 121900, 12190 and 219 are 121.900; 87 is 118.700; 36 is
+136.000; 121 is 121.000). The RMP's
+own keys tune it and its screen is read back ("VHF 1 standby 121.900"; "121.900: standby
+unchanged. VHF 1 standby 118.000" or "121.900: not taken. VHF 1 standby 118.000" when the
+RMP did not take it). The swap clears any half-typed entry, then reads back the new active
+("VHF 1 active 121.900"; "VHF 3 active DATA" as VHF 3 goes back to the datalink mode).
+A tune while another, or a Surroundings tune, runs says
+"Tuning in progress, press Enter again when it finishes". The audio panel holds each
+channel's microphone key, reception and volume, then brightness, RAD NAV and INT/RAD. The
+keypad, arrows, LOAD, MSG CLR, line keys and page keys are in the RMP window
+(input mode Ctrl+Shift+R) only.
+
+
+WHAT SPEAKS ON ITS OWN
+
+Each call-out below has its own row in the Monitor Manager (Ctrl+M), where you can mute it.
+What you set or press yourself is never repeated back to you.
+
+  Switches, selectors   when something other than you moves one ("Seat belts: On")
+  Lights                as the cockpit lights them ("BAT 1 fault light on", "Master caution on");
+                        a light that only blinks says nothing
+  Your presses          a button with no light or state of its own says "<name> pressed" once the
+                        press is made; a knob you step with its Increase and Decrease buttons says
+                        the value the cockpit then shows, once your steps settle
+  FCU altitude window   "Altitude 12000 feet" when it changes other than by your typed value
+  Each side's baro      "Captain altimeter 1013 hectopascals", "First officer altimeter 29.92
+                        inches", "Captain altimeter standard" or the preset shown on STD, when it
+                        changes other than by your own entry
+  IRS                   "IRS aligned" once, as the last IR that is on finishes aligning; each IR's
+                        alignment is also on the ADIRS panel's status display
+  Take-off speeds       "V1: 142 knots" as the FMS takes them ("VR: not set" while empty); V1,
+                        Rotate and V2 called on the take-off roll as the speed reaches them, as on
+                        the A380
+  Levers                where the thrust levers, flaps and speed brake went ("All thrust levers
+                        Climb", "Spoilers 40 percent")
+  E/WD                  each warning, caution, memo and procedure line with its color, window open
+                        or closed, on three rows: E/WD warnings (red), E/WD cautions (amber), E/WD
+                        memos (the rest); a warning or caution gone is said once as cleared ("ENG 1
+                        FIRE cleared"), not after a CLEAR, C/L or EMER CANC pressed in MSFSBA (a
+                        CLEAR or C/L on real hardware cannot be seen, so the line is still called
+                        cleared). Ctrl+E turns the three rows off and on together
+  FMA                   each column's change with its colors ("FMA vertical: SRS, green"), one
+                        row per column
+  Speed, Heading and    "Speed Mode: Managed", "Heading Mode: Selected", "Altitude Mode: Managed"
+  Altitude Mode         as each changes, one row each, once, whoever pushed or pulled the knob:
+                        the panel, a Ctrl+S, H or A window or a hotkey; a push that changes
+                        nothing says nothing; the First Officer's own step ("FCU speed:
+                        managed") says its push, and the call-out stays quiet then
+  FMS messages          a message the FMS posts in the MFD scratchpad ("NAV ACCURACY UPGRADED")
+                        while the MFD window is closed; the window says them
+                        itself while it is open
+  PFD messages          each flag or message the PFD raises, one row each ("RWY TOO SHORT
+                        call-out", "PULL UP call-out")
+  Reverser call-outs    "Reverse green" on landing once the reversers are out
+  Next waypoint         "Next waypoint 53N030W, 283 nautical miles, 14:47" as the ND's TO waypoint
+                        changes in flight: name, distance and time as drawn, as Ctrl+W says them
+                        (quiet on the ground and in the flare); on from the start
+  ND messages           in the air: "ND message: NAV ACCUR DOWNGRADED, amber" as a red or amber
+                        ND message appears, "ND message gone: NAV ACCUR DOWNGRADED" once it
+                        has been away 5 seconds (a flashing flag says nothing); quiet on the
+                        ground, where the ND window (Alt+N) still shows them; quiet while the ND
+                        is dark or starting up blank (about 45 seconds after power returns)
+                        and for 20 seconds after it shows anything, and for 5 seconds
+                        after the ND mode knob turns; a message never announced goes
+                        quietly within half a minute; MODE CHANGE and RANGE CHANGE never
+  ATC uplink call-out   a new ATC message in the mailbox, read once: "ATC message: 2132Z FROM
+                        VCBI." then the page shown, without colors, window open or closed; a
+                        message of more than one page ends with its page count ("PGE 1/3"):
+                        the other pages are in the mailbox window (Page Down and Page Up)
+  TCAS advisories       the advisory in the TCAS's words; "Traffic" and "Clear of conflict" too
+  Display reconfiguration call-out
+                        a display the aircraft moves, or a screen that fails or goes off, with
+                        nobody pressing a display key ("Captain's inner screen failed.",
+                        "Engine and warning display now on the center lower screen."); on from
+                        the start; quiet for 5 seconds after a display key pressed through
+                        MSFSBA (a failure still speaks) and when more than three screens change
+                        at once, as the aircraft powers up or down
+
+What cuts in and what waits: a new red E/WD line, a red PFD flag, a red ND message, a TCAS
+advisory that commands or watches the vertical speed, V1, Rotate and V2, the aircraft's own
+pause alerts, a question the tablet or the OIS itself shows, and an OIS result or error line
+cut into the screen reader; the
+first red line of a moment cuts in, its other red lines follow right behind it and then the
+rest, and a red line within 4 seconds of another that cut in, or of a TCAS advisory, waits.
+Everything else waits its turn, amber, "Traffic", "Clear of conflict" and OIS notices
+("Autosave completed") included. The OIS's "SIMULATION PAUSED" notice is not spoken.
+
+The 1,000-foot altitude call-outs (a setting, as on every aircraft) come every 300 meters while
+the FCU's METRIC ALT is on ("3000 meters"), and A and Q then read meters.
+
+
+OUTPUT MODE - Press ] to activate
+
+FCU Controls (each window as the FCU shows it, in the typed entries' words):
+  Shift+H    Read FCU Heading ("FCU heading 293, selected", "FCU heading managed")
+  Shift+S    Read FCU Speed ("FCU speed managed", "FCU speed mach 0.85, selected")
+  Shift+A    Read FCU Altitude ("FCU altitude 40000 feet, managed")
+  Shift+V    Read FCU V/S or FPA ("FCU vertical speed +1200 feet per minute", "FCU vertical
+             speed managed" while the window shows dashes)
+
+Altitude (in meters while the FCU's METRIC ALT is on, else in feet):
+  Q          Read Altitude AGL
+  A          Read Altitude MSL
+
+Airspeed:
+  S          Read IAS (Indicated Airspeed)
+  T          Read TAS (True Airspeed)
+  G          Read Ground Speed
+  M          Read Mach Number
+
+Heading:
+  H          Read Magnetic Heading
+  U          Read True Heading
+
+Navigation:
+  Ctrl+W     Read the ND's TO waypoint (the captain's ND), its items without colors
+             ("53N030W, 102 degrees, 283 nautical miles, 14:47"; amber and red still said)
+  D          Read the distance to destination along the route, and the time at the ground
+             speed ("541 miles to destination: 01:16:44"; "not available" with no route)
+  Shift+D    Read the distance to the top of descent ("443 miles to top of descent", "Top of
+             descent not yet computed", "Past top of descent")
+  N          Read VOR 1, VOR 2 and the LS (frequency, ident, course, deviations) as the PFD
+             shows them ("LS not shown" without one)
+
+Characteristic Speeds (the values the A350 itself publishes):
+  Shift+4    Read VLS (minimum selectable speed)
+  Shift+5    The alpha protection and alpha max speeds (the A350's PFD shows no stall
+             speed; its low-speed bands start there). The aircraft keeps no figure for them
+             and MSFSBA cannot read their bands on the speed tape yet, so it says "Alpha
+             protection not available"
+  (Shift+4 and Shift+6 say "not available" for a speed not read yet, "not shown" while
+  the aircraft computes none)
+  Shift+6    Read VFE Next (next flap limit)
+  Shift+1    Read Green Dot speed  } the A350 shows these only as symbols on the speed tape:
+  Shift+2    Read S speed          } read off the captain's PFD ("Green dot speed 218 knots";
+  Shift+3    Read F speed          } "below the speed scale" while it is beyond the tape's view,
+                                     about 42 knots either way; "not shown" while not drawn)
+
+Fuel:
+  F          Read Fuel On Board (pounds)
+  Shift+F    Read Fuel On Board (kilograms)
+
+Weight (the SD's own gross weight and center of gravity):
+  W          Read Gross Weight (pounds) + center of gravity
+  Shift+W    Read Gross Weight (kilograms) + center of gravity
+
+Flaps:
+  L          Read Flap Position
+
+Landing Gear:
+  Shift+G    Read Gear Position
+
+Altimeter:
+  B          Read Altimeter Setting (hPa and inHg, or Standard)
+
+Vertical:
+  V          Read Vertical Speed
+  Ctrl+Shift+R  Read last landing rate (touchdown vertical speed, feet per minute)
+  Ctrl+Shift+G  Read last landing peak g-force
+
+Approach:
+  Ctrl+0     Read Approach Capability (the FMA's capability column, as the PFD shows it,
+             without colors: "Approach capability LAND3 DUAL"; amber and red still said)
+
+Weather:
+  I          Wind Info
+  O          Read Outside Temperature (Celsius)
+
+Time:
+  Z          Read Local Time at aircraft position
+  Shift+Z    Read Zulu / UTC Time
+
+Transponder:
+  X          Read Squawk Code, with the transponder mode while the captain's RMP shows it
+
+Trim:
+  Shift+T    Toggle Trim Announcements On/Off (the THS in degrees, as the F/CTL page shows it)
+
+Displays (each a live window, as on the Fenix: the display as lines, then with Tab the
+cockpit controls that change it, each saying its state; F5 reads now, Escape closes. Each
+is read from the screen that shows it: shown on another screen, its first line says where,
+"On the center lower screen."; shown on none, "Not shown on any screen."):
+  Alt+P      PFD window: the FMA first, then speeds, altitude, heading, messages; FD, LS,
+             VV, Baro STD (push), Baro QNH (pull), Baro unit and a QNH box; a Side box for either PFD
+  Alt+N      ND window, every ND function in one place: the ND and its airport map (the
+             ANF), each name on the map and where it lies; Enter does what a click
+             on the ND does; ND mode and range, every EFIS button (CSTR to ARPT, VOR 1 to
+             VOR 2, WX, TERR, TRAF, TAXI), Brake To Vacate armed in one step, a Side box.
+             Not yet checked in version 2, so they may read or not, among others: traffic
+  Alt+E      E/WD window: engine block, every warning display line with its color, the
+             ECAM cursor and action boxes, the SD and its permanent data; T.O CONFIG, CLEAR,
+             RCL LAST and ALL, EMER CANC and its guard, ABN and DEFRD PROC, C/L, MORE,
+             DISPATCH and the wheels
+  Alt+S      SD window: the page shown with its values named; the page keys ENG to VIDEO
+             and the SD knob
+  Alt+I      ISIS window: the standby flight display; its keys and the ISIS QNH box
+  Alt+Shift+N  SND window: the standby navigation display; its keys and knob
+  Ctrl+E     Toggle the E/WD auto call-outs ("E W D monitoring disabled" or "enabled"): the
+             E/WD warnings, cautions and memos rows of the Monitor Manager (Ctrl+M) together
+  Ctrl+Shift+C  The A350's checklists: the MFD window (input mode Shift+M) opened on C/L MENU,
+             as the A380's live ECL key opens its checklist
+
+  Every display is also in Displays in the Panels list (Ctrl+2): Captain and First Officer
+  PFD (FMA, selected speed, altitude, selected altitude, QNH, radio altitude, heading, flags
+  and messages), Captain and First Officer ND, Captain and First Officer MFD (read as drawn),
+  FCU display, RMP 1 to 3 display, Standby flight display, Standby navigation display and
+  BAT display. Each status
+  display reads that display and refreshes every second. The FMA is spoken on every change
+  with its colors, one Monitor Manager (Ctrl+M) row per FMA column.
+
+Location:
+  C          Read Nearest City
+
+Tools:
+  Ctrl+H     Activate/deactivate Hand Fly mode
+  Ctrl+V     Activate/deactivate Visual Guidance mode. Does not require Hand
+             Fly mode. Enables the same single-letter quick-access hotkeys
+             Hand Fly mode does, plus F for target VS.
+  Ctrl+T     Activate/deactivate Takeoff Assistance
+  Ctrl+D     Read Distance to Selected Runway
+  Ctrl+I     Read ILS Guidance System Report
+  Alt+D      Describe outside scene (AI)
+  Ctrl+M     A350 Monitor Manager (mute or unmute each switch and light that speaks)
+
+Taxi Guidance (turn-by-turn taxi assistance with audio steering tone):
+  Y          Taxi Status (current taxiway, next turn, distance to destination)
+  Ctrl+Y     Repeat Current Taxi Instruction
+  Alt+Y      Where Am I (announces current taxiway, gate, or runway at nearest airport)
+  Alt+L      Look Around (where you are, the apron or concourse you are in, and the nearest buildings with direction and distance)
+  Ctrl+Shift+L  Surroundings window (everything nearby as a list, with the airport's fuel and frequencies)
+                In its Frequencies list, Enter tunes VHF 1's standby by pressing the captain's
+                RMP keys, and Shift+Enter also swaps it active.
+  (Open the form with Input mode > Shift+Y)
+
+Waypoint Tracking (use Fix Track window or EFB route viewer to add):
+  1          Track Slot 1
+  2          Track Slot 2
+  3          Track Slot 3
+  4          Track Slot 4
+  5          Track Slot 5
+
+Traffic and Weather:
+  R          Announce Tracked TCAS Traffic
+  Ctrl+R     Open TCAS Traffic Window
+  Shift+O    Open Volanta window (Volanta users and network pilots around you,
+             your Volanta friends and online ATC; also Extras > Volanta)
+  Shift+R    Open Weather Radar Window (auto-detects ActiveSky and silently
+             uses richer data — surface wind+gust, ceiling, QNH, turbulence,
+             METAR-decoded precipitation — when running. Falls back to MSFS
+             SimVars when AS isn't running. Visibility shown in both km and
+             statute miles either way.)
+  Alt+G      Announce nearest ground traffic (up to 3 aircraft on ground with
+             direction and distance; auto-alerts also fire at 500/250/100 ft
+             zone transitions while taxiing)
+
+Windows:
+  Shift+E    Route viewer, procedure planner and airport lookup
+  Shift+L    Location Info
+  Shift+M    Show METAR Report (VATSIM, plus ActiveSky METAR if AS detected)
+  Ctrl+Shift+T  Cold Temperature Altitude Correction (offline calculator: field elevation + temperature + published altitudes -> corrected altitudes)
+  Shift+B    SimBrief Briefing
+
+Hand Fly Mode Hotkeys:
+  A          Read MSL
+  S          Read IAS
+  D          Read Distance to Destination Runway
+  H          Read Magnetic Heading
+  P          Read Aircraft Pitch
+  B          Read Aircraft Bank
+  Q          Read AGL
+  V          Read VS
+
+Visual Guidance Mode Hotkeys (same single-letter set as Hand Fly mode, plus F):
+  A          Read MSL
+  S          Read IAS
+  D          Read Distance to Destination Runway
+  H          Read Magnetic Heading
+  P          Read Aircraft Pitch
+  B          Read Aircraft Bank
+  Q          Read AGL
+  V          Read VS
+  F          Read Target VS
+
+Note: both modes share the quick-access hotkeys. Activate Hand Fly mode,
+Visual Guidance mode, or both — the single-letter keys H, V, Q, S, D, B,
+P, A work in either. F is Visual-Guidance-specific (announces "Visual
+guidance not active" if pressed when VG is off).
+
+Ground Services:
+  Ctrl+G     Read latest GSX tooltip (no need to open the Access GSX window)
+
+SayIntentions:
+  Ctrl+S        Read last SayIntentions transmission
+  Ctrl+Shift+S  Open SayIntentions flight information. Assigned arrival gate,
+                departure runway, which runways are landing and departing, the
+                field flow and the altimeter. Read-only: arrow keys move line by
+                line, Escape closes.
+
+VATSIM:
+  Alt+V      Mute or unmute VATSIM announcements (vPilot)
+
+First Officer:
+  Shift+C       The First Officer window: flows from cold and dark to securing, with the
+                aircraft's own checklists as its read-backs (also on the MFD: Ctrl+Shift+C).
+                After Landing starts with "Weather radar: OFF" and Parking has "LS
+                buttons: OFF", switching off what the earlier flows switched on.
+  (Ctrl+Shift+B, the A380's airport map key, opens nothing here: the A350's airport map is
+  in the ND window, Alt+N.)
+
+INPUT MODE - Press [ to activate
+
+Teleport:
+  Shift+R    Runway Teleport
+  Shift+G    Gate Teleport
+
+Flight Planning:
+  Shift+F    Fix/Waypoint Tracking Window
+  Shift+D    Select Destination Runway
+
+Taxi Guidance:
+  Shift+Y    Open Taxi Assist Form (enter ATC taxi clearance, start guidance)
+  Y          Continue past current hold-short point
+  Alt+Y      Hold short of the next cleared runway
+  Ctrl+Y     Stop Taxi Guidance
+  Shift+X    Open Landing Exit Planner (pick a runway exit taxiway before
+             touchdown; guidance auto-starts when you land — reuses the ILS
+             destination runway if one is set; announces headwind/tailwind on
+             runway selection so you can pick an exit that matches the rollout)
+
+Ground Services:
+  Alt+G      Open Access GSX window (accessible GSX Ground Services Pro menu)
+
+SayIntentions:
+  Ctrl+Shift+Y Build a taxi route from the last SayIntentions taxi clearance.
+               Fills the Taxi Assist form with the destination, taxiways and
+               hold-short runways ATC gave, and names anything it could not
+               apply. Review the fields and press Calculate Route to start
+               guidance, or turn on auto-start in the SayIntentions section
+               of Settings > Taxi Guidance.
+
+Autopilot (each the FCU panel's own pushbutton; then the button's state is said once, as its
+panel label shows it, "AP 1: On", or "AP 1 pressed" when it cannot be read; a quick second
+press is confirmed once, as the state stands; the FMA call-out says what changed):
+  Shift+A    Toggle Autopilot 1
+  Ctrl+O     Toggle Autopilot 2
+  Shift+P    Toggle Approach Mode (APPR)
+  Ctrl+J     Toggle Autothrust (A/THR)
+  Ctrl+L     Toggle Localizer (LOC)
+
+FCU Push/Pull:
+  Shift+1    Push Heading Knob
+  Ctrl+1     Pull Heading Knob
+  Shift+2    Push Altitude Knob
+  Ctrl+2     Pull Altitude Knob
+  Shift+3    Push Speed Knob
+  Ctrl+3     Pull Speed Knob
+  Shift+4    Push VS Knob
+  Ctrl+4     Pull VS Knob
+
+FCU Set Values (each opens a window, as the A380's: the value typed, then Enter; the knob's
+push and pull, "Altitude push" and "Altitude pull", the mode call-out saying the change (V/S:
+the FMA); the pushbuttons beside it; Close. Output mode Shift+S, H, A and V read the FCU window's line; a
+value that is no number says "Invalid number format"):
+  Ctrl+S     Speed window (knots, or a Mach number such as 0.85; SPD/MACH)
+  Ctrl+H     Heading window (HDG-V/S / TRK-FPA)
+  Ctrl+A     Altitude window (100/1000, metric altitude, ALT level off)
+  Ctrl+V     Vertical Speed / FPA window (HDG-V/S / TRK-FPA)
+  Ctrl+P     Autopilot panel (AP 1, AP 2, LOC, APPR, FD, A/THR, ALT level off, the A/THR
+             disconnect and AP disconnect, the captain's sidestick takeover button; each
+             labeled with its state where it has one: "AP 1: On")
+  Ctrl+B     Altimeter window, as the A380's and the Fenix's: Baro Mode (QNH or STD, both
+             sides), Unit ("QNH (hPa)" or "Inches (inHg)", both sides, each read from the
+             aircraft first; the first officer's pressed only once the captain's shows the
+             new unit, waiting up to about 5 seconds a side; picks never run together and
+             the last one wins; "Baro unit not available" while a side is unread, "Baro
+             unit not changed" when a side did not change after its press), the Altimeter
+             value (opens here: a QNH typed once sets both sides and the ISIS, in each
+             side's unit, also on STD as a preset) and Close; Mode and Unit show the
+             captain's side. Output mode B reads the setting
+
+MFD (the A350's flight management, its checklists and datalink):
+  Shift+M    Open the MFD window (A380 parity), focus on its list "MFD display" (pressed
+             again, the open window comes forward on the same line): the MFD page as lines, each said as the
+             A380's MFD window says its own (text, then edit, button, combo box, tab,
+             check box or radio button, and its state; no color: "required",
+             "temporary", "constraint", "dimmed"). The page's title is said as the page
+             changes and stays in the window's title. A new page puts you on its own
+             first line, as the window does when it opens; the lines every page starts
+             with are above it (the menu naming the system, the flight number, the
+             FMS's four menus or a system's page keys: Up, or Home for the first).
+             Up/Down move; Enter acts on the
+             line: a field takes what you typed in the scratchpad box (Alt+S, type,
+             Enter), anything else is clicked; a dimmed key says "Unavailable".
+             Backspace clears the box, else the FMS message, else the field; Delete
+             clears the field (CLR typed into it). PageUp/PageDown page a list or say
+             "Previous page"/"Next page" as they scroll. Ctrl+arrows are the KCCU's
+             arrows. F5 refreshes; Escape empties the box, else closes an open list, else
+             the window. The Side box
+             picks the captain's or the first officer's MFD. A new FMS message is
+             spoken (with the window closed, the background says it). The Go to MFD
+             page list opens any page the menus reach. Alt+letter presses a KCCU key:
+             Alt+I INIT, Alt+F F-PLN, Alt+E PERF, Alt+R RAD NAV,
+             Alt+D DIR, Alt+A ATC, Alt+V SURV, Alt+C CLR, Alt+T DEST,
+             Alt+M MAILBOX, Alt+K C/L MENU, Alt+N NOTEPAD,
+             Alt+W OIS, Alt+X ESC. Alt+Shift+F is SEC (as
+             SEC F-PLN on the A320; its button says the key).
+             These are the keys of the A350's own KCCU and no others. A page
+             with no KCCU key (FUEL&LOAD, the POSITION and DATA pages) opens as
+             in the cockpit, from the menus at the top of an FMS page (ACTIVE,
+             POSITION, SEC INDEX, DATA, each said as a combo box: Enter, then
+             the page in the list under it), or
+             from the Go to MFD page list. The A350 has no PROG page: its
+             progress is on POSITION/REPORT (the waypoint passed, the next two
+             with their times, SAT, wind, fuel on board, the next step climb,
+             the destination's time, distance and fuel).
+  Ctrl+N     The MFD window opened on RAD NAV, where the A350 tunes its navaids (the
+             PMDG 737's NAV radios key)
+  Ctrl+Shift+D  The ATC mailbox window, where the A350 shows its CPDLC messages (the A32NX's
+                DCDU key), focus on its list; a new uplink is read out by the ATC uplink
+                call-out whether it is open or not. In it, Enter presses the button on the
+                line; Page Down and Page Up (or Alt+Down and Alt+Up) turn the pages of a
+                longer message; F5 reads now, Escape closes
+  Ctrl+Shift+F  Every A350 window: the PFD, ND, E/WD, SD, ISIS and SND display windows,
+                the MFD, RMP, Mailbox, FAP, Printer, and each side's EFB and OIS (Enter
+                opens one, Escape closes the list)
+
+EFB tablet and OIS (one of each on each side):
+  Shift+T       Captain's EFB tablet
+  Ctrl+Shift+T  First Officer's EFB tablet
+  Alt+T         Captain's OIS
+  Alt+Shift+T   First Officer's OIS
+
+Radios (the A380's keys):
+  Ctrl+Shift+R  Open the RMP window, focus on its list "RMP screen" (pressed again, the open
+                window comes forward): the chosen RMP's screen (each radio's active and
+                standby frequency, the squawk) as lines, kept up to date.
+                No key here has to be remembered: after the list, Tab reaches a Squawk
+                box (type four digits 0 to 7, Enter sets it: "Squawk 4321") and a button
+                for each page key (VHF, HF, TEL, SQWK, MENU, NAV), LOAD, MSG CLR and
+                IDENT; each button does what its Alt+letter key below does, and the
+                screen reader says that key with it. The RMP's arrows have no button:
+                on the list Page Up and Page Down press them, as in the MFD window.
+                Control+1, 2 or 3 picks the radio line. Type a frequency: the digits and the point go
+                to the cockpit RMP's keypad as you type (the leading 1 and the point are
+                optional: 2 1 9 is 121.900, 8 7 is 118.700); the first digit selects the
+                line on the RMP, as the manual does. The RMP never shows what is typed,
+                so Backspace deletes the last digit and says what is left. Enter loads
+                the frequency as the line's standby and reads the line back ("standby
+                unchanged" when the RMP refused it); Alt+1, 2 or 3 swaps that line's
+                standby in and reads it back. A frequency typed and not loaded is
+                deleted when you press another key ("272 cleared"), or by a tune of
+                that RMP from its panel or from Surroundings. Alt+V, H, L, N, U
+                press the VHF, HF, TEL, NAV and MENU page keys (TEL has no page on the
+                A350: it says "TEL page: screen unchanged"); Alt+Q presses the SQWK page
+                key. Page Up and Page Down on the list, or Ctrl+Up and Ctrl+Down, press
+                the RMP's arrows, Alt+O LOAD and Alt+C MSG CLR, each reading back what
+                changed ("LOAD: screen unchanged" when nothing did). Alt+I is IDENT: the
+                SQWK page, then its IDENT key, and the RMP's message read back. After
+                each of these keys the window waits up to a second and a half for the
+                screen to change, and reads it back as soon as it does; of several keys
+                pressed quickly, only the last is read back.
+                Alt+T, then four digits 0 to 7: the squawk, set on the
+                fourth digit (Escape cancels). The Side box picks Captain, First officer
+                or RMP 3; a letter typed on the list moves nothing; F5 refreshes, Escape
+                closes an open list, else the window.
+                The RMP's keys are pressed only here. The Pedestal's RMP panels hold each
+                RMP's VHF standby frequency fields and swap buttons (Captain RMP, First
+                Officer RMP, RMP 3) and its microphone keys, volume knobs and receptions
+                (Captain RMP audio, First Officer RMP audio, RMP 3 audio).
+
+General:
+  Escape     Exit active hotkey mode

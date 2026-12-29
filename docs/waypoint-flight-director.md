@@ -196,6 +196,9 @@ baseline, so the choice is visible in the definition rather than inherited by ac
 | HorizonSim 787 — class estimate | 0.9 | 30° | 5.0°/s ᵈ | 10° | 0.8 NM | 60 kt | 1.3 s |
 | **PMDG 737-800** — measured | **2.35** | 30° | 3.5°/s | 12° ᵈ | 0.5 NM ᵈ | 40 kt ᵈ | **1.0 s** |
 | iFly 737 MAX8 — class estimate | 1.1 ᵈ | 30° | 5.0°/s ᵈ | 12° ᵈ | 0.5 NM ᵈ | 40 kt ᵈ | 1.0 s ᵈ |
+| BlueBird 757-200 — class estimate | 1.1 ᵈ | 30° | 5.0°/s ᵈ | 12° ᵈ | 0.5 NM ᵈ | 40 kt ᵈ | 1.0 s ᵈ |
+| TFDi MD-11 — class estimate | 0.9 | 25° | 5.0°/s ᵈ | 10° | 0.8 NM | 60 kt | 1.4 s |
+| iniBuilds A350 — class estimate | 0.9 | 25° | 5.0°/s ᵈ | 10° | 0.8 NM | 60 kt | 1.4 s |
 | **COWS DA40 NG/XLS** — measured (PR #242, `ForAircraftCode`) | **1.7** | 18° | 4.5°/s | 10° | 0.4 NM | 30 kt | 0 s |
 
 ᵈ = inherited from `WaypointFlightDirectorProfile`'s baseline default rather than set explicitly.
@@ -234,9 +237,8 @@ track, so LNAV is the comparable Boeing mode:
 | COWS DA40 (GFC 700) | **18°** | measured in HDG: 18.0-18.5° at 110 KIAS, 14-14.5° at 85 (about standard rate, so it DOES scale with speed); the cap is the cruise figure |
 
 Approach-AoA fallbacks likewise: **5.0°** on the narrowbodies (published approach attitude ~2° pitch
-on a 3° path for the A319/A320, ~2.5° for the 737, giving ~5-5.5° AoA), 4.0-4.5° on the widebodies.
-This also resolved a contradiction on the 737s, which carried 6.0° here and 5.0° in their Visual
-Guidance profile — two values for one physical quantity on one airframe.
+on a 3° path for the A319/A320, ~2.5° for the 737, giving ~5-5.5° AoA), 4.0-5.0° on the widebodies.
+Visual Guidance has no such number any more: it measures the level attitude (VG-25).
 
 **The PMDG 777 is now MEASURED, not estimated (2026-09).** Four autopilot-flown HDG SEL turns at
 4000 ft — 90° right and 90° left at 180 kt, then right and left at 280 kt — sampling bank and magnetic

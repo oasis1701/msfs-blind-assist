@@ -1,3 +1,5 @@
+using MSFSBlindAssist.Services.WasmMemory;
+
 namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>
@@ -6,7 +8,7 @@ namespace MSFSBlindAssist.Services.BBS757;
 /// whose analysis gives no layout file and whose own announcements are not muted says the line; a muted reader leaves it
 /// to the next, so with every reader muted nobody does. A new session makes a new notice. Called on the UI thread.
 /// </summary>
-public sealed class Bbs757DisplayFilesNotice
+public sealed class Bbs757DisplayFilesNotice : IDisplayFilesNotice
 {
     public const string Line = "BlueBird display files could not be loaded; the display keys fall back to AI reading.";
 

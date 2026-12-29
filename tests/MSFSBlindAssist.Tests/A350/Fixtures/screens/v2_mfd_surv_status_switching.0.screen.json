@@ -1,0 +1,563 @@
+{
+  "side": 0,
+  "pageClass": "",
+  "bodyDescribed": true,
+  "texts": [
+    {
+      "text": "NAV ACCURACY UPGRADED",
+      "x": 146,
+      "y": 979,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": -1,
+      "background": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      }
+    },
+    {
+      "text": "CONTROLS",
+      "x": 92.5,
+      "y": 86.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 1
+    },
+    {
+      "text": "STATUS & SWITCHING",
+      "x": 315.5,
+      "y": 86.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "WXR",
+      "x": 378,
+      "y": 294,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "TAWS",
+      "x": 368,
+      "y": 420,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "XPDR",
+      "x": 368,
+      "y": 736,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "TCAS",
+      "x": 368,
+      "y": 774,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "WX DISPLAY 1",
+      "x": 90,
+      "y": 291,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "TURB 1",
+      "x": 90,
+      "y": 330,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "PRED W/S 1",
+      "x": 90,
+      "y": 369,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "WX DISPLAY 2",
+      "x": 473,
+      "y": 291,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "TURB 2",
+      "x": 473,
+      "y": 330,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "PRED W/S 2",
+      "x": 473,
+      "y": 369,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "TERR SYS",
+      "x": 344,
+      "y": 485,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "GPWS",
+      "x": 344,
+      "y": 525,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "XPDR 1",
+      "x": 90,
+      "y": 733,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "TCAS 1",
+      "x": 90,
+      "y": 772,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "XPDR 2",
+      "x": 473,
+      "y": 733,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "TCAS 2",
+      "x": 473,
+      "y": 772,
+      "colour": {
+        "R": 0.15294118,
+        "G": 0.84705883,
+        "B": 0.101960786,
+        "A": 1
+      },
+      "owner": 2
+    },
+    {
+      "text": "SYS 1",
+      "x": 214,
+      "y": 239,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 3
+    },
+    {
+      "text": "SYS 2",
+      "x": 597,
+      "y": 239,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 4
+    },
+    {
+      "text": "SYS 1",
+      "x": 214,
+      "y": 681,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 5
+    },
+    {
+      "text": "SYS 2",
+      "x": 597,
+      "y": 681,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 6
+    },
+    {
+      "text": "TRAFFIC",
+      "x": 535.5,
+      "y": 86.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 7
+    },
+    {
+      "text": "DLH350",
+      "x": 613,
+      "y": 36,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 10
+    },
+    {
+      "text": "STATUS & SWITCHING",
+      "x": 34,
+      "y": 137,
+      "colour": {
+        "R": 0,
+        "G": 0,
+        "B": 0,
+        "A": 1
+      },
+      "owner": 10,
+      "background": {
+        "R": 0.7019608,
+        "G": 0.7647059,
+        "B": 0.76862746,
+        "A": 1
+      }
+    },
+    {
+      "text": "CLEAR",
+      "x": 74.5,
+      "y": 978.80286,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 11
+    },
+    {
+      "text": "INFO",
+      "x": 74.5,
+      "y": 1002.2885,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 11
+    },
+    {
+      "text": "",
+      "x": 12,
+      "y": 35.5,
+      "colour": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "owner": 12
+    },
+    {
+      "text": "SURV",
+      "x": 27,
+      "y": 37,
+      "colour": {
+        "R": 0.22352941,
+        "G": 0.7411765,
+        "B": 0.8392157,
+        "A": 1
+      },
+      "owner": 12
+    }
+  ],
+  "elements": [
+    {
+      "kind": "other",
+      "class": "WidgetSwitcherUI",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "WidgetSwitcherTabButton",
+      "x": 21,
+      "y": 48,
+      "w": 143,
+      "h": 57,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "WidgetSwitcherTabButton",
+      "x": 170,
+      "y": 48,
+      "w": 291,
+      "h": 57,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvStatusBox",
+      "x": 75,
+      "y": 213,
+      "w": 278,
+      "h": 173,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvStatusBox",
+      "x": 458,
+      "y": 213,
+      "w": 278,
+      "h": 173,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvStatusBox",
+      "x": 75,
+      "y": 655,
+      "w": 278,
+      "h": 147,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "other",
+      "class": "SurvStatusBox",
+      "x": 458,
+      "y": 655,
+      "w": 278,
+      "h": 147,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "WidgetSwitcherTabButton",
+      "x": 468,
+      "y": 48,
+      "w": 135,
+      "h": 57,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "popup",
+      "class": "PopupDialog",
+      "x": 150,
+      "y": 428,
+      "w": 370,
+      "h": 137,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "popup",
+      "class": "PopupDialog",
+      "x": 150,
+      "y": 428,
+      "w": 370,
+      "h": 137,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "popup",
+      "class": "PopupDialog",
+      "x": 287,
+      "y": 788,
+      "w": 488,
+      "h": 137,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "button",
+      "class": "MessageListButton",
+      "x": 25,
+      "y": 951,
+      "w": 99,
+      "h": 59,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    },
+    {
+      "kind": "menu",
+      "class": "MainHeaderDropdownMenu",
+      "x": 21,
+      "y": 6,
+      "w": 190,
+      "h": 40,
+      "state": [
+        "shown",
+        "enabled"
+      ],
+      "scroll": 0,
+      "total": 0
+    }
+  ]
+}

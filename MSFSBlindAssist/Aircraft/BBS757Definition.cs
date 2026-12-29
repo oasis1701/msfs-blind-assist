@@ -104,6 +104,16 @@ public partial class BBS757Definition : BaseAircraftDefinition
     public override Dictionary<string, string> GetButtonStateMapping() => new();
 
     /// <summary>
+    /// Waypoint Flight Director: stated like every definition's (WFD-3). Unmeasured: the values the iFly 737 takes, the
+    /// baseline with a Boeing LNAV bank limit of 30°. Calibrate in-sim against BlueBird's own LNAV or HDG SEL turns.
+    /// </summary>
+    public override WaypointFlightDirectorProfile GetWaypointFlightDirectorProfile() => new()
+    {
+        MaxBankDeg = 30.0,
+        TypicalApproachAoaDeg = 5.0,
+    };
+
+    /// <summary>
     /// The 757 plays its own pilot-monitoring 80 knots, V1 and rotate (docs/b757.md, "Take-off callouts"), so
     /// Takeoff Assist's "80 knots" is not spoken on it; its "100 knots", which BlueBird does not call, is.
     /// </summary>

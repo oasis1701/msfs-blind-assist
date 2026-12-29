@@ -105,14 +105,14 @@ public class Bbs757AdiReaderTests
 
     /// <summary>The simulator's four values, given in degrees (the simulator's signs: pitch positive nose down, bank
     /// positive left), knots and Mach; a null one is not given at all.</summary>
-    internal static Bbs757SimValues Sim(double? pitch = 0.53, double? bank = -0.40, double? groundSpeed = 0, double? mach = 0.004)
+    internal static DisplaySimValues Sim(double? pitch = 0.53, double? bank = -0.40, double? groundSpeed = 0, double? mach = 0.004)
     {
         var values = new Dictionary<string, double>();
         if (pitch is { } p) values[Bbs757AdiReader.PitchKey] = p / DegreesPerRadian;
         if (bank is { } k) values[Bbs757AdiReader.BankKey] = k / DegreesPerRadian;
         if (groundSpeed is { } g) values[Bbs757AdiReader.GroundSpeedKey] = g;
         if (mach is { } m) values[Bbs757AdiReader.MachKey] = m;
-        return new Bbs757SimValues(values);
+        return new DisplaySimValues(values);
     }
 
     private static Bbs757AdiReader Reader(byte[] bytes, Bbs757AdiLayout? layout = null, Action<string>? log = null)
@@ -121,7 +121,7 @@ public class Bbs757AdiReaderTests
         return new Bbs757AdiReader(new ModuleMemory(src, Base), src, layout ?? Layout, log ?? (_ => { }));
     }
 
-    private static Bbs757AdiReading Read(byte[] bytes, Bbs757AdiLayout? layout = null, Bbs757SimValues? sim = null)
+    private static Bbs757AdiReading Read(byte[] bytes, Bbs757AdiLayout? layout = null, DisplaySimValues? sim = null)
     {
         using var r = Reader(bytes, layout);
         Assert.True(r.TryRead(sim ?? Sim(), out var reading));
@@ -508,7 +508,7 @@ public class Bbs757AdiReaderTests
         Assert.Null(Read(Gate(), sim: Sim(mach: null)).Speed!.Mach);
 
         // A value that is not a number is not given.
-        var nan = Read(Gate(), sim: new Bbs757SimValues(new Dictionary<string, double>
+        var nan = Read(Gate(), sim: new DisplaySimValues(new Dictionary<string, double>
         {
             [Bbs757AdiReader.PitchKey] = double.NaN, [Bbs757AdiReader.BankKey] = double.PositiveInfinity,
             [Bbs757AdiReader.GroundSpeedKey] = double.NaN, [Bbs757AdiReader.MachKey] = double.NaN,
@@ -797,6 +797,31 @@ public class Bbs757AdiReaderTests
             Assert.Equal(Bbs757AdiPointer.Pointer, r.Ils.Localizer);
             Assert.Equal(1500, r.RadioAltitude.RadioAltitude);
         }
+    }
+
+    [Fact]
+    public void An_irs_in_att_mode_gives_the_attitude_without_ground_speed_or_flight_director()
+    {
+        // BlueBird 1.2's ATT mode: the horizon is drawn, what needs navigation is not.
+        const int attitudeOnly = 77;
+        var with = Layout with { Attitude = A with { IrsStateAttitudeOnly = attitudeOnly } };
+        var raw = WithAttitude(a => a with { IrsState = attitudeOnly, IrsMode = 4 });
+
+        var r = Decode(raw, layout: with);
+        Assert.Equal(Bbs757AdiAttitudeState.Valid, r.Attitude!.State);
+        Assert.Equal(2.5, r.Attitude.PitchUp!.Value, 6);
+        Assert.Null(r.Speed!.GroundSpeed);
+        Assert.False(r.FlightDirector!.Drawn);
+        Assert.Equal(200, r.RadioAltitude!.DecisionHeight);
+
+        // Without the irs's attitude byte, and in a layout of 1.1 (no such state): the flag.
+        Assert.Equal(Bbs757AdiAttitudeState.Flag,
+            Decode(raw with { Attitude = raw.Attitude! with { IrsAttitude = false } }, layout: with).Attitude!.State);
+        Assert.Equal(Bbs757AdiAttitudeState.Flag, Decode(raw).Attitude!.State);
+
+        // Navigating, a layout naming the state changes nothing.
+        Assert.Equal(240, Decode(Approach(), layout: with).Speed!.GroundSpeed);
+        Assert.True(Decode(Approach(), layout: with).FlightDirector!.Drawn);
     }
 
     [Fact]

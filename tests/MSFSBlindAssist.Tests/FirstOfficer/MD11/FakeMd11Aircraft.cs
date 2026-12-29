@@ -58,6 +58,8 @@ internal sealed class FakeMd11Aircraft : IMd11FoTransport, IMd11FoFlightState
     private bool _auxPump1;
     private int _ignitionBits;
     private bool _apuPowerRequested;
+    /// <summary>The aft-overhead APU START button's latch (MD11_AOVHD_APU_START_BT): 1 from its press until its next.</summary>
+    private bool _apuStartLatched;
     private long _apuStartedAt = -1;
     private long _hydTestEndsAt = -1;
     private int _flapIndex;
@@ -254,7 +256,9 @@ internal sealed class FakeMd11Aircraft : IMd11FoTransport, IMd11FoFlightState
             case 90142: ExtPowerPress(); break;
             case 90144:
                 if (Get("MD11_APU_STATE") < 0.5) { Set("MD11_APU_STATE", 1); _apuStartedAt = Clock; _apuPowerRequested = true; }
-                else { _apuPowerRequested = !_apuPowerRequested; if (!_apuPowerRequested) Set("MD11_APU_STATE", 3); }
+                // Measured 2026-12-16: giving its power up stops an APU started from APU PWR, and
+                // leaves one the START button holds running.
+                else { _apuPowerRequested = !_apuPowerRequested; if (!_apuPowerRequested && !_apuStartLatched) Set("MD11_APU_STATE", 3); }
                 RecomputeLamps();
                 break;
             case 90173: AbortHydTest(); AuxPump1PressedAt = Clock; _auxPump1 = !_auxPump1; RecomputeLamps(); break;
@@ -391,9 +395,20 @@ internal sealed class FakeMd11Aircraft : IMd11FoTransport, IMd11FoFlightState
     {
         Vars["MD11_OVHD_ELEC_EXT_PWR_ON_LT"] = _extConnected ? 1 : 0;
         Vars["MD11_OVHD_ELEC_EXT_PWR_AVAIL_LT"] = GpuAvailable && !_extConnected ? 1 : 0;
-        Vars["MD11_OVHD_ELEC_APU_PWR_ON_LT"] = Get("MD11_APU_STATE") is 2 && _apuPowerRequested ? 1 : 0;
-        // AVAIL: running, its power not requested. Modelled, not measured, like the sources above.
-        Vars["MD11_OVHD_ELEC_APU_PWR_AVAIL_LT"] = Get("MD11_APU_STATE") is 2 && !_apuPowerRequested ? 1 : 0;
+        // Measured 2026-12-16 with the engines at idle: an APU started from APU PWR runs with AVAIL
+        // lit and ON dark while an engine generator carries the busses, and ON lights within 10 s of
+        // the fuel cut. With no engine generator: ON once its power is requested (Before Start's
+        // logs). AVAIL is lit whenever the APU runs, ON lit or not (measured 2026-12-16 with the
+        // engines stopped and the APU on the busses: both lit).
+        bool apuRuns = Get("MD11_APU_STATE") is 2;
+        bool apuPowers = apuRuns && _apuPowerRequested && !EngineGeneratorsOn;
+        Vars["MD11_OVHD_ELEC_APU_PWR_ON_LT"] = apuPowers ? 1 : 0;
+        Vars["MD11_OVHD_ELEC_APU_PWR_AVAIL_LT"] = apuRuns ? 1 : 0;
+        // Measured 2026-12-16: the START button's own variable is 1 only after a START-button
+        // start (0 after an APU PWR start), and the aft-overhead ON lamp is lit over an APU
+        // either button commands (dark over one only its bleed keeps running).
+        Vars[MSFSBlindAssist.Aircraft.TFDiMD11Definition.FoApuStartLatchKey] = _apuStartLatched ? 1 : 0;
+        Vars["MD11_AOVHD_APU_ON_LT"] = Get("MD11_APU_STATE") is 1 or 2 && (_apuStartLatched || _apuPowerRequested) ? 1 : 0;
         Vars["MD11_OVHD_HYD_AUX_PUMP_1_ON_LT"] = _auxPump1 ? 1 : 0;
         Vars["MD11_OVHD_ENG_A_LT"] = (_ignitionBits & 1) != 0 ? 1 : 0;
         Vars["MD11_OVHD_ENG_B_LT"] = (_ignitionBits & 2) != 0 ? 2 : 0;
@@ -405,9 +420,17 @@ internal sealed class FakeMd11Aircraft : IMd11FoTransport, IMd11FoFlightState
     public void ConnectExternalPower() { _extConnected = true; Powered = true; RecomputeLamps(); }
     public void StartApuRunningWithPower() { Set("MD11_APU_STATE", 2); _apuPowerRequested = true; RecomputeLamps(); }
     /// <summary>Started from the aft-overhead APU START button (or its power given up to external power): AVAIL lit, ON dark.</summary>
-    public void StartApuRunningWithoutPower() { Set("MD11_APU_STATE", 2); _apuPowerRequested = false; RecomputeLamps(); }
+    public void StartApuRunningWithoutPower() { Set("MD11_APU_STATE", 2); _apuPowerRequested = false; _apuStartLatched = true; RecomputeLamps(); }
+    /// <summary>Running with neither button asking: only its bleed keeps it (aft-overhead ON dark, measured 2026-12-16).</summary>
+    public void KeepApuRunningOnItsBleedOnly() { Set("MD11_APU_STATE", 2); _apuPowerRequested = false; _apuStartLatched = false; RecomputeLamps(); }
     /// <summary>The aft-overhead APU START button just pressed: starting, its power not requested; it runs 40 s later, AVAIL lit, ON dark.</summary>
-    public void StartApuFromAftOverhead() { Set("MD11_APU_STATE", 1); _apuStartedAt = Clock; _apuPowerRequested = false; RecomputeLamps(); }
+    public void StartApuFromAftOverhead() { Set("MD11_APU_STATE", 1); _apuStartedAt = Clock; _apuPowerRequested = false; _apuStartLatched = true; RecomputeLamps(); }
+    /// <summary>An engine generator carries the busses: an engine at or above the running line.</summary>
+    private bool EngineGeneratorsOn => N2.Any(n => n >= 50);
+    /// <summary>All three engines at idle (63 % N2, measured): their generators carry the busses.</summary>
+    public void RunEngines() { N2[1] = N2[2] = N2[3] = 63; Powered = true; RecomputeLamps(); }
+    /// <summary>The fuel cut: the generators drop, and an APU whose power is requested takes the busses.</summary>
+    public void StopEngines() { N2[1] = N2[2] = N2[3] = 0; RecomputeLamps(); }
     public void SelectIgnition(int bits) { _ignitionBits = bits; RecomputeLamps(); }
     /// <summary>The pilot's own click: the lever starts travelling toward <paramref name="down"/> on the next tick.</summary>
     public void PilotCommandsGear(bool down) => _gearCommanded = down ? 25 : 0;

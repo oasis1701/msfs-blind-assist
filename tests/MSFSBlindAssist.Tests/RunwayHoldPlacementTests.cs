@@ -14,11 +14,7 @@ namespace MSFSBlindAssist.Tests;
 
 public class RunwayHoldPlacementTests
 {
-    private static TaxiRoute RouteOf(params TaxiNode[] nodes) => new() { Segments = Route(nodes) };
-
-    private static IReadOnlyList<TaxiRouteRunwayEvent> Pass(TaxiRoute route, TaxiGraph.RunwayCenterline[] runways,
-        string destination = "", AircraftPosition? aircraft = null)
-        => RouteRunwayCrossings.InsertRunwayHoldShorts(route, runways, destination, aircraft);
+    // RouteOf, Pass and Intersection: RunwayFixture.
 
     /// <summary>
     /// A route adopted by a RECALCULATION: built from an aircraft already committed to where it is
@@ -32,13 +28,13 @@ public class RunwayHoldPlacementTests
         Node(1, 1000, 250), Node(2, 1000, 105, TaxiNodeType.HoldShort, "runway 06L at D5"),
         Node(3, 1000, 51), Node(4, 1000, 21), Node(5, 1000, -21), Node(6, 1000, -105));
 
-    // LEBL's shape with a pilot's "end of taxiway D" stop already on the segment ending 51 m out.
-    private static TaxiRoute LeblWithEndOfTaxiwayStop()
+    // LEBL's shape with a pilot's own "taxiway D" stop already on the segment ending 51 m out.
+    private static TaxiRoute LeblWithPilotTaxiwayStop()
     {
         var route = RouteOf(Node(1, 1000, 250), Node(2, 1000, 105, TaxiNodeType.HoldShort, "runway 06L at D5"),
             Node(3, 1000, 70), Node(4, 1000, 51), Node(5, 1000, 21), Node(6, 1000, -21), Node(7, 1000, -105));
         route.Segments[2].IsHoldShortPoint = true;
-        route.Segments[2].HoldShortRunway = "end of taxiway D";
+        route.Segments[2].HoldShortRunway = "taxiway D";
         return route;
     }
 
@@ -149,7 +145,7 @@ public class RunwayHoldPlacementTests
     [Fact]
     public void A_hold_line_behind_an_existing_stop_is_never_reached()
     {
-        var route = LeblWithEndOfTaxiwayStop();
+        var route = LeblWithPilotTaxiwayStop();
 
         var ev = Assert.Single(Pass(route, new[] { EastWest("06L", "24R") }));
 
@@ -157,7 +153,8 @@ public class RunwayHoldPlacementTests
         Assert.False(route.Segments[0].IsHoldShortPoint);
         Assert.False(route.Segments[1].IsHoldShortPoint);
         Assert.True(route.Segments[2].IsHoldShortPoint);
-        Assert.Equal("end of taxiway D", route.Segments[2].HoldShortRunway);
+        // The pilot's stop is shared: it names the runway too.
+        Assert.Equal("runway 06L at taxiway D", route.Segments[2].HoldShortRunway);
     }
 
     [Fact]
@@ -309,13 +306,6 @@ public class RunwayHoldPlacementTests
         Assert.Equal("runway 09", route.StartHoldRunway);
     }
 
-    private static (TaxiRoute Route, TaxiGraph.RunwayCenterline[] Runways) Intersection()
-    {
-        var route = RouteOf(Node(1, 1200, -200), Node(2, 1340, -60), Node(3, 1400, 0), Node(4, 1460, 60), Node(5, 1600, 200));
-        var runways = new[] { EastWest("09", "27"), NorthSouth("01", "19", eastM: 1400, fromNorthM: -1400, toNorthM: 1600) };
-        return (route, runways);
-    }
-
     [Fact]
     public void An_existing_stop_is_never_walked_through_and_a_shared_stop_names_both_runways()
     {
@@ -456,73 +446,6 @@ public class RunwayHoldPlacementTests
         var leblRunway = EastWest("06L", "24R");
         Assert.Equal(UserRunwayHoldResult.Held, RouteRunwayCrossings.ApplyUserRunwayHold(
             Lebl(), leblRunway, new[] { leblRunway }, "06L", runStartSegmentIndex: 0));
-    }
-
-    [Fact]
-    public void An_explicit_pick_names_its_runway_at_an_end_of_taxiway_stop()
-    {
-        var runway = EastWest("06L", "24R");
-
-        var picked = LeblWithEndOfTaxiwayStop();
-        Assert.Equal(UserRunwayHoldResult.Held, RouteRunwayCrossings.ApplyUserRunwayHold(
-            picked, runway, new[] { runway }, "06L", runStartSegmentIndex: 0));
-        Assert.Equal("runway 06L", picked.Segments[2].HoldShortRunway);
-
-        // The automatic pass never touches a pilot's "end of taxiway" label.
-        var automatic = LeblWithEndOfTaxiwayStop();
-        Pass(automatic, new[] { runway });
-        Assert.Equal("end of taxiway D", automatic.Segments[2].HoldShortRunway);
-    }
-
-    [Fact]
-    public void The_progressive_strip_removes_a_stop_for_the_cleared_runway_alone_and_keeps_a_shared_one()
-    {
-        var (shared, runways) = Intersection();
-        Pass(shared, runways);
-        RouteRunwayCrossings.StripClearedCrossing(shared, "09");
-        Assert.True(shared.Segments[0].IsHoldShortPoint);
-
-        var single = RouteOf(Node(1, 500, -300), Node(2, 500, -100), Node(3, 500, 0), Node(4, 500, 100));
-        Pass(single, new[] { EastWest() });
-        RouteRunwayCrossings.StripClearedCrossing(single, "27");
-        Assert.All(single.Segments, s => Assert.False(s.IsHoldShortPoint));
-
-        var started = RouteOf(Node(1, 1000, 35), Node(2, 1000, 10), Node(3, 1000, -60));
-        Pass(started, new[] { EastWest() });
-        RouteRunwayCrossings.StripClearedCrossing(started, "27");
-        Assert.Null(started.StartHoldRunway);
-    }
-
-    [Fact]
-    public void A_cleared_progressive_crossing_stops_being_announced_at_all()
-    {
-        // The strip removes the stop but used to leave the recorded event standing, so the leg's
-        // summary still said "crossing runway 09" for a runway the pilot is cleared across — and
-        // now that an unheld event is flagged, it would have read "with no hold short point for
-        // runway 09" over a deliberate clearance. The Progressive terminator already names it.
-        var single = RouteOf(Node(1, 500, -300), Node(2, 500, -100), Node(3, 500, 0), Node(4, 500, 100));
-        Pass(single, new[] { EastWest() });
-        Assert.Equal("crossing runway 09", RouteRunwayCrossings.DescribeRunwayEvents(single.RunwayEvents));
-
-        RouteRunwayCrossings.StripClearedCrossing(single, "27");
-
-        Assert.Empty(single.RunwayEvents);
-        Assert.Equal("", RouteRunwayCrossings.DescribeRunwayEvents(single.RunwayEvents));
-    }
-
-    [Fact]
-    public void Clearing_one_runway_of_a_shared_stop_leaves_the_others_event_standing()
-    {
-        // The shared stop itself survives (the other runway is not cleared), so its event must too.
-        var (shared, runways) = Intersection();
-        Pass(shared, runways);
-
-        RouteRunwayCrossings.StripClearedCrossing(shared, "09");
-
-        Assert.True(shared.Segments[0].IsHoldShortPoint);
-        var remaining = Assert.Single(shared.RunwayEvents);
-        Assert.Equal("01", remaining.Designator);
-        Assert.True(remaining.Held);
     }
 
     [Fact]

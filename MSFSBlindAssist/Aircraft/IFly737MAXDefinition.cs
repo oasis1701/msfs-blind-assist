@@ -35,9 +35,7 @@ public partial class IFly737MAXDefinition : BaseAircraftDefinition
     public override double TaxiTurnLeadSeconds => 0.4;
 
     // Waypoint Flight Director: 737-class narrowbody — rolls about as briskly as an A320, so the
-    // baseline profile fits. Stated explicitly rather than inherited so the choice is visible
-    // (same reason the FBW A320 and Fenix defs spell theirs out); values equal
-    // BaseAircraftDefinition's defaults, so this is a no-op today.
+    // baseline profile fits but for the two values below.
     //
     // NOTE the taxi-turn lead above is NOT evidence for BankRateLeadSec: that 0.4 s is a measured
     // GROUND-steering figure dominated by the pilot's own rollout anticipation, whereas the FD's
@@ -45,26 +43,22 @@ public partial class IFly737MAXDefinition : BaseAircraftDefinition
     // FD lead 1.3 s) — don't derive one from the other. Best-effort default; calibrate in-sim.
     // Bank cap from the type: the 737 AFDS commands up to 30° in LNAV above 200 ft AGL (8° below),
     // and the FMC plans turns at ~25° to keep 5° spare for correction — so 30 is the real ceiling,
-    // not the Airbus-derived 25 this inherited from the baseline. Approach-AoA fallback 5.0 to match
-    // the figure this same airframe already uses in its Visual Guidance profile: it was 6.0 here and
-    // 5.0 there, two values for one physical quantity on one aircraft. Published 737 approach
-    // attitude is ~2.5° pitch on a 3° path ≈ 5-5.5° AoA. CLASS-1 figures; gain/lead still estimates.
+    // not the Airbus-derived 25 this inherited from the baseline. Approach-AoA fallback 5.0:
+    // published 737 approach attitude is ~2.5° pitch on a 3° path ≈ 5-5.5° AoA. CLASS-1 figures;
+    // gain/lead still estimates.
     public override WaypointFlightDirectorProfile GetWaypointFlightDirectorProfile() => new()
     {
         MaxBankDeg            = 30.0,   // AFDS LNAV limit above 200 ft AGL
-        TypicalApproachAoaDeg = 5.0     // matches this airframe's VG profile
+        TypicalApproachAoaDeg = 5.0
     };
 
-    // Visual Landing Guidance: same 737 airframe class as the PMDG 737-800, so the same three
-    // Boeing-flare deltas off the (Airbus-tuned) baseline — flare initiated at ~20 ft RA rather
-    // than 30, flare attitude ~+5° rather than +6°, and a 5° approach-AoA fallback. See the fuller
-    // rationale on PMDG737Definition.GetVisualGuidanceProfile. Estimates pending in-sim
-    // calibration, like the baseline's own datum biases.
+    // Visual guidance and the landing flare assist: the defaults, with the MAX 8's own wheel
+    // offset. Read from its flight_model.cfg, the same in all four variants (2026-11-09):
+    // the main wheels hang 13.0 ft below the datum at 3° of pitch (12.6 level, 13.2 at 5°).
+    // Until then it used the A320's estimated 12. Not yet checked against a recorded landing.
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
-        TypicalApproachAoaDeg     = 5.0,
-        FlareTriggerWheelHeightFt = 20.0,
-        FlareTargetPitchDeg       = 5.0
+        FlareAltitudeBiasFt = 13.0
     };
 
     /// <summary>The shared-memory SDK client. Owned by the definition; started/bridged by MainForm.</summary>
@@ -1034,7 +1028,7 @@ public partial class IFly737MAXDefinition : BaseAircraftDefinition
             // within the 250 ms would be overwritten by the stale queued value, so
             // the delayed send is latest-wins gated per key. Plain async local
             // function on the UI thread (not Task.Run): keeps the supersede check
-            // race-free and any failure announcement on the Tolk thread.
+            // race-free and any failure announcement on the announcer's (UI) thread.
             if (w.DoubleSend)
             {
                 int gen = _doubleSendGen.TryGetValue(varKey, out var g) ? g + 1 : 1;
@@ -1205,7 +1199,7 @@ public partial class IFly737MAXDefinition : BaseAircraftDefinition
 
     /// <summary>Fire-and-forget write verify: after ~800 ms (plugin action + poll
     /// refresh), if the check still fails against the live snapshot, speaks the
-    /// hint on the UI thread (Tolk thread affinity — the A380 RMP lesson).</summary>
+    /// hint on the UI thread (the announcer's thread — the A380 RMP lesson).</summary>
     private void VerifyWriteAfterDelay(ScreenReaderAnnouncer announcer,
         Func<IFlySdkSnapshot, bool> writeFailed, string hint)
     {

@@ -233,6 +233,10 @@ public partial class SimConnectManager
         sc.AddToDataDefinition(DATA_DEFINITIONS.DEF_AI_TRAFFIC, "AI TRAFFIC TOAIRPORT",   null, SIMCONNECT_DATATYPE.STRING8, 0.0f, SIMCONNECT_UNUSED);
         sc.AddToDataDefinition(DATA_DEFINITIONS.DEF_AI_TRAFFIC, "ATC AIRLINE",         null,     SIMCONNECT_DATATYPE.STRING64, 0.0f, SIMCONNECT_UNUSED);
         sc.AddToDataDefinition(DATA_DEFINITIONS.DEF_AI_TRAFFIC, "AI TRAFFIC STATE",    null,     SIMCONNECT_DATATYPE.STRING32, 0.0f, SIMCONNECT_UNUSED);
+        // The model's own title and wing span: what the ground-traffic monitor sizes an aircraft by
+        // (GroundTrafficModelCatalog measures the model the title names). The simulator has no length variable.
+        sc.AddToDataDefinition(DATA_DEFINITIONS.DEF_AI_TRAFFIC, "TITLE",               null,     SIMCONNECT_DATATYPE.STRING256, 0.0f, SIMCONNECT_UNUSED);
+        sc.AddToDataDefinition(DATA_DEFINITIONS.DEF_AI_TRAFFIC, "WING SPAN",           "feet",   SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
         sc.RegisterDataDefineStruct<AiTrafficData>(DATA_DEFINITIONS.DEF_AI_TRAFFIC);
 
         // Register visual guidance data (consolidated position + AGL + ground track)
@@ -248,12 +252,7 @@ public partial class SimConnectManager
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)4);
         sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "GROUND VELOCITY", "knots",
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)5);
-        // TRUE vertical velocity, never VERTICAL SPEED: that is the INDICATED figure, filtered
-        // like a VSI. Measured on the COWS DA40 (2026-10-12) it lagged the aeroplane by about two
-        // seconds and read -300 fpm through a level balloon. Visual guidance's glidepath law and the
-        // waypoint FD's projected crossing altitude both steer on it, so a lagged figure made them
-        // chase descents that had already changed.
-        sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "VELOCITY WORLD Y", "feet per minute",
+        sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "VERTICAL SPEED", "feet per minute",
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)6);
         sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "PLANE ALT ABOVE GROUND", "feet",
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)7);
@@ -266,18 +265,46 @@ public partial class SimConnectManager
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)9);
         sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "PLANE BANK DEGREES", "radians",
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)10);
-        // Angle of attack — replaces the per-aircraft TypicalApproachAoaDeg constant in VG's
-        // nominal-pitch baseline. Measured AoA inherently encodes weight + flap + speed, so the
-        // nominal converges on the actual stabilized-approach pitch automatically.
+        // Angle of attack: for visual guidance's flight recording only. The vertical cue has not
+        // used it since the redesign (VG-25); it works from the level attitude it measures.
         sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "INCIDENCE ALPHA", "radians",
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)11);
         sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "AUTOPILOT MASTER", "Bool",
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)12);
-        // AIRSPEED INDICATED — last def line, matching the last struct field. The FD compares it
-        // against a leg's ARINC speed restriction (which is coded in knots IAS).
+        // AIRSPEED INDICATED — the FD compares it against a leg's ARINC speed restriction (which is
+        // coded in knots IAS).
         sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "AIRSPEED INDICATED", "knots",
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)13);
+        // The TRUE vertical velocity, for the FD's projected crossing altitude (WFD-16). Not the
+        // VERTICAL SPEED above: that is the INDICATED figure, filtered like a VSI. Measured on the
+        // COWS DA40 (2026-10-12) it lagged the aeroplane by about two seconds and read -300 fpm
+        // through a level balloon. Last def line, matching the last struct field.
+        sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "VELOCITY WORLD Y", "feet per minute",
+            SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)14);
         sc.RegisterDataDefineStruct<VisualGuidanceData>(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA);
+
+        // The sim's own glideslope needle, for visual guidance's flight recording only: one small
+        // definition per NAV radio. Kept apart from VISUAL_GUIDANCE_DATA on purpose: a radio number or
+        // a name the sim refuses then costs that radio's needle, never the guidance's own frame.
+        for (int nav = 1; nav <= GlideslopeNeedleRadioCount; nav++)
+        {
+            var needleDef = (DATA_DEFINITIONS)((int)DATA_DEFINITIONS.DEF_GLIDESLOPE_NEEDLE_1 + nav - 1);
+            sc.AddToDataDefinition(needleDef, $"NAV HAS GLIDE SLOPE:{nav}", "Bool", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+            sc.AddToDataDefinition(needleDef, $"NAV GLIDE SLOPE ERROR:{nav}", "Degrees", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+            sc.AddToDataDefinition(needleDef, $"NAV RAW GLIDE SLOPE:{nav}", "Degrees", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+            sc.RegisterDataDefineStruct<GlideslopeNeedleData>(needleDef);
+        }
+
+        // Airspeed, flaps, gear and wind, for visual guidance's flight recording only, apart from
+        // VISUAL_GUIDANCE_DATA for the same reason. The order is VisualGuidanceStateData's.
+        const DATA_DEFINITIONS stateDef = DATA_DEFINITIONS.DEF_VISUAL_GUIDANCE_STATE;
+        sc.AddToDataDefinition(stateDef, "AIRSPEED INDICATED", "knots", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+        sc.AddToDataDefinition(stateDef, "FLAPS HANDLE INDEX", "number", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+        sc.AddToDataDefinition(stateDef, "TRAILING EDGE FLAPS LEFT ANGLE", "degrees", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+        sc.AddToDataDefinition(stateDef, "GEAR LEFT POSITION", "percent", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+        sc.AddToDataDefinition(stateDef, "AMBIENT WIND VELOCITY", "knots", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+        sc.AddToDataDefinition(stateDef, "AMBIENT WIND DIRECTION", "degrees", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+        sc.RegisterDataDefineStruct<VisualGuidanceStateData>(stateDef);
 
         // Register takeoff assist data (consolidated position + pitch + heading + airspeed)
         sc.AddToDataDefinition(DATA_DEFINITIONS.TAKEOFF_ASSIST_DATA, "PLANE LATITUDE", "degrees",
@@ -384,6 +411,9 @@ public partial class SimConnectManager
         sc.AddToDataDefinition(DATA_DEFINITIONS.DEF_NAV_RADIO, "NAV IDENT:2", null, SIMCONNECT_DATATYPE.STRING256, 0.0f, SIMCONNECT_UNUSED);
         sc.AddToDataDefinition(DATA_DEFINITIONS.DEF_NAV_RADIO, "NAV NAME:2", null, SIMCONNECT_DATATYPE.STRING256, 0.0f, SIMCONNECT_UNUSED);
         sc.AddToDataDefinition(DATA_DEFINITIONS.DEF_NAV_RADIO, "NAV OBS:2", "Degrees", SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+        // The ADF idents, which the A350's ND shows (A350CalcStrings).
+        sc.AddToDataDefinition(DATA_DEFINITIONS.DEF_NAV_RADIO, "ADF IDENT:1", null, SIMCONNECT_DATATYPE.STRING256, 0.0f, SIMCONNECT_UNUSED);
+        sc.AddToDataDefinition(DATA_DEFINITIONS.DEF_NAV_RADIO, "ADF IDENT:2", null, SIMCONNECT_DATATYPE.STRING256, 0.0f, SIMCONNECT_UNUSED);
         sc.RegisterDataDefineStruct<NavRadioData>(DATA_DEFINITIONS.DEF_NAV_RADIO);
 
         // COM 1 active + standby, read back after the surroundings window tunes a frequency

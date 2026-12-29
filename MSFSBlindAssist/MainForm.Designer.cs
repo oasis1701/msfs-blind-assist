@@ -24,10 +24,12 @@
         private System.Windows.Forms.ToolStripMenuItem headwindA330MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem ifly737MaxMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem tfdiMd11MenuItem = null!;
+        private System.Windows.Forms.ToolStripMenuItem iniBuildsA350MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem bbs757MenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem extrasMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem volantaMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem simTabletMenuItem = null!;
+        private System.Windows.Forms.ToolStripMenuItem simToolbarMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem helpMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem userGuideMenuItem = null!;
         private System.Windows.Forms.ToolStripMenuItem projectWebsiteMenuItem = null!;
@@ -68,10 +70,12 @@
             this.headwindA330MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.ifly737MaxMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.tfdiMd11MenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.iniBuildsA350MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.bbs757MenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.extrasMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.volantaMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.simTabletMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.simToolbarMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.helpMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.userGuideMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.projectWebsiteMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -219,7 +223,8 @@
             this.horizonSim787MenuItem,
             this.ifly737MaxMenuItem,
             this.tfdiMd11MenuItem,
-            this.bbs757MenuItem});
+            this.bbs757MenuItem,
+            this.iniBuildsA350MenuItem});
             this.aircraftMenuItem.Name = "aircraftMenuItem";
             this.aircraftMenuItem.Size = new System.Drawing.Size(75, 24);
             this.aircraftMenuItem.Text = "&Aircraft";
@@ -314,6 +319,16 @@
             this.tfdiMd11MenuItem.Checked = false;
             this.tfdiMd11MenuItem.Click += new System.EventHandler(this.TFDiMD11MenuItem_Click);
             //
+            // iniBuildsA350MenuItem
+            //
+            this.iniBuildsA350MenuItem.AccessibleName = "iniBuilds Airbus A350";
+            this.iniBuildsA350MenuItem.AccessibleDescription = "Switch to the iniBuilds Airbus A350";
+            this.iniBuildsA350MenuItem.Name = "iniBuildsA350MenuItem";
+            this.iniBuildsA350MenuItem.Size = new System.Drawing.Size(240, 26);
+            this.iniBuildsA350MenuItem.Text = "iniBuilds Airbus A3&50";
+            this.iniBuildsA350MenuItem.Checked = false;
+            this.iniBuildsA350MenuItem.Click += new System.EventHandler(this.IniBuildsA350MenuItem_Click);
+            //
             // bbs757MenuItem
             //
             this.bbs757MenuItem.AccessibleName = "BlueBird 757-200";
@@ -330,7 +345,8 @@
             this.extrasMenuItem.AccessibleDescription = "Tools that work alongside the simulator";
             this.extrasMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.volantaMenuItem,
-            this.simTabletMenuItem});
+            this.simTabletMenuItem,
+            this.simToolbarMenuItem});
             this.extrasMenuItem.Name = "extrasMenuItem";
             this.extrasMenuItem.Size = new System.Drawing.Size(65, 24);
             this.extrasMenuItem.Text = "E&xtras";
@@ -352,6 +368,15 @@
             this.simTabletMenuItem.Size = new System.Drawing.Size(220, 26);
             this.simTabletMenuItem.Text = "&In-Sim Tablet (FS2024 Native)…";
             this.simTabletMenuItem.Click += new System.EventHandler(this.SimTabletMenuItem_Click);
+            //
+            // simToolbarMenuItem
+            //
+            this.simToolbarMenuItem.AccessibleName = "In-Sim Toolbar (FS2024 Native)";
+            this.simToolbarMenuItem.AccessibleDescription = "MSFS 2024's own toolbar panels: weather and time, camera, communication";
+            this.simToolbarMenuItem.Name = "simToolbarMenuItem";
+            this.simToolbarMenuItem.Size = new System.Drawing.Size(220, 26);
+            this.simToolbarMenuItem.Text = "In-Sim &Toolbar (FS2024 Native)…";
+            this.simToolbarMenuItem.Click += new System.EventHandler(this.SimToolbarMenuItem_Click);
             //
             // helpMenuItem
             //

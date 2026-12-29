@@ -770,9 +770,6 @@ public partial class SimConnectManager
                     HeadingMagnetic = vgData.HeadingMagnetic,
                     MagneticVariation = vgData.MagneticVariation,
                     GroundSpeedKnots = vgData.GroundSpeedKnots,
-                    // The TRUE vertical velocity (VELOCITY WORLD Y, WFD-16), where AIRCRAFT_POSITION
-                    // carries the indicated VERTICAL SPEED. Nothing reads vertical speed from
-                    // lastKnownPosition; the 506/507 mirrors only carry it forward.
                     VerticalSpeedFPM = vgData.VerticalSpeedFPM,
                     // Carried forward, never defaulted — see the surface note on the mirrors below.
                     SurfaceType = lastKnownPosition?.SurfaceType ?? 0,
@@ -847,6 +844,15 @@ public partial class SimConnectManager
                     Description = ""
                 });
 
+                // True vertical velocity — consumed only by the FD's projected crossing altitude
+                // (WFD-16). Emitted before AGL so it is applied for this frame.
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_VERTICAL_VELOCITY",
+                    Value = vgData.VerticalVelocityFPM,
+                    Description = ""
+                });
+
                 // AGL last — its handler triggers ProcessUpdate() with all the above already
                 // applied to this frame's caches.
                 SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
@@ -856,6 +862,41 @@ public partial class SimConnectManager
                     Description = ""
                 });
                 break;
+
+            case DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_1:
+            case DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_2:
+            case DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_3:
+            case DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_4:
+            {
+                // One NAV radio's glideslope needle, about once a second while visual guidance
+                // runs: for its flight recording only (VisualGuidanceManager.UpdateGlideslopeNeedle).
+                var needleData = (GlideslopeNeedleData)data.dwData[0];
+                int needleNav = (int)data.dwRequestID - (int)DATA_REQUESTS.REQUEST_GLIDESLOPE_NEEDLE_1 + 1;
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_GLIDESLOPE",
+                    Value = needleData.ErrorDegrees,
+                    Description = "",
+                    GlideslopeNeedle = new GlideslopeNeedleSample(needleNav, needleData.HasGlideSlope >= 0.5,
+                        needleData.ErrorDegrees, needleData.AngleDegrees)
+                });
+                break;
+            }
+
+            case DATA_REQUESTS.REQUEST_VISUAL_GUIDANCE_STATE:
+            {
+                // Airspeed, flaps, gear and wind, about once a second while visual guidance runs:
+                // for its flight recording only (VisualGuidanceManager.RecordAircraftState).
+                var stateData = (VisualGuidanceStateData)data.dwData[0];
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_STATE",
+                    Value = stateData.AirspeedKnots,
+                    Description = "",
+                    VisualGuidanceState = stateData
+                });
+                break;
+            }
 
             case (DATA_REQUESTS)508: // Manual-landing flare/rollout assist — consolidated frame
                 FlareAssistData faData = (FlareAssistData)data.dwData[0];
@@ -1550,10 +1591,13 @@ public partial class SimConnectManager
             GroundSpeedKnots = raw.GroundSpeedKnots,
             OnGround         = raw.SimOnGround >= 0.5,
             Callsign         = raw.AtcId?.Trim() ?? "",
-            AircraftType     = ResolveAiAircraftType(raw.AtcType, raw.AtcModel),
+            AircraftType     = ResolveAiAircraftType(raw.AtcType, raw.AtcModel, raw.Title),
             FromAirport      = raw.FromAirport?.Trim() ?? "",
             ToAirport        = raw.ToAirport?.Trim() ?? "",
             Airline          = raw.AtcAirline?.Trim() ?? "",
+            AtcModel         = raw.AtcModel?.Trim() ?? "",
+            Title            = raw.Title?.Trim() ?? "",
+            WingSpanFt       = raw.WingSpanFt,
         };
         AiTrafficReceived?.Invoke(this, eventArgs);
     }
@@ -1563,11 +1607,18 @@ public partial class SimConnectManager
     /// vPilot/FSLTL-injected VATSIM traffic often has ATC TYPE = "ATCCONN" (a
     /// multiplayer placeholder); in that case ATC MODEL is a better source since
     /// FSLTL names its models with the ICAO designator (e.g. "B77W", "A20N").
+    /// <para>First of all, though, the ICAO type the model's TITLE names
+    /// (<see cref="MSFSBlindAssist.Services.GroundTrafficAircraftSizes.ResolveIcao"/>): AIG's ATC type and model are a maker
+    /// and a family ("$$:Boeing", "$$:Triple 7"), which the TCAS window and the ground-traffic
+    /// callouts both showed as they came, while its title says "Boeing 777-300ER".</para>
     /// </summary>
-    private static string ResolveAiAircraftType(string? atcType, string? atcModel)
+    internal static string ResolveAiAircraftType(string? atcType, string? atcModel, string? title)
     {
-        string type  = atcType?.Trim()  ?? "";
-        string model = atcModel?.Trim() ?? "";
+        string icao = MSFSBlindAssist.Services.GroundTrafficAircraftSizes.ResolveIcao(atcType, atcModel, title);
+        if (icao.Length > 0) return icao;
+
+        string type  = StripAigMarker(atcType);
+        string model = StripAigMarker(atcModel);
 
         // If type is meaningful and not a known placeholder or file-path, use it.
         if (!string.IsNullOrEmpty(type) &&
@@ -1585,6 +1636,13 @@ public partial class SimConnectManager
         // Fall back to the model name — the TcasForm.ShortenAircraftType parser
         // handles FSLTL-style names like "B77W FSLTL" or "Airbus A320 Neo".
         return model;
+    }
+
+    // AIG prefixes its ATC strings with "$$:" (the sim's "do not localise" marker): never part of a name.
+    private static string StripAigMarker(string? value)
+    {
+        string s = value?.Trim() ?? "";
+        return s.StartsWith("$$:", StringComparison.Ordinal) ? s[3..].Trim() : s;
     }
 
     private void SimConnect_OnRecvException(Microsoft.FlightSimulator.SimConnect.SimConnect sender, SIMCONNECT_RECV_EXCEPTION data)

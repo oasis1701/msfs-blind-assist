@@ -1,5 +1,6 @@
 ---
 paths:
+  - "MSFSBlindAssist/Services/NavRadioFormat.cs"
   - "MSFSBlindAssist/SimConnect/*.cs"
   - "MSFSBlindAssist/MainForm*.cs"
   - "MSFSBlindAssist/Utils/ReadoutFormat.cs"
@@ -38,6 +39,6 @@ Loaded when Claude reads matching code. Background: docs/architecture.md. Full t
 - [SIM-21] Pause announcements read Pause_EX1 bit by bit (`SimStateTracker`): 8 is the Esc menu pause, 4 active pause. Never speak the full-pause bit 1, which MSFS 2024 raises on its own while loading and after entering the cockpit; speak nothing while the "Sim" event says no flight runs; seed silently on every connection. Full: docs/invariants/core-simconnect.md#sim-21
 
 Mirrored from waypoint-flight-director.md (they govern SimConnectManager, SimVarDefinition and MainForm.Announcers code; change them there and here together):
-- [WFD-5] New `VisualGuidanceData` fields are APPENDED after `AUTOPILOT MASTER` (now `AIRSPEED INDICATED`), never inserted or reordered; AP-mute detection ORs it with the cached `A32NX_AUTOPILOT_1/2_ACTIVE` vars, which the FBW Airbuses drive instead of the stock simvar. Full: docs/invariants/waypoint-flight-director.md#wfd-5
+- [WFD-5] New `VisualGuidanceData` fields are APPENDED after `AUTOPILOT MASTER` (so far `AIRSPEED INDICATED`, `VELOCITY WORLD Y`), never inserted or reordered; AP-mute detection ORs it with the cached `A32NX_AUTOPILOT_1/2_ACTIVE` vars, which the FBW Airbuses drive instead of the stock simvar. Full: docs/invariants/waypoint-flight-director.md#wfd-5
 - [WFD-12] `TURN_COORDINATOR_BALL` stays `DeferredSubscription` (it streams only while Ctrl+K is on), unlike always-on `G_FORCE`; both branches sit at the TOP of `HandleSpecialAnnouncements`. Full: docs/invariants/waypoint-flight-director.md#wfd-12
-- [WFD-16] `VisualGuidanceData.VerticalSpeedFPM` is `VELOCITY WORLD Y` (true, + up), never `VERTICAL SPEED`, the indicated VSI-filtered figure that lagged the DA40 by ~2 s: visual guidance's glidepath law and the FD's projected crossing altitude steer on it. Full: docs/invariants/waypoint-flight-director.md#wfd-16
+- [WFD-16] The FD's projected crossing altitude steers on `VisualGuidanceData.VerticalVelocityFPM` (`VELOCITY WORLD Y`, true, + up), never on `VerticalSpeedFPM` (`VERTICAL SPEED`), the indicated VSI-filtered figure that lagged the DA40 by ~2 s; visual guidance keeps that one, which it was measured on ([VG-18]). Full: docs/invariants/waypoint-flight-director.md#wfd-16

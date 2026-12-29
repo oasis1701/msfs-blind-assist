@@ -18,9 +18,9 @@ public class Bbs757UpperEicasDisplayTests
 
     private static readonly Bbs757UpperEicasLayout Layout = Bbs757UpperEicasLayoutTests.Sample();
 
-    private static IBbs757DisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading> Reader() => new Bbs757UpperEicasDisplay();
+    private static IDisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading> Reader() => new Bbs757UpperEicasDisplay();
 
-    private static Bbs757SimValues Sim(double manual = 0) =>
+    private static DisplaySimValues Sim(double manual = 0) =>
         new(new Dictionary<string, double> { ["BBS757_THRREF_PULL"] = manual });
 
     private static ModuleBuild Build(Bbs757UpperEicasLayout? layout, string layoutFile = "BBS752.json") =>
@@ -60,11 +60,11 @@ public class Bbs757UpperEicasDisplayTests
     public void The_reader_takes_only_the_manual_thrust_flag()
     {
         // S10: BlueBird's draw takes its L:var, so the sampler does, as an input; the N1s once compared are gone (B757-30).
-        var inputs = new[] { new Bbs757SimInput("BBS757_THRREF_PULL", "BBS757_THRREF_PULL", SimVarType.LVar, null) };
+        var inputs = new[] { new DisplaySimInput("BBS757_THRREF_PULL", "BBS757_THRREF_PULL", SimVarType.LVar, null) };
         Assert.Equal(inputs, Bbs757UpperEicasDisplay.SimInputs);
         Assert.Equal(inputs, Reader().SimInputs);
-        Assert.False(Bbs757UpperEicasDisplay.SimInputs is Bbs757SimInput[], "the inputs cannot be changed through a cast");
-        Assert.Equal(inputs, new Bbs757DisplayMonitor<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>(new Bbs757UpperEicasDisplay()).SimInputs);
+        Assert.False(Bbs757UpperEicasDisplay.SimInputs is DisplaySimInput[], "the inputs cannot be changed through a cast");
+        Assert.Equal(inputs, new DisplayMonitor<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>(new Bbs757UpperEicasDisplay()).SimInputs);
     }
 
     [Fact]
@@ -127,9 +127,9 @@ public class Bbs757UpperEicasDisplayTests
         var now = Gauge(Eicas(new[] { ShutdownL, ParkingBrake }, thrust: "CLB"), V("EGT", "800", "360", "amber"));
         var lines = new[]
         {
-            new Bbs757SpokenLine("MSFSBA_BBS757_EICAS_MESSAGES", "EICAS caution: L ENG SHUTDOWN"),
-            new Bbs757SpokenLine("MSFSBA_BBS757_THRUST_REFERENCE", "Thrust reference: CLB"),
-            new Bbs757SpokenLine("MSFSBA_BBS757_ENGINE_COLORS", "EICAS: L EGT amber"),
+            new DisplaySpokenLine("MSFSBA_BBS757_EICAS_MESSAGES", "EICAS caution: L ENG SHUTDOWN"),
+            new DisplaySpokenLine("MSFSBA_BBS757_THRUST_REFERENCE", "Thrust reference: CLB"),
+            new DisplaySpokenLine("MSFSBA_BBS757_ENGINE_COLORS", "EICAS: L EGT amber"),
         };
         // "EICAS caution" names the display, it is not a reader prefix; the words are the same after "resumed".
         Assert.Equal(lines, TestCulture.Run(culture, () => Reader().Changes(heard, now, withPrefix: true)));
@@ -151,14 +151,14 @@ public class Bbs757UpperEicasDisplayTests
 
     /// <summary>The sampler a scripted flight reads: whatever <see cref="Reading"/> holds, recording the simulator's values
     /// each read is given (S10).</summary>
-    private sealed class ScriptedSampler(Bbs757UpperEicasReading reading) : IBbs757DisplaySampler<Bbs757UpperEicasReading>
+    private sealed class ScriptedSampler(Bbs757UpperEicasReading reading) : IDisplaySampler<Bbs757UpperEicasReading>
     {
         public Bbs757UpperEicasReading Reading { get; set; } = reading;
 
         /// <summary>The simulator's values of each read the monitor made, oldest first.</summary>
-        public List<Bbs757SimValues> Seen { get; } = new();
+        public List<DisplaySimValues> Seen { get; } = new();
 
-        public bool TryRead(Bbs757SimValues sim, out Bbs757UpperEicasReading read)
+        public bool TryRead(DisplaySimValues sim, out Bbs757UpperEicasReading read)
         {
             Seen.Add(sim);
             return TryRead(out read);
@@ -176,23 +176,23 @@ public class Bbs757UpperEicasDisplayTests
     }
 
     /// <summary>The real reader in every member but its sampler, which is <paramref name="sampler"/> whatever the module.</summary>
-    private sealed class OverScript(ScriptedSampler sampler) : IBbs757DisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>
+    private sealed class OverScript(ScriptedSampler sampler) : IDisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>
     {
-        private readonly IBbs757DisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading> _real = new Bbs757UpperEicasDisplay();
+        private readonly IDisplayReader<Bbs757UpperEicasLayout, Bbs757UpperEicasReading> _real = new Bbs757UpperEicasDisplay();
 
         public string Name => _real.Name;
         public string MuteKey => _real.MuteKey;
         public string LogChannel => _real.LogChannel;
         public int TickMs => _real.TickMs;
-        public IReadOnlyList<Bbs757SimInput> SimInputs => _real.SimInputs;
+        public IReadOnlyList<DisplaySimInput> SimInputs => _real.SimInputs;
 
         public IReadOnlyList<Bbs757UpperEicasLayout> LayoutsIn(ModuleAnalysis analysis) => _real.LayoutsIn(analysis);
 
-        public IBbs757DisplaySampler<Bbs757UpperEicasReading>? SamplerFor(LocatedModule module, Bbs757UpperEicasLayout layout) => sampler;
+        public IDisplaySampler<Bbs757UpperEicasReading>? SamplerFor(LocatedModule module, Bbs757UpperEicasLayout layout) => sampler;
 
         public bool? Lit(Bbs757UpperEicasReading reading) => _real.Lit(reading);
 
-        public IReadOnlyList<Bbs757SpokenLine> Changes(Bbs757UpperEicasReading heard, Bbs757UpperEicasReading now, bool withPrefix) =>
+        public IReadOnlyList<DisplaySpokenLine> Changes(Bbs757UpperEicasReading heard, Bbs757UpperEicasReading now, bool withPrefix) =>
             _real.Changes(heard, now, withPrefix);
 
         public IReadOnlyList<string> Rows(Bbs757UpperEicasReading reading) => _real.Rows(reading);
@@ -205,8 +205,8 @@ public class Bbs757UpperEicasDisplayTests
         public Flight(Bbs757UpperEicasReading first, params string[] muted)
         {
             Sampler = new ScriptedSampler(first);
-            Monitor = new Bbs757DisplayMonitor<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>(new OverScript(Sampler));
-            Env = new Bbs757DisplayMonitorTests.FakeEnvironment
+            Monitor = new DisplayMonitor<Bbs757UpperEicasLayout, Bbs757UpperEicasReading>(new OverScript(Sampler));
+            Env = new DisplayMonitorTests.FakeEnvironment
             {
                 Simulator = Sim(),
                 Analyse = () => Task.FromResult(new ModuleAnalysis(new[] { Build(Layout) }, null)),
@@ -216,8 +216,8 @@ public class Bbs757UpperEicasDisplayTests
         }
 
         public ScriptedSampler Sampler { get; }
-        public Bbs757DisplayMonitor<Bbs757UpperEicasLayout, Bbs757UpperEicasReading> Monitor { get; }
-        public Bbs757DisplayMonitorTests.FakeEnvironment Env { get; }
+        public DisplayMonitor<Bbs757UpperEicasLayout, Bbs757UpperEicasReading> Monitor { get; }
+        public DisplayMonitorTests.FakeEnvironment Env { get; }
         public string State => Monitor.StateName;
         public string[] Spoken => Env.Spoken;
 
@@ -382,7 +382,7 @@ public class Bbs757UpperEicasDisplayTests
         })
         {
             f.Show(N1(0, memory));
-            f.Env.Simulator = new Bbs757SimValues(new Dictionary<string, double>
+            f.Env.Simulator = new DisplaySimValues(new Dictionary<string, double>
             {
                 ["TURB ENG N1:1"] = 0, ["TURB ENG N1:2"] = simulator, ["BBS757_THRREF_PULL"] = 0,
             });

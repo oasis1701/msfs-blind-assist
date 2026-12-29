@@ -264,24 +264,6 @@ public partial class HorizonSim787Definition : BaseAircraftDefinition
         TonePitchRangeDeg   = 10.0   // == MaxPitchDeg, so the tone spans the whole command range
     };
 
-    // Visual Landing Guidance: the 787-9 is a heavy widebody and must NOT use the A320 baseline.
-    // Modelled on the MEASURED PMDG 777 widebody profile + 787 published approach performance
-    // (Vref ~150 kt, low approach AoA). The glidepath/flare biases are 777-class ESTIMATES pending
-    // an in-sim coupled-ILS-autoland calibration on the 787. (The installed flight_model.cfg carries
-    // only vestigial stub reference speeds, so these come from type performance, not that file.)
-    public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
-    {
-        TypicalApproachAoaDeg     = 4.5,
-        ReferenceVrefKnots        = 150.0,
-        MaxPitchRateDegPerSec     = 2.0,
-        MaxBankRateDegPerSec      = 3.0,
-        GlideslopeAltitudeBiasFt  = 80.0,   // 777-class estimate — calibrate vs a coupled ILS autoland
-        FlareAltitudeBiasFt       = 40.0,   // 777-class estimate
-        FlareTriggerWheelHeightFt = 40.0,
-        FlareTargetPitchDeg       = 4.0,
-        TonePitchRangeDeg         = 10.0
-    };
-
     // ---- WT/Asobo Boeing 787 InputEvent (B:) name table -------------------------
     // Several switches on the WT/Asobo B787 panel are wired through B: InputEvents,
     // not K events or L: vars — so K-event writes succeed silently without flipping the
@@ -341,6 +323,16 @@ public partial class HorizonSim787Definition : BaseAircraftDefinition
     public override FCUControlType GetHeadingControlType()        => FCUControlType.SetValue;
     public override FCUControlType GetSpeedControlType()          => FCUControlType.SetValue;
     public override FCUControlType GetVerticalSpeedControlType()  => FCUControlType.SetValue;
+
+    // Visual guidance and the landing flare assist: the defaults, with the 787-9's own wheel
+    // offset. Read from its flight_model.cfg by danielw97 (2026-11-09): the main wheels hang
+    // 17.9 ft below the datum at 3° of pitch (17.3 level, 18.2 at 5°). Until then the 787
+    // used the A320's estimated 12, which started its flare about half a second late. Not yet
+    // checked against a recorded landing.
+    public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
+    {
+        FlareAltitudeBiasFt = 18.0
+    };
 
     // No button state mapping needed — 787 uses standard toggle logic
     public override Dictionary<string, string> GetButtonStateMapping() =>

@@ -244,7 +244,7 @@ public partial class MainForm
     private Task<Bbs757EfbModelRead> ReadBbs757EfbModelAsync(CancellationToken ct) =>
         simConnectManager is { IsConnected: true } && currentAircraft is BBS757Definition bbs757
             ? bbs757.ReadEfbModelAsync(ct)
-            : Task.FromResult(Bbs757EfbModelRead.Unreadable(Services.BBS757.Bbs757DisplayReasons.MemoryNotFound));
+            : Task.FromResult(Bbs757EfbModelRead.Unreadable(Services.WasmMemory.DisplayReasons.MemoryNotFound));
 
     /// <summary>
     /// Whether the pilot is signed in to Navigraph, read fresh through the tablet client: true, false, or null when the helper

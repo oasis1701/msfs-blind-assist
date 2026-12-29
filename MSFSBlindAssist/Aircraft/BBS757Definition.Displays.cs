@@ -34,14 +34,14 @@ public partial class BBS757Definition
     internal const string DisplayInputCopyPrefix = "BBS757_DISPLAY_INPUT_";
 
     /// <summary>The flight mode annunciator, spoken as it changes and listed first in the Ctrl+P window.</summary>
-    internal Bbs757DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading> Fma { get; } = new(new Bbs757FmaDisplay());
+    internal DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading> Fma { get; } = new(new Bbs757FmaDisplay());
 
     /// <summary>The session every 757 reader reads through, the tablet's EFB read included; null until
     /// <see cref="StartDisplays"/> and after a switch away.</summary>
     internal ModuleSession? DisplaySession { get; private set; }
 
     /// <summary>Starts a monitor on its environment; replaced by tests (the default starts its WinForms timer).</summary>
-    internal Action<IBbs757DisplayMonitor, IBbs757DisplayEnvironment> StartMonitor { get; init; } =
+    internal Action<IDisplayMonitor, IDisplayEnvironment> StartMonitor { get; init; } =
         static (monitor, env) => monitor.Start(env);
 
     /// <summary>Test seam: stands in for the base's AI read when a reader's key falls back to it.</summary>
@@ -168,7 +168,7 @@ public partial class BBS757Definition
     /// <summary>The key of the variable that carries <paramref name="input"/> on the continuous batch
     /// (<see cref="ContinuousBatchLayout.RidesBatch"/>: <see cref="Carries"/>), or null. The one test for both "already
     /// batched" and "read from which key".</summary>
-    private static string? BatchedKeyOf(IEnumerable<KeyValuePair<string, SimVarDefinition>> vars, Bbs757SimInput input)
+    private static string? BatchedKeyOf(IEnumerable<KeyValuePair<string, SimVarDefinition>> vars, DisplaySimInput input)
     {
         foreach (var (key, def) in vars)
             if (Carries(def, input) && ContinuousBatchLayout.RidesBatch(def)) return key;
@@ -177,7 +177,7 @@ public partial class BBS757Definition
 
     /// <summary>Whether <paramref name="def"/> reads <paramref name="input"/>'s variable: the same name and type, and for a
     /// stock variable the same units in any case (an L:var always reads as a number).</summary>
-    private static bool Carries(SimVarDefinition def, Bbs757SimInput input) =>
+    private static bool Carries(SimVarDefinition def, DisplaySimInput input) =>
         def.Name == input.Name && def.Type == input.Type
         && (input.Type == SimVarType.LVar || string.Equals(def.Units, input.Units, StringComparison.OrdinalIgnoreCase));
 
@@ -226,7 +226,7 @@ public partial class BBS757Definition
     {
         try
         {
-            if (DisplaySession is not { } session) return Bbs757EfbModelRead.Unreadable(Bbs757DisplayReasons.MemoryNotFound);
+            if (DisplaySession is not { } session) return Bbs757EfbModelRead.Unreadable(DisplayReasons.MemoryNotFound);
             var location = await session.LocateAsync().WaitAsync(ct);
             var module = location.Found.FirstOrDefault(m =>
                 m.Build.Layout<Bbs757EfbMemLayout>(DisplayLayouts.Bbs757Module.Efb) is not null);
@@ -234,15 +234,15 @@ public partial class BBS757Definition
             {
                 // The session's reasons are worded for the PMDG 737; the window says the 757's own.
                 string reason = location.Failure is { } failure
-                    ? Bbs757DisplayReasons.FromSession(failure)
-                    : location.Found.Count > 0 ? Bbs757DisplayReasons.FileNotRecognised : Bbs757DisplayReasons.MemoryNotFound;
+                    ? DisplayReasons.FromSession(failure)
+                    : location.Found.Count > 0 ? DisplayReasons.FileNotRecognised : DisplayReasons.MemoryNotFound;
                 return Bbs757EfbModelRead.Unreadable(reason);
             }
             var layout = module.Build.Layout<Bbs757EfbMemLayout>(DisplayLayouts.Bbs757Module.Efb)!;
             using var lease = module.AcquireLease();
             var memory = new Bbs757EfbMemory(new ModuleEfbMemory(module.Memory), layout);
             var model = new Bbs757EfbModelReader(memory).Read();
-            return model is null ? Bbs757EfbModelRead.Unreadable(Bbs757DisplayReasons.MemoryNotFound) : new Bbs757EfbModelRead(model, null);
+            return model is null ? Bbs757EfbModelRead.Unreadable(DisplayReasons.MemoryNotFound) : new Bbs757EfbModelRead(model, null);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -251,12 +251,12 @@ public partial class BBS757Definition
         catch (ObjectDisposedException)
         {
             // The session went with a switch away or a simulator change while this read ran.
-            return Bbs757EfbModelRead.Unreadable(Bbs757DisplayReasons.MemoryNotFound);
+            return Bbs757EfbModelRead.Unreadable(DisplayReasons.MemoryNotFound);
         }
         catch (Exception ex)
         {
             Log.Warn("BBS757", "EFB memory read failed: " + ex.Message);
-            return Bbs757EfbModelRead.Unreadable(Bbs757DisplayReasons.InternalError);
+            return Bbs757EfbModelRead.Unreadable(DisplayReasons.InternalError);
         }
     }
 }

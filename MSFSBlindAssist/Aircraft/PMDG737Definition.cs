@@ -229,9 +229,8 @@ public class PMDG737Definition : BaseAircraftDefinition, IPMDGAircraft
     // Waypoint Flight Director. NOTE the measured taxi-turn lead above is NOT evidence for
     // BankRateLeadSec — that figure is ground steering, dominated by the pilot's own rollout
     // anticipation; the FD's lead models the airframe's roll-out in flight (WFD-3).
-    // Approach-AoA fallback 5.0 to match the figure this same airframe already uses in its Visual
-    // Guidance profile: it was 6.0 here and 5.0 there, two values for one physical quantity on one
-    // aircraft. Published 737 approach attitude is ~2.5° pitch on a 3° path ≈ 5-5.5° AoA.
+    // Approach-AoA fallback 5.0: published 737 approach attitude is ~2.5° pitch on a 3° path
+    // ≈ 5-5.5° AoA.
     public override WaypointFlightDirectorProfile GetWaypointFlightDirectorProfile() => new()
     {
         // MEASURED off the aeroplane, 2026-10-18 (five AP-flown HDG SEL turns, PMDG 737-800 at
@@ -258,27 +257,17 @@ public class PMDG737Definition : BaseAircraftDefinition, IPMDGAircraft
         // the last few degrees into the cap. The 5.0 default let the tone move faster than the
         // aeroplane can roll.
         MaxBankRateDegPerSec  = 3.5,
-        TypicalApproachAoaDeg = 5.0     // matches this airframe's VG profile
+        TypicalApproachAoaDeg = 5.0
     };
 
-    // Visual Landing Guidance: a 737-800 is close enough to the A320 in size and approach speed
-    // that most of the baseline carries over — but the FLARE is Boeing, not Airbus, and the
-    // baseline's flare numbers are explicitly Airbus-tuned. Three deltas, all from the same FCTM
-    // reasoning the measured PMDG 777 profile uses:
-    //   - FlareTriggerWheelHeightFt = 20: Boeing 737 FCTM initiates the flare at ~20 ft RA, vs the
-    //     A320 FCTM's 30 ft. On the baseline the cue fired ~10 ft high on every 737 landing.
-    //   - FlareTargetPitchDeg = 5.0: Boeing FCTM specifies a 2-3° increase from approach attitude;
-    //     the 737-800 approaches at ~+2.5°, so flare ≈ +5°. The Airbus default of 6° overshoots.
-    //   - TypicalApproachAoaDeg = 5.0: only a fallback for a missing/implausible live AoA reading.
-    // Everything else (Vref ~140 like the A320, narrowbody pitch/bank rates, the datum biases) is
-    // left on the baseline deliberately — a 737-800 does not differ markedly there. The glideslope
-    // and flare datum biases remain ESTIMATES pending an in-sim coupled-ILS-autoland calibration,
-    // exactly as the A320 baseline's are.
+    // Visual guidance and the landing flare assist: the defaults, with the 737's own wheel
+    // offset. Read from the flight_model.cfg of the -800 and the -900, the same in every
+    // variant of each (2026-11-09): the main wheels hang 9.9 ft below the datum at 3° of
+    // pitch (9.4 level, 10.3 at 5°). The -600 and -700 were not read. Until then the 737
+    // used the A320's estimated 12. Not yet checked against a recorded landing.
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
-        TypicalApproachAoaDeg     = 5.0,
-        FlareTriggerWheelHeightFt = 20.0,
-        FlareTargetPitchDeg       = 5.0
+        FlareAltitudeBiasFt = 10.0
     };
 
     // =========================================================================

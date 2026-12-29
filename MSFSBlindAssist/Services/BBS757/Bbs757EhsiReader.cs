@@ -7,7 +7,7 @@ namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>
 /// Reads the Captain's EHSI (<c>bbs::nd</c>) from the 757 module's memory through a derived layout (BBS757-D2, WASM-2:
-/// every address and field offset from the layout), as the EHSI reader's <see cref="IBbs757DisplaySampler{TReading}"/>.
+/// every address and field offset from the layout), as the EHSI reader's <see cref="IDisplaySampler{TReading}"/>.
 /// The nd is the first pointer in the gauge manager's span whose target starts with the nd's vptr (the First Officer's
 /// follows it); the EFIS panel, the instrument source (and through it the selected IRS), the MCP and the route hang off
 /// it. Owns its lease of the simulator handle. Every read is bounds-checked against committed module memory (WASM-4),
@@ -22,7 +22,7 @@ namespace MSFSBlindAssist.Services.BBS757;
 /// makes the whole reading <see cref="Bbs757EhsiReading.Corrupt"/>, never a partial route. False only when the nd cannot
 /// be found or one of its fixed fields cannot be read: the memory moved or went away.</para>
 /// </summary>
-public sealed partial class Bbs757EhsiReader : IBbs757DisplaySampler<Bbs757EhsiReading>
+public sealed partial class Bbs757EhsiReader : IDisplaySampler<Bbs757EhsiReading>
 {
     // A wasm32 pointer, i32 and UTF-32 code point are 4 bytes; a libc++ std::u32string is 12 bytes. Neither is BlueBird's:
     // every offset into BlueBird's own objects is a layout field.
@@ -109,12 +109,12 @@ public sealed partial class Bbs757EhsiReader : IBbs757DisplaySampler<Bbs757EhsiR
     /// <see cref="LongitudeKey"/> when both are given, finite and in range; else the nd's own copy. The map's center stays
     /// the nd's. Plan 28's map extras take the wind and the gear from <paramref name="sim"/> too
     /// (Bbs757EhsiReader.MapExtras.cs).</summary>
-    public bool TryRead(Bbs757SimValues sim, out Bbs757EhsiReading reading) => Read(sim, out reading);
+    public bool TryRead(DisplaySimValues sim, out Bbs757EhsiReading reading) => Read(sim, out reading);
 
-    private static (double Latitude, double Longitude)? SimPosition(Bbs757SimValues sim) =>
+    private static (double Latitude, double Longitude)? SimPosition(DisplaySimValues sim) =>
         sim[LatitudeKey] is double lat && sim[LongitudeKey] is double lon && InRange(lat, lon) ? (lat, lon) : null;
 
-    private bool Read(Bbs757SimValues? sim, out Bbs757EhsiReading reading)
+    private bool Read(DisplaySimValues? sim, out Bbs757EhsiReading reading)
     {
         reading = null!;
         var position = sim is { } values ? SimPosition(values) : null;

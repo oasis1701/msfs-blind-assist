@@ -9,12 +9,13 @@
     <RootNamespace>LayoutBundle</RootNamespace>
     <AssemblyName>LayoutBundle</AssemblyName>
 
-    <!-- x64 only: it references MSFSBlindAssist.DisplayLayouts, which is x64 only. -->
+    <!-- x64 only: it references MSFSBlindAssist.DisplayLayouts and MSFSBlindAssist.A350Display, which are x64 only. -->
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\MSFSBlindAssist.A350Display\MSFSBlindAssist.A350Display.csproj" />
     <ProjectReference Include="..\..\MSFSBlindAssist.DisplayLayouts\MSFSBlindAssist.DisplayLayouts.csproj" />
   </ItemGroup>
 

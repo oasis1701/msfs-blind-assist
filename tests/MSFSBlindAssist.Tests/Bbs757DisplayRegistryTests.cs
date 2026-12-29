@@ -6,6 +6,7 @@ using MSFSBlindAssist.Aircraft;
 using MSFSBlindAssist.Hotkeys;
 using MSFSBlindAssist.Services;
 using MSFSBlindAssist.Services.BBS757;
+using MSFSBlindAssist.Services.WasmMemory;
 using MSFSBlindAssist.SimConnect;
 
 namespace MSFSBlindAssist.Tests;
@@ -27,7 +28,7 @@ public class Bbs757DisplayRegistryTests
         Assert.False(registry.TryHandle(HotkeyAction.ReadDisplayLowerECAM, default));
     }
 
-    private static readonly Bbs757SimInput Latitude = new("PLANE LATITUDE", "PLANE LATITUDE", SimVarType.SimVar, "degrees");
+    private static readonly DisplaySimInput Latitude = new("PLANE LATITUDE", "PLANE LATITUDE", SimVarType.SimVar, "degrees");
 
     [Fact]
     public void Each_readers_inputs_are_recorded_once_in_registration_order()
@@ -35,9 +36,9 @@ public class Bbs757DisplayRegistryTests
         // Taken from each monitor (its reader's), so they can never disagree with the reader's.
         var registry = new Bbs757DisplayRegistry();
 
-        registry.Add(new InputMonitor(Bbs757SimInput.LVar("L_A"), Bbs757SimInput.LVar("L_B")));
+        registry.Add(new InputMonitor(DisplaySimInput.LVar("L_A"), DisplaySimInput.LVar("L_B")));
         registry.Add(new InputMonitor());   // a reader with no input
-        registry.Add(new InputMonitor(Bbs757SimInput.LVar("L_B"), Latitude, Bbs757SimInput.LVar("L_C")));
+        registry.Add(new InputMonitor(DisplaySimInput.LVar("L_B"), Latitude, DisplaySimInput.LVar("L_C")));
         registry.Add(new InputMonitor(Latitude with { Units = "Degrees" }));   // the same variable: units in any case
 
         Assert.Equal(new[] { "L_A", "L_B", "PLANE LATITUDE", "L_C" }, registry.SimInputs.Select(i => i.Key));
@@ -49,17 +50,17 @@ public class Bbs757DisplayRegistryTests
     public void An_input_key_declared_as_another_variable_is_refused_whole()
     {
         var registry = new Bbs757DisplayRegistry();
-        var pitch = new Bbs757SimInput("PITCH", "PLANE PITCH DEGREES", SimVarType.SimVar, "degrees");
+        var pitch = new DisplaySimInput("PITCH", "PLANE PITCH DEGREES", SimVarType.SimVar, "degrees");
         registry.Add(new InputMonitor(pitch));
 
         // One key, two variables: a wiring error, and nothing of that reader is registered.
         Assert.Throws<InvalidOperationException>(() =>
-            registry.Add(new InputMonitor(Bbs757SimInput.LVar("L_NEW"), pitch with { Units = "radians" })));
-        Assert.Throws<InvalidOperationException>(() => registry.Add(new InputMonitor(Bbs757SimInput.LVar("PITCH"))));
+            registry.Add(new InputMonitor(DisplaySimInput.LVar("L_NEW"), pitch with { Units = "radians" })));
+        Assert.Throws<InvalidOperationException>(() => registry.Add(new InputMonitor(DisplaySimInput.LVar("PITCH"))));
         // Not a reader input: an event, a stock variable with no units, no key.
-        Assert.Throws<ArgumentException>(() => registry.Add(new InputMonitor(new Bbs757SimInput("E", "E", SimVarType.Event, null))));
-        Assert.Throws<ArgumentException>(() => registry.Add(new InputMonitor(new Bbs757SimInput("S", "S", SimVarType.SimVar, null))));
-        Assert.Throws<ArgumentException>(() => registry.Add(new InputMonitor(new Bbs757SimInput("", "S", SimVarType.LVar, null))));
+        Assert.Throws<ArgumentException>(() => registry.Add(new InputMonitor(new DisplaySimInput("E", "E", SimVarType.Event, null))));
+        Assert.Throws<ArgumentException>(() => registry.Add(new InputMonitor(new DisplaySimInput("S", "S", SimVarType.SimVar, null))));
+        Assert.Throws<ArgumentException>(() => registry.Add(new InputMonitor(new DisplaySimInput("", "S", SimVarType.LVar, null))));
 
         Assert.Single(registry.Monitors);
         Assert.Equal(new[] { pitch }, registry.SimInputs);
@@ -71,12 +72,12 @@ public class Bbs757DisplayRegistryTests
         // B757-30: no reader judges memory by a simulator value. The FMA and the lower EICAS read memory alone; the upper
         // EICAS takes BlueBird's manual thrust reference flag where its draw does (S10).
         var def = new BBS757Definition();
-        var lower = def.Displays.Monitors.OfType<Bbs757DisplayMonitor<Bbs757LowerEicasLayout, Bbs757LowerEicasReading>>().Single();
+        var lower = def.Displays.Monitors.OfType<DisplayMonitor<Bbs757LowerEicasLayout, Bbs757LowerEicasReading>>().Single();
 
         Assert.Empty(def.Fma.SimInputs);
         Assert.Empty(lower.SimInputs);
-        Assert.Equal(new[] { Bbs757SimInput.LVar("BBS757_THRREF_PULL") }, def.UpperEicas.SimInputs);
-        Assert.Contains(Bbs757SimInput.LVar("BBS757_THRREF_PULL"), def.Displays.SimInputs);
+        Assert.Equal(new[] { DisplaySimInput.LVar("BBS757_THRREF_PULL") }, def.UpperEicas.SimInputs);
+        Assert.Contains(DisplaySimInput.LVar("BBS757_THRREF_PULL"), def.Displays.SimInputs);
         Assert.DoesNotContain(def.Displays.SimInputs, i => i.Name.StartsWith("TURB ENG", StringComparison.Ordinal));
     }
 
@@ -146,10 +147,10 @@ public class Bbs757DisplayRegistryTests
     }
 
     /// <summary>A monitor whose reader declares <paramref name="inputs"/>.</summary>
-    private sealed class InputMonitor(params Bbs757SimInput[] inputs) : IBbs757DisplayMonitor
+    private sealed class InputMonitor(params DisplaySimInput[] inputs) : IDisplayMonitor
     {
-        public IReadOnlyList<Bbs757SimInput> SimInputs { get; } = inputs;
-        public void Start(IBbs757DisplayEnvironment env) { }
+        public IReadOnlyList<DisplaySimInput> SimInputs { get; } = inputs;
+        public void Start(IDisplayEnvironment env) { }
         public void Restart() { }
         public void Stop() { }
         public bool KeyFallsBackToAi() => true;

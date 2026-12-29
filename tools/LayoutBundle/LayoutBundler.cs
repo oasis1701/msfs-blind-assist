@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using MSFSBlindAssist.Aircraft.A350.Display;
 using MSFSBlindAssist.DisplayLayouts;
 
 namespace LayoutBundle;
@@ -26,7 +27,7 @@ public static class LayoutBundler
         foreach (string folder in Directory.GetDirectories(storeFolder).OrderBy(f => f, StringComparer.Ordinal))
         {
             string id = Path.GetFileName(folder);
-            if (id.StartsWith('.')) continue;
+            if (id.StartsWith('.') || id == A350EngineLoader.FolderName) continue;   // the A350's component: A350ComponentBundler's
             if (!modules.Any(m => m.Id == id))
                 lines.Add($"{id}: skipped, not a module this app knows");
         }
