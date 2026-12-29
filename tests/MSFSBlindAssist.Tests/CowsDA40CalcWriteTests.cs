@@ -9,14 +9,13 @@ namespace MSFSBlindAssist.Tests;
 /// <summary>
 /// Every DA40 calculator write is UNIQUE and built in the INVARIANT culture.
 ///
-/// ⚠️ UNIQUE: MobiFlight drops a calculator string identical to the one before it, so setting
-/// a control to the value MSFSBA last sent — after the cockpit, a failure or the aeroplane
-/// itself had moved it — was silently thrown away (engine master, avionics master, fuel pump,
-/// flaps, lights, the altimeter).
+/// ⚠️ Unique: MobiFlight drops a calculator string identical to the one before it, so a plain
+/// write that sets a control to the value MSFSBA last sent — after the cockpit, a failure or the
+/// aeroplane itself has moved it — is silently thrown away.
 ///
-/// ⚠️ INVARIANT: a negative number interpolated under sv-SE and similar cultures is written
+/// ⚠️ Invariant: a negative number interpolated under sv-SE and similar cultures is written
 /// with U+2212 MINUS SIGN, and a decimal under de-DE with a comma, both of which the RPN
-/// parser rejects — a descent rate typed into the GFC 700 did nothing on those machines.
+/// parser rejects, so a descent rate typed into the GFC 700 would do nothing on those machines.
 /// </summary>
 public class CowsDA40CalcWriteTests
 {

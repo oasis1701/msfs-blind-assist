@@ -6,8 +6,8 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// What pressing every DA40 panel control through the real definition, live, turned up
-/// (2026-10-05, both airframes, the control probe in docs/da40.md).
+/// Facts about DA40 panel controls measured live on both airframes, by pressing each control
+/// through the real definition (the control probe in docs/da40.md).
 /// </summary>
 public class CowsDA40LiveControlFindingsTests
 {
@@ -24,7 +24,7 @@ public class CowsDA40LiveControlFindingsTests
     public void TheFmaIsAStatusTheModelWritesNotAnOption(DA40Variant variant)
     {
         // COWS_KILL_FMA is rewritten every frame from whether the autopilot computer is
-        // alive; offered as a switch it was overwritten within a frame.
+        // alive, so a switch would be overwritten within a frame.
         var def = new CowsDA40Definition(variant);
         var v = def.GetVariables()["DA40_OPT_KILL_FMA"];
         Assert.True(v.RenderAsReadOnlyStatus);
@@ -36,8 +36,8 @@ public class CowsDA40LiveControlFindingsTests
     public void EveryCacheLookupNamesACachedVariableKey()
     {
         // The cache is keyed by VARIABLE KEY and holds only Continuous + IsAnnounced
-        // variables. The fuel valve looked up its wire by L:var name (never found, so the
-        // valve always "wired to Main") and the doors read an OnRequest wind (always 0).
+        // variables. A lookup by L:var name, or of an OnRequest variable, never finds a value:
+        // the fuel valve would always read "wired to Main" and the doors a wind of 0.
         var defs = new[] { new CowsDA40Definition(DA40Variant.NG), new CowsDA40Definition(DA40Variant.XLS) }
             .Select(d => d.GetVariables()).ToArray();
         var bad = new System.Collections.Generic.List<string>();
@@ -75,8 +75,8 @@ public class CowsDA40LiveControlFindingsTests
     [Fact]
     public void VerticalSpeedUsesTheEventsTheGfc700Intercepts()
     {
-        // The Working Title GFC 700 state manager has no case for AP_VS_HOLD_ON/OFF, which left
-        // the autopilot in pitch hold. The key is a press (DA40A-28): the plain AP_VS_HOLD, which
+        // The Working Title GFC 700 state manager has no case for AP_VS_HOLD_ON/OFF: they
+        // leave the autopilot in pitch hold. The key is a press (DA40A-28): the plain AP_VS_HOLD, which
         // it intercepts.
         string src = File.ReadAllText(Path.Combine(RepoRoot(),
             "MSFSBlindAssist", "Aircraft", "DA40", "CowsDA40Definition.Autopilot.cs"));

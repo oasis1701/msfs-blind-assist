@@ -4,9 +4,9 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// When the XLS mag-check drop is read: once the needle has stopped moving. The samples are the
-/// live run-up at VCBI (2026-10-20), where a fixed two seconds read the right magneto at 1900 for
-/// a drop of 90 while it was settling at 1870, a drop of 120.
+/// When the XLS mag-check drop is read: once the needle has stopped moving (DA40X-12), never at a
+/// fixed time. The samples are a live run-up: a read at two seconds would take the right magneto
+/// at 1900, a drop of 90, while it is settling at 1870, a drop of 120.
 /// </summary>
 public class DA40MagnetoSettleTests
 {

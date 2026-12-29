@@ -6,9 +6,9 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// Every DA40 number speaks with a decimal point whatever the PC's region. On a Swedish
-/// Windows (2026-10-26) the squawk was announced "Squawk: 2000,0" and the steering assist
-/// "2,0"; CI runs under en-US, so only a test that sets a comma culture can see it.
+/// Every DA40 number speaks with a decimal point whatever the PC's region. Formatted in a Swedish
+/// Windows's own culture the squawk would be "Squawk: 2000,0"; CI runs under en-US, so only a
+/// test that sets a comma culture can see it.
 /// </summary>
 public class CowsDA40DecimalPointTests
 {

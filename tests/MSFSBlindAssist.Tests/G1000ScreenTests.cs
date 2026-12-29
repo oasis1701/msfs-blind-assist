@@ -5,8 +5,7 @@ namespace MSFSBlindAssist.Tests;
 
 /// <summary>
 /// The G1000 window's lines in words. Every line that can be acted on ends with its kind, in the
-/// A350 and A380 windows' words, and a line without one is for reading only (the owner,
-/// 2026-12-29: no row said what it was).
+/// A350 and A380 windows' words, and a line without one is for reading only (DA40G-38).
 /// </summary>
 public class G1000ScreenTests
 {

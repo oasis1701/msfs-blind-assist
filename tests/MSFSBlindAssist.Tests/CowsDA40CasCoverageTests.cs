@@ -6,15 +6,13 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ THE CAS WINDOW IS THIS AEROPLANE'S ONLY CHANNEL FOR MOST FAILURES, and the monitor
-/// reading it has already failed silently once — it scraped a HIDDEN duplicate block and
-/// reported "CAS messages: none" over three standing cautions, which reads as a clean scan
-/// rather than an error.
+/// ⚠️ The CAS window is this aeroplane's only channel for most failures, and a monitor that
+/// misreads it fails silently: "CAS messages: none" over standing cautions reads as a clean scan.
 ///
-/// Coverage here is TEXT-based, not per-message: the monitor announces whatever appears in
+/// Coverage here is text-based, not per-message: the monitor announces whatever appears in
 /// the block, so it needs no binding per annunciation and cannot miss a new one COWS adds.
-/// What it CAN miss is a shape it fails to parse — which is what this pins, against the
-/// aeroplane's REAL message set read out of its own panel.xml (29 active annunciations).
+/// What it can miss is a shape it fails to parse — which is what this pins, against the
+/// aeroplane's real message set read out of its own panel.xml (29 active annunciations).
 /// </summary>
 public class CowsDA40CasCoverageTests
 {
@@ -42,17 +40,17 @@ public class CowsDA40CasCoverageTests
         ("Advisory", "STEER REAL"),
         // The <ShortText> alerts, drawn in the PFD's .warnings-display box and merged into
         // the CAS list by the agent (A.cas). The arrows are part of the text: arrow characters,
-        // because panel.xml's "<--AIL" dashes read as a placeholder ("AILblank>", 2026-10-12).
+        // because panel.xml's "<--AIL" dashes would read as a placeholder ("AILblank>").
         ("WARNING",  "ROLL"),          ("WARNING",  "PTCH"),
         ("WARNING",  "PTRM"),          ("WARNING",  "PULL UP"),
         ("Caution",  "←AIL"),         ("Caution",  "AIL→"),
         ("Caution",  "UP ELE"),        ("Caution",  "DN ELE"),
         ("Caution",  "TRAFFIC"),       ("Caution",  "TERRAIN"),
         ("Caution",  "TAWS NA"),
-        // ⚠️ NOT A TYPO IN THIS TEST. COWS overwrote one annunciation's <Text> with a
-        // YouTube URL fragment and left it tagged as the glow advisory; its condition is
-        // airspeed above 182.88 kt for six seconds, so it is REACHABLE in an overspeed and
-        // the PFD really does show this. It is here so nobody "tidies" it away as garbage.
+        // ⚠️ Not a typo in this test, so never "tidy" it away. COWS overwrote one annunciation's
+        // <Text> with a YouTube URL fragment and left it tagged as the glow advisory; its
+        // condition is airspeed above 182.88 kt for six seconds, so the PFD really does show
+        // this in an overspeed.
         ("Advisory", "qnkuBUAwfe0&t=107s"),
     };
 
@@ -78,9 +76,9 @@ public class CowsDA40CasCoverageTests
     [Fact]
     public void TheBlockEndsAtTheFirstRowThatIsNotPartOfIt()
     {
-        // ⚠️ INDENTATION IS NOT A CAS MESSAGE. Every nested list the agent emits is
-        // indented, so a bare "starts with two spaces" rule announced a units row as a
-        // caution the moment a setup page was opened.
+        // ⚠️ Indentation is not a CAS message (DA40G-20). Every nested list the agent emits is
+        // indented, so a bare "starts with two spaces" rule would announce a units row as a
+        // caution the moment a setup page opens.
         var rows = new List<string>
         {
             "CAS messages:",

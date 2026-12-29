@@ -154,7 +154,7 @@ public class DA40FoStructureTests
         Assert.Empty(g.LinkedChecklistItemIds);
     }
 
-    // FO-25, as #160's sweep put it for every airliner: Before Engine Start is a cold-and-dark flow
+    // FO-25, as for every airliner: Before Engine Start is a cold-and-dark flow
     // that cuts the engine, so it opens with the ground guard too (airborne with the engine out, the
     // engine master, mixture and ignition are what a restart needs) and stops whole.
     [Theory]

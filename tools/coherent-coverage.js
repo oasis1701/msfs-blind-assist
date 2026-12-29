@@ -1,37 +1,33 @@
-// COHERENT DISPLAY READ-COVERAGE PROBE
+// Coherent display read-coverage probe
 //
-// Answers one question, for a whole instrument at once: WHAT IS ON THE SCREEN THAT MSFSBA
-// NEVER SAYS?
+// Answers one question, for a whole instrument at once: what is on the screen that MSFSBA
+// never says?
 //
 // It visits every page the instrument actually has, and for each one subtracts everything the
-// display agent emits from everything a sighted pilot can see. What is left is the gap.
+// display agent emits from everything a sighted pilot can see. What is left is the gap. Such
+// gaps cannot be found by reading code: a block read off a hidden duplicate, or text in an
+// unclassed element the scrape never touches.
 //
-// ⚠️ WHY THIS EXISTS. Every read-coverage hole found in this project was found by a pilot
-// flying into it, one at a time, months apart - the CAS block read off a hidden duplicate, the
-// flight plan page that reported itself empty, and the entire LATERAL HALF of the flight mode
-// annunciator, which sat in an unclassed element and was never scraped at all. That last one
-// meant a NAV mode which was engaged and NOT capturing looked exactly like one that was
-// working. None of them were findable by reading code; all of them are findable by this.
-//
-// ⚠️ IT IS DELIBERATELY AIRCRAFT-AGNOSTIC. The DA40's G1000, the DA40-XLS's and the DA42's are
-// different builds with different pages, and a probe hard-wired to one is a probe that has to
-// be rewritten to be useful again. The instrument names its own pages (pageMap) and the agent
-// names its own global, so both are arguments.
+// ⚠️ It is aircraft-agnostic, and must stay so. The DA40's G1000, the DA40-XLS's and the DA42's
+// are different builds with different pages: the instrument names its own pages (pageMap), and
+// the agent's global is an argument.
 //
 //   node tools/coherent-coverage.js [pageRegex] [agentGlobal] [agentFile] [saysExpression]
 //
 //   node tools/coherent-coverage.js AS1000_MFD
 //   node tools/coherent-coverage.js AS1000_PFD
 //
-// ⚠️ IT IS NOT A G1000 TOOL, and was one only by accident of implementation. Every argument
-// after the first exists so it is not: the AGENT and its GLOBAL differ per aircraft, and the
-// SAYS expression differs per DISPLAY, because no two agents in this codebase share an entry
-// point - only the DA40's publishes rows(). For another display, pass its own:
+// The AGENT and its GLOBAL differ per aircraft, and the SAYS expression per DISPLAY, because the
+// agents share no entry point. For another display, pass its own:
 //
-//   node tools/coherent-coverage.js A380X_EWD __MSFSBA_EWD //        MSFSBlindAssist/Resources/coherent-ewd-agent.js "A.scrape()"
+//   node tools/coherent-coverage.js A380X_SD __MSFSBA_DISP
+//        MSFSBlindAssist/Resources/coherent-display-agent.js "A.scrape()"
 //
-// A display that cannot enumerate its own pages (an E/WD, a CDU, a flyPad) sweeps whatever is
-// ON SCREEN - drive it to the page you care about and run it again.
+// ⚠️ The agent's install must return MSFSBA_DISP_INSTALLED, or the sweep stops: the E/WD, flyPad
+// and CDU agents return tokens of their own.
+//
+// A display that cannot enumerate its own pages sweeps whatever is ON SCREEN - drive it to the
+// page you care about and run it again.
 //
 // Requires the sim running with the aircraft loaded, and NOTHING ELSE holding the display's
 // inspector socket - Coherent GT allows exactly one per view, so close MSFSBA's display window
@@ -48,22 +44,15 @@ const GLOBAL = process.argv[3] || '__MSFSBA_DA40G1000';
 const AGENT = process.argv[4] ||
     path.join(__dirname, '..', 'MSFSBlindAssist', 'Resources', 'coherent-da40-g1000-agent.js');
 
-/// The expression producing EVERYTHING MSFSBA SAYS about this display - an array or a string.
-/// Defaults to the G1000's rows(); every other agent needs its own, because each answers a
-/// different question and none of them shares an entry point.
+/// The expression producing everything MSFSBA says about this display - an array or a string.
+/// Defaults to the G1000's rows(); every other agent needs its own.
 const SAYS = process.argv[5] || 'A.rows()';
 
-/// ⚠️ THE VISIBILITY TEST IS THE WHOLE TOOL, AND THE OBVIOUS ONE IS WRONG.
-///
-/// Checking only the element's own computed style passes anything sitting inside a hidden
-/// PARENT - and this instrument keeps its page selector, its dialogs and a second copy of the
-/// CAS block in the DOM at all times. A leaf-only test therefore reported sixty to eighty
-/// "unread" items on every single page, almost all of them furniture that was never on screen,
-/// which is worse than no tool: a number that large gets skimmed and the three real gaps
-/// buried in it are never read.
-///
-/// So the ancestor chain is walked to the root. The rect check stays as a second filter for
-/// zero-sized and scrolled-away elements.
+/// ⚠️ The visibility test walks the ancestor chain to the root (DA40S-10). Checking only the
+/// element's own computed style passes anything sitting inside a hidden PARENT, and this
+/// instrument keeps its page selector, its dialogs and a second copy of the CAS block in the
+/// DOM at all times: a leaf-only test reports sixty to eighty "unread" items on every page,
+/// which bury the few real gaps. The rect check is a second filter for zero-sized elements.
 const SWEEP = `(function(){
   var A = window.__GLOBAL__;
   if (!A) return JSON.stringify({error:"agent not installed"});
@@ -83,11 +72,8 @@ const SWEEP = `(function(){
 
   // Everything the agent SAYS, flattened so formatting differences cannot cause a false gap:
   // the scrape may render "DIS 53.0NM" where the screen shows "53.0NM", and a raw string
-  // compare would call that missing.
-  // ⚠️ WHAT THE APP SAYS IS AN ARGUMENT, because every agent in this codebase answers a
-  // DIFFERENT question. Only the DA40's exposes rows(); the A380 E/WD, the flyPad, the PMDG
-  // EFB and the HS787 CDU each have their own entry point and their own global. Hard-wiring
-  // rows() made a general method look like a G1000 tool.
+  // compare would call that missing. The expression is an argument, never a hard-wired rows(),
+  // because each agent has its own entry point.
   function saidNow(){
     try {
       var v = (__SAYS__);
@@ -98,19 +84,16 @@ const SWEEP = `(function(){
     catch (e) { return null; }
   }
 
-  // ⚠️ AN ELEMENT CAN HOLD TEXT NOBODY CAN SEE, BECAUSE SOMETHING IS DRAWN ON TOP OF IT.
+  // ⚠️ An element can hold text nobody can see, because something is drawn on top of it.
   //
-  // The G1000's softkey slots are the case that found this. Each slot is a .SoftKey whose own
-  // text node reads "KEY4" - a placeholder - with the REAL label ("New WPT") drawn over it at
-  // the same coordinates. The slot has no ELEMENT children, so a leaves-only rule takes it,
-  // and the probe then reports "KEY4", "KEY7", "Detail" as unread text when a pilot sees
-  // "New WPT", "Cncl VNV", "ACT Leg" and the scrape reads those correctly.
+  // The G1000's softkey slots do. Each slot is a .SoftKey whose own text node reads "KEY4" - a
+  // placeholder - with the REAL label ("New WPT") drawn over it at the same coordinates. The
+  // slot has no ELEMENT children, so a leaves-only rule takes it and would report "KEY4" as
+  // unread text when a pilot sees "New WPT".
   //
-  // That was six of the DA40 MFD's remaining hits and it nearly cost the scrape a bug report
-  // it did not deserve. So: a candidate whose rectangle CONTAINS the centre of another visible
-  // text element is a container being overdrawn, not a label, and is dropped. Geometry rather
-  // than a name pattern, because the next instrument will use different names for the same
-  // trick.
+  // So a candidate whose rectangle CONTAINS the centre of another visible, smaller text element
+  // is a container being overdrawn, not a label, and is dropped. Geometry rather than a name
+  // pattern, because another instrument uses different names for the same trick.
   function overdrawn(e, boxes){
     var r = e.getBoundingClientRect();
     for (var i = 0; i < boxes.length; i++) {
@@ -124,21 +107,17 @@ const SWEEP = `(function(){
       }
     }
 
-    // ⚠️ AND THE SAME TRICK AGAIN WHERE THE COVERING LAYER HAS NO TEXT OF ITS OWN.
+    // ⚠️ The covering layer may have no text of its own.
     //
     // The G1000 draws its softkey row TWICE: the base instrument template's .SoftKey divs,
     // carrying placeholder "KEY2".."KEY9" and whatever labels the PREVIOUS page left behind,
     // and painted over them pixel for pixel the Working Title .softkey-tab row with the live
     // ones. Measured on WPT Airport Information: .SoftKey[9] and .softkey-tab[9] BOTH at
-    // (765,734 85x34), the tab on top and correctly reading "blank" while the dead layer
-    // underneath still said "Detail". 22 such stale strings across 8 pages were reported as
-    // unread content no pilot can see.
+    // (765,734 85x34), the tab on top reading "blank" while the dead layer underneath still
+    // says "Detail". There are 22 such stale strings across 8 pages.
     //
-    // ⚠️ NEITHER RULE ABOVE CAN CATCH IT, and the second attempt at this failed too. The
-    // areas are EQUAL, so the smaller-than test cannot fire; and the covering slot is BLANK,
-    // so it carries no text and never enters the boxes list at all - a rule comparing candidates
-    // against other TEXT elements has nothing to compare against. What covers a label need
-    // not be a label.
+    // The rule above cannot catch it: the areas are EQUAL, so the smaller-than test cannot
+    // fire, and the BLANK covering slot carries no text, so it never enters the boxes list.
     //
     // So ask the browser what it actually paints here. elementFromPoint is exact where a
     // z-index and stacking-order reimplementation would not be.
@@ -146,32 +125,30 @@ const SWEEP = `(function(){
     try { hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); }
     catch (x) { hit = null; }
 
-    // ⚠️ EVERY UNCERTAIN CASE KEEPS THE CANDIDATE. This tool exists to find content nobody
+    // ⚠️ Every uncertain case keeps the candidate. This tool exists to find content nobody
     // reads, so a filter that drops a real gap is far worse than one that lets a false hit
-    // through - a wrong number here is worse than no tool. Nothing at that point (a page
+    // through. Nothing at that point (a page
     // with pointer-events:none throughout), or a hit inside the candidate, or a hit on one
     // of its ANCESTORS - which means the candidate simply is not hit-testable itself, not
     // that anything covers it - all keep it.
     if (!hit) return false;
     if (hit === e || e.contains(hit) || hit.contains(e)) return false;
 
-    // ⚠️ AND THE COVERING ELEMENT MUST HAVE ESSENTIALLY THE SAME RECTANGLE. THE HIT TEST
-    // ALONE IS NOT ENOUGH - that was tried and it silently HID REAL CONTENT, the one thing
-    // this tool must never do. On its own it dropped the PFD's DTK box (the compass SVG is
-    // painted across it) and the OAT label (the bottom info panel), both of which a sighted
-    // pilot reads perfectly well. The count fell from 22 to 6 and looked like an improvement
-    // while the tool had quietly started lying.
+    // ⚠️ The covering element must have essentially the same rectangle. The hit test alone
+    // HIDES REAL CONTENT: it drops the PFD's DTK box (the compass SVG is painted across it)
+    // and the OAT label (the bottom info panel), both of which a sighted pilot reads. A lower
+    // count is then no improvement.
     //
     // Same position AND same size is what makes something a duplicate LAYER rather than a
     // big graphic a label sits on top of: the compass and the info panel are far larger than
     // the labels they cover and are excluded by that alone, while a second copy of the same
     // widget is not.
     //
-    // ⚠️ CLIMB FROM THE HIT, because elementFromPoint returns the DEEPEST element and that is
-    // usually an inner part of the covering widget rather than the widget. The softkey case
-    // again: the hit is .softkey-tab-borders at (765,741 85x33), inset seven pixels inside
-    // the .softkey-tab at (765,734 85x34) which is the layer that actually coincides. Testing
-    // the hit alone kept every one of the 22 stale strings this exists to remove.
+    // ⚠️ Climb from the hit, because elementFromPoint returns the DEEPEST element and that is
+    // usually an inner part of the covering widget rather than the widget. For a softkey the
+    // hit is .softkey-tab-borders at (765,741 85x33), inset seven pixels inside the
+    // .softkey-tab at (765,734 85x34) which is the layer that actually coincides. Testing the
+    // hit alone would keep every stale string.
     for (var a = hit, up = 0; a && up < 4; a = a.parentElement, up++) {
       if (a === e || e.contains(a) || a.contains(e)) break;
       var hr = a.getBoundingClientRect();
@@ -217,11 +194,8 @@ const SWEEP = `(function(){
 
   // Only pages the instrument ACTUALLY BUILT. A stub carries an empty key, its knob does
   // nothing for a sighted pilot either, and sweeping it measures the page underneath.
-  // ⚠️ A DISPLAY THAT CANNOT ENUMERATE ITS OWN PAGES IS STILL WORTH SWEEPING. Only the G1000
-  // publishes a pageMap; an E/WD or a CDU has one view, and a flyPad's pages are reached by
-  // touching it. Falling back to "sweep what is on screen" is what makes this usable on every
-  // Coherent display in the app rather than one - drive the display to a page yourself and
-  // run it again.
+  // A display that cannot enumerate its own pages (only the G1000 publishes a pageMap) has what
+  // is on screen swept instead: drive it to a page yourself and run it again.
   var pages = [];
   try {
     var map = (A.M && A.M.pageMap) ? A.M.pageMap() : null;
@@ -314,7 +288,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
     // ---- CHROME FILTER -------------------------------------------------------------------
     //
-    // ⚠️ THE COUNT IS MEANINGLESS WITHOUT THIS. Softkey labels, the page-selector entries and
+    // ⚠️ The count is meaningless without this. Softkey labels, the page-selector entries and
     // any dialog left mounted appear on EVERY page, so a raw per-page list is dominated by
     // furniture. Anything present nearly everywhere is chrome by definition - it belongs to
     // the instrument, not the page - and is reported ONCE, separately, rather than repeated

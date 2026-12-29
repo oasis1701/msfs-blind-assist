@@ -4,13 +4,11 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ Turning the electric master on used to announce "Electric Master: On" and nothing else.
-///
-/// Every consequence of that switch is a NUMBER, and numbers are silent by the house rule - so
-/// the switch POSITION was the whole of what a blind pilot got, and the switch position is the
-/// one thing that says nothing about whether power actually reached anything. On this aeroplane
-/// the master can be on over a dead bus (pulled breaker, flat battery, the essential-bus switch
-/// isolating the main bus), and this project has already lost an afternoon to that state.
+/// Turning the electric master on reads back the bus voltages. Every consequence of that switch
+/// is a NUMBER, and numbers are silent by the house rule, so without the read-back a blind pilot
+/// gets only the switch POSITION, which says nothing about whether power reached anything. On
+/// this aeroplane the master can be on over a dead bus (pulled breaker, flat battery, the
+/// essential-bus switch isolating the main bus).
 ///
 /// The read-back reports what the buses came up at. It never says what a reading MEANS.
 /// </summary>
@@ -26,7 +24,7 @@ public class CowsDA40PowerUpAnnounceTests
     [Fact]
     public void ADeadBusIsNamedAsZeroAndNeverSoftened()
     {
-        // ⚠️ THE READING THAT MATTERS MOST. An "electrical normal" summary would hide exactly
+        // ⚠️ The reading that matters most. An "electrical normal" summary would hide exactly
         // this, and a pilot would be left with a master reading On over a bus with nothing on
         // it - the state the whole read-back exists to expose.
         string text = CowsDA40Definition.ComposeBusState(true, 0.0, 24.1, 24.0);
@@ -36,7 +34,7 @@ public class CowsDA40PowerUpAnnounceTests
     [Fact]
     public void ItNeverExplainsWhatAReadingMeans()
     {
-        // The pilot's ruling: an announcement reports the aeroplane, it does not coach. A zero
+        // An announcement reports the aeroplane, it does not coach (DA40-8). A zero
         // bus must not gain "avionics will not power" or any other consequence clause.
         string text = CowsDA40Definition.ComposeBusState(true, 0.0, 0.0, 24.0);
         foreach (string coaching in new[] { "will not", "cannot", "check", "should", "unable" })
@@ -71,8 +69,7 @@ public class CowsDA40PowerUpAnnounceTests
     {
         // ⚠️ Batch membership is Continuous AND IsAnnounced AND not ExcludeFromBatch. Without
         // all three the cache is empty, ComposeBusState gets three nulls, and the whole
-        // announcement silently degrades to nothing - the exact shape of "COM 2 does not
-        // remember what the standby is".
+        // announcement silently degrades to nothing.
         var def = new CowsDA40Definition(DA40Variant.NG);
         var vars = def.GetVariables();
 
@@ -90,9 +87,9 @@ public class CowsDA40PowerUpAnnounceTests
     }
 
     /// <summary>
-    /// ⚠️ The first batch after a connect delivers the master as it stands, and arming the
-    /// read-back on it spoke the bus voltages over the connect announcements for a switch
-    /// nobody had touched.
+    /// ⚠️ The first batch after a connect delivers the master as it stands. Arming the
+    /// read-back on it would speak the bus voltages over the connect announcements for a
+    /// switch nobody touched.
     /// </summary>
     [Fact]
     public void TheFirstReadingOfTheMasterIsNotAFlickOfTheSwitch()
@@ -105,10 +102,9 @@ public class CowsDA40PowerUpAnnounceTests
         Assert.True(CowsDA40Definition.PowerSwitchMoved(seen, "DA40_ELEC_MASTER_BATTERY", 1));
     }
 
-    // ⚠️ A BUS THAT DIES WITH THE MASTER ON SAID NOTHING. A flat battery under the NG's starter
-    // took the buses 23 V to 0 and the PFD dark; MSFSBA said "Cranking" and nothing else, while a
-    // sighted pilot watches both screens go black (VCBI, 2026-10-19). A crank's ordinary dip to
-    // about 20 V is not a collapse.
+    // A bus that dies with the master on must speak (DA40F-16): a flat battery under the NG's
+    // starter takes the buses from 23 V to 0 and the PFD dark, which a sighted pilot sees at
+    // once. A crank's ordinary dip to about 20 V is not a collapse.
     [Theory]
     [InlineData(25.3, 0.2, true)]     // dead
     [InlineData(0.2, 24.8, true)]     // back

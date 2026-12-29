@@ -5,8 +5,8 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// Every DA40 window that reads through the definition must close with it: the Alt+S engine
-/// window kept refreshing against an aircraft that had been switched away.
+/// Every DA40 window that reads through the definition must close with it, or the Alt+S engine
+/// window keeps refreshing against an aircraft that has been switched away.
 /// </summary>
 public class CowsDA40TeardownTests
 {
@@ -24,8 +24,8 @@ public class CowsDA40TeardownTests
             "MSFSBlindAssist", "Aircraft", "DA40", "CowsDA40Definition.CasMonitor.cs"));
         int stop = src.IndexOf("public void StopBackgroundWork()", StringComparison.Ordinal);
         Assert.True(stop >= 0);
-        // Before the shared watcher stops (G1000CasWatcher), which is where the method used to
-        // return early when the watcher had never started.
+        // Before the shared watcher stops (G1000CasWatcher), so that a watcher that never
+        // started cannot skip it.
         int end = src.IndexOf("_casWatcher?.Stop();", stop, StringComparison.Ordinal);
         Assert.True(end > stop);
         Assert.Contains("CloseEngineGlance();", src.Substring(stop, end - stop));

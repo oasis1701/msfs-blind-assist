@@ -5,9 +5,9 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ The CRS knob sets the course of whatever the CDI is on (measured live on the NG,
-/// 2026-10-06): NAV 2 moved NAV OBS:2, GPS moved GPS OBS VALUE. The typed Course wrote
-/// VOR1_SET whatever the CDI said.
+/// ⚠️ The CRS knob sets the course of whatever the CDI is on (measured live on the NG): on NAV 2 it
+/// moves NAV OBS:2, on GPS it moves GPS OBS VALUE. The typed Course must do the same, never write
+/// VOR1_SET whatever the CDI says (DA40A-20).
 /// </summary>
 public class CowsDA40CourseSourceTests
 {
@@ -54,6 +54,6 @@ public class CowsDA40CourseSourceTests
     [InlineData(true, null, 1)]
     [InlineData(false, 2, 1)]
     public void AnUnknownSourceLetsEveryCourseSpeak(bool? onGps, int? navRadio, int count)
-        // Assuming GPS before the first batch dropped a NAV 2 course turned right after a connect.
+        // Assuming GPS before the first batch would drop a NAV 2 course turned right after a connect.
         => Assert.Equal(count, CowsDA40Definition.CdiCourseKeysFor(onGps, navRadio).Length);
 }

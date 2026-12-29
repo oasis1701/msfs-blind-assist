@@ -6,16 +6,15 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ THE CONTINUOUS BATCH SORTS BY SimVar NAME, so two batched keys on ONE name shift every
-/// later variable's struct slot and unrelated readouts start returning each other's values.
+/// ⚠️ The continuous batch sorts by SimVar NAME, so two batched keys on ONE name shift every
+/// later variable's struct slot and unrelated readouts start returning each other's values
+/// (VAR-7).
 ///
-/// ⚠️ VarNameCollisionTests EXISTS FOR EXACTLY THIS AND DOES NOT COVER THE DA40 - it names
-/// the A380 and A32NX definitions and nothing else. So a green suite proved nothing about
-/// this aeroplane, which was found while adding forty-odd variables to it in one sitting:
-/// the very change most able to introduce a collision was the one the suite could not see.
+/// ⚠️ VarNameCollisionTests exists for exactly this and does NOT cover the DA40: its aircraft
+/// list (ComboLabelCollapseTests.AllAircraft) leaves this definition out.
 ///
-/// ⚠️ Scoped to Continuous AND IsAnnounced, which is batch membership - NOT to every
-/// definition. Two keys may legitimately share a name when only one of them is batched, and
+/// ⚠️ Scoped to batch membership (Continuous AND IsAnnounced AND NOT ExcludeFromBatch), not to
+/// every definition. Two keys may legitimately share a name when only one of them is batched, and
 /// this aeroplane does that deliberately (a display var beside the sensor it is drawn from).
 /// </summary>
 public class CowsDA40VarNameCollisionTests
@@ -47,11 +46,10 @@ public class CowsDA40VarNameCollisionTests
     [InlineData(DA40Variant.XLS)]
     public void EveryVariableHasANameAndNoKeyIsItsOwnNameUnlessItIsAButton(DA40Variant variant)
     {
-        // ⚠️ A BUTTON'S Name IS ITS OWN KEY, and that is load-bearing rather than sloppy:
-        // the L:var it writes lives in the setter. It is also what made a whole-source diff
-        // necessary - "this L:var is not bound as a Name" does NOT mean the aeroplane cannot
-        // already do it, and reading the Name column alone produced four duplicate reset
-        // buttons for resets this definition already had.
+        // ⚠️ A button's Name is its own key, and that is load-bearing rather than sloppy: the
+        // L:var it writes lives in the setter. So "this L:var is not bound as a Name" does NOT
+        // mean the definition cannot already do it (DA40-17): search the whole source before
+        // adding a button, or it duplicates one that exists.
         var vars = new CowsDA40Definition(variant).GetVariables();
 
         foreach (var kv in vars)

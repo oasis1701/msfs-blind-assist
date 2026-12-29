@@ -6,19 +6,14 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ A CONTROL THAT TAKES A NUMBER MUST HAVE "_SET" IN ITS KEY, OR IT SILENTLY BECOMES A
-/// BARE BUTTON AND THE NUMBER CAN NEVER BE TYPED.
+/// ⚠️ A control that takes a number must have "_SET" in its key, or it silently becomes a bare
+/// button and the number can never be typed.
 ///
 /// MainForm.PanelBuilder picks the widget in this order: RenderAsButton -> button;
 /// RenderAsReadOnlyStatus + units -> read-only box; two or more ValueDescriptions -> combo;
 /// key CONTAINS "_SET" -> text box plus a Set button. A control matching none of those falls
-/// through to a plain button, which fires the setter with no value the pilot chose.
-///
-/// It is a naming convention doing load-bearing work, which is exactly the kind of rule that
-/// gets broken silently: the fuel loads were written as typed gallon transactions - the
-/// setter reads `value` and refuels to it - but were keyed "..._LOAD", so they rendered as
-/// buttons and the gallons could not be entered at all. Reported from the cockpit as "why
-/// are there buttons instead of just setters where you insert the value you want".
+/// through to a plain button, which fires the setter with no value the pilot chose. A typed
+/// gallon load keyed "..._LOAD", for example, would render as a button and could not be entered.
 /// </summary>
 public class CowsDA40ControlRenderingTests
 {

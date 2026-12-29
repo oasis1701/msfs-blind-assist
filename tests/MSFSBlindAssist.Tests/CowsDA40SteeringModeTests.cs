@@ -6,7 +6,7 @@ namespace MSFSBlindAssist.Tests;
 /// <summary>
 /// The gear lever cycles the steering assist through THREE modes on both airframes, named by
 /// the PFD advisory each press flashes (panel.xml: STEER REAL, STEER AUTOBRAKE, STEER NWS).
-/// As an Off/On switch, mode 2 was spoken as a raw number (2026-10-26).
+/// Defined as an Off/On switch, mode 2 would be spoken as a raw number.
 /// </summary>
 public class CowsDA40SteeringModeTests
 {

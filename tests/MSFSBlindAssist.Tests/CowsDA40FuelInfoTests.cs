@@ -13,8 +13,8 @@ public class CowsDA40FuelInfoTests
         => Assert.Equal(limit, new CowsDA40Definition(variant).FuelMaxTankDifferenceGal);
 
     /// <summary>
-    /// ⚠️ The XLS read the NG's fuel-flow key, which it does not register, so its endurance
-    /// was always "engine not burning".
+    /// ⚠️ Each variant has its own fuel-flow key. Reading one the variant does not register would
+    /// make its endurance always "engine not burning".
     /// </summary>
     [Theory]
     [InlineData(DA40Variant.NG)]

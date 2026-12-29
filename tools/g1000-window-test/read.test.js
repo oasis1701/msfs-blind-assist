@@ -271,7 +271,7 @@ test('what moves on its own under a heading says so, and only that', () => {
   assert.equal(find(r, 'Altimeter setting: ').state, '');
 });
 
-// The owner, 2026-12-29: the group in front ("FPL - Active Flight Plan") only delays the page's name on every Page Down.
+// The group in front ("FPL - Active Flight Plan") would only delay the page's name on every Page Down.
 for (const [drawn, said] of [['Aux - System Setup 1', 'System Setup 1'], ['FPL – Active Flight Plan', 'Active Flight Plan'],
   ['PROC – Approach Loading', 'Approach Loading'], ['Navigation Map', 'Navigation Map']]) {
   test('a page is named without its group: ' + drawn, () => {
@@ -281,7 +281,7 @@ for (const [drawn, said] of [['Aux - System Setup 1', 'System Setup 1'], ['FPL �
   });
 }
 
-// The page the MFD starts on. It is a picture with no control, and its list was empty (KPDK, 2026-12-29).
+// The page the MFD starts on. It is a picture with no control, so its list would be empty without the map's own words.
 function mapPage(range) {
   const g = F.start('MFD');
   g.service.setPage(new F.View('NavMapPage', F.el('div.mfd-page.open', F.el('div.mfd-navmap',
@@ -360,7 +360,7 @@ test('the page selector over a page still reads the page', () => {
   assert.ok(find(r, 'Temperature: Celsius').id > 0);
 });
 
-// The three windows below are the PFD's own markup, read off the display on 2026-12-29.
+// The three windows below are the PFD's own markup, read off the display.
 test('the timer window names its timer, its direction and the minimums', () => {
   const g = F.start('PFD');
   const v = new F.View('TimerRef', F.el('div.popout-dialog.open'));

@@ -10,32 +10,20 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// A hotkey can only read what is in the CACHE, and this derives the list from the code
-/// instead of trusting somebody to keep one by hand.
+/// A hotkey can only read what is in the cache (DA40A-17). An OnRequest variable is never polled, so
+/// GetCachedVariableValue returns null and the key answers "not available yet" for ever, or
+/// reports a fuel flow of zero out of a burning engine.
 ///
-/// ⚠️ THE FAULT THIS EXISTS FOR, twice now. Batch membership is Continuous AND IsAnnounced
-/// AND not ExcludeFromBatch; an OnRequest variable is never polled, so
-/// GetCachedVariableValue returns null and the key answers "not available yet" for ever.
-/// The first time it was B, F and W. The second time it was Alt+S and Shift+F, shipped
-/// against thirteen OnRequest variables — so the engine-at-a-glance key reported nothing
-/// available while the engine was running, and the fuel key reported a flow of zero out of
-/// a burning engine.
+/// This scans the hotkey source for every cache read, because a list kept by hand misses the
+/// next key somebody adds.
 ///
-/// The older test listed the keys to check by hand, which is why it passed through the
-/// second one untouched. This one SCANS the hotkey source for every cache read, so a key
-/// added tomorrow is covered without anybody remembering to add it here.
+/// ⚠️ "Cached" is wider than "batch-covered". Riding the shared 1 Hz batch takes Continuous,
+/// IsAnnounced and not ExcludeFromBatch, but SetupDataDefinitions gives an ExcludeFromBatch var
+/// its own periodic subscription, and its deliveries land in ProcessIndividualVariableResponse,
+/// which writes lastVariableValues exactly as the batch path does (DA40S-1). The radio
+/// frequencies and the altimeter subscales are ExcludeFromBatch on purpose, so never add
+/// ExcludeFromBatch to the predicate below.
 /// </summary>
-/// ⚠️ CORRECTION: "CACHED" IS NOT THE SAME AS "BATCH-COVERED", AND THIS FILE USED TO CONFLATE
-/// THEM. The predicate below was Continuous AND IsAnnounced AND NOT ExcludeFromBatch, which is
-/// the test for riding the shared 1 Hz BATCH. The CACHE is wider: SetupDataDefinitions gives an
-/// ExcludeFromBatch var its OWN periodic subscription, and its deliveries land in
-/// ProcessIndividualVariableResponse, which writes lastVariableValues exactly as the batch path
-/// does. So a per-var subscription caches too - verified in that method, not inferred.
-///
-/// It matters because the fast radio and altimeter subscales are ExcludeFromBatch ON PURPOSE:
-/// that is what earns them a SIM_FRAME subscription instead of a 1 Hz sample. Under the old
-/// predicate every one of them read as "not cached" and this test failed on a change that was
-/// correct.
 public class CowsDA40HotkeyCacheTests
 {
     private static string HotkeySource()
@@ -103,11 +91,10 @@ public class CowsDA40HotkeyCacheTests
     [InlineData(DA40Variant.XLS)]
     public void NoTwoBatchedVariablesShareOneSimVarName(DA40Variant variant)
     {
-        // ⚠️ The continuous batch SORTS BY NAME, so two batched keys on one SimVar shift
-        // every later variable's struct slot and quietly corrupt the whole read. Four of
-        // the engine readouts have OnRequest twins on the same SimVar and two more (standby
-        // airspeed and altitude) share theirs with variables that were already batched —
-        // promoting either copy without checking would have broken far more than it fixed.
+        // ⚠️ The continuous batch sorts by name, so two batched keys on one SimVar shift
+        // every later variable's struct slot and quietly corrupt the whole read. Several
+        // readouts have a second key on the same SimVar, so never promote one to the batch
+        // without checking what else reads its name.
         var vars = new CowsDA40Definition(variant).GetVariables();
         var seen = new Dictionary<string, string>(StringComparer.Ordinal);
         var clashes = new List<string>();
@@ -156,10 +143,9 @@ public class CowsDA40HotkeyCacheTests
     [InlineData(DA40Variant.XLS)]
     public void EveryFailureEitherSpeaksOrIsDeliberatelyGraded(DA40Variant variant)
     {
-        // ⚠️ A FAILURE THAT CANNOT SPEAK IS THE WORST KIND OF SILENCE. Every DA40_FAIL_*
-        // variable must either be an announced flag — which is how eighty-five of them
-        // reach the pilot — or a graded percentage handled by NoteGradedFailure, or a reset
-        // BUTTON with no state to announce. Anything else is a failure that happens quietly.
+        // ⚠️ Every DA40_FAIL_* variable must be an announced flag, or a graded percentage
+        // handled by NoteGradedFailure, or a reset button with no state to announce. Anything
+        // else is a failure that happens quietly.
         var vars = new CowsDA40Definition(variant).GetVariables();
         var silent = new List<string>();
 
@@ -190,8 +176,8 @@ public class CowsDA40HotkeyCacheTests
     public void EveryAlarmStateActuallyAnnounces(DA40Variant variant)
     {
         // These are the described states a sighted pilot is interrupted by — the engine
-        // stopping, an ECU fault latching, the ECU test's result, the transfer pump
-        // stopping itself. Each was silent, sitting in a panel scan, until it was listed.
+        // stopping, an ECU fault latching, the ECU test's result. Unannounced, each would sit
+        // silently in a panel scan.
         var vars = new CowsDA40Definition(variant).GetVariables();
 
         foreach (string key in CowsDA40Definition.AlarmStateKeys)
@@ -212,9 +198,9 @@ public class CowsDA40HotkeyCacheTests
     [Fact]
     public void EveryEngineHealthReadingIsPolled()
     {
-        // ⚠️ The aeroplane accumulates damage and it SURVIVES A RELOAD, so a health reading
-        // that never reaches the cache means a pilot can fly a damaged engine and never
-        // find out — the same trap the state-saving system sprang with flat batteries.
+        // ⚠️ The aeroplane accumulates damage and it survives a reload (DA40E-14), so a health
+        // reading that never reaches the cache means a pilot can fly a damaged engine and never
+        // find out.
         var vars = new CowsDA40Definition(DA40Variant.NG).GetVariables();
 
         foreach (string key in CowsDA40Definition.HealthKeyNames)

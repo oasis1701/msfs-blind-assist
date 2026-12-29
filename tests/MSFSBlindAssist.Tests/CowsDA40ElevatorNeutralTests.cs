@@ -4,25 +4,19 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ RETRACTION. THIS FILE USED TO PIN A "MODEL NEUTRAL" THAT WAS NEVER MEASURED AGAINST THE
-/// SIMVAR THE READOUT ACTUALLY READS, AND THE PINNED BEHAVIOUR COULD ANNOUNCE "CENTRED" OVER A
-/// DEFLECTED SURFACE.
+/// ⚠️ Never subtract a "neutral" from the elevator readout (DA40F-7): it could announce "centred"
+/// over a deflected surface, which is what the surface reading exists to catch.
 ///
-/// The old claim: the model's chain is ELEVATOR_ANG_TOT = stick + ELEVATOR_MATH_NEUTRAL and
-/// ELEVATOR POSITION = angle / 30 * 100, with the neutral live at 4 degrees, so a centred stick
-/// reads 13.3 percent. Those model values are real. What was never checked is whether the STOCK
-/// `ELEVATOR POSITION` SimVar this readout reads follows that chain at all.
+/// The model's own chain does carry one: ELEVATOR_ANG_TOT = stick + ELEVATOR_MATH_NEUTRAL, 4
+/// degrees of 30, so 13.3 percent with the stick centred. But the readout reads the stock
+/// `ELEVATOR POSITION` SimVar, which has not been shown to follow that chain. Measured on an A380,
+/// it is a pass-through of the axis: identical to `YOKE Y POSITION` to every digit
+/// (0.09099859930574894, an off-centre elevator axis) while the aileron read -1.3e-7 and the rudder
+/// 6.3e-6.
 ///
-/// Measured afterwards on an A380: `ELEVATOR POSITION` and `YOKE Y POSITION` came back IDENTICAL
-/// to every digit - 0.09099859930574894 both, twice, seconds apart - while `AILERON POSITION`
-/// read -1.3e-7 and the rudder 6.3e-6. The stock SimVar is a PASS-THROUGH OF THE AXIS, and that
-/// 9 percent was the pilot's own elevator axis sitting off centre on an airframe carrying no
-/// such model constant. The 13 percent was most likely the same fault, and subtracting a
-/// constant from it hid exactly what the surface reading exists to catch.
-///
-/// So nothing is subtracted any more. The surface reads as it reads, and the STICK is named
-/// beside it when the two disagree - which distinguishes the two causes instead of guessing
-/// between them: a jam moves the stick and not the surface, an off-centre axis moves both.
+/// So the surface reads as it reads, and the stick is named beside it when the two disagree, which
+/// tells the two causes apart: a jam moves the stick and not the surface, an off-centre axis moves
+/// both.
 /// </summary>
 public class CowsDA40ElevatorNeutralTests
 {
@@ -36,9 +30,9 @@ public class CowsDA40ElevatorNeutralTests
     [Fact]
     public void TheSurfaceIsReportedAsItReadsWithNothingSubtracted()
     {
-        // ⚠️ THE HEART OF THE RETRACTION. This value used to announce "centred". If a pilot's
-        // axis really is sitting here, calling it centred is the app telling them their
-        // controls are fine while the surface is deflected.
+        // ⚠️ The model's own neutral, 4 of 30 degrees. If a pilot's axis really is sitting here,
+        // calling it centred would tell them their controls are fine while the surface is
+        // deflected.
         string text = Say(DA40Variant.NG, "DA40_CTL_ELEVATOR", 4.0 / 30.0);
         Assert.NotEqual("centred", text);
         Assert.Contains("13 percent nose up", text);
@@ -47,7 +41,7 @@ public class CowsDA40ElevatorNeutralTests
     [Fact]
     public void TheA380ReadingWouldBeReportedToo()
     {
-        // The measured live value, on the aeroplane that exposed the mistake.
+        // The value measured live on the A380.
         Assert.Contains("9 percent nose up",
             Say(DA40Variant.NG, "DA40_CTL_ELEVATOR", 0.09099859930574894));
     }
@@ -75,8 +69,8 @@ public class CowsDA40ElevatorNeutralTests
     [Fact]
     public void ASmallNoseDownIsNoseDownRatherThanAScaledNoseUp()
     {
-        // Under the old bias anything below 13.3 percent was renamed "nose down", so a real
-        // nose-up deflection of 5 percent was announced as 9 percent NOSE DOWN.
+        // With a 13.3 percent bias subtracted, a real nose-up deflection of 5 percent would be
+        // announced as nose down.
         Assert.Contains("nose up", Say(DA40Variant.NG, "DA40_CTL_ELEVATOR", 0.05));
         Assert.Contains("nose down", Say(DA40Variant.NG, "DA40_CTL_ELEVATOR", -0.05));
     }

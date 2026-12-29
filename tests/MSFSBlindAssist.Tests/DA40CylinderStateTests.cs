@@ -44,8 +44,8 @@ public class DA40CylinderStateTests
     [Fact]
     public void AShockCoolingEpisodeIsNamedOnceAndOnlyNewCylindersAfter()
     {
-        // VCBI climb-out, 2026-10-19, a power cut from full to 37 percent: cylinder 1, then 1-2,
-        // 1-3 and 1-4 inside a second, then 1-3, 2-3 and 3 as they recovered - seven calls in
+        // Measured on a climb-out, a power cut from full to 37 percent: cylinder 1, then 1-2,
+        // 1-3 and 1-4 inside a second, then 1-3, 2-3 and 3 as they recover - seven changes in
         // nine seconds. The episode is gathered for GatherMs and named once; a cylinder joining
         // later is named alone; one leaving is never said.
         var t0 = new System.DateTime(2026, 10, 19, 10, 16, 59, 633, System.DateTimeKind.Utc);

@@ -9,10 +9,9 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ A BREAKER IS NAMED BY ITS PLACARD, VERBATIM, AND THE PLACARD IS READ FROM THE PACKAGE.
-///
-/// Expanding the abbreviations was wrong on four XLS breakers, not just wordy: the row MSFSBA
-/// called "Autopilot Breaker" pops alternator protection. These tests read each model's own
+/// ⚠️ A breaker is named by its placard, verbatim (DA40-6). Never expand the abbreviation: on four
+/// XLS breakers an expanded name is wrong and not only wordy. L:CB_APT, for example, is not the
+/// autopilot but ALTPROT, alternator protection. These tests read each model's own
 /// CircuitBreakers.xml (the TOOLTIPID is the placard) and Failures.xml (which breaker each
 /// trip pops), so a COWS update that renames or rewires a breaker fails here instead of
 /// reaching a pilot. Skips on a machine without the aircraft.
@@ -100,8 +99,8 @@ public class CowsDA40BreakerPlacardTests
     [Fact]
     public void TheXlsNamesAreTheCockpitsNotTheRealAfms()
     {
-        // The four that were WRONG, not merely expanded. Pinned by value so a well-meant
-        // "tidy" back to the AFM wording has to get past this first.
+        // The four whose AFM wording names the wrong system, pinned by value so nobody "tidies"
+        // them back to it.
         var xls = new CowsDA40Definition(DA40Variant.XLS).GetVariables();
         string Name(string lvar) => xls.Values.First(d => d.Name == lvar).DisplayName;
 
@@ -113,7 +112,7 @@ public class CowsDA40BreakerPlacardTests
     }
 
     /// <summary>
-    /// ⚠️ A FAILURE ROW MUST BE ABLE TO DO SOMETHING. Every FAILURES_CB_* a variant binds must
+    /// ⚠️ A failure row must be able to do something. Every FAILURES_CB_* a variant binds must
     /// either pop a breaker or be read outside the failure picker (an overload, which adds
     /// draw to a bus). The NG's ALT, ESS TIE and MAIN TIE and the XLS's ADF and AV BUS are set
     /// by the random picker and read by nothing — a row would announce a failure the aeroplane

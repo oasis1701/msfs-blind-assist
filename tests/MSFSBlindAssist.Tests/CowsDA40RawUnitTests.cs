@@ -8,16 +8,11 @@ namespace MSFSBlindAssist.Tests;
 /// <summary>
 /// No DA40 readout may SPEAK its registration unit.
 ///
-/// ⚠️ "ECU BATTERY CAPACITY: 149.1 NUMBER". An L:var must be registered Units = "number" -
-/// it holds a raw value, and any other unit makes SimConnect convert from a base unit it
-/// does not have (the standby subscale read ZERO for exactly that reason). But that same
-/// string is what the generic renderer appends, so twelve panel rows read their unit aloud
-/// as the word "number": all eight Engine Damage accumulators, the ECU battery capacity and
-/// its surface depletion, both ECU fault timers, the auto-start step and the trim axis.
-///
-/// The intent had been right all along - the definitions' own file says these carry no unit
-/// deliberately, "a bare number a pilot can watch fall is honest; a wrong unit is not" - and
-/// only the rendering leaked.
+/// ⚠️ An L:var must be registered Units = "number" (DA40S-3): it holds a raw value, and any
+/// other unit makes SimConnect convert from a base unit it does not have. But that same string
+/// is what the generic renderer appends, so a row without a display override of its own reads
+/// "ECU battery capacity: 149.1 number". These rows carry no unit deliberately: a bare number
+/// a pilot can watch fall is honest, a wrong unit is not.
 /// </summary>
 public class CowsDA40RawUnitTests
 {
@@ -29,10 +24,9 @@ public class CowsDA40RawUnitTests
         var def = new CowsDA40Definition(variant);
         var vars = def.GetVariables();
 
-        // ⚠️ READOUTS ONLY. A panel CONTROL renders as an edit box or a combo and its unit
-        // lives in the label and the range text, not after the value - DA40_G1000_BARO_SET
-        // is a write-only proxy that reads nothing at all. This is about the status rows a
-        // pilot scans, which is where the word was being spoken.
+        // Readouts only: the status rows a pilot scans. A panel CONTROL renders as an edit box
+        // or a combo and its unit lives in the label and the range text, not after the value -
+        // DA40_G1000_BARO_SET is a write-only proxy that reads nothing at all.
         var shown = def.GetPanelDisplayVariables()
                        .SelectMany(p => p.Value)
                        .Distinct();

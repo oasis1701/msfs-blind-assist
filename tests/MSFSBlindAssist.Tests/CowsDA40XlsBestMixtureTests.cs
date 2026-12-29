@@ -5,9 +5,9 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// Set Best Mixture walks the lever for seconds and the pilot heard nothing of where it
-/// stopped (MTL cruise, 2026-10-19: 100 to 62 percent, silent). A sighted pilot watches the
-/// lever stop; the read-back is that, said once when the lever has settled.
+/// Set Best Mixture walks the lever for seconds, and the mixture is a silent number. A sighted
+/// pilot watches the lever stop; the read-back is that, said once when the lever has settled
+/// (DA40X-10).
 /// </summary>
 public class CowsDA40XlsBestMixtureTests
 {

@@ -5,9 +5,9 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ Every new CAS message used to be its own interrupting announcement, so two cautions
-/// raised together were heard as the last one alone, and an autopilot mode change in the same
-/// poll cut both off.
+/// ⚠️ What one poll finds is one utterance. As separate interrupting announcements, two cautions
+/// raised together would be heard as the last one alone, and an autopilot mode change in the same
+/// poll would cut both off.
 /// </summary>
 public class CowsDA40CasSpeechTests
 {
@@ -29,8 +29,8 @@ public class CowsDA40CasSpeechTests
         Assert.Equal("Caution: LOW FUEL. Autopilot HDG.", now);
     }
 
-    // ⚠️ Arming the approach, a CDI change and the press read-back came seconds apart, and each
-    // one cut off the one before (2026-10-27): a mode change alone is queued (DA40G-35).
+    // ⚠️ A mode change alone is queued (DA40G-35): arming the approach, a CDI change and the press
+    // read-back come seconds apart, and interrupting, each would cut off the one before.
     [Fact]
     public void AModeChangeAloneIsQueuedNotInterrupting()
     {
@@ -42,7 +42,7 @@ public class CowsDA40CasSpeechTests
     }
 
     [Theory]
-    // Arming the approach read the whole strip, then read the rest of it again (2026-10-27).
+    // Arming the approach names what armed, never the whole strip again.
     [InlineData("ROL, PIT", "ROL, LOC armed, PIT, ALTS armed, GS armed", "Flight director LOC armed, ALTS armed, GS armed")]
     [InlineData("AP, ROL, LOC armed, PIT, GS armed", "AP, LOC, PIT, GS armed", "Autopilot LOC")]
     [InlineData("AP, LOC, PIT, GS armed", "AP, LOC, GS", "Autopilot GS")]
@@ -69,7 +69,7 @@ public class CowsDA40CasSpeechTests
     }
 
     [Theory]
-    // The AFCS breaker pulled in flight, 2026-10-12: the director stayed up in PIT.
+    // The AFCS breaker pulled in flight: the director stays up in PIT (measured).
     [InlineData("AP, GPS, ALT", "PIT, ALTS armed", "Flight director PIT, ALTS armed")]
     [InlineData("PIT, ALTS armed", "ALT", "Flight director ALT")]
     [InlineData("ALT", "AP, YD, GPS, ALT", "Autopilot YD, GPS, ALT")]
@@ -96,7 +96,7 @@ public class CowsDA40CasSpeechTests
     [Fact]
     public void AnAlertThatIsAlreadyACasLineIsNotSaidTwice()
     {
-        // Captured in flight, LOWG climb-out 2026-10-12.
+        // Captured in flight.
         var rows = new[]
         {
             "CAS messages: 1", "  Caution: PITOT HT OFF",

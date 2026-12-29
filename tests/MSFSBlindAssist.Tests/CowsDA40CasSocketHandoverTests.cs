@@ -6,11 +6,11 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ ONE INSPECTOR SOCKET PER VIEW. While the PFD display window holds AS1000_PFD the CAS
-/// monitor's own client is suspended - and the waypoint reader's one-shot expression used to go
-/// through that suspended client anyway. <c>InvokeAsync</c> reconnects regardless of the active
-/// flag, so every leg poll pulled the socket back from the window the pilot was reading.
-/// While suspended, the expression rides the window's own socket, or is not sent at all.
+/// ⚠️ One inspector socket per view. While the PFD display window holds AS1000_PFD the CAS
+/// monitor's own client is suspended. Never send the waypoint reader's one-shot expression through
+/// it then: <c>InvokeAsync</c> reconnects regardless of the active flag, so every leg poll would
+/// pull the socket back from the window the pilot is reading. While suspended, the expression
+/// rides the window's own socket, or is not sent at all.
 /// </summary>
 public class CowsDA40CasSocketHandoverTests
 {

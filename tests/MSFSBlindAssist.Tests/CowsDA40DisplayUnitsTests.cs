@@ -25,8 +25,8 @@ public class CowsDA40DisplayUnitsTests
         // celsius-declared readouts must be untouched by the new case.
         var def = new CowsDA40Definition(DA40Variant.XLS);
         Assert.Equal("210 degrees celsius, green", Render(def, "DA40_XLS_CHT_HOT", 410));
-        // Oil temperature now reads the INDICATION, which is Fahrenheit like the cylinder
-        // bars - so 183 F, what the gauge drew at VCBI, must come back as 84 C.
+        // Oil temperature reads the indication, which is Fahrenheit like the cylinder bars, so
+        // 183 F must come back as 84 C.
         Assert.Equal("84 degrees celsius", Render(def, "DA40_XLS_OIL_TEMP", 183).Split(',')[0]);
     }
 
@@ -42,8 +42,8 @@ public class CowsDA40DisplayUnitsTests
     [Fact]
     public void DefaultsAreTheG1000sOwnFactoryDefaults()
     {
-        // A pilot who has changed nothing must hear exactly what they heard before, and
-        // these are what the aeroplane loads with.
+        // These are what the aeroplane loads with, so a pilot who has changed nothing on the
+        // G1000 must hear these units.
         var def = Ng();
 
         Assert.Equal("nautical", def.DisplayUnitDistance);
@@ -119,8 +119,8 @@ public class CowsDA40DisplayUnitsTests
     {
         var def = Ng();
 
-        // Baggage is a plain pounds readout with a limit beside it, so it is the one that
-        // shows the conversion without a band in the way.
+        // Gross Weight always gives pounds and kilograms, so the G1000's setting is checked on
+        // DisplayUnitWeight and not on the readout.
         string before = Render(def, "DA40_GROSS_WEIGHT", 2000);
         Assert.Contains("pounds", before, StringComparison.Ordinal);
 
@@ -148,9 +148,9 @@ public class CowsDA40DisplayUnitsTests
     [Fact]
     public void AGaugesBandIsReadFromTheRawValue()
     {
-        // ⚠️ The arc is a PHYSICAL fact about the engine — the green on the oil-temperature
+        // ⚠️ The arc is a physical fact about the engine — the green on the oil-temperature
         // gauge is the same span of heat in either scale — so switching to fahrenheit must
-        // change the NUMBER and not which band the needle is in.
+        // change the number and not which band the needle is in.
         var def = Ng();
 
         string celsius = Render(def, "DA40_START_OIL_TEMP", 90);
@@ -190,7 +190,7 @@ public class CowsDA40DisplayUnitsTests
         Assert.Contains("indication limit", Render(def, "DA40_FUEL_MAIN_IND", 14),
             StringComparison.Ordinal);
 
-        // ⚠️ The fact, never the remedy (DA40-8): "measure the tank" told the pilot what to do.
+        // ⚠️ The fact, never the remedy (DA40-8): "measure the tank" would tell the pilot what to do.
         def.NoteDisplayUnits(new[] { "Display units: fuel gallons" });
         Assert.DoesNotContain("measure", Render(def, "DA40_FUEL_MAIN_IND", 14), StringComparison.OrdinalIgnoreCase);
     }
@@ -211,8 +211,8 @@ public class CowsDA40DisplayUnitsTests
     [Fact]
     public void BearingsAreReadButNeverConverted()
     {
-        // Magnetic to true is a change of DATUM, not of units, and the heading bug and
-        // course are WRITTEN in magnetic — showing a true bearing in a field the pilot
+        // Magnetic to true is a change of datum, not of units, and the heading bug and
+        // course are written in magnetic — showing a true bearing in a field the pilot
         // types into would send the aeroplane somewhere else.
         var def = Ng();
         def.NoteDisplayUnits(new[] { "Display units: bearings true" });
@@ -240,8 +240,8 @@ public class CowsDA40DisplayUnitsTests
     [Fact]
     public void TheCasBlockEndsWhereTheCasBlockEnds()
     {
-        // The field list every page now carries is indented exactly like a CAS message, so
-        // an indentation-only rule announced "Weight: Pounds" as a caution.
+        // The field list every page carries is indented exactly like a CAS message, so an
+        // indentation-only rule would announce "Weight: Pounds" as a caution (DA40G-20).
         var messages = MSFSBlindAssist.Aircraft.G1000.G1000CasWatcher.ExtractCasMessages(new[]
         {
             "CAS messages: 1",
@@ -282,9 +282,8 @@ public class CowsDA40DisplayUnitsTests
     [Fact]
     public void ATemperatureDifferenceIsScaledNeverOffset()
     {
-        // VCBI cruise lean, 2026-10-15, G1000 in celsius: the Lean Assist said "cylinder 4
-        // 0 degrees celsius below its peak" - a 32 F drop run through the ABSOLUTE
-        // conversion, (32 - 32) x 5/9. A drop of 32 F is 18 C.
+        // A drop of 32 F is 18 C (DA40A-23). Through the absolute conversion, (32 - 32) x 5/9, the
+        // Lean Assist would say "0 degrees celsius below its peak".
         var def = new CowsDA40Definition(DA40Variant.XLS);
         // Deltas first, with the assist still off, so the peak call-out does not fire.
         def.ProcessSimVarUpdate("DA40_XLS_LEAN_DELTA_1", 32, null!);

@@ -6,7 +6,7 @@ namespace MSFSBlindAssist.Tests;
 public class DA40AirframeTests
 {
     [Theory]
-    // The AircraftLoaded path exactly as the sim sent it (debug log, 2026-09-11).
+    // The AircraftLoaded path exactly as the sim sends it.
     [InlineData(@"c:\users\franc\appdata\local\packages\microsoft.limitless_8wekyb3d8bbwe\localcache\packages\community\cows-da40\simobjects\airplanes\cows_da40ng\aircraft.cfg", DA40Airframe.NgCode)]
     [InlineData(@"C:\X\SimObjects\Airplanes\COWS_DA40XLS\aircraft.cfg", DA40Airframe.XlsCode)]
     // The connect title, with and without the ATC identification after it.

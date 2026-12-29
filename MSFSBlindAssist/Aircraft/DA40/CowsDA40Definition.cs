@@ -139,11 +139,9 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
             },
             // No "G1000 PFD" or "G1000 MFD" panels. Everything they would have carried is
             // ON the displays and reachable there: the PFD and MFD are clickable and
-            // driveable over the Coherent debugger, the CAS window is scrapeable, and the
-            // radios and transponder are tuned with the bezel knobs and softkeys — there
-            // is no other way to tune them on this aeroplane. So the G1000 gets a display
-            // WINDOW opened by a hotkey, the way the A380X E/WD, SD, ND, PFD and ISIS
-            // windows already work, and a panel would only be a worse copy of it.
+            // driveable over the Coherent debugger, and the CAS window is scrapeable. So the
+            // G1000 gets a display WINDOW opened by a hotkey, the way the A380X E/WD, SD, ND,
+            // PFD and ISIS windows already work, and a panel would only be a worse copy of it.
             ["Autopilot"] = new List<string>
             {
                 "GFC 700",

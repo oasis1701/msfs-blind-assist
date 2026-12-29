@@ -6,13 +6,9 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// The things the COWS POH says that MSFSBA could not say back.
-///
-/// Each of these is a fact stated in the aircraft's own manual, verified against the
-/// model's own XML, and previously unreachable from MSFSBA — either because no variable
-/// was bound or because the variant that has it was being handed the other variant's
-/// list. What is pinned here is the CONCLUSION of each, because the manual and the model
-/// are both outside the repository and neither can be read from CI.
+/// Facts stated in the COWS POH that MSFSBA must be able to say back, each verified against
+/// the model's own XML. What is pinned here is the CONCLUSION of each, because the manual and
+/// the model are both outside the repository and neither can be read from CI.
 /// </summary>
 public class CowsDA40PohFindingsTests
 {
@@ -22,7 +18,7 @@ public class CowsDA40PohFindingsTests
     // ------------------------------------------------------------------ Automixture (XLS)
 
     /// <summary>
-    /// ⚠️ AUTOMIXTURE IS A REGIME CHANGE THE PILOT CANNOT SEE. It is not a cockpit switch:
+    /// ⚠️ Automixture is a regime change the pilot cannot see. It is not a cockpit switch:
     /// the model DETECTS the simulator's own mixture assistance and ramps `L:AUTOMIXTURE`
     /// to 1. With it set the lever picks an air/fuel target instead of driving the valve,
     /// and every cylinder's charge is clamped at 2 g — so the engine cannot be flooded and
@@ -54,7 +50,7 @@ public class CowsDA40PohFindingsTests
     }
 
     /// <summary>
-    /// ⚠️ THE VALUE RAMPS IN FIFTHS, so only the ends mean anything. The model adds 0.2 a
+    /// ⚠️ The value ramps in fifths, so only the ends mean anything. The model adds 0.2 a
     /// tick until it reaches 1 and drops to 0 in one step; a reading in between is the
     /// ramp, not a state, and must never be announced as one.
     /// </summary>
@@ -72,7 +68,7 @@ public class CowsDA40PohFindingsTests
     /// <summary>
     /// The POH prints the same MFD menu for both airframes and they differ by exactly two
     /// rows: Priming Assist (which the Priming panel already owns) and this one. A
-    /// variant-blind options list was offering the NG a switch its aeroplane has not got.
+    /// variant-blind options list would offer the NG a switch its aeroplane has not got.
     /// </summary>
     [Fact]
     public void OnlyTheXlsCarriesTheMixtureStarterOption()
@@ -87,7 +83,7 @@ public class CowsDA40PohFindingsTests
     // ------------------------------------------------- Emergency fuel transfer (NG)
 
     /// <summary>
-    /// ⚠️ IN EMERGENCY THE AEROPLANE THROWS FUEL AWAY AND NOTHING SAID SO. The POH:
+    /// ⚠️ In EMERGENCY the aeroplane throws fuel away, with no indication of its own. The POH:
     /// "There is no sensor to stop the transfer of fuel. Fuel will be pushed overboard if
     /// the transfer isn't stopped." The model agrees — the cooling loop returns fuel to the
     /// main tank clamped `19.5 min`, and past that clamp it is simply gone.
@@ -154,12 +150,9 @@ public class CowsDA40PohFindingsTests
     }
 
     /// <summary>
-    /// ⚠️ THE DA40 CARRIES NO PANEL HELP TEXT, ON EITHER VARIANT, AND MUST NOT REGAIN ANY.
-    /// It had 78 of them. They were redundant - the pilot is expected to know the aeroplane,
-    /// the same as a sighted pilot does, and a control that has to explain itself is a
-    /// control that is named wrong. Every fact those lines carried lives in docs/da40.md,
-    /// which is where a pilot who wants the background goes. No other aircraft in this app
-    /// leans on them either.
+    /// ⚠️ The DA40 carries no panel help text, on either variant (DA40-7). The pilot is
+    /// expected to know the aeroplane, the same as a sighted pilot does, and a control that
+    /// has to explain itself is named wrong. The background lives in docs/da40.md.
     /// </summary>
     [Theory]
     [InlineData(DA40Variant.NG)]
@@ -177,13 +170,12 @@ public class CowsDA40PohFindingsTests
     // ------------------------------------------------- Indication failures, per airframe
 
     /// <summary>
-    /// ⚠️ THE TWO AIRFRAMES HAVE DIFFERENT INDICATION FAILURES AND MSFSBA CARRIED THE NG's
-    /// SET ON BOTH. Grepped from each model's own XML: they share six, the NG adds four
-    /// (fuel temperature per tank, gearbox, coolant) and the XLS adds eleven (tachometer,
-    /// manifold pressure, fuel flow, fuel pressure, and CHT and EGT per cylinder).
+    /// ⚠️ The two airframes have different indication failures. Grepped from each model's own
+    /// XML: they share six, the NG adds four (fuel temperature per tank, gearbox, coolant) and
+    /// the XLS adds twelve (tachometer, manifold pressure, fuel flow, fuel pressure, and CHT
+    /// and EGT per cylinder).
     ///
-    /// It matters more here than anywhere else on this aeroplane because of the DISP_ rule:
-    /// a failed indication ZEROES the variable MSFSBA reads while the engine runs on
+    /// A failed indication ZEROES the variable MSFSBA reads while the engine runs on
     /// perfectly. Verified live on the XLS — `FAILURES_DISP_CHT:1 = 1` took `DISP_CHT:1` to
     /// 0 while cylinder 2 still read 353 °F — so without a row the pilot sees a cylinder at
     /// zero with nothing to tell that from a real reading.
@@ -202,7 +194,7 @@ public class CowsDA40PohFindingsTests
     }
 
     /// <summary>
-    /// The XLS's own eleven. The first four are the numbers its cruise tables and its
+    /// The XLS's own twelve. The first four are the numbers its cruise tables and its
     /// mixture are set by; the eight after them are what the lean assist is read from.
     /// </summary>
     [Theory]
@@ -226,7 +218,7 @@ public class CowsDA40PohFindingsTests
     }
 
     /// <summary>
-    /// ⚠️ A ROW FOR A FAILURE THE AIRFRAME CANNOT HAVE IS WORSE THAN NO ROW — a pilot scans
+    /// ⚠️ A row for a failure the airframe cannot have is worse than no row: a pilot scans
     /// it and is reassured about a system nothing watches. The XLS has no gearbox, no
     /// coolant and no fuel-temperature indication, and none of those four variables exists
     /// in its package.

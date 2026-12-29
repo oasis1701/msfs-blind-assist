@@ -10,19 +10,17 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ EVERY L:VAR A VARIANT BINDS MUST EXIST IN THAT VARIANT'S OWN PACKAGE.
+/// ⚠️ Every L:var a variant binds must exist in that variant's own package.
 ///
 /// An L:var that nothing writes is not an error to SimConnect — it reads 0, for ever. So a
 /// row bound to one reads as a plausible zero about a system the aeroplane has not got, and
-/// a pilot scans it and is reassured. The XLS carried thirty-odd of these, all Austro
-/// variables inherited from the NG: an ECU battery, a battery bus, a turbocharger, a water
-/// jacket, an ESS BUS lamp. Measured live on the XLS they summed to exactly 0 while its own
-/// buses read 23.4 V.
+/// a pilot scans it and is reassured. The NG's Austro variables on the XLS are the case to
+/// watch: an ECU battery, a battery bus, a turbocharger, a water jacket, an ESS BUS lamp.
 ///
 /// The scan is over the variant's own SimObjects folder plus the shared html_ui, and it is a
 /// TEXT scan, which is complete for this package only because it ships no WASM (a WASM-only
 /// variable is invisible to a text search — the trap rule [DA40-17] records). It matches the WHOLE
-/// name: a substring scan once passed FAILURES_FUEL_L on the XLS because FAILURES_FUEL_LEAK_L
+/// name: a substring scan would pass FAILURES_FUEL_L on the XLS because FAILURES_FUEL_LEAK_L
 /// contains it. Skips on a machine without the aircraft.
 /// </summary>
 public class CowsDA40PackagePresenceTests
@@ -143,8 +141,8 @@ public class CowsDA40PackagePresenceTests
     [Fact]
     public void TheXlsMasterReadBackNoLongerSpeaksAPhantomBatteryBus()
     {
-        // With the battery bus absent its cached value stays null and the clause drops out,
-        // where it used to say "battery 0.0" every time the XLS was switched on.
+        // With the battery bus absent its cached value stays null and the clause drops out;
+        // a bound phantom would say "battery 0.0" every time the XLS is switched on.
         Assert.Equal("main bus 24.2 volts, essential 24.1.",
             CowsDA40Definition.ComposeBusState(true, 24.2, 24.1, null));
     }
@@ -166,11 +164,11 @@ public class CowsDA40PackagePresenceTests
     }
 
     /// <summary>
-    /// ⚠️ THE OTHER HALF OF THE SAME TRAP: AN L:VAR THE CODE WRITES. A bound variable is a
-    /// row, and the test above checks it; a write is a string literal in a setter, and
-    /// nothing did. COWS 1.2.0 deleted L:INPUT_TRIM_UP and L:INPUT_TRIM_DN from the whole
-    /// package, and the trim nudge buttons went on writing them — a write to a variable
-    /// nothing reads succeeds, so it failed in silence. Every literal the DA40 code hands to
+    /// ⚠️ The other half of the same trap: an L:var the code writes. A bound variable is a
+    /// row, and the test above checks it; a write is a string literal in a setter. A write to
+    /// a variable nothing reads succeeds, so it fails in silence, and an aircraft update can
+    /// remove one: COWS 1.2.0 deleted L:INPUT_TRIM_UP and L:INPUT_TRIM_DN from the whole
+    /// package. Every literal the DA40 code hands to
     /// SetLVar / HoldLVar / ReleaseHeldLVar (and the named trim-switch constant) must exist
     /// in at least one variant's package.
     /// </summary>

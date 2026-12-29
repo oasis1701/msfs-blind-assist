@@ -28,11 +28,10 @@ public class CowsDA40RadioOwnWriteScopeTests
             Assert.Equal(key == written, def.WrittenByUs(key, now));
     }
 
-    // ⚠️ A MODE THAT SYNCS ITS TARGET MAKES THE TARGET SOMEBODY ELSE'S NEWS. VCBI climb,
-    // 2026-10-15: "Selected vertical speed 500 feet per minute up", then VS pressed - the
-    // GFC 700 synced the reference to the CURRENT vertical speed, 0, and the aeroplane sat
-    // level while the pilot had heard 500. The 0 settled inside the 500's own-write grace
-    // and was dropped as MSFSBA's own echo.
+    // ⚠️ A mode that syncs its target makes the target somebody else's news (DA40A-24). Type a
+    // vertical speed of 500, then press VS: the GFC 700 syncs the reference to the CURRENT
+    // vertical speed, 0. That 0 settles inside the 500's own-write grace, and dropping it as
+    // MSFSBA's own echo would leave the aeroplane level while the pilot has heard 500.
     [Theory]
     [InlineData("DA40_AP_VS", true, "DA40_AP_VS_SET")]
     [InlineData("DA40_AP_FLC", true, "DA40_AP_IAS_SET")]
@@ -76,10 +75,10 @@ public class CowsDA40RadioOwnWriteScopeTests
         Assert.True(def.WrittenByUs("DA40_AP_VS_SET", System.DateTime.UtcNow));
     }
 
-    // ⚠️ WHAT THE PILOT LAST HEARD IS WHAT A SETTER SAID. MTL climb, 2026-10-19: FLC pressed,
-    // 76 typed ("Selected airspeed 76 knots"), and the GFC 700 synced the reference back to the
-    // current 70. The 70 matched the last SETTLED value, so it was dropped as noise, and the
-    // queued echo 76 was spoken instead - "Selected airspeed 76" over a target of 70.
+    // ⚠️ What the pilot last heard is what a setter said (DA40A-25). Press FLC and type 76, and
+    // the GFC 700 syncs the reference back to the current 70. Compared with the last SETTLED
+    // value the 70 looks like noise, and the queued echo would be spoken instead: "Selected
+    // airspeed 76" over a target of 70.
     [Fact]
     public void AFlcSyncBackToTheOldSpeedIsSpokenAsTheSpeedItReallyIs()
     {

@@ -197,7 +197,7 @@ public class DA40PerformanceTableTests
     }
 
     /// <summary>
-    /// ⚠️ THE ONLY BATCHED KEY ON AMBIENT TEMPERATURE. Two keys on one SimVar corrupt the
+    /// ⚠️ The only batched key on AMBIENT TEMPERATURE. Two keys on one SimVar corrupt the
     /// continuous batch, which sorts by name - so this one rides it and the cabin and
     /// ice/pitot readouts stay OnRequest. It is silent: a temperature is a number.
     /// </summary>

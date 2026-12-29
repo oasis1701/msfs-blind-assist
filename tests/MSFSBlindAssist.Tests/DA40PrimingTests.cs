@@ -34,8 +34,8 @@ public class DA40PrimingTests
     [Fact]
     public void AMixtureCutShutdownLeavesTheEngineFlooded()
     {
-        // The cylinders as read after the pilot's own shutdown: 1.2 g each, three times the
-        // charge — while the vendor's gauge was saying 78 %.
+        // The cylinders as read after a mixture-cut shutdown: 1.2 g each, three times the
+        // charge — while the vendor's gauge says 78 %.
         var cyl = new[] { 1.30636, 1.18515, 1.16882, 1.14722 };
         Assert.Equal(PrimeState.Flooded, DA40Priming.Classify(cyl, Atom, Evap));
     }
@@ -74,9 +74,9 @@ public class DA40PrimingTests
     [Fact]
     public void FloodedNamesTheCylindersOverTheirLine()
     {
-        // VCBI, 2026-10-15, the AFM's cold-start priming: "Flooded, 2.5 grams in the cylinders,
-        // 3.2 needed" - flooded with LESS than the charge, because one cylinder was over its
-        // line (the model's OR). Saying which cylinder makes the sentence add up.
+        // The AFM's cold-start priming can leave "Flooded, 2.5 grams in the cylinders, 3.2
+        // needed" (measured live) - flooded with LESS than the charge, because one cylinder is
+        // over its line (the model's OR). Saying which cylinder makes the sentence add up.
         var cyl = new[] { 0.1, 0.1, 0.1, 0.5 };
         Assert.Equal(new[] { 4 }, DA40Priming.FloodedCylinders(cyl, Atom, Evap));
         Assert.Equal("Flooded, cylinder 4 over its line, 0.8 grams in the cylinders, 1.5 needed",

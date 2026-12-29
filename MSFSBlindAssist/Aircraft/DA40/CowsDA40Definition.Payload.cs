@@ -208,10 +208,8 @@ public partial class CowsDA40Definition
             }
 
             case "DA40_PAYLOAD_BAGGAGE_CHECK":
-                // ⚠️ BOTH UNITS, LIKE EVERY OTHER WEIGHT ON THIS PANEL. This row alone read
-                // "Baggage Limit: 0 of 66 pounds" while Gross Weight and Weight Margin beside
-                // it gave pounds AND kilograms - so the one number a pilot compares against a
-                // bag on a scale was in the unit they had not chosen.
+                // ⚠️ Both units, like every other weight on this panel: it is the one number a
+                // pilot compares against a bag on a scale.
                 displayText = value > BaggageMaxLb
                     ? $"{value:0} pounds, {value * KgPerLb:0} kilograms — OVER the " +
                       $"{BaggageMaxLb:0} pound, {BaggageMaxLb * KgPerLb:0} kilogram limit"

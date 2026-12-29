@@ -30,8 +30,8 @@ internal static class DA40FoTestData
 
     /// <summary>
     /// A package-backed test skips only when the package is really absent: a file that is found and
-    /// still loads nothing is the bug. "Null, so return" passed every one of these on a PC with the
-    /// package while the Windows-1252 declaration made every load throw (DA40S-14).
+    /// still loads nothing is a bug. Never skip on null alone: a load that always throws would then
+    /// pass every one of these on a PC with the package (DA40S-14).
     /// </summary>
     public static void AssertNotInstalled(DA40Variant v)
         => Xunit.Assert.True(NativeChecklistReader.FindChecklistFile(Code(v)) is null,

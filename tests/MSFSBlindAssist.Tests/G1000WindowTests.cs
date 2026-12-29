@@ -110,7 +110,7 @@ public class G1000WindowTests
         Assert.Equal("Fahrenheit, list item, selected", rig.Row);
     }
 
-    /// <summary>"Select Approach" opens its page with the list of approaches already over it (measured 2026-12-29).</summary>
+    /// <summary>"Select Approach" opens its page with the list of approaches already over it (measured live).</summary>
     [Fact]
     public void AListThatOpensWithItsPageIsNamedAndSoIsThePageOnceTheListCloses()
     {
@@ -301,7 +301,7 @@ public class G1000WindowTests
     }
 
     /// <summary>The box closes the window that is open before it opens the next, so going back to an earlier one is an opening
-    /// too. It was heard as "Timer and References closed" (DA40, 2026-12-29).</summary>
+    /// too, never "Timer and References page closed" (DA40G-40).</summary>
     [Fact]
     public void ThePfdsPageBoxAlwaysNamesTheWindowItOpens()
     {

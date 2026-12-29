@@ -8,21 +8,16 @@ namespace MSFSBlindAssist.Tests;
 ///
 /// The load-bearing one is <see cref="EveryPanelHasAControlsEntry"/>: MainForm's panel
 /// build returns early for any panel missing from GetPanelControls(), so a panel named
-/// in GetPanelStructure() but absent from BuildPanelControls() renders COMPLETELY BLANK
-/// with no error anywhere. That trap cost the HS787 seven empty Flight Data panels
-/// (docs/hs787.md), and it is silent — only a test catches it.
-/// </summary>
-/// ⚠️ CORRECTION: "CACHED" IS NOT THE SAME AS "BATCH-COVERED", AND THIS FILE USED TO CONFLATE
-/// THEM. The predicate below was Continuous AND IsAnnounced AND NOT ExcludeFromBatch, which is
-/// the test for riding the shared 1 Hz BATCH. The CACHE is wider: SetupDataDefinitions gives an
-/// ExcludeFromBatch var its OWN periodic subscription, and its deliveries land in
-/// ProcessIndividualVariableResponse, which writes lastVariableValues exactly as the batch path
-/// does. So a per-var subscription caches too - verified in that method, not inferred.
+/// in GetPanelStructure() but absent from BuildPanelControls() renders completely blank
+/// with no error anywhere (docs/hs787.md) — only a test catches it.
 ///
-/// It matters because the fast radio and altimeter subscales are ExcludeFromBatch ON PURPOSE:
-/// that is what earns them a SIM_FRAME subscription instead of a 1 Hz sample. Under the old
-/// predicate every one of them read as "not cached" and this test failed on a change that was
-/// correct.
+/// ⚠️ "Cached" is not the same as "batch-covered" (DA40S-1). The shared 1 Hz batch carries a
+/// variable that is Continuous AND IsAnnounced AND NOT ExcludeFromBatch; the cache is wider.
+/// SetupDataDefinitions gives an ExcludeFromBatch var its own periodic subscription, and its
+/// deliveries land in ProcessIndividualVariableResponse, which writes lastVariableValues
+/// exactly as the batch path does. The radio frequencies and the altimeter subscales are
+/// ExcludeFromBatch on purpose; the subscales ride SIM_FRAME through it instead of a 1 Hz sample.
+/// </summary>
 public class CowsDA40PanelStructureTests
 {
     private static CowsDA40Definition Ng() => new(DA40Variant.NG);
@@ -75,8 +70,8 @@ public class CowsDA40PanelStructureTests
     public void BothVariantsShareTheCommonSections()
     {
         // No G1000 sections: the displays are driveable and scrapeable in their own
-        // right, and the radios and transponder can ONLY be tuned there, so the G1000
-        // gets a display window rather than panels that would be a worse copy of it.
+        // right, so the G1000 gets a display window rather than panels that would be a
+        // worse copy of it.
         var expected = new[]
         {
             "Instrument Panel", "Center Console", "Circuit Breakers",
@@ -129,8 +124,9 @@ public class CowsDA40PanelStructureTests
     public void AltitudeIsIncrementDecrement_BecauseTheGfc700HasNoAbsoluteSet()
     {
         // Measured on the aircraft: AP_ALT_VAR_SET_ENGLISH ignores its parameter and
-        // adds +1000 ft; AP_ALT_VAR_INC/_DEC are +/-100 ft. There is no absolute set,
-        // so SetValue would silently do the wrong thing.
+        // steps the preselect, by +1000 ft on one pass and +100 ft on another;
+        // AP_ALT_VAR_INC/_DEC are +/-100 ft. There is no absolute set, so SetValue would
+        // silently do the wrong thing.
         Assert.Equal(MSFSBlindAssist.Aircraft.FCUControlType.IncrementDecrement,
                      Ng().GetAltitudeControlType());
     }
@@ -301,7 +297,7 @@ public class CowsDA40PanelStructureTests
         Assert.DoesNotContain("DA40_XLS_MIXTURE_SET", controls);
         Assert.DoesNotContain("DA40_XLS_PROP_SET", controls);
 
-        // The REGIME leads, because it changes what every row under it means: with
+        // The regime leads, because it changes what every row under it means: with
         // automixture on the lever is choosing an air/fuel ratio rather than driving the
         // valve, and the engine cannot be flooded at all. The lean assist follows it -
         // it is what a pilot actually leaning is listening for.
@@ -317,7 +313,7 @@ public class CowsDA40PanelStructureTests
 
     // Engine Start panel (XLS) - the start scan: readiness first, then what a pilot watches
     // while the starter turns. The ignition key is NOT here: on the XLS it is also the L/R/BOTH
-    // selector for the run-up, and one control on two panels is the heading-bug mistake.
+    // selector for the run-up, and one control belongs on one panel.
     [Fact]
     public void XlsEngineStartIsTheStartScan_AndTheKeyStaysOnMagnetos()
     {
@@ -438,7 +434,7 @@ public class CowsDA40PanelStructureTests
         Assert.Contains("DA40_ECU_VOTER", controls);
         Assert.Contains("DA40_ECU_TEST", controls);
 
-        // ONE BUTTON, TWO FUNCTIONS. The aircraft's own Tips and Help page: "Reseting
+        // One button, two functions. The aircraft's own Tips and Help page: "Reseting
         // failures/Charging battery - Press and hold the ECU test button for 10 seconds
         // with the engine master turned off." Same button as the test, told apart by the
         // engine master and the duration, so it earns its own control rather than a
@@ -623,7 +619,7 @@ public class CowsDA40PanelStructureTests
     {
         // COWS 1.2.0: NG alternate air draws warm air from behind the radiator, so the
         // induction air temperature is what shows the door doing something. (1.1.5's
-        // ENG_ALT_AIR_FACTOR, which this row used to read, no longer exists.)
+        // ENG_ALT_AIR_FACTOR no longer exists.)
         Assert.Contains("DA40_ICE_INDUCTION_TEMP", Ng().GetPanelDisplayVariables()["Ice and Pitot"]);
         Assert.Equal("ENG_INT_AIR_TEMP:1", Ng().GetVariables()["DA40_ICE_INDUCTION_TEMP"].Name);
     }
@@ -633,24 +629,21 @@ public class CowsDA40PanelStructureTests
     // ==============================================================================
 
     /// <summary>
-    /// Controls whose value is a NUMBER rather than a state.
-    /// Adding one here is a deliberate decision that its value is a NUMBER to be read, not
-    /// an event to be announced.
+    /// Controls whose value is a number rather than a state, exempt from the rule that a
+    /// switch must announce. Adding one here is a deliberate decision.
     ///
     /// The line is not "is it numeric" — the standby altimeter subscale is numeric and DOES
-    /// announce, because it is DIALLED to discrete settings and each change is one
+    /// announce, because it is dialled to discrete settings and each change is one
     /// deliberate act. These are different: the lever and the trim are swept by hardware,
     /// and a payload station runs continuously while GSX boards passengers. Announcing any
     /// of them would speak a new number several times a second over everything else.
     /// </summary>
     private static readonly string[] SilentNumericControls =
     {
-        // ⚠️ WRITE-ONLY TRANSACTION FIELDS. These are not switches and have no state of
+        // ⚠️ Write-only transaction fields. These are not switches and have no state of
         // their own to mirror: the pilot types how many gallons they want in a tank and
-        // the fuel goes in. What the tank actually HOLDS is DA40_FUEL_MAIN_ACTUAL and
-        // DA40_FUEL_AUX_ACTUAL, which ARE Continuous and announced - so a tank filling
-        // from GSX, or draining through a leak, still speaks. Announcing the request as
-        // well would say the same number twice.
+        // the fuel goes in. What the tank actually holds is DA40_FUEL_MAIN_ACTUAL and
+        // DA40_FUEL_AUX_ACTUAL, which are cached for the readouts and silent.
         "DA40_FUEL_MAIN_LOAD_SET",
         "DA40_FUEL_AUX_LOAD_SET",
         // The XLS tank loads: the same typed-gallons transaction, left and right.
@@ -665,23 +658,23 @@ public class CowsDA40PanelStructureTests
         "DA40_PAYLOAD_REAR_LEFT_SET",
         "DA40_PAYLOAD_REAR_RIGHT_SET",
         "DA40_PAYLOAD_BAGGAGE_SET",
-        // The autopilot's selected values. Each is a NUMBER the pilot types, not a
-        // switch: the altitude preselect sweeping past on a hardware knob would otherwise
-        // announce every hundred feet, and the heading bug every degree.
+        // The autopilot's selected values. Each is a number, not a switch: the altitude
+        // preselect sweeping past on a hardware knob would otherwise announce every hundred
+        // feet, and the heading bug every degree. NoteRadioChange speaks the value the knob
+        // settles on.
         "DA40_AP_ALT_SET", "DA40_AP_VS_SET", "DA40_AP_IAS_SET",
         "DA40_AP_HDG_SET", "DA40_AP_CRS_SET",
-        // ⚠️ A WRITE-ONLY PROXY, not a silent switch. DA40_G1000_BARO_SET exists only to
+        // ⚠️ A write-only proxy, not a silent switch. DA40_G1000_BARO_SET exists only to
         // give MainForm a key containing "_SET" so the G1000 subscale gets a text box
         // instead of a bare button; it binds no SimVar of its own. The announcing is done
         // by DA40_G1000_BARO, the readout it is seeded from, which has the baro settle
         // announcer on it - so an external change to the subscale IS spoken, just not by
         // this key.
         "DA40_G1000_BARO_SET",
-        // Radio frequencies and courses: numbers, typed once.
+        // Radio frequencies: numbers, spoken once settled, as above.
         "DA40_RADIO_COM1_SET", "DA40_RADIO_COM2_SET",
         "DA40_RADIO_NAV1_SET", "DA40_RADIO_NAV2_SET",
-        // Failure SEVERITIES. Nothing outside MSFSBA sets these, so there is no background
-        // change to miss, and a percentage is a number to be read like any other.
+        // Failure severities: a percentage is a number to be read like any other.
         "DA40_FAIL_CHT_BAFFLE",
         "DA40_FAIL_VACC_LEAK",
         "DA40_FAIL_FUEL_PUMP",
@@ -752,24 +745,23 @@ public class CowsDA40PanelStructureTests
             .Where(k => vars[k].IsAnnounced)
             .Where(k => !CowsDA40Definition.SilentCachedReadoutKeys.Contains(k))
             // The radio frequencies are the deliberate exception. They carry IsAnnounced
-            // because batch membership REQUIRES it - without it the cache was empty, which
-            // is exactly why a swap announced a frequency the radio did not hold - but
-            // they never reach the generic announcer: NoteRadioChange intercepts them and
-            // speaks the settled value the RADIO reported.
+            // because the cache requires it - without it a swap would announce a frequency
+            // the radio does not hold - but they never reach the generic announcer:
+            // NoteRadioChange intercepts them and speaks the settled value the radio reported.
             .Where(k => !CowsDA40Definition.RadioAnnouncedKeys.Contains(k))
-            // ENGINE HEALTH is the same shape of exception, one step further on. These
-            // carry IsAnnounced to reach the batch, and NoteEngineHealth intercepts them:
+            // Engine health is the same shape of exception. These carry IsAnnounced to
+            // reach the batch, and NoteEngineHealth intercepts them:
             // health sitting at 100 percent is not news and a percentage that drifts would
             // chatter, so only a material FALL speaks. That is a number worth interrupting
             // a pilot for - damage happens during something, and the moment it starts is
             // the moment they can still do something about it.
             .Where(k => !CowsDA40Definition.HealthKeyNames.Contains(k))
-            // GRADED values - the coolant leak, the turbo, the boost leak and the induction
-            // filter restriction. Percentages that CLIMB, whose onset is the news and whose
-            // value is not, so NoteGradedFailure intercepts them and speaks once when they
-            // start rather than on every percent.
+            // Graded values - the induction filter restriction. A percentage that climbs,
+            // whose onset is the news and whose value is not, so NoteGradedFailure
+            // intercepts it and speaks the onset and a material worsening, never every
+            // percent.
             .Where(k => !CowsDA40Definition.GradedFailureKeys.Contains(k))
-            // A DESCRIBED STATE IS NOT A NUMERIC READOUT, and this test is about numbers.
+            // A described state is not a numeric readout, and this test is about numbers.
             // The standby gyro's CAGED and TOPPLED flags carry ValueDescriptions and are
             // 0/1: an instrument that has been caged, or has tumbled and is showing a
             // plausible lie, interrupts a sighted pilot the moment they look at it, so by
@@ -871,19 +863,19 @@ public class CowsDA40PanelStructureTests
         // The standby subscale is SEPARATE from the G1000's, which is why the AFM descent
         // check reads "Altimeters (2) SET".
         //
-        // It READS THE MIRROR and WRITES THE INPUT, this aeroplane's own rule. The input,
+        // It reads the mirror and writes the input, this aeroplane's own rule. The input,
         // L:KOHLSMAN SETTING HG:2, carries a space and a colon - a stock-SimVar shape that
         // defeats both normal paths at once (SetLVar's data-def fallback lands on the
         // STOCK SimVar of that name, and a data-def read in "inHg" converts a raw number
-        // and returned zero). L:STATE_BARO2 is the airframe's own mirror of the same
+        // and returns zero). L:STATE_BARO2 is the airframe's own mirror of the same
         // subscale with a clean name, so it reads through the ordinary path; the write
         // goes to the input via SetStandbyBaro.
         var v = Ng().GetVariables()["DA40_STBY_ALTIMETER_SET"];
 
         Assert.Equal("STATE_BARO2", v.Name);
 
-        // "number", never a pressure unit: an L:var holds a raw number and SimConnect
-        // would convert it. This is the assertion that pins the reported zero.
+        // "number", never a pressure unit: an L:var holds a raw number, SimConnect would
+        // convert it, and the row would read zero.
         Assert.Equal("number", v.Units);
         // Typed entry, not a slider — see StandbyAltimeterIsTypedNotASlider. The 28.00 to
         // 31.50 travel is enforced on the write instead, where it belongs.
@@ -968,7 +960,7 @@ public class CowsDA40PanelStructureTests
     public void StandbyAltimeterIsTypedNotASlider()
     {
         // MainForm's TrackBar is hardcoded 0-100 and maps the value as a percentage of the
-        // slider range, so a subscale rendered as one reported "0 to 100" instead of
+        // slider range, so a subscale rendered as one would report "0 to 100" instead of
         // 28 to 31.5. The key ends in _SET, which gives a typed entry instead.
         var v = Ng().GetVariables()["DA40_STBY_ALTIMETER_SET"];
 
@@ -1019,18 +1011,16 @@ public class CowsDA40PanelStructureTests
         // mute nothing.
         var vars = Ng().GetVariables();
 
-        // THE G1000 SUBSCALE IS THE EXCEPTION, and deliberately so. It used to be silent
-        // plumbing, which is exactly why a subscale changed on external hardware said
-        // nothing at all. It now announces once the knob settles, so it MUST have a Ctrl+M
-        // row - a checkbox that silences nothing should not exist, and the converse is
-        // that one which does, must.
+        // The G1000 subscale is not silent plumbing: silencing it would leave a subscale
+        // changed on external hardware unspoken. It announces once the knob settles, so it
+        // must have a Ctrl+M row.
         Assert.False(vars["DA40_G1000_BARO"].ExcludeFromMonitorManager);
         Assert.True(vars["DA40_G1000_BARO"].IsAnnounced);
         Assert.DoesNotContain("DA40_G1000_BARO", CowsDA40Definition.SilentCachedReadoutKeys);
 
-        // DA40_FLAPS_POSITION is NOT plumbing any more. The Flaps panel promoted the same
-        // key into its selector control rather than defining a second copy, so it now
-        // announces external changes and earns its Ctrl+M row like every other switch.
+        // DA40_FLAPS_POSITION is the Flaps panel's selector control as well as a readout's
+        // variable, so it announces external changes and earns its Ctrl+M row like every
+        // other switch.
         Assert.False(vars["DA40_FLAPS_POSITION"].ExcludeFromMonitorManager);
         Assert.True(vars["DA40_FLAPS_POSITION"].IsAnnounced);
     }
@@ -1218,9 +1208,8 @@ public class CowsDA40PanelStructureTests
     [Fact]
     public void FlapPositionIsDefinedExactlyOnce()
     {
-        // It was registered in Shared.cs for the L readout before the panel existed, and
-        // the panel PROMOTED it rather than adding a second copy. Two Continuous batched
-        // keys sharing one SimVar Name shift every later variable's struct slot.
+        // The L readout and the Flaps panel share one key. Two Continuous batched keys
+        // sharing one SimVar Name shift every later variable's struct slot.
         var vars = Ng().GetVariables();
 
         var sharingTheName = vars
@@ -1265,7 +1254,7 @@ public class CowsDA40PanelStructureTests
     [InlineData("DA40_FLAPS_LIMIT_SPEED")]
     public void EveryRowComputedFromTheTravelsIsListedAfterBothSides(string key)
     {
-        // The transit row was listed FIRST, so it described the previous refresh's travel:
+        // Listed above them, the transit row would describe the previous refresh's travel:
         // "Travelling, 0 percent" while both side rows below it already read 40.
         var display = Ng().GetPanelDisplayVariables()["Flaps"];
 
@@ -1292,29 +1281,17 @@ public class CowsDA40PanelStructureTests
     // ==============================================================================
 
     /// <summary>
-    /// Panels that are in the structure but not built yet, on EITHER variant. Every name
-    /// here renders as an empty panel today, which is the price of publishing the whole
-    /// roadmap up front - but it has to be a DELIBERATE price, listed, and it has to
-    /// shrink.
+    /// Panels that are in the structure but have nothing in them on either variant (DA40-12).
+    /// A name here renders as an empty panel, so an entry is a deliberate choice. Empty:
+    /// every panel is built.
     /// </summary>
     private static readonly string[] NotBuiltYet =
     {
-        // Center Console
-        // Cabin
-        // (The Autopilot section's GFC 700 and Flight Director panels were on this list
-        // and are now BUILT - the list shrank, which is what it is for.)
     };
 
     /// <summary>
-    /// Panels the XLS additionally has nothing behind yet. Three of them - Engine Start,
-    /// Power and Levers, Fuel System - are BUILT, but only for the NG: the Lycoming has a
-    /// magneto key rather than a FADEC start, three levers rather than one, and a
-    /// left/right tank selector rather than a transfer pump, so none of the NG code can
-    /// be reused as-is. The XLS comes after the NG is finished, by plan, and until then
-    /// this list is what stops those empty panels being mistaken for broken ones.
+    /// The same list for panels that are empty on the XLS only. Empty: every panel is built.
     /// </summary>
-    // Magnetos came off this list first: it is the ignition key and the starter in one,
-    // built from the run-up on the live aircraft (docs/da40-xls-variables.md).
     private static readonly string[] NotBuiltYetOnXls = Array.Empty<string>();
 
     private static bool IsKnownUnbuilt(DA40Variant variant, string panel)
@@ -1327,9 +1304,7 @@ public class CowsDA40PanelStructureTests
     public void EveryPanelInTheStructureIsBuiltOrKnownUnbuilt(DA40Variant variant)
     {
         // A panel with no controls and no status rows renders BLANK, and a blank panel is
-        // indistinguishable from a broken one. This is how a "Fuel Transfer" panel from
-        // the planning sketch survived being folded into Fuel System and was reported
-        // live as empty.
+        // indistinguishable from a broken one.
         var def = new CowsDA40Definition(variant);
         var controls = def.GetPanelControls();
         var display = def.GetPanelDisplayVariables();
@@ -1401,9 +1376,8 @@ public class CowsDA40PanelStructureTests
     {
         // The B, F, L and W keys read these. SimConnectManager caches by VARIABLE KEY, and
         // only Continuous variables are in the cache at all — an OnRequest one is polled
-        // only while its own panel is open. Both halves of that bit MSFSBA live: the keys
-        // were passing SimVar NAMES to a key-keyed cache and reporting a full aeroplane as
-        // "0 hectopascals" and "0.0 gallons".
+        // only while its own panel is open. A SimVar name passed to the key-keyed cache
+        // finds nothing, which read as 0 reports a full aeroplane as "0.0 gallons".
         var vars = new CowsDA40Definition(variant).GetVariables();
 
         foreach (var key in new[]
@@ -1436,9 +1410,9 @@ public class CowsDA40PanelStructureTests
         // its circuit). Plus a centring reference.
         var controls = new CowsDA40Definition(variant).GetPanelControls()["Elevator Trim"];
 
-        // AP DISC lives HERE rather than waiting for the Autopilot panel: its other job
-        // is the trim interrupt, which is what the before-takeoff check exercises, and it
-        // needs nothing from the autopilot to work.
+        // AP DISC lives here rather than on the Autopilot panel: its other job is the trim
+        // interrupt, which is what the before-takeoff check exercises, and it needs nothing
+        // from the autopilot to work.
         Assert.Equal(new[]
         {
             "DA40_TRIM_SET",
@@ -1453,8 +1427,7 @@ public class CowsDA40PanelStructureTests
     public void TrimSettingIsATypedEntryNotASlider()
     {
         // The range is -100 to +100 and MainForm's TrackBar is hardcoded 0-100, mapping
-        // the value as a percentage of its own range. The standby altimeter shipped that
-        // bug once already.
+        // the value as a percentage of its own range.
         var v = Ng().GetVariables()["DA40_TRIM_SET"];
 
         Assert.False(v.RenderAsSlider);
@@ -1488,9 +1461,8 @@ public class CowsDA40PanelStructureTests
     public void TrimPositionUsesTheSharedElevatorTrimVariable()
     {
         // MSFSBA already reads ELEVATOR TRIM POSITION for every aircraft and announces it
-        // as "Trim up 1.74". A DA40 copy of the same SimVar was a second key on one
-        // quantity, and it disagreed with the announcement because Format defaults to
-        // "F0": the scan read whole degrees.
+        // as "Trim up 1.74". A DA40 copy of the same SimVar would be a second key on one
+        // quantity, free to disagree with the announcement.
         var def = Ng();
 
         Assert.Contains("MON_ElevatorTrim", def.GetPanelDisplayVariables()["Elevator Trim"]);
@@ -1504,8 +1476,8 @@ public class CowsDA40PanelStructureTests
     {
         // SimVarDefinition.Format DEFAULTS to "F0". A readout that leaves it alone reads
         // whole numbers, which for degrees, bar, inches or gallons is a silently wrong
-        // value rather than a rounded one - it is how the trim row came to say "1" while
-        // the announcement said 1.74.
+        // value rather than a rounded one: a trim row would say "1" while the announcement
+        // says 1.74.
         var fractional = new[] { "degrees", "bar", "inHg", "gallons", "volts", "amperes" };
 
         var wrong = new CowsDA40Definition(variant).GetVariables()
@@ -1574,7 +1546,7 @@ public class CowsDA40PanelStructureTests
     [InlineData(DA40Variant.XLS)]
     public void AudioPanelCarriesWhatTheAudioPanelDoes(DA40Variant variant)
     {
-        // The GMA 1347 sits BETWEEN the displays, on neither screen, so the display windows
+        // The GMA 1347 sits between the displays, on neither screen, so the display windows
         // cannot press it: every key the model gives a push node is here (the MIC pair as
         // Transmit Radio), with the PFD's VOL knobs per radio and the headset jack - the
         // only audio item COWS models on its own.
@@ -1617,13 +1589,9 @@ public class CowsDA40PanelStructureTests
     {
         // Format defaults to "F0", which would render 121.500 as a bare "121".
         //
-        // ⚠️ THE AUDIO PANEL NO LONGER DEFINES THESE - it SHOWS the Radios panel's keys.
-        // It used to re-register COM ACTIVE FREQUENCY:1 and :2 under DA40_AUDIO_* while the
-        // Radios panel already carried them as DA40_RADIO_*, one Continuous on its own
-        // SIM_FRAME subscription and the other OnRequest, both asking the sim for the same
-        // name. The Radios panel then read "COM 2 Active: --" while the Audio panel showed
-        // that very frequency correctly. One key per SimVar; a display row needs a KEY, not
-        // a definition of its own.
+        // ⚠️ The Audio panel shows the Radios panel's keys and never defines its own for COM
+        // ACTIVE FREQUENCY:1 and :2. One key per SimVar; a display row needs a KEY, not a
+        // definition of its own.
         var def = Ng();
         foreach (var key in new[] { "DA40_RADIO_COM1_ACTIVE", "DA40_RADIO_COM2_ACTIVE" })
         {
@@ -1641,11 +1609,10 @@ public class CowsDA40PanelStructureTests
     [InlineData(DA40Variant.XLS)]
     public void CabinHeatAndVentHasItsTwoLevers(DA40Variant variant)
     {
-        // This panel was WRONGLY DELETED once, on a sweep that concluded COWS modelled
-        // neither. Both are there, inside Component ID="PASSENGER" - named after the
+        // COWS models both levers, inside Component ID="PASSENGER" - named after the
         // occupants rather than the system - and the air lever's node is called
         // PRESSURIZATION_Switch_Bleed on an aeroplane with no pressurization at all.
-        // Searching for the system found nothing; the Asobo templates are what name it.
+        // Searching the package for the system finds nothing; the Asobo templates name it.
         var controls = new CowsDA40Definition(variant).GetPanelControls()["Cabin Heat and Vent"];
 
         Assert.Equal(new[] { "DA40_CABIN_HEAT_SET", "DA40_CABIN_AIR_SET" }, controls.ToArray());
@@ -1686,13 +1653,12 @@ public class CowsDA40PanelStructureTests
     [InlineData(DA40Variant.XLS)]
     public void EveryVariableReadFromTheCacheIsBatchEligible(DA40Variant variant)
     {
-        // CONTINUOUS ALONE IS NOT ENOUGH. Batch membership - the thing that actually gets
-        // a variable polled and cached - is Continuous AND IsAnnounced. ⚠️ It is NOT "and not
-        // ExcludeFromBatch": that flag chooses the shared 1 Hz batch or a per-var
-        // subscription, and BOTH end in lastVariableValues. A Continuous variable with
-        // IsAnnounced false falls to the individual-data-def branch, which is only read on
-        // request, so it never reaches the cache: that is why B, F and W answered "not
-        // available yet" even after being pointed at the right keys.
+        // Continuous alone is not enough: what gets a variable polled and cached is
+        // Continuous AND IsAnnounced. ⚠️ It is NOT "and not ExcludeFromBatch": that flag
+        // chooses the shared 1 Hz batch or a per-var subscription, and both end in
+        // lastVariableValues. A Continuous variable with IsAnnounced false falls to the
+        // individual-data-def branch, which is only read on request, so it never reaches
+        // the cache and its readout key answers "not available yet".
         var vars = new CowsDA40Definition(variant).GetVariables();
 
         foreach (var key in new[]
@@ -1706,13 +1672,9 @@ public class CowsDA40PanelStructureTests
             var v = vars[key];
             Assert.Equal(MSFSBlindAssist.SimConnect.UpdateFrequency.Continuous, v.UpdateFrequency);
             Assert.True(v.IsAnnounced, $"{key} is Continuous but not IsAnnounced, so it is never batched or cached");
-            // ⚠️ ExcludeFromBatch is NOT checked, and asserting it here was wrong. It decides
-            // WHICH subscription carries the variable, not whether it is cached: an excluded
-            // var gets its OWN periodic subscription and its deliveries land in
-            // ProcessIndividualVariableResponse, which writes lastVariableValues exactly as
-            // the batch path does. The fast radio and altimeter subscales are excluded ON
-            // PURPOSE - that is what earns them SIM_FRAME instead of a 1 Hz sample - and this
-            // line failed them for being faster.
+            // ⚠️ Never assert ExcludeFromBatch here: it decides which subscription carries the
+            // variable, not whether it is cached (see the class summary), and the altimeter
+            // subscales are excluded on purpose.
         }
     }
 
@@ -1801,10 +1763,9 @@ public class CowsDA40PanelStructureTests
     [InlineData(DA40Variant.XLS)]
     public void ThereIsNoCopilotBreakerPanelOrG1000Panel(DA40Variant variant)
     {
-        // Both were planning sketches. The aeroplane has no copilot breaker set, and
-        // everything a G1000 panel would carry is ON the displays - which are clickable
-        // and driveable over the Coherent debugger, and are the ONLY way to tune the
-        // radios and the transponder. The G1000 gets a display window instead.
+        // The aeroplane has no copilot breaker set, and everything a G1000 panel would
+        // carry is ON the displays - which are clickable and driveable over the Coherent
+        // debugger. The G1000 gets a display window instead.
         var panels = new CowsDA40Definition(variant).GetPanelStructure()
             .SelectMany(section => section.Value)
             .ToList();
@@ -1814,11 +1775,10 @@ public class CowsDA40PanelStructureTests
         Assert.DoesNotContain("CAS Messages", panels);
         Assert.DoesNotContain("Engine Indication", panels);
 
-        // The fuel calculator stays forbidden for the same reason, and it is worth saying
-        // why out loud: it WAS added as a panel once, caught here, and removed. It is a
-        // readout the Engine page already draws and the display window already reads.
-        // "Aircraft Options" is the deliberate exception beside it - those are SETTINGS a
-        // pilot changes, not values a display shows.
+        // The fuel calculator is forbidden for the same reason: it is a readout the Engine
+        // page already draws and the display window already reads. "Aircraft Options" is the
+        // deliberate exception - those are settings a pilot changes, not values a display
+        // shows.
         Assert.DoesNotContain("Fuel Calculator", panels);
     }
 
@@ -1859,8 +1819,8 @@ public class CowsDA40PanelStructureTests
     [Fact]
     public void DoorsAreRegisteredAsSimVarsNotLVars()
     {
-        // A name with a space and a colon is a STOCK SimVar. Force-registering one as an
-        // L:var once broke A380 detection outright.
+        // INTERACTIVE POINT OPEN:n is a STOCK SimVar. Registering it as an L:var corrupts
+        // SimConnect registration (VAR-2).
         foreach (var key in new[] { "DA40_DOOR_CANOPY", "DA40_DOOR_REAR",
                                     "DA40_DOOR_STORM_L", "DA40_DOOR_STORM_R" })
         {
@@ -1883,10 +1843,9 @@ public class CowsDA40PanelStructureTests
     [InlineData(DA40Variant.XLS)]
     public void TheEltIsExposed(DA40Variant variant)
     {
-        // An earlier audit concluded the ELT had no interactive component and there was
-        // nothing to expose. It does - the component is named SAFETY, after the system
-        // rather than the switch, which is how it was missed. The shutdown checklist item
-        // is "ELT check not transmitting", so the state is the whole point.
+        // The ELT's interactive component is named SAFETY, after the system rather than the
+        // switch, so a search for "ELT" misses it. The shutdown checklist item is "ELT check
+        // not transmitting", so the state is the whole point.
         var def = new CowsDA40Definition(variant);
 
         Assert.Equal(new[] { "DA40_ELT" }, def.GetPanelControls()["ELT"].ToArray());
@@ -1909,17 +1868,15 @@ public class CowsDA40PanelStructureTests
 
         Assert.Contains("DA40_CABIN_OAT", display);
 
-        // ⚠️ THE COOLANT ROW USED TO BE ITS OWN DEFINITION ON DISP_CT AND READ 0 C WITH THE
-        // ENGINE HOT. Measured live against a running engine whose EIS coolant gauge sat at
-        // 59 per cent of its arc: DISP_CT = 0, DISP_WT = 81. It now shows the Engine Start
-        // panel's key, which was on DISP_WT all along - a display row needs a KEY, not a
-        // definition of its own.
+        // ⚠️ The coolant row is the Engine Start panel's key, on DISP_WT. Never DISP_CT, which
+        // reads 0 with the engine hot: measured live with the EIS coolant gauge at 59 per
+        // cent of its arc, DISP_CT = 0 and DISP_WT = 81.
         Assert.Contains("DA40_START_COOLANT_TEMP", display);
         Assert.False(Ng().GetVariables().ContainsKey("DA40_CABIN_HEAT_SOURCE"),
             "The dead DISP_CT definition must not come back.");
 
-        // ⚠️ AND THE XLS MUST NOT GAIN A COOLANT ROW. Its Lycoming is AIR-cooled and takes
-        // cabin heat from an exhaust muff; there is no coolant temperature to show there.
+        // ⚠️ The XLS must not gain a coolant row. Its Lycoming is air-cooled and takes cabin
+        // heat from an exhaust muff; there is no coolant temperature to show there.
         var xls = new CowsDA40Definition(DA40Variant.XLS)
             .GetPanelDisplayVariables()["Cabin Heat and Vent"];
         Assert.Contains("DA40_CABIN_OAT", xls);
@@ -2047,8 +2004,8 @@ public class CowsDA40PanelStructureTests
     public void EveryFailureAnnouncesExceptTheSeverities()
     {
         // A failure appearing without being asked for is the most important background
-        // change this aeroplane can produce. The severities are numbers, so they follow
-        // the numeric rule instead.
+        // change this aeroplane can produce. A severity would be a number and follow the
+        // numeric rule instead, so only rows with described states are checked.
         var vars = Ng().GetVariables();
 
         foreach (var kv in vars.Where(kv => kv.Key.StartsWith("DA40_FAIL_")
@@ -2059,23 +2016,21 @@ public class CowsDA40PanelStructureTests
     }
 
     /// <summary>
-    /// SIX resets, matching the MFD's own Reset Menu one for one - and ⚠️ THE MENU IS NOT
-    /// THE SAME ON BOTH AIRFRAMES, which this test used to assert it was.
+    /// Six resets, matching the MFD's own Reset Menu one for one. ⚠️ The menu is not the same
+    /// on both airframes.
     ///
     /// The COWS POH lists the menu per variant and the two installed packages agree
     /// exactly: RESET_ECU and RESET_WIRE are in the NG's XML and NOT in the XLS's, while
-    /// RESET_FLOOD and RESET_PLUGS are in the XLS's and not the NG's. Giving both variants
-    /// the NG set left the XLS with two buttons that wrote L:vars the aeroplane does not
-    /// have - announcing "ECUs reset" and doing nothing - and made the two it does have
-    /// unreachable. Those two are the expensive ones: the XLS is the variant that can be
-    /// FLOODED, and the one that FOULS PLUGS, which MSFSBA reports per plug with no other
-    /// way to clear.
+    /// RESET_FLOOD and RESET_PLUGS are in the XLS's and not the NG's. The NG set on the XLS
+    /// would be two buttons that write L:vars the aeroplane does not have, announcing "ECUs
+    /// reset" and doing nothing. The XLS is the variant that can be flooded and that fouls
+    /// plugs, so without its own two there would be no panel button to clear either.
     ///
     /// The variable behind Clear Failures is RESET_FAILURES - the vendor document's
-    /// FAILURES_RESET is read by nothing, verified live by watching a raised failure stay
-    /// raised. The state-clearing three are what matter when the aeroplane will not start
-    /// at all: a saved state restored FLAT batteries at VCBI, and only "Reset: ECU" would
-    /// clear an ECU A FAIL the AFM's own procedure could not.
+    /// FAILURES_RESET is read by nothing (verified live: a raised failure stays raised). The
+    /// state-clearing ones matter when the aeroplane will not start at all: a saved state can
+    /// restore flat batteries, and a latched ECU A FAIL clears through "Reset: ECU", not by
+    /// cycling the voter.
     /// </summary>
     [Fact]
     public void ResetIsAlwaysAvailableAndCarriesEachVariantsOwnMenu()
@@ -2110,11 +2065,9 @@ public class CowsDA40PanelStructureTests
     [Fact]
     public void TheXlsDropsOnlyTheFadecFailurePanel()
     {
-        // ⚠️ RULING CHANGED, AND THIS TEST IS THE INVERSION OF WHAT IT SAID. It used to
-        // assert the XLS had no Engine Damage panel either, which was true only because
-        // nobody had built one: the XLS has its OWN per-cylinder failures, fuel failures
-        // and damage accumulators, all measured on the airframe, so all three panels stay
-        // and only FADEC and Sensors goes - the XLS has no FADEC to fail.
+        // The XLS has its own per-cylinder failures, fuel failures and damage accumulators,
+        // all measured on the airframe, so those three panels stay and only FADEC and
+        // Sensors goes - the XLS has no FADEC to fail.
         var xls = Xls().GetPanelStructure()["Simulation"];
 
         Assert.DoesNotContain("FADEC and Sensors", xls);
@@ -2134,18 +2087,16 @@ public class CowsDA40PanelStructureTests
     [InlineData(DA40Variant.XLS)]
     public void TheAutopilotOwnsTheHeadingBugAndCourse(DA40Variant variant)
     {
-        // They are PFD bezel knobs, which is why they began life on the Radios panel
-        // beside the radio knobs. Functionally they are what the autopilot flies, so they
-        // sit with it - and MOVED, never duplicated, which is what the second half pins.
+        // They are PFD bezel knobs beside the radio knobs, but they are what the autopilot
+        // flies, so they sit with it and never on the Radios panel as well (DA40A-4).
         var panels = new CowsDA40Definition(variant).GetPanelControls();
 
         Assert.Contains("DA40_AP_HDG_SET", panels["GFC 700"]);
         Assert.Contains("DA40_AP_CRS_SET", panels["GFC 700"]);
 
-        // ⚠️ THEY ARE GONE ENTIRELY NOW, not merely off this panel. They were defined and
-        // had live setter cases but sat in NO panel, NO display list and NO hotkey, so a
-        // pilot could never reach them - two dead SimConnect definitions duplicating
-        // NAV OBS:1 and AUTOPILOT HEADING LOCK DIR, which is the batch-collision shape.
+        // ⚠️ No DA40_RADIO_* copies are defined at all, not merely kept off the panel: they
+        // would be a second key on NAV OBS:1 and AUTOPILOT HEADING LOCK DIR, which is the
+        // batch-collision shape.
         var all = new CowsDA40Definition(variant).GetVariables();
         Assert.False(all.ContainsKey("DA40_RADIO_HDG_BUG_SET"));
         Assert.False(all.ContainsKey("DA40_RADIO_CRS1_SET"));
@@ -2164,9 +2115,9 @@ public class CowsDA40PanelStructureTests
                      "DA40_RADIO_COM2_SET", "DA40_RADIO_COM2_SWAP",
                      "DA40_RADIO_NAV1_SET", "DA40_RADIO_NAV1_SWAP",
                      "DA40_RADIO_NAV2_SET", "DA40_RADIO_NAV2_SWAP"
-                     // The heading bug and course knob are NOT here any more: they moved
-                     // to the GFC 700 panel, where a pilot selecting heading mode needs
-                     // them. See TheAutopilotOwnsTheHeadingBugAndCourse below.
+                     // The heading bug and course knob are on the GFC 700 panel, where a
+                     // pilot selecting heading mode needs them
+                     // (TheAutopilotOwnsTheHeadingBugAndCourse).
                  })
         {
             Assert.Contains(key, controls);
@@ -2179,10 +2130,10 @@ public class CowsDA40PanelStructureTests
     public void EveryPlainReadoutCarriesItsUnit(DA40Variant variant)
     {
         // MainForm's numeric branch renders anything outside its own little unit switch as
-        // a bare whole number, so the DA40 formats its own readouts. That fallback tested
-        // ValueDescriptions == null, which is NEVER true - SimVarDefinition initialises it
-        // to an EMPTY DICTIONARY - so it was dead from the day it was written and every
-        // readout without its own override rendered as a bare integer ("COM 1 Active: 133").
+        // a bare whole number, so the DA40 formats its own readouts in TryGetDisplayOverride.
+        // Never test ValueDescriptions == null there: SimVarDefinition initialises it to an
+        // EMPTY DICTIONARY, so the test is never true and every readout without its own
+        // override would render as a bare integer ("COM 1 Active: 133").
         //
         // This pins the shape the fallback depends on rather than the fallback itself: a
         // readout with units and no descriptions must be reachable by a Count test.
@@ -2201,9 +2152,9 @@ public class CowsDA40PanelStructureTests
     [Fact]
     public void ValueDescriptionsIsNeverNull()
     {
-        // The trap behind the bug above, pinned on its own: every definition has a
-        // dictionary, so "is it empty" is the only meaningful question. Anything testing
-        // for null is testing something that cannot happen.
+        // The trap above, pinned on its own (DA40S-5): every definition has a dictionary, so
+        // "is it empty" is the only meaningful question. Anything testing for null is testing
+        // something that cannot happen.
         Assert.All(Ng().GetVariables().Values, v => Assert.NotNull(v.ValueDescriptions));
     }
 }

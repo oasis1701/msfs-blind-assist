@@ -7,12 +7,12 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// The XLS engine detail, and the three rules that decided what went in and what did not.
+/// The XLS engine detail: what is read, and what is deliberately not.
 ///
-/// The set came from sweeping FS Copilot's own `COWS_DA40XLS.yaml` against the BUILT
-/// assembly's `GetVariables()` and then checking every survivor against the installed
-/// package. That sweep cannot run in CI - it needs both third-party files - so what is
-/// pinned here is its CONCLUSIONS, which are the part a later change can silently undo.
+/// The set is FS Copilot's own `COWS_DA40XLS.yaml` compared with the built assembly's
+/// `GetVariables()`, each survivor checked against the installed package. That sweep cannot
+/// run in CI - it needs both third-party files - so its conclusions are pinned here, where a
+/// later change would otherwise silently undo them.
 /// </summary>
 public class CowsDA40XlsEngineDetailTests
 {
@@ -20,7 +20,7 @@ public class CowsDA40XlsEngineDetailTests
     private static CowsDA40Definition Ng() => new(DA40Variant.NG);
 
     /// <summary>
-    /// The DISP_ rule, as a regression guard. `CHT_C:n`, `CHT_PROBE:n`, `EGT_PROBE:n`,
+    /// The DISP_ rule. `CHT_C:n`, `CHT_PROBE:n`, `EGT_PROBE:n`,
     /// `EGT_DELTA:n` and `OT_PROBE` are all listed by FS Copilot and all sit BEHIND an
     /// indication this definition already reads. The XLS models FAILURES_DISP_CHT and
     /// FAILURES_DISP_EGT, so binding a probe would show a blind pilot a perfect
@@ -50,7 +50,7 @@ public class CowsDA40XlsEngineDetailTests
     }
 
     /// <summary>
-    /// ⚠️ THE XLS SPELLS BLOCK AND OIL DAMAGE WITHOUT AN INDEX. The NG's `DAMAGE_BLOCK:1`
+    /// ⚠️ The XLS spells block and oil damage without an index (DA40X-4). The NG's `DAMAGE_BLOCK:1`
     /// / `DAMAGE_OIL:1` / `HEALTH_OIL:1` do not exist in the XLS package at all, and a
     /// phantom reads 0 - indistinguishable from an undamaged engine.
     /// </summary>
@@ -188,11 +188,10 @@ public class CowsDA40XlsEngineDetailTests
     }
 
     /// <summary>
-    /// ⚠️ SPREAD_AIR AND SPREAD_ALT ARE THE STANDBY INSTRUMENTS' VARIATION, not the
-    /// engine's, and an earlier pass named them off the abbreviations alone ("Induction",
-    /// "Alternator"). SPREAD_AIR scales the standby airspeed computation and
-    /// SPREAD_ALT/_OFF the standby altimeter, so they sit with the instruments they
-    /// explain - which is also why the panel they are NOT on is called Engine Variation.
+    /// ⚠️ SPREAD_AIR and SPREAD_ALT are the standby instruments' variation, not the engine's:
+    /// the abbreviations mean neither "Induction" nor "Alternator". SPREAD_AIR scales the
+    /// standby airspeed computation and SPREAD_ALT/_OFF the standby altimeter, so they sit
+    /// with the instruments they explain and not on Engine Variation.
     /// </summary>
     [Fact]
     public void TheInstrumentVariationSitsWithTheInstruments()
@@ -227,11 +226,11 @@ public class CowsDA40XlsEngineDetailTests
     }
 
     /// <summary>
-    /// ⚠️ NAMES FS COPILOT LISTS THAT ARE NOT IN THE INSTALLED PACKAGE. A row bound to one
+    /// ⚠️ Names FS Copilot lists that are not in the installed package. A row bound to one
     /// would sit at 0 for ever, reporting "no failure" about a system nothing watches, which
-    /// is worse than absent: a pilot would scan it and be reassured. COWS 1.2.0 ADDED the
-    /// AFCS_FAIL_* and FAILURES_SENS_* names this list used to carry — the injectable
-    /// indication failures are FAILURES_SENS_* now, and the failure rows bind them.
+    /// is worse than absent: a pilot would scan it and be reassured. AFCS_FAIL_* and
+    /// FAILURES_SENS_* do not belong here: COWS 1.2.0 has them, and the failure rows bind the
+    /// injectable indication failures as FAILURES_SENS_*.
     /// </summary>
     [Theory]
     [InlineData("LIGHTING_PANEL_1")]

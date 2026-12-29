@@ -1,23 +1,22 @@
-// G1000 CLASS INVENTORY - find a marking BEFORE it causes a bug.
+// G1000 class inventory - find a marking BEFORE it causes a bug.
 //
-// Every reading fault on this aeroplane has had the same shape: the aeroplane marks
-// something with a class the agent does not know, and the agent then reads a hidden copy,
-// welds two layouts together, or reports a live cursor as absent. Reading the markup you
-// already know cannot find those; only enumerating what the instrument ACTUALLY uses can.
+// When the aeroplane marks something with a class the agent does not know, the agent reads a
+// hidden copy, welds two layouts together, or reports a live cursor as absent. Reading the
+// markup you already know cannot find those; only enumerating what the instrument ACTUALLY
+// uses can.
 //
 // Run it against a live display and it lists every class token the instrument carries,
-// flagging the state-ish ones the agent has never heard of.
+// flagging the state-ish ones the agent has never heard of. From the repo root:
 //
-//   node tools/g1000-class-inventory.js MFD ../MSFSBlindAssist/Resources/coherent-da40-g1000-agent.js
+//   node tools/g1000-class-inventory.js MFD MSFSBlindAssist/Resources/coherent-da40-g1000-agent.js
 //
-// Found this way, each before it was reported: hidden-element beside hide-element (one
-// letter apart, both meaning not-shown); highlight-active beside highlight-select (the
-// difference between "cursor here" and "field open for editing"); input-component-value
-// and number-input-active as two more cursor markings on other page families.
+// The pairs to know: hidden-element beside hide-element (one letter apart, both meaning
+// not-shown); highlight-active beside highlight-select (the difference between "cursor here"
+// and "field open for editing"); input-component-value and number-input-active, two more
+// cursor markings on other page families.
 //
-// TIP: run it once, then again after pressing a key, and diff the counts. That is how the
-// cursor's second state was found - no amount of reading the DOM revealed it, because the
-// class only exists while a field is open.
+// TIP: run it once, then again after pressing a key, and diff the counts. A class such as the
+// cursor's second state only exists while a field is open.
 const {findPage} = require('./g1000-page.js');
 const {evalOn} = require('./g1000-cdp.js');
 const fs = require('fs');

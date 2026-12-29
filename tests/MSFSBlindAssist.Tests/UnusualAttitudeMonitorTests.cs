@@ -4,13 +4,10 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ These tests are written against a real accident. A DA40 rolled into a 65-degree bank at
-/// 3,200 ft and flew into the ground in under a minute with hand fly ACTIVE and its bank tone
-/// sounding, while the pilot pressed a readout key twelve times in thirteen seconds trying to
-/// work out what was wrong. Nothing ever said "bank".
-///
-/// The case that matters is therefore not "does it report a bank" but "does it report one
-/// NOBODY ASKED ABOUT, once, in words, without then nagging".
+/// ⚠️ A 65-degree bank at 3,200 ft puts a DA40 into the ground in under a minute, and a pilot
+/// who has not noticed the bank does not ask about it (DA40S-13). So the case that matters is
+/// not "does it report a bank" but "does it report one NOBODY ASKED ABOUT, once, in words,
+/// without then nagging".
 /// </summary>
 public class UnusualAttitudeMonitorTests
 {
@@ -19,9 +16,9 @@ public class UnusualAttitudeMonitorTests
     [Fact]
     public void TheAccidentBankIsAnnouncedWithItsDirection()
     {
-        // ⚠️ BANK IS LEFT-POSITIVE out of SimConnect, so the 65-degree RIGHT bank that killed
-        // the aeroplane arrives as NEGATIVE 65. Getting this backwards would send a pilot's
-        // stick the wrong way, which is worse than saying nothing at all.
+        // ⚠️ Bank is LEFT-POSITIVE out of SimConnect, so a 65-degree RIGHT bank arrives as
+        // NEGATIVE 65. Getting this backwards would send a pilot's stick the wrong way, which
+        // is worse than saying nothing at all.
         var v = UnusualAttitudeMonitor.Evaluate(-65, pitchDeg: -3, onGround: false, Fresh);
 
         Assert.Equal("Bank right 65 degrees.", v.Message);
@@ -98,8 +95,8 @@ public class UnusualAttitudeMonitorTests
     [Fact]
     public void BankIsReportedBeforePitchInASpiral()
     {
-        // The accident attitude had BOTH out: 65 degrees of bank and a dropping nose. Bank is
-        // the one that must be said, because rolling level is what stops a spiral - pulling on
+        // A spiral has BOTH out: 65 degrees of bank and a dropping nose. Bank is the one that
+        // must be said, because rolling level is what stops a spiral - pulling on
         // a steeply banked aeroplane only tightens it.
         var v = UnusualAttitudeMonitor.Evaluate(-65, pitchDeg: -25, onGround: false, Fresh);
         Assert.StartsWith("Bank right", v.Message);
@@ -124,8 +121,8 @@ public class UnusualAttitudeMonitorTests
 
     /// <summary>
     /// ⚠️ <c>PLANE PITCH DEGREES</c> is NOSE-UP NEGATIVE (the body axis), the same SimVar hand
-    /// fly negates. Passed through raw, a 25-degree climb was announced "Pitch down 25 degrees"
-    /// on every aircraft — the alert told the pilot to pull in a climb.
+    /// fly negates. Passed through raw, a 25-degree climb would be announced "Pitch down 25
+    /// degrees" on every aircraft, telling the pilot to pull in a climb.
     /// </summary>
     [Theory]
     [InlineData(-25, "Pitch up 25 degrees.")]
@@ -169,7 +166,7 @@ public class UnusualAttitudeMonitorTests
 
     /// <summary>
     /// A stall break sampled either side of the clear band: nose 27 up, then 12 down. A reversal is
-    /// a new upset whatever its size; comparing magnitudes alone kept it silent.
+    /// a new upset whatever its size; comparing magnitudes alone would keep it silent.
     /// </summary>
     [Fact]
     public void APitchReversalIsAnnounced()

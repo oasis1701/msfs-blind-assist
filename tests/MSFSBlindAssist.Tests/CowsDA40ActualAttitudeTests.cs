@@ -4,8 +4,9 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// The standby panel's Actual Pitch and Bank (2026-10-26): they read the stock attitude
-/// instrument, which sits at -20 / +29 unpowered on a level aeroplane, in the sim's sign.
+/// The standby panel's Actual Pitch and Bank read the aeroplane itself, in the standby horizon's
+/// sign. Never read them from the stock attitude instrument, which sits at -20 / +29 unpowered
+/// on a level aeroplane.
 /// </summary>
 public class CowsDA40ActualAttitudeTests
 {

@@ -6,7 +6,7 @@ namespace MSFSBlindAssist.Tests;
 
 /// <summary>
 /// The DA40's landing numbers (visual guidance and the manual landing assist). Each is a
-/// measurement or a published figure, never the A320 baseline it used to inherit.
+/// measurement or a published figure, never the A320 baseline of the base class.
 /// </summary>
 public class CowsDA40LandingProfileTests
 {
@@ -16,7 +16,7 @@ public class CowsDA40LandingProfileTests
     public void TheFlareIsALightSinglesFlare(DA40Variant variant)
     {
         var p = new CowsDA40Definition(variant).GetVisualGuidanceProfile();
-        // STATIC CG TO GROUND, and PLANE ALT ABOVE GROUND parked: 2.70 ft (2026-10-12).
+        // STATIC CG TO GROUND, and PLANE ALT ABOVE GROUND parked: 2.70 ft, measured live.
         Assert.Equal(2.7, p.FlareAltitudeBiasFt);
         // FAA Airplane Flying Handbook: a light single rounds out 10-20 ft above the runway.
         Assert.InRange(p.FlareTriggerWheelHeightFt, 10.0, 20.0);

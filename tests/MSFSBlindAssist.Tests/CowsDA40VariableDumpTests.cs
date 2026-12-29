@@ -11,10 +11,9 @@ namespace MSFSBlindAssist.Tests;
 /// Writes the aircraft's whole variable surface to a file so a live probe can read every
 /// one against the running sim.
 ///
-/// ⚠️ ENUMERATED FROM THE BUILT ASSEMBLY, NEVER FROM SOURCE TEXT. A KEY is not a NAME, both
-/// sides build names dynamically, and a grep over the definitions reports concatenation
-/// fragments and comments as variables - the A380 sweep that did it that way produced 137
-/// "unresolved" tokens of which ZERO were real. GetVariables() is the only honest answer.
+/// ⚠️ Enumerated from the built assembly, never from source text. A KEY is not a NAME, the
+/// definitions build names dynamically, and a grep over them reports concatenation fragments
+/// and comments as variables. GetVariables() is the only honest answer.
 ///
 /// Skipped unless MSFSBA_DUMP_VARS is set, so it costs a normal test run nothing.
 /// </summary>

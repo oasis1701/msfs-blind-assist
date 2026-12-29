@@ -10,10 +10,10 @@ namespace MSFSBlindAssist.Tests;
 /// <summary>
 /// The contract between the G1000 window and the agent it injects.
 ///
-/// The two talk to each other by NAME across a WebSocket, so nothing in the compiler notices
-/// when one side is renamed. Both faults guarded here have happened: the agent defined one
-/// function TWICE, so the first was silently unreachable, and the window called a function
-/// the agent no longer had, so the key went dead with no error anywhere.
+/// The two talk to each other by name across a WebSocket (DA40G-19), so nothing in the compiler
+/// notices when one side is renamed. A function the agent defines twice leaves the first silently
+/// unreachable, and a function the window calls that the agent does not have leaves the key dead
+/// with no error anywhere.
 ///
 /// How the agent reads and acts on a line is tested in tools/g1000-window-test.
 /// </summary>
@@ -62,8 +62,7 @@ public class CowsDA40G1000AgentContractTests
     [Fact]
     public void NoFunctionIsDefinedTwiceOnTheAgent()
     {
-        // One was, once for softkeys and once for the bezel, and the second silently
-        // replaced the first, so a whole branch of the agent had never run.
+        // A second definition silently replaces the first, so the first never runs.
         var names = Regex.Matches(Agent(), @"^\s*A\.(\w+) = function", RegexOptions.Multiline)
             .Select(m => m.Groups[1].Value)
             .ToList();
@@ -83,8 +82,8 @@ public class CowsDA40G1000AgentContractTests
     {
         string agent = Agent();
 
-        // The cursor had been read off CSS classes and was wrong on every page whose class
-        // this reader had not met. It is the instrument's own scroll controller now.
+        // The cursor comes from the instrument's own scroll controller (DA40G-4). Read off CSS
+        // classes it is wrong on every page whose class this reader has not met.
         Assert.Contains("getIsScrollEnabled", agent, StringComparison.Ordinal);
         Assert.Contains("A.M.cursor = function", agent, StringComparison.Ordinal);
     }
@@ -92,10 +91,10 @@ public class CowsDA40G1000AgentContractTests
     [Fact]
     public void ASubPagedViewsCursorIsItsCurrentPagesFocus()
     {
-        // ⚠️ AIRPORT INFORMATION NEVER ENABLES ITS SCROLL CONTROLLER. On the 2024 G1000 the
+        // ⚠️ Airport Information never enables its scroll controller. On the 2024 G1000 the
         // page holds sub-pages (Info, DP, STAR, APR, WX) and its own processHEvent answers the
         // cursor push by focusing or blurring `currentPage`, so getIsScrollEnabled stays false
-        // with the cursor on (DA40, 2026-10-26).
+        // with the cursor on.
         var body = Regex.Match(Agent(), @"A\.M\.cursor = function \(\) \{(.*?)\n    \};",
             RegexOptions.Singleline);
         Assert.True(body.Success, "A.M.cursor not found");
@@ -106,10 +105,9 @@ public class CowsDA40G1000AgentContractTests
     [Fact]
     public void AWindowOverAPageIsNamedAsTheWindow()
     {
-        // ⚠️ DIRECT-TO OVER THE ENGINE PAGE READ "Page: EIS – Engine". The bar at the top of
-        // the screen keeps the page's title under a window and Direct-To draws no title of its
-        // own, so the first row named the page behind it (DA40, 2026-10-26). The Garmin names
-        // come from the window table.
+        // ⚠️ The bar at the top of the screen keeps the page's title under a window and Direct-To
+        // draws no title of its own, so read from the bar, Direct-To over the Engine page would be
+        // "Page: EIS – Engine". The Garmin names come from the window table.
         string agent = Agent();
         Assert.Contains("A.M.windowName = function", agent, StringComparison.Ordinal);
 
@@ -124,7 +122,7 @@ public class CowsDA40G1000AgentContractTests
     {
         // The runway box on Airport Information and on Nearest Airports' RNWY is a
         // RunwaySelector that keeps its one node in `nameEl`. With no such name in the
-        // element search it read as "nothing under the cursor" (DA40, 2026-10-26).
+        // element search it would read as "nothing under the cursor".
         var names = Regex.Match(Agent(), @"A\.M\.f2Element = function[\s\S]*?var names = \[([^\]]*)\]");
         Assert.True(names.Success, "f2Element's element names not found");
         Assert.Contains("\"nameEl\"", names.Groups[1].Value, StringComparison.Ordinal);
@@ -137,7 +135,7 @@ public class CowsDA40G1000AgentContractTests
         string agent = Agent();
 
         // The flight plan page and the checklist keep their controls in G1000UiControl, not
-        // in the scroll controller, and reading only the latter reported both as empty.
+        // in the scroll controller, and reading only the latter reports both as empty (DA40G-5).
         Assert.Contains("_UICONTROL_", agent, StringComparison.Ordinal);
         Assert.Contains("getFocusedIndex", agent, StringComparison.Ordinal);
         Assert.Contains("A.M.f2Roots = function", agent, StringComparison.Ordinal);
@@ -150,13 +148,11 @@ public class CowsDA40G1000AgentContractTests
     {
         // The MFD Engine page menu carries Failures Mode, State Saving, Engine Damage,
         // Realistic Parking Brake, Panel Shake, Steering Mode, Trim Speed and Prop Speed,
-        // and the display window now reads and drives that menu. Those eight are therefore
-        // duplicates and were removed; these two are not on the menu and have nowhere else
-        // to live.
+        // and the display window reads and drives that menu, so those eight get no panel control
+        // (DA40-22). The panel holds only what the menu does not.
         var controls = new CowsDA40Definition(variant).GetPanelControls()["Aircraft Options"];
 
-        // The two force-feedback switches (COWS 1.2.0's binding notes) are not on the menu
-        // either.
+        // The two force-feedback switches (COWS 1.2.0's binding notes) are not on the menu.
         Assert.Equal(new[]
         {
             "DA40_OPT_FFB_YOKE", "DA40_OPT_FFB_SERVO_DISABLE"
@@ -168,8 +164,8 @@ public class CowsDA40G1000AgentContractTests
     [InlineData(DA40Variant.XLS)]
     public void TheOptionsRemovedFromThePanelAreStillWatched(DA40Variant variant)
     {
-        // Removing the CONTROLS must not remove the ability to HEAR a setting change on the
-        // MFD. Every one of the eight is still a defined, announced variable.
+        // Having no panel control must not cost the pilot hearing a setting change on the MFD, so
+        // every one of the eight stays a defined, announced variable.
         var vars = new CowsDA40Definition(variant).GetVariables();
 
         foreach (string key in new[]
@@ -184,26 +180,12 @@ public class CowsDA40G1000AgentContractTests
         }
     }
     /// <summary>
-    /// ONE WORD FOR ONE IDEA: an unselectable thing is ", dimmed".
+    /// ⚠️ A row is never named after something that is not on screen, or after a number.
     ///
-    /// The pilot's own ruling, given after this display had shipped ", not available",
-    /// " (not available)" and a "Shown, not selectable:" heading for the same fact:
-    /// "That's how the A380 MFD does things that are not selectable. It says dimmed.
-    /// So, standardize that, please." A pilot who flies both aeroplanes must never meet
-    /// a second spelling of it.
-    ///
-    /// The one survivor of the old phrase is A.M.goPage's RETURN CODE, which means a page
-    /// key the display does not know — a different thing entirely, and read by the window
-    /// rather than spoken.
-    /// </summary>
-    /// <summary>
-    /// ⚠️ A ROW IS NEVER NAMED AFTER SOMETHING THAT IS NOT ON SCREEN, OR AFTER A NUMBER.
-    ///
-    /// The PFD's Hold At dialog draws EITHER a leg distance or a leg time and keeps both in
-    /// the DOM. The hidden "4.0 NM" pair registers as the row's FIRST control, so the row
-    /// was named after the branch the page is not drawing and the readout said "4.0: 1" -
-    /// announcing a four-mile leg to a pilot holding for one minute. The same row then
-    /// offered its minute digit as a name for the seconds digits, which names nothing.
+    /// The PFD's Hold At dialog draws either a leg distance or a leg time and keeps both in
+    /// the DOM. The hidden "4.0 NM" pair registers as the row's first control, so without the
+    /// first guard the row reads "4.0: 1", a four-mile leg to a pilot holding for one minute.
+    /// Without the second, the row's minute digit would name its seconds digits.
     ///
     /// Both guards live in A.M.nameByRow and are checked here because the failure is
     /// invisible except on one dialog of one display.
@@ -227,12 +209,11 @@ public class CowsDA40G1000AgentContractTests
     }
 
     /// <summary>
-    /// ⚠️ EACH BAR CHART HAS ITS OWN DELTA-FROM-PEAK AND THE FIRST IN THE DOM IS HIDDEN.
+    /// ⚠️ Each bar chart has its own delta-from-peak, and the first in the DOM is hidden (DA40G-14).
     ///
     /// On the XLS Engine page the EGT chart's block is display:none outside lean assist
-    /// while the CHT chart's is on screen, so one querySelector read the dead copy and the
-    /// visible number was never spoken - the same trap that had the CAS block reading off a
-    /// hidden duplicate. Found by tools/coherent-coverage.js, not by a pilot.
+    /// while the CHT chart's is on screen, so one querySelector would read the dead copy and
+    /// the visible number would never be spoken.
     /// </summary>
     [Fact]
     public void BothTemperatureChartsReportTheirOwnDeltaFromPeak()
@@ -250,9 +231,9 @@ public class CowsDA40G1000AgentContractTests
     [Fact]
     public void UnselectableIsAlwaysSpokenAsDimmed()
     {
-        // ⚠️ SCAN THE CODE, NOT THE COMMENTS. The comments deliberately QUOTE the retired
-        // spellings so the next reader knows what was replaced and why, and a raw substring
-        // scan therefore fails on the very documentation that records the rule.
+        // An unselectable thing is ", dimmed", the word the A380 MFD uses: a pilot who flies both
+        // aeroplanes must never meet a second spelling of it.
+        // ⚠️ Scan the code, not the comments, which may quote the banned spellings.
         string agent = string.Join(" ", Agent()
             .Split('\u000A')
             .Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));
@@ -264,7 +245,7 @@ public class CowsDA40G1000AgentContractTests
                 "The display speaks " + banned + " where the app-wide word is \", dimmed\".");
         }
 
-        // The ONE survivor is A.M.goPage's RETURN CODE — a page key the display does not
+        // The one exception is A.M.goPage's return code — a page key the display does not
         // know, which is a different fact and is read by the window rather than spoken.
         Assert.Contains("if (!A.M.has(key)) return \"not available\"", agent,
             StringComparison.Ordinal);
@@ -273,16 +254,16 @@ public class CowsDA40G1000AgentContractTests
     }
 
     /// <summary>
-    /// A GREYED-OUT SOFTKEY MUST SAY SO.
+    /// A greyed-out softkey must say so.
     ///
     /// The G1000 disables a softkey it cannot honour on the current page and marks it
     /// `text-disabled`. Measured live across the 17 real MFD pages: 22 labelled keys are
     /// dimmed at rest, and the Flight Plan Catalog — the page the documented SimBrief
-    /// import workflow runs on — has NINE of its twelve dimmed until a flight is focused.
-    /// Without this the pilot hears "Softkey 5: Activate", presses it, and gets silence
+    /// import workflow runs on — has nine of its twelve dimmed until a flight is focused.
+    /// Without this the pilot would hear "Softkey 5: Activate", press it, and get silence
     /// with nothing to say why.
     ///
-    /// A blank slot is deliberately NOT dimmed: no label means the key does nothing here
+    /// A blank slot is deliberately not dimmed: no label means the key does nothing here
     /// at all, which is a different fact and already has its own word.
     /// </summary>
     [Fact]
@@ -297,19 +278,18 @@ public class CowsDA40G1000AgentContractTests
     }
 
     /// <summary>
-    /// WHETHER A GROUP BOX IS SELECTABLE IS A STRUCTURAL QUESTION, ASKED OF THE INSTRUMENT.
+    /// Whether a group box is selectable is a structural question, asked of the instrument.
     ///
-    /// ⚠️ NEVER "did anyone say the words". An earlier version compared a box's TEXT against
-    /// the rows already built and marked TEN boxes on Aux System Setup dimmed — Date / Time
-    /// and Display Units among them — every one of which the pilot can select perfectly
-    /// well, because the field walk renders "Date: 10 - SEP - 26" while the box concatenates
-    /// differently and the match simply failed. It scored BETTER on the coverage sweep than
-    /// the version it replaced, which is exactly what made it look right. Telling a pilot
-    /// they cannot reach something they can is worse than the gap it was closing.
+    /// ⚠️ Never decide it by comparing a box's text against the rows already built. The field walk
+    /// renders "Date: 10 - SEP - 26" while the box concatenates differently, so the match fails and
+    /// ten boxes on Aux System Setup, Date / Time and Display Units among them, would be marked
+    /// dimmed though the pilot can select every one. The coverage sweep does not show it: that
+    /// version scores better there. Telling a pilot they cannot reach something they can is worse
+    /// than leaving a box unmarked.
     ///
     /// A.M.fields() reports each field's own groupbox title, straight from the view's scroll
     /// controller — so the answer comes from the instrument, not from string similarity.
-    /// And a view that cannot be asked returns null, which marks NOTHING dimmed: a missing
+    /// And a view that cannot be asked returns null, which marks nothing dimmed: a missing
     /// answer must never invent unselectable boxes.
     /// </summary>
     [Fact]
@@ -334,15 +314,10 @@ public class CowsDA40G1000AgentContractTests
     }
 
     /// <summary>
-    /// THE PAGE IS READ ONCE, NOT THREE TIMES.
-    ///
-    /// A.rows() once ended with a pushUnreadBoxes() backstop, and Aux System Setup then came
-    /// to 111 rows for about forty distinct facts: the field walk, "Page content" (which
-    /// already covered every box), and the backstop re-emitting five of them a third time.
-    /// Nearest Airports was worse — 114 rows with 36 duplicates, down to 73 with none.
-    /// Removing it cost NOTHING in coverage (the sweep stayed at its 22 known overdraw
-    /// false positives), because the dimmed marking moved into A.groupboxLines where the
-    /// pilot reads the value.
+    /// Never end A.rows() with a backstop that emits every box not yet read. "Page content" already
+    /// covers every box and A.groupboxLines marks the dimmed ones, so a backstop adds no coverage
+    /// and only repeats: with one, Nearest Airports came to 114 rows, 36 of them duplicates, against
+    /// 73 without.
     /// </summary>
     [Fact]
     public void TheBackstopThatReadEveryPageAThirdTimeIsGone()
@@ -353,17 +328,15 @@ public class CowsDA40G1000AgentContractTests
         Assert.DoesNotContain("A.pushUnreadBoxes(rows)", agent, StringComparison.Ordinal);
     }
     /// <summary>
-    /// NOTHING MAY TOUCH A.M BEFORE A.M EXISTS.
+    /// Nothing may touch A.M before A.M exists.
     ///
-    /// ⚠️ THIS FAILURE IS SILENT AND LOOKS LIKE "MY CHANGE DID NOTHING". The agent is one
+    /// ⚠️ This failure is silent and looks like "my change did nothing". The agent is one
     /// script evaluated top to bottom, so an `A.M.foo = ...` written above `A.M = {}` throws
-    /// "undefined is not an object (evaluating 'A.M')" at LOAD — and a load that throws
-    /// leaves the PREVIOUS agent resident in the page. Every function still answers, every
-    /// readout still works, and the edit simply never arrives. Paid for while moving the page
-    /// title onto the instrument: three live sweeps in a row reported the identical old
-    /// numbers before the injection result was read.
+    /// "undefined is not an object (evaluating 'A.M')" at load — and a load that throws
+    /// leaves the previous agent resident in the page. Every function still answers, every
+    /// readout still works, and the edit simply never arrives; only the injection result shows it.
     ///
-    /// A helper that NEEDS A.M belongs beside the rest of A.M, however far that is from its
+    /// A helper that needs A.M belongs beside the rest of A.M, however far that is from its
     /// caller — calls resolve at run time, definitions do not.
     /// </summary>
     [Fact]

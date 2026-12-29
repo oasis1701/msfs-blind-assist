@@ -5,7 +5,7 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ A CONTROL IS NAMED AS THE COCKPIT NAMES IT. The source is the model's own tooltip for
+/// ⚠️ A control is named as the cockpit names it (DA40-6). The source is the model's own tooltip for
 /// the control (COWS_DA40*_IN.xml), never a paraphrase of what the control does. Where the two
 /// airframes' cockpits differ, the names differ with them.
 /// </summary>

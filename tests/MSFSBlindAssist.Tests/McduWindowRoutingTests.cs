@@ -10,11 +10,10 @@ namespace MSFSBlindAssist.Tests;
 /// the first aircraft that had it — opens whichever flight-management window the loaded
 /// aircraft has.
 ///
-/// ⚠️ THE FAULT THIS EXISTS FOR: MainForm's routing ended in a bare <c>else</c> that opened
-/// the FENIX MCDU for any aircraft it did not name. Loaded into the COWS DA40 (NG or XLS),
-/// Shift+M opened a Fenix A320 MCDU window over a Diamond — and so did a PMDG 737 or 777
-/// pressed before the PMDG data link was up. An aircraft is now sent to the Fenix window
-/// only when it IS the Fenix; anything else without a window of its own is told so.
+/// ⚠️ An aircraft is sent to the Fenix window only when it IS the Fenix, never by a bare
+/// <c>else</c>, which would open a Fenix A320 MCDU window over a Diamond, or over a PMDG 737 or
+/// 777 pressed before the PMDG data link is up. Anything else without a window of its own is
+/// told so.
 /// </summary>
 public class McduWindowRoutingTests
 {
@@ -64,8 +63,7 @@ public class McduWindowRoutingTests
     [Fact]
     public void APmdgBeforeItsDataLinkIsUpIsToldSoAndNeverGetsTheFenixWindow()
     {
-        // Shift+M is an OFFLINE action, so it is reachable before the PMDG data manager
-        // exists — which is exactly when the old routing fell through to the Fenix MCDU.
+        // Shift+M is an OFFLINE action, so it is reachable before the PMDG data manager exists.
         Assert.Equal(McduWindow.PmdgCduNotReady,
             McduWindowRouting.For("PMDG_777", isPmdg: true, pmdgDataReady: false));
     }

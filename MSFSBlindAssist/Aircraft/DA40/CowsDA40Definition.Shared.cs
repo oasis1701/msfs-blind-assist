@@ -12,11 +12,11 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// "FUEL TANK LEFT MAIN QUANTITY" returns null however correct the name is, and a `?? 0`
 /// fallback would then say "0.0 gallons" on a full aeroplane.
 ///
-/// And Continuous alone is not enough. Batch membership — which is what actually gets a
-/// variable polled and cached — is `Continuous && IsAnnounced && !ExcludeFromBatch`
-/// (SimConnectManager.Setup.cs). A Continuous variable with IsAnnounced false falls to the
-/// individual-data-def branch instead, which is only read on request, so it never reaches
-/// the cache at all.
+/// And Continuous alone is not enough. What gets a variable polled and cached is
+/// `Continuous && IsAnnounced` (SimConnectManager.Setup.cs); ExcludeFromBatch only chooses its
+/// own subscription over the shared batch, and both reach the cache. A Continuous variable with
+/// IsAnnounced false falls to the individual-data-def branch instead, which is only read on
+/// request, so it never reaches the cache at all.
 ///
 /// So everything here is IsAnnounced, and the numbers are silenced instead in
 /// ProcessSimVarUpdate, which returns true for these keys so the generic announcer never

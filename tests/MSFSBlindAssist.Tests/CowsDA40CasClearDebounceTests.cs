@@ -5,12 +5,11 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// A CAS message flickering on its threshold is ONE message. XLS over the sea off VCBI,
-/// 2026-10-15: the left tank sloshing on its low line said "Caution: L FUEL LOW" and
-/// "L FUEL LOW cleared" twelve times in 25 seconds, and a starving engine flapped FUEL PRES
-/// and PTRM the same way. A message that goes is cleared only once it has stayed gone for
-/// <see cref="G1000CasWatcher.CasClearDebounce.ClearSettleMs"/>; back inside that, it was
-/// never gone, and nothing is said either way.
+/// A CAS message flickering on its threshold is one message (DA40G-32). Measured on the XLS: a tank
+/// sloshing on its low line raises and drops L FUEL LOW twelve times in 25 seconds, and a starving
+/// engine flaps FUEL PRES and PTRM the same way. A message that goes is cleared only once it has
+/// stayed gone for <see cref="G1000CasWatcher.CasClearDebounce.ClearSettleMs"/>; back inside that,
+/// it was never gone, and nothing is said either way.
 /// </summary>
 public class CowsDA40CasClearDebounceTests
 {

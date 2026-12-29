@@ -5,8 +5,8 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ The DA40 used to hold ONE momentary control at a time, so pressing a trim nudge, the
-/// gyro cage or the fuel wire during the 26-second ECU test ended the test silently.
+/// ⚠️ The DA40 holds several momentary controls at once. With one hold at a time, pressing a
+/// trim nudge, the gyro cage or the fuel wire during the ECU test would end the test silently.
 /// </summary>
 public class DA40HoldSetTests
 {

@@ -9,8 +9,8 @@ namespace MSFSBlindAssist.Tests;
 
 /// <summary>
 /// What the settle announcer says when a value moves outside MSFSBA: an autopilot selected
-/// value turned on external hardware is just the value (the pilot's request, 2026-10-12), a
-/// radio always says which radio.
+/// value turned on external hardware is just the value, a radio always says which radio
+/// (DA40A-21).
 /// </summary>
 public class CowsDA40RadioSettledWordingTests
 {
@@ -80,11 +80,11 @@ public class CowsDA40RadioSettledWordingTests
     }
 
     [Theory]
-    // Refused at the instrument's own measured range, never clamped (2026-10-12): 200.0 used
-    // to tune 136.999 and 50000 to set 18000, each confirmed as if typed.
+    // Refused at the instrument's own measured range, never clamped: a clamp would tune
+    // 136.999 for 200.0 and confirm it as if typed.
     [InlineData(200.0, 118.0, 136.99, "0.000", "the COM band", "200.000 is outside the COM band, 118.000 to 136.990. Not set.")]
     [InlineData(50000.0, -1000.0, 30000.0, "0", "the selected altitude range, in feet", "50000 is outside the selected altitude range, in feet, -1000 to 30000. Not set.")]
-    // A typed heading used to wrap: 400 set 040 and confirmed it as typed.
+    // Nor wrapped: 400 would set 040 and confirm it as typed.
     [InlineData(400.0, 0.0, 360.0, "0", "the heading range, in degrees", "400 is outside the heading range, in degrees, 0 to 360. Not set.")]
     public void AValueOutsideTheInstrumentsRangeIsRefusedAndSaid(double value, double lo, double hi, string format, string what, string said)
     {

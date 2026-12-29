@@ -5,19 +5,12 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ THE TWO AEROPLANES DO NOT SHARE ALL THIRTY-FOUR BREAKERS, AND THE FILE USED TO SAY
-/// "Both variants".
-///
-/// Counted out of each model's OWN CircuitBreakers.xml in the installed package: 34 each,
-/// 28 common, and SIX different each way. So the XLS panel offered six breakers its
-/// aeroplane does not have - ECU A, ECU B, Fuel Pump A, Fuel Pump B, Power and Fuel
-/// Transfer, every one an Austro/NG item - while MISSING six it does have, including the
-/// ALTERNATOR and the FUEL PUMP, both of which the AFM's emergency drills tell a pilot to
-/// pull. A breaker row that cannot do anything is worse than a missing one: a pilot reaches
-/// for it in a checklist and finds a dead control.
-///
-/// The six XLS names are expanded from that aeroplane's own AFM section 1.5.6, shipped
-/// inside the package - not guessed from the abbreviation.
+/// ⚠️ The two aeroplanes do not share all their breakers. Counted from each model's own
+/// CircuitBreakers.xml in the installed package: 34 each, 28 common, six different each way. ECU
+/// A, ECU B, Fuel Pump A, Fuel Pump B, Power and Fuel Transfer are Austro items the XLS does not
+/// have; the XLS's own six include the alternator and the fuel pump, both of which the AFM's
+/// emergency drills tell a pilot to pull. A breaker row that cannot do anything is worse than a
+/// missing one: a pilot reaches for it in a checklist and finds a dead control.
 /// </summary>
 public class CowsDA40BreakerVariantTests
 {
@@ -62,7 +55,7 @@ public class CowsDA40BreakerVariantTests
             Assert.DoesNotContain(xls, ng);
     }
 
-    /// <summary>Each aeroplane has THIRTY-FOUR, which is what the model files count.</summary>
+    /// <summary>Each aeroplane has thirty-four, which is what the model files count.</summary>
     [Theory]
     [InlineData(DA40Variant.NG)]
     [InlineData(DA40Variant.XLS)]

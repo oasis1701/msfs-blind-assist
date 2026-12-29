@@ -20,9 +20,9 @@ public class TakeoffRollCalloutsTests
     }
 
     /// <summary>
-    /// ⚠️ The DA40's profile was applied to the app-wide manager and never taken back, so
-    /// every aircraft flown after it lost its 80 and 100 knot calls. Any other aircraft — and
-    /// no aircraft at all — must get the airliner pair back.
+    /// ⚠️ The profile goes to an app-wide manager, so one never taken back would cost every
+    /// aircraft flown after the DA40 its 80 and 100 knot calls. Any other aircraft — and no
+    /// aircraft at all — must get the airliner pair back (DA40S-12).
     /// </summary>
     [Fact]
     public void EveryOtherAircraftGetsTheAirlinerPairBack()
@@ -33,7 +33,7 @@ public class TakeoffRollCalloutsTests
         Assert.Equal(100.0, TakeoffRollCallouts.Default.HighKts);
     }
 
-    /// <summary>The DA40-only configure calls are gone; every path goes through Apply.</summary>
+    /// <summary>Every path goes through Apply; no MainForm code configures the calls itself.</summary>
     [Fact]
     public void NoCallSiteConfiguresTheCalloutsByHand()
     {

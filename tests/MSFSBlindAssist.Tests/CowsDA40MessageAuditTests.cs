@@ -7,16 +7,13 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ AN ANNOUNCEMENT REPORTS THE AEROPLANE. IT NEVER TELLS THE PILOT WHAT TO DO.
+/// ⚠️ An announcement reports the aeroplane and never tells the pilot what to do (DA40-8).
+/// This is easy to breach by accident, because the coaching sentence sounds helpful: "Turn the
+/// engine master off first", "Break the safety wire first".
 ///
-/// The pilot's ruling, and it is easy to breach by accident because the coaching sentence is
-/// always the helpful-sounding one. Two shipped: "Turn the engine master off first" and
-/// "Break the safety wire first", both attached to genuine refusals where the REASON was
-/// welcome and the REMEDY was not.
-///
-/// ⚠️ THE SANCTIONED SHAPE OF A REFUSAL IS THE BLOCKING CONDITION, NOT THE FIX - "Will not
-/// open at 34 knots. The limit is 30." A refused action must say WHY, so a pilot is never
-/// left with a key that silently did nothing; it does not have to say what to press next.
+/// ⚠️ A refusal names the blocking condition, not the fix: "Will not open at 34 knots. The
+/// limit is 30." It must say why, so a pilot is never left with a key that silently did
+/// nothing; it does not say what to press next.
 ///
 /// This scans the DA40 sources for spoken literals rather than testing behaviour, because
 /// the failure is in the WORDS and a behavioural test cannot see them. Comments are stripped

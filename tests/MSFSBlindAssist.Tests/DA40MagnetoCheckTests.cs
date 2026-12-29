@@ -53,8 +53,8 @@ public class DA40MagnetoCheckTests
         => Assert.Equal(78, DA40MagnetoCheck.Drop(2192.5, 2114.1));
 
     /// <summary>
-    /// Live at VCBI (2026-10-20): 2020 on BOTH; the sample in the key's own batch already read 1990
-    /// on the way down to 1900. The baseline is the sample before it, so the drop is 120, not 90.
+    /// Measured live: 2020 on BOTH; the sample in the key's own batch already read 1990 on the
+    /// way down to 1900. The baseline is the sample before it, so the drop is 120, not 90.
     /// </summary>
     [Fact]
     public void ASampleInTheKeysOwnBatchIsNotTheBaseline()

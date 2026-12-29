@@ -11,8 +11,8 @@ namespace MSFSBlindAssist.Tests;
 /// Reading the aeroplane's own checklist out of its package.
 ///
 /// The parsing is tested against a document built here rather than against the installed
-/// aircraft, so it runs on any machine; the one test that does touch the real package skips
-/// itself when it is not there.
+/// aircraft, so it runs on any machine; the tests that do touch the real package skip
+/// themselves when it is not there.
 /// </summary>
 public class NativeChecklistReaderTests : IDisposable
 {
@@ -131,7 +131,7 @@ public class NativeChecklistReaderTests : IDisposable
 
         Assert.Contains("[Tips and help]", text, StringComparison.Ordinal);
 
-        // The lines this whole exercise was for: the aeroplane's own operating knowledge.
+        // The aeroplane's own operating knowledge.
         Assert.Contains("Idle for 2 min", text, StringComparison.Ordinal);
         Assert.Contains("Downwind", text, StringComparison.Ordinal);
         Assert.Contains("ECU test button for 10s", text, StringComparison.Ordinal);
@@ -143,17 +143,17 @@ public class NativeChecklistReaderTests : IDisposable
 
     /// <summary>
     /// A real-package test may skip only when the package is really not there: when the file is
-    /// found and still reads as nothing, that is the bug, not a missing aeroplane. The skip used to
-    /// be "null, so return", and every one of these passed for months on a PC that had the package,
-    /// because no checklist had ever loaded (DA40S-14).
+    /// found and still reads as nothing, that is a bug, not a missing aeroplane. Never skip on null
+    /// alone: these tests would then pass on a PC that has the package while no checklist loads
+    /// (DA40S-14).
     /// </summary>
     private static void AssertNotInstalled(string simObject)
         => Assert.True(NativeChecklistReader.FindChecklistFile(simObject) is null,
             $"{simObject}'s checklist is installed but did not load: {NativeChecklistReader.FindChecklistFile(simObject)}");
 
     /// <summary>
-    /// ⚠️ ASOBO'S CHECKLISTS DECLARE WINDOWS-1252 and .NET reads no code page without a provider:
-    /// every load threw and the reader answered "no checklist" (DA40S-14). Written as real 1252
+    /// ⚠️ Asobo's checklists declare Windows-1252, and .NET reads no code page without a provider:
+    /// without one every load throws and the reader answers "no checklist" (DA40S-14). Written as real 1252
     /// bytes with a character outside ASCII, so the decode is proven, not just the declaration.
     /// </summary>
     [Fact]
@@ -177,10 +177,9 @@ public class NativeChecklistReaderTests : IDisposable
         Assert.Null(NativeChecklistReader.Render("NO_SUCH_AEROPLANE_12345"));
     }
     /// <summary>
-    /// ⚠️ A CHECKPOINT INSIDE A &lt;Block&gt; USED TO BE THROWN AWAY. The reader walked only the
-    /// page's DIRECT children, and both DA40 checklists put whole sections inside blocks:
-    /// measured on the installed package, the XLS has 220 checkpoints of which 105 — nearly
-    /// half — were lost, and the NG 29 of 137.
+    /// ⚠️ The walk must go into a &lt;Block&gt;, never only the page's DIRECT children: both DA40
+    /// checklists put whole sections inside blocks. Measured on the installed package, 105 of the
+    /// XLS's 220 checkpoints are in one, and 29 of the NG's 137.
     /// </summary>
     [Fact]
     public void ACheckpointInsideABlockIsRendered()
@@ -249,7 +248,7 @@ public class NativeChecklistReaderTests : IDisposable
     /// The XLS's checklist is a DIFFERENT document from the NG's and carries the things the
     /// scanned POH puts in a chart: the cruise power table by altitude, the three start
     /// procedures, and the warning that the fuel gauge has a dead zone. Every one of those
-    /// sits inside a Block, so this is the test that would have caught the lost half.
+    /// sits inside a Block, so this fails if the reader stops walking into blocks.
     /// </summary>
     [Fact]
     public void TheRealXlsChecklistCarriesItsPowerTableAndItsStartProcedures()
@@ -280,9 +279,9 @@ public class NativeChecklistReaderTests : IDisposable
     }
 
     /// <summary>
-    /// ⚠️ THE READER ONLY KNEW THE FOUR DEFAULT COMMUNITY FOLDERS. The simulator asks where
-    /// packages go on first launch, so a pilot who picked another drive — common — got "this
-    /// aeroplane ships no checklist" for an aeroplane that does. The packages root is read from
+    /// ⚠️ The default Community folders are not enough. The simulator asks where packages go on
+    /// first launch, so a pilot who picked another drive — common — would hear "this aeroplane
+    /// ships no checklist" for an aeroplane that does. The packages root is read from
     /// UserCfg.opt the way the scenery census reads it.
     /// </summary>
     [Fact]

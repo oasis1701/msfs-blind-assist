@@ -6,18 +6,12 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ A HOTKEY ACTION EXISTING APP-WIDE SAYS NOTHING ABOUT WHETHER THIS AIRCRAFT HANDLES IT.
+/// ⚠️ A hotkey action existing app-wide says nothing about whether this aircraft handles it: an
+/// action the definition has no case for does nothing when pressed. Input mode's Ctrl+A/S/H/V/P
+/// and Ctrl+B are how a pilot sets the GFC 700 and the altimeter from the keyboard.
 ///
-/// That is the exact shape of the Ctrl+W retraction: HotkeyAction.ReadNDWaypoint is defined
-/// for every aircraft, an audit read the enum and reported the key as working on the DA40,
-/// and pressing it did nothing whatsoever because the definition had no case for it.
-///
-/// Input mode's Ctrl+A/S/H/V/P were the same gap on a larger scale - every other aircraft in
-/// the app answers all five, the DA40 answered only Ctrl+B, and a pilot could read the
-/// GFC 700 without ever being able to set it from the keyboard.
-///
-/// This scans the definition's OWN source for each action name rather than trusting the
-/// enum, because the enum is what made the gap invisible in the first place.
+/// This scans the definition's own source for each action name, because the enum lists every
+/// action whether or not the DA40 answers it.
 /// </summary>
 public class CowsDA40AutopilotHotkeyTests
 {
@@ -39,10 +33,8 @@ public class CowsDA40AutopilotHotkeyTests
     /// <summary>
     /// The same source with line comments removed.
     ///
-    /// ⚠️ Needed because the broken event is NAMED in the comments that explain why it is
-    /// not used, quoted exactly as it was measured. A scan that cannot tell code from prose
-    /// would force that explanation to be deleted to keep the suite green - trading the
-    /// record of a measured fault for a passing test.
+    /// ⚠️ Needed because the comments that explain why AP_ALT_VAR_SET_ENGLISH is not used quote
+    /// it exactly as it was measured.
     /// </summary>
     private static string DefinitionCode()
         => string.Join("\n", DefinitionSource()
@@ -64,15 +56,11 @@ public class CowsDA40AutopilotHotkeyTests
     [Fact]
     public void TheAltitudeSetterDoesNotUseTheIncrementEvent()
     {
-        // ⚠️ AP_ALT_VAR_SET_ENGLISH IS AN INCREMENT AND IGNORES ITS PARAMETER. Measured on
-        // the live DA40 with the preselect at 0: "5000 (>K:AP_ALT_VAR_SET_ENGLISH)" left it
-        // reading 100 - one step of the G1000 knob, not five thousand feet. Writing the
-        // SimVar directly reads back exactly ("3000 (>A:AUTOPILOT ALTITUDE LOCK VAR, feet)"
-        // -> 3000, verified). The panel control shipped on the broken event, so a pilot who
-        // typed an altitude never got the one they typed.
-        // Matches the WRITE, not the name: the name appears in the comments that explain
-        // why it is not used, and a test that cannot tell those apart would force the
-        // explanation to be deleted to stay green.
+        // ⚠️ Never set an altitude with AP_ALT_VAR_SET_ENGLISH: here it is an increment and
+        // ignores its parameter. Measured live with the preselect at 0,
+        // "5000 (>K:AP_ALT_VAR_SET_ENGLISH)" leaves it reading 100, one step of the G1000 knob.
+        // Writing the SimVar reads back exactly ("3000 (>A:AUTOPILOT ALTITUDE LOCK VAR, feet)"
+        // -> 3000).
         string code = DefinitionCode();
         Assert.DoesNotContain("(>K:AP_ALT_VAR_SET_ENGLISH)", code);
         Assert.Contains("(>A:AUTOPILOT ALTITUDE LOCK VAR, feet)", code);
@@ -81,9 +69,8 @@ public class CowsDA40AutopilotHotkeyTests
     [Fact]
     public void TheOtherFourSettersKeepTheirEventsBecauseThoseWereMeasuredToWork()
     {
-        // ⚠️ Do NOT "harmonise" these onto the A: form on the strength of the altitude bug.
-        // All four were re-measured in the same pass and every one landed exactly on the
-        // value asked for: VS 700, speed 90, heading 123, course 45.
+        // ⚠️ Never "harmonise" these onto the A: form the altitude needs. All four were measured
+        // to land exactly on the value asked for: VS 700, speed 90, heading 123, course 45.
         string code = DefinitionCode();
         Assert.Contains("AP_VS_VAR_SET_ENGLISH", code);
         Assert.Contains("AP_SPD_VAR_SET", code);

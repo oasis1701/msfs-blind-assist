@@ -100,7 +100,7 @@ public class G1000WindowActionTests
         Assert.Equal(new[] { "Vx: 66" }, rig.Speech.All);
     }
 
-    /// <summary>ENT on an airport's frequency loads it into the standby of the radio with the tuning box (measured 2026-12-29). The
+    /// <summary>ENT on an airport's frequency loads it into the standby of the radio with the tuning box (measured live). The
     /// window says that radio, and tells the aircraft so its own call-out does not repeat it.</summary>
     [Theory]
     [InlineData("MFD", "COM 1 active 127.850, standby 124.850, tuning", "COM 1 active 127.850, standby 120.900, tuning", "COM 1 standby 120.900", "mark DA40_RADIO_COM1_SET")]
@@ -128,7 +128,7 @@ public class G1000WindowActionTests
         Assert.Equal(new[] { "Remove AHN?" }, rig.Speech.All);
     }
 
-    /// <summary>The owner, 2026-12-29: Delete on a heading removes the whole departure, arrival, approach or airway, and the G1000 asks first.</summary>
+    /// <summary>Delete on a heading removes the whole departure, arrival, approach or airway, and the G1000 asks first.</summary>
     [Fact]
     public void DeleteOnAHeadingAsksToRemoveItAllAndAPlainHeadingCannotBeCleared()
     {
@@ -324,7 +324,7 @@ public class G1000WindowActionTests
         Assert.Equal(0, rig.List.SelectedIndex);
     }
 
-    /// <summary>Picking an approach opens the list of its transitions in the place of its own list (measured 2026-12-29).</summary>
+    /// <summary>Picking an approach opens the list of its transitions in the place of its own list (measured live).</summary>
     [Fact]
     public void AListThatFollowsAListStartsAtItsCurrentChoiceAndSaysIt()
     {
@@ -394,7 +394,7 @@ public class G1000WindowActionTests
         Assert.Equal(new[] { "Scratchpad cleared", "Waypoint Information page closed", "Nothing to go back from" }, rig.Speech.All);
     }
 
-    /// <summary>From the list too: the screen reader did not read the line the pilot was back on (DA40, 2026-12-29).</summary>
+    /// <summary>From the list too: the screen reader does not read the line the pilot is back on.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -570,7 +570,7 @@ public class G1000WindowActionTests
         Assert.Equal(new[] { "COM 2 tuning", "COM 2 tuning" }, rig.Speech.All);
     }
 
-    /// <summary>A failed radio takes no tuning, and the pilot has just chosen it (the old window's own lesson).</summary>
+    /// <summary>A failed radio takes no tuning, and the pilot has just chosen it.</summary>
     [Fact]
     public void AFailedRadioIsNamedWhenTheTuningBoxGoesToIt()
     {

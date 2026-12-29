@@ -9,14 +9,13 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ EVERY FAILURE THE AEROPLANE'S OWN RANDOM PICKER CAN RAISE HAS A ROW, OR A WRITTEN REASON.
+/// ⚠️ Every failure the aeroplane's own random picker can raise has a row, or a written reason
+/// (DA40-3).
 ///
 /// COWS's Failures.xml carries the random-failure picker: one block per number the dice can
-/// land on, each writing the failure it stands for. That list IS the aeroplane's failure set
+/// land on, each writing the failure it stands for. That list is the aeroplane's failure set
 /// — a failure the picker can raise and MSFSBA has no row for is one that happens to a blind
-/// pilot in silence (the indication failures were exactly that after COWS 1.2.0 renamed
-/// them FAILURES_SENS_*: the rows still wrote FAILURES_DISP_*, which the model now rewrites
-/// every frame). So this reads the picker out of the INSTALLED package, both airframes, and
+/// pilot in silence. So this reads the picker out of the installed package, both airframes, and
 /// fails on any written failure no variable binds — and, the other way round, on any
 /// exclusion that the picker no longer writes, so the reasons below cannot go stale.
 /// Skips on a machine without the aircraft.
@@ -30,7 +29,7 @@ public class CowsDA40FailureCoverageTests
         ["FAILURES_CB_ALT"] = "inert on the NG",
         ["FAILURES_CB_ESS_TIE"] = "inert on the NG",
         ["FAILURES_CB_MAIN_TIE"] = "inert on the NG",
-        // ⚠️ A COWS INCONSISTENCY, NOT A GAP: the picker writes the INDEXED name, but the
+        // ⚠️ A COWS inconsistency, not a gap: the picker writes the indexed name, but the
         // electrical logic reads the bare FAILURES_ALT — which DA40_FAIL_ALT binds, so the
         // row works and the random pick does not.
         ["FAILURES_ALT:1"] = "COWS bug: picker writes :1, the alternator logic reads FAILURES_ALT",
@@ -40,14 +39,14 @@ public class CowsDA40FailureCoverageTests
     {
         ["FAILURES_CB_ADF"] = "inert on the XLS",
         // Raised and cleared by the picker and read by nothing else (NoFailureRowIsInert):
-        // block damage left the XLS model in 1.2.0; the leaks were never wired, 1.1.5 too.
+        // block damage left the XLS model in 1.2.0, and the leaks are not wired.
         ["FAILURES_BLOCK"] = "inert on the XLS since COWS 1.2.0 removed block damage",
         ["FAILURES_VACC_LEAK"] = "inert on the XLS",
         ["FAILURES_FUEL_LEAK"] = "inert on the XLS (the per-tank leaks are the live ones)",
-        // ⚠️ READ, AND STILL INERT: the electrical logic does read it, but both of its
+        // ⚠️ Read, and still inert: the electrical logic does read it, but both of its
         // branches set ELEC_ALT_VOLT_TARGET to the same 28.4 V, so NoFailureRowIsInert's
-        // read count passes it. Injected in flight at VCBI (2026-10-15): the bus held 28.3 V
-        // and nothing changed. A row would announce a failure the aeroplane does not have.
+        // read count passes it. Injected in flight, the bus holds 28.3 V and nothing changes. A
+        // row would announce a failure the aeroplane does not have.
         ["FAILURES_ALT_OVERVOLT"] = "inert on the XLS: COWS 1.2.0 regulates to 28.4 V with it set or not",
     };
 
@@ -100,10 +99,9 @@ public class CowsDA40FailureCoverageTests
     }
 
     /// <summary>
-    /// ⚠️ A FAILURE ROW MUST DO SOMETHING. COWS 1.2.0 took the XLS's block damage out of the
-    /// model entirely: FAILURES_BLOCK is still raised by the picker and cleared by the reset,
-    /// and read by nothing else — so a row for it announces a failure the aeroplane does not
-    /// have. A failure is live when something reads it beyond the picker's own "already
+    /// ⚠️ A failure row must do something. The XLS's FAILURES_BLOCK, for example, is raised by the
+    /// picker and cleared by the reset and read by nothing else (COWS 1.2.0 has no XLS block
+    /// damage) — so a row for it would announce a failure the aeroplane does not have. A failure is live when something reads it beyond the picker's own "already
     /// failed?" check (one read per pick block). Breaker trips have their own, stricter test.
     /// </summary>
     [Theory]
@@ -137,10 +135,10 @@ public class CowsDA40FailureCoverageTests
     }
 
     /// <summary>
-    /// ⚠️ ON THE XLS, FIVE FAILURES ONLY ACT THROUGH THE DAMAGE TEMPLATE, which runs only with
-    /// Engine Damage Modelling on (<c>L:DAMAGE_ENABLED</c>). Injected in flight at VCBI
-    /// (2026-10-15) with damage off: Oil System failed for 30 s at 2390 RPM and the oil pressure
-    /// held 80 psi, health 1.000. So the Engine Failures panel says whether they are live, as
+    /// ⚠️ On the XLS, five failures only act through the damage template, which runs only with
+    /// Engine Damage Modelling on (<c>L:DAMAGE_ENABLED</c>). Injected in flight with damage off, Oil
+    /// System failed for 30 s at 2390 RPM and the oil pressure held 80 psi, health 1.000. So the
+    /// Engine Failures panel says whether they are live, as
     /// the Failures Active row does for all of them - and the set it names is the package's.
     /// </summary>
     [Fact]

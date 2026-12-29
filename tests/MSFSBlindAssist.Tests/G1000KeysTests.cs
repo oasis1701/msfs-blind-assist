@@ -5,8 +5,7 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// What each key does to a line, one row for every cell of the design's Enter table and key table
-/// (approved by the owner on 2026-12-29).
+/// What each key does to a line, one row for every cell of the design's Enter table and key table.
 /// </summary>
 public class G1000KeysTests
 {

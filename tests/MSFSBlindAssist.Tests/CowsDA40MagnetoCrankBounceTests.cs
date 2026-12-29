@@ -5,7 +5,7 @@ namespace MSFSBlindAssist.Tests;
 
 /// <summary>
 /// The XLS ignition key bounces START → BOTH → START every second while <c>STARTER_SPAD:1</c>
-/// cranks (measured live at VCBI, 2026-10-20). The definition claims that movement, so the generic
+/// cranks (measured live). The definition claims that movement, so the generic
 /// announcer never reads it ("Ignition Key: Start. Both. Start."); every other position is still
 /// the generic announcer's to speak.
 /// </summary>

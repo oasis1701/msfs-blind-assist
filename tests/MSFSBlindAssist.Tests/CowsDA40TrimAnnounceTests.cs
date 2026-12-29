@@ -6,9 +6,8 @@ namespace MSFSBlindAssist.Tests;
 
 /// <summary>
 /// Who speaks a trim movement. The DA40's own trim controls confirm where the trim arrived;
-/// the shared trim announcer must not say the same movement again in other words. Measured on
-/// the XLS at VCBI (2026-10-15): one nose-up press said "Trim up 0.7" AND "Trim 9 percent nose
-/// up, 0.7 degrees", one nose-down said "Trim up 0.0" AND "Trim centred".
+/// the shared trim announcer must not say the same movement again in other words: "Trim up 0.7"
+/// AND "Trim 9 percent nose up, 0.7 degrees" for one nose-up press.
 /// </summary>
 public class CowsDA40TrimAnnounceTests
 {
@@ -35,11 +34,9 @@ public class CowsDA40TrimAnnounceTests
         // the shared announcer must stay quiet past both.
         => Assert.True(CowsDA40Definition.TrimOwnWriteGraceMs > CowsDA40Definition.TrimNudgeHoldMs + 1000);
 
-    // ⚠️ THE AUTOPILOT'S LAST TRIMMING LEAKED OUT AT EVERY DISCONNECT. The trim rides the 1 Hz
-    // batch, so what the GFC 700 moved in its last second arrived after AP had dropped and was
-    // spoken as if the pilot had trimmed: "Trim down 2.5" at a go-around, "Trim down 1.7" at
-    // 400 ft, "Trim down 7.0" on the ground (MTL/VCRI, 2026-10-19). The disconnect starts the
-    // same quiet as MSFSBA's own write.
+    // ⚠️ The trim rides the 1 Hz batch, so what the GFC 700 moved in its last second arrives
+    // after AP has dropped, and would be spoken as if the pilot had trimmed: "Trim down 2.5" at
+    // a go-around. The disconnect starts the same quiet as MSFSBA's own write (DA40F-15).
     [Fact]
     public void ADisconnectKeepsTheAutopilotsLastTrimSilent()
     {

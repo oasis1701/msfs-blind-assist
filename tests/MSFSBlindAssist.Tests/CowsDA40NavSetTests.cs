@@ -6,7 +6,7 @@ namespace MSFSBlindAssist.Tests;
 
 /// <summary>
 /// Ctrl+N on the DA40: one window, a box per NAV radio, a Set button each, and Set all, the
-/// Ctrl+B shape. It was two windows in a row, NAV 1 then NAV 2.
+/// Ctrl+B shape.
 /// </summary>
 public class CowsDA40NavSetTests
 {

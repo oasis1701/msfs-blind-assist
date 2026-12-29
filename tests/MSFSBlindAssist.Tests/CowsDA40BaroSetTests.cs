@@ -7,8 +7,8 @@ namespace MSFSBlindAssist.Tests;
 public class CowsDA40BaroSetTests
 {
     /// <summary>
-    /// ⚠️ The standby's own Set button wrote nothing: the main field was parsed first and an
-    /// empty main returned before the standby was ever read.
+    /// ⚠️ An empty main field must never stop the standby's own Set button: each button parses
+    /// only its own field.
     /// </summary>
     [Fact]
     public void TheStandbySetButtonSetsTheStandbyAloneEvenWithTheMainEmpty()

@@ -1,25 +1,23 @@
-// WHAT EACH G1000 PAGE OFFERS, PAGE BY PAGE: its softkeys, and any box it DRAWS but
+// What each G1000 page offers, page by page: its softkeys, and any box it DRAWS but
 // registers no control for.
 //
 //   node tools/g1000-page-inventory.js [pageRegex] [agentGlobal] [agentFile]
 //   node tools/g1000-page-inventory.js AS1000_MFD
 //   node tools/g1000-page-inventory.js AS1000_PFD
 //
-// WHY THIS EXISTS SEPARATELY FROM coherent-coverage.js. That tool answers "is anything on
-// screen unread", which is the right question and a blunt one: it cannot tell a fifty-row
-// list a pilot arrows through from a value nothing can reach, so its worst pages are the
-// list pages and its number moves run to run as the aeroplane's own readings drift. This
-// answers two exact questions instead, and both have crisp answers:
+// Why this is separate from coherent-coverage.js: that tool answers "is anything on screen
+// unread", and it cannot tell a fifty-row list a pilot arrows through from a value nothing can
+// reach, so its worst pages are the list pages and its number moves run to run as the
+// aeroplane's own readings drift. This answers two exact questions instead:
 //
-//   1. WHICH SOFTKEYS DOES THIS PAGE HAVE? Twelve slots, relabelled per page, and a blank
+//   1. Which softkeys does this page have? Twelve slots, relabelled per page, and a blank
 //      slot is a real answer (that page has no key there). A pilot arrows to the softkey row
 //      and presses Enter, so the LABELS are the whole of what they get to choose from.
 //
-//   2. WHAT DOES THIS PAGE DRAW THAT THE FIELD WALK CANNOT SEE? A.M.fields() walks the view's
+//   2. What does this page draw that the field walk cannot see? A.M.fields() walks the view's
 //      registered controls, so a box that renders a value and registers nothing is invisible
-//      to it. Those boxes are not clickable BY ANYONE - a sighted pilot cannot cursor to them
-//      either - but a sighted pilot READS them, and the rule is that whatever they can see we
-//      must be able to see, ours being the choice of whether to say it.
+//      to it. A sighted pilot cannot cursor to those boxes either, but READS them, so the
+//      agent must be able to see them too.
 //
 // Requires the sim running with the aircraft loaded, and NOTHING ELSE holding the display's
 // inspector socket - Coherent GT allows exactly one per view, so close MSFSBA's display
@@ -60,8 +58,7 @@ const SWEEP = `(function(){
   function norm(t){ return String(t||"").toUpperCase().replace(/[^A-Z0-9]/g,""); }
 
   function snapshot(){
-    // ⚠️ A.softkeys() returns OBJECTS ({index, label, value, ...}), not strings - reading
-    // it as strings printed twelve "[object Object]".
+    // ⚠️ A.softkeys() returns OBJECTS ({index, label, value, ...}), not strings.
     var keys = [];
     try {
       var sk = A.softkeys() || [];

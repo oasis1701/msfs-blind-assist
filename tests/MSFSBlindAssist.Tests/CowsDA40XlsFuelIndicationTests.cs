@@ -7,8 +7,8 @@ namespace MSFSBlindAssist.Tests;
 /// <summary>
 /// The XLS's indicated tank quantities are the G1000's INDICATION, not the probe behind it.
 /// COWS 1.2.0's Logic writes DISP_FUEL:n from the probe and zeroes it with the tank's
-/// indication failure; the Engine page draws its digits from it. Reading the probe kept a perfect
-/// quantity on screen off a failed gauge, which is the DISP_ rule in docs/da40.md.
+/// indication failure; the Engine page draws its digits from it. Reading the probe would show a
+/// perfect quantity off a failed gauge, which is the DISP_ rule in docs/da40.md.
 /// </summary>
 public class CowsDA40XlsFuelIndicationTests
 {
@@ -43,7 +43,7 @@ public class CowsDA40XlsFuelIndicationTests
 
 /// <summary>
 /// The package-presence test checks L:vars only, so a STOCK SimVar describing a system the
-/// XLS has not got slipped through: the coolant reservoir read 0 percent live on the XLS.
+/// XLS has not got slips past it: the coolant reservoir reads 0 percent live on the XLS.
 /// </summary>
 public class CowsDA40XlsStockScopeTests
 {

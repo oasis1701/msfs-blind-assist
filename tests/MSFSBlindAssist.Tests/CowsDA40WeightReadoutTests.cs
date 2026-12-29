@@ -4,9 +4,8 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// W and Shift+W (2026-10-26): W was dead on the DA40 and Shift+W gave no centre of gravity,
-/// though the guide promised both. Run under sv-SE: CI runs en-US and would not see a
-/// decimal comma.
+/// W and Shift+W: the gross weight in pounds and in kilograms, both with the centre of gravity,
+/// as the guide promises. Run under sv-SE: CI runs en-US and would not see a decimal comma.
 /// </summary>
 public class CowsDA40WeightReadoutTests
 {

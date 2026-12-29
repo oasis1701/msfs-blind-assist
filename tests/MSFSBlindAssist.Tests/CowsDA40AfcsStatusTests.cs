@@ -5,10 +5,9 @@ namespace MSFSBlindAssist.Tests;
 
 /// <summary>
 /// The AFCS self test and pre-flight test go back to "not started" only when the AFCS loses
-/// power or resets. VCRI shutdown, 2026-10-19: the avionics master off said "Autopilot Self
-/// Test: not started. Autopilot Pre-flight Test: not started" - two lines that read like test
-/// results over something the pilot had just done. The power-up's "running" and its result
-/// still speak (DA40A-5).
+/// power or resets (DA40A-27). Spoken, those lines would sound like test results over the avionics
+/// master the pilot has just switched off. The power-up's "running" and its result still speak
+/// (DA40A-5).
 /// </summary>
 public class CowsDA40AfcsStatusTests
 {
@@ -25,9 +24,9 @@ public class CowsDA40AfcsStatusTests
 }
 
 /// <summary>
-/// A GFC 700 mode press the autopilot refuses leaves the FMA as it was, and nothing was said:
-/// APR from HDG after a go-around, NAV and APR pressed in a quick run, AP in GA (MTL/VCRI,
-/// 2026-10-19). A sighted pilot sees the annunciation not appear; the read-back is that.
+/// A GFC 700 mode press the autopilot refuses leaves the FMA as it was: APR from HDG after a
+/// go-around, NAV and APR pressed in a quick run, AP in GA (measured in flight). A sighted pilot
+/// sees the annunciation not appear; the read-back is that.
 /// </summary>
 public class CowsDA40ApPressReadBackTests
 {
@@ -53,11 +52,11 @@ public class CowsDA40ApPressReadBackTests
 
     [Fact]
     public void TheReadOnDemandHalfASecondAfterThePressIsFresh()
-        // The FMA showed HDG, VS, ALT and FLC 112-198 ms after the press (2026-10-27).
+        // The FMA shows HDG, VS, ALT and FLC 112-198 ms after the press (measured).
         => Assert.True(CowsDA40Definition.ApPressUnanswered(4, 4,
             T0.AddMilliseconds(CowsDA40Definition.ApPressCheckMs), T0, rowMoved: false));
 
-    // ⚠️ A mode key is a toggle now (DA40A-28): a false "no change" invites the second press that
+    // ⚠️ A mode key is a toggle (DA40A-28): a false "no change" invites the second press that
     // cancels the mode. The 500 ms read was measured only parked on MSFS 2020 (FMA drawn in
     // 112-198 ms), and NAV arming a localizer has no row to answer for it, so a press the first
     // read finds unanswered is read again before anything is said.
@@ -71,8 +70,8 @@ public class CowsDA40ApPressReadBackTests
     [Fact]
     public void AModeRowThatMovedIsAnAnswerEvenWhileTheFmaHolds()
         // AP OFF on the ground: the G1000 keeps "AP" flashing on the FMA for seconds after a
-        // disconnect, so the FMA had not moved at the check, and "Autopilot: no change" was said
-        // over an autopilot that had just let go (VCRI, 2026-10-19). The master row went 1 to 0.
+        // disconnect, so the FMA has not moved at the check. Without the master row (1 to 0), BA
+        // would say "Autopilot: no change" over an autopilot that has just let go.
         => Assert.False(CowsDA40Definition.ApPressUnanswered(4, 4, T0.AddSeconds(3), T0, rowMoved: true));
 
     [Fact]

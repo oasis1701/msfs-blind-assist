@@ -4,14 +4,13 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ The block does not share the other health readings' scale, and the first version of the
-/// engine-health announcer assumed it did. The model's own formulas:
+/// ⚠️ The block does not share the other health readings' scale (DA40E-14). The model's own formulas:
 ///
 ///     HEALTH_BLOCK = 1 - DAMAGE_BLOCK / 800
 ///     HEALTH_OIL   = (100 - DAMAGE_OIL) / 100
 ///
 /// with damage capped at 100 on both. So a completely destroyed block publishes 0.875 where a
-/// destroyed oil system publishes 0.0 — and read raw, "engine block 88 percent" describes an
+/// destroyed oil system publishes 0.0 — and read raw, "engine block 88 percent" would describe an
 /// engine that is as damaged as the model can make it.
 /// </summary>
 public class CowsDA40EngineHealthScaleTests

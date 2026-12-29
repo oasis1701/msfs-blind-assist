@@ -6,20 +6,15 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ THE SIMCONNECT DATA-DEFINITION BUDGET IS 1000 PER CONNECTION, and overflowing it does
-/// not throw — it strands whatever registered last, which on this connection includes
-/// aircraft detection itself. `SetupDataDefinitions` registers the bulk vars LAST precisely
-/// so an overflow degrades instead of killing detection, but that is a cushion, not a fix.
-///
-/// This aeroplane grew from ~178 definitions to well past that in single sittings (fifty-odd
-/// readouts added from the FS Copilot sweep alone), which is exactly the pattern the ceiling
-/// exists to catch, so the count is asserted rather than watched in a log.
+/// ⚠️ The SimConnect data-definition budget is 1000 per connection, and overflowing it does not
+/// throw — it strands whatever registered last. `SetupDataDefinitions` registers the bulk vars
+/// last so that an overflow strands some of those and not aircraft detection, but that is a
+/// cushion, not a fix, so the count is asserted here.
 /// </summary>
 public class CowsDA40DefinitionBudgetTests
 {
-    // Deliberately far below 1000: this is a TRIPWIRE, not the limit. A change that doubles
-    // the definition count should have to justify itself here rather than discover the real
-    // ceiling in a cockpit.
+    // Deliberately far below 1000: this is a tripwire, not the limit, so a change that doubles the
+    // definition count has to justify itself here.
     private const int Tripwire = 600;
 
     [Theory]

@@ -76,13 +76,11 @@ public class DA40InstrumentBandsTests
         => Assert.Equal(expected, Band("DA40_XLS_OIL_PRESSURE", value));
 
     /// <summary>
-    /// ⚠️ THE OIL TEMPERATURE ARCS CHANGED UNIT AND VALUE TOGETHER, AND THIS TEST IS THE
-    /// INVERSION OF WHAT IT SAID. It used to assert the AUSTRO's celsius arcs (green
-    /// 65-110, caution to 118) against a reading taken from the stock SimVar. The XLS is a
-    /// LYCOMING and its own panel.xml declares the gauge against L:DISP_OT in FAHRENHEIT:
-    /// green 122 to 275, yellow to 285, red above, with a low yellow below 122. So the old
-    /// table called a caution at 111 C on an engine whose gauge is green to 135 C, and the
-    /// conversion once planned for it (149 / 230 / 244 F) would have kept calling it.
+    /// ⚠️ The XLS oil temperature arcs are the gauge's own, in FAHRENHEIT, never the Austro's
+    /// celsius ones (green 65-110, caution to 118) and never those converted. The XLS is a
+    /// Lycoming and its own panel.xml declares the gauge against L:DISP_OT: green 122 to 275,
+    /// yellow to 285, red above, with a low yellow below 122. The Austro's arcs would call a
+    /// caution at 111 C on an engine whose gauge is green to 135 C.
     /// </summary>
     [Theory]
     [InlineData(66, GaugeBand.LowerCaution)]   // the cold engine at ambient - below green, not red
@@ -102,9 +100,8 @@ public class DA40InstrumentBandsTests
         => Assert.Equal(expected, Band("DA40_XLS_FUEL_FLOW", value));
 
     /// <summary>
-    /// Fuel pressure moved from the model's BAR to the gauge's own PSI with its source, so
-    /// this asserts psi where it used to assert bar. panel.xml declares the gauge 0 to 40
-    /// against L:DISP_FP: red below 14, green 14 to 35, red above, no yellow.
+    /// Fuel pressure is the gauge's own PSI, not the model's bar. panel.xml declares the gauge
+    /// 0 to 40 against L:DISP_FP: red below 14, green 14 to 35, red above, no yellow.
     /// </summary>
     [Theory]
     [InlineData(7, GaugeBand.LowerRed)]        // below the 14 psi minimum

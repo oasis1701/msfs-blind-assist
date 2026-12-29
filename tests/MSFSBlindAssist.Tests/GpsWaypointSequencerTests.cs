@@ -5,12 +5,12 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// The waypoint-passing call. Every test here is about the ONE question that decides whether
-/// this feature helps or misleads: is this frame a passing, or merely a change?
+/// The waypoint-passing call, and the waypoint, destination and top-of-descent readouts. The
+/// question that decides whether the call helps or misleads: is this frame a passing, or merely
+/// a change?
 ///
 /// A pilot acts on the call. Announcing a passing for a Direct-To or a plan activation would
-/// have them report passing a fix they had only re-routed to, which is worse than the silence
-/// this replaces.
+/// have them report passing a fix they had only re-routed to, which is worse than silence.
 /// </summary>
 public class GpsWaypointSequencerTests
 {
@@ -52,9 +52,9 @@ public class GpsWaypointSequencerTests
     [Fact]
     public void AnEditWhileParkedIsNotAPassing()
     {
-        // VCBI gate, 2026-10-15: the plan held only RW22; inserting MTL made RW22 the FROM and
-        // MTL the TO - structurally a passing - and "Passing R W 2 2" was spoken at 0 knots.
-        // A stopped or taxiing aeroplane never sequences a fix; only an edit can do that.
+        // With only RW22 in the plan, inserting MTL makes RW22 the FROM and MTL the TO, which is
+        // structurally a passing. A stopped or taxiing aeroplane never sequences a fix; only an
+        // edit can do that, so below the minimum ground speed nothing is spoken.
         Assert.Equal("", GpsWaypointSequencer.Read(Frame("MTL", "RW22", groundSpeed: 0), "RW22").PassedId);
         Assert.Equal("", GpsWaypointSequencer.Read(Frame("MTL", "RW22", groundSpeed: 15), "RW22").PassedId);
         Assert.Equal("RW22", GpsWaypointSequencer.Read(
@@ -71,7 +71,7 @@ public class GpsWaypointSequencerTests
     [Fact]
     public void ADirectToIsNotAPassing()
     {
-        // ⚠️ THE WHOLE POINT. A Direct-To changes the TO-waypoint exactly like a sequence does,
+        // ⚠️ A Direct-To changes the TO-waypoint exactly like a sequence does,
         // so "the ident changed" would announce one. It is not a passing: the fix we were
         // flying to has NOT become the fix we are flying from — it has simply been abandoned.
         var r = GpsWaypointSequencer.Read(Frame("KUGEL", "TOPGI", directTo: true), previousNextId: "SOXOM");
@@ -158,8 +158,8 @@ public class GpsWaypointSequencerTests
     [Fact]
     public void TheHoldLegIsAWordNotAnIdent()
     {
-        // MTL hold, 2026-10-19: the G1000 names the hold it built "HOLD", four letters that
-        // passed for an ident and were spelt: "Passing M T L. Next H O L D, 0.4 miles."
+        // The G1000 names the hold it builds "HOLD", four letters that pass for an ident and
+        // would be spelt: "Next H O L D".
         var r = GpsWaypointSequencer.Read(Frame("HOLD", "MTL", distanceMetres: 741), previousNextId: "MTL");
         Assert.Equal("Passing M T L. Next hold, 0.4 miles.", GpsWaypointSequencer.ComposePassing(r));
     }
@@ -167,12 +167,11 @@ public class GpsWaypointSequencerTests
     [Fact]
     public void AnUncomputedLegNamesTheFixAndRefusesToInventTheNumbers()
     {
-        // ⚠️ FOUND BY PRESSING THE KEY, NOT BY READING THE CODE. On the ground at VCBI with the
-        // whole route loaded and the TO waypoint correctly reading LIKRA, every geometry field
-        // the navigator publishes was exactly zero - distance, bearing, desired track,
-        // cross-track and ETE - because the G1000's LNAV does not begin computing until it is
-        // tracking a leg. The readout said "LIKRA, 0.0 miles, bearing 000", which a pilot hears
-        // as being ON TOP OF THE FIX: the opposite of the truth, in the voice of a measurement.
+        // ⚠️ On the ground with the whole route loaded and the TO waypoint correctly reading
+        // LIKRA, every geometry field the navigator publishes is exactly zero (measured live) -
+        // distance, bearing, desired track, cross-track and ETE - because the G1000's LNAV does
+        // not begin computing until it is tracking a leg. "LIKRA, 0.0 miles, bearing 000" would
+        // tell the pilot they are on top of the fix, the opposite of the truth.
         var r = GpsWaypointSequencer.Read(Frame("LIKRA", "VCBI", distanceMetres: 0, bearing: 0, ete: 0),
                                           previousNextId: "LIKRA");
         string said = GpsWaypointSequencer.ComposeReadout(r);
@@ -224,7 +223,7 @@ public class GpsWaypointSequencerTests
     public void TheDestinationIsNotComputedWhenStopped()
     {
         // ⚠️ The same method writes ETE as a flat 0 at or below 1 knot, so on the ground there
-        // is nothing to invert. Saying "0 miles" there is the waypoint bug all over again.
+        // is nothing to invert. "0 miles" there would say the aeroplane is at its destination.
         Assert.Equal("Distance to destination not computed.",
                      GpsWaypointSequencer.ComposeDestination(Route(ete: 0, gs: 0)));
     }
@@ -265,11 +264,10 @@ public class GpsWaypointSequencerTests
     [Fact]
     public void AnUnnamedLegGivesTheGeometryRatherThanClaimingThereIsNoWaypoint()
     {
-        // ⚠️ Measured live at VCBI on the ANUT1D departure: the active leg was DER22 - an
-        // ARINC path/terminator leg with NO FIX - so the navigator published an empty ident
-        // while LNAV computed a perfectly good 1.0 miles. "No active waypoint" there says the
-        // flight plan has run out, which is a lie a pilot would act on. Fix-less legs are most
-        // of a departure.
+        // ⚠️ Measured live on a departure: with DER22 active - an ARINC path/terminator leg
+        // with NO FIX - the navigator publishes an empty ident while LNAV computes a perfectly
+        // good 1.0 miles. "No active waypoint" there would say the flight plan has run out,
+        // and a pilot would act on it. Fix-less legs are most of a departure.
         var r = GpsWaypointSequencer.Read(Frame("", "", distanceMetres: 1852, bearing: 220),
                                           previousNextId: "");
         string said = GpsWaypointSequencer.ComposeReadout(r);
@@ -298,11 +296,11 @@ public class GpsWaypointSequencerTests
     [Fact]
     public void ThePlansLegNameIsUsedWhenTheSimVarIsEmpty()
     {
-        // ⚠️ THE CASE THAT MATTERS ON EVERY IFR FLIGHT. Measured live on a hand-built ANUT1D
-        // departure: GPS WP NEXT ID and GPS WP PREV ID were BOTH empty strings while the
-        // flight plan's own getLeg(activeLateralLeg).name returned "BI583". The navigator
-        // writes those SimVars off a plan-change event that does not fire as a procedure
-        // sequences, so on a SID, STAR or approach they are the only thing missing.
+        // ⚠️ The case that matters on every IFR flight. Measured live on a departure: GPS WP
+        // NEXT ID and GPS WP PREV ID are BOTH empty strings while the flight plan's own
+        // getLeg(activeLateralLeg).name returns "BI583". The navigator writes those SimVars
+        // off a plan-change event that does not fire as a procedure sequences, so on a SID,
+        // STAR or approach they are the only thing missing.
         var r = GpsWaypointSequencer.Read(Frame("", "", distanceMetres: 25928),
                                           previousNextId: "BI582",
                                           legNext: "BI583", legPrev: "BI582");
@@ -324,7 +322,7 @@ public class GpsWaypointSequencerTests
     public void APlanSourcedPassingDoesNotNeedThePrevValidFlag()
     {
         // ⚠️ PREV VALID guards the SIMVAR's previous ident. Requiring it for a plan-sourced
-        // name would keep the call silent on exactly the procedures it was built for.
+        // name would keep the call silent on every procedure.
         var r = GpsWaypointSequencer.Read(Frame("", "", prevValid: false),
                                           previousNextId: "BI582",
                                           legNext: "BI583", legPrev: "BI582");
@@ -352,14 +350,11 @@ public class GpsWaypointSequencerTests
         Assert.Contains("100 miles", GpsWaypointSequencer.ComposeReadout(far));
     }
     /// <summary>
-    /// A LAPSED PLAN NAME MUST FALL BACK TO THE LIVE SIMVAR, NOT PIN THE OLD WAYPOINT.
-    ///
-    /// Reported from the cockpit on the XLS: assign a Direct-To and Ctrl+W keeps naming the
-    /// PREVIOUS waypoint "unless you restarted the MSFSBA app". The plan-sourced name beat
-    /// the SimVar unconditionally, was written only on a SUCCESSFUL socket read, and never
-    /// expired — so any condition that stopped the read succeeding froze the answer for the
-    /// session, and a restart was the only thing that cleared it. The caller now passes null
-    /// once the cached name is stale, and null must mean "use what the aeroplane says".
+    /// ⚠️ A lapsed plan name must fall back to the live SimVar, not pin the old waypoint. The
+    /// plan-sourced name is written only on a SUCCESSFUL socket read, so anything that stops
+    /// the reads would freeze it, and after a Direct-To Ctrl+W would keep naming the PREVIOUS
+    /// waypoint. The caller passes null once the cached name is stale, and null must mean "use
+    /// what the aeroplane says".
     ///
     /// A Direct-To is exactly the case where the fallback is known-good: it populates the
     /// ident SimVars, unlike the SIDs and STARs the plan path exists for.

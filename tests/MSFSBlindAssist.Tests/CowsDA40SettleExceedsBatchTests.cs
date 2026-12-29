@@ -7,38 +7,32 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ EVERY SETTLE TIMER MUST OUTLAST ONE CONTINUOUS-BATCH PERIOD, AND THREE DID NOT.
+/// ⚠️ Every settle timer outlasts the sample period of what feeds it (DA40S-2).
 ///
-/// The batch samples at 1 Hz. A knob swept for several seconds therefore delivers a NEW value
-/// once a second - so any settle shorter than that expires BETWEEN deliveries and announces
-/// each intermediate value the knob passed through, instead of the one it stopped on.
-///
-/// It was found three times over before it was understood as one rule:
-///   RadioSettleMs 300  - "it announces 700, 800" while tuning (those were real readings,
-///                        a second apart, mid-sweep)
-///   BaroSettleMs  300  - the same thing on the altimeter subscale
-///   PowerSettleMs 900  - a bus still rising when the timer expired, read mid-climb, and the
-///                        settled voltage never spoken at all
+/// The continuous batch samples at 1 Hz. A knob swept for several seconds therefore delivers a
+/// new value once a second - so any settle shorter than that expires BETWEEN deliveries and
+/// announces each intermediate value the knob passed through, instead of the one it stopped on.
+/// A bus voltage still rising when the timer expires is read mid-climb the same way.
 ///
 /// Just over the period is the whole trick: while the value is moving each delivery restarts
 /// the timer, so nothing speaks; when it stops, no further delivery arrives and the timer runs
 /// out on the resting value.
 ///
-/// ⚠️ It COSTS LAG and nothing at 1 Hz avoids that - worst case is one batch period to notice
+/// ⚠️ It costs lag and nothing at 1 Hz avoids that - worst case is one batch period to notice
 /// the last change plus the settle. Shortening one does not buy speed, it buys the intermediate
 /// announcements back. The cure for the lag is a faster SAMPLE, which is a data-definition
 /// budget question and not a tuning one.
 ///
-/// ⚠️ THE RULE IS "OUTLAST THE SAMPLE", NOT "EXCEED ONE SECOND". A value moved onto a per-var
-/// SIM_FRAME subscription (ExcludeFromBatch + HighFrequency, as the radio frequencies and both
-/// altimeter subscales now are) arrives within a FRAME, so its settle should be SHORT - holding
-/// it at 1200 ms would keep the very lag that made tuning feel a beat behind. Such a constant
-/// carries a FAST-SAMPLED marker beside it, so the exemption is taken deliberately and sits
-/// next to the reasoning rather than in this test.
+/// ⚠️ The rule is "outlast the sample", not "exceed one second". A value on a per-var SIM_FRAME
+/// subscription (ExcludeFromBatch + HighFrequency, as both altimeter subscales and the
+/// autopilot's selected values are) arrives within a frame, so its settle should be short. Such
+/// a constant carries a FAST-SAMPLED marker beside it, so the exemption is taken deliberately
+/// and sits next to the reasoning rather than in this test.
 ///
-/// ⚠️ HOLD durations are a different thing entirely and are deliberately not covered: a
-/// momentary control needs a REPEATING write for a fixed duration (ECU test 26 s, fuel wire
-/// 1.5 s, gyro cage 700 ms), which has nothing to do with when a value is read back.
+/// ⚠️ Hold durations are a different thing and are deliberately not covered: a momentary
+/// control needs a repeating write for as long as it is held (the ECU test until it completes,
+/// the fuel wire 1.5 s, the gyro cage 700 ms), which has nothing to do with when a value is
+/// read back.
 /// </summary>
 public class CowsDA40SettleExceedsBatchTests
 {
@@ -76,12 +70,9 @@ public class CowsDA40SettleExceedsBatchTests
                 int ms = int.Parse(m.Groups[2].Value);
                 if (ms > BatchPeriodMs) continue;
 
-                // ⚠️ THE RULE IS "OUTLAST THE SAMPLE", NOT "EXCEED ONE SECOND". A variable
-                // moved onto a per-var SIM_FRAME subscription (ExcludeFromBatch +
-                // HighFrequency) is delivered within a frame, so its settle SHOULD be short -
-                // forcing 1200 ms on it would reintroduce exactly the lag that made tuning
-                // feel a beat behind. The opt-out is a marker in the 40 lines above the
-                // constant, so it can only be taken deliberately and next to the reasoning.
+                // The rule is "outlast the sample", not "exceed one second" (class summary). The
+                // opt-out is a marker in the 2,200 characters above the constant, so it can only
+                // be taken deliberately and next to the reasoning.
                 int at = m.Index;
                 int from = Math.Max(0, at - 2200);
                 if (src.Substring(from, at - from).Contains("FAST-SAMPLED")) continue;

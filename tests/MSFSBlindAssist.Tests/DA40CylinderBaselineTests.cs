@@ -4,11 +4,10 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ THE XLS CYLINDER ANNOUNCERS TOOK THEIR BASELINE FROM THE FIRST VARIABLE OF THE BATCH.
-/// The batch delivers its variables one at a time, so the first one seeded the baseline while
-/// every other cylinder still read zero — and the next cylinder's PERSISTED damage (damage
-/// survives a reload) was then announced as new on every connect. Each reading is now its own
-/// cylinder's or plug's baseline.
+/// ⚠️ Each XLS cylinder's or plug's first reading is its own baseline, never the first variable
+/// of the batch. The batch delivers its variables one at a time, so a shared baseline would be
+/// taken while every other cylinder still reads zero, and the next cylinder's PERSISTED damage
+/// (damage survives a reload) would be announced as new on every connect.
 /// </summary>
 public class DA40CylinderBaselineTests
 {

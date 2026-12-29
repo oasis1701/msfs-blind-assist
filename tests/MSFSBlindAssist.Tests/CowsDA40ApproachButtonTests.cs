@@ -6,9 +6,9 @@ namespace MSFSBlindAssist.Tests;
 
 /// <summary>
 /// DA40A-28: Approach is a push button that reads the G1000's own approach flag. Measured on the
-/// ground 2026-10-27: with LOC and GS armed, the CDI to GPS dropped both while
-/// L:WTAP_Garmin_Approach_Mode_On stayed 1, and AP_APR_HOLD_ON was then refused; the plain
-/// AP_APR_HOLD cleared the flag on one press and armed on the next.
+/// ground: with LOC and GS armed, the CDI to GPS drops both while L:WTAP_Garmin_Approach_Mode_On
+/// stays 1, and AP_APR_HOLD_ON is then refused; the plain AP_APR_HOLD clears the flag on one press
+/// and arms on the next.
 /// </summary>
 public class CowsDA40ApproachButtonTests
 {
@@ -45,8 +45,8 @@ public class CowsDA40ApproachButtonTests
     public void TheButtonSaysWhatTheG1000HasArmed(double? flag, string fma, bool fresh, string expected)
         => Assert.Equal(expected, CowsDA40Definition.DescribeApproachState(flag, fma, fresh));
 
-    // The mode buttons are labelled from the FMA, never the stock row: AUTOPILOT NAV1 LOCK read 0
-    // with LOC/BC armed and 1 with GPS armed (2026-10-27).
+    // The mode buttons are labelled from the FMA, never the stock row: AUTOPILOT NAV1 LOCK reads 0
+    // with LOC/BC armed and 1 with GPS armed (measured).
     [Theory]
     [InlineData("DA40_AP_NAV", false, "AP, HDG, BC armed, PIT, ALTS armed", false, "BC armed")]
     [InlineData("DA40_AP_NAV", true, "AP, HDG, GPS armed, PIT, ALTS armed", false, "GPS armed")]
@@ -63,8 +63,8 @@ public class CowsDA40ApproachButtonTests
     public void TheModeButtonsSayWhatTheFmaShows(string key, bool row, string fma, bool approachOn, string expected)
         => Assert.Equal(expected, CowsDA40Definition.DescribeModeState(key, row, fma, fmaFresh: true, approachOn));
 
-    // Navigation keeps the lateral modes the approach is not using: GPS flying with LOC and GS
-    // armed for an ILS said "Navigation mode: Off" (review, 2026-10-27).
+    // Navigation keeps the lateral modes the approach is not using, or GPS flying with LOC and GS
+    // armed for an ILS would read "Navigation mode: Off".
     [Theory]
     [InlineData("AP, GPS, LOC armed, ALT, GS armed", "GPS")]
     [InlineData("AP, GPS, ALT", "GPS")]                  // the flag left on with nothing armed
@@ -74,8 +74,8 @@ public class CowsDA40ApproachButtonTests
         => Assert.Equal(expected, CowsDA40Definition.DescribeModeState("DA40_AP_NAV", true, fma,
             fmaFresh: true, approachOn: true));
 
-    // The flag moves within a frame of the press, the FMA only when it is next read: in between,
-    // the label said "On, nothing armed" over an approach being armed (review, 2026-10-27).
+    // The flag moves within a frame of the press, the FMA only when it is next read. In between,
+    // the label must not say "On, nothing armed" over an approach being armed.
     [Fact]
     public void AnFmaOlderThanTheFlagKeepsTheLabelItHad()
         => Assert.Equal("Off", CowsDA40Definition.DescribeApproachState(1, "ROL, PIT", fmaFresh: true,
@@ -106,7 +106,7 @@ public class CowsDA40ApproachButtonTests
     }
 
     // A press that moved the flag leaves the saying to the flag's own announcement, which also
-    // covers a press on a hardware panel, which BA never sees (owner, 2026-10-27).
+    // covers a press on a hardware panel, which BA never sees.
     [Fact]
     public void APressThatMovedTheFlagLeavesItToTheFlag()
         => Assert.Null(CowsDA40Definition.ApproachPressAnswer(1, 0));
@@ -129,9 +129,9 @@ public class CowsDA40ApproachButtonTests
         => Assert.Equal("Approach Mode: On",
             CowsDA40Definition.ApproachFlagNews(on: true, "", "", rowsFresh: false));
 
-    // The real AP and FD keys are GFC 700 keys like the modes. The panel had the master as a combo,
-    // which kept showing "On" over a refused engage, and the director on a panel of its own
-    // (owner, 2026-10-27). Moved, never copied (DA40A-4).
+    // The real AP and FD keys are GFC 700 keys like the modes, so both are buttons on that panel. A
+    // combo for the master would keep showing "On" over a refused engage. Never copy the director
+    // to a second panel (DA40A-4).
     [Fact]
     public void TheMasterAndFlightDirectorAreButtonsOnTheGfc700Panel()
     {

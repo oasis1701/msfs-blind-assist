@@ -5,11 +5,10 @@ namespace MSFSBlindAssist.Tests;
 
 /// <summary>
 /// The NG's ECU test button has two functions by the engine master (DA40E-7): on, the ECU test;
-/// off, held 10 s, reset latched failures and charge the batteries. The reset control already
-/// refused with the master on. ⚠️ The ECU Test control did not refuse the other way: pressed with
-/// the engine master off at VCBI (2026-10-19) it said "ECU test held. Not met: gearbox 0
-/// degrees, needs 38" - the unpowered ECU's 0 read as a temperature - while the aeroplane ran the
-/// reset and charged the battery (25.4 V after).
+/// off, held 10 s, reset latched failures and charge the batteries. ⚠️ Each control must refuse the
+/// other side. With the engine master off, the ECU Test control would read the unpowered ECU's 0 as
+/// a gearbox temperature ("Not met: gearbox 0 degrees, needs 38") while the aeroplane ran the reset
+/// and charged the battery.
 /// </summary>
 public class CowsDA40EcuButtonTests
 {
@@ -32,15 +31,15 @@ public class CowsDA40EcuButtonTests
     [Fact]
     public void AnUndeliveredMasterRefusesNothing()
     {
-        // Not known is not a reason to refuse: the press goes through, as it did before.
+        // Not known is not a reason to refuse: the press goes through.
         Assert.Null(CowsDA40Definition.EcuButtonRefusal(testControl: true, engineMaster: null));
         Assert.Null(CowsDA40Definition.EcuButtonRefusal(testControl: false, engineMaster: null));
     }
 
-    // ⚠️ THE 45 S CEILING WAS MEASURED ON A TEST THAT STARTED AT ONCE. At VCBI (2026-10-19) the
-    // spin-up stage alone took 36 s, the test reached stage 5, and the hold let go at 45 s: the
-    // model reset the test and nothing was said. A stage change now extends the hold; the hard
-    // ceiling stays for a test that never finishes, and a release short of Complete says so.
+    // ⚠️ The initial 45 s hold fits a test that starts at once. The spin-up stage alone can take
+    // 36 s (measured), which leaves the test at stage 5 when 45 s are up, and letting go then makes
+    // the model reset the test. So a stage change extends the hold. The hard ceiling is for a test
+    // that never finishes, and a release short of Complete says so.
     [Fact]
     public void AStageChangeExtendsTheHoldUpToTheCeiling()
     {
