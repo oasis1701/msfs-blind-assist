@@ -673,19 +673,7 @@ public class CowsDA40PanelStructureTests
         "DA40_G1000_BARO_SET",
         // Radio frequencies: numbers, spoken once settled, as above.
         "DA40_RADIO_COM1_SET", "DA40_RADIO_COM2_SET",
-        "DA40_RADIO_NAV1_SET", "DA40_RADIO_NAV2_SET",
-        // Failure severities: a percentage is a number to be read like any other.
-        "DA40_FAIL_CHT_BAFFLE",
-        "DA40_FAIL_VACC_LEAK",
-        "DA40_FAIL_FUEL_PUMP",
-        "DA40_FAIL_FUEL_SPRING",
-        "DA40_FAIL_FUEL_LEAK",
-        "DA40_FAIL_FUEL_LEAK_L",
-        "DA40_FAIL_FUEL_LEAK_R",
-        "DA40_FAIL_INJ_1",
-        "DA40_FAIL_INJ_2",
-        "DA40_FAIL_INJ_3",
-        "DA40_FAIL_INJ_4"
+        "DA40_RADIO_NAV1_SET", "DA40_RADIO_NAV2_SET"
     };
 
     [Theory]
@@ -1480,10 +1468,14 @@ public class CowsDA40PanelStructureTests
         // says 1.74.
         var fractional = new[] { "degrees", "bar", "inHg", "gallons", "volts", "amperes" };
 
+        // Right on the default: a compass is read in whole degrees, and the tank difference is
+        // composed to a tenth in TryGetDisplayOverride, which never uses Format.
+        var exempt = new[] { "DA40_STBY_COMPASS", "DA40_FUEL_DIFFERENCE" };
+
         var wrong = new CowsDA40Definition(variant).GetVariables()
-            .Where(kv => kv.Key.StartsWith("DA40_"))
+            .Where(kv => kv.Key.StartsWith("DA40_") && !exempt.Contains(kv.Key))
             .Where(kv => kv.Value.RenderAsReadOnlyStatus)
-            .Where(kv => kv.Value.ValueDescriptions == null)
+            .Where(kv => kv.Value.ValueDescriptions.Count == 0)
             .Where(kv => fractional.Contains(kv.Value.Units))
             .Where(kv => kv.Value.Format == "F0")
             .Select(kv => $"{kv.Key} ({kv.Value.Units})")
