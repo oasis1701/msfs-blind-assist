@@ -63,10 +63,10 @@ public static class DA40CylinderState
     /// The damage call-out for cylinder <paramref name="i"/>, or null. A fall of five points on
     /// a cylinder already seen - damage happens during something.
     ///
-    /// ⚠️ EACH CYLINDER'S FIRST READING IS ITS OWN BASELINE. A batch delivers its variables
+    /// ⚠️ Each cylinder's first reading is its own baseline. A batch delivers its variables
     /// one at a time, so a baseline cloned from the whole array on the first delivery holds
     /// zeros for every cylinder not delivered yet, and damage persisted from the last flight
-    /// was then announced as new on every connect. A reading BELOW the baseline is a repair
+    /// would be announced as new on every connect. A reading BELOW the baseline is a repair
     /// (Reset: Damage) and lowers it, so damage done after a repair is heard.
     /// </summary>
     public static string? NextDamageCallout(double?[] spoken, int i, double damage)
@@ -163,11 +163,11 @@ public sealed class DA40SeenMask
 
 /// <summary>
 /// The shock-cooling call, once per EPISODE (DA40X-9). The model's line has no hysteresis, and a
-/// power cut takes the cylinders across it one after another and back: at VCBI (2026-10-19) a cut
-/// from full to 37 percent said cylinder 1, then 1-2, 1-3, 1-4, then 1-3, 2-3 and 3 - seven calls
-/// in nine seconds. Cylinders crossing within <see cref="GatherMs"/> of the onset are named
-/// together once; a cylinder joining later is named alone; one leaving is never said; the episode
-/// ends after <see cref="EpisodeEndMs"/> with none under the line.
+/// power cut takes the cylinders across it one after another and back: measured, a cut from full
+/// to 37 percent changes which are under it seven times in nine seconds. Cylinders crossing
+/// within <see cref="GatherMs"/> of the onset are named together once; a cylinder joining later is
+/// named alone; one leaving is never said; the episode ends after <see cref="EpisodeEndMs"/> with
+/// none under the line.
 /// </summary>
 public sealed class ShockCoolingCallout
 {

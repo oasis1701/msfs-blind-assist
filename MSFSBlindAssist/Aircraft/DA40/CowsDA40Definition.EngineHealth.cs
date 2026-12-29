@@ -6,29 +6,19 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// How healthy the engine is, which MSFSBA could not say at all.
+/// How healthy the engine is.
 ///
-/// ⚠️ THIS AEROPLANE ACCUMULATES ENGINE DAMAGE AND IT SURVIVES A RELOAD. The COWS damage
-/// model tracks the block, the oil system, the turbocharger and the fuel system separately -
-/// `DAMAGE_BLOCK`, `DAMAGE_OIL`, `DAMAGE_TURBO` with its own friction and heat terms,
-/// `DAMAGE_FUEL` with cut and oscillation terms, plus dust ingestion and overstress - and
-/// publishes the result as `HEALTH_*` fractions from 1.0 down. MSFSBA exposed the SWITCH that
-/// turns damage modelling on and the BUTTON that resets it, and nothing whatsoever about the
-/// state in between.
+/// This aeroplane accumulates engine damage and it survives a reload (DA40E-14). The COWS
+/// damage model tracks the block, the oil system, the turbocharger and the fuel system
+/// separately - `DAMAGE_BLOCK`, `DAMAGE_OIL`, `DAMAGE_TURBO` with its own friction and heat
+/// terms, `DAMAGE_FUEL` with cut and oscillation terms, plus dust ingestion and overstress -
+/// and publishes the result as `HEALTH_*` fractions from 1.0, a factory engine, down. They are
+/// spoken and shown as percentages.
 ///
-/// So a pilot could mishandle the engine, land, reload, and take off again in a damaged
-/// aeroplane with no way to find out - which is precisely the trap the state-saving system
-/// already sprang once on this project with flat batteries.
-///
-/// WHY IT IS A PERCENTAGE. The model works in fractions where 1.0 is a factory engine; a
-/// pilot thinks in percent, and "block 100 percent" is a number anybody can act on where
-/// "1.0" is a number you have to be told the scale of.
-///
-/// WHY A DROP IS ANNOUNCED. Damage happens DURING something - a cold-power application, an
-/// overspeed, running the oil hot - and the moment it starts is the moment a pilot can still
-/// do something about it. Waiting for them to open a panel is waiting for the flight to be
-/// over. Only a material fall speaks, and only downwards: health climbing back means the
-/// pilot pressed Reset, and the Reset button confirms itself.
+/// A drop is announced because damage happens during something - a cold-power application, an
+/// overspeed, running the oil hot - while the pilot can still act on it. Only a material fall
+/// speaks, and only downwards: health climbing back means the pilot pressed Reset, and the
+/// Reset button confirms itself.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -36,23 +26,18 @@ public partial class CowsDA40Definition
     private const double HealthStep = 5;
 
     /// <summary>
-    /// ⚠️ THE BLOCK IS NOT ON THE SAME SCALE AS THE REST, AND TREATING IT AS THOUGH IT WERE WAS
-    /// A BUG IN THE FIRST VERSION OF THIS FILE. The model's own formulas, read out of
+    /// ⚠️ The block is not on the same scale as the rest. The model's own formulas, read out of
     /// `COWS_DA40NG_Logic.xml`:
     ///
     ///     1 (L:DAMAGE_BLOCK:1) 800 / -   (&gt;L:HEALTH_BLOCK:1)      block:  1 - damage/800
     ///     100 (L:DAMAGE_OIL:1) - 100 /   (&gt;L:HEALTH_OIL:1)        oil:    1 - damage/100
     ///     100 (L:DAMAGE_FUEL:1) - 100 /  (&gt;L:HEALTH_FUEL:1)       fuel:   1 - damage/100
     ///
-    /// Damage is capped at 100 on all of them, so oil and fuel health really do run 100 percent
-    /// down to nothing — but the BLOCK divides by 800, so a completely destroyed block reads
-    /// **87.5 percent**. Announced raw beside the others that is actively misleading: a pilot
-    /// hearing "engine block 88 percent" would think it barely marked when in fact it is as bad
-    /// as the model can make it, and the 5-point step meant nothing was said until 40 of its 100
-    /// damage points were already on the clock.
-    ///
-    /// So the block is rescaled onto the same 0-100 the pilot hears everywhere else. This is not
-    /// cosmetic: one number a pilot acts on must mean one thing.
+    /// Damage is capped at 100 on all of them, so oil and fuel health run 100 percent down to
+    /// nothing — but the block divides by 800, so a completely destroyed block reads 87.5
+    /// percent. So the block is rescaled onto the same 0-100: read raw, a destroyed block would
+    /// sound barely marked, and the 5-point step would say nothing until 40 of its 100 damage
+    /// points were already on the clock.
     /// </summary>
     private const double BlockHealthSpan = 8.0;
 
@@ -62,16 +47,14 @@ public partial class CowsDA40Definition
         ["DA40_HEALTH_OIL"] = "Oil system",
         ["DA40_HEALTH_FUEL"] = "Fuel system",
 
-        // ⚠️ SETTLED: :11 and :12 are the two FUEL PUMPS, not a mystery. The old note here said
-        // the package never says what they track and guessing was worse than omitting them; the
-        // package does say, one line down in the fuel-pressure calculation —
+        // :11 and :12 are the two fuel pumps, by the model's own fuel-pressure calculation —
         //
         //   (A:CIRCUIT ON:42) (L:HEALTH_FUEL:11) * (A:CIRCUIT ON:43) (L:HEALTH_FUEL:12) * + ...
         //     (&gt;L:FUEL_PRESS:1)
         //
-        // circuits 42 and 43 being the two pumps whose switches are already on the Fuel panel.
-        // A degraded pump makes less pressure, which is a fault a pilot diagnoses and MSFSBA had
-        // no way to show. They damage independently of each other and of the fuel system.
+        // circuits 42 and 43 being the two pumps whose switches are on the Fuel panel. A
+        // degraded pump makes less pressure. They damage independently of each other and of the
+        // fuel system.
         ["DA40_HEALTH_PUMP1"] = "Fuel pump 1",
         ["DA40_HEALTH_PUMP2"] = "Fuel pump 2"
     };
@@ -122,10 +105,9 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// The panel row must read the SAME number the announcement said. Without this the block
+    /// The panel row must read the same number the announcement said. Without this the block
     /// row would show the model's raw 87.5 percent for a destroyed engine while the call-out
-    /// said 0 - two readings of one fact, which is the defect this whole codebase treats as
-    /// worse than either reading alone.
+    /// said 0.
     /// </summary>
     private static bool TryGetEngineHealthDisplayOverride(string varKey, double value, out string displayText)
     {

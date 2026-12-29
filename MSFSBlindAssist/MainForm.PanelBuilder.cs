@@ -89,14 +89,9 @@ public partial class MainForm
         // Re-enable event
         panelsListBox.SelectedIndexChanged += PanelsListBox_SelectedIndexChanged;
 
-        // ⚠️ AND TEAR DOWN THE OLD SECTION'S CONTROLS, OR THEY READ AS THIS SECTION'S.
-        // Changing section clears currentPanel and repopulates the panel list but used to
-        // leave the previous panel's widgets on screen - so selecting Cabin, with no panel
-        // chosen in it yet, still showed the Autopilot section's status display and
-        // announced "Commanded Bank: wings level" under a Cabin heading. A blind pilot has
-        // nothing else telling them which panel those rows belong to.
-        //
-        // Same teardown a panel load does first; the next panel selection rebuilds.
+        // Tear down the old section's controls, or its status display reads as this section's
+        // until a panel is chosen. Same teardown a panel load does first; the next panel
+        // selection rebuilds.
         controlsContainer.Controls.Clear();
         currentControls.Clear();
         displayValues.Clear();
@@ -1698,11 +1693,9 @@ public partial class MainForm
             // refresh must not re-request that combo's var: UpdateControlFromSimVar can then re-set
             // its SelectedIndex to a lagging value, fighting the user's arrowing and stepping on
             // NVDA's page-selection announcement.
-            // ⚠️ ONLY THE COMBO'S OWN PART PAUSES. This used to return outright, which froze the
-            // whole list while ANY combo had focus - and on the DA40 nearly every control is a
-            // combo, so a pilot working a panel and pressing Ctrl+3 read values from whenever
-            // they last left the list. What fights the combo is (a), which re-pushes a page
-            // var, and a force-read of the combo's own var; the rest of the rows are free to move.
+            // ⚠️ Only the combo's own part pauses: the snapshot, which re-pushes a page var, and a
+            // force-read of the combo's own var. Pausing the whole list would freeze it for as
+            // long as any combo has focus, and on the DA40 nearly every control is a combo.
             // An aircraft whose status box is a page snapshot behind a page combo (it overrides
             // OnDisplayPanelShown: the A320 family's and A380's SD page, the PMDG 777's System
             // Display) keeps the whole pause, which is what that combo was measured against.

@@ -50,9 +50,9 @@ public partial class CowsDA40Definition
             Type = SimVarType.SimVar,
             Units = "percent",
             UpdateFrequency = UpdateFrequency.Continuous,
-            // A NUMBER, so it does not auto-announce. The lever moves continuously — under
-            // a hardware throttle it would be speaking a new percentage several times a
-            // second, over everything else. Switches announce; values are read.
+            // True only to reach the batch cache; the lever is in SilentCachedReadouts and never
+            // speaks by itself. It moves continuously, and under a hardware throttle it would
+            // speak a new percentage several times a second.
             IsAnnounced = true,
             Format = "F0"
         };
@@ -104,8 +104,7 @@ public partial class CowsDA40Definition
 
         simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{axis} (>K:THROTTLE_SET)"));
 
-        // A typed numeric entry confirms, and the commanded RPM is worth hearing with it —
-        // it is the half of the setting the lever percentage does not tell you.
+        // A typed numeric entry confirms. The commanded RPM is on the scan.
         announcer.AnnounceImmediate($"Power lever {pct:0} percent");
         return true;
     }

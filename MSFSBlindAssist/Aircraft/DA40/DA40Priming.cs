@@ -30,7 +30,7 @@ public enum PrimeState
 /// After a mixture-cut shutdown the cylinders held 1.2 g each (flooded, three times over)
 /// while the vendor's percentage gauge said 78 %, because that gauge counts the LINES as
 /// well as the cylinders against a fixed 10.5 g of line fill. That is why cylinders and
-/// required are said separately here and a bare percentage never is — the plan's own rule.
+/// required are said separately here and a bare percentage never is.
 ///
 /// FLOODED IS NOT "WILL NOT START". It is the AFM's 4.5 (c) case: pump off, mixture fully
 /// aft, throttle mid, crank — the charge burns down and the engine coughs (4.8 g in one
@@ -101,8 +101,8 @@ public static class DA40Priming
     /// <summary>
     /// As <see cref="Describe(PrimeState, double, double)"/>, and a flooded engine names the
     /// cylinders over their line when not all four are: one over-full cylinder floods the engine
-    /// with less than the whole charge in it ("Flooded, 2.5 grams ..., 3.2 needed", VCBI
-    /// 2026-10-15), which read as a contradiction until it said which cylinder.
+    /// with less than the whole charge in it, and "Flooded, 2.5 grams ..., 3.2 needed" reads as
+    /// a contradiction without the cylinder.
     /// </summary>
     public static string Describe(PrimeState state, double cylinderGrams, double requiredTotal,
         IReadOnlyList<int> floodedCylinders)

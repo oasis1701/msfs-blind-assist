@@ -547,14 +547,7 @@ public class TakeoffAssistManager : IDisposable
         if (!isActive) return;
         if (!enableCallouts) return;
 
-        // ⚠️ THE 80 AND 100 KNOT CALLS ARE AIRLINER CALLS AND THEY ARE WRONG ON A LIGHT
-        // SINGLE. They were hardcoded "all aircraft". A DA40 rotates at 67 KIAS, so "80 knots"
-        // arrives when the aeroplane is already flying and "100 knots" well into the climb -
-        // two callouts during the busiest ten seconds of the flight, neither of which marks
-        // anything. Reported from the cockpit as exactly that.
-        //
-        // The speeds now come from the aircraft (ConfigureSpeedCallouts). The default is still
-        // 80/100, so every airframe that has not been given a profile behaves as before.
+        // The speeds are the aircraft's (ConfigureSpeedCallouts), 80 and 100 knots by default.
         // Use Announce() (queued, non-interrupting) so callouts don't cut each other off.
         if (!aircraftCallsOwnSpeeds && !hasAnnounced80Knots && lowCalloutKts.HasValue && currentIAS >= lowCalloutKts.Value)
         {

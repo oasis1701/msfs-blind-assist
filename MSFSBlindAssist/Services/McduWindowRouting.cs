@@ -24,11 +24,8 @@ public enum McduWindow
 /// aircraft. The action's name is historical — the Fenix had it first — and the key is ONE
 /// chord routed by aircraft.
 ///
-/// ⚠️ EVERY WINDOW IS NAMED, AND NOTHING IS A FALLBACK. The routing used to end in a bare
-/// <c>else</c> that opened the Fenix MCDU, so every aircraft the chain did not name got a
-/// Fenix A320 window: the COWS DA40 (which has no MCDU at all), and a PMDG pressed before
-/// its data manager existed. A new aircraft added without a branch here now opens nothing
-/// and says so, which is the failure a pilot can understand.
+/// ⚠️ Every window is named and none is a fallback: an aircraft without a branch here opens
+/// nothing and says so, never another aircraft's MCDU.
 /// </summary>
 public static class McduWindowRouting
 {

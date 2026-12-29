@@ -3,32 +3,13 @@ using System;
 namespace MSFSBlindAssist.Services;
 
 /// <summary>
-/// THE ATTITUDE NOBODY ASKED ABOUT.
+/// The alert for an attitude the pilot has not noticed (DA40S-13, which has the accident behind
+/// it). Every other attitude channel has to be asked, or is a tone for a manoeuvre the pilot meant
+/// to make, and a steep coordinated bank feels like sitting upright. It would seize a sighted
+/// pilot's attention off the attitude indicator, so it interrupts.
 ///
-/// ⚠️ THIS EXISTS BECAUSE A SPIRAL DIVE KILLED AN AEROPLANE WHILE EVERY INSTRUMENT MSFSBA
-/// OFFERS WAS WORKING PERFECTLY. Live, 2026-09-02: a DA40 rolled into a 65-degree bank at
-/// 3,200 ft and flew into the ground in under a minute. Hand fly mode was ACTIVE, so the bank
-/// tone was sounding. The pilot pressed a quick-access readout key TWELVE TIMES IN THIRTEEN
-/// SECONDS — the signature of somebody who can feel that something is wrong and is hunting for
-/// what — and not one thing in the app ever said the word "bank".
-///
-/// EVERY ATTITUDE CHANNEL HERE IS A QUERY, AND THAT IS THE DEFECT. The bank tone is a steering
-/// aid for a manoeuvre you MEANT to make; the B key answers a question you already knew to ask.
-/// Both are useless for the case that matters, which is the attitude you have not noticed —
-/// and a steep bank is the least noticeable dangerous state in flying. Held coordinated it
-/// feels like sitting upright. The only cues are the altimeter unwinding and the speed
-/// building, and a blind pilot has to go and ASK for both.
-///
-/// A sighted pilot does not ask. A 65-degree bank seizes their attention off the attitude
-/// indicator whether they were scanning or not. That is exactly the bar this codebase already
-/// sets for interrupting somebody — announce what would interrupt a sighted pilot too — so this
-/// interrupts.
-///
-/// ⚠️ IT ANNOUNCES THE RECOVERY AS WELL, which is a deliberate exception to the house rule that
-/// a cleared fault stays silent. That rule is right for a lamp: the pilot flicked the switch and
-/// already knows. It is wrong here, because "am I level yet?" is the entire question a pilot
-/// rolling out of an unnoticed bank is asking, and it is the one they cannot answer without
-/// letting go of something to press a key.
+/// ⚠️ It announces the recovery as well, a deliberate exception to the rule that a cleared fault
+/// stays silent: "am I level yet?" is the question a pilot rolling out is asking.
 /// </summary>
 public static class UnusualAttitudeMonitor
 {
@@ -48,8 +29,7 @@ public static class UnusualAttitudeMonitor
     /// <summary>
     /// The pitch limits of the documented upset definition: FAA AC 120-111 (Upset Prevention and
     /// Recovery Training) calls an aeroplane upset beyond 25 degrees nose up or 10 degrees nose
-    /// down (and 45 degrees of bank, <see cref="BankAlertDeg"/>). They were 20 and 15 here, which
-    /// matched no standard: tighter than the AC nose up, looser nose down.
+    /// down (and 45 degrees of bank, <see cref="BankAlertDeg"/>).
     /// </summary>
     public const double PitchUpAlertDeg = 25;
     public const double PitchDownAlertDeg = -10;
@@ -89,8 +69,8 @@ public static class UnusualAttitudeMonitor
     /// The two attitude SimVars exactly as SimConnect delivers them. ⚠️ BANK IS LEFT-POSITIVE:
     /// <c>PLANE BANK DEGREES</c> reports a RIGHT bank as a NEGATIVE number, the opposite of every
     /// tone API in this codebase. ⚠️ PITCH IS NOSE-UP NEGATIVE (<c>PLANE PITCH DEGREES</c> is a
-    /// body-axis angle, which is why hand fly negates it too); passed through raw, a climb was
-    /// announced as "Pitch down". The naming is done here, once, so no call site has to remember it.
+    /// body-axis angle, which is why hand fly negates it too). The naming is done here, once, so no
+    /// call site has to remember it.
     /// </summary>
     public static Verdict EvaluateSim(double simBankDeg, double simPitchDeg, bool onGround, State state)
         => Evaluate(simBankDeg, -simPitchDeg, onGround, state);
@@ -152,9 +132,8 @@ public static class UnusualAttitudeMonitor
         bool pitchOut = pitchDeg >= PitchUpAlertDeg || pitchDeg <= PitchDownAlertDeg;
         if (pitchOut)
         {
-            // ⚠️ A REVERSAL IS A NEW UPSET, whatever its size. "Worse" alone compared magnitudes,
-            // so a nose that went from 27 up straight through to 12 down (a stall break, sampled
-            // at 1 Hz on either side of the clear band) said nothing at all.
+            // A reversal is a new upset whatever its size: a stall break sampled at 1 Hz can go from
+            // 27 up to 12 down without a sample in the clear band.
             bool reversed = state.PitchAlerted && Math.Sign(pitchDeg) != Math.Sign(state.PitchSpokenDeg);
             bool onset = !state.PitchAlerted || reversed;
             bool worse = state.PitchAlerted && !reversed &&

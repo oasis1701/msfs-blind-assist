@@ -5,22 +5,15 @@ using MSFSBlindAssist.Accessibility;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// A door is OPEN or CLOSED. It is never "65.4".
+/// A door is announced as open or closed, never as a percentage (DA40F-4). Its position is a
+/// percentage the model sweeps over a second or so as the canopy swings, so the door speaks
+/// the state it comes to rest in, once, on the same kind of settle the barometric subscales
+/// and the radios use. The percentage is in the panel scan for anyone who wants to know a door
+/// is halfway.
 ///
-/// ⚠️ THE DOORS WERE ANNOUNCING THEIR ANIMATION. `EXIT OPEN:n` is a percentage and the model
-/// sweeps it over a second or so as the canopy swings, so a pilot who opened it heard
-/// "Front Canopy: 15.0", "Front Canopy: 65.4" and then a state - three announcements for one
-/// action, two of them meaningless. Reported from the cockpit as exactly that, with the
-/// entirely reasonable note: "I don't need percentages."
-///
-/// So the door speaks the state it comes to REST in, once. The same settle the barometric
-/// subscales and the radios use, for the same reason: what a pilot wants is where it ended
-/// up, not a commentary on the way there. The percentage is still in the panel scan for
-/// anyone who wants to know a door is halfway.
-///
-/// ⚠️ AND THE PERCENTAGE IS NOT THE STATE. A door on this aeroplane comes to rest at 100 or
-/// at 0, but a storm window nudged by the airflow can sit anywhere - so "open" means anything
-/// off the stop, which is also what the aeroplane's own DOOR OPEN warning means.
+/// A door comes to rest at 100 or at 0, but a storm window nudged by the airflow can sit
+/// anywhere, so "open" means anything off the stop, which is also what the aeroplane's own
+/// DOOR OPEN warning means.
 /// </summary>
 public partial class CowsDA40Definition
 {

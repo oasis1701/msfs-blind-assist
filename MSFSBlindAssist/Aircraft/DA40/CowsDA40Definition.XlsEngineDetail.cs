@@ -4,39 +4,25 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// The XLS engine detail that FS Copilot's own definition file lists and MSFSBA did not
-/// read: the engine's per-airframe VARIATION, the priming charge line by line, per-plug
-/// fouling power, the unindexed block and oil damage, and the oil cooler.
+/// The XLS engine detail behind the gauges: the engine's per-airframe VARIATION, the priming
+/// charge line by line, per-plug fouling power, the unindexed block and oil damage, and the oil
+/// cooler. From FS Copilot's `Definitions/COWS_DA40XLS.yaml` (DA40-17); every name has a writer in
+/// the model's own Logic.xml — `ENG_MAG_FOUL_PWR:nX` is `sqrt(DAMAGE_MAG_FOUL:nX / 100) * 0.8`, so
+/// its resting 0 is a CLEAN PLUG.
 ///
-/// ⚠️ ENUMERATED, NOT GUESSED. The list is `Definitions/COWS_DA40XLS.yaml`'s L:var set
-/// minus what `GetVariables()` already binds — taken from the BUILT ASSEMBLY, because a
-/// KEY is not a NAME and a BUTTON's Name is its own key (reading the Name column alone
-/// invents gaps: every RESET_*, and ATT_CAGE, which the gyro-cage button already holds
-/// from inside its setter). Every survivor was then checked against the INSTALLED package
-/// with a binary-inclusive scan, and every one of them has a writer in the model's own
-/// Logic.xml — `ENG_MAG_FOUL_PWR:nX` is `sqrt(DAMAGE_MAG_FOUL:nX / 100) * 0.8`, so its
-/// resting 0 is a CLEAN PLUG and not a phantom. ⚠️ A first pass reported three of these as
-/// "written nowhere in the XML, so the WASM must write them"; that was a grep of mine
-/// that silently matched nothing, not a finding. A zero proves nothing either way — find
-/// the writer.
-///
-/// ⚠️ FIVE NAMES THE YAML LISTS ARE DELIBERATELY NOT BOUND, and the reason is the DISP_
-/// rule: `CHT_C:n`, `CHT_PROBE:n`, `EGT_PROBE:n`, `EGT_DELTA:n` and `OT_PROBE` all sit
-/// BEHIND an indication this definition already reads — `DISP_CHT:n`, `DISP_EGT:n`,
+/// ⚠️ Five names the YAML lists are deliberately not bound, by the DISP_ rule (DA40E-9):
+/// `CHT_C:n`, `CHT_PROBE:n`, `EGT_PROBE:n`, `EGT_DELTA:n` and `OT_PROBE` all sit BEHIND an indication this definition already reads — `DISP_CHT:n`, `DISP_EGT:n`,
 /// `DISP_LEAN_DELTA:n` and the oil temperature gauge. The XLS models
 /// `FAILURES_DISP_CHT`/`_EGT`, so reading the probe would show a blind pilot a perfect
 /// temperature off a dead gauge and defeat a failure class COWS deliberately built. A
 /// quantity with NO indication — the oil cooler, the variation spreads, the priming
 /// charge, damage — is exposed from the model, because there is no indication to defeat.
 ///
-/// ⚠️ FOUR NAMES THE YAML CARRIES ARE ABSENT FROM THE INSTALLED XLS PACKAGE: `LIGHTING_PANEL_1`,
+/// Four more are absent from the installed XLS package (COWS 1.2.0): `LIGHTING_PANEL_1`,
 /// `LIGHTING_GLARESHIELD_1`, `ATT_CAGE_IsDown` and `RESET_ECU` (the last is NG-only, where it is
-/// bound). Binding one would give a row sitting at 0 for ever, reporting "no failure" about a
-/// system nothing watches — worse than absent, because a pilot would scan it and be reassured.
-/// This list once also named `AFCS_FAIL_AIL/ELE/TRIM` and the `FAILURES_SENS_*` family, which
-/// were absent from 1.1.5 and are in COWS 1.2.0 (re-scanned 2026-10-06): the sensor failures are
-/// bound, and the three AFCS flags are the PFD's ROLL, PTCH and PTRM warnings, which reach the
-/// pilot through the CAS reader (the agent's A.cas reads the short-text box).
+/// bound). Binding one would give a row sitting at 0 for ever. `AFCS_FAIL_AIL/ELE/TRIM` are the
+/// PFD's ROLL, PTCH and PTRM warnings, which reach the pilot through the CAS reader (the agent's
+/// A.cas reads the short-text box).
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -45,22 +31,19 @@ public partial class CowsDA40Definition
     // ==================================================================================
     // The engine's own build
     //
-    // ⚠️ THIS IS THE SET WHOSE ALL-ZERO STATE MAKES THE AEROPLANE SILENTLY UNSTARTABLE.
+    // ⚠️ The set whose all-zero state makes the aeroplane silently unstartable (DA40X-5).
     // POH p.5's performance variation: fuel pressure is a PRODUCT of FUEL_SPREAD_PRESSURE
     // and the idle jet is multiplied by SPREAD_INJ_TRIM, so a zero spread is zero fuel,
     // structurally and for ever — with no CAS message, no failure flag, and fuel pressure
-    // simply reading 0. SPREAD_SET and CYL_SPREAD_SET are the two latches that gate
-    // regeneration, and in the trapped state they read 1, "already done". A blind pilot
-    // had no channel for any of it; now the whole set is one panel to scan.
+    // simply reading 0. SPREAD_SET and STATE_CYL_SPREAD_SET are the two latches that gate
+    // regeneration, and in the trapped state they read 1, "already done".
     // ==================================================================================
 
     private static Dictionary<string, SimVarDefinition> BuildXlsVariationVariables()
     {
         var v = new Dictionary<string, SimVarDefinition>();
 
-        // The range beside each one is the model's OWN generation range, read off the
-        // block that rolls them (Logic 5540ff) - without it the number means nothing, and
-        // the whole point of the panel is telling a healthy engine from the trapped one.
+        // Rolled by one block of the model's logic (Logic 5540ff).
         XlsNum(v, "DA40_XLS_VAR_INJ_TRIM", "SPREAD_INJ_TRIM", "Injector Trim");
         XlsNum(v, "DA40_XLS_VAR_OIL_PRESSURE", "SPREAD_OP", "Oil Pressure Variation");
         XlsNum(v, "DA40_XLS_VAR_OIL_COOLING", "SPREAD_OC", "Oil Cooling Variation");
@@ -75,13 +58,11 @@ public partial class CowsDA40Definition
         XlsRpm(v, "DA40_XLS_VAR_PROP_LO", "PROP_SPREAD_LO", "Governor Low Limit");
         XlsRpm(v, "DA40_XLS_VAR_PROP_HI", "PROP_SPREAD_HI", "Governor High Limit");
 
-        // ⚠️ THESE THREE ARE NOT ENGINE VARIATION - they are the STANDBY INSTRUMENTS', and
-        // an earlier pass named them "Induction" and "Alternator" off the abbreviations
-        // alone. SPREAD_AIR scales the standby airspeed computation (Inputs 1266) and
-        // SPREAD_ALT/_OFF the standby altimeter, as (indicated + offset) * multiplier
-        // (IN.xml 561ff). They are rolled by the same block as the engine's, and the doc's
-        // unstartable-engine trap turns on the fact that THESE self-heal and the engine's
-        // do not - so they belong beside the instruments they explain.
+        // These three are not engine variation: they are the STANDBY INSTRUMENTS'. SPREAD_AIR
+        // scales the standby airspeed computation (Inputs 1266) and SPREAD_ALT/_OFF the standby
+        // altimeter, as (indicated + offset) * multiplier (IN.xml 561ff). They are rolled by the
+        // same block as the engine's, but these self-heal from an all-zero set and the engine's
+        // do not.
         XlsNum(v, "DA40_XLS_VAR_AIR", "SPREAD_AIR", "Standby Airspeed Variation");
         XlsNum(v, "DA40_XLS_VAR_ALT", "SPREAD_ALT", "Standby Altimeter Variation");
         XlsNum(v, "DA40_XLS_VAR_ALT_OFF", "SPREAD_ALT_OFF", "Standby Altimeter Offset");
@@ -99,17 +80,12 @@ public partial class CowsDA40Definition
                 $"Cylinder {c} Cooling Variation");
         }
 
-        // ⚠️ THE WAY OUT OF THE TRAP IS RESET: DAMAGE, and it is not guessable from any
-        // variable on this panel. The POH: "The performance variations are randomly
-        // generated, saved, and can be regenerated by resetting the engine damage in the
-        // G1000 engine page menu." So an all-zero spread — which makes fuel pressure a
-        // product of zero and the aeroplane structurally unstartable — is cleared by the
-        // same reset that repairs the engine, and by nothing else. Recorded here rather
-        // than on the two latches below, which are where a pilot lands when the numbers
-        // look wrong: they read YES in the trapped state too, so neither is evidence.
+        // The way out of an all-zero set is the engine damage reset, and nothing else. The POH:
+        // "The performance variations are randomly generated, saved, and can be regenerated by
+        // resetting the engine damage in the G1000 engine page menu." The two latches below read
+        // YES in that state too, so neither is evidence.
         XlsBool(v, "DA40_XLS_VAR_SET", "SPREAD_SET", "Engine Variation Generated");
-        // ⚠️ COWS 1.2.0 renamed this latch STATE_CYL_SPREAD_SET and made it state-saved
-        // (systems.cfg [LocalVars]); CYL_SPREAD_SET is gone from the package. Besides 0 and 1
+        // State-saved (systems.cfg [LocalVars]). Besides 0 and 1
         // it has two FIXED presets the logic honours instead of rolling dice (Logic 6137ff):
         // 69 sets every variation to nominal, 420 the same with the injectors 5 % rich and a
         // higher roughness threshold.
@@ -158,9 +134,9 @@ public partial class CowsDA40Definition
     // Priming, line by line
     //
     // The Lycoming has no primer: the idle jet loads the induction with the pump on and
-    // the mixture forward. MSFSBA already reads the charge sitting OUTSIDE the cylinders;
-    // what it never read is the FUEL SYSTEM itself filling — the spider and the four
-    // injector lines, each with its own gram count and its own primed latch. The latch
+    // the mixture forward. Beside the charge sitting OUTSIDE the cylinders (the Priming state),
+    // this is the FUEL SYSTEM itself filling: the spider and the four injector lines, each with
+    // its own gram count and its own primed latch. The latch
     // thresholds are the model's: the system primes above 18 g and drops below 1 g, the
     // spider above 2.49 g and drops below 0.2, a line above 1.99 g and drops below 0.2.
     // ==================================================================================

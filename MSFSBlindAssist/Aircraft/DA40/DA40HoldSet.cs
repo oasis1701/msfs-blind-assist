@@ -11,10 +11,9 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// tested: which vars to re-write on a tick, which have run their time and are released, and
 /// whose completion to run.
 ///
-/// ⚠️ ONE HOLD PER VAR, NOT ONE FOR THE WHOLE AEROPLANE. There used to be a single hold, and
-/// starting any press released whatever was held — so a trim nudge, a gyro cage or the fuel
-/// wire pressed during the 26-second ECU test ended the test early, silently, with no result.
-/// A second press of the SAME var still replaces the first (a double press cannot leave a
+/// ⚠️ One hold per var, never one for the whole aeroplane: a trim nudge, a gyro cage or the
+/// fuel wire pressed during the ECU test would end the test early, silently, with no result.
+/// A second press of the SAME var replaces the first (a double press cannot leave a
 /// control stuck down), and the replaced press's completion is dropped: it did not complete.
 /// </summary>
 internal sealed class DA40HoldSet
@@ -43,8 +42,8 @@ internal sealed class DA40HoldSet
 
     /// <summary>
     /// The value a held var is written at. Most are pressed at 1; a ROCKER held on one var
-    /// in two directions is not — COWS 1.2.0's trim switch input, <c>L:INPUT_TRIM_SPAD</c>,
-    /// is +1 nose up and -1 nose down on the one variable. 1 for a var not held.
+    /// in two directions is not — the trim switch input, <c>L:INPUT_TRIM_SPAD</c>, is +1 nose
+    /// up and -1 nose down on the one variable. 1 for a var not held.
     /// </summary>
     public double ValueOf(string lvar) => _holds.TryGetValue(lvar, out var h) ? h.Value : 1;
 

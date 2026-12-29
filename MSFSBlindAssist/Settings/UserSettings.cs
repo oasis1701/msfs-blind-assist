@@ -405,9 +405,9 @@ public class UserSettings
         public List<string> IFlyDisabledMonitorVariables { get; set; } = new List<string>();
 
         /// <summary>
-        /// Keys the pilot has un-ticked in the COWS DA40 Monitor Manager (Ctrl+M). Honoured
-        /// by the generic gate in MainForm.OnSimVarUpdated — the DA40 definition announces
-        /// nothing from inside ProcessSimVarUpdate, so it needs no Step-2.5 wrap.
+        /// Keys the pilot has un-ticked in the COWS DA40 Monitor Manager (Ctrl+M). Honoured by the
+        /// generic gate in MainForm.OnSimVarUpdated, by the Step-2.5 wrap for what the definition
+        /// speaks from ProcessSimVarUpdate, and by each of its timer-driven announcers itself.
         /// </summary>
         public List<string> DA40DisabledMonitorVariables { get; set; } = new List<string>();
 

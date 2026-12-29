@@ -3,24 +3,19 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// What COWS DA40 1.2.0 (September 2026) ADDED that a pilot can read or work, kept together so
-/// the next update can be diffed against one place. Each was found by diffing the installed
-/// package against the previous one recovered from the Orbx backup, file by file, and read in
-/// the model rather than inferred from the changelog.
+/// What COWS DA40 1.2.0 (September 2026) added that a pilot can read or work, kept together so
+/// the next update can be diffed against one place.
 ///
-/// THE RULE 1.2.0 CHANGED UNDER EVERY FAILURE: "Failures are now made inactive when failures
-/// are set to off." Every failure read in the model is now multiplied by L:FAILURES_ON, which
-/// the failure logic itself holds at 1 only while the MFD menu's Failures Mode is anything but
-/// Off. So with Failures Mode Off, a failure row can be set, reads back as set, and does
-/// NOTHING — which is exactly what a pilot injecting a failure to practise on would hit first,
-/// and nothing on any panel said so. <c>DA40_SIM_FAILURES_ACTIVE</c> is on every failure panel's
-/// scan for that reason. It is reported, never enforced: the menu is the pilot's.
+/// Every failure read in the model is multiplied by L:FAILURES_ON, which the failure logic
+/// itself holds at 1 only while the MFD menu's Failures Mode is anything but Off. So with
+/// Failures Mode Off, a failure row can be set, reads back as set, and does nothing.
+/// <c>DA40_SIM_FAILURES_ACTIVE</c> is on every failure panel's scan for that reason. It is
+/// reported, never enforced: the menu is the pilot's (DA40-2).
 ///
-/// THE INDICATION FAILURES MOVED. Up to 1.1.5 a failed indication was L:FAILURES_DISP_*; 1.2.0
-/// renamed the injectable failure L:FAILURES_SENS_* and turned FAILURES_DISP_* into its
-/// DERIVED copy, rewritten every frame from SENS while failures are active and forced to 0
-/// while they are not. A row still writing DISP would be overwritten within a frame — the rows
-/// in <see cref="BuildFailureVariables"/> write SENS.
+/// The injectable indication failures are L:FAILURES_SENS_*. L:FAILURES_DISP_* (the injectable
+/// name up to 1.1.5) is their derived copy, rewritten every frame from SENS while failures are
+/// active and forced to 0 while they are not, so a write to it is lost within a frame — the
+/// rows in <see cref="BuildFailureVariables"/> write SENS.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -43,17 +38,16 @@ public partial class CowsDA40Definition
 
         // ---------- Pitot heat: the element, not the switch ----------
         //
-        // 1.2.0 modelled the probe heater as a PTC resistance (PITOT_RES climbs with the
-        // probe's temperature), so the power it draws is the honest answer to "is it heating":
+        // The probe heater is modelled as a PTC resistance (PITOT_RES climbs with the probe's
+        // temperature), so the power it draws is the answer to "is it heating":
         // high on a cold probe, falling as it warms, zero when the switch, the breaker or the
         // essential bus is off. The switch and the CAS message both say what was COMMANDED.
         AddReadout(v, "DA40_PITOT_POWER", "PITOT_WATT", "Pitot Heater Power", "watts", "F0");
 
         // ---------- Battery surface charge ----------
         //
-        // 1.2.0 redid surface charge as a voltage the battery carries on top of its resting
-        // voltage after charging, which bleeds away under load. It replaces the old
-        // ELEC_BATT_SURF accumulator outright (0 down to -2), which no longer exists.
+        // A voltage the battery carries on top of its resting voltage after charging, which
+        // bleeds away under load. (1.1.5's ELEC_BATT_SURF does not exist since 1.2.0.)
         AddReadout(v, "DA40_ELEC_BATT_SURF", "ELEC_BATT_SURF_VOLT", "Battery Surface Charge",
             "volts", "F2");
 
@@ -76,7 +70,7 @@ public partial class CowsDA40Definition
         {
             // ---------- The ECU shutdown / saving procedure ----------
             //
-            // 1.2.0 gave each ECU a power state of its own. Engine master ON: the ECU comes up
+            // Each ECU has a power state of its own. Engine master ON: the ECU comes up
             // after about a second. Engine master OFF: the ECU STAYS powered about five more
             // seconds while it saves, and if its supply (the electric master, or its breaker)
             // goes before that, it latches an ECU fault for the next flight. So "On" with the
@@ -89,12 +83,10 @@ public partial class CowsDA40Definition
             // FADEC_RUNNING_A/B: the ECU actually controlling the engine (powered, and asked
             // for by the voter). Each ECU has its own crankshaft, camshaft and boost sensor,
             // failed separately (the FADEC and Sensors failure rows); FADEC_SENS_* is what
-            // the RUNNING ECU gets, which is what the engine runs on. They were wrongly
-            // offered as failure switches under their 1.1.5 names (FAILURES_CRANK_SENS and
-            // friends) — derived values the model rewrites every frame, so a write did
-            // nothing. ⚠️ With NO ECU running the model holds the crank signal LOST (Logic
-            // 1326ff), which is true — nothing is reading the crankshaft — and is why the
-            // running rows sit beside it.
+            // the RUNNING ECU gets, which is what the engine runs on. They are derived values
+            // the model rewrites every frame, so never offer them as failure switches. With no
+            // ECU running the model holds the crank signal LOST (Logic 1326ff) — nothing is
+            // reading the crankshaft — which is why the running rows sit beside it.
             AddFlag(v, "DA40_ECU_RUNNING_A", "FADEC_RUNNING_A:1", "ECU A Running", "No", "Yes");
             AddFlag(v, "DA40_ECU_RUNNING_B", "FADEC_RUNNING_B:1", "ECU B Running", "No", "Yes");
             // Delivered (and silent - SilentCachedReadouts) so the load, RPM and fuel-flow
@@ -111,12 +103,12 @@ public partial class CowsDA40Definition
             AddFlag(v, "DA40_ECU_SENS_BOOST", "FADEC_SENS_BOOST:1",
                 "Boost Signal", "OK", "Lost");
 
-            // ---------- Induction air, since 1.2.0 redid alternate air ----------
+            // ---------- Induction air ----------
             //
-            // Alternate air on the NG now draws WARM air from behind the radiator: with it
-            // open the induction air is half radiator temperature and half outside air, which
-            // is the whole point of opening it in icing. The old ENG_ALT_AIR_FACTOR (a
-            // restriction that moved 1.00 to 0.98) no longer exists.
+            // Alternate air on the NG draws warm air from behind the radiator: with it open the
+            // induction air is half radiator temperature and half outside air, which is the
+            // point of opening it in icing. (1.1.5's ENG_ALT_AIR_FACTOR does not exist since
+            // 1.2.0.)
             AddReadout(v, "DA40_ICE_INDUCTION_TEMP", "ENG_INT_AIR_TEMP:1",
                 "Induction Air Temperature", "celsius", "F0");
 
@@ -145,11 +137,10 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// ⚠️ WITH NO ECU RUNNING THE G1000 SHOWS LOAD, RPM AND FUEL FLOW AS DASHES, and MSFSBA
-    /// said "Load 0 percent, green" beside them. Measured live on the NG at Colombo
-    /// (2026-10-05): engine master off, both FADEC_RUNNING 0, the strip read "Load %: ———,
-    /// RPM: ————, FFlow GPH: ---"; master on, ECU A running, the same gauges read 0, 0, 0.0.
-    /// So with neither ECU running these rows say what the pilot would see: no reading.
+    /// With no ECU running the G1000 shows load, RPM and fuel flow as dashes, so these rows say
+    /// "no reading", never "0 percent, green". Measured live on the NG (2026-10-05): engine
+    /// master off, both FADEC_RUNNING 0, the strip read "Load %: ———, RPM: ————, FFlow GPH:
+    /// ---"; master on, ECU A running, the same gauges read 0, 0, 0.0.
     /// </summary>
     private bool TryGetEcuDeadIndication(string varKey, out string displayText)
     {

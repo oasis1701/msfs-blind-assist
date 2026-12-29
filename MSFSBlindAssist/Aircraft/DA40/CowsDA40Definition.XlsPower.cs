@@ -27,13 +27,13 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///    runs from <c>PROP_SPREAD_LO</c> at 0 to <c>PROP_SPREAD_HI</c> at 100 — this engine's
 ///    1470 to 2676, and those two numbers are per-engine build variation, so the target is
 ///    read, never computed.
-///  • Manifold pressure is <c>TB_CALC_MAP</c> in BAR. The G1000 draws it ×29.53 as inHg
-///    (<c>DISP_MAP</c> matched to the hundredth), so the row is scaled the same way. The
-///    stock manifold-pressure simvar is the different value COWS injects for engine output
-///    and reads ~2 inHg off; the stock EGT simvar is never written at all. Neither is used.
-///  • The tachometer is the stock <c>GENERAL ENG RPM:1</c>, which COWS feeds once the engine
-///    is above the MSFS 400-rpm floor. It is ONE batched key, owned here and shared with the
-///    Magnetos panel, because two batched keys on one SimVar name corrupt the whole batch.
+///  • Manifold pressure is <c>DISP_MAP</c>, the indication, already in inHg (the model's own
+///    <c>TB_CALC_MAP</c> is in BAR; ×29.53 matches it to the hundredth). The stock
+///    manifold-pressure simvar is the different value COWS injects for engine output and
+///    reads ~2 inHg off; the stock EGT simvar is never written at all. Neither is used.
+///  • The tachometer is <c>DISP_PROP_RPM</c>, the indication. It is ONE batched key, owned
+///    here and shared with the Magnetos panel, because two batched keys on one SimVar name
+///    corrupt the whole batch.
 ///  • <c>EGT_MIXTURE</c> is the AIR/FUEL RATIO — 10.35 at full rich, and the POH leans by it
 ///    (10:1 rich, 12.5:1 best power, 14.7:1 stoichiometric). It is the number a sighted pilot
 ///    infers from the EGT bars, so it is on the scan.
@@ -91,16 +91,13 @@ public partial class CowsDA40Definition
         // the drop from it; never spoken on its own.
         v["DA40_XLS_RPM"] = new SimVarDefinition
         {
-            // ⚠️ THE INDICATION, AND THE ONE PLACE THE NG'S RULE MUST NOT BE INHERITED. The NG
-            // reads PROP_RPM_SENS because DISP_PROP_RPM is quantised to 10 RPM there and
-            // FAILURES_DISP_RPM DOES NOT EXIST on that model, so its tachometer cannot fail.
-            // The XLS is the mirror image, counted in both model directories: it HAS
-            // FAILURES_DISP_RPM (7 references) and no PROP_RPM_SENS at all.
+            // ⚠️ The indication; never carry the NG's RPM source over (DA40E-9). The NG reads
+            // PROP_RPM_SENS because FAILURES_DISP_RPM does not exist on that model, so its
+            // tachometer cannot fail. The XLS has FAILURES_DISP_RPM and no PROP_RPM_SENS.
             //
-            // Injected live: FAILURES_DISP_RPM = 1 took DISP_PROP_RPM from 1020 to ZERO while
-            // (A:GENERAL ENG RPM:1, rpm) went on reading 1013 - so this readout was showing a
-            // blind pilot a perfect RPM off a dead tachometer, the same failure class the NG
-            // went through for oil temperature.
+            // Injected live: FAILURES_DISP_RPM = 1 took DISP_PROP_RPM from 1020 to 0 while
+            // (A:GENERAL ENG RPM:1, rpm) went on reading 1013, a perfect RPM off a dead
+            // tachometer.
             //
             // The 10 RPM quantisation is the accepted cost; a magneto drop is 50-150 RPM.
             Name = "DISP_PROP_RPM",
@@ -116,10 +113,9 @@ public partial class CowsDA40Definition
 
         v["DA40_XLS_MAP"] = new SimVarDefinition
         {
-            // ⚠️ THE INDICATION, NOT THE PHYSICS - see this file's DISP_ note. Was
-            // TB_CALC_MAP, which is the computed manifold pressure in BAR and goes on
-            // reading correctly through a failed gauge. DISP_MAP is what the screen draws,
-            // already in inHg, so the bar conversion goes with it.
+            // ⚠️ The indication, never TB_CALC_MAP: that is the computed manifold pressure in
+            // BAR and goes on reading correctly through a failed gauge. DISP_MAP is what the
+            // screen draws, already in inHg, so it is not converted.
             Name = "DISP_MAP",
             DisplayName = "Manifold Pressure",
             Type = SimVarType.LVar,
@@ -175,22 +171,9 @@ public partial class CowsDA40Definition
 
         v["DA40_XLS_OIL_TEMP"] = new SimVarDefinition
         {
-            // THE INDICATION, at last, and the arcs moved with it in the same breath.
-            //
-            // This read the PHYSICS until now, knowingly, because DISP_OT is in FAHRENHEIT
-            // while the arc table was in CELSIUS and a band is looked up from the RAW value
-            // - so swapping the source alone would have put a green needle in the red. The
-            // plan recorded here was to convert the celsius arcs arithmetically to
-            // 149 / 230 / 244 F and fly it.
-            //
-            // ⚠️ THAT PLAN WAS WRONG, AND THE AEROPLANE SAYS SO ITSELF. The gauge is
-            // declared in the XLS's own panel.xml, in the same unit as DISP_OT: scale
-            // -31 to 295, red to -22, yellow to 122, GREEN 122 to 275, yellow to 285, red
-            // above. That is 50 to 135 C - a Lycoming - and the table being replaced said
-            // green 65 to 110 C, which is the AUSTRO's. So MSFSBA has been calling a
-            // caution at 111 C on an engine whose own gauge is green to 135, and the
-            // arithmetic conversion would have kept calling it at 230 F. Read the
-            // aircraft's gauge definition; never convert one airframe's arcs onto another.
+            // The INDICATION. DISP_OT is in Fahrenheit, and a band is looked up from the raw
+            // value, so its arcs in DA40InstrumentBands are in Fahrenheit too, read from the
+            // XLS's own panel.xml (DA40X-6). Never convert the source or the arcs alone.
             Name = "DISP_OT",
             DisplayName = "Oil Temperature",
             Type = SimVarType.LVar,
@@ -245,10 +228,10 @@ public partial class CowsDA40Definition
     private const double BarToInHg = 29.53;
 
     /// <summary>
-    /// The two XLS readouts the generic renderer would get wrong: manifold pressure is
-    /// stored in bar and would be labelled inHg unconverted, and the air/fuel ratio has no
-    /// unit and would lose its decimal. Both paths - the panel row and the hotkeys - come
-    /// through here, which is why the conversion is not left to Scale.
+    /// The XLS readouts the generic renderer would get wrong. The DISP_ indications are
+    /// L:vars, registered Units = "number" (DA40S-3), so it would say "1010 number"; each
+    /// names its own unit here, and its band comes from the raw value. Both paths - the panel
+    /// row and the hotkeys - come through here.
     /// </summary>
     // NOT static: the oil-temperature case renders through Fahrenheit(), which asks the
     // units layer what the pilot chose on the G1000.
@@ -256,18 +239,12 @@ public partial class CowsDA40Definition
     {
         switch (varKey)
         {
-            // ⚠️ NO LONGER CONVERTED FROM BAR. DISP_MAP is the drawn value and is already
-            // inHg; multiplying it again read 447 inHg on a running engine.
+            // ⚠️ Never converted from bar: DISP_MAP is the drawn value, already inHg.
             case "DA40_XLS_MAP":
                 // "inches", as both altimeters say it: a screen reader spells "inHg" out.
                 displayText = FormattableString.Invariant($"{value:F1} inches");
                 return true;
 
-            // ⚠️ THESE THREE NAME THEIR OWN UNIT BECAUSE THEIR SOURCE NO LONGER CARRIES ONE.
-            // They moved from stock SimVars to the DISP_ indications, which are L:vars and
-            // must therefore be registered Units = "number" - and the generic renderer then
-            // appended that word, so the rows read "1010 number, green". The band still comes
-            // from the RAW value, which is the same number in the same unit as before.
             case "DA40_XLS_RPM":
                 displayText = DA40InstrumentBands.Annotate(varKey, value, $"{value:F0} R P M");
                 return true;

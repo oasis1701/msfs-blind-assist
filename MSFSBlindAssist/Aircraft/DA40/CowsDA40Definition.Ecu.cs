@@ -11,33 +11,23 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// controls — the VOTER switch and the ECU TEST button — and the AFM before-takeoff
 /// check runs the test once per ECU.
 ///
-/// THE HELD BUTTON. ECU_TEST:1 is declared in the model as ASOBO_GT_Push_Button_Held,
-/// and the airframe zeroes it every frame. A single write is therefore DISCARDED — the
-/// test never runs. It only works if the value is re-written continuously for the whole
-/// press, which is what <see cref="HoldLVar"/> does (~40 ms cadence). Proven live: a
-/// 12-second hold produced the real run-up, DISP_PROP_RPM tracing
+/// The held button. ECU_TEST:1 is declared in the model as ASOBO_GT_Push_Button_Held, whose
+/// template drains it to 0 within a few frames, so a single write does not run the test: the
+/// value must be re-written for the whole press, which is what <see cref="HoldLVar"/> does.
+/// During the test the propeller cycles twice, once per ECU, as the POH describes, then
+/// settles back to idle.
 ///
-///   700 -> 960 -> 1410 -> 1140 -> 690 -> 980 -> 950 -> 690
-///
-/// i.e. the propeller cycled twice, once per ECU, exactly as the POH describes, then
-/// settled back to idle.
-///
-/// Two things measured while proving the hold:
-///   - Hold quality at 40 ms is 99% (178 of 179 samples read back pressed), so the
-///     cadence is comfortably fast enough.
-///   - ECU_TEST:1 reads back about 0.67, never exactly 1 — the model RAMPS the button
-///     value like an animation. Any "is it pressed" test must therefore be a threshold,
-///     not an equality against 1.
+/// ECU_TEST:1 rarely reads back the value written, because of that drain. Any "is it pressed"
+/// test must therefore be a threshold, never an equality.
 ///
 /// The stage machine advances only when the SENSED propeller speed (PROP_RPM_SENS:1)
 /// reaches 1890 rpm. If the engine cannot reach it the test loops between the first two
 /// stages instead of progressing — seen live — which is why that value is on the scan.
 ///
-/// THE VOTER. L:ECU_VOTER:1 is 0 = ECU B, 1 = AUTO, 2 = ECU A. That ordering is NOT a
-/// guess and NOT the obvious A/AUTO/B — it is read from the model's own tooltips
-/// (ANIMTIP_0 "ECU B", ANIMTIP_1 "AUTO", ANIMTIP_2 "ECU A"), which are the labels a
-/// sighted pilot sees when hovering the switch. All three positions were written and
-/// read back live, and L:STATE_VOTER mirrors the value one frame later.
+/// The voter. L:ECU_VOTER:1 is 0 = ECU B, 1 = AUTO, 2 = ECU A, never the intuitive A/AUTO/B
+/// (DA40E-1): the order is the model's own tooltips (ANIMTIP_0 "ECU B", ANIMTIP_1 "AUTO",
+/// ANIMTIP_2 "ECU A"). All three positions were written and read back live, and L:STATE_VOTER
+/// mirrors the value one frame later.
 ///
 /// PRECONDITIONS ARE REPORTED, NEVER ENFORCED. The AFM lists five conditions for the
 /// test (power lever idle, voter auto, propeller below 1100 rpm, weight on wheels,
@@ -49,8 +39,8 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// FAILURES. The POH distinguishes unlatched (clears itself) from latched (does not)
 /// errors, and the airframe models both: FADEC_ECU_FAIL_A/B against
 /// FADEC_ECU_FAIL_LATCH_A/B. Verified live — an ECU A FAIL raised by cycling the engine
-/// master would NOT clear via the voter cycle the POH prescribes for unlatched errors,
-/// and only the MFD "Reset: ECU" cleared it.
+/// master does not clear via the voter cycle the POH prescribes for unlatched errors,
+/// only by the MFD "Reset: ECU".
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -66,22 +56,20 @@ public partial class CowsDA40Definition
     /// POH: "Hold the button down until all CAS messages are gone and the engine has
     /// rested at idle. The test takes around 20-25s."
     ///
-    /// ⚠️ IT TAKES 30.6 SECONDS IN COWS 1.2.0, AND A FIXED 26-SECOND HOLD ABORTED IT EVERY
-    /// TIME. Timed live on the NG (2026-10-05): stage 0.5 at 0.6 s, ECU A to 15.0 s, ECU B
-    /// from 15.6 s, complete (stage 10) at 30.6 s; letting go at 26 s fell in ECU B's half,
-    /// and the model reset the whole test. So the button is held until the model reports
-    /// the test COMPLETE (<see cref="NoteEcuTestStage"/>) and released then - holding past
-    /// the end is harmless, the stage stays at 10 until it is let go - with this as the
-    /// ceiling for a test that never finishes.
+    /// ⚠️ It takes 30.6 seconds in COWS 1.2.0, and letting go early resets the whole test. Timed
+    /// live on the NG (2026-10-05): stage 0.5 at 0.6 s, ECU A to 15.0 s, ECU B from 15.6 s,
+    /// complete (stage 10) at 30.6 s. So never a fixed time: the button is held until the model
+    /// reports the test COMPLETE (<see cref="NoteEcuTestStage"/>) and released then - holding
+    /// past the end is harmless, the stage stays at 10 until it is let go. This is the first
+    /// ceiling, which every stage change extends (<see cref="EcuTestStageGraceMs"/>).
     /// </summary>
     internal const int EcuTestHoldMs = 45000;
 
     /// <summary>
-    /// ⚠️ AND 45 S WAS MEASURED ON A TEST THAT STARTED AT ONCE. At VCBI (2026-10-19) the spin-up
-    /// stage alone took 36 s, the test reached stage 5, and the hold let go at 45 s: the model reset
-    /// the test, and nothing was said. Every stage change now extends the hold by this much
-    /// (<see cref="EcuTestHoldUntil"/>), up to <see cref="EcuTestMaxHoldMs"/>; a hold that ends
-    /// short of Complete says so (<see cref="EcuTestStoppedText"/>).
+    /// How much every stage change extends the hold (<see cref="EcuTestHoldUntil"/>), up to
+    /// <see cref="EcuTestMaxHoldMs"/>: the spin-up stage alone can take 36 s (measured live,
+    /// 2026-10-19), so 45 s is not always enough. A hold that ends short of Complete says so
+    /// (<see cref="EcuTestStoppedText"/>).
     /// </summary>
     internal const int EcuTestStageGraceMs = 20000;
     internal const int EcuTestMaxHoldMs = 120000;
@@ -111,12 +99,11 @@ public partial class CowsDA40Definition
     /// the engine master turned off." One button, two functions, told apart by the engine
     /// master and the duration.
     ///
-    /// ⚠️ THIS IS THE DOCUMENTED FIX FOR THE STATE THAT COST THIS PROJECT AN AFTERNOON.
     /// The COWS state system saves the cockpit into STATE_* variables and restores it on
     /// load, so an aeroplane parked with flat batteries comes back flat every time and
     /// nothing will crank - and reloading does not help, because the state reloads with it.
     /// The Reset panel and the State Saving option are two ways round it; this is the
-    /// aircraft's OWN way, and it was in its documentation the whole time.
+    /// aircraft's own documented way.
     /// </summary>
     private const int EcuResetHoldMs = 10000;
 
@@ -192,7 +179,7 @@ public partial class CowsDA40Definition
             DisplayName = "ECU Test Stage",
             Type = SimVarType.LVar,
             // Delivered (silent - SilentCachedReadouts) so the button is let go when the
-            // test completes, rather than after a fixed time that was too short.
+            // test completes, never after a fixed time.
             UpdateFrequency = UpdateFrequency.Continuous,
             IsAnnounced = true,
             RenderAsReadOnlyStatus = true,
@@ -222,9 +209,7 @@ public partial class CowsDA40Definition
             Name = "FADEC_ECUTEST_TIMER:1",
             DisplayName = "Governor Watchdog",
             Type = SimVarType.LVar,
-            // "number": an L:var is a raw number, and "count of 4" is not a SimConnect
-            // unit at all - it was a note about what the timer counts to that ended up in
-            // the field that decides how the value is converted.
+            // "number": an L:var is a raw number (DA40S-3).
             Units = "number",
             UpdateFrequency = UpdateFrequency.OnRequest,
             IsAnnounced = false,
@@ -253,14 +238,10 @@ public partial class CowsDA40Definition
         AddFlag(v, "DA40_ECU_LATCH_A", "FADEC_ECU_FAIL_LATCH_A:1", "ECU A Fault Latched", "No", "Yes, latched");
         AddFlag(v, "DA40_ECU_LATCH_B", "FADEC_ECU_FAIL_LATCH_B:1", "ECU B Fault Latched", "No", "Yes, latched");
 
-        // THE HOBBS METER. The aeroplane has a whole gauge for it - its own VCockpit view
-        // beside the two G1000 screens - and MSFSBA had no way to read it. It is the number
-        // that decides when the aeroplane is due maintenance and, on a rented aeroplane,
-        // what the flight costs; a pilot writes it down before and after every flight.
+        // The Hobbs meter, which has its own VCockpit gauge beside the two G1000 screens.
         //
-        // ⚠️ NOT the same as the MFD Engine page's "Total Service", which read 0.0 hours
-        // while L:HOBBS read 45.9 on the same airframe. Both are in the aeroplane; only
-        // this one is the Hobbs.
+        // Never the MFD Engine page's "Total Service", which read 0.0 hours while L:HOBBS
+        // read 45.9 on the same airframe.
         AddReadout(v, "DA40_HOBBS", "HOBBS", "Hobbs Meter", "hours", "F1");
 
         AddReadout(v, "DA40_ECU_RUNTIME_A", "STATE_ECU_A_RUNTIME:1", "ECU A Runtime", "hours", "F1");
@@ -271,8 +252,8 @@ public partial class CowsDA40Definition
         // ONE propeller reading, not two. PROP_RPM_SENS:1 is the sensed speed the stage
         // machine actually gates on (it will not advance out of a spin-up stage until this
         // reaches 1890 rpm, and the test loops if the engine cannot get there — seen live).
-        // DISP_PROP_RPM tracks it within about 10 rpm, so showing both was just two nearly
-        // identical numbers; the AFM's "below 1100 rpm" precondition is judged from this one.
+        // DISP_PROP_RPM tracks it within about 10 rpm, so showing both would be two nearly
+        // identical numbers.
         AddReadout(v, "DA40_ECU_PROP_SENSED", "PROP_RPM_SENS:1", "Propeller RPM", "rpm", "F0");
 
         AddReadout(v, "DA40_ECU_PRE_GEARBOX", "DISP_GT", "Gearbox Temperature", "celsius", "F0");
@@ -358,12 +339,11 @@ public partial class CowsDA40Definition
     /// is written to while held: 2, what COWS's OWN key bindings write (<c>MAGNETO1_START</c> writes
     /// <c>2 (&gt;L:ECU_TEST:1)</c>, <c>ATTITUDE_CAGE_BUTTON</c> <c>2 (&gt;L:ATT_CAGE)</c>). The model tests
     /// the variable for non-zero and the template drains it a third per frame, so 2 survives six
-    /// frames between rewrites where 1 survived three.
+    /// frames between rewrites where 1 survives three.
     ///
-    /// ⚠️ AT 1 THE ECU TEST NEVER GOT PAST "SPINNING UP". Live at VCBI (2026-10-20), with every
-    /// other condition the model checks met, the stage went 0 → 0.5 → 0 twenty-six times in 120 s:
-    /// three frames at a high frame rate are shorter than one WinForms tick (~15.6 ms) plus any
-    /// pause on the UI thread, the button read 0 between rewrites, and the model restarted the test.
+    /// ⚠️ Never 1: three frames at a high frame rate are shorter than one WinForms tick (~15.6 ms)
+    /// plus any pause on the UI thread, so the button reads 0 between rewrites, the model restarts
+    /// the test, and it never gets past "spinning up" (measured live, 2026-10-20).
     /// </summary>
     internal const double HeldButtonPressValue = 2;
 
@@ -373,20 +353,18 @@ public partial class CowsDA40Definition
     private readonly DA40HoldSet _holds = new();
 
     /// <summary>
-    /// Holds an L:var at 1 for <paramref name="holdMs"/> by re-writing it every ~15 ms,
-    /// then releases it to 0.
+    /// Holds an L:var at <paramref name="value"/> for <paramref name="holdMs"/> by re-writing it
+    /// every ~15 ms, then releases it to 0.
     ///
     /// This exists because a whole class of COWS DA40 controls (ECU_TEST:1, ATT_CAGE,
     /// FUEL_SELECTOR_WIRE_CUT, the trim buttons) are declared as *_Held / momentary in
-    /// the model and are ZEROED BY THE AIRFRAME EVERY FRAME. A single SetLVar is
-    /// discarded before the model ever sees a press, so the existing press/release
+    /// the model, which takes the value back to 0 by itself. A single SetLVar does not last as a
+    /// press (measured: ATT_CAGE written once reads back 0), so the existing press/release
     /// helpers — which send two H: events, or write once and wait — cannot drive them.
-    /// Measured: ATT_CAGE written once read back 0; re-written every 40 ms it held at 1
-    /// and drove ATT_GYRO_CAGE_SET 0 to 1.
     ///
     /// One hold PER VAR (<see cref="DA40HoldSet"/>): a second press of the same control
     /// replaces the first, so a stray double-press cannot leave it stuck down, while a
-    /// press of a DIFFERENT control no longer cuts the ECU test short.
+    /// press of a different control does not cut the ECU test short.
     /// </summary>
     private void HoldLVar(string lvar, int holdMs, SimConnectManager simConnect,
         Action? onComplete = null, double value = 1)
@@ -399,12 +377,11 @@ public partial class CowsDA40Definition
 
         if (_holdTimer == null)
         {
-            // ⚠️ 15 ms, NOT 40. The held-button template DRAINS its variable a third per frame
-            // (measured: 1, 0.667, 0.333, 0 - gone in three frames, ~36 ms at 83 fps), so a
-            // 40 ms rewrite let it reach 0 between writes; the ECU test's 2 Hz check then
-            // read 0 now and again and RESTARTED the test - "the clicks were heard, the
-            // engine did nothing" (2026-10-05). 15 ms is about the finest a WinForms timer
-            // ticks, and keeps the value above zero between writes.
+            // ⚠️ 15 ms, never slower (DA40-13). The held-button template drains its variable a
+            // third per frame (measured: 1, 0.667, 0.333, 0 - gone in three frames, ~36 ms at
+            // 83 fps), so a 40 ms rewrite lets it reach 0 between writes, and the ECU test's
+            // 2 Hz check reads that 0 and restarts the test. 15 ms is about the finest a
+            // WinForms timer ticks.
             _holdTimer = new System.Windows.Forms.Timer { Interval = 15 };
             _holdTimer.Tick += (_, _) => TickHolds();
             _holdTimer.Start();
@@ -448,7 +425,6 @@ public partial class CowsDA40Definition
         _holdTimer = null;
     }
 
-    /// <summary>Lets go of one held control without completing it.</summary>
     /// <summary>
     /// Lets go of the ECU test button the moment the model reports the test complete,
     /// which is what the POH means by holding it "until ... the engine has rested at idle".
@@ -479,6 +455,7 @@ public partial class CowsDA40Definition
             announcer?.AnnounceImmediate("ECU test complete");
     }
 
+    /// <summary>Lets go of one held control without completing it.</summary>
     private void ReleaseHeldLVar(string lvar)
     {
         if (_holds.Release(lvar) && _holdSim != null) WriteReleased(_holdSim, lvar);
@@ -518,11 +495,11 @@ public partial class CowsDA40Definition
     {
         var blockers = new List<string>();
 
-        // ⚠️ CACHED KEYS ONLY, each a literal so CowsDA40LiveControlFindingsTests can check
-        // it is delivered. The ECU panel's own DA40_ECU_PRE_* rows are OnRequest - read only
-        // while that panel is open - so pressed from anywhere else this said "not on the
-        // ground, gearbox 0 degrees" on the ground with the gearbox at 29 (measured live on
-        // the NG, 2026-10-05). The same indications, from keys that are always delivered:
+        // ⚠️ Cached keys only, each a literal so CowsDA40LiveControlFindingsTests can check it
+        // is delivered. Never the ECU panel's own DA40_ECU_PRE_* rows: they are OnRequest, read
+        // only while that panel is open, so pressed from anywhere else this would report "not
+        // on the ground, gearbox 0 degrees". The same indications, from keys that are always
+        // delivered:
         double powerLever = simConnect.GetCachedVariableValue("DA40_POWER_LEVER_SET") ?? 0;
         double propRpm = simConnect.GetCachedVariableValue("DA40_POWER_RPM") ?? 0;
         double gearbox = simConnect.GetCachedVariableValue("DA40_START_GEARBOX_TEMP") ?? 0;
@@ -541,9 +518,8 @@ public partial class CowsDA40Definition
     /// <summary>
     /// Why the ECU test button would do the OTHER of its two functions, or null (DA40E-7). The
     /// engine master picks: on, the ECU test; off, the 10 s reset and charge. Each control refuses
-    /// the side that is not its own. ⚠️ The test control used not to: pressed with the master off
-    /// (VCBI, 2026-10-19) it said "ECU test held. Not met: gearbox 0 degrees" - the unpowered
-    /// ECU's 0 - while the aeroplane reset and charged. An undelivered master refuses nothing.
+    /// the side that is not its own: pressed with the master off, the test control would say "ECU
+    /// test held" while the aeroplane reset and charged. An undelivered master refuses nothing.
     /// </summary>
     internal static string? EcuButtonRefusal(bool testControl, double? engineMaster)
     {
@@ -596,16 +572,13 @@ public partial class CowsDA40Definition
 
             case "DA40_ECU_RESET_HOLD":
             {
-                // THE ENGINE MASTER MUST BE OFF, and this is not a nicety: with it on, the
-                // same hold runs the 26-second ECU TEST instead, which cycles the propeller
-                // and is not what the pilot asked for. Said and refused rather than done
-                // wrong - the one case on this aeroplane where a blocker is not merely
-                // reported, because the alternative is a different function entirely.
-                // ⚠️ THE CONDITION, NOT THE REMEDY. "Turn the engine master off first" told the
-                // pilot what to do; a refusal owes them why it was refused, which is the house
-                // pattern ("Will not open at 34 knots. The limit is 30."). What the button WOULD
-                // do stays, because that is the hazard rather than advice: the same hold runs a
-                // different function entirely.
+                // The engine master must be off: with it on, the same hold starts the ECU TEST
+                // instead, which cycles the propeller. Said and refused - the one blocker on
+                // this aeroplane that is not merely reported, because the alternative is a
+                // different function entirely (DA40E-7).
+                // The refusal names the condition, never the remedy ("Turn the engine master off
+                // first"), which is the house pattern ("Will not open at 34 knots. The limit is
+                // 30."), and what the button would do instead, which is the hazard.
                 string? wrongSide = EcuButtonRefusal(testControl: false,
                     simConnect.GetCachedVariableValue("DA40_START_ENGINE_MASTER"));
                 if (wrongSide != null) { announcer.AnnounceImmediate(wrongSide); return true; }
@@ -626,7 +599,7 @@ public partial class CowsDA40Definition
     /// <summary>
     /// Renders the ECU-test elapsed field. The airframe has no whole-test clock — its
     /// only timer is the per-stage governor watchdog — so MSFSBA times the press itself
-    /// and reports how far through the POH's 20-25 second test the pilot is.
+    /// and reports how far through the test the pilot is (<see cref="EcuTestTypicalMs"/>).
     /// </summary>
     private bool TryGetEcuDisplayOverride(string varKey, double value, out string displayText)
     {
@@ -648,8 +621,8 @@ public partial class CowsDA40Definition
             return true;
         }
 
-        // Finished. Time since the press ENDED, plus how long it ran — measuring "ago"
-        // from the press START made a just-finished test report half a minute ago.
+        // Finished. Time since the press ENDED, plus how long it ran — measured from the
+        // press START, a just-finished test would report half a minute ago.
         double ranFor = (_ecuTestEndedTicks - _ecuTestStartedTicks) / 1000.0;
         double sinceEnd = (now - _ecuTestEndedTicks) / 1000.0;
 

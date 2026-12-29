@@ -117,10 +117,7 @@ public class HotkeyManager : IDisposable
         private const int HOTKEY_READ_DISPLAY_UPPER_ECAM = 9071;
         private const int HOTKEY_READ_DISPLAY_ND = 9072;
 
-        // Alt+M, the G1000's MFD. A glass GA panel has a PFD and an MFD and no ND at all,
-        // so borrowing the ND key was the only thing available and never the obvious one -
-        // reported from the cockpit as "Alt+M for the MFD doesn't work". Alt+N still opens
-        // it, because that is what the docs have said and a working key is not taken away.
+        // Alt+M, the G1000's MFD: a glass GA panel has a PFD and an MFD and no ND.
         private const int HOTKEY_READ_DISPLAY_MFD = 9255;   // not 9253 (HOTKEY_VOLANTA) nor 9254 (#116's HOTKEY_WAYPOINT_FD)
         private const int HOTKEY_READ_DISPLAY_ISIS = 9073;
 
@@ -850,10 +847,8 @@ public class HotkeyManager : IDisposable
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_PFD, MOD_ALT, 0x50);         // Alt+P (Read PFD)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ISIS, MOD_ALT, 0x49);        // Alt+I (Read ISIS)
 
-            // Output mode: P, E and Shift+P. All three were free in output mode - checked
-            // against the whole registration table rather than assumed, because a silently
-            // lost registration is a key that does nothing with no error. The temperatures
-            // were Shift+O until main gave Shift+O to the Volanta window (2026-10-18).
+            // The general-aviation engine keys. Check a new key against the whole registration
+            // table: a registration lost to another one is a dead key with no error.
             RegisterHotKey(windowHandle, HOTKEY_READ_ENGINE_RPM, MOD_NONE, 0x50);         // P (RPM / propeller)
             RegisterHotKey(windowHandle, HOTKEY_READ_ENGINE_POWER, MOD_NONE, 0x45);       // E (engine power)
             RegisterHotKey(windowHandle, HOTKEY_READ_ENGINE_TEMPS, MOD_SHIFT, 0x50);      // Shift+P (engine temperatures)
@@ -972,28 +967,12 @@ public class HotkeyManager : IDisposable
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ND);
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_STANDBY_NAV_DISPLAY);
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_PFD);
-            // Alt+M. Its two siblings on the line above were released and this one was not —
-            // a plain omission, and PRE-EXISTING rather than part of the engine-key leak. Less
-            // damaging than the bare letters (a pilot rarely needs Alt+M for anything else) but
-            // the same defect, and the sweep above is what found it.
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_MFD);
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ISIS);
             UnregisterHotKey(windowHandle, HOTKEY_DESCRIBE_SCENE);
-            // ⚠️ THESE THREE LEAKED, AND ONE BUG PRODUCED TWO SEPARATE COCKPIT SYMPTOMS.
-            // They are registered in ActivateOutputHotkeyMode as BARE P, BARE E and Shift+P,
-            // and the matching releases were never added here. So one use of output mode held
-            // P and E globally FOR THE REST OF THE SESSION: reported from the cockpit as
-            // "Q and E don't work at all, I can't even type with them".
-            //
-            // The second symptom is worse and looks unrelated. Hand fly's quick-access set
-            // also claims BARE P (pitch), so a leaked P made its RegisterHotKey fail —
-            // "Hand fly mode active, quick keys failed" — while the other EIGHT keys, Q among
-            // them, registered fine and stayed held. The pilot is told the keys failed and
-            // simultaneously loses the keyboard to them. Measured in debug.log: exactly one
-            // failure, "failed to register P (id=9083)", with allOk=False.
-            //
-            // It needed output mode to have been used once first, which is why it did not
-            // happen every time and why it never showed up in testing.
+            // ⚠️ Every key ActivateOutputHotkeyMode registers is released here. A bare letter left
+            // held is lost to every program for the session, and a held P also makes hand fly's
+            // own P registration fail ("quick keys failed").
             UnregisterHotKey(windowHandle, HOTKEY_READ_ENGINE_RPM);
             UnregisterHotKey(windowHandle, HOTKEY_READ_ENGINE_POWER);
             UnregisterHotKey(windowHandle, HOTKEY_READ_ENGINE_TEMPS);

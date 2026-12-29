@@ -7,11 +7,9 @@ namespace MSFSBlindAssist.Services;
 /// The two take-off-roll speed calls an aircraft gets, decided in ONE place so every path
 /// that configures <see cref="TakeoffAssistManager"/> applies the same answer.
 ///
-/// ⚠️ THE DA40's PROFILE USED TO BE APPLIED AND NEVER TAKEN BACK. Loading the DA40 replaced
-/// the airliner pair with one "Rotate" call on the app-wide manager, and nothing restored it,
-/// so every aircraft flown after it for the rest of the session lost its 80 and 100 knot
-/// calls; and saving Settings rebuilds the manager with the defaults, which silently took the
-/// DA40's own call away. Both paths now ask this, for whatever aircraft is current.
+/// ⚠️ Applied for the CURRENT aircraft on every aircraft switch and every Settings save (DA40S-12).
+/// The manager is app-wide, so a profile not taken back costs the next aircraft its calls, and
+/// saving Settings rebuilds the manager with the defaults.
 /// </summary>
 public static class TakeoffRollCallouts
 {

@@ -9,27 +9,18 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// THE GFC 700 FROM THE KEYBOARD - input mode's Ctrl+A, S, H, V and P.
+/// The GFC 700 from the keyboard: input mode's Ctrl+A, S, H, V and P.
 ///
-/// Every other aircraft in this app answers these five and the DA40 answered NONE of them.
-/// The actions are app-wide (FCUSetAltitude and friends), so from the outside they LOOKED
-/// implemented; a hotkey action existing says nothing about whether an aircraft handles it,
-/// which is the same trap that had Ctrl+W reported as working on this aeroplane while doing
-/// nothing at all. Only FCUSetBaro was ever wired.
-///
-/// ⚠️ ALTITUDE DOES NOT GO THROUGH AP_ALT_VAR_SET_ENGLISH. That event is an INCREMENT and
+/// ⚠️ Altitude does not go through AP_ALT_VAR_SET_ENGLISH. That event is an INCREMENT and
 /// ignores its parameter - measured live with the preselect at 0, where
 /// "5000 (>K:AP_ALT_VAR_SET_ENGLISH)" left it reading 100. The value setter writes the
 /// SimVar directly instead, and these dialogs go through that same setter rather than
 /// carrying a second copy of the write.
 ///
-/// ⚠️ THE TOGGLES DO NOT PRETEND THE AEROPLANE IS SIMPLER THAN IT IS. Three things were
-/// measured in flight and all three are visible here rather than smoothed over: a vertical
-/// mode CAPTURES THE VALUE IT IS ENGAGED AT and discards a pre-set one, so the value box is
-/// applied before any mode button; ALT HOLD holds where you ARE rather than the preselect,
-/// so it is labelled for what it does; and NAV does not release HDG, so both can read
-/// engaged at once with HDG flying. None of that is explained to the pilot in speech - the
-/// app reports the aeroplane, it does not coach - it is simply not hidden.
+/// Three things measured in flight shape the toggles: a vertical mode captures the value it is
+/// engaged at and discards a pre-set one, so the value box is applied before any mode button; ALT
+/// HOLD holds where you ARE rather than the preselect, so it is labelled for what it does; and NAV
+/// does not release HDG, so both can read engaged at once with HDG flying.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -48,10 +39,9 @@ public partial class CowsDA40Definition
         => new(label, () => ApModeIsPress(key) ? ModeLabelState(key) : ModeState(sc, key),
             () => HandleAutopilotSet(key, 1, sc, ann))
         {
-            // A press is confirmed by the FMA, and a refusal by the press check: the window's own
-            // 1.2 s read-back said it a second time (CORE-7, 2026-10-27). The master and flight
-            // director too: NVDA reads the focused button's new label itself ("Autopilot: Off"),
-            // and the read-back repeated it ("Autopilot Off", measured 2026-10-27).
+            // A press is confirmed by the FMA, and a refusal by the press check; the window's own
+            // 1.2 s read-back would say it again (CORE-7). The master and flight director too:
+            // NVDA reads the focused button's new label itself.
             SuppressStateAnnounce = () => true
         };
 
@@ -178,7 +168,6 @@ public partial class CowsDA40Definition
             };
 
             // Buttons only: the value box is hidden (ShowValueField), since there is nothing to type.
-            // It read "nothing value, edit, Enter nothing value and press Enter to set" (2026-10-27).
             // The validator still refuses everything, should Enter ever reach the hidden box.
             var dialog = new ValueInputForm("Autopilot", "autopilot", "", ann,
                 _ => (false, "This window has no value to set. Use the buttons."),

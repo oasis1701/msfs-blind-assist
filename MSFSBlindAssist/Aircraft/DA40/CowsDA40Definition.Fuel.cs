@@ -23,19 +23,16 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///
 /// That matters because two AFM procedures need the valve and neither is optional:
 ///   - EMERGENCY draws directly from the AUX tank when the transfer pump has failed.
-///   - OFF is the ENGINE FIRE procedure, and it genuinely works — the model clears
-///     `ENG ON FIRE:1` when the selector reaches 2.
-/// Both were flown live: EMERGENCY moved the tank selector to RIGHT and fed from the aux
-/// tank, OFF cut the feed quantity to zero and stopped the engine. A blind pilot who
-/// could not break the wire could not fight a fire, so the wire gets its own control.
-/// Breaking it is ONE-WAY, exactly as on the aeroplane.
+///   - OFF is the ENGINE FIRE procedure, and it genuinely works — the fire goes out with
+///     the selector at 2 (which variable carries the fire: FsCopilotFinds.cs).
+/// Measured live: EMERGENCY moved the tank selector to RIGHT and fed from the aux tank,
+/// OFF cut the feed quantity to zero and stopped the engine. A blind pilot who could not
+/// break the wire could not fight a fire, so the wire gets its own control. Breaking it
+/// is ONE-WAY, exactly as on the aeroplane.
 ///
-/// BREAKING THE WIRE CANNOT BE DONE BY HOLDING ALONE. The model watches for
-/// `(L:FUEL_WIRE) 1 ==` on a 1 Hz Update, and the held-button template zeroes FUEL_WIRE
-/// every frame — measured directly: written 1, read back 0 on the very next request. So
-/// the variable equals 1 only in the gap between our write and the next frame, and a
-/// once-per-second sampler almost never lands in it. The button looked dead. See
-/// HandleFuelSet for what is done instead and why it is not a shortcut.
+/// BREAKING THE WIRE CANNOT BE DONE BY HOLDING ALONE: the model samples FUEL_WIRE once a
+/// second while the held-button template zeroes it every frame. See HandleFuelSet for
+/// what is done instead.
 ///
 /// THE GAUGE LIES ABOVE 14 GALLONS, by design, and the AFM says so. The capacitance
 /// probe indication is capped: measured live, the left tank held 18.78 US gal while both
@@ -63,15 +60,14 @@ public partial class CowsDA40Definition
 
     /// <summary>
     /// Maximum permissible difference between the two tanks: 9 US gallons on the NG (AFM
-    /// 2.14.4), 10 on the XLS (AFM 2.14.2). ⚠️ It was one constant, so the XLS's Shift+F
-    /// measured its tanks against the NG's limit.
+    /// 2.14.4), 10 on the XLS (AFM 2.14.2). Shift+F reads it on both variants.
     /// </summary>
     internal double FuelMaxTankDifferenceGal => IsNG ? 9.0 : 10.0;
 
     /// <summary>
     /// The fuel-flow INDICATION each variant reads (both are DISP_FF, under one key per
-    /// variant). ⚠️ Shift+F read the NG's key on both, which the XLS does not register, so
-    /// the XLS always heard "engine not burning, no endurance figure".
+    /// variant). ⚠️ Never read the NG's key on both: the XLS does not register it, so Shift+F
+    /// would always say "engine not burning, no endurance figure".
     /// </summary>
     internal string FuelFlowKey => IsNG ? "DA40_POWER_FUEL_FLOW" : "DA40_XLS_FUEL_FLOW";
 
@@ -161,25 +157,13 @@ public partial class CowsDA40Definition
 
         // ---------- Refuelling ----------
         //
-        // ⚠️ MSFSBA COULD NOT PUT FUEL IN THIS AEROPLANE AT ALL. The Fuel System panel had
-        // the valve, the wire, the pumps and the transfer pump - everything for MANAGING
-        // fuel and nothing for HAVING any - so a blind pilot could not plan a flight, let
-        // alone fly one. It is the most basic thing there is and it was missing because
-        // nobody had asked for it out loud.
+        // The transaction a GA pilot makes at the pump: gallons in each wing, or fill both.
+        // There is no fuel panel in the aeroplane to reproduce, as the filler caps are on the
+        // wings. On the ground with the engine off, and refused otherwise (DA40F-9).
         //
-        // This is what a GA pilot actually does: they tell the pump how many gallons they
-        // want in each wing, or they say fill it up. There is no fuel PANEL in the
-        // aeroplane to reproduce - the filler caps are on the wings - so the honest model
-        // is the transaction, not a cockpit control.
-        //
-        // ⚠️ ON THE GROUND, ENGINE OFF, and refused otherwise. You do not fuel a running
-        // aeroplane, and this is the second control here that refuses rather than reports
-        // (the ECU reset hold is the other) - because "fuelling while running" is not a
-        // degraded version of what the pilot asked for, it is something nobody should do.
-        // MAIN and AUXILIARY, not left and right: this whole file is NG-only (the XLS's
-        // fuel system is a left/right selector and a different panel, still unbuilt), and
-        // the AFM is explicit that the NG's tanks are named for their ROLE rather than
-        // their wing. Refuel() below says the same words back.
+        // MAIN and AUXILIARY, not left and right: these rows are the NG's (the XLS's are in
+        // XlsFuel.cs), and the AFM names the NG's tanks for their role rather than their
+        // wing. Refuel() below says the same words back.
         AddTankLoad(v, "DA40_FUEL_MAIN_LOAD_SET", "Main Tank Fuel");
         AddTankLoad(v, "DA40_FUEL_AUX_LOAD_SET", "Auxiliary Tank Fuel");
 
@@ -228,9 +212,9 @@ public partial class CowsDA40Definition
         // The lock, first: everything about the valve depends on it.
         AddFlag(v, "DA40_FUEL_WIRE_STATE", "FUEL_SELECTOR_WIRE_CUT",
             "Fuel Valve Safety Wire", "Intact, valve locked to Main", "Broken, valve free");
-        // Cached (and silent - SilentCachedReadouts) because the valve's handler asks it:
-        // OnRequest it was never in the cache, so every valve pick read "wired to Main",
-        // even with the wire broken and the valve moving (measured live, 2026-10-05).
+        // Cached (and silent - SilentCachedReadouts) because the valve's handler asks it: an
+        // OnRequest variable is never in the cache, so every valve pick would say "wired to
+        // Main", even with the wire broken.
         v["DA40_FUEL_WIRE_STATE"].UpdateFrequency = UpdateFrequency.Continuous;
         v["DA40_FUEL_WIRE_STATE"].IsAnnounced = true;
 
@@ -368,7 +352,6 @@ public partial class CowsDA40Definition
     // the lock, what is feeding, how much there is, how hot it is, what is moving.
     private static readonly List<string> FuelDisplay = new()
     {
-        // Found by diffing FS Copilot's COWS_DA40NG.yaml against this definition.
         "DA40_FUEL_WIRE_STATE",
         "DA40_FUEL_TANK_SELECTED",
         "DA40_FUEL_MAIN_IND",
@@ -388,11 +371,7 @@ public partial class CowsDA40Definition
     };
 
     /// <summary>
-    /// Puts fuel in a tank, or refuses and says why.
-    ///
-    /// The refusal is the point. Fuelling a running aeroplane is not a thing a pilot does
-    /// slightly wrong; it is a thing nobody does, so the button says so and stops rather
-    /// than quietly doing it anyway.
+    /// Puts fuel in a tank, or refuses and says why (<see cref="RefuelRefusal"/>).
     /// </summary>
     private bool Refuel(SimConnectManager simConnect, ScreenReaderAnnouncer announcer,
         double? mainGal, double? auxGal,
@@ -470,14 +449,14 @@ public partial class CowsDA40Definition
                 // is not something a blind pilot can see.
                 simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{pos} (>L:FUEL_SELECTOR)"));
 
-                // By KEY - the cache is keyed by variable key, never by L:var name; the name
-                // here was never found, so the wire always read intact.
+                // By key, never by L:var name: a name is never found in the cache, and the wire
+                // would always read intact (DA40S-1).
                 bool unlocked = (simConnect.GetCachedVariableValue("DA40_FUEL_WIRE_STATE") ?? 0) >= 0.5;
                 if (!unlocked && pos != 0)
                 {
                     announcer.AnnounceImmediate(
-                        // ⚠️ The condition alone. "Break the safety wire first" was an
-                        // instruction, and the wire is a control on this same panel.
+                        // The condition alone, never an instruction (DA40-8): the wire is a
+                        // control on this same panel.
                         "Fuel valve is wired to Main.");
                 }
                 return true;
@@ -485,22 +464,17 @@ public partial class CowsDA40Definition
 
             case "DA40_FUEL_WIRE":
             {
-                // A held latch, like the ECU test and the gyro cage — but this one cannot
-                // be finished by holding alone, and that took a live report to find.
+                // ⚠️ A held latch, like the ECU test and the gyro cage, but holding alone
+                // never breaks it. The model breaks the wire from a 1 Hz Update reading
+                // `(L:FUEL_WIRE) 1 ==`, an exact equality, and the held-button template
+                // zeroes FUEL_WIRE every frame (measured: written 1, read back 0 on the very
+                // next request). From outside, the variable is 1 only between our write and
+                // the next frame, and a once-per-second sampler almost never lands there.
                 //
-                // The model breaks the wire from a 1 Hz Update reading
-                // `(L:FUEL_WIRE) 1 ==` — an EXACT equality. The held-button template
-                // zeroes FUEL_WIRE every frame (measured: written 1, read back 0 on the
-                // very next request), so from outside the cockpit the variable is only
-                // equal to 1 in the sliver between our write and the next frame. Winning
-                // that sliver with a once-per-second sampler is a coin toss, and in
-                // practice it never came up — the button appeared to do nothing.
-                //
-                // So the hold still runs, because it is the real gesture and it plays the
-                // animation and the sound; and when it COMPLETES we make the same write
-                // the model's own Update would have made. That is not a shortcut around
-                // the interlock: it is the identical assignment, from the identical
-                // trigger, on a path that cannot lose a frame race.
+                // So the hold runs because it is the real gesture and plays the animation and
+                // the sound, and when it completes MSFSBA makes the write the model's own
+                // Update would have made: the same assignment from the same trigger, not a
+                // way around the interlock.
                 HoldLVar("FUEL_WIRE", FuelWireHoldMs, simConnect, () =>
                 {
                     simConnect.SetLVar("FUEL_SELECTOR_WIRE_CUT", 1);
@@ -571,8 +545,7 @@ public partial class CowsDA40Definition
 
                 // On the cap the gauge has stopped measuring. Saying so is the difference
                 // between "the tank holds 14" and "the tank holds at least 14". ⚠️ The fact,
-                // never the remedy (DA40-8): it said "measure the tank" until 2026-10-19; the
-                // AFM's dipstick instruction is in docs/da40.md.
+                // never the remedy (DA40-8): the AFM's dipstick instruction is in docs/da40.md.
                 if (value >= FuelIndicationCapGal - 0.05)
                 {
                     band += ", at the indication limit, 14 or more";

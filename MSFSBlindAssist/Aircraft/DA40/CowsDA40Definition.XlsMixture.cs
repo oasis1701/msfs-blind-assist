@@ -326,11 +326,9 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// Where Set Best Mixture left the lever. ⚠️ THE WALK TAKES SECONDS AND WAS SILENT: the
-    /// mixture is a silent number (DA40-9), so the pilot pressed the button and heard nothing
-    /// of the lever going from 100 to 62 percent (MTL cruise, 2026-10-19), where a sighted pilot
-    /// watches it stop. Said once, when the lever has been still for <see cref="SettleMs"/>
-    /// (over the 1 Hz batch that feeds it, DA40S-2), or at <see cref="TimeoutMs"/>.
+    /// Where Set Best Mixture left the lever (DA40X-10). The walk takes seconds and the mixture is
+    /// a silent number (DA40-9), so nothing else tells the pilot where it stopped. Said once, when
+    /// the lever has been still for <see cref="SettleMs"/> (over the 1 Hz batch that feeds it, DA40S-2), or at <see cref="TimeoutMs"/>.
     /// </summary>
     internal sealed class BestMixtureSettle
     {
@@ -628,10 +626,8 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// ⚠️ THE VALUE RAMPS, SO THE EDGE IS WHAT IS SPOKEN, NOT THE NUMBER. The model adds
-    /// 0.2 per tick until it reaches 1 (Logic 1805ff), so the generic announcer would have
-    /// read five steps of a number that means one thing. It is a described state, not a
-    /// quantity, and the two states are the only two worth hearing.
+    /// The value ramps, 0.2 per tick until it reaches 1 (Logic 1805ff), so only its settled edges
+    /// are spoken.
     /// </summary>
     public static string DescribeAutomixture(double value)
         => value >= 1 ? "On" : value <= 0 ? "Off" : "Engaging";
@@ -662,11 +658,9 @@ public partial class CowsDA40Definition
 
     private string DescribeLeanAssist()
     {
-        // ⚠️ NAME THE SOFTKEY BY NUMBER. Lean assist is a SOFTKEY, so by this project's own
-        // rule it does not get a panel switch - it belongs to the display window - and that
-        // makes this row the only place a blind pilot learns where it is. "the Assist
-        // softkey" left them walking twelve keys; it is number 10 on the XLS Engine page,
-        // pressed live and watched toggle L:DISP_LEAN_ASSIST 1 to 0.
+        // Name the softkey by number, or the pilot walks twelve keys to find it. It belongs to
+        // the display window, so it gets no panel switch (DA40-22); number 10 on the XLS Engine
+        // page toggles L:DISP_LEAN_ASSIST.
         if (!_leanAssistOn)
             return "Off - MFD Engine page, softkey 10, Assist";
         var parts = new List<string>();

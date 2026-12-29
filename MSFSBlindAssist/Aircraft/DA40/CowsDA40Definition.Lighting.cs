@@ -11,15 +11,14 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// switches", so those two are BRIGHTNESS KNOBS, not on/off toggles — which is how
 /// they are exposed here.
 ///
-/// The knob wiring is read straight out of the model's Logic.xml rather than guessed:
+/// The knob wiring, from the model's Logic.xml:
 ///
 ///   L:STATE_LIGHT_INS  &lt;-&gt;  A:LIGHT POTENTIOMETER:3   (+ K:PANEL_LIGHTS_SET)
 ///   L:STATE_LIGHT_FLD  &lt;-&gt;  A:LIGHT POTENTIOMETER:5   (+ K:GLARESHIELD_LIGHTS_SET)
 ///
-/// Both STATE_ vars are percentages, not booleans — INST. LT read 100 with the panel
-/// lit. Toggling GLARESHIELD_LIGHTS_SET alone did NOT move STATE_LIGHT_FLD, which is
-/// what sent me to the XML: the potentiometer is the real control and the bool is only
-/// a companion.
+/// Both STATE_ vars are percentages, not booleans — INST. LT reads 100 with the panel
+/// lit. The potentiometer is the real control and the bool only a companion:
+/// GLARESHIELD_LIGHTS_SET alone does not move STATE_LIGHT_FLD.
 ///
 /// The three cabin lights are individually switched overhead (right, left, baggage) as
 /// A:LIGHT CABIN:1/2/3, and that is exactly how they appear here. COWS also puts a
@@ -31,7 +30,7 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// electric master off (POH), which is why the Emergency-procedures checklist reaches
 /// for it after an electrical failure.
 ///
-/// COMPLETENESS, checked against the model rather than assumed:
+/// Completeness, checked against the model:
 ///   - Every light switch here is TWO-POSITION. The only three-position switches in the
 ///     cockpit are the ECU voter, the ignition key and the fuel selector — none of them
 ///     lights.
@@ -39,8 +38,7 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///     anti-collision light, and the word "beacon" does not occur in the model at all.
 ///   - L:STATE_LIGHT_ICE mirrors A:LIGHT WING, the wing/ice inspection light. The model
 ///     provides NO cockpit switch for it, so it is reported on the scan and not offered
-///     as a control — inventing a switch the aeroplane does not have would be as wrong
-///     as omitting one it does.
+///     as a control.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -51,10 +49,9 @@ public partial class CowsDA40Definition
         var v = new Dictionary<string, SimVarDefinition>();
 
         AddLightSwitch(v, "DA40_LIGHT_LANDING", "LIGHT LANDING", "Landing Light");
-        // TAXI, and only taxi. The label used to say "Taxi and Map Light", which the
-        // aeroplane does not support: systems.cfg puts every Type 6 emitter in the left
-        // wing (TAXI_N, TAXI_R, TAXI_F, TAXI_B) and there is no cabin map light on the
-        // circuit. The AFM's placard reads TAXI.
+        // Taxi, and only taxi, never "Taxi and Map": systems.cfg puts every Type 6 emitter in
+        // the left wing (TAXI_N, TAXI_R, TAXI_F, TAXI_B) and there is no cabin map light on
+        // the circuit.
         AddLightSwitch(v, "DA40_LIGHT_TAXI", "LIGHT TAXI", "Taxi Light");
         AddLightSwitch(v, "DA40_LIGHT_POSITION", "LIGHT NAV", "Position Lights");
         AddLightSwitch(v, "DA40_LIGHT_STROBE", "LIGHT STROBE", "Strobe Lights");

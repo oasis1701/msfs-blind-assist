@@ -8,10 +8,9 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// <summary>
 /// The COWS DA40 Series POH's own performance tables, transcribed.
 ///
-/// ⚠️ THESE ARE CHARTS, WHICH IS EXACTLY WHY THEY BELONG HERE. A sighted pilot opens the
-/// manual, finds their altitude row and reads across; a blind pilot could not open it at
-/// all. MSFSBA already reads the live manifold pressure, RPM, fuel flow and load - the
-/// numbers a cruise table is written IN - and had nothing to compare them against.
+/// These are charts in the manual. A sighted pilot finds their altitude row and reads across;
+/// a blind pilot cannot open it at all, and MSFSBA's live manifold pressure, RPM, fuel flow
+/// and load are the numbers a cruise table is written in.
 ///
 /// Two things live here, one per airframe, and they answer different questions:
 ///
@@ -22,7 +21,7 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///    a CHECK instead - the MINIMUM LOAD the engine must show at full power for the
 ///    conditions. The POH's own words: "The pilot must confirm proper engine operation
 ///    before departure by setting max power and comparing the load displayed to the tables
-///    shown below." A blind pilot had no way to make that check.
+///    shown below."
 ///
 /// ⚠️ THE SHADED "RECOMMENDED BANDS" ARE NOT TRANSCRIBED, AND THEY DO NOT NEED TO BE. The
 /// POH shades some cells light blue to mark the recommended band for each RPM, and those

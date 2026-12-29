@@ -5,18 +5,14 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// <summary>
 /// Center Console → Flight Controls. Both variants.
 ///
-/// THIS PANEL EXISTS FOR ONE CHECKLIST ITEM, and it is one a blind pilot could not do at
-/// all. "Flight controls . . . CHECKED" appears in BEFORE TAKE OFF CHECK on the
-/// aeroplane's own electronic checklist, and it means what it means on every light
-/// aeroplane: move the stick and the pedals through their FULL travel and confirm the
-/// surfaces follow, freely, in the right direction. A sighted pilot does that by looking
-/// out at the ailerons and feeling the stops. There was no way to do it here at all —
-/// nothing in MSFSBA reported where any control surface was.
+/// This panel exists for one checklist item: "Flight controls . . . CHECKED" in BEFORE TAKE
+/// OFF CHECK on the aeroplane's own electronic checklist. It means moving the stick and the
+/// pedals through their full travel and confirming the surfaces follow, freely, in the right
+/// direction, which a sighted pilot does by looking out at the ailerons and feeling the stops.
 ///
-/// So this is a READOUT PANEL and nothing else: three surfaces, live, on the scan. The
-/// pilot sweeps the stick and hears the numbers run to their stops. There are no controls
-/// on it, deliberately — the aeroplane is flown with a stick and pedals, and offering
-/// buttons that drive the surfaces would be inventing a cockpit that does not exist.
+/// So this is a readout panel and nothing else: three surfaces, live, on the scan. There are
+/// no controls on it, deliberately — the aeroplane is flown with a stick and pedals, and it
+/// has no buttons that drive the surfaces.
 ///
 /// SURFACE POSITION, NOT INPUT POSITION. The COWS model publishes L:INPUT_ELEVATOR and
 /// L:INPUT_AILERON, which are where the pilot's stick is. This panel reads the stock
@@ -41,13 +37,8 @@ public partial class CowsDA40Definition
         AddSurface(v, "DA40_CTL_AILERON", "AILERON POSITION", "Ailerons");
         AddSurface(v, "DA40_CTL_RUDDER", "RUDDER POSITION", "Rudder");
 
-        // ⚠️ THE STICK, SO THE SURFACE CAN BE CHECKED AGAINST IT. A surface reading alone
-        // cannot tell a jammed control from an off-centre axis, and this project has now
-        // spent days on each: a pilot reinstalled drivers and rebuilt sensitivity curves
-        // over a DA40 elevator reading 13 percent, and the same reading turned up on an
-        // A380 where the surface was measured bit-for-bit IDENTICAL to YOKE Y POSITION
-        // (0.09099859930574894 both) while aileron and rudder sat at zero - i.e. the axis
-        // itself was off centre and the aeroplane was reporting it faithfully.
+        // The stick, so the surface can be checked against it (DA40F-7): a surface reading
+        // alone cannot tell a jammed control from an off-centre axis.
         AddSurface(v, "DA40_CTL_YOKE_Y", "YOKE Y POSITION", "Elevator stick input");
 
         return v;
@@ -101,28 +92,15 @@ public partial class CowsDA40Definition
             default: return false;
         }
 
-        // ⚠️ RETRACTED: THIS USED TO SUBTRACT A FIXED "MODEL NEUTRAL" OF 4/30 AND THAT WAS
-        // NOT SAFE. The reasoning was that the model's chain
-        //   ELEVATOR_ANG_TOT   = ELEVATOR_OUT_ANG + ELEVATOR_MATH_NEUTRAL
-        //   ELEVATOR_POSITION  = ELEVATOR_ANG_TOT / 30 * 100
-        // puts a centred stick at 4 of 30 degrees, 13.3 percent - and ELEVATOR_MATH_NEUTRAL
-        // really does read 4 while ELEVATOR_OUT_ANG reads 0 with the axis unbound. What was
-        // never checked is whether the STOCK `ELEVATOR POSITION` SimVar this readout actually
-        // reads follows that model chain at all, or is simply the raw stick.
+        // ⚠️ Never subtract a neutral or bias (DA40F-7). The model's own chain puts a centred
+        // stick at ELEVATOR_MATH_NEUTRAL, 4 of 30 degrees or 13.3 percent, but nothing shows
+        // the stock `ELEVATOR POSITION` SimVar read here follows it: on an A380 it is
+        // identical to `YOKE Y POSITION`, a pass-through of the axis. Subtracting would
+        // announce "centred" over a deflected surface.
         //
-        // Measured later on an A380: `ELEVATOR POSITION` and `YOKE Y POSITION` were IDENTICAL
-        // to every digit (0.09099859930574894) while aileron and rudder sat at zero - the
-        // stock SimVar is a pass-through of the axis, and that 9 percent was the pilot's own
-        // elevator axis sitting off centre. If the DA40's SimVar behaves the same way, the
-        // 13 percent was the same fault and subtracting a constant ANNOUNCED "centred" OVER A
-        // DEFLECTED SURFACE - the exact failure the rule about reading the surface rather than
-        // the stick exists to prevent.
-        //
-        // So nothing is subtracted. The surface is reported as it reads, and the STICK is
-        // named beside it whenever the two disagree, which is the check a pilot actually
-        // wants: a jammed or disconnected control moves the stick and not the surface, and an
-        // off-centre axis moves BOTH together. Neither is hidden, and the readout no longer
-        // depends on a claim about the model that was never measured against this SimVar.
+        // The surface is reported as it reads, and the stick is named beside it whenever the
+        // two disagree: a jammed or disconnected control moves the stick and not the surface,
+        // and an off-centre axis moves both together.
         int pct = (int)Math.Round(Math.Abs(value) * 100.0);
         string basic = pct == 0
             ? "centred"
@@ -136,14 +114,6 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// How far the elevator SURFACE is from the elevator STICK, named only when it matters.
-    ///
-    /// Silent when they agree, because a surface following its stick is the normal case and
-    /// saying so on every scan is noise. When they disagree it is the single most useful
-    /// thing on the panel: the surface deflected with a centred stick is a rigging offset or
-    /// a jam, and both moving together off centre is the axis, not the aeroplane.
-    /// </summary>
-    /// <summary>
     /// The stick's last reading, captured as the batch delivers it. The display path has no
     /// SimConnectManager to ask, and this variable arrives on the same 1 Hz batch as the
     /// surface it is compared against.
@@ -156,12 +126,19 @@ public partial class CowsDA40Definition
         if (varKey == "DA40_CTL_YOKE_Y") _lastYokeY = value;
     }
 
+    /// <summary>
+    /// Where the elevator STICK is, named only when the elevator SURFACE disagrees with it.
+    ///
+    /// Silent when they agree, because a surface following its stick is the normal case. The
+    /// surface deflected with a centred stick is a rigging offset or a jam; both moving together
+    /// off centre is the axis, not the aeroplane.
+    /// </summary>
     private string DescribeElevatorStickAgreement(double surface)
     {
         if (_lastYokeY is null) return "";
         double stick = _lastYokeY.Value;
 
-        // Below this the two are the same reading; the A380 measurement agreed to every
+        // Below this the two are the same reading; measured on an A380 they agree to every
         // digit, so anything above a rounding wobble is a real difference.
         const double AgreeWithin = 0.02;
         if (Math.Abs(surface - stick) <= AgreeWithin) return "";

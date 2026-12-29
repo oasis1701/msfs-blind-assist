@@ -8,25 +8,19 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// A readout hotkey answers from the SimConnect cache, and TWO things about that cache
 /// decide what belongs here.
 ///
-/// It is keyed by the MSFSBA VARIABLE KEY, never by the SimVar name — `lastVariableValues`
-/// is written as `lastVariableValues[varKey]`. Looking up "FUEL TANK LEFT MAIN QUANTITY"
-/// or "KOHLSMAN SETTING HG:1" therefore returns null however correct the name is, and a
-/// `?? 0` fallback then answers zero. That is exactly what the B, F and W keys did: they
-/// reported "0 hectopascals" and "0.0 gallons" on a full aeroplane.
+/// It is keyed by the MSFSBA VARIABLE KEY, never by the SimVar name (DA40S-1): looking up
+/// "FUEL TANK LEFT MAIN QUANTITY" returns null however correct the name is, and a `?? 0`
+/// fallback would then say "0.0 gallons" on a full aeroplane.
 ///
-/// And CONTINUOUS ALONE IS NOT ENOUGH. Batch membership — which is what actually gets a
+/// And Continuous alone is not enough. Batch membership — which is what actually gets a
 /// variable polled and cached — is `Continuous && IsAnnounced && !ExcludeFromBatch`
 /// (SimConnectManager.Setup.cs). A Continuous variable with IsAnnounced false falls to the
 /// individual-data-def branch instead, which is only read on request, so it never reaches
-/// the cache at all. That is why the B, F and W keys still answered "not available yet"
-/// after being pointed at the right KEYS: the keys were right and the variables were never
-/// being polled.
+/// the cache at all.
 ///
-/// So everything here is IsAnnounced, and silenced instead in ProcessSimVarUpdate, which
-/// returns true for these keys so the generic announcer never speaks them. Announcing a
-/// tank quantity or a subscale on every change would bury everything else. Registering them here makes B and L work now
-/// rather than waiting for the G1000 and Flaps panels; when those arrive they reuse these
-/// same keys rather than defining second copies.
+/// So everything here is IsAnnounced, and the numbers are silenced instead in
+/// ProcessSimVarUpdate, which returns true for these keys so the generic announcer never
+/// speaks them. A panel that shows one of these reuses the key, never a second copy.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -42,24 +36,17 @@ public partial class CowsDA40Definition
             Units = "inHg",
             UpdateFrequency = UpdateFrequency.Continuous,
             IsAnnounced = true,
-            // ⚠️ SIM_FRAME, NOT THE 1 Hz BATCH - a subscale the pilot is TURNING moves
-            // faster than the batch samples it. Same reasoning as G_FORCE's touchdown spike.
+            // SIM_FRAME, not the 1 Hz batch: a subscale the pilot is turning moves faster than
+            // the batch samples it.
             //
-            // ⚠️ "CHANGED MEANS A STILL ALTIMETER COSTS NOTHING" IS THE SAME SENTENCE THAT
-            // TURNED OUT TO BE A BUG ON THE RADIOS, and this one is DELIBERATELY LEFT ALONE.
             // HighFrequency asks for SIM_FRAME with the CHANGED flag, so a value that never
-            // moves is never delivered and never reaches the cache - which is exactly why
-            // the Radios panel read "COM 1 Active: --" for four static frequencies. Both
-            // altimeters were tested in the cockpit and BOTH WORK, so the evidence says this
-            // path is fed; pattern-matching it into a "fix" would change something known
-            // good on a theory, which is how the last two wrong fixes happened. If a baro
-            // readout is ever seen blank on a panel, this comment is where to start.
+            // moves may never be delivered (the static radio frequencies are not). Both
+            // altimeters were checked in the cockpit and do arrive; if a baro readout is ever
+            // blank on a panel, start here.
             ExcludeFromBatch = true,
             HighFrequency = true
-            // NOT excluded from the Monitor Manager any more: it announces now (debounced,
-            // once the knob settles), so its Ctrl+M row mutes something real. The rule is
-            // that a checkbox which silences nothing should not exist - the converse is
-            // that one which does, must.
+            // Not excluded from the Monitor Manager: it announces (once the knob settles), so
+            // its Ctrl+M row mutes something real.
         },
 
         // Tank quantities, for the F readout and for the Fuel System scan. BOTH variants
@@ -124,7 +111,7 @@ public partial class CowsDA40Definition
             UpdateFrequency = UpdateFrequency.Continuous,
             IsAnnounced = true,
             Format = "F0",
-            // The announcement ignores Format and fell to "2000,0" on a Swedish PC.
+            // The announcement ignores Format, and without this follows the PC's culture.
             SpokenNumberFormat = "0000"
         },
 
@@ -158,22 +145,10 @@ public partial class CowsDA40Definition
             ExcludeFromMonitorManager = true
         }
 
-        // DA40_FLAPS_POSITION used to live here for the same reason. It has since been
-        // PROMOTED into the Flaps panel, where it is the selector control itself — the
-        // key is unchanged, so the L readout and the flap limit speeds still find it.
-        // It was never duplicated, and must not be: two keys sharing one SimVar Name are
-        // fine in general but NOT when both are Continuous and batched, because the
-        // continuous batch sorts by name and a duplicate shifts every later variable's
-        // struct slot.
+        // DA40_FLAPS_POSITION is the Flaps panel's own selector, and the L readout and the flap
+        // limit speeds read that key. Never add a second batched key on its SimVar (VAR-7).
     };
 
-    /// <summary>
-    /// Readout plumbing that must be POLLED but must never be SPOKEN.
-    ///
-    /// These have to be IsAnnounced to earn a place in the continuous batch - that is the
-    /// only thing that gets them cached - so the silence has to come from somewhere else,
-    /// and ProcessSimVarUpdate is where. Every one is a NUMBER that changes constantly.
-    /// </summary>
     /// <summary>
     /// EVERYTHING that is polled and never spoken, from both lists.
     ///
@@ -184,6 +159,13 @@ public partial class CowsDA40Definition
     public static IReadOnlyCollection<string> SilentCachedReadoutKeys =>
         SilentCachedReadouts.Concat(HotkeyCachedReadouts).Concat(PrimingCapturedKeys).Concat(XlsStartCapturedKeys).Concat(XlsMixtureCapturedKeys).ToList();
 
+    /// <summary>
+    /// Readout plumbing that must be POLLED but must never be SPOKEN.
+    ///
+    /// These have to be IsAnnounced to earn a place in the continuous batch - that is the
+    /// only thing that gets them cached - so the silence has to come from somewhere else,
+    /// and ProcessSimVarUpdate is where. Every one is a NUMBER that changes constantly.
+    /// </summary>
     private static readonly HashSet<string> SilentCachedReadouts = new()
     {
         // The control surfaces. Announced only so they reach the batch cache; a control
@@ -215,9 +197,8 @@ public partial class CowsDA40Definition
         // axis sitting off centre. See DescribeElevatorStickAgreement.
         "DA40_CTL_YOKE_Y",
 
-        // DA40_G1000_BARO is deliberately NOT here any more. It was, and that is why a
-        // subscale changed on external hardware said nothing at all. It is handled by the
-        // settle-timer announcer instead, which speaks the value the knob came to rest on.
+        // DA40_G1000_BARO is deliberately NOT here: the settle-timer announcer speaks the value
+        // the knob came to rest on.
         // The outside air temperature the performance tables are entered with. Batched so a
         // row on another panel can read it; silent because it is a number.
         "DA40_PERF_OAT",
@@ -277,8 +258,9 @@ public partial class CowsDA40Definition
            || XlsMixtureCapturedKeys.Contains(varName);
 
     /// <summary>
-    /// Returning true means "handled" - the generic announcer never runs for that key.
-    /// Nothing is announced here; that IS the handling.
+    /// Feeds every tracker that speaks for the DA40 itself (doors, lamps, magnetos, the engine
+    /// states and more). Returning true means "handled": the generic announcer never runs for
+    /// that key.
     /// </summary>
     public override bool ProcessSimVarUpdate(string varName, double value,
         Accessibility.ScreenReaderAnnouncer announcer)
@@ -357,12 +339,6 @@ public partial class CowsDA40Definition
         NoteXlsStartChange(varName, value, announcer);
         // The XLS mixture states: lean-assist peaks, the red box, fouling, shock cooling
         // and cylinder damage, each spoken on its crossing from the captured inputs.
-        //
-        // ⚠️ THIS WAS CALLED TWICE. Unlike the duplicated line in the display-override
-        // chain - harmless, because the first call returns - this one is a VOID call with
-        // side effects, so every crossing ran its logic twice: a lean-assist peak, a red-box
-        // entry or a fouling warning could be announced twice, and any state the method
-        // latches was advanced two steps per update.
         NoteXlsMixtureChange(varName, value, announcer);
         // The XLS's mixture REGIME. Returns true so the generic announcer never reads the
         // ramp; it speaks the settled edge itself. Above the silence gate because it is a
@@ -383,12 +359,10 @@ public partial class CowsDA40Definition
 
         if (IsSilentCachedReadout(varName)) return true;
 
-        // ⚠️ THE AUTOPILOT'S OWN TRIMMING IS NOT SPOKEN. The shared Shift+T announcer reads
-        // every 0.1 degree of travel, and with the GFC 700 engaged the trim moves all the
-        // time: climbing out at LOWG it said "Trim down 2.4", "Trim down 1.8", "Trim down 2.8"
-        // inside three seconds (2026-10-12). This aeroplane's rule is that the autopilot's
-        // own trimming stays silent; the position is re-based while it flies, so the first
-        // pilot trim after a disconnect speaks only what the pilot moved.
+        // ⚠️ The autopilot's own trimming is not spoken (DA40F-15). The shared Shift+T announcer
+        // reads every 0.1 degree of travel, and with the GFC 700 engaged the trim moves all the
+        // time. The position is re-based while it flies, so the first pilot trim after a
+        // disconnect speaks only what the pilot moved.
         if (varName == "DA40_AP_MASTER")
         {
             // The disconnect edge keeps the autopilot's last batch of trimming silent too.
@@ -413,20 +387,18 @@ public partial class CowsDA40Definition
         // this only ARMS the bus read-back that follows it. See NotePowerSwitchChange.
         NotePowerSwitchChange(varName, value, announcer);
 
-        // A door is OPEN or CLOSED, never "65.4" - the percentage sweeps as the canopy
-        // swings and used to announce every step of it.
+        // A door is OPEN or CLOSED, never the percentage, which sweeps as the canopy swings.
         if (NoteDoorChange(varName, value, announcer)) return true;
 
         // Engine health, which falls rather than switching. Only a material fall speaks.
         if (NoteEngineHealth(varName, value, announcer)) return true;
 
-        // The three graded failures - percentages, so the numeric-silence rule was keeping
-        // a coolant leak and a turbo failure quiet. Onset and worsening only.
+        // The three graded failures: percentages, spoken on onset and worsening only.
         if (NoteGradedFailure(varName, value, announcer)) return true;
 
         // A LAMP never speaks on its own; a SWITCH always does. NoteLampChange arms the
         // settle for both and returns true only for the lamp, so the switch carries on to
-        // the generic announcer exactly as it always has.
+        // the generic announcer.
         if (NoteLampChange(varName, value, announcer)) return true;
 
         // Both barometric subscales: recorded and announced once the knob settles, rather

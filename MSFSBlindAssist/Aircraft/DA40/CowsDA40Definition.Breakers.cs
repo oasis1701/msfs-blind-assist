@@ -6,27 +6,22 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// <summary>
 /// Circuit Breakers. Both variants.
 ///
-/// All THIRTY-FOUR of them, which is every breaker the aeroplane has — the list, the
-/// L:var behind each one and the label are read straight out of the model's own
-/// CircuitBreakers.xml, so this cannot drift from the cockpit. Each is a plain toggle:
-/// the breaker's click code is `(L:CB_XXX) ! (>L:CB_XXX)`, and 0 is IN, 1 is PULLED.
+/// All thirty-four of them, which is every breaker each variant has — the list, the L:var
+/// behind each one and the label come from the model's own CircuitBreakers.xml. Each is a
+/// plain toggle: the breaker's click code is `(L:CB_XXX) ! (>L:CB_XXX)`, and 0 is IN, 1 is
+/// PULLED.
 ///
-/// THEY REALLY DO SOMETHING, which is worth saying because a breaker panel that only
-/// remembers its own switch positions would be indistinguishable from one that works.
-/// Verified live: pulling CB_FLP extinguished FLAP_LIGHT:1 and restoring it relit the
-/// lamp — the same gating the Annunciators panel reports.
+/// They cut real circuits: pulling CB_FLP extinguishes FLAP_LIGHT:1 and restoring it relights
+/// the lamp (verified live), the same gating the Annunciators panel reports.
 ///
-/// EVERY BREAKER ANNOUNCES. A breaker is not a control a pilot operates for fun; when one
-/// moves without being touched, something has failed, and that is exactly the background
-/// change the announcement model exists for.
+/// Every breaker announces: when one moves without being touched, something has failed.
 ///
-/// Each panel also carries ONE readout: how many of its breakers are out. The checklist
-/// says "Circuit breakers ... CHECKED IN" three separate times, and answering that by
-/// tabbing thirty-four combos is not checking, it is auditing. The count comes from
-/// values cached as each breaker reports, which is why every breaker is Continuous.
+/// Each panel also carries one readout: how many of its breakers are out. The checklist
+/// says "Circuit breakers ... CHECKED IN" three separate times, and this answers it without
+/// tabbing thirty-four combos. The count comes from values cached as each breaker reports,
+/// which is why every breaker is Continuous.
 ///
-/// There is no COPILOT breaker panel: the planning sketch had one and the aeroplane has
-/// no such set. It was removed rather than left to render blank.
+/// There is no copilot breaker panel: the aeroplane has no such set.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -38,16 +33,14 @@ public partial class CowsDA40Definition
     private const string CbAirframeSystemsPanel = "Airframe Systems";
 
     /// <summary>
-    /// ⚠️ THE TWO AEROPLANES DO NOT SHARE ALL THIRTY-FOUR BREAKERS, AND THIS FILE USED TO SAY
-    /// "Both variants". Counted out of each model's own CircuitBreakers.xml: 28 are common,
-    /// and SIX differ each way. So the XLS panel was offering six breakers its aeroplane does
-    /// not have - ECU A, ECU B, Fuel Pump A, Fuel Pump B, Power and Fuel Transfer, every one
-    /// of them an Austro/NG item - while MISSING six it does, including the ALTERNATOR and
-    /// the FUEL PUMP, both of which the AFM's emergency procedures tell a pilot to pull.
+    /// ⚠️ The two aeroplanes do not share all thirty-four breakers. Counted out of each model's
+    /// own CircuitBreakers.xml: 28 are common, and six differ each way. ECU A, ECU B, Fuel Pump
+    /// A, Fuel Pump B, Power and Fuel Transfer are Austro/NG items; the XLS has six of its own,
+    /// including the alternator and the fuel pump, both of which the AFM's emergency procedures
+    /// tell a pilot to pull.
     ///
-    /// Every breaker is named by its PLACARD, verbatim, from DA40BreakerPlacards — which also
-    /// records why the six XLS names once taken from the real Diamond AFM were WRONG for this
-    /// model (the row called "Autopilot Breaker" cut alternator protection).
+    /// Every breaker is named by its placard, verbatim, from DA40BreakerPlacards — which also
+    /// records why the real Diamond AFM's names are wrong for four of the XLS breakers here.
     /// </summary>
     private Dictionary<string, SimVarDefinition> BuildBreakerVariables()
     {
@@ -131,11 +124,10 @@ public partial class CowsDA40Definition
         v[key] = new SimVarDefinition
         {
             Name = lvar,
-            // " Breaker" is part of the NAME, not decoration. A breaker carries the name
-            // of the thing it feeds, so in the Monitor Manager - which is one flat list
-            // with no panel around it - "Landing Light" appeared three times over: the
-            // switch, this breaker, and the failure, with nothing to tell them apart.
-            // The placard, verbatim (DA40BreakerPlacards), then " Breaker".
+            // The placard, verbatim (DA40BreakerPlacards), then " Breaker". The suffix is
+            // needed: a breaker carries the name of the thing it feeds, and the Monitor
+            // Manager is one flat list with no panel around it, so without it the switch,
+            // the breaker and the failure would share one name.
             DisplayName = DA40BreakerPlacards.For(lvar) + " Breaker",
             Type = SimVarType.LVar,
             UpdateFrequency = UpdateFrequency.Continuous,
@@ -167,9 +159,8 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// ⚠️ VARIANT-SPLIT, FOR THE REASON IN BuildBreakerVariables. A panel row naming a
-    /// breaker the aeroplane does not have is worse than a missing one: the pilot reaches
-    /// for it in a checklist and finds a control that cannot do anything.
+    /// Variant-split, for the reason in BuildBreakerVariables: never list a breaker the
+    /// aeroplane does not have.
     /// </summary>
     private List<string> CbEngineFuelControlsFor() => IsNG
         ? new List<string>
@@ -265,8 +256,8 @@ public partial class CowsDA40Definition
     /// <summary>
     /// Every breaker, for the panel wiring and the per-panel counts.
     ///
-    /// ⚠️ A METHOD, NOT A STATIC FIELD, because four of the six groups now differ between the
-    /// variants - a static initializer cannot ask which aeroplane this is.
+    /// A method, not a static field, because five of the six groups differ between the variants
+    /// and a static initializer cannot ask which aeroplane this is.
     /// </summary>
     private Dictionary<string, List<string>> BreakerPanelsFor() => new()
     {

@@ -14,22 +14,18 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// Ctrl+B for the altimeters: the aeroplane's own mechanism stays, and MSFSBA offers a
 /// faster road to the identical result.
 ///
-/// TWO RADIOS, TWO DIFFERENT ENCODINGS, on the same aeroplane. This is the trap:
+/// Both radio families take RAW HERTZ (DA40A-6), measured by writing and reading back:
 ///
-///   NAV   NAV{n}_STBY_SET_HZ        RAW HERTZ      110300000 -> 110.30
-///   COM   COM{n}_STBY_RADIO_SET     BCD16          9344      -> 124.80
+///   NAV    NAV{n}_STBY_SET_HZ          110300000 -> 110.30
+///   COM 1  COM_STBY_RADIO_SET_HZ       121705000 -> 121.705
+///   COM 2  COM2_STBY_RADIO_SET_HZ      118185000 -> 118.185
 ///
-/// and the obvious-looking COM1_STBY_RADIO_SET_HZ does NOTHING — measured, the standby
-/// stayed at 125.855 while the BCD form moved it immediately. Nor does the NAV pair accept
-/// BCD. Both were established by writing and reading back, not by reasoning from the names.
+/// ⚠️ COM 1's event carries no digit: COM1_STBY_RADIO_SET_HZ does nothing. ⚠️ Never tune COM
+/// with the BCD16 event (COM_STBY_RADIO_SET): four digits round every 8.33 kHz channel to the
+/// nearest 25 kHz. The NAV pair does not accept BCD at all.
 ///
 /// Everything here sets the STANDBY and then swaps on demand, which is how the radio is
 /// actually flown: you tune the next frequency while still talking on the current one.
-///
-/// A REAL LIMIT, stated rather than hidden: BCD16 carries four digits, so the COM radios
-/// take 25 kHz spacing and no finer. 136.975 encodes as 0x3697 and comes back 136.97.
-/// That is the only event this radio accepts, so an 8.33 kHz channel cannot be typed here
-/// — it has to be dialled on the G1000's own knob.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -73,30 +69,20 @@ public partial class CowsDA40Definition
             Type = SimVarType.SimVar,
             Units = "MHz",
             UpdateFrequency = UpdateFrequency.Continuous,
-            // IsAnnounced is REQUIRED for batch membership, which is the only way this
-            // value reaches the cache at all. It was false, so the cache was empty and
-            // the swap announcement had nothing to read - "COM 2 does not remember".
-            // The generic announcer is kept out by NoteRadioChange, not by this flag.
+            // IsAnnounced is required for the value to reach the cache at all (DA40S-1). The
+            // generic announcer is kept out by NoteRadioChange, not by this flag.
             IsAnnounced = true,
-            // ⚠️ NOT HighFrequency, AND "A STATIC RADIO COSTS NOTHING" WAS THE BUG ITSELF.
-            // HighFrequency asks for SIM_FRAME with the CHANGED flag, which sends only when
-            // the value MOVES - right for G_FORCE, whose touchdown spike the 1 Hz batch
-            // missed and which never sits still, and fatal for a frequency that sits on
-            // 127.850 for an hour. Nothing changed, so nothing was ever delivered, the cache
-            // stayed empty, and the Radios panel read "COM 1 Active: --, COM 2 Active: --,
-            // NAV 1 Active: --, NAV 2 Active: --" while the sim held all four values
-            // (measured live: 127.85, 124.85, 110.50, 110.50).
+            // ⚠️ Never HighFrequency. That asks for SIM_FRAME with the CHANGED flag, which
+            // sends only when the value moves: a frequency that sits still for an hour is
+            // never delivered, the cache stays empty and the Radios panel reads "--". Opening
+            // the panel cannot fill it either: RequestVariable will not issue a PERIOD.ONCE
+            // against a var that owns a periodic subscription, because re-issuing that
+            // data-def id replaces the recurring request.
             //
-            // ⚠️ AND A FORCE-READ CANNOT RESCUE IT. RequestVariable refuses to issue a
-            // PERIOD.ONCE against a var that owns a periodic subscription - re-issuing that
-            // data-def id REPLACES the recurring request, which is this codebase's own
-            // cancel idiom - so it defers to "the next periodic delivery", and under CHANGED
-            // there is no next delivery. Opening the panel could never fill the row.
-            //
-            // ExcludeFromBatch stays: the dedicated subscription is still wanted, now at
-            // PERIOD.SECOND with the DEFAULT flag, which delivers whether or not the value
-            // moved. Nothing is lost on the knob, because a key the pilot just pressed is
-            // read back over the Coherent socket; this path is for changes made ELSEWHERE.
+            // ExcludeFromBatch gives it its own subscription at PERIOD.SECOND with the DEFAULT
+            // flag, which delivers whether or not the value moved. A key the pilot just
+            // pressed is read back over the Coherent socket; this path is for changes made
+            // elsewhere.
             ExcludeFromBatch = true,
             Format = "F3"
         };
@@ -125,30 +111,11 @@ public partial class CowsDA40Definition
             DisplayName = display,
             Type = SimVarType.SimVar,
             Units = "MHz",
-            // Was OnRequest + silent, so a frequency set from OUTSIDE MSFSBA - by
-            // SayIntentions, or by the pilot on the G1000 - changed the radio and said
-            // nothing at all. Continuous and announced; the settle timer speaks it.
+            // Continuous and announced so a frequency set from outside MSFSBA (SayIntentions,
+            // the G1000) is heard; the settle timer speaks it.
             UpdateFrequency = UpdateFrequency.Continuous,
             IsAnnounced = true,
-            // ⚠️ NOT HighFrequency, AND "A STATIC RADIO COSTS NOTHING" WAS THE BUG ITSELF.
-            // HighFrequency asks for SIM_FRAME with the CHANGED flag, which sends only when
-            // the value MOVES - right for G_FORCE, whose touchdown spike the 1 Hz batch
-            // missed and which never sits still, and fatal for a frequency that sits on
-            // 127.850 for an hour. Nothing changed, so nothing was ever delivered, the cache
-            // stayed empty, and the Radios panel read "COM 1 Active: --, COM 2 Active: --,
-            // NAV 1 Active: --, NAV 2 Active: --" while the sim held all four values
-            // (measured live: 127.85, 124.85, 110.50, 110.50).
-            //
-            // ⚠️ AND A FORCE-READ CANNOT RESCUE IT. RequestVariable refuses to issue a
-            // PERIOD.ONCE against a var that owns a periodic subscription - re-issuing that
-            // data-def id REPLACES the recurring request, which is this codebase's own
-            // cancel idiom - so it defers to "the next periodic delivery", and under CHANGED
-            // there is no next delivery. Opening the panel could never fill the row.
-            //
-            // ExcludeFromBatch stays: the dedicated subscription is still wanted, now at
-            // PERIOD.SECOND with the DEFAULT flag, which delivers whether or not the value
-            // moved. Nothing is lost on the knob, because a key the pilot just pressed is
-            // read back over the Coherent socket; this path is for changes made ELSEWHERE.
+            // ⚠️ Never HighFrequency; see AddStandbySet.
             ExcludeFromBatch = true,
             RenderAsReadOnlyStatus = true,
             Format = "F3"
@@ -165,12 +132,9 @@ public partial class CowsDA40Definition
         "DA40_RADIO_NAV1_SWAP",
         "DA40_RADIO_NAV2_SET",
         "DA40_RADIO_NAV2_SWAP"
-        // The heading bug and the course knob MOVED to the GFC 700 panel. They are
-        // physically PFD bezel knobs, which is why they started here beside the radio
-        // knobs, but functionally they are what the autopilot flies - a pilot selecting
-        // heading mode needs the bug in the same place, not two panels away. The
-        // autopilot carries its own controls against the same SimVars, so they are
-        // MOVED and not duplicated.
+        // The heading bug and the course knob are on the GFC 700 panel, never here as well
+        // (DA40A-4): they are physically PFD bezel knobs, but they are what the autopilot
+        // flies, and a pilot selecting heading mode needs the bug in the same place.
     };
 
     private static readonly List<string> RadioDisplay = new()
@@ -182,16 +146,8 @@ public partial class CowsDA40Definition
     };
 
     /// <summary>
-    /// 124.80 MHz becomes 0x2480, which is 9344.
-    ///
-    /// ⚠️ NO LONGER USED FOR TUNING, AND THE CLAIM IT CARRIED WAS WRONG. "The COM radios take
-    /// this and nothing else" was recorded as measured and is not: COM_STBY_RADIO_SET_HZ lands
-    /// exactly on an 8.33 channel (121705000 -> 121.705, 118185000 -> 118.185, both re-measured
-    /// live). BCD16 holds four digits, so it could not express .705 at all and silently rounded
-    /// every 8.33 channel to the nearest 25 kHz - the "COM tuning is unreliable" report.
-    ///
-    /// Kept because the encoding is still correct for what it is, and its test documents the
-    /// shape; nothing in the tuning path calls it any more.
+    /// A COM frequency as BCD16: 124.80 MHz becomes 0x2480, which is 9344. Used only by its
+    /// test. ⚠️ Never tune with it: four digits cannot express an 8.33 kHz channel (DA40A-6).
     /// </summary>
     public static int ComBcd16(double megahertz)
     {
@@ -206,8 +162,7 @@ public partial class CowsDA40Definition
 
     /// <summary>
     /// Writes one NAV standby and marks it as ours, so the radio's own change is not spoken
-    /// over the setter's confirmation. The Radios panel and Ctrl+N both write through here:
-    /// Ctrl+N wrote the event itself and never marked it.
+    /// over the setter's confirmation. The Radios panel and Ctrl+N both write through here.
     /// </summary>
     private void WriteNavStandby(SimConnectManager simConnect, int radio, double mhz)
     {
@@ -220,18 +175,14 @@ public partial class CowsDA40Definition
         string swapEvent, string standbyKey, string radio, string format)
     {
         // UNIQUE, not plain. Two swaps of one radio in a row are two byte-identical
-        // calculator strings and MobiFlight drops the second - which is exactly why a
-        // second press announced a swap that never happened.
+        // calculator strings and MobiFlight drops the second, which would announce a swap
+        // that never happened.
         simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"1 (>K:{swapEvent})"));
 
-        // Say only what we KNOW: that the swap was commanded. The frequency is NOT
-        // predicted from the standby any more - that prediction was wrong whenever the
-        // cache was stale and stayed confident when the event had been dropped. The
-        // radio's own change announces itself a moment later, and that number is real.
-        // ⚠️ A SWAP SUPPRESSES NOTHING. It moves the ACTIVE frequency, and the whole point of
-        // this design is that the pilot hears what the radio actually did rather than what was
-        // predicted - so the read-back that follows a moment later is the news, not an echo.
-        // The empty key is deliberate: it marks the write as ours for nothing.
+        // Say only what is known: that the swap was commanded. ⚠️ Never predict the frequency
+        // from the cached standby, which is wrong when the cache is stale or the event was
+        // dropped. The radio's own change speaks a moment later and is the news, so a swap
+        // suppresses nothing: the empty key deliberately marks no frequency as ours.
         MarkRadioSetByUs("");
         announcer.AnnounceImmediate($"{radio} swapped");
     }
@@ -273,22 +224,12 @@ public partial class CowsDA40Definition
             case "DA40_RADIO_COM2_SET":
             {
                 int radio = varKey.Contains('2') ? 2 : 1;
-                // ⚠️ REFUSED, NEVER CLAMPED: 200.0 used to tune 136.999 - not even a channel -
-                // and confirm it as if it had been typed (2026-10-12).
+                // ⚠️ Refused, never clamped: a clamp would tune 136.999 for 200.0, which is not
+                // even a channel, and confirm it as if it had been typed.
                 if (OutOfRange(announcer, value, 118.0, 136.99, "0.000", "the COM band")) return true;
                 double mhz = value;
 
-                // ⚠️ RAW HERTZ, NOT BCD16 - AND THE OLD NOTE SAYING OTHERWISE WAS WRONG.
-                // This wrote COM_STBY_RADIO_SET with a BCD16 word on the recorded belief that
-                // "COM ignores COM_STBY_RADIO_SET_HZ entirely, so COM is 25 kHz only and an
-                // 8.33 channel cannot be typed". Re-measured live on the DA40: the Hz event
-                // lands EXACTLY on an 8.33 channel both sides -
-                //   121705000 (>K:COM_STBY_RADIO_SET_HZ)  -> 121.705
-                //   118185000 (>K:COM2_STBY_RADIO_SET_HZ) -> 118.185
-                // BCD16 carries four digits, so it cannot express .705 or .185 at all and
-                // quietly rounded every 8.33 channel to the nearest 25 kHz - which is the
-                // "COM tuning is unreliable" report. NAV was already on the Hz form; the two
-                // now differ only in the event name.
+                // Raw hertz, never BCD16, which rounds every 8.33 channel (see the class comment).
                 string evt = radio == 1 ? "COM_STBY_RADIO_SET_HZ" : "COM2_STBY_RADIO_SET_HZ";
                 long hz = (long)Math.Round(mhz * 1_000_000.0);
                 simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{hz} (>K:{evt})"));
@@ -309,10 +250,8 @@ public partial class CowsDA40Definition
             }
 
             // A swap is silent in the cockpit - the numbers just exchange places on a
-            // screen - so it has to speak here, and the useful half is what is now ACTIVE.
-            // That is the value the standby held a moment ago, read from the cache before
-            // the write, which avoids waiting on a round trip to say something the pilot
-            // needs immediately.
+            // screen - so it has to speak here. The new active frequency follows from the
+            // radio itself (AnnounceSwap).
             case "DA40_RADIO_COM1_SWAP":
                 AnnounceSwap(simConnect, announcer, "COM_STBY_RADIO_SWAP",
                     "DA40_RADIO_COM1_SET", "COM 1", "0.000");

@@ -5,10 +5,9 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// needle has stopped moving. Pure, for the suite; <see cref="CowsDA40Definition"/> feeds it the
 /// tachometer and polls <see cref="IsDue"/>.
 ///
-/// ⚠️ A FIXED TWO SECONDS READ THE NEEDLE STILL FALLING. Live on the XLS at VCBI (2026-10-20), at
-/// 2000 RPM: the right magneto read 1900, 1880, 1870 one second apart, so "drop 90" was spoken
-/// for a drop of 120, and the left "60" for 80; the differential came out 30 for 40. The tach is a
-/// 1 Hz batch, so the value read at two seconds could be a second old as well. So the drop is
+/// ⚠️ Never a fixed time (DA40X-12): at two seconds the needle is still falling. Measured on the
+/// XLS at 2000 RPM, the right magneto read 1900, 1880, 1870 one second apart, 90 for a drop of
+/// 120, and the tach is a 1 Hz batch, so the value can be a second old as well. So the drop is
 /// read once the RPM has moved no more than <see cref="BandRpm"/> for <see cref="QuietMs"/>, never
 /// sooner than <see cref="MinMs"/> and never later than <see cref="MaxMs"/> (a needle that keeps
 /// wandering is read anyway). Samples that do not change at all may not arrive, which is why

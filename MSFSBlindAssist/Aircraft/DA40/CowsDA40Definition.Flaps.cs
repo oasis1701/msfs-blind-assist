@@ -20,11 +20,9 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// LDG" and "at LDG" are distinguishable.
 ///
 /// LEFT AND RIGHT ARE REPORTED SEPARATELY, deliberately. AFM 4B.5 FAILURES IN FLAP
-/// OPERATING SYSTEM opens with "FLAPS position ... check visually", which is the one
-/// instruction in the entire manual a blind pilot cannot follow. A split flap is a real
-/// modelled failure and it is a serious one. Two numbers and a computed asymmetry are
-/// the closest thing to that look out of the window, and this is exactly the kind of
-/// small advantage that replaces a glance rather than removing the need for one.
+/// OPERATING SYSTEM opens with "FLAPS position ... check visually", and a split flap is a
+/// modelled failure. Two numbers and a computed asymmetry stand in for that look out of the
+/// window.
 ///
 /// THE MOTOR IS ON THE ESSENTIAL BUS and its speed depends on bus voltage — the model
 /// divides the drive rate by FLAP_SPEED scaled against 28 V, so on a degraded bus the
@@ -45,9 +43,8 @@ public partial class CowsDA40Definition
     private const double FlapArrivedTolerancePct = 3.0;
 
     /// <summary>
-    /// Below this the flap limit margin is not worth saying. Parked, "110 knots to spare
-    /// at 0" is arithmetic rather than information, and it was reported as confusing the
-    /// first time it was heard. Above it the limit is genuinely in play.
+    /// Below this the flap limit margin is not worth saying: parked, "110 to spare at 0" is
+    /// noise. Above it the limit is in play.
     /// </summary>
     private const double FlapLimitSpeakMarginAboveKts = 40.0;
 
@@ -63,12 +60,9 @@ public partial class CowsDA40Definition
 
         // ---------- Control ----------
 
-        // This is the SAME key the L readout and the flap limit speeds already use. It
-        // was registered in Shared.cs before this panel existed, exactly so that it could
-        // be promoted here rather than duplicated — two keys sharing one SimVar Name are
-        // safe in general, but NOT when both are Continuous and batched, because the
-        // continuous batch sorts by name and a duplicate shifts every later variable's
-        // slot (CLAUDE.md, VarNameCollisionTests).
+        // The same key the L readout and the flap limit speeds use. Never add a second
+        // Continuous key on this SimVar: the continuous batch sorts by name and a duplicate
+        // shifts every later variable's slot (VAR-7, VarNameCollisionTests).
         v["DA40_FLAPS_POSITION"] = new SimVarDefinition
         {
             Name = "FLAPS HANDLE INDEX",
@@ -160,8 +154,8 @@ public partial class CowsDA40Definition
     };
 
     // ORDER MATTERS: the transit, asymmetry and limit-speed rows are computed from the two
-    // travels as they render, so all three must come after both - listed first, the transit
-    // row described the previous refresh. Pinned by a test.
+    // travels as they render, so all three must come after both - listed first, a row would
+    // describe the previous refresh. Pinned by a test.
     private static readonly List<string> FlapsDisplay = new()
     {
         "DA40_FLAPS_TRAVEL_LEFT",
@@ -218,7 +212,7 @@ public partial class CowsDA40Definition
     ///
     /// The two travels are captured here as they render so the asymmetry row can use
     /// both — the same arrangement as the fuel tank difference, and it depends on the
-    /// same thing: the display list renders in order, and the asymmetry is listed last.
+    /// same thing: the display list renders in order, and the asymmetry is listed after both.
     /// </summary>
     private bool TryGetFlapsDisplayOverride(string varKey, double value, out string displayText)
     {
@@ -278,9 +272,8 @@ public partial class CowsDA40Definition
                     ? $"Flaps up. {limit:0} knots to select T/O"
                     : $"{limit:0} knots with {(landing ? "LDG" : "T/O")} flap";
 
-                // Standing still the margin is arithmetic, not information - "110 to
-                // spare at 0" was reported live and it is noise. Only say it once the
-                // aeroplane is going fast enough for the limit to be in play.
+                // Only say the margin once the aeroplane is going fast enough for the limit
+                // to be in play.
                 if (kias < FlapLimitSpeakMarginAboveKts)
                 {
                     displayText = lead;

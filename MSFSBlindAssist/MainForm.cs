@@ -471,10 +471,8 @@ public partial class MainForm : Form
     private readonly MSFSBlindAssist.Services.IceAccretionTracker _iceAccretionTracker = new();
 
     /// <summary>
-    /// ⚠️ THE ALERT THAT DID NOT EXIST WHEN AN AEROPLANE WAS LOST TO A SPIRAL DIVE. Every
-    /// attitude channel in this app is a QUERY - the hand fly bank tone, the B readout - and a
-    /// query is useless for the attitude nobody noticed. State is carried here rather than in
-    /// the monitor so the monitor stays pure and testable.
+    /// What the unusual-attitude alert last said. Carried here rather than in the monitor so the
+    /// monitor stays pure and testable.
     /// </summary>
     private MSFSBlindAssist.Services.UnusualAttitudeMonitor.State _attitudeState;
 
@@ -614,17 +612,9 @@ public partial class MainForm : Form
         if (currentAircraft?.AircraftCode == "HS_787")
             StartHS787IrsMonitor();
 
-        // ⚠️ THE DA40's CAS WATCHER HAD TO BE HERE TOO, and its absence is why cautions
-        // never auto-announced. SwitchAircraft starts it — but SwitchAircraft runs ONLY
-        // when the pilot picks an aircraft from the menu. The startup path sets
-        // currentAircraft directly from the saved setting (see the constructor), so a
-        // session that opens with the DA40 already selected — which is every session for a
-        // DA40 pilot — never called it. Measured from the log: the aircraft registered, the
-        // display window worked, and "CAS monitor: started" was never written once.
-        //
-        // The A380 and HS787 monitors two blocks up exist for exactly this reason. This is
-        // the third, and the pattern is now: a background monitor must be started in BOTH
-        // places or it does not run for the aircraft the app opens with. Every G1000 aircraft
+        // ⚠️ Started here AND in SwitchAircraft, like the A380 and HS787 monitors above (DA40S-7):
+        // startup takes the aircraft from the saved setting without SwitchAircraft, so a monitor
+        // started only there never runs for the aircraft the app opens with. Every G1000 aircraft
         // has one (the DA40 and the Cessna 172, G1000CasWatcher).
         if (currentAircraft is Aircraft.G1000.IG1000DisplayOwner g1000Cas)
             g1000Cas.StartCasMonitor(announcer);

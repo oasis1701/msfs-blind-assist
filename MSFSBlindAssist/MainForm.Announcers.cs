@@ -248,9 +248,9 @@ public partial class MainForm
         UpdateTakeoffCalloutFeed(e.VarName);
 
         // Step 3 (both branches): a status-display row moved, so repaint the list if one is up
-        // (SIM-23). It sits above the split for the same reason as the completion above: a
-        // def-handled row (every silent DA40 readout, every DA40 var during the load settle)
-        // used to skip it, change only on the auto-refresh tick, and read seconds old on Ctrl+3.
+        // (SIM-23). It sits above the split for the same reason as the completion above: below it,
+        // a def-handled row (every silent DA40 readout, every DA40 var during the load settle)
+        // would change only on the auto-refresh tick and read seconds old on Ctrl+3.
         // The repaint reads the cache (SIM-15) and is COALESCED: during the auto-refresh tick the
         // whole panel is force-read at once, and N responses must make one rebuild, not N.
         // (cached name set — this gate runs PER EVENT; see GetDisplayVarNamesCached)
@@ -400,9 +400,9 @@ public partial class MainForm
                     return; // Skip announcement for disabled variable
                 }
 
-                // Check if disabled in the COWS DA40 Monitor Manager. The DA40 definition
-                // announces nothing from inside ProcessSimVarUpdate — every switch rides
-                // the generic path — so this single gate is the whole mute story for it.
+                // Check if disabled in the COWS DA40 Monitor Manager. This gate covers the
+                // switches, which ride the generic path; what the definition speaks from
+                // ProcessSimVarUpdate takes the Step-2.5 wrap (DefAnnounceMuteSets).
                 if (currentAircraft.AircraftCode.StartsWith("COWS_DA40", StringComparison.Ordinal) &&
                     Settings.SettingsManager.Current.DA40DisabledMonitorVariablesSet.Contains(e.VarName))
                 {
@@ -3007,17 +3007,9 @@ public partial class MainForm
     }
 
     /// <summary>
-    /// The unusual-attitude alert, fed once a second from the dedicated attitude definition.
-    ///
-    /// ⚠️ THIS IS THE ONE ANNOUNCEMENT IN THE APP WRITTEN AGAINST AN ACCIDENT. A DA40 rolled
-    /// into a 65-degree bank and flew into the ground while hand fly mode was ACTIVE and its
-    /// bank tone was sounding; the pilot pressed a readout key twelve times in thirteen seconds
-    /// hunting for what was wrong, and nothing ever said the word "bank". Every other attitude
-    /// channel here has to be ASKED. This one interrupts, because a steep bank interrupts a
-    /// sighted pilot whether they were scanning or not.
-    ///
-    /// Immediate, never queued: an attitude alert that arrives behind a queue of scan chatter
-    /// is an attitude alert that arrives after the recovery was still possible.
+    /// The unusual-attitude alert, fed once a second from the dedicated attitude definition
+    /// (DA40S-13). Immediate, never queued: behind a queue of scan chatter it would arrive after
+    /// the recovery was still possible.
     /// </summary>
     private void OnFlightAttitude(object? sender, SimConnect.SimConnectManager.FlightAttitudeData data)
     {

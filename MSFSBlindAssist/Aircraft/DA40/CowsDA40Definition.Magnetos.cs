@@ -29,9 +29,8 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///    magnetos are live is the per-cylinder firing map, <c>ENG_MAG_CYL:1L</c> / <c>:1R</c>.
 ///    <c>ENG_MAG_PWR</c> is NOT switch state: it read 0.85 with that magneto OFF, and rises
 ///    with RPM (0.75 at idle, 1.0 at 2000). It is not used here.
-///  • The tachometer is the stock <c>GENERAL ENG RPM:1</c>, which COWS feeds once the engine
-///    is above the MSFS 400-rpm floor. <c>PROP_RPM_SENS:1</c> — the NG's tach — does not
-///    exist on the XLS.
+///  • The tachometer is <c>DISP_PROP_RPM</c>, the indication, through the Power and Levers
+///    panel's row. <c>PROP_RPM_SENS:1</c> — the NG's tach — does not exist on the XLS.
 ///
 /// THE MAG CHECK IS SPOKEN AS NUMBERS. A sighted pilot reads the drop off the needle and
 /// the differential by eye; here the RPM at BOTH is remembered when the key leaves it, the
@@ -192,8 +191,8 @@ public partial class CowsDA40Definition
 
     /// <summary>
     /// How often the settle is checked while a side is pending. When the drop is read is
-    /// <see cref="DA40MagnetoSettle"/>'s decision: the needle has stopped moving, which a fixed
-    /// two seconds was not (it read 90 for a drop of 120 live).
+    /// <see cref="DA40MagnetoSettle"/>'s decision: the needle has stopped moving, never a fixed
+    /// time (DA40X-12).
     /// </summary>
     private const int MagnetoSettlePollMs = 250;
     private readonly DA40MagnetoSettle _magSettle = new();
@@ -214,11 +213,9 @@ public partial class CowsDA40Definition
     /// speak ("Right", "Left", "Both"), and the drop is an extra call-out on top of it, made from
     /// the settle timer, so this returns FALSE, with one exception: the crank's own movement.
     ///
-    /// ⚠️ WHILE <c>STARTER_SPAD:1</c> CRANKS, THE KEY BOUNCES START → BOTH → START EVERY SECOND
-    /// (the template's one-second spring-back, then the crank sets START again). Measured live on
-    /// the XLS at VCBI (2026-10-20): 4, 3, 4, 3 at one-second steps for the five-second crank, and
-    /// each one reached the generic announcer, so a crank spoke "Ignition Key: Start. Both. Start.
-    /// Both." A sighted pilot sees a key held in START; the crank speaks for itself ("Cranking",
+    /// ⚠️ While <c>STARTER_SPAD:1</c> cranks, the key bounces START → BOTH → START every second
+    /// (the template's one-second spring-back, then the crank sets START again; DA40X-11). A
+    /// sighted pilot sees a key held in START, and the crank speaks for itself ("Cranking",
     /// "Starter released"). So a move INTO Start, and Start back to Both, returns TRUE: handled,
     /// silent. Every other position still speaks.
     /// </summary>

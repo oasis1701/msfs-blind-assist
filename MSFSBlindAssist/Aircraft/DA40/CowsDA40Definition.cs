@@ -29,11 +29,8 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///      while the copper break wire is intact, so FUEL_SELECTOR=1 reads back 0. Cut
 ///      FUEL_SELECTOR_WIRE_CUT first, then set the valve, then verify the readback.
 ///
-/// This file currently defines the PANEL STRUCTURE ONLY. Controls are added panel by
-/// panel in later passes; every panel below therefore has an (empty) BuildPanelControls
-/// entry, because MainForm returns early for any panel missing from GetPanelControls()
-/// and the panel would otherwise render completely blank (the HS787 Flight Data trap,
-/// docs/hs787.md).
+/// This file holds the panel structure and assembles the variables, controls, status rows, hotkeys
+/// and writes from the partial for each system.
 /// </summary>
 public partial class CowsDA40Definition : BaseAircraftDefinition
 {
@@ -79,10 +76,8 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     /// <summary>
     /// Append rows to a panel, creating the entry when it has none yet.
     ///
-    /// ⚠️ d[panel].AddRange(...) THROWS when that panel has no list for this variant, and
-    /// several do: PowerPanel's display is XLS-only, the failure panels are NG-only. An
-    /// exception there takes out GetPanelDisplayVariables entirely, which is how a panel
-    /// wiring mistake turns into every panel disappearing at once.
+    /// ⚠️ Never d[panel].AddRange(...): it throws when that panel has no list for this variant,
+    /// and an exception there takes out GetPanelDisplayVariables, so every panel disappears.
     /// </summary>
     private static void AddRows(Dictionary<string, List<string>> map, string panel,
         List<string> rows)
@@ -126,8 +121,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
             // avoid colliding with the Instrument Panel's "Electrical" and the Center
             // Console's panels — panel names key a FLAT dictionary, so a duplicate would
             // silently collapse the two into one (covered by a test).
-            // The six groups the 34 breakers actually fall into. There is no "Copilot"
-            // set — the planning sketch had one and the aeroplane does not.
+            // The six groups the 34 breakers fall into.
             ["Circuit Breakers"] = new List<string>
             {
                 "Engine and Fuel",
@@ -167,14 +161,12 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
                 "Flight System Failures",
                 "Light Failures",
                 "Brake Failures",
-                // Thirty breaker POPS, which the aeroplane models and MSFSBA never
-                // offered. Separate from the Breakers panel: that is where a pilot pulls
-                // one, this is where one trips on its own.
+                // Thirty breaker POPS. Separate from the Breakers panel: that is where a
+                // pilot pulls one, this is where one trips on its own.
                 "Breaker Trips",
                 "Engine Damage",
                 "Reset",
-                // The COWS options. They live on the MFD Engine page's own Page Menu,
-                // which no page-walk ever opens, which is how they were missed.
+                // The COWS options, from the MFD Engine page's own Page Menu.
                 "Aircraft Options"
             }
         };
@@ -186,13 +178,8 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         {
             structure["Instrument Panel"].Insert(2, "ECU");
 
-            // There is deliberately NO separate "Fuel Transfer" panel. The planning pass
-            // sketched one, and building the Fuel System panel folded the transfer pump
-            // into it where it belongs — the transfer switch, the fuel valve and the
-            // pumps are one system and splitting them would make the pilot hunt. The
-            // sketch was left in the structure with nothing behind it and rendered as an
-            // empty panel, which is indistinguishable from a broken one. Pinned by
-            // EveryPanelInTheStructureIsBuiltOrKnownUnbuilt.
+            // No separate "Fuel Transfer" panel: the transfer switch, the fuel valve and the
+            // pumps are one system, on the Fuel System panel.
         }
         else
         {
@@ -200,14 +187,11 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
             structure["Instrument Panel"].Insert(2, "Magnetos");
             structure["Center Console"].Insert(3, "Priming");
 
-            // ⚠️ ONLY THE FADEC PANEL GOES. The other three used to be removed with it and
-            // that was wrong: a Lycoming has no ECU, but it HAS engine failures, fuel
-            // failures and engine damage - more of them than the Austro, including
-            // per-cylinder and per-PLUG magneto failures and three levers that can each come
-            // adrift. Removing the panels made every one of those unreachable.
+            // Only the FADEC panel goes. A Lycoming has no ECU, but it has engine failures, fuel
+            // failures and engine damage, more of them than the Austro.
             structure["Simulation"].Remove("FADEC and Sensors");
 
-            // ⚠️ THE ENGINE'S OWN BUILD, and the one page that can explain an aeroplane
+            // The engine's own build, and the one page that can explain an aeroplane
             // that will not start with everything set correctly: POH p.5's performance
             // variation. An all-zero set is zero fuel pressure, structurally, with no CAS
             // message and no failure flag - so the numbers have to be scannable.
@@ -224,9 +208,9 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     // ==================================================================================
     // Panel controls
     //
-    // Populated panel by panel in later passes. EVERY panel named in GetPanelStructure
-    // MUST appear here even while empty: MainForm's panel build returns early for a
-    // panel absent from GetPanelControls(), and the panel then renders nothing at all.
+    // Every panel named in GetPanelStructure must appear here even when it has no controls:
+    // MainForm's panel build returns early for a panel absent from GetPanelControls(), and the
+    // panel then renders nothing at all (the HS787 Flight Data trap, docs/hs787.md).
     // ==================================================================================
 
     protected override Dictionary<string, List<string>> BuildPanelControls()
@@ -323,8 +307,8 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
             vars[kv.Key] = kv.Value;
         }
 
-        // Nine readouts found by diffing FS Copilot's own definition for this airframe
-        // against everything above. See CowsDA40Definition.FsCopilotFinds.cs.
+        // The readouts FS Copilot's definition for this airframe lists and nothing above has.
+        // See CowsDA40Definition.FsCopilotFinds.cs.
         foreach (var kv in BuildFsCopilotFindVariables())
         {
             vars[kv.Key] = kv.Value;
@@ -443,8 +427,8 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
             }
         }
 
-        // The XLS's Lycoming: built one panel at a time against the live aircraft, and only
-        // as far as each has been measured (docs/da40-xls-variables.md).
+        // The XLS's Lycoming, each panel measured on the live aircraft
+        // (docs/da40-xls-variables.md).
         if (!IsNG)
         {
             foreach (var kv in BuildMagnetoVariables())
@@ -486,19 +470,16 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         AddWaypointMonitorRow(vars);
         AddVnavReadouts(vars);
 
-        // ⚠️ HOW DAMAGED THE ENGINE IS, which nothing could say. The aeroplane accumulates
-        // damage and it survives a reload; MSFSBA had the switch that enables the model and
-        // the button that resets it, and nothing about the state in between. NG only - the
+        // How damaged the engine is: damage accumulates and survives a reload. NG only - this
         // damage model is the Austro's.
         if (IsNG) AddEngineHealth(vars);
 
-        // The XLS engine detail FS Copilot's own definition lists and this one never read:
-        // the engine's per-airframe variation, the priming charge line by line, per-plug
-        // fouling power, the oil cooler, and the damage the XLS spells without an index.
         // The POH's own performance tables need the conditions they are entered with, and
         // one row per airframe to report them on.
         foreach (var kv in BuildPerfTableVariables(IsNG)) vars[kv.Key] = kv.Value;
 
+        // The engine's per-airframe variation, the priming charge line by line, per-plug
+        // fouling power, the oil cooler, and the damage the XLS spells without an index.
         if (!IsNG)
         {
             foreach (var kv in BuildXlsVariationVariables()) vars[kv.Key] = kv.Value;
@@ -529,10 +510,8 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     };
 
     /// <summary>
-    /// ⚠️ VAR-9. Every key ProcessSimVarUpdate swallows (IsSilentCachedReadout) and no tracker
-    /// speaks had a Ctrl+M checkbox that muted nothing: the surfaces, the stick, the door wind,
-    /// the fuel wire, both ECU-running flags, two bus voltages, the trim setting and the
-    /// flight-director bars among them (found when #269 made VAR-9 a rule).
+    /// VAR-9: a key ProcessSimVarUpdate swallows (IsSilentCachedReadout) and no tracker speaks gets
+    /// no Ctrl+M checkbox, which would mute nothing.
     /// </summary>
     private static void HideSilentReadoutsFromMonitorManager(Dictionary<string, SimConnect.SimVarDefinition> vars)
     {
@@ -544,12 +523,9 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     /// <summary>
     /// The readouts a HOTKEY answers from, promoted into the continuous batch.
     ///
-    /// ⚠️ A HOTKEY CAN ONLY READ WHAT IS IN THE CACHE. Batch membership is Continuous AND
-    /// IsAnnounced AND not ExcludeFromBatch; an OnRequest variable is never polled, so
-    /// GetCachedVariableValue returns null and the key answers "not available yet" for
-    /// ever. That is exactly what Alt+S and Shift+F did on their first flight: every
-    /// variable behind them was OnRequest, so the engine-at-a-glance key said nothing was
-    /// available while the engine was running, and the fuel key reported a flow of zero.
+    /// ⚠️ A hotkey can only read what is in the cache (DA40A-17). Batch membership is Continuous
+    /// AND IsAnnounced AND not ExcludeFromBatch; an OnRequest variable is never polled, so
+    /// GetCachedVariableValue returns null and the key answers "not available yet" for ever.
     ///
     /// They are IsAnnounced only to earn the batch place, so every one is also in
     /// <see cref="SilentCachedReadouts"/> and excluded from the Monitor Manager - a row a
@@ -610,43 +586,20 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     };
 
     /// <summary>
-    /// Cached for the same reason, and then NOT silenced.
+    /// Described states that would interrupt a sighted pilot, so they announce (DA40-10):
     ///
-    /// These two are STATES, not moving numbers. A standby gyro that has been caged, or has
-    /// toppled, is showing something that is not the aeroplane's attitude - it interrupts a
-    /// sighted pilot the moment they look at it, so by this aircraft's own announcement rule
-    /// it should interrupt a blind one too. They keep their Monitor Manager row for the same
-    /// reason: a row that can actually speak is a row worth offering.
-    /// </summary>
-    /// <summary>
-    /// States that INTERRUPT a sighted pilot, and were sitting in a panel scan.
-    ///
-    /// This aeroplane's rule is that switches announce and numbers do not, and it is a good
-    /// rule — but it left a class of DESCRIBED STATES silent that no sighted pilot would
-    /// have to go looking for. Each of these was found by listing every variable with value
-    /// descriptions that never announces and asking, one at a time, whether a pilot in the
-    /// left seat would notice it without trying:
-    ///
-    ///   the engine stopping                    — the emergency, and nothing else said it
+    ///   the engine stopping                    — the emergency
     ///   an ECU fault LATCHING                  — the difference between "try the voter
     ///                                            switch" and "land as soon as practical",
     ///                                            and the CAS only ever says ECU FAIL
     ///   the ECU test's own RESULT              — the whole reason for running it
     ///
-    /// ⚠️ THE TRANSFER PUMP IS NOT HERE ANY MORE, BECAUSE THE G1000 ALREADY SAYS IT. Its row
-    /// (CIRCUIT ON:22) was promoted for the pump stopping itself above ~14 gallons - but the
-    /// panel's FUEL XFER advisory is that same circuit (panel.xml A_L_AUXPUMP_SIM), and the
-    /// CAS monitor speaks it appearing and clearing. As the pump cycles, which AFM 4A.5.10
-    /// calls normal, every cycle was said twice: "Transfer Pump Running: Yes" and "Advisory:
-    /// FUEL XFER", then "No" and "FUEL XFER cleared" (reported from the cockpit). The CAS
-    /// line is what the cockpit shows, so it is the one that speaks; the row stays on the scan.
+    /// The transfer pump is deliberately absent: the G1000's FUEL XFER advisory is the same
+    /// circuit (CIRCUIT ON:22, panel.xml A_L_AUXPUMP_SIM) and the CAS monitor speaks it appearing
+    /// and clearing, so its row stays on the scan only.
     ///
-    /// ⚠️ A TRIM RUNAWAY IS DELIBERATELY ABSENT and is already covered. DA40_TRIM_RUNAWAY
-    /// shares its SimVar with DA40_FAIL_AFCS_TRIM_RUN, which is already batched and
-    /// announced — so it speaks, and promoting the second copy would put two keys with one
-    /// SimVar name into a batch that sorts by name and corrupt every later variable's slot.
-    /// That is the trap NoTwoBatchedVariablesShareOneSimVarName exists for, sprung and
-    /// caught while writing this list.
+    /// A trim runaway is deliberately absent too: DA40_TRIM_RUNAWAY shares its SimVar with
+    /// DA40_FAIL_AFCS_TRIM_RUN, which is already batched and announced (VAR-7).
     /// </summary>
     private static readonly string[] AlarmStates =
     {
@@ -659,6 +612,11 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
 
     public static IReadOnlyCollection<string> AlarmStateKeys => AlarmStates;
 
+    /// <summary>
+    /// Cached for a hotkey, and NOT silenced: these two are states, not moving numbers. A standby
+    /// gyro that is caged or has toppled is not showing the aeroplane's attitude, which would
+    /// interrupt a sighted pilot who looked at it. They keep their Monitor Manager row.
+    /// </summary>
     private static readonly string[] HotkeyCachedFlags =
     {
         "DA40_STBY_GYRO_CAGED",
@@ -714,11 +672,8 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         d[FlapsPanel] = new List<string>(FlapsDisplay);
         d[TrimPanel] = new List<string>(TrimDisplay);
         d[FlightControlsPanel] = new List<string>(FlightControlDisplay);
-        // The GFC 700 gets a display entry now, and only now: for a long time every item on
-        // that panel was a CONTROL, so there was no read-only state to sweep and an empty
-        // Status Display field reads as broken rather than as absent. The autopilot's own
-        // health - its self test, its pre-flight test and whether it has failed - is the
-        // first thing here that is genuinely read-only.
+        // The autopilot's own health: its self test, its pre-flight test and whether it has
+        // failed.
         d[AutopilotPanel] = new List<string>(AutopilotDisplayRows);
         d[FlightDirectorPanel] = new List<string>(FlightDirectorDisplay);
         d[BrakesPanel] = new List<string>(BrakeDisplay);
@@ -742,14 +697,11 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         if (!IsNG) d[PrimingPanel] = new List<string>(PrimingDisplay);
         if (!IsNG) d[FuelPanel] = new List<string>(XlsFuelDisplay);
 
-        // ⚠️ The nine FS Copilot finds, appended AFTER every panel exists so the source
-        // lists above stay readable as the aircraft's own inventory.
+        // The FS Copilot rows, appended after every panel exists.
         //
-        // ⚠️ NG ONLY for the fuel and pitot rows. The totaliser, the two fuel temperatures
-        // and PITOT_TEMP were read live on the NG; the XLS is a different engine with a
-        // different fuel system and its own YAML, and claiming a reading exists on an
-        // airframe it was never measured on is the failure mode this whole exercise exists
-        // to avoid. The XLS gets its own pass against COWS_DA40XLS.yaml.
+        // NG only for the fuel and pitot rows: the totaliser, the two fuel temperatures and
+        // PITOT_TEMP were read live on the NG. Never offer a row on an airframe it was not
+        // measured on.
         if (IsNG)
         {
             AddRows(d, FuelPanel, FsCopilotFuelRows);
@@ -760,10 +712,8 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         AddRows(d, ElectricalPanel, FsCopilotElectricalRows);
         AddRows(d, AutopilotPanel, FsCopilotAutopilotRows);
 
-        // ⚠️ THE SECOND AND THIRD PASSES ARE NG-ONLY, ALL OF THEM. Every one was verified
-        // against the NG's own package and read on the NG airframe; the XLS is a different
-        // engine with its own YAML and gets its own pass. Binding an NG reading on the XLS
-        // would put a row on a panel that can only ever sit at zero.
+        // NG only: every one was checked in the NG's own package and read on the NG. On the XLS
+        // these rows could only ever sit at zero.
         if (IsNG)
         {
             AddRows(d, PowerPanel, FsCopilotEngineRows);
@@ -784,7 +734,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         AddRows(d, AutopilotPanel, FsCopilotApRows2);
 
         // The NG's book minimum load, on the panel its own lever lives on. The POH asks
-        // for this check before every departure and a blind pilot could not make it.
+        // for this check before every departure.
         if (IsNG) AddRows(d, PowerPanel, new List<string> { "DA40_NG_MIN_LOAD", "DA40_PERF_OAT" });
         // The XLS's own engine-damage readings. Its damage panel has no controls, so these
         // display rows are the whole panel.
@@ -816,16 +766,13 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         => new Dictionary<string, string>();
 
     /// <summary>
-    /// The keys that open the G1000 MFD window: output mode Alt+M and input mode Shift+M. Alt+N,
-    /// the navigation display's key, opened it too until the owner took it away (2026-12-29): the
-    /// aeroplane has no ND.
+    /// The keys that open the G1000 MFD window: output mode Alt+M and input mode Shift+M. Never
+    /// Alt+N, the navigation display's key: the aeroplane has no ND (the owner, 2026-12-29).
     ///
-    /// ⚠️ Shift+M is the MCDU key on every airliner (<see cref="Hotkeys.HotkeyAction.ShowFenixMCDU"/>,
-    /// named for the aircraft that had it first) and this aeroplane has no MCDU. Unanswered
-    /// here it fell through MainForm's routing to its old bare <c>else</c> and opened a
-    /// FENIX A320 MCDU window over the Diamond. The G1000 keeps the flight plan, Direct-To
+    /// Shift+M is the MCDU key on every airliner (<see cref="Hotkeys.HotkeyAction.ShowFenixMCDU"/>,
+    /// named for the aircraft that had it first). The G1000 keeps the flight plan, Direct-To
     /// and procedures on the MFD — the job the MCDU does on the airliners — so the key opens
-    /// that, the same remapping Alt+S, Alt+I and Alt+E already make for this aeroplane.
+    /// that, the same remapping Alt+S, Alt+I and Alt+E make for this aeroplane.
     /// </summary>
     public static bool OpensMfdWindow(Hotkeys.HotkeyAction action) =>
         action is Hotkeys.HotkeyAction.ReadDisplayMFD or Hotkeys.HotkeyAction.ShowFenixMCDU;
@@ -853,8 +800,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         if (action == Hotkeys.HotkeyAction.ReadDisplayPFD)
         {
             hotkeyManager?.ExitOutputHotkeyMode();
-            // KEYED BY DISPLAY, not by form type: both windows are the same class, so
-            // the type-keyed tracker handed the MFD's key the PFD window it had already opened.
+            // Keyed by display, not by form type: both windows are the same class.
             ShowTrackedWindow("DA40_PFD",
                 () => new Forms.G1000.G1000Window(
                     "G1000 PFD", "AS1000_PFD", "PFD", simConnect, announcer, this),
@@ -889,10 +835,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
             return HandleDA40BaroSet(simConnect, announcer, parentForm);
         }
 
-        // ⚠️ THE GFC 700 HAD NO KEYBOARD AT ALL. Every other aircraft answers input mode's
-        // Ctrl+A/S/H/V/P and this one answered only Ctrl+B, so a pilot could read the
-        // autopilot and never set it without opening a panel. The actions are app-wide,
-        // which is exactly why the gap was invisible - see the Ctrl+W retraction.
+        // Input mode's Ctrl+A/S/H/V/P, the GFC 700 from the keyboard as on every other aircraft.
         if (hotkeyManager != null && parentForm != null)
         {
             if (action is Hotkeys.HotkeyAction.FCUSetAltitude or Hotkeys.HotkeyAction.FCUSetSpeed
@@ -958,23 +901,15 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         // formatter, because that formatter cannot do it. Its numeric branch is a
         // hardcoded `switch (varDef.Units)` knowing only volts, millibars, inHg and kHz;
         // everything else falls to `$"{value:F0}"` — whole numbers, no unit, and
-        // `def.Format` NEVER CONSULTED AT ALL.
-        //
-        // That is the true cause of two things reported live and is a correction to an
-        // earlier note in this file's history: "Fuel Flow: 9" with no unit, and COM
-        // frequencies reading "128" despite Format being set to F3. Format was not being
-        // defaulted to F0 — it was being ignored.
+        // `def.Format` ignored, so a COM frequency would read "128".
         //
         // Changing the shared formatter would silently re-render every other aircraft's
         // status rows, so the DA40 renders its own instead.
         if (varKey.StartsWith("DA40_")
             && GetVariables().TryGetValue(varKey, out var readout)
             && readout.RenderAsReadOnlyStatus
-            // ValueDescriptions is NEVER null - SimVarDefinition initialises it to an empty
-            // dictionary - so this must test COUNT. Written as "== null" it is always
-            // false, and this whole fallback was dead from the day it was added: every
-            // readout without its own override kept rendering as a bare whole number, which
-            // is exactly how "COM 1 Active: 133" was reported.
+            // ValueDescriptions is never null - SimVarDefinition initialises it to an empty
+            // dictionary - so this must test Count; "== null" is always false (DA40S-5).
             && readout.ValueDescriptions is not { Count: > 0 }
             && !string.IsNullOrWhiteSpace(readout.Units))
         {
@@ -1110,13 +1045,8 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         "celsius" => "degrees celsius",
         "rpm" => "R P M",
         "gallons per hour" => "gallons per hour",
-        // ⚠️ "number" IS A REGISTRATION, NOT A UNIT, AND IT WAS BEING READ ALOUD. An L:var
-        // must be registered Units = "number" - it holds a raw value and any other unit
-        // makes SimConnect convert from a base unit it does not have (the standby subscale
-        // read ZERO for exactly that reason) - but this fall-through then spoke the word.
-        // The panel said "ECU Battery Capacity: 149.1 number", "Block Damage: 0.0 number",
-        // "Trim Axis Input: 0.0 number", a dozen rows of it. A quantity whose unit the
-        // package never names is honest as a bare number; it is not a "number number".
+        // "number" is a registration, not a unit to speak: an L:var must be registered with it
+        // (DA40S-3), and a quantity whose unit the package never names is a bare number.
         "number" => "",
         _ => units
     };

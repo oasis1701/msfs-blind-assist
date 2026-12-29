@@ -8,16 +8,13 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// <summary>
 /// A light selected ON that is not lit.
 ///
-/// ⚠️ THE FIRST VERSION OF THIS COMPARED THE WRONG THING AND WAS PURE NOISE. It watched the
-/// `L:STATE_LIGHT_*` variables, on the assumption they were the lamps. They are not: they
-/// are COWS's SAVE-STATE mirrors, and the model's own logic says so in two lines —
+/// ⚠️ Never compare against the `L:STATE_LIGHT_*` variables (DA40F-2). They are COWS's SAVE-STATE
+/// mirrors, not the lamps, as the model's own logic says in two lines —
 /// <c>(A:LIGHT LANDING, Bool) (&gt;L:STATE_LIGHT_LGN)</c> on save and
-/// <c>(L:STATE_LIGHT_LGN) (&gt;K:LANDING_LIGHTS_SET, Bool)</c> on restore. A mirror can never
-/// disagree with what it mirrors except for the frame it takes to catch up, so every word it
-/// produced was a timing artefact. Reported from the cockpit as exactly that: "Landing light
-/// lit with the switch OFF" a moment after switching it off.
+/// <c>(L:STATE_LIGHT_LGN) (&gt;K:LANDING_LIGHTS_SET, Bool)</c> on restore. A mirror disagrees with
+/// what it mirrors only for the frame it takes to catch up.
 ///
-/// WHAT ACTUALLY GATES A LIGHT is the sim's own circuit, and the model says that too:
+/// What gates a light is the sim's own circuit:
 ///
 ///   (L:CB_LDL) 0 ==                                   breaker in
 ///   (L:FAILURES_LIGHT_LDG) 1 == ! and                 and not failed
@@ -27,18 +24,12 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// So <c>CIRCUIT ON:n</c> is true only when the light is switched on AND its breaker is in
 /// AND its bulb has not failed AND the bus can power it. Measured live, both ways: with
 /// CB_LDL in, LIGHT LANDING 1 and CIRCUIT ON:14 1; with it pulled, LIGHT LANDING stayed 1
-/// and CIRCUIT ON:14 went to 0. That is the fault, and it is the one a sighted pilot sees
-/// without trying - they flick the switch and the wing stays dark.
+/// and CIRCUIT ON:14 went to 0. `L:CB_LDL` is only the handle; the sim's circuit carries the
+/// current (and in the other direction, a SIM-level pulled breaker kills its circuit while
+/// `L:CB_*` still reads IN, DA40F-1).
 ///
-/// ⚠️ THIS IS ALSO WHY PULLING A BREAKER LOOKED LIKE IT DID NOTHING. `L:CB_LDL` is the
-/// handle; the sim's circuit is what carries the current. The same split is already recorded
-/// for the other direction in rule [DA40F-1] - a SIM-level pulled breaker kills its circuit while
-/// `L:CB_*` still reads IN.
-///
-/// IT SAYS ONE SHORT SENTENCE AND NOTHING ELSE. No confirmation when the fault clears: the
-/// pilot either turned the light off, in which case the switch already spoke, or reset the
-/// breaker, in which case they know. The first version announced both and was, correctly,
-/// called too verbose.
+/// It says one short sentence, and nothing when the fault clears: the pilot either turned the
+/// light off, in which case the switch already spoke, or reset the breaker and knows.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -54,14 +45,13 @@ public partial class CowsDA40Definition
     /// <summary>
     /// The switch, the circuit that proves it is lit, and what to call it.
     ///
-    /// Circuit numbers are the model's own, harvested from its breaker logic rather than
-    /// guessed: 14 landing, 27 position, 28 taxi.
+    /// Circuit numbers are the model's own, from its breaker logic: 14 landing, 27 position,
+    /// 28 taxi.
     ///
-    /// ⚠️ THE STROBE IS NOT ITS CIRCUIT. The model FLASHES it by connecting circuit 26 for a
+    /// ⚠️ The strobe is not its circuit. The model FLASHES it by connecting circuit 26 for a
     /// quarter of a second in every 1.25 (`L:STROBE_TIMMER` past 1 sets `L:STROBE_ON`, which
-    /// connects the circuit), so a one-second sample of `CIRCUIT ON:26` read "not powered"
-    /// four times in five and the watch said "Strobe lights not lit" over and over with every
-    /// breaker in. The flash timer is the lamp: the model advances it only while the switch is
+    /// connects the circuit), so a one-second sample of `CIRCUIT ON:26` reads "not powered"
+    /// four times in five. The flash timer is the lamp: the model advances it only while the switch is
     /// on, `CB_STB` is in and the main bus is above 20.5 volts, and holds it at exactly 0
     /// otherwise. The ACL failure does not stop it - the gate reads `L:FAILURES_ACL_LIGHT`,
     /// which nothing writes, while the failure itself is `L:FAILURES_LIGHT_ACL` and only adds

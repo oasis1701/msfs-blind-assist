@@ -6,32 +6,27 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// <summary>
 /// Autopilot → GFC 700 and Flight Director. Both variants.
 ///
-/// The DA40's autopilot is a Garmin GFC 700, and it has NO AIRFRAME VARIABLES OF ITS OWN:
-/// the mode controller is part of the G1000, so every button on it is a stock MSFS
-/// autopilot event and every light is a stock autopilot SimVar. All fifteen were read live
-/// on the aircraft before this panel was written — nothing here is inferred from the name.
+/// The DA40's autopilot is a Garmin GFC 700, and it has no airframe variables of its own:
+/// the mode controller is part of the G1000, so its buttons are stock MSFS autopilot events
+/// and its lights stock autopilot SimVars, plus the G1000's own L:vars (DA40A-3).
 ///
-/// WHY IT IS A PANEL AND NOT THE DISPLAY WINDOW. The standing rule is that anything doable
-/// inside a G1000 display does not get a panel. The GFC 700 is the exception the rule is
-/// shaped around: its buttons are NOT on the PFD or MFD bezel at all — they are a separate
-/// mode controller between the two screens — so there is no display page to drive them
-/// from. What the autopilot is DOING still belongs to the display (the FMA, read by the
-/// PFD window as "Autopilot: ..."), and is not repeated here.
+/// Why it is a panel and not the display window: anything doable inside a G1000 display does
+/// not get a panel (DA40-22), but the GFC 700's buttons are not on the PFD or MFD bezel. They
+/// are a separate mode controller between the two screens, so there is no display page to
+/// drive them from. What the autopilot is doing still belongs to the display (the FMA, read
+/// by the PFD window as "Autopilot: ..."), and is not repeated here.
 ///
-/// APPROACH IS A PUSH BUTTON, LIKE THE REAL KEY (DA40A-28). It sends the plain AP_APR_HOLD,
+/// Approach is a push button, like the real key (DA40A-28). It sends the plain AP_APR_HOLD,
 /// so the G1000 decides what the press means against its own approach flag, and it reads
-/// that flag back. AP_APR_HOLD_ON was refused while the G1000's flag was stuck on after the
-/// CDI left the localiser, and nothing BA read showed it (2026-10-26 in flight, reproduced
-/// on the ground 2026-10-27). The other mode keys press the same way; the autopilot
-/// master and flight director stay switches.
+/// that flag back. Never AP_APR_HOLD_ON: the G1000 refuses it while its flag is stuck on
+/// after the CDI left the localiser. The other mode keys press the same way; the autopilot
+/// master and flight director keep their on and off.
 ///
-/// THE HEADING BUG AND COURSE MOVED HERE from the Radios panel. They are physically PFD
-/// bezel knobs, which is why they started out beside the radio knobs, but functionally
-/// they are what the autopilot flies — a pilot selecting HDG mode needs the bug in the
-/// same place, not two panels away. They are not duplicated: the Radios panel no longer
-/// carries them.
+/// The heading bug and course are physically PFD bezel knobs, but they are what the autopilot
+/// flies, so they are here and not on the Radios panel: a pilot selecting HDG mode needs the
+/// bug in the same place. Never on both (DA40A-4).
 ///
-/// The AUTOPILOT DISCONNECT is deliberately NOT here. It lives on the Elevator Trim panel
+/// The autopilot disconnect is deliberately not here. It lives on the Elevator Trim panel
 /// because it is the red button on the control stick, next to the trim switch it also
 /// interrupts, and one control belongs in one place.
 /// </summary>
@@ -46,15 +41,10 @@ public partial class CowsDA40Definition
 
         // ---------- TO/GA ----------
         //
-        // The go-around button on the power lever. It had no way into MSFSBA at all, which
-        // means a blind pilot could not fly a go-around the way the aeroplane is flown -
-        // and the go-around is the one manoeuvre where you have no time to work out an
-        // attitude for yourself.
-        //
-        // It is a BUTTON, not a state: pressing it again does not un-press it. There is no
-        // variable to read back either, so the button carries no resting state and the
-        // aeroplane answers through the flight director's own pitch command, which the
-        // Flight Director panel already reads.
+        // The go-around button on the power lever. It is a button, not a state: pressing it
+        // again does not un-press it. There is no variable to read back either, so the button
+        // carries no resting state and the aeroplane answers through the flight director's own
+        // pitch command, which the Flight Director panel reads.
         v["DA40_AP_TOGA"] = new SimVarDefinition
         {
             Name = "DA40_AP_TOGA",
@@ -67,28 +57,17 @@ public partial class CowsDA40Definition
         };
 
         AddApMode(v, "DA40_AP_MASTER", "AUTOPILOT MASTER", "Autopilot");
-        // ⚠️ NO YAW DAMPER CONTROL. THIS AEROPLANE HAS NONE, AND THE CONTROL WAS INERT.
-        //
-        // It read as a normal GFC 700 switch and did NOTHING. Measured in flight: firing
-        // K:YAW_DAMPER_ON left AUTOPILOT YAW DAMPER at 0, and systems.cfg carries
-        // `yaw_damper_gain = 0` - so there is no damper to engage and no authority if there
-        // were. The G1000 draws a YD slot on the FMA because the stock strip has one; the
-        // label scrapes empty.
-        //
-        // A control that answers a keypress with silence is worse than no control at all: a
-        // blind pilot cannot tell it from a control they pressed wrongly, and this codebase's
-        // own playbook says to confirm by READ-BACK rather than by the absence of complaint.
-        // Removed rather than left as a decoration.
-        //
-        // A real DA40 NG is right to lack one - a yaw damper belongs on twins and faster
-        // singles, not a fixed-gear four-seat trainer.
+        // Never add a yaw damper control: this aeroplane has none. Measured in flight,
+        // K:YAW_DAMPER_ON leaves AUTOPILOT YAW DAMPER at 0, and systems.cfg carries
+        // `yaw_damper_gain = 0`. The G1000 draws a YD slot on the FMA because the stock strip
+        // has one; the label scrapes empty.
 
         // ---------- Lateral modes ----------
         AddApMode(v, "DA40_AP_HDG", "AUTOPILOT HEADING LOCK", "Heading Mode");
         AddApMode(v, "DA40_AP_NAV", "AUTOPILOT NAV1 LOCK", "Navigation Mode");
-        // ⚠️ THE G1000'S OWN APPROACH FLAG, NOT AUTOPILOT APPROACH HOLD (DA40A-28). The stock
-        // var dropped to 0 while the G1000 still had approach mode on, and every press was
-        // refused with nothing to show why. A push button: the press is AP_APR_HOLD.
+        // ⚠️ The G1000's own approach flag, never AUTOPILOT APPROACH HOLD (DA40A-28): the stock
+        // var drops to 0 while the G1000 still has approach mode on. A push button: the press
+        // is AP_APR_HOLD.
         AddApMode(v, "DA40_AP_APR", "WTAP_Garmin_Approach_Mode_On", "Approach Mode",
             SimVarType.LVar, "number");
         AddApMode(v, "DA40_AP_BC", "AUTOPILOT BACKCOURSE HOLD", "Backcourse Mode");
@@ -110,12 +89,11 @@ public partial class CowsDA40Definition
         AddApValue(v, "DA40_AP_CRS_SET", "NAV OBS:1", "Course",
             "degrees", "F0");
 
-        // ⚠️ THE COURSE IS THE CDI'S, NOT NAV 1'S. The CRS knob sets the course of whatever
-        // the CDI is on (measured live on the NG, 2026-10-06, one AS1000_PFD_CRS_INC each):
-        // CDI on NAV 2 moved NAV OBS:2 and left NAV OBS:1 alone; CDI on GPS moved GPS OBS
-        // VALUE, the course OBS mode will fly. The typed Course wrote VOR1_SET whatever the
-        // CDI said, so with the CDI on NAV 2 it set a course nothing was flying. The two
-        // other courses ride the same settle announcer, and only the CDI's own course speaks.
+        // ⚠️ The course is the CDI's, not NAV 1's (DA40A-20). The CRS knob sets the course of
+        // whatever the CDI is on (measured live on the NG, 2026-10-06, one AS1000_PFD_CRS_INC
+        // each): CDI on NAV 2 moved NAV OBS:2 and left NAV OBS:1 alone; CDI on GPS moved GPS
+        // OBS VALUE, the course OBS mode will fly. The two other courses ride the same settle
+        // announcer, and only the CDI's own course speaks.
         AddApValue(v, "DA40_AP_CRS_NAV2", "NAV OBS:2", "NAV 2 Course", "degrees", "F0");
         AddApValue(v, "DA40_AP_CRS_GPS", "GPS OBS VALUE", "GPS OBS Course", "degrees", "F0");
 
@@ -147,58 +125,23 @@ public partial class CowsDA40Definition
             HighFrequency = true
         };
 
-        // ---------- THE KNOBS THEMSELVES ----------
-        //
-        // ⚠️ A TYPED BOX IS A CONVENIENCE, NOT THE CONTROL. Every one of the five selected
-        // values above could only be TYPED, which is a thing the cockpit does not have -
-        // a sighted pilot turns a knob and watches the number step. The pilot's question
-        // was exactly that: "are we able to do the same thing as the sighted pilots do,
-        // the same way they do?" For these five the answer was no, and the typed box hid
-        // it because it worked.
-        //
-        // Both stay. The Radios panel already keeps its typed entry beside a working
-        // bezel for the same reason: typing is faster when you know the number, stepping
-        // is what you do when you are searching for it or matching a clearance you are
-        // still being read.
-        //
-        // ⚠️ EVERY EVENT AND EVERY STEP SIZE HERE WAS MEASURED LIVE ON THIS AIRFRAME, not
-        // taken from a list - the DA40's autopilot has no airframe variables at all, so
-        // these are stock events and the stock names are the only thing that can be wrong.
-        // Read before, fired, read after, both directions, then restored:
-        //   VOR1_OBI_INC/DEC     NAV OBS:1                     45 -> 46 -> 45      1 deg
-        //   HEADING_BUG_INC/DEC  AUTOPILOT HEADING LOCK DIR    127 -> 128 -> 127   1 deg
-        //   AP_ALT_VAR_INC/DEC   AUTOPILOT ALTITUDE LOCK VAR   5000 -> 5100 -> 5000  100 ft
-        //   AP_VS_VAR_INC/DEC    AUTOPILOT VERTICAL HOLD VAR   -1000 -> -900 -> -1000  100 fpm
-        //   AP_SPD_VAR_INC/DEC   AUTOPILOT AIRSPEED HOLD VAR   90 -> 91 -> 90      1 kt
-        // ⚠️ NO STEP BUTTONS HERE, BY THE PILOT'S RULING. Ten of them lived here - ALT, VS,
-        // IAS, HDG and CRS, up and down - and every one duplicated the typed field beside
-        // it: "if it's doable in an editable way, it should be done with numbers or
-        // sliders... hardware will do the step ups and downs, left and rights, while the
-        // panel should just have the edit fields." The knobs are on the pilot's hardware
-        // and on Ctrl+A / S / H / V, so a pair of buttons per value bought nothing and
-        // doubled the length of the panel a blind pilot has to walk.
-        //
-        // The VALUES are unaffected: DA40_AP_*_SET still take a number and still write the
-        // same stock events. This removes the two extra controls, not the capability.
+        // No step buttons for the five selected values, by the pilot's ruling: the panel has the
+        // typed fields, and the knobs are on the pilot's hardware and on Ctrl+A / S / H / V. The
+        // measured step events and sizes (VOR1_OBI_INC, HEADING_BUG_INC, AP_ALT_VAR_INC,
+        // AP_VS_VAR_INC, AP_SPD_VAR_INC) are in docs/da40.md.
 
         // ---------- The GFC 700's pre-flight test ----------
         //
-        // ⚠️ NOTHING IN MSFSBA COULD SEE THIS, and on a real GFC 700 it is the thing that
-        // says whether the autopilot may be relied on at all. The PFD annunciates PFT while
-        // it runs, and a pilot who takes off without seeing it pass has an autopilot of
-        // unknown health.
-        //
-        // The state machine is the model's own, read out of its logic rather than guessed:
+        // On a real GFC 700 this says whether the autopilot may be relied on at all; the PFD
+        // annunciates PFT while it runs. The state machine is the model's own:
         //
         //   AFCS_TEST   0 idle, 1 running (10 s), 2 complete, -1 the AFCS itself failed
         //   AFCS_PFT    0 not started, 1 running, 2 passed, 3 passed and latched,
         //               -1 failed, -2 failed and latched
         //
-        // ⚠️ AND PRESSING THE DISCONNECT DURING THE TEST FAILS IT. The model is explicit:
-        // while AFCS_PFT is 1, INPUT_AP_DISC - or an elevator, aileron or trim servo
-        // failure reaching 2 - drives it to -1. It needs five seconds undisturbed. That is
-        // the opposite of what the disconnect button does at any other moment, which is
-        // exactly why it is worth saying out loud.
+        // Pressing the disconnect during the test fails it: while AFCS_PFT is 1, INPUT_AP_DISC
+        // - or an elevator, aileron or trim servo failure reaching 2 - drives it to -1. It
+        // needs five seconds undisturbed.
         v["DA40_AP_PFT"] = new SimVarDefinition
         {
             Name = "AFCS_PFT",
@@ -212,10 +155,8 @@ public partial class CowsDA40Definition
                 [-2] = "FAILED",
                 [-1] = "FAILED",
                 [0] = "not started",
-                // ⚠️ "running", NOT "running - do not touch the disconnect". That tail was
-                // COACHING - it told the pilot what not to do, which is the one thing an
-                // announcement must never carry. That the disconnect fails the test is in
-                // docs/da40.md; it does not belong on a state a pilot hears in flight.
+                // "running" alone, never what not to touch while it runs: a state announcement
+                // does not coach (DA40-8). That the disconnect fails the test is in docs/da40.md.
                 [1] = "running",
                 [2] = "passed",
                 [3] = "passed"
@@ -239,10 +180,8 @@ public partial class CowsDA40Definition
             }
         };
 
-        // ⚠️ NOT AddFlag's defaults. That helper leaves a flag OnRequest and unannounced,
-        // which is right for a state a pilot looks up and wrong for this one: an autopilot
-        // that has failed is the definition of something that interrupts a sighted pilot,
-        // and it would otherwise sit in a panel nobody had open.
+        // Not AddFlag: that helper leaves a flag OnRequest and unannounced (DA40-11), and an
+        // autopilot failure must interrupt the pilot.
         v["DA40_AP_FAILED"] = new SimVarDefinition
         {
             Name = "AFCS_FAILED",
@@ -270,16 +209,13 @@ public partial class CowsDA40Definition
             RenderAsButton = true
         };
 
-        // The command attitude the bars are showing. A sighted pilot flies the bars by
-        // matching them; a blind pilot cannot see them at all, so the numbers ARE the
-        // bars - and they are what makes a hand-flown departure to an FD command possible.
-        // ⚠️ BOTH ARE RENDERED THROUGH TryGetDisplayOverride, NEVER as a raw signed number.
-        // MSFS reports pitch NEGATIVE for nose up - established here rather than assumed:
-        // the aeroplane sitting on its gear reads PLANE PITCH DEGREES -2.90 with
-        // ATTITUDE INDICATOR PITCH DEGREES agreeing at -2.90, and a DA40 on its gear sits
-        // nose UP. So a commanded -3.0 is three degrees nose UP, and the old note
-        // saying "Positive is nose up" had it exactly backwards. That is not cosmetic: a
-        // blind pilot hand-flying to this number would push when they should pull.
+        // The command attitude the bars are showing: for a blind pilot the numbers are the
+        // bars, and they make a hand-flown departure to an FD command possible.
+        // ⚠️ Both are rendered through TryGetDisplayOverride, never as a raw signed number:
+        // MSFS reports pitch negative for nose up (the DA40 on its gear sits nose up and reads
+        // PLANE PITCH DEGREES -2.90, ATTITUDE INDICATOR PITCH DEGREES the same), so a commanded
+        // -3.0 is three degrees nose up, and a pilot flying the raw number would push when they
+        // should pull.
         AddApValue(v, "DA40_AP_FD_PITCH", "AUTOPILOT FLIGHT DIRECTOR PITCH", "Commanded Pitch",
             "degrees", "F1");
         AddApValue(v, "DA40_AP_FD_BANK", "AUTOPILOT FLIGHT DIRECTOR BANK", "Commanded Bank",
@@ -291,13 +227,11 @@ public partial class CowsDA40Definition
     /// <summary>
     /// The flight director bars, as words rather than a signed number.
     ///
-    /// SIGN. MSFS reports pitch NEGATIVE for nose up and bank LEFT-positive - the same
-    /// left-positive convention the visual-guidance tone already has to undo. Read raw,
-    /// a three-degree nose-up command was spoken as "-3", which a pilot flying the bars
-    /// would answer by pushing.
+    /// Sign: MSFS reports pitch negative for nose up and bank left-positive - the same
+    /// left-positive convention the visual-guidance tone has to undo.
     ///
-    /// DENORMALS. Bank was measured live at 1.43e-305, which is not a small angle, it is
-    /// floating-point dust. Anything under a twentieth of a degree is level.
+    /// Denormals: a level bank command can read 1.43e-305 (measured live), so anything under a
+    /// twentieth of a degree is level.
     /// </summary>
     private static string DescribeFlightDirector(string varKey, double value)
     {
@@ -326,9 +260,9 @@ public partial class CowsDA40Definition
     internal static bool ApModeIsPress(string key) => Array.IndexOf(ApPressKeys, key) >= 0;
 
     /// <summary>
-    /// The AP and FD keys, which a press turns the other way from the state BA reads. They were a
-    /// combo and a switch on a panel of their own; the combo kept showing "On" over a refused
-    /// engage, since nothing moved to correct it (owner, 2026-10-27).
+    /// The AP and FD keys, which a press turns the other way from the state BA reads. Buttons,
+    /// never combos: a combo keeps showing "On" over a refused engage, since nothing moves to
+    /// correct it.
     /// </summary>
     internal static bool ApSwitchIsPress(string key) => key is "DA40_AP_MASTER" or "DA40_AP_FD";
 
@@ -380,13 +314,10 @@ public partial class CowsDA40Definition
 
     // ---------- The AFCS's own health, settled ----------
     //
-    // ⚠️ A POWER DIP MADE THESE CHURN. An in-flight restart's crank dropped the AFCS bus, and
-    // in eight seconds the rows said "Autopilot Self Test: not started", "Autopilot Failed:
-    // YES", "Self Test: FAILED - partial panel", "Failed: No", "Self Test: not started",
-    // "Failed: YES", "Failed: No", "Self Test: running" (2026-10-12) - eight lines for one
-    // event whose outcome was "running". The rows now settle and say where they came to rest,
-    // once, in one sentence; a value back where it was says nothing. DA40A-5 still holds: the
-    // test and its result are announced.
+    // A power dip makes these churn: an in-flight restart's crank drops the AFCS bus, and the
+    // rows change eight times in eight seconds (measured 2026-10-12) for one event whose outcome
+    // is "running". So they settle and say where they came to rest, once, in one sentence; a
+    // value back where it was says nothing. The test and its result are announced (DA40A-5).
     private static readonly string[] AfcsStatusKeys = { "DA40_AP_SELFTEST", "DA40_AP_PFT", "DA40_AP_FAILED" };
 
     /// <summary>
@@ -403,15 +334,15 @@ public partial class CowsDA40Definition
     /// <summary>How long after a mode press the PFD is read (<c>G1000CasWatcher.ReadNowAsync</c>)
     /// and the FMA asked whether it moved. Measured 2026-10-27 (NG on the ground, 2020): the
     /// FMA showed HDG, VS, ALT and FLC 112-198 ms after the press, so 500 ms is 2.5 times the
-    /// slowest. It was 3500 ms, two of the watcher's 1.5 s polls, before the read on demand.</summary>
+    /// slowest.</summary>
     internal const int ApPressCheckMs = 500;
 
     /// <summary>If the read on demand got nothing (no socket), how much longer to wait for the
-    /// watcher's own poll before giving up: two of its 1.5 s polls, the old check.</summary>
+    /// watcher's own poll before giving up: two of its 1.5 s polls.</summary>
     internal const int ApPressFallbackMs = 3000;
 
     /// <summary>When a press the first read would answer with words is read again, and only then
-    /// spoken. ⚠️ A MODE KEY IS A TOGGLE (DA40A-28): a "no change" said over a press the G1000 was
+    /// spoken. ⚠️ A mode key is a toggle (DA40A-28): a "no change" said over a press the G1000 is
     /// still drawing invites the second press that cancels it. The 500 ms read was measured only
     /// parked on MSFS 2020, and NAV arming a localizer has no row of its own to answer for it
     /// (`AUTOPILOT NAV1 LOCK` stays 0 with LOC armed). A refusal is said 1.5 s after the press.</summary>
@@ -424,13 +355,12 @@ public partial class CowsDA40Definition
 
     /// <summary>
     /// Whether a mode press went unanswered: the FMA did not move, and the PFD has been read
-    /// since (at least <see cref="ApPressCheckMs"/> after the press). ⚠️ THE GFC 700 REFUSES PRESSES
-    /// SILENTLY - APR from HDG after a go-around, NAV and APR in a quick run, AP while in GA
-    /// (MTL/VCRI, 2026-10-19) - and the pilot heard nothing at all, the same as a press that
-    /// worked and was still being drawn. Without fresh rows nothing is known, so nothing is said.
-    /// ⚠️ ITS OWN ROW MOVING IS AN ANSWER TOO: the G1000 keeps "AP" flashing on the FMA for
-    /// seconds after a disconnect, so AP OFF found the FMA unmoved and said "Autopilot: no
-    /// change" over an autopilot that had just let go (VCRI, 2026-10-19).
+    /// since (at least <see cref="ApPressCheckMs"/> after the press). The GFC 700 refuses presses
+    /// silently - APR from HDG after a go-around, NAV and APR in a quick run, AP while in GA
+    /// (measured 2026-10-19). Without fresh rows nothing is known, so nothing is said.
+    /// ⚠️ Its own row moving is an answer too: the G1000 keeps "AP" flashing on the FMA for
+    /// seconds after a disconnect, so on the FMA alone AP OFF would say "Autopilot: no change"
+    /// over an autopilot that had just let go.
     /// </summary>
     internal static bool ApPressUnanswered(int changesBefore, int changesNow, DateTime lastRowsAt,
         DateTime pressedAt, bool rowMoved)
@@ -445,9 +375,8 @@ public partial class CowsDA40Definition
     /// <summary>
     /// What an Approach press says once <see cref="ApPressCheckMs"/> has passed: "no change" when
     /// the G1000's own flag did not move, else nothing (DA40A-28). Its answer is the flag, never
-    /// the FMA counter: a refused press that also turned the flight director on moved the FMA and
-    /// said nothing, and the same press again said "no change" (2026-10-27). The flag compared by
-    /// VALUE at the press and now, not by edges. A flag that moved is said by
+    /// the FMA counter: a refused press that also turns the flight director on moves the FMA. The
+    /// flag is compared by value at the press and now, not by edges. A flag that moved is said by
     /// <see cref="ApproachFlagNews"/>, whoever pressed. Pure so the suite can pin it.
     /// </summary>
     internal static string? ApproachPressAnswer(double? flagBefore, double? flagNow)
@@ -457,9 +386,8 @@ public partial class CowsDA40Definition
     /// <summary>
     /// What the approach flag moving says, or null for nothing (DA40A-28). Spoken only when the
     /// FMA's approach modes did not show it on rows read since: clearing a stuck flag moves
-    /// nothing on the FMA, and without fresh rows the flag is the only answer there is. Whoever
-    /// pressed APR, BA or a hardware panel BA never sees, hears it (owner, 2026-10-27). Pure so
-    /// the suite can pin it.
+    /// nothing on the FMA, and without fresh rows the flag is the only answer there is. It is said
+    /// whoever pressed APR, BA or a hardware panel BA never sees. Pure so the suite can pin it.
     /// </summary>
     internal static string? ApproachFlagNews(bool on, string approachBefore, string approachNow, bool rowsFresh)
         => rowsFresh && approachBefore != approachNow ? null : "Approach Mode: " + (on ? "On" : "Off");
@@ -492,11 +420,11 @@ public partial class CowsDA40Definition
     /// The Approach button's state in the autopilot window: the flag, and while it is on the
     /// approach modes the FMA shows ("LOC armed, GS armed"), or "On, nothing armed" when the
     /// flag is on and the FMA shows none. An FMA not read lately says plain "On", never a false
-    /// "nothing armed". ⚠️ AN FMA READ BEFORE THE FLAG MOVED KEEPS THE LABEL IT HAD
+    /// "nothing armed". ⚠️ An FMA read before the flag moved keeps the label it had
     /// (<paramref name="shownBefore"/>, else "On"): the flag moves within a frame of the press,
-    /// the FMA only when the PFD is next read, and the label computed in between said "On,
-    /// nothing armed" over an approach being armed (review, 2026-10-27). The flag going off is
-    /// "Off" at once. Pure so the suite can pin it.
+    /// the FMA only when the PFD is next read, and a label computed in between would say "On,
+    /// nothing armed" over an approach being armed. The flag going off is "Off" at once. Pure so
+    /// the suite can pin it.
     /// </summary>
     internal static string DescribeApproachState(double? flag, string fma, bool fmaFresh,
         bool fmaPredatesFlag = false, string? shownBefore = null)
@@ -511,12 +439,11 @@ public partial class CowsDA40Definition
 
     /// <summary>
     /// A mode key's state as the FMA shows it ("GPS armed", "GPS", "Off"), for its button label.
-    /// ⚠️ NOT THE STOCK ROW: `AUTOPILOT NAV1 LOCK` read 0 with LOC/BC armed and 1 with GPS armed
-    /// (2026-10-27), so the button said Off for one armed state and On for the other. NAV owns
-    /// GPS, VOR, LOC and BC, less whatever the approach is using while the approach flag is on
-    /// (<see cref="ApproachModesOnFma"/>): GPS flying with LOC and GS armed for an ILS is NAV's,
-    /// and said "Navigation mode: Off" when the flag took all four (review, 2026-10-27); GPS
-    /// beside GP is the RNAV approach's. An FMA not read lately falls back to the row's On/Off.
+    /// ⚠️ Never the stock row: `AUTOPILOT NAV1 LOCK` reads 0 with LOC/BC armed and 1 with GPS
+    /// armed (measured 2026-10-27). NAV owns GPS, VOR, LOC and BC, less whatever the approach is
+    /// using while the approach flag is on (<see cref="ApproachModesOnFma"/>), never less all
+    /// four: GPS flying with LOC and GS armed for an ILS is NAV's; GPS beside GP is the RNAV
+    /// approach's. An FMA not read lately falls back to the row's On/Off.
     /// Approach has its own (DescribeApproachState). Pure so the suite can pin it.
     /// </summary>
     internal static string DescribeModeState(string key, bool? rowOn, string fma, bool fmaFresh, bool approachOn)
@@ -560,9 +487,8 @@ public partial class CowsDA40Definition
     /// <summary>
     /// Every PFD read relabels the panel's mode buttons (<see cref="RelabelControl"/>): they are
     /// labelled from the FMA, and a press's own row arrives about 70 ms after it, before the FMA
-    /// is next read, so the relabel the row triggers used the FMA from before the press and kept
-    /// it ("Heading Mode: Off" with HDG flying; review, 2026-10-27). The autopilot window polls
-    /// its labels itself.
+    /// is next read, so the relabel the row triggers uses the FMA from before the press ("Heading
+    /// Mode: Off" with HDG flying) (DA40A-29). The autopilot window polls its labels itself.
     /// </summary>
     private void RelabelApModeButtons()
     {
@@ -616,8 +542,8 @@ public partial class CowsDA40Definition
     /// The approach flag moved, whoever pressed APR: BA's buttons, or a hardware panel BA never
     /// sees. Read the PFD at <see cref="ApPressCheckMs"/> and say the flag if the FMA does not
     /// show it (<see cref="ApproachFlagNews"/>), read again at <see cref="ApPressRecheckMs"/>
-    /// first, as a press is. Clearing a stuck flag moves nothing on the FMA, so a hardware press
-    /// that cleared it was silent (owner, 2026-10-27).
+    /// first, as a press is. Clearing a stuck flag moves nothing on the FMA, so without this a
+    /// hardware press that clears it is silent.
     /// </summary>
     private void WatchApproachFlag(bool on, ScreenReaderAnnouncer announcer)
     {
@@ -674,8 +600,8 @@ public partial class CowsDA40Definition
             if (_apPressTimers.TryGetValue(varKey, out var mine) && mine == timer) _apPressTimers.Remove(varKey);
             timer.Dispose();
 
-            // The director is answered by its own state, by VALUE: a refused Off flickered the FMA
-            // for one poll, which the counter took for an answer (2026-10-27). A change is said
+            // The director is answered by its own state, by value: a refused Off flickers the FMA
+            // for one poll, which the counter would take for an answer. A change is said
             // by NVDA reading the button's new label and by the FMA, so nothing more here.
             if (fd)
             {
@@ -686,7 +612,7 @@ public partial class CowsDA40Definition
             }
 
             // Read the PFD now rather than wait for the next poll; with no socket, give the
-            // watcher's own poll the old time to land.
+            // watcher's own poll time to land.
             if (!await Cas.ReadNowAsync() || !RowsReadSince(Cas.LastRowsAt, pressedAt))
                 await Task.Delay(ApPressFallbackMs);
             if (!Current()) return;
@@ -731,11 +657,10 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// Whether a settled AFCS status is worth saying. ⚠️ "NOT STARTED" NEVER IS: the self test
-    /// and pre-flight test return to 0 only when the AFCS loses power or resets, and the avionics
-    /// master off said "Autopilot Self Test: not started. Autopilot Pre-flight Test: not started"
-    /// over a shutdown (VCRI, 2026-10-19), reading like two results. The power-up's "running" and
-    /// its outcome still speak (DA40A-5); the failure flag keeps both edges.
+    /// Whether a settled AFCS status is worth saying. "Not started" never is (DA40A-27): the self
+    /// test and pre-flight test return to 0 only when the AFCS loses power or resets, as at a
+    /// shutdown, and it would read like a result. The power-up's "running" and its outcome still
+    /// speak (DA40A-5); the failure flag keeps both edges.
     /// </summary>
     internal static bool AfcsStatusIsNews(string key, double was, double now)
     {
@@ -784,15 +709,11 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// The GFC 700 mode buttons the FMA already speaks.
-    ///
-    /// ⚠️ EVERY MODE CHANGE WAS SAID TWICE. Pressing FLC in flight produced "Altitude Hold:
-    /// Off" from the generic announcer AND "Autopilot AP, ROL, GPS armed, FLC, ALTS armed" from
-    /// the CAS watcher's FMA; engaging the autopilot added "Flight Director: On", "Autopilot:
-    /// On" and "Navigation Mode: On" to the FMA's own sentence (2026-10-12). The FMA is what a
-    /// sighted pilot reads, and it says active and armed modes in one breath, so these combos
-    /// are silent. The autopilot master keeps ONE word: going OFF, which the FMA deliberately
-    /// does not say (CasMonitor) and which interrupts a sighted pilot with its own tone.
+    /// The GFC 700 mode rows the FMA already speaks (DA40A-22). The FMA is what a sighted pilot
+    /// reads, and the CAS watcher says its active and armed modes in one breath, so these rows
+    /// are silent, or every mode change is said twice. The autopilot master and the flight
+    /// director keep one word: going off. For the master the FMA deliberately does not say it
+    /// (CasMonitor), and it interrupts a sighted pilot with its own tone.
     /// </summary>
     internal static bool ApModeIsSpokenByFma(string key, double value) => key switch
     {
@@ -817,18 +738,17 @@ public partial class CowsDA40Definition
             Type = SimVarType.SimVar,
             Units = units,
             UpdateFrequency = UpdateFrequency.Continuous,
-            // ⚠️ REQUIRED, and it is not about announcing. Batch membership is
-            // Continuous AND IsAnnounced, so with this false the selected values never
-            // reached the cache at all: output mode + A answered "Selected not available",
-            // and the settle announcer never saw a knob move because ProcessSimVarUpdate
-            // was never called for them. Exactly the fault the radios had. The generic
-            // announcer is kept out by NoteRadioChange returning true, not by this flag.
+            // ⚠️ Required, and it is not about announcing. Only a Continuous and IsAnnounced
+            // variable is delivered and cached (DA40S-1), so with this false output mode + A
+            // answers "Selected not available" and the settle announcer never sees a knob move.
+            // The generic announcer is kept out by NoteRadioChange returning true, not by this
+            // flag.
             IsAnnounced = true,
-            // ⚠️ FAST-SAMPLED, because a knob turned on external hardware was answered one
-            // to two seconds late (reported from the cockpit as laggy): the 1 Hz batch took
-            // up to a second to notice the knob had stopped and the settle another 1.1 s on
-            // top. A per-var SIM_FRAME subscription (seeded at connect, so a static value is
-            // still cached) delivers within a frame, and ApSettleMs is sized for that.
+            // ⚠️ FAST-SAMPLED, or a knob turned on external hardware is answered one to two
+            // seconds late: the 1 Hz batch takes up to a second to notice the knob has stopped,
+            // and the settle comes on top. A per-var SIM_FRAME subscription (seeded at connect,
+            // so a static value is still cached) delivers within a frame, and ApSettleMs is sized
+            // for that.
             ExcludeFromBatch = true,
             HighFrequency = true,
             Format = format
@@ -843,7 +763,6 @@ public partial class CowsDA40Definition
     /// </summary>
     private static readonly List<string> AutopilotDisplayRows = new()
     {
-        // Found by diffing FS Copilot's COWS_DA40NG.yaml against this definition.
         "DA40_AP_SELFTEST",
         "DA40_AP_PFT",
         "DA40_AP_FAILED",
@@ -856,8 +775,8 @@ public partial class CowsDA40Definition
     {
         "DA40_AP_TOGA",
         "DA40_AP_MASTER",
-        // The FD key is a GFC 700 key beside AP, so it moved here from the Flight Director
-        // panel, which keeps the command bars (DA40A-4: moved, never copied).
+        // The FD key is a GFC 700 key beside AP, so it is here and not on the Flight Director
+        // panel, which has the command bars (DA40A-4: never on both).
         "DA40_AP_FD",
         "DA40_AP_HDG",
         "DA40_AP_NAV",
@@ -874,29 +793,13 @@ public partial class CowsDA40Definition
     };
 
     /// <summary>
-    /// The Ctrl+3 status display.
-    ///
-    /// This was EMPTIED once, on the reasoning that every selected value is already a
-    /// control and a control shows its own value. The reasoning was wrong and the cost was
-    /// immediate: Ctrl+3 on the GFC 700 panel produced a status display with nothing in it
-    /// at all. A panel's controls and its STATUS DISPLAY answer different questions - one
-    /// is what you operate, the other is what you sweep to see where the autopilot stands -
-    /// and a pilot checking the selected altitude before a climb wants the second.
-    ///
-    /// It was then restored, and the suite objected AGAIN and was right the second time:
-    /// ScansDoNotRepeatControls exists because a control reads its own position when you
-    /// tab to it, so repeating it on the scan is duplication that also drags an announcing
-    /// variable into a list meant to be silent.
-    ///
-    /// So it stays empty, and that is the honest answer for THIS panel: every meaningful
-    /// item on the GFC 700 is something you operate, and there is no read-only state left
-    /// over to sweep. The pilot's real need - knowing what is selected without tabbing
-    /// through five controls - is met twice over instead: the values ANNOUNCE THEMSELVES
+    /// Empty and not registered: the selected values and modes never go on this panel's Ctrl+3
+    /// status display. Each is a control that reads its own position when you tab to it, and a
+    /// scan does not repeat controls (ScansDoNotRepeatControls). The values announce themselves
     /// on settle when anything moves them, and output mode + A, H, S and V answer with the
-    /// current value AND the selected one together.
+    /// current value and the selected one together. The panel's read-only rows are
+    /// <see cref="AutopilotDisplayRows"/>.
     /// </summary>
-    // Kept as a named empty list so the reasoning above has something to hang on, but
-    // the panel no longer registers a display entry at all - see CowsDA40Definition.cs.
     private static readonly List<string> AutopilotDisplay = new();
 
     // Empty, but registered: a display-only panel needs its controls entry or it renders nothing
@@ -909,8 +812,8 @@ public partial class CowsDA40Definition
         "DA40_AP_FD_BANK"
     };
 
-    // The CDI source as last delivered. Null until both have arrived: assuming GPS before the
-    // first batch dropped a NAV 2 course change turned on hardware right after a connect.
+    // The CDI source as last delivered. Null until both have arrived: assuming GPS before then
+    // would drop a NAV 2 course change turned on hardware right after a connect.
     private bool? _cdiOnGps;
     private int? _cdiNavRadio;
 
@@ -919,8 +822,8 @@ public partial class CowsDA40Definition
         switch (varName)
         {
             // A source change re-syncs the course to the new receiver's, and that course is
-            // the CDI's own move, not a knob: it keeps its name (ApModeSyncMs) - a bare "283"
-            // after the CDI went to LOC2 on short final said nothing placeable (2026-10-12).
+            // the CDI's own move, not a knob: it keeps its name (ApModeSyncMs), since a bare
+            // "283" after a CDI change says nothing placeable.
             case "DA40_CDI_GPS":
                 if (_cdiOnGps != (value >= 0.5)) _apModeChangedAt = DateTime.UtcNow;
                 _cdiOnGps = value >= 0.5; return true;
@@ -977,16 +880,16 @@ public partial class CowsDA40Definition
         string? onOff = varKey switch
         {
             "DA40_AP_MASTER" => on ? "AUTOPILOT_ON" : "AUTOPILOT_OFF",
-            // ⚠️ THE MODE KEYS ARE PRESSES, whatever the value (DA40A-28): the plain event,
-            // which the G1000 toggles against its OWN state, exactly like the real key. The
-            // _ON event was refused while that state disagreed with what BA read.
+            // ⚠️ The mode keys are presses, whatever the value (DA40A-28): the plain event,
+            // which the G1000 toggles against its own state, exactly like the real key. An _ON
+            // event is refused while that state disagrees with what BA reads.
             "DA40_AP_HDG" => "AP_HDG_HOLD",
             "DA40_AP_NAV" => "AP_NAV1_HOLD",
             "DA40_AP_APR" => "AP_APR_HOLD",
             "DA40_AP_BC" => "AP_BC_HOLD",
             "DA40_AP_ALT" => "AP_ALT_HOLD",
-            // ⚠️ AP_VS_HOLD, NEVER AP_VS_HOLD_ON / _OFF: the Working Title GFC 700's state
-            // manager has no case for the _HOLD_ pair, which left the autopilot in pitch hold
+            // ⚠️ AP_VS_HOLD, never AP_VS_HOLD_ON / _OFF: the Working Title GFC 700's state
+            // manager has no case for the _HOLD_ pair, which leaves the autopilot in pitch hold
             // (measured live on the XLS, 2026-10-05). The plain AP_VS_HOLD is in its intercept
             // list (garminsdk.js:11731, 11861), like every other event here.
             "DA40_AP_VS" => "AP_VS_HOLD",
@@ -996,19 +899,13 @@ public partial class CowsDA40Definition
 
         // ---------- TO/GA ----------
         //
-        // The go-around button on the power lever, and the one control on this autopilot
-        // that had no way in at all. The vendor's own bindings name it
-        // KEY_AUTO_THROTTLE_TO_GA, which is a misleading name on an aeroplane with no
-        // autothrottle: what it actually does here is command the FLIGHT DIRECTOR.
+        // The go-around button on the power lever. The vendor's own bindings name it
+        // KEY_AUTO_THROTTLE_TO_GA; with no autothrottle on this aeroplane, it commands the
+        // flight director. Verified live: with the director off and its pitch command at zero,
+        // one press turned it on and set 10 degrees nose up, wings level. (The SimVar reports
+        // -10; DescribeFlightDirector undoes the sign.)
         //
-        // Verified live rather than assumed: with the flight director off and its pitch
-        // command at zero, one AUTO_THROTTLE_TO_GA turned the director ON and set the pitch
-        // command to 10 degrees NOSE UP - wings level, ten degrees, which is the go-around
-        // attitude. (The SimVar reports -10; MSFS signs flight-director pitch the other way
-        // round, which is why DescribeFlightDirector negates it.)
-        //
-        // It is a BUTTON, not a switch: pressing it again does not un-press it, and the way
-        // out of the mode is to select another one or to disconnect.
+        // The way out of the mode is to select another one or to disconnect.
         if (varKey == "DA40_AP_TOGA")
         {
             simConnect.ExecuteCalculatorCodeUnique("1 (>K:AUTO_THROTTLE_TO_GA)");
@@ -1042,32 +939,26 @@ public partial class CowsDA40Definition
 
             case "DA40_AP_ALT_SET":
             {
-                // ⚠️ THE G1000'S OWN RANGE, REFUSED OUTSIDE IT, NEVER CLAMPED. This clamped to
-                // 0-18,000 ft, a limit of MSFSBA's own invention, and confirmed the clamped value
-                // as if it had been typed: 50000 became "Selected altitude 18000 feet". The
-                // preselect itself holds -1,000 to 30,000 ft (measured 2026-10-12: 60000 and
-                // -2000 written directly settled at 30000 and -1000).
+                // ⚠️ The G1000's own range, refused outside it, never clamped: a clamp would confirm
+                // a value the pilot did not type. The preselect holds -1,000 to 30,000 ft
+                // (measured 2026-10-12: 60000 and -2000 written directly settled at 30000 and
+                // -1000).
                 if (OutOfRange(announcer, value, -1000, 30000, "0", "the selected altitude range, in feet")) return true;
                 int feet = (int)(Math.Round(value / 100.0) * 100.0);
                 MarkApTargetSpoken("DA40_AP_ALT_SET", feet);
-                // ⚠️ AP_ALT_VAR_SET_ENGLISH IS AN INCREMENT AND IGNORES ITS PARAMETER, so
-                // this control never once set the altitude a pilot typed. Measured on the
-                // live DA40 with the preselect at 0: "5000 (>K:AP_ALT_VAR_SET_ENGLISH)"
-                // left it at 100 - one step of the G1000's preselect knob, not five
-                // thousand feet. Writing the SimVar directly reads back exactly, verified
-                // the same way ("3000 (>A:AUTOPILOT ALTITUDE LOCK VAR, feet)" -> 3000).
+                // ⚠️ Never AP_ALT_VAR_SET_ENGLISH: here it is an increment and ignores its
+                // parameter (with the preselect at 0, 5000 left it at 100, one knob step).
+                // Writing the SimVar directly reads back exactly.
                 //
-                // ⚠️ ALTITUDE IS THE ONLY ONE LIKE THIS. AP_VS_VAR_SET_ENGLISH,
-                // AP_SPD_VAR_SET, HEADING_BUG_SET and VOR1_SET were all re-measured in the
-                // same pass and every one landed on the value asked for (700, 90, 123, 45),
-                // so do not "harmonise" them onto the A: form on the strength of this one.
+                // Altitude is the only one like this. AP_VS_VAR_SET_ENGLISH, AP_SPD_VAR_SET,
+                // HEADING_BUG_SET and VOR1_SET all land on the value asked for (measured), so
+                // do not "harmonise" them onto the A: form.
                 //
-                // ⚠️ AND A DIRECT WRITE NEVER COUNTS AS SELECTING AN ALTITUDE. The G1000's
-                // altitude-select manager marks the preselect "initialized" only when one of
-                // its own key events passes through it, and the GFC 700 refuses FLC until it
-                // is (G1000Autopilot.verticalPressed: !isAltSelectInitialized). Measured live
-                // on the NG: 3000 typed here, the preselect read 3000, and FLC stayed refused.
-                // So one knob step first - it marks the selection - then, after it has
+                // ⚠️ A direct write alone never counts as selecting an altitude (DA40A-2). The
+                // G1000's altitude-select manager marks the preselect "initialized" only when one
+                // of its own key events passes through it, and the GFC 700 refuses FLC until it
+                // is (G1000Autopilot.verticalPressed: !isAltSelectInitialized; measured live on
+                // the NG). So one knob step first - it marks the selection - then, after it has
                 // landed, the exact altitude. Sent together, the step lands after the write
                 // and leaves the preselect 100 ft from the old value (measured).
                 simConnect.ExecuteCalculatorCodeUnique("0 (>K:AP_ALT_VAR_INC)");
@@ -1093,8 +984,7 @@ public partial class CowsDA40Definition
             case "DA40_AP_IAS_SET":
             {
                 // The GFC 700's own FLC reference range, measured: 300 settled at 165 and 20 at
-                // 70. Refused outside it, never clamped (60 to 172 was MSFSBA's guess, and 30
-                // became a confirmed "Selected airspeed 60 knots").
+                // 70. Refused outside it, never clamped.
                 if (OutOfRange(announcer, value, 70, 165, "0", "the flight level change speed range, in knots")) return true;
                 int kt = (int)Math.Round(value);
                 MarkApTargetSpoken("DA40_AP_IAS_SET", kt);
@@ -1105,7 +995,7 @@ public partial class CowsDA40Definition
 
             case "DA40_AP_HDG_SET":
             {
-                // Refused outside 0-360, never wrapped: a typed 400 used to set 040 and confirm it
+                // Refused outside 0-360, never wrapped: a typed 400 would set 040 and confirm it
                 // as if typed (same rule as the altitude, VS and speed above). 0 and 360 are north.
                 if (OutOfRange(announcer, value, 0, 360, "0", "the heading range, in degrees")) return true;
                 int deg = ((int)Math.Round(value) % 360 + 360) % 360;
@@ -1132,18 +1022,6 @@ public partial class CowsDA40Definition
                 announcer.AnnounceImmediate("Course " + HeadingWords(deg));
                 return true;
             }
-
-            // ---------- ONE DETENT OF A KNOB ----------
-            //
-            // ⚠️ EACH ONE MARKS ITS OWN VALUE'S KEY, NOT THE STEP BUTTON'S. The settle
-            // announcer watches the VALUE (DA40_AP_ALT_SET and friends), so marking the
-            // button key would suppress nothing and the pilot would hear the step twice -
-            // once here and once when the batch delivered the same change. Same reason
-            // the typed setters above mark their own keys.
-            //
-            // ⚠️ UNIQUE, because a knob is turned in bursts and MobiFlight coalesces two
-            // byte-identical calc strings in a row - which on a knob means every second
-            // detent of a sweep goes missing. The same trap the radio knobs hit.
         }
 
         return false;

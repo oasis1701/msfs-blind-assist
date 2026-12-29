@@ -5,26 +5,18 @@ using MSFSBlindAssist.Accessibility;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// WHAT THE BUSES DID WHEN THE MASTER MOVED.
+/// What the buses did when the master moved.
 ///
-/// Turning the electric master on announced "Electric Master: On" and nothing else, because
-/// every bus voltage is a NUMBER and numbers are silent by the house rule. A sighted pilot
-/// does not read voltages either - they watch the panel come alive - so the switch position
-/// was the whole of what a blind pilot got, and it is the one thing that says nothing about
-/// whether power actually reached anything.
+/// The switch position says nothing about whether power reached anything: the master can be on
+/// over a dead bus (a pulled breaker, a flat battery, the essential-bus switch isolating the
+/// main bus). A sighted pilot watches the panel come alive; every bus voltage is a number, and
+/// numbers are silent (DA40-9), so this is what speaks them.
 ///
-/// It matters on this aeroplane in particular: the master can be on over a dead bus (a pulled
-/// breaker, a flat battery, the essential-bus switch isolating the main bus), and this project
-/// has already lost an afternoon to exactly that state.
+/// ⚠️ It reports and never coaches (DA40-8): one line naming what the buses came up at, never
+/// what a low bus means or what to do about it.
 ///
-/// ⚠️ IT REPORTS, IT DOES NOT COACH. One line naming what the buses came up at, and never a
-/// word about what a low bus means or what to do about it - the pilot's ruling on the trim
-/// circuit applies here too, and this is the announcement most tempting to editorialise on.
-///
-/// ⚠️ AND IT IS ONE UTTERANCE, NOT A FLOOD. Every consequence of the master is a separate
-/// variable, so announcing them individually would speak a dozen lines over a single switch
-/// throw - which is the wall the scan exists to remove, not a feature. The buses are read
-/// together, after a settle, and spoken as one sentence.
+/// One utterance, not a flood: every consequence of the master is a separate variable, so the
+/// buses are read together, after a settle, and spoken as one sentence.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -35,9 +27,8 @@ public partial class CowsDA40Definition
     /// breath reads the state BEFORE the switch took effect - the announcement would report
     /// the buses the pilot just left rather than the ones they just made.
     ///
-    /// ⚠️ It must also EXCEED ONE BATCH PERIOD (1 Hz) - at 900 ms it did not, so a bus still
-    /// rising when the timer expired was read mid-climb and the settled voltage never spoken.
-    /// Same rule as every other settle here; see RadioSettleMs for the full reasoning.
+    /// ⚠️ It must also exceed one batch period (1 Hz), or a bus still rising when the timer
+    /// expires is read mid-climb and the settled voltage is never spoken (DA40S-2).
     /// </summary>
     private const int PowerSettleMs = 1200;
 
@@ -61,21 +52,13 @@ public partial class CowsDA40Definition
         return known && was != on;
     }
 
-    /// <summary>The two switches whose consequence is worth reading back.</summary>
+    /// <summary>The battery and alternator masters, whose consequence is worth reading back.</summary>
     private bool NotePowerSwitchChange(string varKey, double value, ScreenReaderAnnouncer announcer)
     {
-        // ⚠️ THE ELECTRIC MASTER ONLY. The avionics master used to arm this too, and it
-        // re-read the SAME THREE VOLTAGES a second time - main, essential and battery are
-        // on the battery side and do not move when the avionics bus comes up (this
-        // aeroplane's own systems.cfg: bus.1 = BUS_BAT carries the displays and the first
-        // radios, bus.2 = BUS_AVN only the second set). So the pilot heard an identical
-        // sentence twice a session, the second time INTERRUPTING whatever was being said,
-        // for no new information at all.
-        //
-        // The avionics master keeps its own switch announcement, which is the whole of the
-        // news: there is no avionics-bus voltage to report, so a read-back could only
-        // repeat the battery side. Same reasoning as the switched-OFF case below - when the
-        // switch has already said it, saying it again is noise.
+        // ⚠️ Never the avionics master: main, essential and battery are on the battery side and
+        // do not move when the avionics bus comes up (systems.cfg: bus.1 = BUS_BAT carries the
+        // displays and the first radios, bus.2 = BUS_AVN only the second set). There is no
+        // avionics-bus voltage to report, so it would interrupt to repeat the same sentence.
         string label;
         switch (varKey)
         {
@@ -84,9 +67,9 @@ public partial class CowsDA40Definition
             default: return false;
         }
 
-        // ⚠️ A FIRST READING IS NOT A FLICK OF THE SWITCH. The first batch after a connect
-        // delivers the master as it stands, and arming on it read the bus voltages out with
-        // AnnounceImmediate over the connect announcements, for a switch nobody had touched.
+        // ⚠️ A first reading is not a flick of the switch. The first batch after a connect
+        // delivers the master as it stands, and arming on it would read the bus voltages out
+        // over the connect announcements, for a switch nobody touched.
         if (!PowerSwitchMoved(_powerSwitchSeen, varKey, value)) return false;
 
         // ⚠️ Returns FALSE, never true. This is an ADDITION to the switch's own announcement,
@@ -144,13 +127,12 @@ public partial class CowsDA40Definition
             default: return;
         }
 
-        // ⚠️ A BUS THAT DIES WITH THE MASTER ON IS NEWS. A flat battery under the NG's starter
-        // took the buses from 23 V to 0 and both screens dark, and MSFSBA said "Cranking" and
-        // nothing else (VCBI, 2026-10-19), where a sighted pilot watches the panel go black. With
-        // the master on (a switch move reports itself above), the main or essential bus dying or
-        // coming back speaks the same one-line bus state after the same settle; a crank's dip to
-        // about 20 V is no collapse. The settle restarts on every change, so a bus flickering on
-        // a dying battery is said once, where it came to rest.
+        // A bus that dies with the master on is news (DA40F-16): a flat battery under the NG's
+        // starter takes the buses from 23 V to 0 and both screens dark. With the master on (a
+        // switch move reports itself above), the main or essential bus dying or coming back
+        // speaks the same one-line bus state after the same settle; a crank's dip to about 20 V
+        // is no collapse. The settle restarts on every change, so a bus flickering on a dying
+        // battery is said once, where it came to rest.
         if (!BusCollapsedOrRestored(was, value)) return;
         if (!(_powerSwitchSeen.TryGetValue("DA40_ELEC_MASTER_BATTERY", out bool masterOn) && masterOn)) return;
 

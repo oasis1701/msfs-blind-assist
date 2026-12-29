@@ -7,17 +7,12 @@ namespace MSFSBlindAssist.Services;
 /// The TO-waypoint readout, and the call a pilot cannot make without being told: THAT THEY HAVE
 /// JUST PASSED ONE.
 ///
-/// ⚠️ THIS EXISTS BECAUSE "REPORT PASSING WAYPOINT" WAS THE ONE IFR INSTRUCTION THE AEROPLANE
-/// COULD NOT ANSWER. A readout on a key answers "where am I going"; it does not answer "you are
-/// there now", and a controller expects that call within a few seconds of the event. A sighted
-/// pilot gets it for free — the flight plan sequences on the map in front of them. A blind pilot
-/// was left polling a hotkey and hoping.
+/// A readout on a key answers "where am I going"; it does not answer "you are there now", and a
+/// controller who asked for "report passing WAYPOINT" expects that call within a few seconds of
+/// the event. A sighted pilot sees the flight plan sequence on the map in front of them.
 ///
-/// ⚠️ MSFSBA DOES NOT MAKE THE CALL, AND MUST NOT. Deciding what to say to a controller, and
-/// when, is flying — it is the pilot's job and their judgement. What was missing was never the
-/// radio call; it was the CUE the call is made from. This announces the cue and stops there,
-/// which is exactly the line every other announcement in this app sits on: say what a sighted
-/// pilot would have seen, then get out of the way.
+/// ⚠️ MSFSBA announces the cue and must never make the call: what to say to a controller, and
+/// when, is the pilot's judgement (DA40A-15).
 ///
 /// THE SEQUENCE TEST IS STRUCTURAL, NEVER "the ident changed". The aeroplane publishes both ends
 /// of its active leg, so a real sequence is recognisable rather than inferred: the waypoint we
@@ -33,10 +28,9 @@ public static class GpsWaypointSequencer
 
     /// <summary>
     /// Below this the aeroplane is parked or taxiing, and a parked aeroplane never sequences a
-    /// fix: what looks like one is a plan EDIT. At the VCBI gate (2026-10-15) inserting MTL
-    /// after a lone RW22 made RW22 the FROM - structurally a passing - and "Passing R W 2 2"
-    /// was spoken at 0 knots. The departure runway is already the FROM at the take-off roll,
-    /// so no real passing happens below this either.
+    /// fix: what looks like one is a plan EDIT. Inserting MTL after a lone RW22 makes RW22 the
+    /// FROM, structurally a passing, at 0 knots. The departure runway is already the FROM at the
+    /// take-off roll, so no real passing happens below this either.
     /// </summary>
     public const double MinPassingGroundSpeedKnots = 30;
 
@@ -56,14 +50,11 @@ public static class GpsWaypointSequencer
         /// <summary>
         /// True when the navigator has actually COMPUTED the leg geometry.
         ///
-        /// ⚠️ A PLAN CAN BE LOADED AND ACTIVE WITH NO GEOMETRY BEHIND IT, and reporting the
-        /// zeros as though they were a reading is worse than saying nothing. Measured on the
-        /// ground at VCBI with the whole route loaded and the TO waypoint correctly reading
-        /// LIKRA: distance, bearing, desired track, cross-track and ETE were ALL exactly zero,
-        /// because the G1000's LNAV does not begin computing until it is tracking a leg.
-        /// The readout said "LIKRA, 0.0 miles, bearing 000", which a pilot hears as BEING ON
-        /// TOP OF THE FIX — the opposite of the truth, spoken with the confidence of a
-        /// measurement. Found by pressing the key rather than by reading the code.
+        /// ⚠️ A plan can be loaded and active with no geometry behind it. Measured on the ground
+        /// with the whole route loaded and the TO waypoint reading LIKRA: distance, bearing,
+        /// desired track, cross-track and ETE were all exactly zero, because the G1000's LNAV
+        /// does not begin computing until it is tracking a leg. Never speak those zeros as a
+        /// reading: "0.0 miles, bearing 000" says the aeroplane is on top of the fix.
         ///
         /// Distance is the discriminator, never bearing: 000 is a real bearing, and 0.0 miles
         /// is not a real distance — LNAV that is tracking always publishes something above
@@ -109,7 +100,7 @@ public static class GpsWaypointSequencer
             // ⚠️ PREV VALID guards the SIMVAR's previous ident only. When the name came from
             // the flight plan the flag is irrelevant - and on a procedure it is the ONLY path
             // that produces a name at all, so requiring the flag would keep the call silent
-            // for exactly the flights it was built for.
+            // on every procedure.
             (!string.IsNullOrWhiteSpace(legPrev) || data.PrevValid > 0.5) &&
             string.Equals(prev, previousNextId, StringComparison.OrdinalIgnoreCase);
 
@@ -151,16 +142,13 @@ public static class GpsWaypointSequencer
     {
         if (!r.HasPlan) return "No active flight plan.";
 
-        // ⚠️ AN UNNAMED LEG IS NOT AN ABSENT ONE, AND SAYING SO WAS WRONG ON EVERY SID.
-        // ARINC 424 path/terminator legs - climb to an altitude, fly a heading to an
-        // intercept - carry NO FIX, so the navigator publishes an empty ident for them. They
-        // are most of a departure: measured live at VCBI on the ANUT1D, where the active leg
-        // was DER22 with LNAV computing a perfectly good 1.0 miles and the ident blank.
+        // ⚠️ An unnamed leg is not an absent one. ARINC 424 path/terminator legs - climb to an
+        // altitude, fly a heading to an intercept - carry NO FIX, so the navigator publishes an
+        // empty ident for them, and they are most of a departure (measured on the ANUT1D: the
+        // active leg DER22, LNAV computing 1.0 miles, the ident blank).
         //
-        // "No active waypoint" there is a lie a pilot would act on - it says the flight plan
-        // has run out - so the distance and bearing are given instead, which are exactly what
-        // the aeroplane is flying. This codebase already learned the same lesson in the EFB,
-        // where dropping fix-less legs silently deleted the initial climb of most SIDs.
+        // "No active waypoint" there would say the flight plan has run out, so the distance and
+        // bearing are given instead, which are exactly what the aeroplane is flying.
         if (r.NextId.Length == 0)
         {
             return r.HasGeometry
@@ -187,9 +175,9 @@ public static class GpsWaypointSequencer
     /// Distance and time to the DESTINATION — what "D" answers, and what a controller means by
     /// "how far are you from the field".
     ///
-    /// ⚠️ THE DISTANCE IS RECOVERED, NOT READ, AND THAT IS NOT A HACK. The G1000 never publishes
-    /// route distance to the destination as a SimVar: `onLnavDistanceToDestinationChanged` takes
-    /// the distance and writes only `GPS ETE` and `GPS ETA` from it, using
+    /// ⚠️ The distance is recovered, not read. The G1000 never publishes route distance to the
+    /// destination as a SimVar: `onLnavDistanceToDestinationChanged` takes the distance and
+    /// writes only `GPS ETE` and `GPS ETA` from it, using
     /// <c>ete = 3600 * distance / groundSpeed</c>. Inverting that returns the distance the
     /// navigator actually computed, exactly — it is the same number, algebraically, not an
     /// estimate of it.
@@ -222,14 +210,12 @@ public static class GpsWaypointSequencer
     /// Top of descent — what "Shift+D" answers.
     ///
     /// This one IS published, but only by the avionics rather than the sim: the G1000's own VNAV
-    /// publisher carries <c>L:WTAP_VNav_Distance_To_TOD</c> alongside a
-    /// <c>L:WTAP_VNav_Path_Available</c> flag. Both names were read out of the running
-    /// instrument's publisher table, never guessed.
+    /// publisher carries <c>L:WTAP_VNav_Distance_To_TOD</c> and <c>L:WTAP_VNav_TOD_Leg_Index</c>.
     ///
-    /// ⚠️ A DESCENT THAT HAS NOT BEEN COMPUTED IS NOT A DESCENT ZERO MILES AWAY. Without a VNAV
-    /// path there is no top of descent at all, and the flag is what tells the two apart — the
-    /// distance alone would read 0 in both cases, which is the exact trap the waypoint readout
-    /// fell into.
+    /// ⚠️ A descent that has not been computed is not a descent zero miles away. Without a VNAV
+    /// path there is no top of descent at all, and the distance alone would read 0 in both cases:
+    /// the leg index (-1 for none) is what tells them apart, and the caller passes it as
+    /// <paramref name="pathAvailable"/>.
     /// </summary>
     public static string ComposeTopOfDescent(bool pathAvailable, double todMetres,
                                              Func<double, string>? distance = null)
@@ -247,8 +233,8 @@ public static class GpsWaypointSequencer
     /// controller. "SOXOM" run together through a speech synthesiser is a noise; S O X O M is a
     /// fix. Only for the ident-shaped ones — an airport or a named leg the navigator generated
     /// ("HDG 071") is prose and stays prose.
-    /// ⚠️ THE NAVIGATOR'S OWN LEG WORDS ARE WORDS. The G1000 names a hold it built "HOLD", which
-    /// is ident-shaped and was spelt "H O L D" in the passing call (MTL hold, 2026-10-19).
+    /// ⚠️ The navigator's own leg words are words: the G1000 names a hold it built "HOLD", which
+    /// is ident-shaped and would be spelt "H O L D" in the passing call.
     /// </summary>
     private static string Spell(string ident)
     {

@@ -84,9 +84,8 @@ public sealed class DA40FoActionExecutor : IFoActionExecutor
     /// <see cref="StarterReleaseRpm"/> this long (at most <see cref="XlsCatchMaxMs"/>), as a pilot
     /// keeps cranking until the engine is running.
     ///
-    /// ⚠️ LET GO AT THE FIRST 500 RPM, THE ENGINE STUMBLED. Live at VCBI (2026-10-20), the reprime
-    /// start reached 550 RPM on the prime alone, the mixture went rich and the key was released in
-    /// the same instant: it fell to 250 RPM and read stopped for a second before it caught.
+    /// ⚠️ Never let the key go at the first 500 RPM: the engine can reach that on the prime alone and
+    /// then stumble (measured on a reprime start: 550 RPM, then 250 and stopped for a second).
     /// </summary>
     public const int XlsCatchMs = 1000, XlsCatchMaxMs = 3000;
 

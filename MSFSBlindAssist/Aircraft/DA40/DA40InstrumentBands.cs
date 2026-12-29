@@ -124,17 +124,15 @@ public static class DA40InstrumentBands
         // Oil pressure, psi: red below 25, yellow 25-55, green 56-95, yellow 96-97, red above 97.
         // Measured 73.7 running, 0 stopped.
         ["DA40_XLS_OIL_PRESSURE"]     = new BandRange(25, 56, 95, 97),
-        // ⚠️ OIL TEMPERATURE, IN THE GAUGE'S OWN FAHRENHEIT, AND THESE ARE THE AEROPLANE'S
-        // NUMBERS RATHER THAN A CONVERSION. The XLS's panel.xml declares the gauge against
-        // L:DISP_OT: scale -31 to 295, red to -22, yellow to 122, green 122 to 275, yellow
-        // to 285, red above. That is 50 to 135 C. The table here used to read 65 / 110 /
-        // 118 C - the AUSTRO's arcs on a LYCOMING - so a caution was called at 111 C on an
-        // engine its own gauge keeps green to 135, and the planned arithmetic conversion of
-        // those numbers (149 / 230 / 244 F) would have kept calling it. Read the gauge.
+        // Oil temperature, in the gauge's own Fahrenheit. The XLS's panel.xml declares the
+        // gauge against L:DISP_OT: scale -31 to 295, red to -22, yellow to 122, green 122 to
+        // 275, yellow to 285, red above (green is 50 to 135 C). ⚠️ Never the AFM's narrower
+        // arc (149 / 230 / 245 F): the gauge wins (DA40X-6), or a caution would be called
+        // against a needle in the green.
         ["DA40_XLS_OIL_TEMP"]         = new BandRange(-22, 122, 275, 285),
         // Fuel flow, US gal/h: green 1-20, caution above 20. Measured 10.6 at 2200 rpm.
         ["DA40_XLS_FUEL_FLOW"]        = new BandRange(null, 1, 20, null),
-        // Fuel pressure, in the gauge's own PSI now that the source is DISP_FP: red below
+        // Fuel pressure, in the gauge's own PSI (the source is DISP_FP): red below
         // 14, green 14 to 35, red above. No yellow. Straight off panel.xml, which declares
         // the gauge 0 to 40 against L:DISP_FP; measured 27.5 running.
         ["DA40_XLS_FUEL_PRESSURE"]    = new BandRange(14, 14, 35, 35),

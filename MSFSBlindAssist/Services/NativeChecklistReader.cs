@@ -12,19 +12,15 @@ namespace MSFSBlindAssist.Services;
 /// <summary>
 /// The aircraft's OWN checklist, read out of the package it shipped in.
 ///
-/// ⚠️ THIS EXISTS BECAUSE THE AEROPLANE HAD BEEN TELLING US THINGS NOBODY READ. Every MSFS
-/// aircraft may ship a native checklist — plain XML under <c>SimObjects/Airplanes/&lt;model&gt;/
-/// Checklist/</c> — and the COWS DA40's carries not only its two dozen procedures but a "Tips
-/// and help" page holding the vendor's own operating knowledge: warm-up times, rotate speeds,
-/// the traffic-pattern power settings, that fuel transfer stops itself above ~14 gallons, and
-/// how to reset failures and charge the batteries. Days of this project were spent deriving
-/// by probe what was written down in the package the whole time.
+/// Every MSFS aircraft may ship a native checklist — plain XML under
+/// <c>SimObjects/Airplanes/&lt;model&gt;/Checklist/</c> — and the COWS DA40's carries not only its
+/// two dozen procedures but a "Tips and help" page holding the vendor's own operating
+/// knowledge: warm-up times, rotate speeds, the traffic-pattern power settings, that fuel
+/// transfer stops itself above ~14 gallons, and how to reset failures and charge the batteries.
 ///
-/// It was also the fix for a quieter fault. The old checklist window read a hand-written text
-/// file per aircraft and fell back to the A320's when it had none — so on the DA40 it showed an
-/// AIRBUS checklist. Reading the aeroplane's own is both more correct and less to maintain:
-/// nothing to transcribe, and it follows the aircraft through updates. The DA40's First Officer
-/// builds its read-back checklists and its reference pages from it (<see cref="LoadPages"/>).
+/// Reading the aeroplane's own leaves nothing to transcribe and follows the aircraft through
+/// updates. The DA40's First Officer builds its read-back checklists and its reference pages
+/// from it (<see cref="LoadPages"/>).
 ///
 /// THE SHAPE OF THE FILE, which is Asobo's rather than ours:
 /// <code>
@@ -43,10 +39,8 @@ public static class NativeChecklistReader
     /// <summary>
     /// ⚠️ ASOBO'S CHECKLIST XML DECLARES <c>encoding="Windows-1252"</c> (both COWS DA40 files do),
     /// and .NET reads no Windows code page until a provider is registered. Without it every
-    /// <see cref="XDocument.Load(string)"/> threw "'Windows-1252' is not a supported encoding name",
-    /// the catch logged it at Debug, and the reader answered "no checklist" for an aeroplane that
-    /// ships one: the checklist window fell back to its bundled file, and the DA40 First Officer opened
-    /// with no read-backs at all, and nobody heard a thing (DA40S-14).
+    /// <see cref="XDocument.Load(string)"/> throws "'Windows-1252' is not a supported encoding name"
+    /// and the reader answers "no checklist" for an aeroplane that ships one (DA40S-14).
     /// Registering is idempotent and process-wide; every load goes through <see cref="LoadDocument"/>.
     /// </summary>
     static NativeChecklistReader() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -59,9 +53,8 @@ public static class NativeChecklistReader
     /// root each simulator's UserCfg.opt names, then the default Community folders of both
     /// simulators and the Store layout, which cover a config that is missing or unreadable.
     ///
-    /// ⚠️ THE DEFAULTS ALONE MISSED EVERY PILOT WHO CHOSE WHERE PACKAGES GO — the simulator
-    /// asks on first launch, so that is common — and the checklist window then said the
-    /// aeroplane ships no checklist. The root is read the way the scenery census reads it:
+    /// ⚠️ The defaults alone miss every pilot who chose where packages go, which is common, as
+    /// the simulator asks on first launch. The root is read the way the scenery census reads it:
     /// the ACTIVE key only, never <c>InstalledPackagesPathNextBoot</c>, because the
     /// simulator writes that line the moment a new folder is picked, before anything has
     /// moved there. Official holds a Marketplace copy (Official\OneStore, Official\Steam)
@@ -232,15 +225,9 @@ public static class NativeChecklistReader
 
             var lines = new List<NativeChecklistLine>();
 
-            // ⚠️ A CHECKPOINT CAN SIT INSIDE A <Block>, AND WALKING ONLY THE PAGE'S DIRECT
-            // CHILDREN THREW AWAY NEARLY HALF THE DOCUMENT. Measured against the two files
-            // this reader was written for: the DA40-XLS has 220 checkpoints of which only
-            // 115 are direct children — the other 105 are the cruise power table (four
-            // blocks, 51 rows of manifold pressure and fuel flow by altitude), the three
-            // start procedures (cold, flooded/hot, reprime), the weights, the stall and
-            // operating speeds, the climb figures, and the whole Starting tips and Leaning
-            // sets. The NG loses 29 of 137 the same way, including its own weights, speeds
-            // and the High Altitude operations notes.
+            // ⚠️ A checkpoint can sit inside a <Block>: walking only the page's direct children
+            // loses 105 of the DA40-XLS's 220 checkpoints (the cruise power table, the three
+            // start procedures, the weights and speeds) and 29 of the NG's 137.
             //
             // Blocks are ONE LEVEL DEEP in both files and each carries its own SubjectTT,
             // which is a real heading ("Cruise:65%, 9.5gph (Best Power)") and reads as one.

@@ -6,34 +6,27 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// <summary>
 /// Simulation → the failure panels, plus Engine Damage and Reset.
 ///
-/// COWS ships a Failures.txt, and it is NOT the whole story for this airframe: it is
-/// largely the LYCOMING's list — magnetos, mixture and propeller cables, manifold
+/// COWS ships a Failures.txt, and it is not the whole story for this airframe: it is
+/// largely the Lycoming's list — magnetos, mixture and propeller cables, manifold
 /// pressure, CHT and EGT — none of which an AE300 diesel has. The NG's own failures are in
 /// the L:var table and not in that document at all: the FADEC's crank, cam and boost
-/// sensors, each duplicated PER ECU; the two power-lever channels; the wastegate and
+/// sensors, each duplicated per ECU; the two power-lever channels; the wastegate and
 /// turbocharger; the glow plugs; the coolant loop. So the panels are built from the
-/// aircraft's variables and the document is used for the WORDING, which is the right way
-/// round.
+/// aircraft's variables and the document is used for the wording.
 ///
-/// THREE SHAPES OF FAILURE, and the document is explicit about all three:
-///   - a flag, set to 1;
-///   - a mode, where each number is a DIFFERENT failure of the same part;
-///   - a factor from 0 to 1, "0.2 = 20% output reduced".
-/// The factors are offered as a PERCENTAGE and divided by 100 on the way out, because
-/// "0.35" is not how a pilot thinks about a 35 % blocked injector.
+/// Two shapes of failure row: a flag, set to 1, and a mode, where each number is a different
+/// failure of the same part. The document also describes factors from 0 to 1 ("0.2 = 20%
+/// output reduced"); check how the model reads one before offering a severity.
 ///
-/// THE RESET VARIABLE IN THE VENDOR DOCUMENT DOES NOT EXIST. Failures.txt says
-/// "L:FAILURES_RESET = 1 can be set to reset all failures". Nothing reads it. The model
-/// writes L:RESET_FAILURES — the same two words the other way round — and verified live,
-/// setting FAILURES_RESET left a raised failure raised while RESET_FAILURES cleared it.
-/// There is also L:RESET_DAMAGE, and L:RESET_ALL which does both.
+/// ⚠️ Never write L:FAILURES_RESET, which Failures.txt gives as "can be set to reset all
+/// failures": nothing reads it. The model's own is L:RESET_FAILURES (verified live: only that
+/// one clears a raised failure). There is also L:RESET_DAMAGE, and L:RESET_ALL which does both.
 ///
-/// The aeroplane has its OWN emergency reset, and it is a real cockpit action rather than
-/// a menu: engine master OFF with the ECU TEST button held for eight ticks clears the
-/// failures, resets the battery and pushes the PFD and MFD breakers back in.
+/// The aeroplane has its own emergency reset, a real cockpit action rather than a menu: engine
+/// master OFF with the ECU TEST button held for eight ticks clears the failures, resets the
+/// battery and pushes the PFD and MFD breakers back in.
 ///
-/// Every failure announces. A failure appearing without being asked for is the single most
-/// important background change this aeroplane can produce.
+/// Every failure announces.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -60,13 +53,12 @@ public partial class CowsDA40Definition
             AddFailureModes(v, "DA40_FAIL_THERM_COOL", "FAILURES_THERMOSTAT:1", "Coolant Thermostat",
             new Dictionary<double, string> { [0] = "Normal", [1] = "Stuck closed", [2] = "Stuck open", [3] = "Stuck as is" });
             AddFailureFlag(v, "DA40_FAIL_WATER_PUMP", "FAILURES_WATER_PUMP:1", "Water Pump");
-            // ⚠️ ON/OFF, NOT A SEVERITY - these three were offered as percentages and never were.
-            // The model reads the coolant leak as "== 1" (Failures.xml: only then does
-            // ENG_COOLANT_LEAK:1 climb), the turbo as "nonzero" (Logic: damage grows) and the
-            // boost leak as "nonzero" (Logic: the turbo spool-up branch is skipped), in 1.1.5
-            // and 1.2.0 alike, and the random picker writes 1. So "30 percent" stored 0.3: a
-            // coolant leak that read back as set and did nothing at all, and turbo and boost
-            // failures that were simply full (measured live on the NG, 2026-10-05).
+            // ⚠️ The coolant leak, turbo and boost leak are on/off, never a severity. The model
+            // reads the coolant leak as "== 1" (Failures.xml: only then does ENG_COOLANT_LEAK:1
+            // climb), the turbo as "nonzero" (Logic: damage grows) and the boost leak as
+            // "nonzero" (Logic: the turbo spool-up branch is skipped), and the random picker
+            // writes 1. A coolant leak set to 0.3 reads back as set and does nothing (measured
+            // live on the NG, 2026-10-05).
             AddFailureFlag(v, "DA40_FAIL_COOLANT_LEAK", "FAILURES_COOLANT_LEAK:1", "Coolant Leak");
             AddFailureFlag(v, "DA40_FAIL_OIL_P_SENSOR", "FAILURES_OIL_P_SENSOR:1", "Oil Pressure Sensor");
             AddFailureFlag(v, "DA40_FAIL_OIL_T_SENSOR", "FAILURES_OIL_TEMP_SENSOR:1", "Oil Temperature Sensor");
@@ -76,8 +68,8 @@ public partial class CowsDA40Definition
             // The propeller governor, by the model's own three branches (NG Logic 786ff):
             // 1 stops the governor's oil flow, so the blades hold the pitch they have; 2
             // starves the coarse side, so the governor cannot pull the pitch coarser against
-            // an overspeed; 3 — new in COWS 1.2.0, with the governor's actuator motor —
-            // freezes the governor's target rpm where it is. The random picker raises 1 and 2.
+            // an overspeed; 3, the governor's actuator motor, freezes the governor's target rpm
+            // where it is. The random picker raises 1 and 2.
             AddFailureModes(v, "DA40_FAIL_PROP_COMBINED", "FAILURES_PROP:1", "Propeller Governor",
                 new Dictionary<double, string>
                 {
@@ -115,25 +107,16 @@ public partial class CowsDA40Definition
 
         // ---------- Indication Failures ----------
         //
-        // ⚠️ THE TWO AIRFRAMES HAVE DIFFERENT INDICATION FAILURES AND THIS BLOCK WAS THE
-        // NG'S ON BOTH. Grepped out of each model's own XML, the sets overlap in five and
-        // then diverge completely:
+        // ⚠️ The two airframes have different indication failures. From each model's own XML:
         //
         //   shared   OP, OT, AMPS, VOLT, FUEL:1, FUEL:2
         //   NG only  FUEL_T:1, FUEL_T:2, GT (gearbox), WT (coolant)
         //   XLS only CHT:1-4, EGT:1-4, FF, FP, MAP, RPM
         //
-        // So the XLS was carrying FOUR rows that can never read anything but "No failure" -
-        // the phantom trap this file's own history warns about, where a pilot scans a row
-        // and is reassured about a system nothing watches - and was MISSING ELEVEN that
-        // really fire, including the tachometer, the manifold pressure and the fuel flow,
-        // which are the three numbers its cruise tables are entered with, and the eight
-        // per-cylinder temperatures the lean assist is read from.
-        //
-        // It matters more here than anywhere else on this aeroplane because of the DISP_
-        // rule: a failed indication ZEROES the variable MSFSBA reads while the engine runs
-        // on perfectly, so without a row the reading simply becomes 0 and there is nothing
-        // to tell that from a real zero.
+        // A row on the wrong airframe can never read anything but "Normal". A missing one
+        // matters because of the DISP_ rule (DA40E-9): a failed indication zeroes the variable
+        // MSFSBA reads while the engine runs on, and without a row nothing tells that from a
+        // real zero.
         AddFailureFlag(v, "DA40_FAIL_DISP_OP", "FAILURES_SENS_OP", "Oil Pressure");
         AddFailureFlag(v, "DA40_FAIL_DISP_OT", "FAILURES_SENS_OT", "Oil Temperature");
         AddFailureFlag(v, "DA40_FAIL_DISP_AMPS", "FAILURES_SENS_AMPS", "Ammeter");
@@ -210,23 +193,17 @@ public partial class CowsDA40Definition
             AddFailureFlag(v, "DA40_FAIL_BLOCK", "FAILURES_BLOCK:1", "Engine Block");
 
             // The fuel system and the two fuel pumps, which the random picker raises (picks
-            // 27, 28 and 29) and nothing here reported. Each wears its own damage
-            // accumulator — DAMAGE_FUEL:1 above 2000 rpm, DAMAGE_FUEL:11 / :12 while pump 1
-            // (circuit 50) or pump 2 (circuit 51) runs — and those feed the HEALTH_FUEL rows
-            // the ECU panel already shows. Found by CowsDA40FailureCoverageTests.
+            // 27, 28 and 29). Each wears its own damage accumulator — DAMAGE_FUEL:1 above 2000
+            // rpm, DAMAGE_FUEL:11 / :12 while pump 1 (circuit 50) or pump 2 (circuit 51) runs
+            // — and those feed the HEALTH_FUEL rows the ECU panel shows.
             AddFailureFlag(v, "DA40_FAIL_FUEL_SYSTEM", "FAILURES_FUEL:1", "Fuel System");
             AddFailureFlag(v, "DA40_FAIL_FUEL_PUMP_1", "FAILURES_FUEL:11", "Fuel Pump 1");
             AddFailureFlag(v, "DA40_FAIL_FUEL_PUMP_2", "FAILURES_FUEL:12", "Fuel Pump 2");
         }
 
-        // ⚠️ THREE OF THESE CARRY A ":1" AND IT IS LOAD-BEARING. The oil pump, the engine
-        // block and the bypass are read by the aeroplane as FAILURES_OIL:1,
-        // FAILURES_BLOCK:1 and FAILURES_BYPASS:1; MSFSBA wrote the UNINDEXED name, which
-        // is a different variable that nothing reads. Measured before the fix: arming the
-        // oil pump failure with the engine running left oil pressure at 2.41 bar and then
-        // 2.40 eight seconds later - it did nothing at all, which is exactly how it was
-        // reported. A write-stick test cannot catch this; only reading what the MODEL
-        // reads can.
+        // ⚠️ The ":1" is load-bearing: the aeroplane reads FAILURES_OIL:1, FAILURES_BLOCK:1 and
+        // FAILURES_BYPASS:1, and the unindexed name is a different variable that nothing reads.
+        // A write-stick test cannot tell them apart; only what the model reads can.
 
         // ---------- Breaker trips ----------
         // Each named after the placard of the breaker it pops (DA40BreakerPlacards). ⚠️ Not
@@ -267,32 +244,15 @@ public partial class CowsDA40Definition
 
         // ---------- Reset ----------
 
-        // THE VENDOR DOCUMENT IS WRONG HERE. Failures.txt says
-        // "L:FAILURES_RESET = 1 can be set to reset all failures"; nothing in the model
-        // reads that variable. The model's own reset writes L:RESET_FAILURES - the same
-        // two words the other way round - and setting FAILURES_RESET was verified live to
-        // leave a raised failure raised, while RESET_FAILURES cleared it.
-        // The MFD's own Reset Menu offers SIX resets, not three. MSFSBA shipped the three
-        // that clear FAILURES and stopped there, which left a blind pilot unable to reach
-        // the three that clear STATE - and state is what actually strands the aeroplane.
-        // Found live at VCBI: a saved state restored FLAT batteries (all three capacities
-        // at 0 against factory 230/140/20), so the ECU could never power and nothing would
-        // crank, and no amount of reloading helped because the state was reloaded with it.
-        // "Reset: ECU" then cleared an ECU A FAIL that the AFM's own clearing procedure -
-        // run twice, correctly - could not. The names come from the MFD plugin's own menu.
+        // The names come from the MFD plugin's own Reset Menu. It clears state as well as
+        // failures, and state is what strands the aeroplane: a saved state can restore flat
+        // batteries (all three capacities at 0 against factory 230/140/20), so the ECU never
+        // powers and nothing cranks, and reloading does not help because the state reloads too.
         //
-        // ⚠️ AND THE MENU IS NOT THE SAME ON BOTH AIRFRAMES. The COWS POH lists it per
-        // variant (Section I, "Reset menu"), and a scan of the two installed packages
-        // agrees exactly: RESET_ECU and RESET_WIRE appear in the NG's XML 4 and 3 times and
-        // in the XLS's NOT AT ALL, while RESET_FLOOD and RESET_PLUGS appear in the XLS's 3
-        // and 2 times and in the NG's not at all. MSFSBA gave BOTH variants the NG set, so
-        // on the XLS two buttons wrote L:vars that do not exist - a press that announces
-        // "ECUs reset" and does nothing - and the two the XLS really has were unreachable.
-        //
-        // Losing those two is the expensive half. The XLS is the variant that can be
-        // FLOODED - its own start procedure is written around not flooding it - and it is
-        // the one that FOULS PLUGS, which MSFSBA reports per plug on the Mixture panel with
-        // no way to clear. Both are the aircraft's own documented way out.
+        // ⚠️ The menu is not the same on both airframes (COWS POH Section I, "Reset menu", and
+        // the two installed packages agree): RESET_ECU and RESET_WIRE exist only on the NG,
+        // RESET_FLOOD and RESET_PLUGS only on the XLS. On the wrong airframe a button would
+        // announce a reset and do nothing, so ResetControlsFor splits them.
         AddResetButton(v, "DA40_FAIL_RESET", "Clear Failures");
         AddResetButton(v, "DA40_FAIL_RESET_DAMAGE", "Clear Engine Damage");
         AddResetButton(v, "DA40_FAIL_RESET_BATT", "Reset Batteries");
@@ -322,22 +282,10 @@ public partial class CowsDA40Definition
 
 
     /// <summary>
-    /// A failure that POPS A BREAKER, which is a different thing from the breaker being
-    /// pulled and deserves its own name for it.
-    ///
-    /// The aeroplane models thirty of these and MSFSBA offered none, which is a large part
-    /// of the gap between the 79 failures it exposed and the "130+ random failures" COWS
-    /// advertises. They genuinely work - the starter one is read right beside the write
-    /// that trips CB_STR - and they are the mechanism behind a breaker popping in flight
-    /// rather than a pilot pulling it.
-    ///
-    /// No " Failure" suffix here: "Starter Breaker Trip" already says what it is, and
-    /// "Starter Breaker Trip Failure" says it twice.
-    /// </summary>
-    /// <summary>
-    /// A breaker trip, named after the PLACARD of the breaker it pops — or, for an overload
-    /// that pops none, the vendor's designation (DA40BreakerPlacards.TripLabel). Internal so
-    /// the XLS's own trips go through the same naming.
+    /// A failure that pops a breaker in flight, which is a different thing from a pilot pulling
+    /// it. Named after the PLACARD of the breaker it pops — or, for an overload that pops none,
+    /// the vendor's designation (DA40BreakerPlacards.TripLabel) — with no " Failure" suffix.
+    /// Internal so the XLS's own trips go through the same naming.
     /// </summary>
     internal static void AddBreakerTrip(Dictionary<string, SimVarDefinition> v, string key,
         string lvar, bool isNg)
@@ -593,9 +541,8 @@ public partial class CowsDA40Definition
     {
         var d = new Dictionary<string, List<string>>();
 
-        // ⚠️ THE XLS GETS ITS OWN THREE, NOT NONE. These used to be NG-only outright, so the
-        // XLS had no engine, fuel or damage failures at all - see CowsDA40Definition.XlsFailures.
-        // Only the FADEC panel is genuinely NG-only; a Lycoming has no ECU.
+        // The XLS has its own engine, fuel and damage panels (CowsDA40Definition.XlsFailures).
+        // Only the FADEC panel is NG-only; a Lycoming has no ECU.
         d[SimEnginePanel] = isNg
             ? new List<string>(SimEngineControls)
             : XlsEngineFailureControls();
@@ -608,7 +555,7 @@ public partial class CowsDA40Definition
         d[SimSystemsPanel] = new List<string>(SimSystemsControls);
         d[SimLightsPanel] = new List<string>(SimLightsControls);
         d[SimBrakesPanel] = new List<string>(SimBrakesControls);
-        // ⚠️ THE XLS HAS NO SETTABLE DAMAGE CONTROL AT ALL - its damage is an accumulator,
+        // ⚠️ The XLS has no settable damage control at all - its damage is an accumulator,
         // not a switch - so the panel is display-only and its entry here must still EXIST
         // and be empty, or MainForm's panel build early-returns and the panel renders
         // nothing. The readings themselves are XlsDamageDisplay(), added as display rows.

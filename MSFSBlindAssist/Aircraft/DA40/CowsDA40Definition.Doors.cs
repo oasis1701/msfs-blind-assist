@@ -18,12 +18,11 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// THE AEROPLANE REFUSES ABOVE 30 KNOTS, and does it twice over. The click code is gated
 /// on `(A:RELATIVE WIND VELOCITY BODY Z, Knots) abs 30 <=`, so a door will not open into
 /// a slipstream; and a 1 Hz Update SLAMS a fully-open canopy or rear door shut the moment
-/// relative wind reaches 30. A blind pilot pressing the control and hearing nothing change
-/// would have no idea which of those had happened, so the relative wind is on the scan and
-/// the refusal is spoken rather than silent.
+/// relative wind reaches 30. So the relative wind is on the scan and the refusal is spoken
+/// rather than silent.
 ///
-/// The doors report a PERCENTAGE, not a flag - they travel - so mid-travel reads as
-/// "Opening" rather than rounding to one end or the other.
+/// The doors report a PERCENTAGE, not a flag - they travel - so mid-travel reads on the scan
+/// as "Moving" rather than rounding to one end or the other.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -55,11 +54,10 @@ public partial class CowsDA40Definition
 
         // ---------- Status ----------
 
-        // Where each opening ACTUALLY is. The control is a two-state combo, so it can only
-        // ever say Closed or Open; a door that is travelling is neither, and rounding it
-        // to an end would be a lie at exactly the moment the pilot is listening. These are
-        // OnRequest deliberately: two CONTINUOUS variables sharing one SimVar name would
-        // collide in the continuous batch and shift every later variable's slot.
+        // Where each opening actually is. The control is a two-state combo, so it can only
+        // ever say Closed or Open; a door that is travelling is neither. These are OnRequest
+        // deliberately: two CONTINUOUS variables sharing one SimVar name would collide in the
+        // continuous batch and shift every later variable's slot (VAR-7).
         AddDoorPosition(v, "DA40_DOOR_CANOPY_POS", 2, "Canopy");
         AddDoorPosition(v, "DA40_DOOR_REAR_POS", 3, "Rear Canopy");
         AddDoorPosition(v, "DA40_DOOR_STORM_L_POS", 6, "Left Window");
@@ -73,8 +71,8 @@ public partial class CowsDA40Definition
             Type = SimVarType.SimVar,
             Units = "knots",
             // Cached (silent - SilentCachedReadouts) because the door handler checks it
-            // against the 30-knot limit. OnRequest it was never cached, read as 0, and the
-            // refusal could never be explained.
+            // against the 30-knot limit. Never OnRequest: it would not be cached, would read
+            // as 0, and the refusal could never be explained.
             UpdateFrequency = UpdateFrequency.Continuous,
             IsAnnounced = true,
             RenderAsReadOnlyStatus = true,
@@ -157,25 +155,13 @@ public partial class CowsDA40Definition
             return true;
         }
 
-        // FIRE THE TOGGLE UNCONDITIONALLY. A two-state combo only reaches this method when
-        // the SELECTION CHANGED, so the pilot has by definition asked for the state the
-        // door is not in, and a toggle is always the right action.
-        //
-        // The first version compared the request against the door's cached position first,
-        // and that is exactly what broke closing: every door opened and none would shut.
-        // A comparison here can only ever be wrong in one of two ways - the cache misses
-        // and the door looks closed when it is open, or the position is mid-travel and
-        // neither branch describes it - and both failures are silent.
-        // ⚠️ UNIQUE, NOT PLAIN, AND THIS IS WHY CLOSING FAILED. Opening a door and then
-        // closing it sends the SAME calculator string twice running - "2 (>K:TOGGLE_
-        // AIRCRAFT_EXIT)" both times - and MobiFlight coalesces byte-identical consecutive
-        // commands, so the second was dropped and the door stayed open. Reported from the
-        // cockpit exactly as it behaves: the canopy would not shut, and doing the REAR door
-        // in between made it work, because that broke the identical pair.
-        //
-        // This codebase's own invariant already said every valueless calc write goes
-        // through the unique form. This call was the exception that proved it, again - the
-        // same trap as the squawk keypad, the softkeys and the wiper switch.
+        // Fire the toggle unconditionally. A two-state combo only reaches this method when the
+        // selection changed, so the pilot has asked for the state the door is not in. Never
+        // compare against the cached position first: a cache miss or a door mid-travel makes
+        // the comparison wrong, and the door silently does not move.
+        // ⚠️ Unique, never plain: opening and then closing a door sends the same calculator
+        // string twice running, MobiFlight drops the second, and the door stays open (VAR-4,
+        // DA40F-4).
         simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{exit} (>K:TOGGLE_AIRCRAFT_EXIT)"));
         return true;
     }
@@ -190,9 +176,7 @@ public partial class CowsDA40Definition
     {
         displayText = "";
 
-        // The CONTROL as well as the position readout. Both carry a percentage and neither
-        // should ever say one: a pilot asked for open or closed and that is the whole of
-        // what a door has to tell them.
+        // The control carries a percentage too, and must never say one: only open or closed.
         if (DoorAnnounceKeys.Contains(varKey))
         {
             displayText = value > 0.5 ? "Open" : "Closed";

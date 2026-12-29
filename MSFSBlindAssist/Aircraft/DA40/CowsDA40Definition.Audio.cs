@@ -89,16 +89,10 @@ public partial class CowsDA40Definition
 
         // ---------- Status ----------
 
-        // ⚠️ NO SECOND DEFINITION OF A SIMVAR THE RADIOS PANEL ALREADY OWNS. These two keys
-        // used to re-register COM ACTIVE FREQUENCY:1 and :2, which the Radios panel already
-        // carries as DA40_RADIO_COM1_ACTIVE / _COM2_ACTIVE - one Continuous on its own
-        // SIM_FRAME subscription, the other OnRequest, both asking the sim for the same
-        // name. The Radios panel then read "COM 2 Active: --, NAV 1 Active: --, NAV 2
-        // Active: --" while the Audio panel showed those very frequencies correctly.
-        //
-        // The house rule is one key per SimVar (VarNameCollisionTests exists for the batch
-        // form of this), and a display row does not need a definition of its own - it needs
-        // a KEY, and the Radios panel's keys are the ones being kept up to date.
+        // The active frequencies are the Radios panel's own keys (DA40_RADIO_COM1_ACTIVE /
+        // _COM2_ACTIVE), listed in AudioDisplay. Never define COM ACTIVE FREQUENCY:n a second
+        // time here: with two definitions of one SimVar the Radios panel's rows read "--". A
+        // display row needs a key, not a definition of its own.
 
         // ---------- The GMA 1347 keys, named as printed ----------
         foreach (var key in GmaKeys)
@@ -119,13 +113,12 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// ⚠️ THE FOUR COM AUDIO CONTROLS ARE ONE SYSTEM IN THE SIM. Setting COM2 receive on
-    /// also set COM RECEIVE ALL (measured, AS1000_MID_COM_2 = 1, NG, 2026-10-06), choosing
-    /// Monitor Both moves COM RECEIVE:2, and a MIC selection moves the receive flags. So a
-    /// pilot setting one of them heard the others "change" too - a direct interaction spoken
-    /// as if it were somebody else's (CORE-7). After MSFSBA writes one, the others' changes
-    /// are kept quiet for <see cref="ComAudioGraceMs"/>; a change from the cockpit or
-    /// hardware, with no write of ours behind it, still speaks.
+    /// The four COM audio controls are one system in the sim. Setting COM2 receive on also sets
+    /// COM RECEIVE ALL (measured, AS1000_MID_COM_2 = 1, NG, 2026-10-06), choosing Monitor Both
+    /// moves COM RECEIVE:2, and a MIC selection moves the receive flags. After MSFSBA writes
+    /// one, the others' changes are kept quiet for <see cref="ComAudioGraceMs"/>, or the pilot
+    /// would hear a direct interaction as somebody else's change (CORE-7); a change from the
+    /// cockpit or hardware, with no write of ours behind it, still speaks.
     /// </summary>
     internal static readonly string[] ComAudioKeys =
     {
@@ -204,9 +197,8 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// Frequencies, rendered here rather than by Format. Format is not enough for these -
-    /// live, COM 1 read "128" and COM 2 "125" with Format set to F3 - which is the same
-    /// trap the A380's RMP readouts hit and the same remedy: a display override.
+    /// Frequencies, rendered here rather than by Format, which is not enough for these: with
+    /// Format F3 the rows still read whole megahertz ("128"), as on the A380's RMP readouts.
     /// </summary>
     private bool TryGetAudioDisplayOverride(string varKey, double value, out string displayText)
     {
@@ -280,11 +272,11 @@ public partial class CowsDA40Definition
             if (key.VarKey != varKey) continue;
             int on = value >= 0.5 ? 1 : 0;
 
-            // ⚠️ THE RADIO YOU TRANSMIT ON IS ALWAYS HEARD. Turning COM1 off while COM1 MIC is
+            // The radio you transmit on is always heard. Turning COM1 off while COM1 MIC is
             // selected leaves COM RECEIVE:1 at 1 (measured on the XLS, 2026-10-06; COM2 the same
             // way round), as on a real GMA 1347, and choosing a MIC turns the other radio's
-            // receive off. The write still goes out - the aeroplane decides - but a key that
-            // did nothing must say why, or it reads as broken.
+            // receive off. The write still goes out - the aeroplane decides - and the reason is
+            // spoken, or the key reads as broken.
             if (on == 0 && TransmitRadioOf(simConnect) is int tx && ReceiveKeyRadio(varKey) == tx)
             {
                 announcer.AnnounceImmediate($"COM{tx} is the transmitting radio and is always heard.");

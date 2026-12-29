@@ -195,9 +195,9 @@ public partial class CowsDA40Definition
         }
         if (varKey != "DA40_XLS_AUTO_START") return false;
 
-        // What the aircraft's own Ctrl+E binding writes (Inputs.xml 79). Measured: the
-        // K-event route started the engine once and then not again - INPUT_START decayed
-        // to noise with the counter at 0 - while this write walked the script every time.
+        // What the aircraft's own Ctrl+E binding writes (Inputs.xml 79). ⚠️ Never the K-event
+        // route: measured, it starts the engine once and then not again (INPUT_START decays
+        // to noise with the counter at 0), while this write walks the script every time.
         // Byte-identical every press, so unique. Nothing spoken here: the button speaks
         // itself, and the script narrates from its first step within the second.
         simConnect.ExecuteCalculatorCodeUnique("1 (>L:INPUT_START, percent)");

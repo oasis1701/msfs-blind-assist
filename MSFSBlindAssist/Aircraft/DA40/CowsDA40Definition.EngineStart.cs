@@ -22,7 +22,7 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///    It is computed from ELECTRICAL MASTER BATTERY and GENERAL ENG STARTER; writing it
 ///    does nothing. It is offered here purely as a status readout, and it genuinely
 ///    reads 2 while cranking.
-///  • The write path is K:SET_STARTER1_HELD — 1 engages, 0 releases. The model
+///  • The write path is L:STARTER_SPAD:1 (DA40E-12) — 1 engages, 0 releases. The model
 ///    AUTO-RELEASES once the engine catches (observed at t+1s), which mirrors the real
 ///    spring-loaded key being let go.
 ///  • Glow plugs are L:GLOW_ON:1 with L:START_GLOW_TIMER:1 / L:START_GLOW_TEMP:1.
@@ -59,16 +59,12 @@ public partial class CowsDA40Definition
 
     // ---------- Is the engine running? ----------
     //
-    // ⚠️ ON THE NG, GENERAL ENG COMBUSTION DOES NOT SAY, IN EITHER DIRECTION. COWS drives the
-    // engine's RPM itself and the sim's combustion flag is left to wander: with the Engine
-    // Master switched OFF in cruise the RPM was 0 within six seconds and the flag stayed 1 - for
-    // eight seconds in one test and for SEVEN MINUTES in another - and after an in-flight
-    // reposition the flag fell to 0 for two and a half minutes while the engine ran at
-    // 2,000-2,300 RPM and made power (measured 2026-10-12; the flag read AND the RPM said
-    // "Engine: Stopped" to a pilot whose engine was running). So the NG's running state is the
-    // crankshaft alone: running above 400 RPM, stopped under 200 (the gap is hysteresis, so a
-    // start's cranking speed cannot read as running). COWS's prop does not windmill - it
-    // stopped within six seconds of the master going off in cruise - so RPM cannot read a dead
+    // ⚠️ On the NG, GENERAL ENG COMBUSTION does not say, in either direction (DA40E-16). COWS drives
+    // the engine's RPM itself and leaves the sim's flag to wander: it stayed 1 for seven minutes
+    // after a stop, and fell to 0 for two and a half minutes with the engine at 2,000-2,300 RPM.
+    // So the NG's running state is the crankshaft alone: running above 400 RPM, stopped under 200
+    // (the gap is hysteresis, so a start's cranking speed cannot read as running). COWS's prop
+    // does not windmill - it stopped within six seconds of the master going off in cruise - so RPM cannot read a dead
     // engine as running. The XLS keeps the flag alone: its piston engine's flag follows combustion.
     internal const double EngineRunningRpm = 400;
     internal const double EngineStoppedRpm = 200;
@@ -122,12 +118,11 @@ public partial class CowsDA40Definition
         // toggle. After switching, lower the Engine Master switch guard with the toggle
         // in the desired position."
         //
-        // ⚠️ THE SWITCH IS RECIP ENG ENGINE MASTER SWITCH:1, NOT THE ALTERNATOR. The model's
-        // master is the stock ASOBO_ENGINE_Switch_Master_Template (that SimVar), and COWS's
-        // logic then connects GENERAL ENG MASTER ALTERNATOR:1 behind it only while the ECU
-        // bus is above 17 V. Reading the alternator, the row said "Engine Master: Off" and
-        // "On" again on every start, as cranking sagged the bus, with the switch untouched
-        // (measured live at LOWG, 2026-10-12). The write was always ENGINE_MASTER_1_SET.
+        // ⚠️ The switch is RECIP ENG ENGINE MASTER SWITCH:1, not the alternator (DA40E-15). The
+        // model's master is the stock ASOBO_ENGINE_Switch_Master_Template (that SimVar), and
+        // COWS's logic then connects GENERAL ENG MASTER ALTERNATOR:1 behind it only while the ECU
+        // bus is above 17 V, so the alternator drops out on every start as cranking sags the bus.
+        // The write is ENGINE_MASTER_1_SET.
         v["DA40_START_ENGINE_MASTER"] = new SimVarDefinition
         {
             Name = "RECIP ENG ENGINE MASTER SWITCH:1",
@@ -205,17 +200,8 @@ public partial class CowsDA40Definition
             }
         };
 
-        // ⚠️ THE GLOW LAMP GOING OUT IS A CUE TO ACT, so it speaks.
-        //
-        // The AFM start is: engine master on, WAIT for the glow annunciation to go out,
-        // then crank. A sighted pilot is interrupted by that lamp extinguishing whether
-        // they were watching for it or not - it is the whole reason they are sitting there
-        // - so by this aircraft's own announcement rule it has to interrupt a blind pilot
-        // too. It was OnRequest, which meant it only ever appeared in the Engine Start
-        // panel's scan and a pilot had to sit on that panel pressing F5 to catch it.
-        //
-        // It is a described STATE and not a moving number, so it does not fall foul of the
-        // numeric-silence rule that keeps temperatures and voltages quiet.
+        // The glow lamp going out is a cue to act, so it speaks (DA40E-8). The AFM start is:
+        // engine master on, WAIT for the glow annunciation to go out, then crank.
         v["DA40_START_GLOW_ON"] = new SimVarDefinition
         {
             Name = "GLOW_ON:1",
@@ -234,10 +220,8 @@ public partial class CowsDA40Definition
         v["DA40_START_COMBUSTION"] = new SimVarDefinition
         {
             Name = "GENERAL ENG COMBUSTION:1",
-            // ⚠️ "Engine Running: Running". The label asked the question the value already
-            // answers, so the row said the same word twice - and "Engine Running: Stopped"
-            // reads as a contradiction. The label names the SUBJECT; the value carries the
-            // state, which is the convention every other row here follows.
+            // The label names the subject and the value carries the state: "Engine Running:
+            // Stopped" reads as a contradiction.
             DisplayName = "Engine",
             Type = SimVarType.SimVar,
             Units = "bool",
@@ -308,8 +292,7 @@ public partial class CowsDA40Definition
     /// That event is INERT on this airframe — measured live: writing STARTER_SPAD:1 = 1
     /// moves the key mirror <c>L:STARTER_SWITCH</c> to 2 (START), while firing
     /// SET_STARTER1_HELD down the same calculator path leaves it at 1 (still just ON).
-    /// The vendor's own <c>DA40 LVAR bindings.txt</c> names STARTER_SPAD as the input;
-    /// the event was an assumption and it never worked.
+    /// The vendor's own <c>DA40 LVAR bindings.txt</c> names STARTER_SPAD as the input.
     ///
     /// STARTER_SWITCH is a READ-ONLY MIRROR and must never be written: the model
     /// recomputes it every frame from the electric master and the start input, so a
@@ -333,15 +316,9 @@ public partial class CowsDA40Definition
                 simConnect.SetLVar("MASTER_COVER:1", value >= 0.5 ? 1 : 0);
                 return true;
 
-            // ⚠️ THESE TWO MUST SPEAK, AND THEY ARE A DELIBERATE EXCEPTION TO THE RULE THAT
-            // BUTTON PRESSES ARE NOT ANNOUNCED. That rule exists because a screen reader already
-            // says "button pressed" — which tells a pilot the BUTTON was activated and nothing
-            // whatever about the KEY. The start key is not a button, it is a two-position hold:
-            // the AFM says crank until 500 RPM and then let go, so "am I still cranking?" is the
-            // whole question, and it is the one thing the reader could not answer.
-            //
-            // A sighted pilot has the key in their hand. Reported from the cockpit as exactly
-            // this gap.
+            // These two speak what the screen reader cannot (CORE-7): the start key is a two-position
+            // hold, the AFM says crank until 500 RPM and then let go, and the reader only says that
+            // a button was pressed.
             case "DA40_START_STARTER_ENGAGE":
                 simConnect.ExecuteCalculatorCodeUnique("1 (>L:STARTER_SPAD:1)");
                 announcer.AnnounceImmediate("Cranking");

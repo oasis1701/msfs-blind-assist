@@ -59,9 +59,7 @@ public partial class ValueInputForm : Form
 
         /// <summary>
         /// False for a window of buttons only, with nothing to type: the value box and the range
-        /// line are hidden and focus starts on the first button. The DA40's Ctrl+P window read
-        /// "nothing value, edit, Enter nothing value and press Enter to set" (2026-10-27).
-        /// Default true, so every other window is unchanged.
+        /// line are hidden and focus starts on the first button (the DA40's Ctrl+P window).
         /// </summary>
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public bool ShowValueField { get; set; } = true;
@@ -78,17 +76,9 @@ public partial class ValueInputForm : Form
         internal Action ReturnToPreviousWindow { get; set; }
 
         /// <summary>
-        /// An ADDITIONAL labelled entry beside the main one.
-        ///
-        /// ⚠️ ADDITIVE BY CONSTRUCTION. With no extra fields the offset is zero and every
-        /// control keeps the exact position, tab index and accessible name it had, so a
-        /// dialog that does not ask for extras is unchanged for every other aircraft. That
-        /// is the whole reason this lives here rather than in a DA40-local fork of the form.
-        ///
-        /// It exists because a dialog can genuinely be about TWO numbers: the DA40 has two
-        /// altimeters on two independent transports, and Ctrl+B setting them to one shared
-        /// value could never express "they disagree", which is the state a standby exists
-        /// to reveal.
+        /// An ADDITIONAL labelled entry beside the main one, for a dialog that is about two numbers
+        /// (the DA40's main and standby altimeters). With none, every control keeps its position,
+        /// tab index and accessible name.
         /// </summary>
         public sealed class ExtraFieldDef
         {
@@ -225,7 +215,7 @@ public partial class ValueInputForm : Form
             valueTextBox.KeyDown += ValueTextBox_KeyDown;
 
             // A window with extra fields gives the main box its own Set button, straight after
-            // it in the tab order (it used to come after every extra field's).
+            // it in the tab order.
             if (_extraDefs.Count > 0)
             {
                 mainSetButton = new Button
@@ -331,16 +321,8 @@ public partial class ValueInputForm : Form
                 box.KeyDown += (_, e) => FieldKeyDown(e, field);
                 box.GotFocus += (_, _) => box.SelectAll();
 
-                // ⚠️ ONE BUTTON FOR TWO FIELDS READ AS A BUTTON FOR ONE OF THEM. The shared
-                // "Set" is named after the MAIN parameter, so a two-field dialog announced
-                // "Set Main altimeter setting" - a button that in fact wrote BOTH. Reported
-                // from the cockpit as "there is only a set main button, there's no set
-                // standby button, and you can't set them individually".
-                //
-                // Each extra field now carries its own button, named for the field it
-                // writes, and the shared one is renamed below to say it does all of them.
-                // Additive: a dialog with no extras gets neither change and stays
-                // pixel-identical.
+                // Each extra field carries its own Set button, named for the field it writes; the
+                // shared one below says it sets all of them.
                 int mine = _extraBoxes.Count;
                 var setBtn = new Button
                 {
@@ -361,8 +343,7 @@ public partial class ValueInputForm : Form
 
             // No Set button on a one-field window: Enter in the box sets the value
             // (ValueTextBox_KeyDown). ⚠️ A window with extra fields (the DA40's main and
-            // standby altimeters) keeps its per-field Set buttons and "Set all": they are the
-            // only way to set one field alone (#317's own note for #242).
+            // standby altimeters) keeps its per-field Set buttons and "Set all".
             if (_extraDefs.Count > 0)
             {
                 okButton = new Button
@@ -370,7 +351,6 @@ public partial class ValueInputForm : Form
                     Text = "Set all",
                     Location = new Point(185, 105 + toggleOffset + extraOffset),
                     Size = new Size(80, 30),
-                    // Naming it after the MAIN parameter was the defect: it writes every field.
                     AccessibleName = "Set all fields",
                     TabIndex = tabIdx++
                 };
@@ -541,10 +521,8 @@ public partial class ValueInputForm : Form
         /// Enter sets the field it was pressed in: <paramref name="field"/> 0 is the main box,
         /// 1..n an extra one, -1 the one-field window's single value (unchanged behaviour).
         ///
-        /// ⚠️ ENTER IN THE STANDBY BOX USED TO WRITE BOTH ALTIMETERS. It ran the "Set all" path,
-        /// and every box is pre-filled with its own altimeter's current value rounded to
-        /// hundredths of an inch, so setting the standby also rewrote the main one (a G1000 on
-        /// 1012 hPa, 29.884, was nudged to 29.88). "Set all" is the button for both.
+        /// Never "Set all" from a box: every box is pre-filled with a rounded current value, so
+        /// setting the standby altimeter would also nudge the main one (29.884 to 29.88).
         /// </summary>
         private void FieldKeyDown(KeyEventArgs e, int field)
         {
@@ -607,9 +585,7 @@ public partial class ValueInputForm : Form
 
             SetFieldIndex = index;
             IsValidInput = true;
-            // The main box's text either way. Left unset on a per-field Set of an EXTRA field,
-            // it stayed null, and a caller parsing InputValue first gave up before reading the
-            // field the pilot actually set (the DA40 standby altimeter's Set wrote nothing).
+            // The main box's text either way, so a caller never finds InputValue null.
             InputValue = valueTextBox.Text.Trim();
             _extraValues.Clear();
             for (int i = 0; i < _extraBoxes.Count; i++) _extraValues.Add(_extraBoxes[i].Text.Trim());

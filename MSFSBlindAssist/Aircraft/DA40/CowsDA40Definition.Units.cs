@@ -9,9 +9,9 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// MSFSBA answers in the units the PILOT set on the G1000, not in its own.
 ///
 /// A pilot who switches the MFD's Aux System Setup page to kilograms has said what they
-/// want to hear, and every panel carried on telling them pounds. Same for temperature,
-/// distance and speed, altitude and vertical speed, and fuel. That is the aeroplane
-/// disagreeing with itself, and on a display a blind pilot cannot cross-check.
+/// want to hear, so every panel follows it. Same for temperature, distance and speed,
+/// altitude and vertical speed, and fuel. A panel in other units would be the aeroplane
+/// disagreeing with itself, on a display a blind pilot cannot cross-check.
 ///
 /// WHERE THE SETTINGS LIVE, and why they arrive the way they do. They are not SimVars and
 /// not L:vars: they are Working Title user settings held by the instrument's own
@@ -24,8 +24,7 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// as the MFD's.
 ///
 /// UNTIL A SCRAPE ARRIVES the defaults below stand, and they are the G1000's own factory
-/// defaults — nautical, feet, celsius, pounds, gallons — so a pilot who has changed nothing
-/// hears exactly what they heard before.
+/// defaults — nautical, feet, celsius, pounds, gallons.
 ///
 /// ⚠️ NAV ANGLE IS DELIBERATELY NOT APPLIED, and this is a decision rather than an
 /// omission. Magnetic-to-true is not a unit conversion; it is a change of DATUM that needs
@@ -203,9 +202,8 @@ public partial class CowsDA40Definition
 
     /// <summary>
     /// A temperature DIFFERENCE measured in Fahrenheit degrees (a drop below a peak, a spread),
-    /// in the pilot's unit. ⚠️ Scaled by 5/9 and NEVER offset by 32: the absolute conversion
-    /// in <see cref="TryUnitText"/> turned a 32 F drop into "0 degrees celsius below its peak"
-    /// on the Lean Assist (VCBI, 2026-10-15).
+    /// in the pilot's unit. ⚠️ Scaled by 5/9 and NEVER offset by 32 (DA40A-23): the absolute
+    /// conversion in <see cref="TryUnitText"/> would turn a 32 F drop into 0 degrees celsius.
     /// </summary>
     private string FahrenheitDifferenceText(double deltaF)
     {
@@ -216,9 +214,8 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// The measured conversions, owned here for the whole partial class. Fuel.cs and
-    /// Hotkeys.cs each carried their own copy of the gallons-to-litres factor before this,
-    /// which is one number that has to be right in two places.
+    /// The conversion factors, owned here for the whole partial class: never copy one into
+    /// another partial.
     /// </summary>
     private const double LitresPerGallon = 3.785411784;
     private const double ImperialGallonsPerGallon = 0.83267418;

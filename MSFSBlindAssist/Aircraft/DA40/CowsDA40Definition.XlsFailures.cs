@@ -7,22 +7,17 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// Simulation - the XLS's own Engine Failures, Fuel Failures, Engine Damage and Breaker
 /// Trips. XLS only.
 ///
-/// ⚠️ THE XLS HAD NO ENGINE FAILURE PANELS AT ALL. GetPanelStructure REMOVED "Engine
-/// Failures", "Fuel Failures", "FADEC and Sensors" and "Engine Damage" for this variant -
-/// correctly for the FADEC one, since a Lycoming has no ECU, and WRONGLY for the other
-/// three. The Lycoming is failed in MORE ways than the Austro, not fewer: per-cylinder
-/// failures, per-PLUG magneto failures, a magneto that can stay LIVE when grounded, three
-/// control levers that can each come adrift, and its own fuel and oil failures. None of it
-/// was reachable from MSFSBA.
+/// The Lycoming fails in more ways than the Austro: per-cylinder failures, per-PLUG magneto
+/// failures, a magneto that can stay LIVE when grounded, three control levers that can each
+/// come adrift, and its own fuel and oil failures. Only the NG's "FADEC and Sensors" panel
+/// has no counterpart, since a Lycoming has no ECU.
 ///
-/// Every name here was read out of the XLS model directory and carries its exact index.
-/// Found by diffing FS Copilot's COWS_DA40XLS.yaml against our own variable surface -
-/// enumerated from the BUILT ASSEMBLY, never source text - and then checking each candidate
-/// against the package. That second step is what separates these from the eighteen FS
-/// Copilot names the XLS does not have at all.
+/// Every name here was read out of the XLS model directory and carries its exact index. FS
+/// Copilot's COWS_DA40XLS.yaml is a lead, not evidence: it lists names the XLS does not have,
+/// so check each one against the package (DA40-17).
 ///
-/// ⚠️ EVERY FAILURE IS ANNOUNCED. A failure the pilot is not told about is one they find out
-/// about from the aeroplane's behaviour, which is the thing this app exists to prevent.
+/// Every failure is announced, so the pilot never has to find one out from the aeroplane's
+/// behaviour.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -89,9 +84,9 @@ public partial class CowsDA40Definition
                 $"Cylinder {c} Destroyed");
         }
 
-        // (The per-cylinder and block damage RATES - DAMAGE_CYL_FAC:n, DAMAGE_BLOCK_FAC - are
-        // gone from COWS 1.2.0: the damage now accumulates straight into DAMAGE_CYL:n and
-        // DAMAGE_BLOCK, which the Mixture panel and the Engine Variation panel read.)
+        // (Damage accumulates straight into DAMAGE_CYL:n and DAMAGE_BLOCK, which the Mixture
+        // panel and the Engine Variation panel read. There is no damage RATE to show:
+        // DAMAGE_CYL_FAC:n and DAMAGE_BLOCK_FAC do not exist in COWS 1.2.0.)
 
         // ---------- Magnetos, whole side ----------
         XlsFail(v, "DA40_XLS_FAIL_MAG_LEFT", "FAILURES_MAG_L", "Left Magneto");
@@ -128,11 +123,11 @@ public partial class CowsDA40Definition
         // The XLS's own four, named after the placard of the breaker each pops and built by
         // the same helper as the shared trips, so one breaker is never named two ways.
         //
-        // ⚠️ FAILURES_CB_ADF and FAILURES_CB_AV_BUS used to have rows here and are GONE on
-        // purpose: in the XLS model the random-failure picker sets them and nothing else ever
-        // reads them — no breaker pops (the XLS has no ADF breaker, and its AVBUS breaker is
-        // not wired to that failure), no circuit changes. A row would announce a failure the
-        // aeroplane does not have.
+        // ⚠️ Never add rows for FAILURES_CB_ADF and FAILURES_CB_AV_BUS (DA40-3): in the XLS
+        // model the random-failure picker sets them and nothing else ever reads them — no
+        // breaker pops (the XLS has no ADF breaker, and its AVBUS breaker is not wired to that
+        // failure), no circuit changes. A row would announce a failure the aeroplane does not
+        // have.
         AddBreakerTrip(v, "DA40_XLS_TRIP_ALT_CONT", "FAILURES_CB_ALT_CONT", isNg: false);
         AddBreakerTrip(v, "DA40_XLS_TRIP_ALT_PROT", "FAILURES_CB_ALT_PROT", isNg: false);
         AddBreakerTrip(v, "DA40_XLS_TRIP_BATT", "FAILURES_CB_BATT", isNg: false);
@@ -232,7 +227,7 @@ public partial class CowsDA40Definition
     };
 
     /// <summary>
-    /// Engine Damage, XLS: per-cylinder health and how fast it is being lost. These are
+    /// Engine Damage, XLS: per-cylinder health and whether it is destroyed. These are
     /// READOUTS, not controls - nothing here can be set - so they go in the panel's
     /// DISPLAY rows, exactly as the NG's own health readings do. A read-only row placed in
     /// the CONTROLS list reads as a switch that will not announce a background change.

@@ -35,19 +35,19 @@ public partial class CowsDA40Definition
 
     /// <summary>
     /// The engage's state reaches the cache with the 1 Hz batch, so a retry waits two seconds for the
-    /// press before it to show (DA40S-2): retried on every position answer, five attempts ran out in
-    /// under three seconds, before the first one could read back. The press is idempotent, so the
-    /// spacing only stops a premature Captain call.
+    /// press before it to show (DA40S-2): retried on every position answer, the attempts would run
+    /// out before the first one could read back. The press is idempotent, so the spacing only stops a
+    /// premature Captain call.
     /// </summary>
     public override int AutopilotEngageRetryIntervalMs => 2000;
 
     /// <summary>
-    /// ⚠️ FIXED GEAR, WHICH THE SIM DOES NOT SAY. The COWS DA40's flight model reports
+    /// ⚠️ Fixed gear, which the sim does not say. The COWS DA40's flight model reports
     /// <c>IS GEAR RETRACTABLE</c> 1 and its gear handle UP (measured on the NG on the ground,
     /// 2026-10-20), because COWS puts the gear key to another use: "Use your Toggle Landing gear button
-    /// to switch steering assist modes" (the aircraft's own Tips page). The universal auto-gear read the
-    /// handle up and, in the descent, sent GEAR_DOWN and said "Gear down.": a steering-assist mode
-    /// change, announced as a gear the aeroplane does not have.
+    /// to switch steering assist modes" (the aircraft's own Tips page). Without this the universal
+    /// auto-gear sends GEAR_DOWN in the descent, a steering-assist mode change, and announces a gear
+    /// the aeroplane does not have (FO-27).
     /// </summary>
     public override bool HasRetractableGear => false;
 }

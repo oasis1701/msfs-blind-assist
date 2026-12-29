@@ -13,30 +13,23 @@ namespace MSFSBlindAssist.Aircraft.G1000;
 /// you should have to be already watching for. On these aeroplanes the CAS window is the
 /// ONLY place most failures are announced at all: the DA40 has four physical annunciator
 /// lamps and the C172 none, and everything else the AFM calls an annunciation is drawn on
-/// the G1000. Born in the DA40 (#242) and moved here unchanged when the C172 took it up.
+/// the G1000.
 ///
 /// BASELINE-FIRST, like every other MSFSBA monitor. The first scrape after connecting is
 /// absorbed silently: reconnecting mid-flight must not re-read every message that was
-/// already standing, which is exactly what the A380 EWD monitor had to learn.
+/// already standing.
 ///
 /// ONE INSPECTOR SOCKET PER VIEW, so this client and the PFD window cannot both hold
 /// AS1000_PFD. The window therefore takes the socket — but it FEEDS THIS DETECTOR with
-/// the rows it reads rather than silencing it.
-///
-/// The first version suspended the announcements outright, on the reasoning that a pilot
-/// who opened the display is already reading it. That was wrong, and it showed up
-/// immediately: four CAS messages raised by cycling the engine master appeared in the
-/// window and none of them spoke. Having the window open does not mean the pilot is
-/// looking at the CAS block at that moment, and a caution that arrives while they are
-/// reading something else is exactly the one they need told about. One detector, two
-/// sources, and the known-message set carries across the handover in both directions so
-/// nothing is announced twice.
+/// the rows it reads rather than silencing it: an open window does not mean the pilot is
+/// on the CAS block when a caution arrives. One detector, two sources, and the
+/// known-message set carries across the handover in both directions so nothing is
+/// announced twice.
 ///
 /// A DARK SCREEN IS NOT A CLEARED MESSAGE. With the master off the G1000 draws nothing and
-/// its CAS list is empty, which read as every standing message clearing at once ("LOW VOLTS
-/// cleared", "OIL PRESSURE cleared"...) at each shutdown. The agent says when the screen is
-/// unpowered (<see cref="IsDisplayDark"/>), and the watcher then forgets what it knew and
-/// says nothing, WITHOUT dropping back to an unspoken baseline: when the power comes back,
+/// its CAS list is empty, which would read as every standing message clearing at once. The
+/// agent says when the screen is unpowered (<see cref="IsDisplayDark"/>), and the watcher
+/// then forgets what it knew and says nothing, WITHOUT dropping back to an unspoken baseline: when the power comes back,
 /// every message the G1000 raises is new, and is spoken, which is how a pilot hears the
 /// aeroplane come alive.
 /// </summary>
@@ -91,9 +84,9 @@ internal sealed class G1000CasWatcher
 
     /// <summary>
     /// How many times the FMA's modes have changed since the baseline, and when rows last
-    /// arrived. ⚠️ A MODE PRESS THE GFC 700 REFUSES CHANGES NOTHING ON THE FMA, and so said
-    /// nothing at all (APR, NAV and AP presses, MTL/VCRI 2026-10-19): the aircraft compares the
-    /// count across its press, and trusts the answer only while rows are fresh.
+    /// arrived. A mode press the GFC 700 refuses changes nothing on the FMA, so the aircraft
+    /// compares the count across its press to say so, and trusts the answer only while rows are
+    /// fresh.
     /// </summary>
     public int FmaChanges { get; private set; }
 
@@ -160,9 +153,8 @@ internal sealed class G1000CasWatcher
         if (_suspended) _client.SetActive(false);
         Log.Debug(_logCategory, "CAS monitor: started, waiting for AS1000_PFD");
 
-        // REPORT THE VERDICT. This monitor failed silently once already - it is the
-        // background half, so there is no window to show an error in, and "nothing was
-        // announced" is indistinguishable from "nothing happened". If no rows arrive it
+        // Report the verdict: there is no window to show an error in, and "nothing was
+        // announced" is indistinguishable from "nothing happened". If no rows arrive the log
         // says so, once, with the two things that would explain it.
         _watchdog = new System.Windows.Forms.Timer { Interval = 20000 };
         _watchdog.Tick += (_, _) =>
@@ -197,8 +189,7 @@ internal sealed class G1000CasWatcher
 
     /// <summary>
     /// Output Alt+E: the CAS messages on the screen now, as the last scrape (the watcher's own, or
-    /// the PFD window's) showed them. The G1000's CAS window is these aircraft's E/WD; the DA40's
-    /// hotkey guide had promised the key since the window was built and nothing answered it.
+    /// the PFD window's) showed them. The G1000's CAS window is these aircraft's E/WD.
     /// </summary>
     public string DescribeCurrentMessages() => DescribeCasList(_current, _currentDark, _currentRead);
 
@@ -238,11 +229,10 @@ internal sealed class G1000CasWatcher
     /// socket per view - a second would be refused, which is the whole reason the PFD window
     /// and this monitor hand the socket back and forth in the first place.
     ///
-    /// ⚠️ WHILE THE PFD WINDOW HOLDS THE SOCKET, THE EXPRESSION RIDES THE WINDOW'S CLIENT.
+    /// ⚠️ While the PFD window holds the socket, the expression rides the window's client.
     /// <c>CoherentDisplayClient.InvokeAsync</c> reconnects whether or not the client is active,
-    /// so sending through the suspended monitor client pulled the socket back from the window
-    /// the pilot was reading on every waypoint poll. With no window client to borrow, nothing
-    /// is sent at all.
+    /// so sending through the suspended monitor client would take the socket from the window
+    /// the pilot is reading. With no window client to borrow, nothing is sent at all.
     /// </summary>
     public async Task<string> InvokeAsync(string expression)
     {
@@ -289,10 +279,9 @@ internal sealed class G1000CasWatcher
     /// <summary>
     /// The CAS messages out of a scrape, and NOTHING ELSE.
     ///
-    /// ⚠️ INDENTATION ALONE IS NOT THE TEST, and treating it as one was a real fault. The
-    /// scrape indents every nested list it emits — the PFD's popout panes, and now the
-    /// field list that every page carries — so an indentation-only rule announces
-    /// "Weight: Pounds" as a caution the moment a pilot opens a setup page. The block
+    /// ⚠️ Indentation alone is not the test (DA40G-20). The scrape indents every nested list it
+    /// emits — the PFD's popout panes, and the field list that every page carries — so an
+    /// indentation-only rule announces "Weight: Pounds" as a caution. The block
     /// starts at the "CAS messages:" header and ends at the first row that is not part
     /// of it.
     ///
@@ -450,9 +439,9 @@ internal sealed class G1000CasWatcher
             FmaChanges++;
         }
 
-        // ⚠️ THE G1000 SWITCHES THE CDI BY ITSELF. Approaching the final fix of an ILS it moves
-        // the source from GPS to LOC, which drops GPS mode to ROL; ESGG 2026-10-26 said only
-        // "Course 202" and "Autopilot ROL", and the pilot lost the route without knowing why.
+        // The G1000 switches the CDI by itself: approaching the final fix of an ILS it moves the
+        // source from GPS to LOC, which drops GPS mode to ROL, so without this the pilot loses
+        // the route without knowing why.
         // A source that drops out ("not shown") and comes back is not a change.
         string? navChange = null;
         if (nav.Length > 0 && nav != _lastNavSource)
@@ -469,9 +458,8 @@ internal sealed class G1000CasWatcher
 
     /// <summary>
     /// Which CAS messages appeared and which cleared, with a message that flickers on its
-    /// threshold held as ONE. ⚠️ Over the sea off VCBI (2026-10-15) the left tank sloshing on
-    /// its low line said "Caution: L FUEL LOW" / "L FUEL LOW cleared" twelve times in 25 s,
-    /// and a starving engine flapped FUEL PRES and PTRM the same way. A message that goes is
+    /// threshold held as ONE: fuel sloshing on the low line raises and drops L FUEL LOW twelve
+    /// times in 25 s, and a starving engine flaps FUEL PRES and PTRM the same way. A message that goes is
     /// cleared only once it has stayed gone for <see cref="ClearSettleMs"/>; back inside that,
     /// it was never gone and nothing is said. Pure, so the suite can pin it (DA40G-32).
     /// </summary>
@@ -519,10 +507,9 @@ internal sealed class G1000CasWatcher
     /// <summary>
     /// What one CAS/FMA poll says.
     ///
-    /// ⚠️ ONE INTERRUPTING UTTERANCE, NEVER ONE PER MESSAGE. Each new message used to be its
-    /// own <c>AnnounceImmediate</c>, and each one cuts off the one before it — so two
-    /// cautions appearing together (a failure usually raises more than one) were heard as
-    /// the LAST alone, and an autopilot mode change in the same poll cut all of them off.
+    /// ⚠️ One interrupting utterance, never one per message: each <c>AnnounceImmediate</c> cuts
+    /// off the one before it, so of two cautions appearing together (a failure usually raises
+    /// more than one) only the last would be heard.
     /// New messages and the mode change are one sentence, in display order (warnings sit on
     /// top); a message that CLEARED is queued behind it, because a caution going away is how a
     /// pilot learns that what they just did worked, and it must not cut off a new one.
@@ -540,9 +527,9 @@ internal sealed class G1000CasWatcher
         if (!string.IsNullOrEmpty(navChange)) modes.Add(navChange);
         if (!string.IsNullOrEmpty(fmaChange)) modes.Add(fmaChange);
 
-        // ⚠️ A MODE CHANGE ALONE IS QUEUED, NEVER INTERRUPTING (DA40G-35). Arming the approach,
-        // a CDI change and the press read-back came seconds apart, and each one cut off the one
-        // before (2026-10-27). With a new CAS message it still joins that one sentence.
+        // ⚠️ A mode change alone is queued, never interrupting (DA40G-35): arming the approach, a
+        // CDI change and the press read-back come seconds apart and would cut each other off.
+        // With a new CAS message it joins that one sentence.
         var queued = new List<string>();
         if (appeared.Count > 0) parts.AddRange(modes);
         else if (modes.Count > 0) queued.Add(string.Join(". ", modes.Select(p => p.TrimEnd('.'))) + ".");
@@ -557,8 +544,7 @@ internal sealed class G1000CasWatcher
     /// <summary>
     /// The FMA's MODES, without the vertical target the agent puts last ("AP, YD, GPS, FLC,
     /// ALTS armed, target 88 KT" gives "AP, YD, GPS, FLC, ALTS armed"). A target change is
-    /// spoken once by the selected-value announcer; comparing it here re-read the whole strip
-    /// on every knob step. Pure so the suite can pin it.
+    /// spoken once by the selected-value announcer, so it is not a mode change here. Pure so the suite can pin it.
     /// </summary>
     internal static string FmaModes(string fma)
     {
@@ -569,20 +555,15 @@ internal sealed class G1000CasWatcher
     /// <summary>
     /// What an FMA change says, or "" for nothing. Pure so the suite can pin it.
     ///
-    /// ⚠️ MODES WITHOUT "AP" ARE THE FLIGHT DIRECTOR'S. Pulling the AFCS breaker in flight
-    /// took the autopilot off and left the director in PIT with ALTS armed, and the change
-    /// was spoken "Autopilot PIT, ALTS armed" - telling the pilot the autopilot was flying
-    /// (2026-10-12). With "AP" the modes are the autopilot's; without it they are the flight
-    /// director's. Losing "AP" with the director still up names the director's modes alone:
-    /// the autopilot master row already says "Autopilot: Off" (DA40A-22), and "Autopilot off,
-    /// flight director ..." here said it twice. A plain disconnect to "off" stays silent: that
-    /// is the resting state, and the disconnect tone is the aeroplane's own.
+    /// ⚠️ Modes without "AP" are the flight director's (DA40G-30): losing the autopilot can leave
+    /// the director up in PIT with ALTS armed, and naming those the autopilot's would tell the
+    /// pilot it is still flying. Losing "AP" with the director still up names the director's
+    /// modes alone, since the autopilot master row already says "Autopilot: Off" (DA40A-22). A
+    /// plain disconnect to "off" stays silent: that is the resting state, and the disconnect tone
+    /// is the aeroplane's own.
     ///
-    /// ⚠️ ONLY WHAT CHANGED (DA40G-35). Arming the approach read the whole strip, "Flight director
-    /// ROL, LOC armed, PIT, ALTS armed, GS armed", and disarming it read the rest of it again
-    /// (2026-10-27); every other aircraft says only the mode that moved. While the owner stays
-    /// the same, the new modes are said ("LOC armed, GS armed", "GS" on capture, "HDG"), and armed
-    /// modes that went without being captured are "disarmed": a dropped approach is never silent.
+    /// Only what changed (DA40G-35), as on every other aircraft. While the owner stays the same,
+    /// the new modes are said ("LOC armed, GS armed", "GS" on capture, "HDG"), and armed modes that went without being captured are "disarmed": a dropped approach is never silent.
     /// A mode that only gave way to a new one in its column is not said; one that went with
     /// nothing in its place is "off". A new owner (the director
     /// coming up, the autopilot engaging or letting go) still reads the whole strip.
@@ -612,8 +593,7 @@ internal sealed class G1000CasWatcher
             string b = armed[..^6];
             return now.Contains(b) || (b.StartsWith("ALT", StringComparison.Ordinal) && now.Contains("ALT"));
         }
-        // Each one carries its own "disarmed": "LOC, GS disarmed" after a new mode read as LOC
-        // captured when both had dropped.
+        // Each one carries its own "disarmed": "LOC, GS disarmed" reads as LOC captured.
         var disarmed = before
             .Where(t => IsArmed(t) && !now.Contains(t) && !Captured(t))
             .Select(t => t[..^6] + " disarmed").ToList();
