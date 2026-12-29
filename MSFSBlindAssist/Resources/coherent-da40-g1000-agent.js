@@ -3492,8 +3492,9 @@
     /// Twenty-eight knob clicks to spell one four-letter ident is not "the same aircraft at
     /// the same depth"; it is the same aircraft made unusable. The knob path is still there
     /// unchanged for anyone who wants it, and both end in the same input component.
-    A.M.type = function (str) {
-        var ic = A.M.input();
+    /// <paramref name="into"/> is the input to type into; left out, the one the cursor is on.
+    A.M.type = function (str, into) {
+        var ic = into || A.M.input();
         if (!ic) return "no text field";
 
         var s = String(str || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -5767,6 +5768,212 @@
         } catch (e) {
             return JSON.stringify({ ok: false, error: String(e) });
         }
+    };
+
+    // ------------------------------------------------------- acting on one line
+    //
+    // ⚠️ FIND, MOVE, CHECK AND PRESS IN ONE CALL, AND PRESS NOTHING UNLESS THE CURSOR IS ON THE
+    // LINE. gotoIndex lands on the NEXT control when the chosen one cannot take the cursor, a page
+    // redraws between two calls, and a press then acts on whatever is there: a sim test's press
+    // once answered a dialog that had just opened (2026-12-29).
+
+    A.W.no = function (why) { return { ok: false, why: why }; };
+
+    /// What the cursor has to be on for a line: a leg is its waypoint's name, not its altitude.
+    A.W.targetOf = function (c) {
+        if (c.fixEl && c.length > 0) return c.getChild(0);
+        return c;
+    };
+
+    /// Whether the G1000's cursor is on the target: at every level of the way down to it.
+    A.W.landed = function (entry, target) {
+        try {
+            for (var i = 0; i < entry.path.length; i++) {
+                if (entry.path[i].sc.getFocusedUiControl() !== entry.path[i].c) return false;
+            }
+            if (target._UICONTROL_ === undefined) return A.W.isFocused(target);
+            for (var p = target; p; p = p.parent) if (p.isFocused !== true) return false;
+            return true;
+        } catch (e) { return false; }
+    };
+
+    A.W.cursorOn = function (view) {
+        if (A.M.cursor() === true) return;
+        var sub = A.M.inst(view.currentPage);
+        // Airport Information's cursor is its current sub-page's focus, and only the knob push
+        // moves it there (A.M.cursor).
+        if (sub && sub._UICONTROL_ !== undefined) { A.key("AS1000_" + A.side() + "_FMS_Upper_PUSH"); return; }
+        if (typeof view.setScrollEnabled === "function") view.setScrollEnabled(true);
+        else if (view.scrollController) view.scrollController.toggleScrollEnabled();
+    };
+
+    A.W.moveTo = function (entry, target) {
+        try {
+            for (var i = 0; i < entry.path.length; i++) {
+                var at = entry.path[i];
+                if (at.sc.getFocusedUiControl() !== at.c) at.sc.gotoIndex(at.sc.controls.indexOf(at.c));
+            }
+            if (target._UICONTROL_ !== undefined && !A.W.landed(entry, target)) target.focus("MostRecent");
+        } catch (e) { }
+    };
+
+    /// The knob's own way there, for a page that does not take the direct move: at most one pass.
+    A.W.walkTo = function (entry, target) {
+        function where(all) {
+            for (var i = 0; i < all.length; i++) if (A.W.landed(all[i], A.W.targetOf(all[i].c))) return i;
+            return -1;
+        }
+        var key = A.M.viewKey(), all = A.W.controls(A.W.view());
+        var now = where(all), goal = -1;
+        for (var g = 0; g < all.length; g++) if (all[g].c === entry.c) goal = g;
+        var knob = "AS1000_" + A.side() + (now > goal ? "_FMS_Lower_DEC" : "_FMS_Lower_INC");
+        for (var step = 0; step < all.length; step++) {
+            if (A.key(knob) !== "ok" || A.M.viewKey() !== key) return;
+            if (A.W.landed(entry, target)) return;
+            var next = where(all);
+            if (next === now) return;                       // the knob does not move it
+            now = next;
+        }
+    };
+
+    /// Digits for a number field, or null for text it cannot hold: { digits, sign }.
+    A.W.digitsFor = function (ctl, str) {
+        var m = /^([+-]?)(\d+(?::\d\d)?)$/.exec(String(str || "").trim());
+        if (!m) return null;
+        var places = ctl.digitValues ? ctl.digitValues.length : 5;
+        var signs = ctl.signValues ? ctl.signValues.length : 0;
+        var d = m[2].replace(":", "");
+        function pad(to) { while (d.length < to) d = "0" + d; }
+        if (m[1] === "-" && !signs) return null;
+        if (signs && places === 3) {                        // hours and minutes
+            pad(4);
+            if (d.length > 4 || +d.substring(0, 2) > 23 || +d.substring(2) > 59) return null;
+        } else {
+            if (m[2].indexOf(":") >= 0) return null;
+            if (places === 2) { pad(3); if (d.length > 3 || +d > 360) return null; }   // a course
+            else if (d.length > places) return null;
+        }
+        return { digits: d, sign: signs ? (m[1] === "-" ? -1 : 1) : 0 };
+    };
+
+    /// The digits of a control drawn one input each (the timer, the ADF), or null: [d, d, ...].
+    A.W.cellsFor = function (c, str) {
+        var s = String(str || "").trim(), n = c.inputCtrls.length;
+        if (c.props && c.props.adfInputSubject) {
+            // 1799.5: the last cell is the tenth.
+            if (!/^\d+(\.\d)?$/.test(s)) return null;
+            s = s.indexOf(".") < 0 ? s + "0" : s.replace(".", "");
+        }
+        s = s.replace(/:/g, "");
+        if (!/^\d+$/.test(s) || s.length > n) return null;
+        while (s.length < n) s = "0" + s;
+        var out = [];
+        for (var i = 0; i < n; i++) {
+            var max = c.inputCtrls[i].props.maxValue, d = +s.charAt(i);
+            if (max !== undefined && d > max) return null;
+            out.push(d);
+        }
+        return out;
+    };
+
+    A.W.act = function (id, verb, str) {
+        var bezel = function (k) { return A.key("AS1000_" + A.side() + "_" + k) === "ok" ? { ok: true } : A.W.no("noinstrument"); };
+        var vs = A.M.vs();
+        if (!vs) return A.W.no("noinstrument");
+        // The page selector swallows every key while it shows.
+        if (A.M.viewKey() === "PageSelect") vs.closeActiveView();
+
+        if (!(id > 0)) {
+            if (verb === "key") return bezel(str);
+            var over = !!A.M.viewKey() && A.M.viewKey() !== A.M.pageKey();
+            if (str && str !== A.M.viewKey()) return A.W.no("gone");      // not the window that was read
+            if (verb === "back") {
+                if (!over) return A.W.no("gone");
+                vs.closeActiveView();
+                return { ok: true };
+            }
+            if (verb === "accept") {
+                var v = A.M.view(), waiting = !!v && over && A.W.enterPrompt(v);
+                var all = v ? A.W.controls(v) : [];
+                for (var a = 0; a < all.length && !waiting; a++) waiting = A.W.isEditingText(all[a].c);
+                return waiting ? bezel("ENT_Push") : A.W.no("gone");
+            }
+            return A.W.no("gone");
+        }
+
+        var entry = A.W.entry(id);
+        if (!entry) return A.W.no("gone");
+        var c = entry.c, target = A.W.targetOf(c), i;
+
+        // What the text or the altitude needs, settled before the cursor moves.
+        var input = null, number = null, plan = null, cells = null;
+        if (A.W.isDim(c)) return A.W.no("dimmed");
+        if (verb === "type" || verb === "empty") {
+            input = A.W.inputOf(c);
+            if (!input || (verb === "type" && !String(str || "").replace(/[^A-Za-z0-9]/g, ""))) return A.W.no("badtext");
+        } else if (verb === "altitude" || verb === "altclr") {
+            target = null;
+            for (i = 0; i < (c.length || 0); i++) if (c.getChild(i).digitValues) target = c.getChild(i);
+            if (!target || target.isDisabled) return A.W.no("dimmed");
+            if (verb === "altitude" && !/^\d{1,5}$/.test(String(str || ""))) return A.W.no("badtext");
+        } else if (verb === "number") {
+            number = c.digitValues ? c : (c.control && c.control.digitValues) ? c.control : c;
+            plan = A.W.digitsFor(number, str);
+            if (!plan) return A.W.no("badtext");
+        } else if (verb === "digits") {
+            cells = c.inputCtrls ? A.W.cellsFor(c, str) : null;
+            if (!cells) return A.W.no("badtext");
+        }
+
+        A.W.cursorOn(A.W.view());
+        entry = A.W.entry(id);
+        if (!entry) return A.W.no("gone");
+        A.W.moveTo(entry, target);
+        if (!A.W.landed(entry, target)) A.W.walkTo(entry, target);
+        if (!A.W.landed(entry, target)) return A.W.no("missed");
+
+        switch (verb) {
+            case "focus": return { ok: true };
+            case "ent": return bezel("ENT_Push");
+            case "inc": return bezel("FMS_Upper_INC");
+            case "dec": return bezel("FMS_Upper_DEC");
+            case "clr": case "altclr": return bezel("CLR");
+            case "directto": return bezel("DIRECTTO");
+            case "menu": return bezel("MENU_Push");
+            case "open": {
+                var before = A.M.viewKey(), did = bezel("FMS_Upper_INC");
+                // The checklist page's own boxes are not stock selectors; if the knob did not open
+                // the list, ENT is their other key.
+                if (did.ok && /ChecklistPage$/.test(before) && A.M.viewKey() === before && A.W.landed(entry, target)) return bezel("ENT_Push");
+                return did;
+            }
+            case "type": return A.M.type(str, input) === "ok" ? { ok: true } : A.W.no("badtext");
+            case "empty": input.setText("", 0, true); return { ok: true };
+            case "altitude":
+                for (i = 0; i < str.length; i++) target.onInteractionEvent(str.charAt(i));
+                return bezel("ENT_Push");
+            case "number":
+                for (i = 0; i < plan.digits.length; i++) {
+                    number.onInteractionEvent(plan.digits.charAt(i));
+                    if (i === 0 && plan.sign) number.signValues[0].set(plan.sign);
+                }
+                // An hour or a course accepts itself on its last digit.
+                if (number.isEditing !== undefined && !A.M.get(number.isEditing)) return { ok: true };
+                return bezel("ENT_Push");
+            case "digits":
+                if (!c.getIsActivated()) c.activate();
+                for (i = 0; i < cells.length; i++) c.inputCtrls[i].props.dataSubject.set(cells[i]);
+                return bezel("ENT_Push");
+        }
+        return A.W.no("gone");
+    };
+
+    /// Acts on one line: { ok: true } or { ok: false, why: gone | missed | dimmed | badtext | noinstrument }.
+    /// With id 0, "key" sends the bezel key in <paramref name="str"/>; "back" and "accept" act on the
+    /// open window, whose view key <paramref name="str"/> is.
+    A.winAct = function (id, verb, str) {
+        try { return JSON.stringify(A.W.act(id, verb, str)); }
+        catch (e) { return JSON.stringify({ ok: false, why: "error", error: String(e) }); }
     };
 
     window.__MSFSBA_DISP = {
