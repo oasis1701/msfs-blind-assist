@@ -438,7 +438,8 @@ internal static class DA40FoProcedures
         p.Captain("CR_POWER", "Power: set according to the table. Add 5 percent manifold pressure for every 15 degrees above ISA");
         p.Run("CR_BEST_MIXTURE", "Mixture: best power", "DA40_XLS_BEST_MIXTURE", 1, cl: R.CrcBestPower);
         p.Captain("CR_ECONOMY", "Best economy, below 75 percent: peak EGT, if wanted");
-        p.Captain("CR_FUEL", "Fuel quantities: check and balance. Maximum difference 8 gallons");
+        // The two sources differ; Shift+F and the Fuel System panel use the manual's (XlsMaxTankDifferenceGal).
+        p.Captain("CR_FUEL", "Fuel quantities: check and balance. Maximum difference 8 gallons by the COWS checklist, 10 by the flight manual");
         p.Captain("CR_ALT_AIR", "Alternate air: as required");
         p.Captain("CR_ENGINE", "Engine instruments: monitor");
         return p;
