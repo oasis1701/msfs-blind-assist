@@ -32,10 +32,24 @@ public sealed partial class G1000Window
 
     private void Say(string text) => _announcer.AnnounceImmediate(text);
 
+    /// <summary>The cursor move Space began, while it runs. The first key pressed meanwhile waits for it instead of being refused.</summary>
+    private Task? _moving;
+    private bool _waiting;
+
     private Task Exclusive(Func<Task> work)
     {
+        if (_moving is { } moving && !_waiting) return Running = AfterTheMove(moving);
         if (Busy) { Say(StillBusy); return Task.CompletedTask; }
+        _weatherAsked++;
         return Running = Guarded();
+
+        async Task AfterTheMove(Task move)
+        {
+            _waiting = true;
+            await move;
+            _waiting = false;
+            if (!_disposed) await Exclusive(work);
+        }
 
         async Task Guarded()
         {
@@ -95,6 +109,72 @@ public sealed partial class G1000Window
                 await RadioAsync(action, line!);
                 break;
         }
+    }
+
+    // ------------------------------------------------------------------ selecting a waypoint
+
+    /// <summary>How often the weather box is read after Space, and how many times: about three seconds.</summary>
+    private const int WeatherPaceMs = 300, WeatherReads = 10;
+    /// <summary>Counts every press, so a METAR that comes after the next one is not read into it.</summary>
+    private int _weatherAsked;
+
+    /// <summary>Space: the G1000's own cursor goes to the waypoint and presses nothing, and its weather is read once.</summary>
+    private void SelectWaypoint(G1000Line line)
+    {
+        int? asked = null;   // the press this was, once the cursor is there
+        var move = Exclusive(async () =>
+        {
+            try
+            {
+                if (!await WentAsync(await ActAsync(line.Id, "focus"))) return;
+                var now = await ReadAsync();
+                if (_disposed) return;
+                if (now != null) Show(now);
+                Say((G1000Screen.NameOf(line) ?? line.Text) + ", selected");
+                asked = _weatherAsked;
+            }
+            finally { _moving = null; }
+        });
+        if (!move.IsCompleted && !_waiting) _moving = move;
+        WeatherRead = ReadWeatherAsync();
+
+        // After the move and outside it, so the next key is never refused for the sake of a METAR still on its way.
+        async Task ReadWeatherAsync()
+        {
+            try
+            {
+                await move;
+                if (asked is { } press) await SayWeatherAsync(line, press);
+            }
+            catch (Exception ex) { Log.Warn("G1000", "weather: " + ex); }
+        }
+    }
+
+    /// <summary>The weather read running, or the last one.</summary>
+    internal Task WeatherRead { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Says the selected airport's METAR when it is there, once; queued, never over the line's name.</summary>
+    private async Task SayWeatherAsync(G1000Line line, int asked)
+    {
+        string name = G1000Screen.NameOf(line) ?? line.Text, airport = "";
+        bool answered = false;
+        for (int i = 0; i < WeatherReads && asked == _weatherAsked; i++)
+        {
+            string raw = await Invoke("window.__MSFSBA_DA40G1000 && window.__MSFSBA_DA40G1000.weather()");
+            if (_disposed || asked != _weatherAsked) return;
+            if (raw.Length > 0)
+            {
+                answered = true;
+                using var doc = JsonDocument.Parse(raw);
+                if (!doc.RootElement.GetProperty("box").GetBoolean()) return;   // the PFD's flight plan has none
+                airport = doc.RootElement.GetProperty("airport").GetString() ?? "";
+                if (airport.Length == 0) { _announcer.Announce("No weather for " + name); return; }
+                if (doc.RootElement.GetProperty("metar").GetString() is { Length: > 0 } metar) { _announcer.Announce(metar); return; }
+            }
+            await Wait(WeatherPaceMs);
+            if (_disposed) return;
+        }
+        if (asked == _weatherAsked) _announcer.Announce(answered ? "No weather report for " + airport : NoAnswer);
     }
 
     // ------------------------------------------------------------------ entries
@@ -405,6 +485,7 @@ public sealed partial class G1000Window
     {
         if (key.StartsWith("RANGE", StringComparison.Ordinal))
         {
+            _lastArrowAt = DateTime.MinValue;   // the next arrow key reads the new range's map
             _ = BurstAsync(key == "RANGE_INC" ? "Range out" : "Range in", async () => await WentAsync(await ActAsync(0, "key", key)));
             return;
         }
@@ -452,8 +533,11 @@ public sealed partial class G1000Window
     /// order; the display is read once, after the last, and what it changed is said, else the key's own name: never silent (DA40G-2).</summary>
     private async Task BurstAsync(string label, Func<Task<bool>> press)
     {
+        if (_moving is { } moving) await moving;
+        if (_disposed) return;
         if (_running) { Say(StillBusy); return; }
         if (_screen == null) { Say(NoAnswer); return; }
+        _weatherAsked++;
         _burstBefore ??= _screen;
         int mine = ++_burst;
         try

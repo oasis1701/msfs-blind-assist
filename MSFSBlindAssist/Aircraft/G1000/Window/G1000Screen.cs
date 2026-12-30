@@ -9,7 +9,8 @@ public enum G1000Kind
 }
 
 /// <summary>
-/// One line. <paramref name="Id"/> is the control it stands for, 0 for a line that stands for none.
+/// One line. <paramref name="Id"/> is the control it stands for, 0 for a line that stands for none, and below 0 the thing on the
+/// navigation map it is about, which nothing can be done to but which the pilot stays on (DA40M-3).
 /// <paramref name="State"/> is a check line's "checked" or "not checked", a standby frequency's
 /// "tuning", "radio" on the MFD's read-only radios, "runway" on a flight plan line that opens Set
 /// Runway, "pick" on a list item that Enter chooses instead of selecting, "heading" on a
@@ -75,7 +76,7 @@ public sealed record G1000Screen(string Side, string View, string Page, string T
     /// the colon; null for a line that has no such name.</summary>
     public static string? NameOf(G1000Line line)
     {
-        if (line.Kind == G1000Kind.Leg) return line.Text.Split(',')[0];
+        if (line.Kind == G1000Kind.Leg || line.Id < 0) return line.Text.Split(',')[0];
         string[] words = line.Text.Split(' ');
         if (line.State == "radio" && words.Length > 2) return words[0] + " " + words[1];
         if (line.Kind is G1000Kind.RadioActive or G1000Kind.RadioStandby && words.Length > 3) return string.Join(' ', words.Take(3));

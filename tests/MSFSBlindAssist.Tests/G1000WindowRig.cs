@@ -23,6 +23,10 @@ internal sealed class G1000WindowRig : IDisposable
     /// <summary>What <c>winAct</c> answers: "" for done, else its why. Set the screen in it.</summary>
     public Func<int, string, string, string> OnAct = (_, _, _) => "";
     public string Typed = "", Pages = "";
+    /// <summary>What <c>weather()</c> answers, by <see cref="Weather"/>.</summary>
+    public Func<string> OnWeather = () => "";
+    public int WeatherReads;
+    public static string Weather(string airport, string metar = "", bool box = true) => JsonSerializer.Serialize(new { box, airport, metar });
     /// <summary>When set, every call answers nothing, as a dropped connection does.</summary>
     public bool Dead;
     /// <summary>When set, the next <c>winAct</c> waits for it.</summary>
@@ -55,6 +59,11 @@ internal sealed class G1000WindowRig : IDisposable
         if (expression.Contains(".winRead()", StringComparison.Ordinal)) return Screen == null ? "" : Json(Screen);
         if (expression.Contains(".typedResult()", StringComparison.Ordinal)) return Typed;
         if (expression.Contains(".pageList()", StringComparison.Ordinal)) return Pages;
+        if (expression.Contains(".weather()", StringComparison.Ordinal))
+        {
+            WeatherReads++;
+            return OnWeather();
+        }
         if (Regex.Match(expression, @"\.goPage\(""(\w+)""\)") is { Success: true } go)
         {
             Acts.Add("goPage " + go.Groups[1].Value);

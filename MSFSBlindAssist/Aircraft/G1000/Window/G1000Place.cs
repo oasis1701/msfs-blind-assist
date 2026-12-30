@@ -72,7 +72,7 @@ public sealed class G1000Place
     /// <summary>The same control, else the same words, else the same name with another value, else the same place.</summary>
     private static int Follow(G1000Line line, int index, G1000Screen now)
     {
-        if (line.Id > 0)
+        if (line.Id != 0)
             for (int i = 0; i < now.Lines.Count; i++)
                 if (now.Lines[i].Id == line.Id) return i;
 

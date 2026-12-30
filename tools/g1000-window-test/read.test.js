@@ -529,6 +529,181 @@ test('a window open over the map page sends the map to the second list', () => {
   assert.ok(r.extra.some(l => l.text === 'Map range: 25 NM'));
 });
 
+/**
+ * The Navigation Map's own objects as the published source has them (MapSystemContext and its modules). The aeroplane is at 0, 0 heading
+ * east, so a minute of longitude is a mile ahead and one of latitude a mile to the left. `legs`: [name, lat, lon, flags].
+ */
+const MILE = 1 / 60.04;                             // in degrees
+function navMap(o) {
+  const g = mapPage('25 NM');
+  const page = g.service.top(), px = 10 / MILE;     // ten pixels a mile, north up
+  const rad = d => d * Math.PI / 180, xyz = (la, lo) => [Math.cos(rad(la)) * Math.cos(rad(lo)), Math.cos(rad(la)) * Math.sin(rad(lo)), Math.sin(rad(la))];
+  const s = F.subject, number = n => s({ number: n });
+  const at = (o.legs || []).map(l => ({ lat: l[1] * MILE, lon: l[2] * MILE }));
+  const legs = (o.legs || []).map(([name, , , flags], i) => {
+    const to = at[i], from = at[i - 1] || { lat: 0, lon: -MILE }, a = xyz(from.lat, from.lon), b = xyz(to.lat, to.lon);
+    const n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = Math.hypot(...n);
+    return { name, flags: flags || 0, leg: { fixIcao: '' }, calculated: { initialDtk: undefined, endLat: to.lat, endLon: to.lon,
+      flightPath: [{ centerX: n[0] / len, centerY: n[1] / len, centerZ: n[2] / len, startLat: from.lat, startLon: from.lon, endLat: to.lat, endLon: to.lon }] } };
+  });
+  g.fp = { length: legs.length, activeLateralLeg: 1, getLeg: i => legs[i] };
+  g.doc.querySelector('wtg1000-mfd').planner = { hasActiveFlightPlan: () => legs.length > 0, getActiveFlightPlan: () => g.fp };
+  g.vars = { 'GPS WP DISTANCE': 12.43, 'GPS WP CROSS TRK': o.off || 0 };
+  g.window.SimVar = { GetSimVarValue: n => g.vars[n] };
+
+  g.icons = [new Map(), new Map(), new Map(), new Map()];
+  g.intruder = (level, lat, lon, feet, fpm, more) => {
+    const intruder = { position: { lat: lat * MILE, lon: lon * MILE }, relativePositionVec: [0, 0, feet * 0.3048], velocityVec: [0, 0, (fpm || 0) / 196.85], isPredictionValid: true };
+    g.icons[level].set(intruder, Object.assign({ intruder, isOffScale: false }, more));
+    return intruder;
+  };
+  g.own = { lat: 0, lon: 0 };
+  g.modules = { ownAirplaneProps: { position: { get: () => g.own }, hdgTrue: s(90), magVar: s(-10) },
+    traffic: { alertLevelVisibility: s(15), altitudeRestrictionAbove: number(2700), altitudeRestrictionBelow: number(2700) }, garminTraffic: { showIntruderLabel: s(true) },
+    terrain: { terrainMode: s(0) }, nexrad: { showNexrad: s(false) } };
+  g.trafficOn = o.traffic !== false;
+  page.compiledMap = { context: { model: { getModule: k => g.modules[k] }, deadZone: s([0, 56, 0, 0]),
+    projection: { getProjectedSize: () => [876, 734], project: (p, out) => { out[0] = 438 + p.lon * px; out[1] = 395 - p.lat * px; return out; } },
+    getLayer: k => k === 'traffic' ? { isVisible: () => g.trafficOn, intruderIcons: g.icons } : undefined,
+    waypointRenderer: { registered: new Map() }, airspaceRenderManager: { getRegisteredAirspaces: () => g.airspaces } } };
+  g.ctx = page.compiledMap.context;
+  g.airspaces = [];
+  /** A waypoint the renderer holds: its icon is null while it is not drawn, and 8 is the role of one that is only on the map. */
+  g.point = (icao, lat, lon, more) => g.ctx.waypointRenderer.registered.set(icao, Object.assign({ icon: {}, lastRenderedRole: 8,
+    waypoint: { location: s({ lat: lat * MILE, lon: lon * MILE }), facility: s({ icao }) } }, more));
+  /** [name, type, floor feet, top feet, top's kind (1 sea level, 2 ground, 3 none), miles ahead] */
+  g.airspace = (name, type, floor, top, kind, ahead) => g.airspaces.push({ facility: { name, type, minAlt: floor * 0.3048, maxAlt: top * 0.3048, minAltType: 1, maxAltType: kind,
+    topLeft: { lat: 5 * MILE, long: (ahead - 5) * MILE }, bottomRight: { lat: -5 * MILE, long: (ahead + 5) * MILE } } });
+  /** Reads as a later poll does: the clock has moved on. */
+  g.later = (ms) => { g.clock = (g.clock || 1e12) + ms; g.window.Date.now = () => g.clock; return g.read(); };
+  return g;
+}
+
+/** The lines after the range and the detail, without the two pictures at the end. */
+const onMap = r => texts(r).slice(2).filter(t => !/^(Terrain|NEXRAD): /.test(t));
+
+// 30 miles ahead, then a turn to the north, then a fix far off the map, then a missed approach.
+const ROUTE = [['KLAM', 0, -5], ['SAF', 0, 30], ['ABQ', 25, 30], ['FAR', 300, 30], ['MISS', 5, 5, 2]];
+
+test('the Navigation Map lists its range, the leg, the turn, the route on it and the traffic', () => {
+  const g = navMap({ legs: ROUTE, off: 0.31 });
+  g.intruder(0, -1.5, 2.6, 480);
+  g.intruder(2, 0, 5, -1240, -900);
+  assert.deepStrictEqual(texts(g.read()), ['Map: range 25 NM, north up', 'Map detail: all', 'Active leg: KLAM to SAF, 12.4 NM', 'Off route: 0.3 NM left',
+    'Next turn: at SAF, left 90° to 010', 'ABQ, 39.1 NM, 40° left',
+    "12 o'clock, 5.0 NM, 1200 feet below, descending, traffic advisory", "1 o'clock, 3.0 NM, 500 feet above", 'Terrain: off', 'NEXRAD: off']);
+  assert.ok(texts(g.read()).every(t => t.length <= 70));
+});
+
+test('what is not so is not said: on the route, no plan, traffic off or none', () => {
+  assert.deepStrictEqual(onMap(navMap({ legs: ROUTE.slice(0, 2), off: 0.04, traffic: false }).read()), ['Active leg: KLAM to SAF, 12.4 NM', 'Traffic: off']);
+  assert.deepStrictEqual(onMap(navMap({}).read()), ['Active leg: none', 'Traffic: none']);
+  assert.ok(texts(navMap({ legs: ROUTE, off: -1.2 }).read()).includes('Off route: 1.2 NM right'));
+});
+
+test('traffic is what the map draws: its altitude band, its label setting, its edge, and nothing off scale', () => {
+  const g = navMap({ traffic: true });
+  g.intruder(0, 0, 4, 2800);                         // above the band
+  g.intruder(3, 0, 4, 2800);                         // an advisory is drawn whatever its altitude
+  g.intruder(1, 0, 60, 0);                           // off the map
+  g.intruder(1, 0, 3, 0, 0, { isOffScale: true });
+  g.intruder(1, 0, -4, 20);
+  assert.deepStrictEqual(onMap(g.read()).slice(1), ["12 o'clock, 4.0 NM, 2800 feet above, resolution advisory", "6 o'clock, 4.0 NM, same altitude"]);
+  g.modules.garminTraffic.showIntruderLabel.set(false);
+  assert.deepStrictEqual(onMap(g.later(5000)).slice(1),["12 o'clock, 4.0 NM, resolution advisory", "6 o'clock, 4.0 NM"]);
+});
+
+test('a line on the map keeps its number while the list is sorted anew, and is no control', () => {
+  const g = navMap({ legs: ROUTE });
+  const a = g.intruder(0, 0, 3, 500), b = g.intruder(0, 0, 6, 1000);
+  const idAt = (r, feet) => find(r, feet).id;
+  let r = g.later(0);
+  const ids = [idAt(r, '500 feet'), idAt(r, '1000 feet'), find(r, 'ABQ').id];
+  assert.ok(ids.every(i => i < 0) && new Set(ids).size === 3, JSON.stringify(ids));
+  [a.position.lon, b.position.lon] = [b.position.lon, a.position.lon];
+  r = g.later(3000);
+  assert.deepStrictEqual([idAt(r, '500 feet'), idAt(r, '1000 feet'), find(r, 'ABQ').id], ids);
+  assert.ok(texts(r).indexOf("12 o'clock, 3.0 NM, 1000 feet above") < texts(r).indexOf("12 o'clock, 6.0 NM, 500 feet above"));
+  assert.deepStrictEqual(g.act(ids[0], 'ent'), { ok: false, why: 'gone' });
+  // What flies by itself never answers a key; the range does.
+  assert.deepStrictEqual(r.lines.filter(l => l.state !== 'moving').map(l => l.text), ['Map: range 25 NM, north up', 'Map detail: all', 'Terrain: off', 'NEXRAD: off']);
+});
+
+test('airports, then navaids, then fixes, nearest first, only what is drawn, on the map and not on the route', () => {
+  const g = navMap({ legs: ROUTE });
+  g.point('W        NELLO', 0, 8);
+  g.point('A      KSAF ', -5, 10);
+  g.point('A      KLAM ', 0, 6.2);
+  g.point('V  K2   SAF  ', 0, -12);
+  g.point('N       ABC  ', 3, 0);
+  g.point('A      KFAR ', 0, 90);                    // off the map
+  g.point('A      KSML ', 0, 2, { icon: null });     // left out by its size at this range
+  g.point('W       ABQ  ', 25, 30, { lastRenderedRole: 4 });
+  g.ctx.waypointRenderer.registered.set('runway', { icon: {}, lastRenderedRole: 8, waypoint: {} });
+  assert.deepStrictEqual(onMap(g.read()).slice(4), ['Airport KLAM, 6.2 NM ahead', 'Airport KSAF, 11.2 NM, 27° right', 'VOR SAF, 12.0 NM behind',
+    'NDB ABC, 3.0 NM, 90° left', 'Fix NELLO, 8.0 NM ahead']);
+  assert.ok(find(g.read(), 'KSAF').id < 0);
+});
+
+test('an airspace is its name, its class and its limits, once, and only on the map', () => {
+  const g = navMap({ legs: ROUTE });
+  g.airspace('ABQ', 4, 0, 9400, 1, 10);
+  g.airspace('ABQ', 4, 0, 9400, 1, 12);              // another part with the same limits
+  g.airspace('ABQ', 4, 6500, 9400, 1, 20);
+  g.airspace('AEG', 5, 0, 3000, 2, 5);
+  g.airspace('R-5111', 15, 13000, 0, 3, 5);
+  g.airspace('FAR', 5, 0, 3000, 1, 200);
+  assert.deepStrictEqual(onMap(g.read()).slice(4), ['ABQ, class C, 6500 to 9400 feet', 'ABQ, class C, to 9400 feet', 'AEG, class D, to 3000 feet above ground',
+    'R-5111, restricted, from 13000 feet, no top']);
+});
+
+test('the pictures say only whether they are drawn', () => {
+  const g = navMap({});
+  g.modules.terrain.terrainMode.set(1);
+  g.modules.nexrad.showNexrad.set(true);
+  assert.deepStrictEqual(texts(g.read()).slice(-2), ['Terrain: on, not read', 'NEXRAD: on, not read']);
+});
+
+test('the waypoints keep a slower beat, until the G1000 has found more of them', () => {
+  const g = navMap({});
+  const airports = r => texts(r).filter(t => /^Airport/.test(t));
+  g.point('A      KLAM ', 0, 6);
+  g.later(0);
+  g.own = { lat: 0, lon: 1 * MILE };
+  assert.deepStrictEqual(airports(g.later(3000)), ['Airport KLAM, 6.0 NM ahead']);
+  assert.deepStrictEqual(airports(g.later(2500)), ['Airport KLAM, 5.0 NM ahead']);
+  g.point('A      KSAF ', 0, 21);
+  assert.equal(airports(g.later(2100)).length, 2);
+});
+
+test('six hundred waypoints are read in a moment', () => {
+  const g = navMap({});
+  for (let i = 0; i < 600; i++) g.point('W       F' + i, (i % 25) - 12, Math.floor(i / 25) - 12);
+  const from = process.hrtime.bigint();
+  const found = g.A.Map.points(g.ctx, { lat: 0, lon: 0, hdg: 90 });
+  assert.equal(found.length, 600);
+  assert.ok(Number(process.hrtime.bigint() - from) / 1e6 < 200);
+});
+
+test('the map is read again only after two seconds, or at once when its range changes', () => {
+  const g = navMap({ legs: ROUTE });
+  g.later(0);
+  g.vars['GPS WP DISTANCE'] = 11;
+  assert.ok(texts(g.later(1000)).includes('Active leg: KLAM to SAF, 12.4 NM'));
+  assert.ok(texts(g.later(1100)).includes('Active leg: KLAM to SAF, 11.0 NM'));
+  g.vars['GPS WP DISTANCE'] = 10;
+  g.doc.querySelector('.map-range-display').textContent = '50 NM';
+  const t = texts(g.later(100));
+  assert.ok(t.includes('Map: range 50 NM, north up') && t.includes('Active leg: KLAM to SAF, 10.0 NM'), JSON.stringify(t));
+});
+
+test('a part of the map that cannot be read says so and takes nothing else with it', () => {
+  const g = navMap({ legs: ROUTE });
+  g.fp.getLeg = () => { throw new Error('changed'); };
+  g.ctx.waypointRenderer = undefined;
+  assert.deepStrictEqual(onMap(g.read()), ['Route: not available', 'Traffic: none', 'Airports and navaids: not available']);
+});
+
 test('the softkeys carry their number and whether they are dimmed', () => {
   const g = setup();
   F.softkeys(['Engine', '', 'Activate*']);

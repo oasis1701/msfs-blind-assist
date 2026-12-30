@@ -60,8 +60,56 @@ test('clr on a heading reaches the heading and no leg', () => {
   assert.deepStrictEqual(g.act(line.id, 'clr'), { ok: true });
   assert.ok(header);
   assert.equal(leg, null);
-  // One the G1000 gives no CLR of its own stays a line for reading.
-  assert.equal(g.line('Destination - KCHA').id, 0);
+  // One the G1000 gives no CLR of its own is no heading to clear.
+  assert.equal(g.line('Destination - KCHA').state, '');
+});
+
+/** The weather box and what fills it, as the published source does (MFDFPLWeather): the selection's airport, a moment later. */
+function weatherPlan(departure) {
+  const g = F.start('MFD'), metar = F.el('div'), sel = F.subject(null);
+  const leg = (name, icao, active) => new F.FixInfo(name, '127', '91.7', 0, { onFocused: () => sel.set({ name, leg: { fixIcao: icao } }) }, { active });
+  // The cursor is on a waypoint's name; the fakes' name controls report it to their leg.
+  const legs = [leg('KABQ', 'A      KABQ '), leg('SAF', 'V       SAF ')];
+  const from = F.section('departure', 'Origin - KLAM', [], false), to = F.section('destination', 'Destination - KSAF', [], false), on = F.section('enroute', 'Enroute', legs, false);
+  from.header.props.onFocused = () => sel.set({ segmentType: 'Departure' });
+  to.header.props.onFocused = () => sel.set({ segmentType: 'Destination' });
+  g.page = g.service.setPage(F.flightPlanPage([from, on, to]));
+  g.page.hwRoot.selectionSub = sel;
+  g.page.element.appendChild(F.groupbox('Selected Waypoint Weather', F.el('div.mfd-fpl-weather', metar)));
+  g.doc.querySelector('wtg1000-mfd').planner = { hasActiveFlightPlan: () => true,
+    getActiveFlightPlan: () => ({ originAirport: 'A      KLAM ', destinationAirport: 'A      KSAF ', procedureDetails: { departureIndex: departure ? 0 : -1 } }) };
+  g.arrives = t => { metar.textContent = t; };
+  g.weather = () => JSON.parse(g.A.weather());
+  g.row = () => g.read().lines.map(l => l.text).filter(t => /Weather/.test(t));
+  return g;
+}
+
+test('a selected airport gives its own METAR once it is there, and never the last airport\'s', () => {
+  const g = weatherPlan();
+  assert.deepStrictEqual(g.row(), ['Selected Waypoint Weather: none selected']);
+  assert.deepStrictEqual(g.weather(), { box: true, airport: '', metar: '' });
+  assert.deepStrictEqual(g.act(id(g, 'KABQ'), 'focus'), { ok: true });
+  assert.deepStrictEqual(g.weather(), { box: true, airport: 'KABQ', metar: '' });
+  assert.deepStrictEqual(g.row(), ['Selected Waypoint Weather: none for KABQ']);
+  g.arrives('KABQ 301452Z 27010KT 10SM CLR 05/M03 A3012');
+  assert.equal(g.weather().metar, 'KABQ 301452Z 27010KT 10SM CLR 05/M03 A3012');
+  assert.deepStrictEqual(g.row(), ['Selected Waypoint Weather: KABQ 301452Z 27010KT 10SM CLR 05/M03 A3012']);
+  assert.deepStrictEqual(g.act(id(g, 'Destination'), 'focus'), { ok: true });
+  assert.deepStrictEqual(g.weather(), { box: true, airport: 'KSAF', metar: '' }, 'the box still shows KABQ');
+  assert.deepStrictEqual(g.keys, [], 'nothing is pressed');
+});
+
+test('a navaid has no weather, and the origin heading has while no departure is loaded', () => {
+  let g = weatherPlan();
+  g.act(id(g, 'SAF'), 'focus');
+  assert.equal(g.weather().airport, '');
+  assert.deepStrictEqual(g.row(), ['Selected Waypoint Weather: none for SAF']);
+  g.act(id(g, 'Origin'), 'focus');
+  assert.equal(g.weather().airport, 'KLAM');
+  g = weatherPlan(true);
+  g.act(id(g, 'Origin'), 'focus');
+  assert.equal(g.weather().airport, '');
+  assert.deepStrictEqual(g.row(), ['Selected Waypoint Weather: none']);
 });
 
 test('the checklist page opens its lists with ENT, and never turns the knob that leaves the box', () => {

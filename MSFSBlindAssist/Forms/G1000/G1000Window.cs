@@ -50,6 +50,7 @@ public sealed partial class G1000Window : Form
     private readonly System.Windows.Forms.Timer _connectWatchdog = new() { Interval = 6000 };
     private readonly System.Windows.Forms.Timer _holdTimer = new() { Interval = 400 };
     private readonly System.Windows.Forms.Timer _goToTimer = new() { Interval = 100 };
+    private readonly System.Windows.Forms.Timer _mapTimer = new() { Interval = 3000 };
     private readonly A350SettledChoice _goToChoice = new(TimeSpan.FromMilliseconds(350));
 
     /// <summary>What the lists show; null before the first read.</summary>
@@ -69,6 +70,9 @@ public sealed partial class G1000Window : Form
     /// <summary>Whether Shift is down, which a typed character does not say.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<bool> ShiftDown { get; set; } = () => ModifierKeys.HasFlag(Keys.Shift);
+    /// <summary>Whether the pilot is on the page list, with this window in front.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Func<bool> ListFocused { get; set; }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<bool> Connected { get; set; }
     /// <summary>Sends calculator code that must never be dropped as a repeat (DA40G-2).</summary>
@@ -102,7 +106,8 @@ public sealed partial class G1000Window : Form
         _list = NewList(1, side == "PFD" ? "Display" : "Page", DockStyle.Fill, 0);
         _list.SuppressTypeAhead = true;
         _list.AccessibleDescription = "Enter acts on the line; an edit line takes the scratchpad. Delete removes a waypoint or empties a box. "
-            + "Plus and Minus step a spin button. Backspace goes back. " + (side == "PFD" ? "" : "Page Up and Page Down change the page. ")
+            + "Plus and Minus step a spin button. Backspace goes back. "
+            + (side == "PFD" ? "" : "Space selects a waypoint and reads its weather. Page Up and Page Down change the page. ")
             + "Alt plus S is the scratchpad, Alt plus K the softkeys, F5 refreshes.";
         _scratchpad = new TextBox
         {
@@ -152,6 +157,7 @@ public sealed partial class G1000Window : Form
         _client.Error += OnClientError;
         Invoke = _client.InvokeAsync;
         Connected = () => _sim.IsConnected;
+        ListFocused = () => _list.Focused;
         Calculate = _sim.ExecuteCalculatorCodeUnique;
 
         _connectWatchdog.Tick += (_, _) =>
@@ -168,6 +174,7 @@ public sealed partial class G1000Window : Form
             });
         };
         _holdTimer.Tick += (_, _) => HoldTick();
+        _mapTimer.Tick += (_, _) => { if (ContainsFocus) MapTick(); };
 
         Load += (_, _) =>
         {
@@ -176,6 +183,7 @@ public sealed partial class G1000Window : Form
             if (_side == "PFD") _owner?.SuspendCasMonitor(true, _client.InvokeAsync);
             _client.Start();
             _connectWatchdog.Start();
+            if (_side == "MFD") _mapTimer.Start();
         };
         FormClosed += (_, _) =>
         {
@@ -301,7 +309,7 @@ public sealed partial class G1000Window : Form
                 finally { _running = false; }
                 if (_disposed) return;
             }
-            if (!asked && _screen != null && !MustRedrawNow(_screen, now) && Hold(now)) return;
+            if (!asked && _screen != null && !MustRedrawNow(_screen, now) && (KeepsMapStill(now) || Hold(now))) return;
             Show(now);
             await LoadPagesAsync(now);
         }
@@ -328,12 +336,39 @@ public sealed partial class G1000Window : Form
         return true;
     }
 
+    private static bool IsMap(G1000Screen? s) => s is { Page: "NavMapPage", Over: false, Dark: false };
+
+    /// <summary>The Navigation Map's list is sorted anew and its words change all the time, and the screen reader reads the pilot's row
+    /// again whenever its words or its place change. So it stands still while they are on it, and the last read waits for their
+    /// next arrow key (<see cref="FreshenMap"/>), F5 or the range (DA40M-4).</summary>
+    private bool KeepsMapStill(G1000Screen now)
+    {
+        if (!IsMap(now) || !ListFocused()) return false;
+        _holdTimer.Stop();
+        _held = now;
+        return true;
+    }
+
+    /// <summary>An arrow key after a pause: the newest read first, with the pilot on the same thing, then the move, whose line is what
+    /// the screen reader reads. Not between the arrows of one run down the list, which would shuffle it under them.</summary>
+    private void FreshenMap()
+    {
+        if (IsMap(_held) && !Busy && (Now() - _lastArrowAt).TotalMilliseconds >= QuietMs) Show(_held!);
+    }
+
     internal void HoldTick()
     {
         if (_disposed || _held is not { } held) { _holdTimer.Stop(); return; }
-        if (Busy) return;
-        bool wait = (Now() - _lastArrowAt).TotalMilliseconds < QuietMs && (Now() - _heldSince).TotalMilliseconds < HoldCapMs;
+        if (Busy || IsMap(held) && ListFocused()) return;
+        bool wait =(Now() - _lastArrowAt).TotalMilliseconds < QuietMs && (Now() - _heldSince).TotalMilliseconds < HoldCapMs;
         if (!wait) Show(held);
+    }
+
+    /// <summary>The Navigation Map changes without the polled rows changing: traffic with the aircraft parked, and the waypoints the
+    /// G1000 looks up for a new range a moment after the key. So while it is the page the window is read on its own beat too.</summary>
+    internal void MapTick()
+    {
+        if (!_disposed && IsMap(_screen)) _ = RefreshAsync(false);
     }
 
     /// <summary>Whether a read is another screen from the one shown: another page, window or question, other controls, or other
@@ -455,7 +490,11 @@ public sealed partial class G1000Window : Form
         var on = ActiveControl == _list ? _list : ActiveControl == _extra ? _extra : null;
         if (on != null || ActiveControl == _softkeys)
         {
-            if (keyData is Keys.Up or Keys.Down or Keys.Home or Keys.End or Keys.PageUp or Keys.PageDown) _lastArrowAt = Now();
+            if (keyData is Keys.Up or Keys.Down or Keys.Home or Keys.End or Keys.PageUp or Keys.PageDown)
+            {
+                if (on == _list) FreshenMap();
+                _lastArrowAt = Now();
+            }
         }
 
         switch (keyData)
@@ -476,8 +515,9 @@ public sealed partial class G1000Window : Form
         {
             if (hotkey != keyData || hotkey == Keys.None) continue;
             // Direct-To and Menu act on the line the pilot is on, as they do on the line under a sighted pilot's cursor.
+            // A heading that can only be selected for its weather is no waypoint to go to.
             bool onLine = on == _list && key is "DIRECTTO" or "MENU_Push";
-            PressBezel(key, onLine && SelectedLine(_list) is { Id: > 0, Dim: false } line ? line : null);
+            PressBezel(key, onLine && SelectedLine(_list) is { Id: > 0, Dim: false } line and not { Kind: G1000Kind.Text, State: "" } ? line : null);
             return true;
         }
 
@@ -506,6 +546,11 @@ public sealed partial class G1000Window : Form
                     if (SelectedLine(on) is { } line) _ = RunAsync(G1000Keys.Delete(line), line);
                     else Say(NothingThere);
                     return true;
+                case Keys.Space when on == _list:
+                    if (SelectedLine(on) is not { } chosen) Say(NothingThere);
+                    else if (G1000Keys.Selects(chosen)) SelectWaypoint(chosen);
+                    else Say(chosen.Dim ? G1000Keys.Unavailable : G1000Keys.NothingToSelect);
+                    return true;
                 case Keys.Back:
                     if (_screen == null) Say(NoAnswer);
                     else if (_cameFrom is { } from && !_screen.Over && _scratchpad.Text.Length == 0) _ = BackToPlanAsync(from.Page, from.Line);
@@ -522,7 +567,7 @@ public sealed partial class G1000Window : Form
 
     private void StopTimers()
     {
-        foreach (var timer in new[] { _connectWatchdog, _holdTimer, _goToTimer })
+        foreach (var timer in new[] { _connectWatchdog, _holdTimer, _goToTimer, _mapTimer })
         {
             timer.Stop();
             timer.Dispose();

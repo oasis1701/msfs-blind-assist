@@ -498,6 +498,165 @@ public class G1000WindowActionTests
         Assert.Equal(new[] { "1 (>H:AS1000_MFD_ENT_Push)" }, rig.Calculated);
     }
 
+    // ---- the Navigation Map as text
+
+    private static G1000Screen Map(int range, params (int Id, string Text)[] on) => Page("NavMapPage", "Navigation Map",
+        new[] { L(0, G1000Kind.Text, FormattableString.Invariant($"Map: range {range} NM, heading up")), L(0, G1000Kind.Text, "Active leg: KLAM to SAF, 12.4 NM", "moving") }
+            .Concat(on.Select(o => L(o.Id, G1000Kind.Text, o.Text, "moving"))).ToArray());
+
+    /// <summary>The list is sorted anew all the time: the pilot stays on the aircraft or airport they are on, and nothing is said.</summary>
+    [Fact]
+    public void ThePilotStaysOnTheirLineOfTheMapAndNothingSpeaksByItself()
+    {
+        using var rig = Rig(Map(25, (-5, "1 o'clock, 3.0 NM, 500 feet above"), (-6, "1 o'clock, 4.0 NM, 500 feet above")), "1 o'clock, 4.0");
+        rig.Screen = Map(25, (-6, "2 o'clock, 2.0 NM, 400 feet above"), (-7, "1 o'clock, 2.5 NM"), (-5, "1 o'clock, 3.1 NM, 500 feet above"));
+        rig.Window.MapTick();
+        Assert.Equal("2 o'clock, 2.0 NM, 400 feet above", rig.Row);
+        rig.Screen = Map(25, (-7, "1 o'clock, 2.4 NM"));
+        rig.Window.MapTick();
+        Assert.Empty(rig.Speech.All);
+        rig.Enter();
+        Assert.Empty(rig.Acts);
+        Assert.Equal(new[] { "Nothing to press on this line" }, rig.Speech.All);
+    }
+
+    /// <summary>The screen reader reads the pilot's row again whenever its words or place change, so the list stands still under them
+    /// and is brought up to date by their next arrow key, on the same thing, or by F5; never in the middle of a run of arrows.</summary>
+    [Fact]
+    public void TheMapStandsStillUnderThePilotUntilTheirNextArrow()
+    {
+        using var rig = Rig(Map(25, (-8, "Airport KLAM, 6.2 NM ahead"), (-9, "Airport KSAF, 9.0 NM ahead")), "Airport KSAF");
+        rig.Window.ListFocused = () => true;
+        rig.Screen = Map(25, (-9, "Airport KSAF, 5.0 NM ahead"), (-8, "Airport KLAM, 7.0 NM behind"));
+        rig.Window.MapTick();
+        rig.Drew("b");
+        rig.Window.HoldTick();
+        rig.Clock = rig.Clock.AddMinutes(1);
+        rig.Window.MapTick();
+        Assert.Equal("Airport KSAF, 9.0 NM ahead", rig.Row);
+        rig.Press(Keys.Down);
+        Assert.Equal("Airport KSAF, 5.0 NM ahead", rig.Row);
+        Assert.Equal(2, rig.List.SelectedIndex);
+
+        rig.Clock = rig.Clock.AddSeconds(1);
+        rig.Screen = Map(25, (-9, "Airport KSAF, 4.0 NM ahead"));
+        rig.Window.MapTick();
+        rig.Press(Keys.Down);
+        Assert.Equal("Airport KSAF, 5.0 NM ahead", rig.Row);
+        rig.Press(Keys.F5);
+        Assert.Equal("Airport KSAF, 4.0 NM ahead", rig.Row);
+        Assert.Empty(rig.Speech.All);
+
+        // With another list in use, or another window in front, it keeps up by itself.
+        rig.Window.ListFocused = () => false;
+        rig.Clock = rig.Clock.AddMinutes(1);
+        rig.Screen = Map(25, (-9, "Airport KSAF, 3.0 NM ahead"));
+        rig.Window.MapTick();
+        Assert.Equal("Airport KSAF, 3.0 NM ahead", rig.Row);
+    }
+
+    /// <summary>The range key answers with the range, and the waypoints the G1000 finds a moment later come with the map's own beat.</summary>
+    [Fact]
+    public void TheRangeKeyAnswersWithTheRangeAndTheListFollows()
+    {
+        using var rig = Rig(Map(25, (-8, "ABQ, 38.0 NM, 10° right")), "Map");
+        rig.OnAct = (_, _, _) => { rig.Screen = Map(50); return ""; };
+        rig.Press(Keys.Control | Keys.PageUp);
+        Assert.Equal(new[] { "0 key RANGE_INC" }, rig.Acts);
+        Assert.Equal(new[] { "Map: range 50 NM, heading up" }, rig.Speech.All);
+        rig.Screen = Map(50, (-8, "ABQ, 38.0 NM, 10° right"), (-9, "FTI, 70.0 NM, 5° left"));
+        rig.Window.MapTick();
+        Assert.Equal(4, rig.List.Items.Count);
+        Assert.Single(rig.Speech.All);
+    }
+
+    // ---- Space: the G1000's cursor on a waypoint, and its weather
+
+    private const string Metar = "MTL 301453Z 27010KT 10SM CLR 05/M03 A3012";
+
+    /// <summary>The METAR comes a moment after the cursor: it is waited for, read once, and queued behind the waypoint's name.</summary>
+    [Fact]
+    public async Task SpaceSelectsTheWaypointAndReadsItsMetarOnce()
+    {
+        using var rig = Rig(Plan, "MTL");
+        rig.OnWeather = () => rig.WeatherReads < 3 ? Weather("MTL") : Weather("MTL", Metar);
+        Assert.True(rig.Press(Keys.Space));
+        await rig.Window.WeatherRead;
+        Assert.Equal(new[] { "10 focus" }, rig.Acts);
+        Assert.Equal(new[] { "MTL, selected", Metar }, rig.Speech.All);
+        Assert.Equal(new[] { "MTL, selected" }, rig.Speech.Interrupts);
+        Assert.Equal(3, rig.WeatherReads);
+        Assert.StartsWith("MTL", rig.Row);
+    }
+
+    [Theory]
+    [InlineData("""{"box":true,"airport":"","metar":""}""", "No weather for MTL", 1)]
+    [InlineData("""{"box":true,"airport":"KMTL","metar":""}""", "No weather report for KMTL", 10)]
+    [InlineData("", NoAnswer, 10)]
+    [InlineData("""{"box":false,"airport":"","metar":""}""", null, 1)]
+    public async Task AWaypointWithNoWeatherSaysSoOnce(string answer, string? said, int reads)
+    {
+        using var rig = Rig(Plan, "MTL");
+        rig.OnWeather = () => answer;
+        rig.Press(Keys.Space);
+        await rig.Window.WeatherRead;
+        Assert.Equal(said == null ? new[] { "MTL, selected" } : new[] { "MTL, selected", said }, rig.Speech.All);
+        Assert.Equal(reads, rig.WeatherReads);
+    }
+
+    [Fact]
+    public async Task TheOriginHeadingIsSelectedAndIsOtherwisePlainText()
+    {
+        using var rig = Rig(Plan with { Lines = Plan.Lines.Prepend(L(8, G1000Kind.Text, "Origin - KPDK")).ToArray() }, "Origin");
+        rig.OnWeather = () => Weather("KPDK", "KPDK 301453Z CLR");
+        rig.Press(Keys.Space);
+        await rig.Window.WeatherRead;
+        rig.Enter();
+        rig.Press(Keys.Delete);
+        rig.Press(Keys.Alt | Keys.D);
+        Assert.Equal(new[] { "8 focus", "0 key DIRECTTO" }, rig.Acts);
+        Assert.Equal(new[] { "Origin - KPDK, selected", "KPDK 301453Z CLR", "Nothing to press on this line", "Cannot be cleared", "no change" }, rig.Speech.All);
+    }
+
+    [Fact]
+    public void SpaceOnALineWithNothingToSelectSendsNothing()
+    {
+        using var rig = Rig(Plan, "Enroute, blank row");
+        rig.Press(Keys.Space);
+        Assert.Empty(rig.Acts);
+        Assert.Equal(new[] { "Nothing to select on this line" }, rig.Speech.All);
+    }
+
+    /// <summary>Enter straight after Space waits for the cursor to get there and is then done; the METAR it overtook is not read.</summary>
+    [Fact]
+    public async Task EnterDuringTheMoveIsDoneAfterIt()
+    {
+        using var rig = Rig(Plan, "MTL");
+        rig.OnWeather = () => Weather("MTL");
+        rig.OnAct = (_, verb, _) => { if (verb == "ent") rig.Screen = Info("MTL"); return ""; };
+        rig.Gate = new TaskCompletionSource();
+        rig.Press(Keys.Space);
+        rig.Enter();
+        Assert.Equal(new[] { "10 focus" }, rig.Acts);
+        Assert.Empty(rig.Speech.All);
+        rig.Gate.SetResult();
+        await rig.Window.WeatherRead;
+        await rig.Window.Running;
+        Assert.Equal(new[] { "10 focus", "10 ent" }, rig.Acts);
+        Assert.Equal(new[] { "MTL, selected", "Waypoint Information page open" }, rig.Speech.All);
+    }
+
+    [Fact]
+    public async Task AWaypointTheCursorDoesNotReachHasNoWeatherRead()
+    {
+        using var rig = Rig(Plan, "MTL");
+        rig.OnAct = (_, _, _) => "missed";
+        rig.Press(Keys.Space);
+        await rig.Window.WeatherRead;
+        Assert.Equal(0, rig.WeatherReads);
+        Assert.Equal(new[] { DidNotGo }, rig.Speech.All);
+    }
+
     // ---- softkeys
 
     private static void Soften(G1000WindowRig rig, int number)

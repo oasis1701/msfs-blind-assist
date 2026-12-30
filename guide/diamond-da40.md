@@ -108,6 +108,12 @@ You never work the G1000's own cursor. Arrow to a line and press Enter, and BA p
 
 **To set an altitude on a waypoint**, type a slash and the feet, for example `/5000`, and press Enter on its line. A slash alone removes the altitude. The word "blank" on a waypoint line stands for a course, distance or altitude the G1000 does not have.
 
+**To hear an airport's weather**, press **Space** on it in the flight plan. You hear *"KABQ, selected"* and then its METAR, and it stays in the *"Selected Waypoint Weather"* line further down the page. The Destination heading works too, and so does the Origin heading while no departure is loaded. Only airports have a METAR: on anything else you hear, for example, *"No weather for SAF"*.
+
+**To read the map**, open the Navigation Map page, the one the MFD starts on. Its list is what the map shows at its present range: the range and which way is up, the active leg, how far you are off the route and to which side, the next turn, the waypoints ahead with their distance and direction from your nose (*"ABQ, 38.0 NM, 10° right"*), and the traffic by the clock (*"1 o'clock, 3.0 NM, 500 feet above"*). After those come the airports, VORs, NDBs and fixes, nearest first within each kind (*"Airport KLAM, 6.2 NM, 27° right"*), then the airspaces with their limits (*"ABQ, class C, to 9400 feet"*). The last two lines say whether terrain and NEXRAD weather are drawn; those are pictures, and BA cannot read them.
+
+Ctrl+Page Up shows a larger area and Ctrl+Page Down a smaller one. Only what the map shows is listed, so a waypoint that is missing may just be too far away, and the G1000 leaves small airports and fixes out at ranges above 25 NM. Near a big city the list can be hundreds of lines long at 25 NM; a smaller range shortens it. The list never speaks by itself. It stands still while you are on it, and your next arrow key after a pause brings it up to date and keeps your place.
+
 **To check the descent**, read the lines under *"Active VNV Profile"* near the end of the flight plan page: the next waypoint with an altitude, the time to the top of descent, the target and required vertical speeds and how far you are off the path. *"VNV path angle"* is a line of its own above them, and = and Minus change it. With no descent to fly you hear *"Active VNV Profile: none"*.
 
 **To load a SimBrief plan**, press **Alt+F** and then **Page Down** for the Flight Plan Catalog. Press Enter on your flight to select it, press **Alt+K** and Enter on Activate, then go back to the main list and press Enter on OK.
