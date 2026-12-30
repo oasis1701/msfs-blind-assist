@@ -1190,9 +1190,10 @@ test('a live weather state the panel does not show is never said', async () => {
   const runs = Object.keys(cases).map(async name => {
     const { els, A } = read('weather-live', cases[name]);
     assert.equal(A.clickElement(find(els, 'Live (selected)').idx), true, name);
-    await sleep(3400);
+    assert.notEqual(A._liveWeatherReadBack, null, name);
+    // Its 30 looks come one after another, 100 ms or more apart: a busy machine takes longer than 3 s for them.
+    await waitFor(() => A._liveWeatherReadBack === null, 'the last look: ' + name, 20000);
     assert.deepEqual(alertTexts(pass(A)), [], name);
-    assert.equal(A._liveWeatherReadBack, null, name);
   });
   await Promise.all(runs);
 });

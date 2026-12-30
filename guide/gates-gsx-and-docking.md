@@ -110,6 +110,7 @@ If no GSX menu is open, the menu field reads *"GSX Menu hidden. Press F5 to open
 |---|---|
 | F5 | Open, or reopen, the GSX menu |
 | 1 to 9, and 0 | Choose that menu option (the same layout as the in-sim GSX menu) |
+| Up and Down, then Enter | Move through the menu options and choose the one you are on, exactly as its own key does. On the menu title, Enter does nothing. On *"GSX Menu hidden. Press F5 to open it."*, Enter opens the menu, as F5 does |
 | A | Customize Airport positions |
 | B | Customize Airplane |
 | C | Open the accessible GSX Settings window (while a GSX menu is open) |
@@ -127,7 +128,7 @@ When you pick an option, BA does not announce the key press itself — your scre
 
 <div class="callout tip" role="note" markdown="1">
 
-**Tip:** Long menus, such as a list of stands, are split by GSX into pages of up to ten options. The last option on a full page is "Next Page". Choose it with its number key to hear the next page.
+**Tip:** Long menus, such as a list of stands, are split by GSX into pages of up to ten options. The last option on a full page is "Next Page". Choose it with its number key, or with Enter, to hear the next page.
 
 </div>
 
@@ -219,10 +220,11 @@ While services run, BA reads out the meaningful changes GSX reports, so you can 
 ### What you will hear {#what-you-will-hear-2}
 
 - **Services starting and finishing**, for every GSX service. The start names the handling company when GSX has one, for example *"Refuel in progress by United Ground Express."* or *"Deboard in progress by OneJet."*. When a service ends you hear it named followed by "complete". When a finished service becomes requestable again, nothing is said — the invoice tells you it is done.
-- **Passengers and bags**, at milestones rather than for every passenger: *"pax 0 of 155."*, *"pax 1 of 155."*, then every ten passengers, and *"bags 40 percent."* every ten percent. A changed passenger total is always announced.
+- **Passengers and bags**, at milestones rather than for every passenger: *"pax 0 of 155."*, *"pax 1 of 155."*, then every ten passengers, and *"bags 40 percent."* every ten percent. A changed passenger total is always announced. GSX has a sentence of its own for some counts, *"100/286 passengers deboarded"*: you hear whichever of the two comes first, not both.
 - **Fuel**, at most once every 30 seconds while fuel is flowing: *"fuel 2221 kg loaded, aircraft 5252 kg."*
 - **The bus**, once per phase — approaching, on the way, in position, leaving. The countdown in GSX's text ("ETA 15 secs") is not read every second.
 - **The ground crew and vehicles.** GSX narrates what each vehicle is doing — the front loader raising its belt, the rear stairs in position, the trains on their way, the operator walking to the fuel pump, the boarding platform going down, and every "waiting for your action" prompt. This works for pushback, refuelling, boarding and deboarding. Only what has actually changed is spoken, so moving one vehicle does not read the whole ramp out again.
+- **Services bypassed.** When you ask for pushback, GSX marks the other services as bypassed. You hear them in one line: *"Services bypassed: Deboard, Catering, Refuel, Board, Jetway, Stairs, GPU, Cleaning."*
 - **GSX's own banners** when no service is running — the follow-me car, the marshaller and the positioning messages — whenever their wording changes.
 - **Ground connection timers.** GSX bills for metered connections such as the jet bridge, ground power and stairs. When one starts you hear its name followed by "timer running", for example *"Jetway operations timer running."* Every 15 minutes you get a reminder with the time so far and the amount, for example *"... still running, 30 minutes, amount 75.50."*, and when it stops, *"... timer stopped, 1 hour 6 minutes, amount 116.97."* Anything under a minute is read as "under a minute".
 - **Invoices**, once each: *"Invoice available from"* the handling company, followed by the total, for example *"Invoice available from OneJet. Total 1761.42."* If GSX has not published an amount yet, the invoice is announced without one rather than with a made-up figure.
@@ -279,7 +281,7 @@ Docking guidance gets you from the end of the taxi route onto the stand, square 
 
 Docking guidance starts by itself. You only need to have taxi guidance running to a stand: choose a **Gate, stand or parking** (or **De-icing area**) destination in the taxi planner and start guidance. It works with or without GSX. It never starts for a runway destination.
 
-With GSX, the stop is GSX's own stop position for your aircraft type at that gate, which is where the jet bridge expects your door. Without GSX, the stop is the centre of the parking spot in your scenery, which is usually close but less exact.
+With GSX, the stop is GSX's own stop position for your aircraft type at that gate. That position is where your nosewheel stops, so BA takes the length from the nosewheel to the aircraft's reference point into account. It reads that length from the aircraft's files, or estimates it from the aircraft type, and an estimate stops you a few metres short rather than too far. If BA knows neither, docking says *"Nosewheel distance unknown, guiding to the parking position."* (or *"to a point short of the parking position"*, where GSX's stop lies before it) when it starts, ends with *"Aligned with gate"* instead of *"GSX docking complete"*, and a parking display may then still show some distance to go. At a few stands BA cannot tell where GSX wants your aircraft type to stop, for example at some Istanbul stands that GSX divides for smaller aircraft. Docking then says *"GSX stop for this aircraft unknown, guiding to the parking position."* and ends in the same way. While docking guides, **Output Y** repeats that sentence after the distance. At some gates the GSX profile gives a stop position but no adjustment for aircraft types. GSX then lines up a passenger door there instead of the nosewheel, and BA does the same, with the same door GSX uses: at a gate with a jetway that can be the second one, so a Boeing 777-300ER goes further in there than its nosewheel suggests. If BA does not know your aircraft's doors, it stops the nosewheel there, which can be up to about 15 metres short, says *"Door position unknown, guiding to a point short of the GSX stop."* when docking starts, and ends with *"Stop."* instead of *"GSX docking complete."* Without GSX, the stop is the centre of the parking spot in your scenery, which is usually close but less exact.
 
 ### Step by step: docking at a gate {#step-by-step-docking-at-a-gate}
 
@@ -293,17 +295,17 @@ With GSX, the stop is GSX's own stop position for your aircraft type at that gat
 
 1. **Distance and speed calls.** On the way in you hear the distance at fixed points: *"30 metres to stop."*, *"20 metres to stop."*, *"10 metres to stop."*, *"5 metres to stop."* (or 100, 60, 30 and 15 feet if you use feet). If you are still faster than 3 knots in the last 6 metres, you hear *"Slow down."* once. And, unless you have turned it off, your ground speed is spoken every time it changes by a knot — *"4 knots."*, *"3 knots."*, *"1 knot."*, *"Stopped."* — because at gate speeds the normal speed announcements are silent, and both your hands are busy.
 
-1. **The closing phrase.** When you stop on the spot, on the centre line and square with the gate, you hear *"GSX docking complete. Aligned with gate. Parking brake."* At a stand with no GSX stop position, the first word is *"Stop."* instead: *"Stop. Aligned with gate. Parking brake."* The solid tone keeps sounding for about three seconds, as a reference while you come to a halt, then fades. Guidance is now finished: set the parking brake. Taxi guidance stops too.
+1. **The closing phrase.** When you stop on the spot, on the centre line and square with the gate, you hear *"GSX docking complete. Aligned with gate. Parking brake."* At a stand with no GSX stop position, where BA does not know the point GSX goes by, or where it had to bring you further forward than GSX's stop, the first word is *"Stop."* instead: *"Stop. Aligned with gate. Parking brake."* The solid tone keeps sounding for about three seconds, as a reference while you come to a halt, then fades. Guidance is now finished: set the parking brake. Taxi guidance stops too.
 
 ### Docking at a deicing pad {#docking-at-a-deicing-pad}
 
-If your taxi destination is a de-icing area, docking works the same way but the wording changes. The opening call is *"Deicing guidance."* with the distance and steering, there is no jet bridge or door call, and the closing phrase is *"Stop. Parking brake."* — without any claim about being aligned with a gate, because a deicing pad is wide and BA does not check your alignment there.
+If your taxi destination is a de-icing area, docking works the same way: your nosewheel stops at the pad's stop position, as GSX's deicing display wants it. Only the wording changes. The opening call is *"Deicing guidance."* with the distance and steering, there is no jet bridge or door call, and the closing phrase is *"Stop. Parking brake."* — without any claim about being aligned with a gate, because a deicing pad is wide and BA does not check your alignment there.
 
 ### When the park goes wrong: "Back up and try again" {#when-the-park-goes-wrong-back-up-and-try-again}
 
 Docking only calls a park complete when it really is good. If it cannot be, it stops you with a clear instruction instead of letting you creep into a bad position. There are three cases:
 
-- **You rolled past the stop** (by more than about a metre): *"Stop. You have passed the stop position."*
+- **You rolled past the stop**: *"Stop. You have passed the stop position. Back up and try again."* You also hear this if you roll on more than 3 metres after the closing phrase, so brake as soon as you hear it.
 - **You are too far to one side** of the stand line to make the stop: *"Stop. Too far left of the gate centerline. Back up and try again."* (or right).
 - **You reached the stop, but crooked** — more than 7 degrees off the gate's heading: for example *"Stop. Nose 18 degrees right of the gate heading. Back up and try again."*
 
@@ -314,12 +316,14 @@ Why not just turn the last bit? Because at the stop there is only about a metre 
 To try again:
 
 1. Stop and set the parking brake.
-2. Back the aircraft up a few metres, straight back along the stand line — for example with GSX pushback, or the aircraft's reverse if it supports it.
-3. Open the taxi planner (Input Shift+Y) and calculate the route to the same stand again. This starts guidance afresh, and docking engages again as you roll forward onto the stand.
+2. Back the aircraft up, straight back along the stand line — for example with GSX pushback, or the aircraft's reverse if it supports it.
+3. Roll forward onto the stand again. Docking is silent while you back up and waits for you to come in: once you have rolled about half a metre forward, within about 50 metres of the stop, it engages again with the opening call, the tone, the beeps and the distances. Back up at least 10 metres, or more on a big aircraft, so that you have room to line up.
+
+Taxi guidance has ended by then, so until docking engages again there is no tone. Output Y tells you how far it is: *"Docking not finished. 30 metres to stop."* If you go more than about 300 metres away, or stand still for ten minutes (time with the simulator paused does not count), docking gives up and says *"Docking guidance ended. To try again, calculate the route to the stand again."* You do that in the taxi planner (Input Shift+Y). It also ends, without a message of its own, when the connection to the simulator is lost, when a flight or another aircraft is loaded, and when the aircraft is moved to another place. To end it yourself, use **Input Ctrl+Y**.
 
 ### Stopped short {#stopped-short}
 
-If you stop between the 5-metre call and the stop and sit still for about four seconds, docking reminds you how far is left: *"5 metres to stop. Continue forward."* Roll on slowly until you hear the solid tone. (Distances are rounded, so very short gaps are given to the nearest 5 metres or 25 feet.)
+If you stop between the 5-metre call and the stop and sit still for about four seconds, docking reminds you how far is left: *"3 metres to stop. Continue forward."* Roll on slowly until you hear the solid tone. (Below 10 metres the reminder and Output Y give the distance to the metre or foot; further out they round it.)
 
 ### Checking your status: Output Y {#checking-your-status-output-y}
 
@@ -328,11 +332,11 @@ Press **Output Y** at any time during docking for a status in one sentence, for 
 - *"Docking. 15 metres to stop. Slight left, 5 degrees. Square with the gate."*
 - *"Docking. 5 metres to stop. Centered. Nose 9 degrees left of the gate heading."*
 
-This replaces the normal taxi status while docking is in control, so you never hear two different distances. After a good park, Output Y says *"Parked at the stop. Guidance complete."* (or *"Parked at the deicing pad. Guidance complete."*). After one of the failed endings it says *"At the stop. Hold position."*
+This replaces the normal taxi status while docking is in control, so you never hear two different distances. After a good park, Output Y says *"Parked at the stop. Guidance complete."* (or *"Parked at the deicing pad. Guidance complete."*). After one of the failed endings it repeats what the call said, for example *"Docking not finished. You have passed the stop position. Back up and try again."*, and once you have backed up, *"Docking not finished."* with the distance to the stop.
 
 ### Stopping docking {#stopping-docking}
 
-Docking ends by itself when you park, when you taxi well away from the stand (more than about 75 metres), or when you stop taxi guidance with **Input Ctrl+Y** (you hear *"Taxi guidance stopped."*). Starting a takeoff, or a new route to a runway, also clears it.
+Docking ends by itself when you park, when you taxi well away from the stand (more than about 75 metres; after a failed ending about 300, or ten minutes standing still), or when you stop taxi guidance with **Input Ctrl+Y** (you hear *"Taxi guidance stopped."*). Starting a takeoff, or a new route to a runway, also clears it.
 
 ### Settings {#settings-4}
 

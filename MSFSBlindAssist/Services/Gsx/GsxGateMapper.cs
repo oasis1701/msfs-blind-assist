@@ -52,6 +52,7 @@ public static class GsxGateMapper
         // spuriously filtered out.
         Radius = g.MaxWingspanMeters.HasValue ? g.MaxWingspanMeters.Value / 2.0 : 100.0,
         HasJetway = g.HasJetway,
+        GsxIgnorePreferredExit = g.IgnorePreferredExit,
         AirlineCodes = g.AirlineCodes,
         Source = GateSource.Gsx,
         VdgsType = string.IsNullOrWhiteSpace(g.VdgsType) ? null : g.VdgsType,
@@ -60,8 +61,14 @@ public static class GsxGateMapper
         StopLongitude = g.StopLongitude,
         StopHeading = g.StopHeading,
         IsDeiceArea = g.IsDeiceArea,
-        GateDistanceThreshold = g.GateDistanceThreshold
+        GateDistanceThreshold = g.GateDistanceThreshold,
+        GsxRectLength = RectangleLength(g.RectLength, g.RectWidth),
+        GsxParkingGroup = g.ParkingGroup.Length > 0 ? g.ParkingGroup : null,
+        GsxStopTable = g.StopTable
     };
+
+    /// <summary>The length of a stand's rectangle, null unless both sides are set: GSX uses the circle then ([DCK-18]).</summary>
+    public static double? RectangleLength(double? length, double? width) => length > 0 && width > 0 ? length : null;
 
     // Size/heavy from maxwingspan (ICAO wingspan code) + section category. This is the
     // accurate, universal source (the .ini "type" enum is ambiguous across profiles).

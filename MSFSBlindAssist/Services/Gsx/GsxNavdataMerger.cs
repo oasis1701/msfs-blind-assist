@@ -11,6 +11,9 @@ namespace MSFSBlindAssist.Services.Gsx;
 /// </summary>
 public static class GsxNavdataMerger
 {
+    /// <summary>How far a parking position lies behind its stop: the median of the 11,066 installed sections that have both.</summary>
+    private const double StopAheadMetres = 11.4;
+
     public static List<ParkingSpot> Merge(List<ParkingSpot> navdata, List<GsxGate> gsxGates, string icao)
     {
         var byNumber = new Dictionary<int, List<ParkingSpot>>();
@@ -37,19 +40,26 @@ public static class GsxNavdataMerger
             // It must therefore be the final fallback. The true stop is NOT lost: GsxGateMapper
             // copies StopLatitude/StopLongitude/StopHeading onto the spot separately, so docking
             // still drives to the real nose-stop. (Previously this chain put the stop position
-            // SECOND, ahead of navdata, which mis-placed stop-position-only gates.)
+            // SECOND, ahead of navdata, which mis-placed stop-position-only gates.) The spot itself then
+            // stands behind the stop, as parking positions do: ON it, docking took the stop for a
+            // datum position and ran one nosewheel distance too far ([DCK-16]).
             double lat, lon, hdg;
+            bool estimated = false;
             if (g.HasParkingPos)
             { lat = g.Latitude; lon = g.Longitude; hdg = g.Heading; }
-            else if (nav != null)
+            else if (nav != null && FitsStop(nav, g))
             { lat = nav.Latitude; lon = nav.Longitude; hdg = nav.Heading; }
             else if (g.StopLatitude.HasValue && g.StopLongitude.HasValue)
-            { lat = g.StopLatitude.Value; lon = g.StopLongitude.Value; hdg = g.StopHeading ?? nav?.Heading ?? 0; }
+            {
+                hdg = g.StopHeading ?? nav?.Heading ?? 0;
+                DockingGeometry.ShiftStopMetres(g.StopLatitude.Value, g.StopLongitude.Value, hdg, -StopAheadMetres, 0, out lat, out lon);
+                estimated = true;
+            }
             else
             { continue; } // unplaceable -> drop
 
             var spot = GsxGateMapper.ToParkingSpot(g, icao);
-            spot.Latitude = lat; spot.Longitude = lon; spot.Heading = hdg;
+            spot.Latitude = lat; spot.Longitude = lon; spot.Heading = hdg; spot.PositionEstimated = estimated;
             // Borrow navdata's display name when GSX has no concourse letter (e.g. EGLL "P 209").
             if (string.IsNullOrEmpty(spot.Name) && nav != null) spot.Name = nav.Name;
 
@@ -72,7 +82,7 @@ public static class GsxNavdataMerger
         // GSX suffix absent / doesn't match any navdata suffix variant — widen to all candidates.
         var pool = bySuffix.Count > 0 ? bySuffix : candidates;
 
-        string gc = NormConcourse(g.Concourse);
+        string gc = SectionName(g);
 
         // SAFETY: when the GSX gate HAS a concourse, a navdata candidate may ONLY be borrowed
         // when its normalized concourse matches. Borrowing across concourses ("A12" pulling
@@ -91,9 +101,22 @@ public static class GsxNavdataMerger
 
         // Only reachable when the GSX gate has NO concourse (gc.Length == 0): every
         // gate WITH a concourse already returned inside the SAFETY block above, so
-        // this best-effort first-candidate pick can never borrow across concourses.
-        return pool[0];
+        // this best-effort pick can never borrow across concourses.
+        return pool.Find(c => FitsStop(c, g));
     }
+
+    /// <summary>A section that has only its stop takes no position the stop does not belong to (ZBAD [gate 101]: 2.9 km off).</summary>
+    private static bool FitsStop(ParkingSpot nav, GsxGate g)
+        => g.HasParkingPos || g.StopLatitude == null || GsxStopPlausibility.InFrontOf(nav, g);
+
+    /// <summary>What navdata (<c>LittleNavMapProvider.MapParkingName</c>) calls the section's group: [n parking 3] is "North".</summary>
+    private static string SectionName(GsxGate g) => g.ParkingGroup switch
+    {
+        "PARKING" => "PARKING",
+        "N_PARKING" => "NORTH", "NE_PARKING" => "NORTHEAST", "E_PARKING" => "EAST", "SE_PARKING" => "SOUTHEAST",
+        "S_PARKING" => "SOUTH", "SW_PARKING" => "SOUTHWEST", "W_PARKING" => "WEST", "NW_PARKING" => "NORTHWEST",
+        _ => NormConcourse(g.Concourse),
+    };
 
     private static string NormSuffix(string? s) => (s ?? string.Empty).Trim().ToUpperInvariant();
 

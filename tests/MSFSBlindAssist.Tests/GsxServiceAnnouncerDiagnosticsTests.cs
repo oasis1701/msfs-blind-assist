@@ -164,6 +164,29 @@ public class GsxServiceAnnouncerDiagnosticsTests
     }
 
     [Fact]
+    public void A_tick_that_says_a_state_and_a_crew_line_counts_once_in_the_run_it_ends()
+    {
+        // Live 2026-12-27: "ticks=2 spoke=3 silent=-1" on a jetway that docked. The crew line is spoken beside
+        // the state's own phrase, so the tick was counted twice, and the second count went to the run after it.
+        var (a, lines) = Wired();
+        GsxServiceState Jetway(string state, string crew) => new()
+        {
+            Id = "OperateJetways", DisplayName = "Jetway", State = state, StateText = state, StatusText = crew,
+        };
+        a.Update(new[] { Jetway("requested", "") });
+        a.Update(new[] { Jetway("performing", "Jetway:\nall 2 docking") });
+        a.Update(new[] { Jetway("performing", "Jetway:\nall 2 docked") });
+        a.Update(new[] { Jetway("completed", "Jetway:\nall 2 parked") });
+        a.Update(new[] { Jetway("completed", "Jetway:\nall 2 parked") });
+        a.Update(new[] { Jetway("available", "") });
+
+        var summaries = lines.Where(l => l.StartsWith("ev=summary", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, summaries.Count);
+        Assert.Contains("at=\"completed\" ticks=2 spoke=2 silent=0", summaries[0], StringComparison.Ordinal);
+        Assert.Contains("at=\"available\" ticks=2 spoke=0 silent=2", summaries[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_run_interrupted_by_a_reset_still_flushes_its_tally()
     {
         // A disconnect mid-boarding is exactly when the tally is worth having.
@@ -176,6 +199,23 @@ public class GsxServiceAnnouncerDiagnosticsTests
 
         string summary = Assert.Single(lines, l => l.StartsWith("ev=summary", StringComparison.Ordinal));
         Assert.Contains("at=\"reset\"", summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_line_said_as_GSX_connects_is_no_tick_of_the_run()
+    {
+        var (a, lines) = Wired();
+        GsxServiceState Board(string state, string crew) => new()
+        {
+            Id = "Boarding", DisplayName = "Board", State = state, StateText = state, StatusText = crew,
+        };
+        Assert.Equal(new[] { "Board waiting for your action: close L1." },
+            a.Update(new[] { Board("performing", "waiting for your action: close L1") }));
+        a.Update(new[] { Board("performing", "waiting for your action: close L1") });
+        a.Update(new[] { Board("available", "") });
+
+        string summary = Assert.Single(lines, l => l.StartsWith("ev=summary", StringComparison.Ordinal));
+        Assert.Contains("ticks=2 spoke=0 silent=2", summary, StringComparison.Ordinal);
     }
 
     [Fact]

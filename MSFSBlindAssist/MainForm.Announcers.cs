@@ -723,17 +723,19 @@ public partial class MainForm
         // taxi-guidance state — it has its own guard (_gate == null / disabled / not Idle
         // → reset), so calling it every frame is safe and cheap. NOTE the feed itself is
         // taxi-scoped: OnTaxiGuidanceStateChanged stops position monitoring when taxi
-        // reaches Arrived/Inactive, so docking gets NO frames after that point. That is
-        // fine by design — arrival ownership is engage-latched (docking has either already
-        // finished, or never engaged and taxi announced the arrival), and stale docking
-        // state is cleared at the next flight boundary (takeoff-assist / LandingRollout)
-        // or healed by the absolute-distance disengage on the next route's frames.
-        // CRITICAL for anything scheduled inside DockingGuidanceManager: completing a dock
-        // raises DockingCompleted → StopGuidance() → Inactive → StopTaxiGuidanceMonitoring()
-        // below, so the completing frame is normally the LAST frame docking ever sees. Its
-        // concluded-park hold tone therefore fades on a one-shot Timer, NOT a per-frame
-        // countdown (that first attempt left the tone sounding forever). Any future
-        // "N seconds after the park" behaviour must be timer-based for the same reason.
+        // reaches Arrived/Inactive, so docking gets NO frames after that point unless it asks
+        // for them (NeedsPositionFeed). Once a GOOD park stands still, or when docking never engaged, that is
+        // by design — arrival ownership is engage-latched, and stale docking state is cleared at
+        // the next flight boundary (takeoff-assist / LandingRollout) or healed by the
+        // absolute-distance disengage on the next route's frames.
+        // CRITICAL for anything scheduled inside DockingGuidanceManager: a good dock raises
+        // DockingCompleted → StopGuidance() → Inactive → StopSharedPositionStream() below as soon as the
+        // aircraft stands, so the completing frame can be the LAST frame docking ever sees. Its concluded-park
+        // hold tone therefore fades on a one-shot Timer, NOT a per-frame countdown (that first
+        // attempt left the tone sounding forever). Any future "N seconds after the park"
+        // behaviour must be timer-based for the same reason.
+        // A BAD ending (overshoot, lateral miss, askew) stops taxi guidance the same way, but asks
+        // the pilot to back up and try again: docking keeps the stream until that is over ([DCK-46]).
         if (e.VarName == "TAXI_GUIDANCE_POSITION" && e.PositionData.HasValue)
         {
             var pos = e.PositionData.Value;
@@ -767,6 +769,10 @@ public partial class MainForm
             // frame — after UpdatePosition spoke taxi guidance's own sentence, and before its tone's first
             // audible frame (LandingFlareAssistManager.StepTaxiHandover).
             flareAssistManager.YieldIfTaxiGuidanceTookOver();
+
+            // The stream may have been kept for docking alone: release it once the second approach is over.
+            if (_dockingFeed.OnFrame(taxiGuidanceManager.State, dockingGuidanceManager?.NeedsPositionFeed == true))
+                StopSharedPositionStream();
         }
 
         // Cache SIM_ON_GROUND on every update, regardless of which features are
@@ -2216,9 +2222,24 @@ public partial class MainForm
             case TaxiGuidanceState.Arrived:
             case TaxiGuidanceState.Inactive:
             case TaxiGuidanceState.ProgressiveHold:
-                simConnectManager.StopTaxiGuidanceMonitoring();
+                if (_dockingFeed.OnTaxiEnded(newState, dockingGuidanceManager?.NeedsPositionFeed == true))
+                    StopSharedPositionStream();
                 break;
         }
+    }
+
+    // Whether docking is what keeps the shared position stream running after taxi guidance ended.
+    private readonly DockingPositionFeed _dockingFeed = new();
+
+    /// <summary>
+    /// Stops the shared position stream, then looks again: guidance can start on another thread between
+    /// the question and the stop, and its own start would then be the one undone.
+    /// </summary>
+    private void StopSharedPositionStream()
+    {
+        simConnectManager.StopTaxiGuidanceMonitoring();
+        if (!DockingPositionFeed.MayStop(taxiGuidanceManager.State, dockingGuidanceManager?.NeedsPositionFeed == true))
+            simConnectManager.StartTaxiGuidanceMonitoring();
     }
 
     private void ReadTrackedWaypoint(int slotNumber)

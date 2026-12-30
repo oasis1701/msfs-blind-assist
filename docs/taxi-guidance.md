@@ -3949,9 +3949,9 @@ Three simultaneous audio feedback streams activate on engagement:
 
 3. **Spoken distance milestones** — at 30 m, 20 m, 10 m, and 5 m: `"30 metres."`,
    `"20 metres."`, `"10 metres."`, `"5 metres."`. The final callout at the stop
-   position is **`"GSX docking complete."`** for GSX `.ini` gates that have a
-   `parkingsystem_stopposition`, or **`"Stop."`** for deice pads and navdata-only
-   gates. If the aircraft overshoots, the system announces `"Stop. You have passed
+   position is **`"GSX docking complete."`** where the nosewheel stands on GSX's own
+   stop position, or **`"Stop."`** for deice pads, navdata-only gates and stands
+   where docking ends at another point ([gsx.md](gsx.md)). If the aircraft overshoots, the system announces `"Stop. You have passed
    the stop position."` immediately. Spoken distances honour the Distance units
    setting (`DistanceFormatter` / `UserSettings.GroundDistanceUnit`).
 
@@ -3972,9 +3972,9 @@ known from the GSX `.ini` profile's `parkingsystem` key:
 For example: `"Docking guidance. SafeDock display. 45 metres to stop. Jetway on your left."`
 
 On reaching the stop position:
-- **GSX `.ini` gate** (has a `parkingsystem_stopposition`) — announces `"GSX docking complete."` and
+- **On GSX's own stop** (`DockingStop.AtGsxStop`) — announces `"GSX docking complete."` and
   silences beeper and tone.
-- **Navdata / `.py` gate or deice pad** — announces `"Stop."` as before.
+- **Navdata gate, deice pad, or a target other than GSX's stop** — announces `"Stop."` as before.
 
 ### Target position precedence (universal)
 
@@ -3996,12 +3996,13 @@ in this order:
    aircraft-datum parking position).
 2. **Navdata parking position** — the raw parking spot lat/lon from the
    `LittleNavMapProvider` / navdatareader `parking` table (also an aircraft-datum
-   location).
+   location), when the section's stop lies in front of it (`GsxStopPlausibility`).
 3. **GSX VDGS nose-stop** — LAST resort only. The stop position is a **nose-stop
    reference, not an aircraft-datum spawn**: teleporting at it placed the datum
    metres deep into the stand, sometimes at heading 0 when `StopHeading` was
    absent. (It previously sat second, ahead of navdata, which mis-placed
-   stop-position-only gates.) Demoting it loses nothing for docking — the `Stop*`
+   stop-position-only gates.) The spot is placed 11.4 m behind the stop, the median
+   gap of the profiles that give both. Demoting it loses nothing for docking — the `Stop*`
    fields are carried on the spot separately, so docking still drives to the real
    nose-stop.
 
@@ -4030,16 +4031,22 @@ parked ~5.3 m short at every `.ini` airport (EDDF included).
 When the aircraft id is known, `TaxiAssistForm.ApplyGsxStopOffset` resolves the
 offset and feeds it to `DockingGuidanceManager.SetStopOffset`:
 
-- `GsxStopOffsetResolver` locates the airport's `.py` (`GsxProfileLocator.TryFindPyProfile`,
+- `GsxStopOffsetResolver` asks the profile's `_handler.py` first (`gate.setStopPositionOffset`
+  replaces the `.py` offset), then locates the airport's `.py` (`GsxProfileLocator.TryFindPyProfile`,
   most-recent match, `_handler.py` companions excluded), parses it with
   `GsxPyProfileReader` (cached by path + last-write-time), and evaluates the gate's
-  function with `GsxPyOffsetEvaluator` for the resolved `GsxAircraftId`.
+  function with `GsxPyOffsetEvaluator` for the resolved `GsxAircraftId`. `GsxPython` runs both;
+  an offset it cannot read is null: docking guides to the parking position and says so (DCK-48).
+- A profile made with GSX 4.1.3 or later can keep the stops in the `.ini` instead, one table per
+  stand (`stoptable`, `[stop_table_N]`, `ParkingSpot.GsxStopTable`). `GsxStopTable` then stands in
+  for the `.py` function; a handler's offset still goes first (DCK-49).
 - **Aircraft id resolution is UNIVERSAL** (`GsxAircraftIdMap.TryResolve(icao, wingspanMetres)`):
   the PRIMARY mechanism DERIVES `idMajor`/`idMinor` from the ICAO type designator
   pattern (Boeing `B7Xd` → 707+X·10; Airbus `A3YZ` narrowbody literal / widebody
   300+Y·10; Embraer E-Jets literal) and the ARC code from wingspan (Annex-14:
   A&lt;15 … F≥65 m). A thin exception table holds only genuinely irregular
-  designators (B787 bare-minor, A350 idMinor 1000, neo idMinor 1, A220, and the
+  designators (B787 and 747-8 bare minor, A350-900 and -1000, neo idMinor 1, A220,
+  regional jets, turboprops, McDonnell Douglas types, and the
   **737 MAX family** — `B37M`/`B38M`/`B39M`/`B3XM` → 737 family with
   closest-gauge minor, because the `B3xM` designators break the `B7Xd` pattern
   and resolved idMajor 0, silently losing every idMajor-keyed `.py` stop offset;
@@ -4063,10 +4070,12 @@ In `DockingGuidanceManager.UpdatePosition`, the stop point is shifted BEFORE any
 distance is computed: `LongitudinalMetres` along `StopHeading`, `LateralMetres`
 perpendicular (right = +), via an equirectangular metres→degrees conversion. Every
 cue (along-track, lineup, milestones) then references the shifted stop. **Deice
-areas keep the offset at `GsxOffset.Zero`** (datum-aligned pads). `GsxOffset.Zero`
+areas keep the offset at `GsxOffset.Zero`**. `GsxOffset.Zero`
 is the default and a strict no-op — the shift is skipped entirely, so behaviour is
-byte-identical to having no offset. Any miss at any layer (no profile, unknown
-aircraft, parse error) degrades to `Zero`, never worse than the bare navdata stop.
+byte-identical to having no offset. No profile or no function for the stand is
+`GsxOffset.ByDoor`: a door stops on the position, not the nosewheel (DCK-50);
+an offset that is there and cannot be told (a parse error, an aircraft of unknown type)
+is null, and docking guides to the parking position and says so (DCK-48).
 The applied offset is logged (`stopOffL` / `stopOffLat`) in `docking.log`.
 
 ### Geometry (DockingGeometry)
@@ -4157,27 +4166,33 @@ position sequences:
 Run with `dotnet run --project tools/DockingProbe -p:Platform=x64` → expect
 `ALL PASS`.
 
-### Datum-aligned stop & door-side cue
+### Nosewheel stop & door-side cue
 
-The aircraft **DATUM** stops at the parking/stop position. An MSFS parking
-position — and a GSX stop position — is where the aircraft *reference* (the model
-origin) sits when correctly parked; the scenery jetway is placed to reach the
-door for that datum location. Docking guidance therefore drives the datum to the
-stop coordinate with **no door correction**: the "Stop" threshold is **0.3 m**
+GSX's stop position, moved by the airport's `.py` offset, is where the
+**nosewheel** stops. The simulator reports the aircraft **datum**, so
+`DockingStopResolver` puts the datum the nosewheel distance short of it. A parking
+position (`this_parking_pos`, navdata) is a datum position already: a stand without
+a GSX stop position gets no shift, and one within 1 m of the parking position, with no
+offset, is taken as that position. A datum that would end up further behind the parking
+position than GSX counts as parked there (half the stand's rectangle where it has one, else
+its `gatedistancethreshold`) is brought inside it (DCK-18). The "Stop" threshold is **0.3 m**
 (`StopToleranceMetres`, see *Docking precision & GSX stop* below).
 
-**Do NOT reintroduce a door-offset subtraction.** An earlier build subtracted the
-per-aircraft `gsx.cfg` door offset from the along-track distance
-(`doorDistanceToStop = alongTrackToStop − doorOffset`). That was wrong — the
-`gsx.cfg` `[exit] pos` longitudinal column describes where the door is **on the
-airframe**, not a stop offset — and it parked a B777 ~26 m short of the gate.
-After the datum-alignment fix the offset survived only as dead telemetry-only
-plumbing (`SetDoorOffsetMetres`); that plumbing is now **removed end-to-end**.
-Per-airframe stop depth is handled by the GSX `.py` per-aircraft stop offset (see
-*GSX `.py` per-aircraft stop offset* above), which shifts the stop **target**
-the way GSX's own VDGS does.
+Measured on 2026-12-24 on the Safedock display at OTHH A7 (A350-900): the datum
+17.40 + 9.62 − 24.22 = 2.80 m past the parking position reads "OK 0.1"; on the stop
+itself, as before, it read "TOO FAR 20.2 mt".
 
-**What `gsx.cfg` still feeds: the door SIDE cue.**
+The distance is the loaded aircraft's own: `nosegear` in its `gsx.cfg`, or the nosewheel
+contact point of its `flight_model.cfg`. An aircraft with neither goes by its type: another
+aircraft's `gsx.cfg`, or 92 % of the published wheelbase, which errs short. If none is known the datum never goes past the parking
+position, and the engage phrase says so.
+
+**A stand whose profile gives it no stop function and no stop table is the exception:** there
+GSX puts a door on the stop position, the preferred one where the stand has a jetway and that door
+is no more than 15 m behind the nosewheel, else the one furthest ahead (DCK-50). Never use the door where the profile gives an
+offset, 0 included. See DCK-16 for the history and for what is still unproven.
+
+**The other thing `gsx.cfg` feeds: the door SIDE cue.**
 `Services/Gsx/GsxAirplaneProfile.cs` reads each aircraft's `gsx.cfg`
 `[exit<preferredexit>] pos` lateral (first) column — negative = left — to
 announce *"Jetway on your left/right."* (or *"Door on your …"* for stands
@@ -4325,8 +4340,8 @@ bridge tolerance and the pilot gets an unambiguous "stop here" cue.
   precise dock with engines running still won't surface service options.
 - **Verified live (EDDF A66 / B77W, engines off):** offset 5.30 m applied; docking
   target (50.04691716, 8.56034700) heading 339.9° true; a real dock stopped ~0.6 m
-  short and 0.27 m left of centerline, and GSX accepted services — confirming the
-  target is GSX-correct.
+  short and 0.27 m left of centerline, and GSX accepted services. That target was one
+  nosewheel distance too deep (DCK-16); the check has to be repeated.
 
 ### Remote deicing guidance
 
@@ -4359,12 +4374,10 @@ recalculation work identically to any other gate destination — the pad's
 `this_parking_pos` lat/lon is the routing endpoint and the nearest graph node
 within `MAX_PARKING_TO_GRAPH_M` is the A* target.
 
-**Docking — pad-centre stop (no `.py` stop offset, no door-side phrase):**
-Deice areas centre the *aircraft* over the pad. All docking is datum-aligned (see
-*Datum-aligned stop & door-side cue*), and for deice pads `DockingGuidanceManager`
-additionally keeps the GSX `.py` per-aircraft stop offset at `GsxOffset.Zero` —
-the stop position is the pad centre, and "Stop" fires when the aircraft datum
-reaches it. On engagement
+**Docking — nosewheel on the pad's stop (no `.py` stop offset, no door-side phrase):**
+The nosewheel stops at the pad's stop position, as at a gate (DCK-16, measured on
+GSX's own deicing wall). `DockingStopResolver` keeps the GSX `.py` per-aircraft stop
+offset at `GsxOffset.Zero` there and applies no door and no occupancy circle. On engagement
 the system announces **`"Deicing guidance…"`** (followed by the distance to the
 pad) instead of the SafeDock / Marshaller / neutral docking callout used for gate
 stands. All other docking streams (proximity beeper, lateral steering tone,

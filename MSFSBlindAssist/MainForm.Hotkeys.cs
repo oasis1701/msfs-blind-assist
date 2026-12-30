@@ -432,7 +432,8 @@ public partial class MainForm
                 // While docking owns the final approach, report ITS distance to the precise
                 // stop — not taxi's distance to the route-end node — so the status never
                 // contradicts the live docking countdown ("25 m to gate" vs "20 m to stop").
-                if (dockingGuidanceManager.IsActive)
+                // After a bad ending taxi guidance is over, and docking still has the distance.
+                if (dockingGuidanceManager.IsActive || dockingGuidanceManager.NeedsPositionFeed)
                 {
                     string dockStatus = dockingGuidanceManager.GetStatusAnnouncement();
                     announcer.AnnounceImmediate(string.IsNullOrEmpty(dockStatus)

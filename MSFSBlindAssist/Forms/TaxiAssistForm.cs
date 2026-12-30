@@ -2544,8 +2544,8 @@ public class TaxiAssistForm : Form
             // Uses the same node-resolution and _destinationSpotMap machinery as the
             // gate path so OnCalculateClicked can resolve the spot and hand it to
             // DockingGuidanceManager.SetDestinationGate (which handles the
-            // IsDeiceArea flag internally — emits "Deicing guidance" and uses
-            // datum alignment). MAX_PARKING_TO_GRAPH_M matches the gate path so
+            // IsDeiceArea flag internally — emits "Deicing guidance").
+            // MAX_PARKING_TO_GRAPH_M matches the gate path so
             // spots without a nearby graph node are silently dropped (no way to
             // taxi there).
             const double MAX_DEICE_TO_GRAPH_M = 100.0;
@@ -6233,20 +6233,30 @@ public class TaxiAssistForm : Form
     /// <summary>
     /// Computes the GSX <c>.py</c> per-aircraft stop offset for <paramref name="spot"/> and
     /// feeds it to docking, so the stop moves to where GSX's VDGS would stop this airframe.
-    /// Applies to ALL non-deice gates — <c>.ini</c> gates INCLUDED: the <c>.py</c>
-    /// <c>customOffset</c> is GSX's per-aircraft adjustment layered ON TOP of the static
-    /// <c>.ini</c>/navdata base (EDDF A66: 777 = 5.3 m, A380 = 6.3 m, base = 1.65 m), so a
-    /// <c>.ini</c> stop position is NOT aircraft-exact on its own. Deice pads stay
-    /// datum-aligned (no offset). Resolves the aircraft id from SimConnect ICAO + wingspan.
-    /// Any miss (no profile / unknown aircraft / parse fail) yields
-    /// <see cref="Services.Gsx.GsxOffset.Zero"/> — the safe base position. Never throws.
+    /// Asked for at every non-deice gate: the <c>.py</c> <c>customOffset</c> is GSX's
+    /// per-aircraft adjustment, counted from the gate's stop position (EDDF A66: 777 = 5.3 m,
+    /// A380 = 6.3 m). <see cref="Services.DockingStopResolver"/> applies it, together with the
+    /// nosewheel distance, and leaves it out at a gate without a stop position to count from.
+    /// Resolves the aircraft id from SimConnect ICAO + wingspan.
+    /// No profile or no function yields <see cref="Services.Gsx.GsxOffset.ByDoor"/> ([DCK-50]); an offset that is there and
+    /// cannot be told (not readable, or no aircraft type) yields null, which docking says ([DCK-48]). Never throws.
+    /// Docking asks again when the loaded aircraft changes, on a background thread.
     /// </summary>
     private void ApplyGsxStopOffset(Database.Models.ParkingSpot? spot)
     {
         if (_dockingManager == null) return;
+        string icao = _currentIcao;
+        _dockingManager.SetStopOffset(() => ReadGsxStopOffset(spot, icao));
 
+        // Cue 2: use the gate's GSX gatedistancethreshold as the engage range when present.
+        // Null for navdata-only and .py-only gates (no threshold) → keeps the 50 m default.
+        _dockingManager.SetEngageRangeMetres(spot?.GateDistanceThreshold);
+    }
+
+    private Services.Gsx.GsxOffset? ReadGsxStopOffset(Database.Models.ParkingSpot? spot, string icao)
+    {
         // Default to base position; only a successful resolution moves the stop.
-        var offset = Services.Gsx.GsxOffset.Zero;
+        Services.Gsx.GsxOffset? offset = Services.Gsx.GsxOffset.Zero;
         // Diagnostic breadcrumbs for the stop-offset chain (why stopOffL was 0 at runtime).
         string dIcaoType = "", dAcId = "";
         int dNumber = spot?.Number ?? -1;
@@ -6254,20 +6264,14 @@ public class TaxiAssistForm : Form
         bool dStopLatSet = spot?.StopLatitude != null;
         try
         {
-            // Apply for BOTH navdata/.py gates (StopLatitude == null, base = parking centre)
-            // AND .ini gates (StopLatitude set, base = the .ini gate position). The .py
-            // customOffset is GSX's PER-AIRCRAFT stop adjustment, which GSX adds on top of the
-            // static gate base regardless of source — that's why the same gate yields different
-            // offsets per airframe (EDDF A66: 777=5.3 m, A380=6.3 m, base=1.65 m). The earlier
-            // `StopLatitude == null` guard wrongly assumed the .ini base was already aircraft-
-            // exact, so at every .ini airport (EDDF, etc.) the 777 parked ~5 m short of GSX's
-            // real VDGS stop. Deice pads stay datum-aligned (no per-aircraft offset).
+            // Every non-deice gate, .ini gates included ([DCK-4]): the same gate gives each airframe
+            // its own offset, so the .ini stop position is not aircraft-exact on its own.
             if (spot != null
                 && !spot.IsDeiceArea
                 && _simConnectManager != null)
             {
-                // Snapshot the aircraft identity once, adjacently. This runs UI-thread on the
-                // Calculate click (not per-frame); each field is an atomic read on x64. The only
+                // Snapshot the aircraft identity once, adjacently. This runs on the Calculate
+                // click and on an aircraft change, never per frame; each field is an atomic read on x64. The only
                 // possible inconsistency is reading the ICAO and wingspan from across the ~1-frame
                 // window of an aircraft swap — and that would only mis-pick the wingspan-derived
                 // ARC group, which is the last-resort fallback (after ICAO and idMajor) and stays
@@ -6277,18 +6281,19 @@ public class TaxiAssistForm : Form
                 double wingspanM = _simConnectManager.AircraftWingSpan > 0
                     ? _simConnectManager.AircraftWingSpan * 0.3048 // feet -> metres
                     : 0.0;
+                Services.Gsx.GsxAircraftId? acId = null; // the simulator names no type
                 if (!string.IsNullOrWhiteSpace(icaoType))
                 {
                     // TryResolve always yields a usable id even when it returns false (idMajor
                     // not derived) — the raw ICAO can still hit an ICAO-keyed table, so we
                     // evaluate with whatever id it produced regardless of the bool.
-                    Services.Gsx.GsxAircraftIdMap.TryResolve(icaoType, wingspanM, out var acId);
+                    Services.Gsx.GsxAircraftIdMap.TryResolve(icaoType, wingspanM, out acId);
                     dAcId = $"{acId.Icao}/maj{acId.IdMajor}/min{acId.IdMinor}";
-                    offset = _stopOffsetResolver.Resolve(_currentIcao, spot.Number, spot.Suffix, acId);
                 }
+                offset = _stopOffsetResolver.Resolve(icao, spot.GsxParkingGroup, spot.Name, spot.Number, spot.Suffix, acId, spot.GsxStopTable);
             }
         }
-        catch (Exception ex) { offset = Services.Gsx.GsxOffset.Zero; dAcId += $" EX:{ex.GetType().Name}"; }
+        catch (Exception ex) { offset = null; dAcId += $" EX:{ex.GetType().Name}"; }
 
         // One-line diagnostic so a live dock reveals exactly why the offset resolved the way it
         // did (airport icao, gate number/suffix as parsed, whether a .ini stop was present, the
@@ -6297,17 +6302,13 @@ public class TaxiAssistForm : Form
         {
             _dockingAircraftLog.Info(string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
-                "STOPOFFSET  icao='{0}' gate#={1} suffix='{2}' stopLatSet={3} ac='{4}' acId={5} -> long={6:F2} lat={7:F2}",
-                _currentIcao, dNumber, dSuffix, dStopLatSet, dIcaoType, dAcId,
-                offset.LongitudinalMetres, offset.LateralMetres));
+                "STOPOFFSET  icao='{0}' gate#={1} suffix='{2}' stopLatSet={3} ac='{4}' acId={5} -> long={6:F2} lat={7:F2}{8}",
+                icao, dNumber, dSuffix, dStopLatSet, dIcaoType, dAcId,
+                offset?.LongitudinalMetres, offset?.LateralMetres, offset == null ? " unreadable" : ""));
         }
         catch { }
 
-        _dockingManager.SetStopOffset(offset);
-
-        // Cue 2: use the gate's GSX gatedistancethreshold as the engage range when present.
-        // Null for navdata-only and .py-only gates (no threshold) → keeps the 50 m default.
-        _dockingManager.SetEngageRangeMetres(spot?.GateDistanceThreshold);
+        return offset;
     }
 
     private void OnStopClicked(object? sender, EventArgs e)
