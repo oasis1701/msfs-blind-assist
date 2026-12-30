@@ -23,20 +23,21 @@ public class G1000TurnAlertTests
         Read(null);     // the baseline
     }
 
-    private static List<string> Rows(string? alert, string leg, string fma = "AP, GPS, ALT", params string[] cas)
+    private static List<string> Rows(string? alert, string leg, string fma = "AP, GPS, ALT", string? track = null, params string[] cas)
     {
         var rows = new List<string> { cas.Length == 0 ? "CAS messages: none" : "CAS messages: " + cas.Length };
         rows.AddRange(cas.Select(c => "  " + c));
         rows.Add("Autopilot: " + fma);
+        if (track != null) rows.Add(track);
         rows.Add($"Active waypoint: {leg}, bearing 274°, distance 0.2NM");
         if (alert != null) rows.Add("Waypoint alert: " + alert);
         return rows;
     }
 
-    private void Read(string? alert, string leg = "ZIASE, from HEGMI", double after = 1.5, string fma = "AP, GPS, ALT")
+    private void Read(string? alert, string leg = "ZIASE, from HEGMI", double after = 1.5, string fma = "AP, GPS, ALT", string? track = null)
     {
         _now = _now.AddSeconds(after);
-        _watcher.ProcessRows(Rows(alert, leg, fma));
+        _watcher.ProcessRows(Rows(alert, leg, fma, track));
     }
 
     [Fact]
@@ -76,9 +77,9 @@ public class G1000TurnAlertTests
         Assert.Single(_said.All);
     }
 
-    /// <summary>Along an airway one waypoint after another has the same track, and legs without a name differ by their track.</summary>
+    /// <summary>With no desired track to read: another leg, and legs without a name, which differ by their track.</summary>
     [Theory]
-    [InlineData("FRIHO, from ZIASE", "Next DTK 275° in 5 sec", "Track 275 in 5 seconds.")]
+    [InlineData("FRIHO, from ZIASE", "Next DTK 280° in 5 sec", "Track 280 in 5 seconds.")]
     [InlineData("ZIASE, from HEGMI", "Next DTK 5° in 4 sec", "Track 005 in 4 seconds.")]
     public void TheNextTurnIsSaid(string leg, string alert, string expected)
     {
@@ -92,12 +93,110 @@ public class G1000TurnAlertTests
     [Theory]
     [InlineData("Next DTK 275° in 1 sec", "Track 275 in 1 second.")]
     [InlineData("Next DTK 275° now", "Track 275 now.")]
-    [InlineData("Next DTK 0° in 5 sec", "Track 360 in 5 seconds.")]
+    [InlineData("Next DTK 360° in 5 sec", "Track 360 in 5 seconds.")]
+    [InlineData("Next DTK 0° in 5 sec", null)]      // the G1000's "no next track": the plan ends or stops sequencing
+    [InlineData("Next DTK 0° now", null)]
     [InlineData("Arriving at waypoint", null)]
     public void ItSaysWhatIsShown(string alert, string? expected)
     {
         Read(alert);
         Assert.Equal(expected == null ? Array.Empty<string>() : new[] { expected }, _said.All);
+    }
+
+    /// <summary>Said only when the track changes, against the desired track on the leg flown now. The first five were seen in flight.</summary>
+    [Theory]
+    [InlineData("260", "260", false)]
+    [InlineData("082", "83", false)]
+    [InlineData("079", "82", false)]
+    [InlineData("191", "186", true)]
+    [InlineData("191", "260", true)]
+    [InlineData("100", "104", true)]
+    [InlineData("359", "2", false)]
+    [InlineData("360", "4", true)]
+    [InlineData("002", "358", true)]
+    public void OnlyAChangeOfTrackIsSaid(string flown, string next, bool said)
+    {
+        Read(null, track: $"Desired track: {flown}°");
+        Read($"Next DTK {next}° in 5 sec", track: $"Desired track: {flown}°");
+        Read($"Next DTK {next}° in 4 sec", track: $"Desired track: {flown}°");
+        Read($"Next DTK {next}° now", track: $"Desired track: {flown}°");
+        Assert.Equal(said ? new[] { $"Track {int.Parse(next):000} in 5 seconds." } : Array.Empty<string>(), _said.All);
+    }
+
+    /// <summary>Once the turn begins the desired track is the next leg's, with the old leg still named. An alert first read then is still a turn.</summary>
+    [Fact]
+    public void TheDesiredTrackOfATurnBegunDoesNotHideIt()
+    {
+        Read(null, track: "Desired track: 191°");
+        Read("Next DTK 260° now", after: 6, track: "Desired track: 260°");
+        Assert.Equal(new[] { "Track 260 now." }, _said.All);
+    }
+
+    /// <summary>On LOC the box is the course the pilot set, never compared: the track read before the switch holds for its leg,
+    /// and the next leg is flown on the track its own alert gave.</summary>
+    [Fact]
+    public void OnTheLocalizerTheTrackIsRemembered()
+    {
+        const string course = "Selected course: 082°";
+        Read(null, "CMSTR, from SOXOM", track: "Desired track: 079°");
+        Read(null, "CMSTR, from SOXOM", track: course);
+        Read("Next DTK 82° in 5 sec", "CMSTR, from SOXOM", track: course);
+        Read("Next DTK 82° now", "CMSTR, from SOXOM", after: 5, track: course);
+        Read(null, "JETUN, from CMSTR", after: 5, track: course);
+        Read("Next DTK 83° in 5 sec", "JETUN, from CMSTR", after: 60, track: course);
+        Assert.Empty(_said.All);
+        Read("Next DTK 83° now", "JETUN, from CMSTR", after: 5, track: course);
+        Read(null, "RW08, from JETUN", after: 5, track: course);
+        Read("Next DTK 171° in 4 sec", "RW08, from JETUN", after: 60, track: course);
+        Assert.Equal(new[] { "Track 171 in 4 seconds." }, _said.All);
+    }
+
+    /// <summary>A course is not a track: with no desired track ever read for the leg, the turn is said as before.</summary>
+    [Fact]
+    public void ACourseAloneDoesNotSilenceATurn()
+    {
+        Read(null, track: "Selected course: 082°");
+        Read("Next DTK 82° in 5 sec", track: "Selected course: 082°");
+        Assert.Equal(new[] { "Track 082 in 5 seconds." }, _said.All);
+    }
+
+    /// <summary>At the runway the G1000 says "Next DTK 0°"; going around then gives a real one, for the same leg.</summary>
+    [Fact]
+    public void AfterNoNextTrackTheRealOneIsSaid()
+    {
+        Read(null, "RW08, from JETUN", track: "Desired track: 083°");
+        Read("Next DTK 0° in 4 sec", "RW08, from JETUN", track: "Desired track: 083°");
+        Read("Next DTK 0° now", "RW08, from JETUN", after: 4, track: "Desired track: 083°");
+        Assert.Empty(_said.All);
+        Read("Next DTK 171° in 5 sec", "RW08, from JETUN", after: 5, track: "Desired track: 083°");
+        Assert.Equal(new[] { "Track 171 in 5 seconds." }, _said.All);
+    }
+
+    /// <summary>Passed over as no turn is still seen: the rest of its countdown says nothing, whatever the box shows by then.</summary>
+    [Fact]
+    public void NoTurnIsNotSaidLate()
+    {
+        Read(null, track: "Desired track: 260°");
+        Read("Next DTK 260° in 5 sec", track: "Desired track: 260°");
+        Read("Next DTK 260° in 2 sec", track: "Desired track: 191°");
+        Read("Next DTK 260° now", "FRIHO, from ZIASE", track: "Desired track: 191°");
+        Assert.Empty(_said.All);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("sv-SE")]
+    public void TheWordsAreTheSameOnAnyPc(string culture)
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(culture);
+            Read(null, track: "Desired track: 191°");
+            Read("Next DTK 5° in 5 sec", track: "Desired track: 191°");
+            Assert.Equal(new[] { "Track 005 in 5 seconds." }, _said.All);
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = before; }
     }
 
     /// <summary>Muted, on the ground, or in the settle after a load: not said, and not said late either.</summary>
@@ -132,7 +231,7 @@ public class G1000TurnAlertTests
     public void ACautionInTheSameReadDoesNotCutItOff()
     {
         _now = _now.AddSeconds(1.5);
-        _watcher.ProcessRows(Rows("Next DTK 275° in 5 sec", "ZIASE, from HEGMI", "AP, HDG, ALT", "Caution: L FUEL LOW"));
+        _watcher.ProcessRows(Rows("Next DTK 275° in 5 sec", "ZIASE, from HEGMI", "AP, HDG, ALT", null, "Caution: L FUEL LOW"));
         Assert.Equal(new[] { "Caution: L FUEL LOW. Track 275 in 5 seconds. Autopilot HDG." }, _said.All);
     }
 
@@ -162,6 +261,7 @@ public class G1000TurnAlertTests
     {
         string agent = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Resources", "coherent-da40-g1000-agent.js"));
         Assert.Contains($"out.push(\"{G1000TurnAlert.Row}\" + at)", agent, StringComparison.Ordinal);
+        Assert.Contains($"\"{G1000TurnAlert.TrackRow}\"", agent, StringComparison.Ordinal);
         Assert.Contains($"out.push(\"{G1000TurnAlert.LegRow}\" + bits.join(\", \"))", agent, StringComparison.Ordinal);
     }
 }
