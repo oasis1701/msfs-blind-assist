@@ -339,6 +339,7 @@ public partial class TaxiGuidanceManager
             _lahsoHold = lahso;
             _lahso1500Announced = _lahso500Announced = _lahsoStopAnnounced = _lahsoPassedAnnounced = false;
             _rolloutUnroutableExitNodes.Clear();
+            _rolloutPilotPickNodeId = null;
             _rolloutCrossingDeclinedUtc = DateTime.MinValue;
             _rolloutCrossingDeclineAnnounced = false;
             // Defense in depth: clear no-exit/runway-end state from any prior
@@ -551,6 +552,7 @@ public partial class TaxiGuidanceManager
             _lahsoHold = lahso;
             _lahso1500Announced = _lahso500Announced = _lahsoStopAnnounced = _lahsoPassedAnnounced = false;
             _rolloutUnroutableExitNodes.Clear();
+            _rolloutPilotPickNodeId = null;
             _rolloutCrossingDeclinedUtc = DateTime.MinValue;
             _rolloutCrossingDeclineAnnounced = false;
             _rolloutNoExitMode = false;
@@ -1664,7 +1666,9 @@ public partial class TaxiGuidanceManager
         //
         // ROLLOUT_UNDERSHOOT_COOLDOWN_SEC between retargets prevents rapid cascade
         // when multiple earlier exits are within ROLLOUT_UNDERSHOOT_RANGE_FT.
-        if (!_rolloutNoExitMode && !pastExit)
+        //
+        // Never for the exit the pilot picked on the roll: the tower's word, or their own ([ROL-45]).
+        if (!_rolloutNoExitMode && !pastExit && _rolloutExit.NodeId != _rolloutPilotPickNodeId)
         {
             bool cooldownOk = (MSFSBlindAssist.Utils.SimClock.UtcNow - _lastUndershootRetargetTime).TotalSeconds >= ROLLOUT_UNDERSHOOT_COOLDOWN_SEC;
 
@@ -3102,6 +3106,7 @@ public partial class TaxiGuidanceManager
                 * METERS_TO_FEET);
             string newName = string.IsNullOrEmpty(exit.TaxiwayName)
                 ? "new exit" : $"taxiway {exit.TaxiwayName}";
+            _rolloutPilotPickNodeId = exit.NodeId;
             RetargetLandingExit(exit, _lastLat, _lastLon, _lastHeading,
                 overrideAnnouncement:
                     $"New exit, {newName}, {DistanceFormatter.FromFeet(distAheadFt)} ahead."
