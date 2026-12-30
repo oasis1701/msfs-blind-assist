@@ -24,9 +24,6 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// airframe raises PITOT FAIL. Both are modelled behaviour, not artefacts — the CAS
 /// panel reports them verbatim.
 ///
-/// The ice/wing inspection light is NOT here. It is a light, it lives on the Lighting
-/// panel, and no control is duplicated across panels.
-///
 /// Two things deliberately NOT shown:
 ///   - L:ABS_AMBIENT_TEMPERATURE. "ABS" is absolute — it is KELVIN, and reported 303 on a
 ///     30 degC day. An L:var's Units string is only a label, so OAT is read from the
@@ -78,7 +75,11 @@ public partial class CowsDA40Definition
 
         // ---------- Status ----------
 
-        AddFlag(v, "DA40_ICE_PITOT_STATE", "STATE_PITOT", "Pitot Heat State", "Off", "On");
+        // ⚠️ The heater's power, never L:STATE_PITOT, which only copies the switch. The model draws it
+        // while the switch is on, the breaker in, the essential bus above 19 volts and the probe not
+        // cut out for overheating (Logic, NG 3995 / XLS 3772). Any power at all is heating
+        // (TryGetPitotStateDisplayOverride); Pitot Heater Power below gives the watts.
+        AddFlag(v, "DA40_ICE_PITOT_STATE", "PITOT_WATT", "Pitot Heat State", "Not heating", "Heating");
         AddFlag(v, "DA40_ICE_ALT_AIR_STATE", "STATE_ALTERNATE_AIR", "Alternate Air State", "Closed", "Open");
 
         // ⚠️ THE INDUCTION FILTER BLOCKS WITH ICE, AND NOTHING SAID SO. This is the whole
@@ -144,6 +145,12 @@ public partial class CowsDA40Definition
         "DA40_ICE_INDUCTION_TEMP",
         "DA40_ICE_OAT"
     };
+
+    private static bool TryGetPitotStateDisplayOverride(string varKey, double value, out string text)
+    {
+        text = value > 0 ? "Heating" : "Not heating";
+        return varKey == "DA40_ICE_PITOT_STATE";
+    }
 
     /// <summary>
     /// Ice and pitot writes. Pitot heat and the static valve have discrete ON/OFF and

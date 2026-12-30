@@ -419,8 +419,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     /// name, so a duplicate shifts every later variable's struct slot and quietly corrupts
     /// the whole read. Four of these have OnRequest twins on the same SimVar
     /// (DA40_START_LOAD, DA40_START_RPM, DA40_ECU_PROP_SENSED, DA40_ECU_PRE_GEARBOX,
-    /// DA40_FUEL_FLOW) and those twins must STAY OnRequest. The standby airspeed is deliberately
-    /// absent because its twin (DA40_AIRSPEED) is already batched, and the hotkey reads that.
+    /// DA40_FUEL_FLOW) and those twins must STAY OnRequest.
     /// </summary>
     private static readonly string[] HotkeyCachedReadouts =
     {
@@ -444,6 +443,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         "DA40_XLS_OIL_TEMP",
 
         // Alt+I, the standby instruments.
+        "DA40_STBY_AIRSPEED",
         "DA40_STBY_ALTITUDE",
         "DA40_STBY_COMPASS",
         "DA40_STBY_GYRO_PITCH",
@@ -607,11 +607,8 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
             AddRows(d, PowerPanel, FsCopilotEngineRows2);
             AddRows(d, EcuPanel, FsCopilotEcuRows);
             AddRows(d, EcuPanel, FsCopilotEcuRows2);
-            AddRows(d, EngineStartPanel, FsCopilotStartRows);
-            AddRows(d, TrimPanel, FsCopilotTrimRows);
             AddRows(d, IcePitotPanel, FsCopilotIcePitotRows2);
             AddRows(d, SimDamagePanel, FsCopilotDamageRows);
-            AddRows(d, SimDamagePanel, FsCopilotDamageRows2);
             AddRows(d, SimFuelPanel, FsCopilotFuelFailureRows);
             AddRows(d, SimEnginePanel, FsCopilotEngineFailureRows);
             AddRows(d, SimEnginePanel, FsCopilotEngineFailureRows2);
@@ -742,11 +739,22 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     /// </summary>
     public override bool TryGetDisplayOverride(string varKey, double value, out string displayText)
     {
+        if (!TryComposeDisplayText(varKey, value, out displayText)) return false;
+        displayText = WithoutMinusZero(displayText);
+        return true;
+    }
+
+    private bool TryComposeDisplayText(string varKey, double value, out string displayText)
+    {
         if (TryGetEcuDeadIndication(varKey, out displayText)) return true;
         if (TryGetXlsStartDisplayOverride(varKey, value, out displayText)) return true;
         if (TryGetEngineRunningDisplayOverride(varKey, out displayText)) return true;
         if (TryGetXlsMixtureDisplayOverride(varKey, value, out displayText)) return true;
         if (TryGetStandbyDisplayOverride(varKey, value, out displayText)) return true;
+        if (TryGetLightDisplayOverride(varKey, value, out displayText)) return true;
+        if (TryGetPitotStateDisplayOverride(varKey, value, out displayText)) return true;
+        if (TryGetAnnunciatorDisplayOverride(varKey, value, out displayText)) return true;
+        if (TryGetXlsEngineDetailDisplayOverride(varKey, value, out displayText)) return true;
         if (TryGetFsCopilotDisplayOverride(varKey, value, out displayText)) return true;
         if (TryGetPerfTableDisplayOverride(varKey, out displayText)) return true;
         if (TryGetXlsPowerDisplayOverride(varKey, value, out displayText)) return true;
@@ -800,14 +808,19 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
             && readout.ValueDescriptions is not { Count: > 0 }
             && !string.IsNullOrWhiteSpace(readout.Units))
         {
+            // ⚠️ The status list hands over the RAW value, so a definition's Scale (0-1 to percent,
+            // minutes to hours) is applied here or not at all.
+            double reading = value * readout.Scale + readout.Offset;
+            string unit = PilotUnit(varKey, readout);
+
             // The pilot's chosen units first; SpokenUnit is the fallback for every
             // dimension the G1000 has no setting for - volts, amperes, RPM, hours.
-            if (!TryUnitText(readout.Units, value, readout.Format, out displayText))
+            if (!TryUnitText(unit, reading, readout.Format, out displayText))
             {
                 // TrimEnd, because a unitless quantity must not leave a trailing space for
                 // the screen reader to pause on.
                 displayText =
-                    $"{value.ToString(readout.Format, CultureInfo.InvariantCulture)} {SpokenUnit(readout.Units)}".TrimEnd();
+                    $"{reading.ToString(readout.Format, CultureInfo.InvariantCulture)} {SpokenUnit(unit)}".TrimEnd();
             }
             return true;
         }
@@ -930,8 +943,6 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     {
         "inHg" => "inches",
         "celsius" => "degrees celsius",
-        "rpm" => "R P M",
-        "gallons per hour" => "gallons per hour",
         // "number" is a registration, not a unit to speak: an L:var must be registered with it
         // (DA40S-3), and a quantity whose unit the package never names is a bare number.
         "number" => "",

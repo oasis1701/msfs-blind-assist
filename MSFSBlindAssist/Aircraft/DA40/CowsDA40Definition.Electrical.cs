@@ -117,7 +117,7 @@ public partial class CowsDA40Definition
             ValueDescriptions = new Dictionary<double, string> { [0] = "Closed", [1] = "Open" }
         };
 
-        // Measured: 0→1 puts 30 V on ELEC_BUS_EMER_VOLT from the 20 Ah emergency pack.
+        // Measured: 0→1 puts 30 V on ELEC_BUS_EMER_VOLT from the 20 Wh emergency pack.
         v["DA40_ELEC_EMER_BATT"] = new SimVarDefinition
         {
             Name = "EMERGENCY_BATT",
@@ -147,18 +147,21 @@ public partial class CowsDA40Definition
         AddReadout(v, "DA40_ELEC_BUS_HOT_VOLT", "ELEC_BUS_HOT_VOLT", "Hot Battery Bus Volts", "volts", "F1");
         AddReadout(v, "DA40_ELEC_BUS_ECU1_VOLT", "ELEC_BUS_ECU1_VOLT", "ECU Bus Volts", "volts", "F1");
 
-        AddReadout(v, "DA40_ELEC_BATT_VOLT", "ELEC_BATT_VOLT", "Main Battery Volts", "volts", "F1");
+        // ⚠️ ..._VOLT_OUT, what the battery is giving. ELEC_BATT_VOLT is its resting voltage from the
+        // charge alone, and does not move while the starter drags the battery down.
+        AddReadout(v, "DA40_ELEC_BATT_VOLT", "ELEC_BATT_VOLT_OUT", "Main Battery Volts", "volts", "F1");
         // Negative = discharging, positive = charging. Measured -17.6 A on battery only.
         AddReadout(v, "DA40_ELEC_BATT_AMPS", "ELEC_BATT_AMPS", "Main Battery Amps", "amperes", "F1");
         AddReadout(v, "DA40_ELEC_BATT_PERCENT", "ELEC_BATT_PERCENT", "Main Battery Charge", "percent", "F0");
         AddReadout(v, "DA40_ELEC_BATT_TEMP", "ELEC_BATT_TEMP", "Main Battery Temperature", "celsius", "F0");
-        // Amp-hours remaining, NOT a boolean — STATE_BATT mirrors this same figure.
-        AddReadout(v, "DA40_ELEC_BATT_CAPACITY", "ELEC_BATT_CAPACITY", "Main Battery Capacity", "amp hours", "F0");
+        // WATT hours remaining (PilotUnits): the model adds volts times amperes over 7200, twice a
+        // second. Full is 250, and 20 for the emergency pack.
+        AddReadout(v, "DA40_ELEC_BATT_CAPACITY", "ELEC_BATT_CAPACITY", "Main Battery Capacity", "number", "F0");
 
-        AddReadout(v, "DA40_ELEC_BATT_ECU_VOLT", "ELEC_BATT_ECU_VOLT", "ECU Battery Volts", "volts", "F1");
+        AddReadout(v, "DA40_ELEC_BATT_ECU_VOLT", "ELEC_BATT_ECU_VOLT_OUT", "ECU Battery Volts", "volts", "F1");
         AddReadout(v, "DA40_ELEC_BATT_ECU_PERCENT", "ELEC_BATT_ECU_PERCENT", "ECU Battery Charge", "percent", "F0");
         AddReadout(v, "DA40_ELEC_BATT_EMER_VOLT", "ELEC_BATT_EMER_VOLT", "Emergency Battery Volts", "volts", "F1");
-        AddReadout(v, "DA40_ELEC_BATT_EMER_CAPACITY", "ELEC_BATT_EMER_CAPACITY", "Emergency Battery Capacity", "amp hours", "F0");
+        AddReadout(v, "DA40_ELEC_BATT_EMER_CAPACITY", "ELEC_BATT_EMER_CAPACITY", "Emergency Battery Capacity", "number", "F0");
 
         AddReadout(v, "DA40_ELEC_ALT_VOLT", "ELEC_ALT_VOLT_OUT", "Alternator Volts", "volts", "F1");
         AddReadout(v, "DA40_ELEC_ALT_AMPS", "ELEC_ALT_AMPS", "Alternator Amps", "amperes", "F1");

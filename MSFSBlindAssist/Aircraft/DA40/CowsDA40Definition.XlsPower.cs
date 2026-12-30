@@ -34,9 +34,11 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///  • The tachometer is <c>DISP_PROP_RPM</c>, the indication. It is ONE batched key, owned
 ///    here and shared with the Magnetos panel, because two batched keys on one SimVar name
 ///    corrupt the whole batch.
-///  • <c>EGT_MIXTURE</c> is the AIR/FUEL RATIO — 10.35 at full rich, and the POH leans by it
-///    (10:1 rich, 12.5:1 best power, 14.7:1 stoichiometric). It is the number a sighted pilot
-///    infers from the EGT bars, so it is on the scan.
+///  • <c>TB_FF_MIXTURE:n</c> is each cylinder's AIR/FUEL RATIO, and the POH leans by it (10:1
+///    rich, 12.5:1 best power, 14.7:1 stoichiometric). It is the number a sighted pilot infers
+///    from the EGT bars, so its average is on the scan, the figure COWS's own best-mixture walk
+///    aims with. ⚠️ Never <c>EGT_MIXTURE</c>: that is the scratch input of the model's EGT and
+///    power tables, rewritten for each cylinder in turn, so it reads cylinder 4 alone.
 ///
 /// The three levers are NUMBERS and do not announce themselves: under hardware they would
 /// speak a new percentage several times a second. They are cached silently so the
@@ -192,7 +194,9 @@ public partial class CowsDA40Definition
 
         v["DA40_XLS_AFR"] = new SimVarDefinition
         {
-            Name = "EGT_MIXTURE",
+            // Composed from the four cylinders the red box captures; it hangs on cylinder 1's
+            // variable only because a row needs a real one (OnRequest, so VAR-7 is kept).
+            Name = "TB_FF_MIXTURE:1",
             DisplayName = "Air to Fuel Ratio",
             Type = SimVarType.LVar,
             UpdateFrequency = UpdateFrequency.OnRequest,
@@ -245,7 +249,7 @@ public partial class CowsDA40Definition
                 return true;
 
             case "DA40_XLS_RPM":
-                displayText = DA40InstrumentBands.Annotate(varKey, value, $"{value:F0} R P M");
+                displayText = DA40InstrumentBands.Annotate(varKey, value, $"{value:F0} rpm");
                 return true;
 
             case "DA40_XLS_OIL_PRESSURE":
@@ -266,13 +270,22 @@ public partial class CowsDA40Definition
 
 
             case "DA40_XLS_AFR":
-                displayText = FormattableString.Invariant($"{value:F1} to 1");
+                displayText = AirFuelRatioText(_afr);
                 return true;
         }
 
         displayText = string.Empty;
         return false;
     }
+
+    /// <summary>
+    /// The engine's air to fuel ratio, the average of its cylinders. A cylinder getting no fuel has
+    /// no ratio (the model divides by its fuel flow), and neither has one not delivered yet.
+    /// </summary>
+    internal static string AirFuelRatioText(double[] perCylinder)
+        => perCylinder.All(r => double.IsFinite(r) && r > 0 && r <= 100)
+            ? FormattableString.Invariant($"{perCylinder.Average():F1} to 1")
+            : "Not available";
 
     /// <summary>
     /// The three levers. Throttle goes to the stock axis event (0–16383) because there is

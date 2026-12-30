@@ -43,12 +43,11 @@ public class CowsDA40XlsFuelIndicationTests
 
 /// <summary>
 /// The package-presence test checks L:vars only, so a STOCK SimVar describing a system the
-/// XLS has not got slips past it: the coolant reservoir reads 0 percent live on the XLS.
+/// XLS has not got slips past it, and reads 0 there for ever.
 /// </summary>
 public class CowsDA40XlsStockScopeTests
 {
     [Theory]
-    [InlineData("RECIP ENG COOLANT RESERVOIR PERCENT:1")]
     [InlineData("RECIP ENG TURBOCHARGER FAILED:1")]
     [InlineData("RECIP ENG ENGINE MASTER SWITCH:1")]
     [InlineData("GENERAL ENG FUEL PUMP SWITCH EX1:1")]

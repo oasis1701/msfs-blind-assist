@@ -129,21 +129,23 @@ public partial class CowsDA40Definition
         AddFlag(v, "DA40_STBY_GYRO_CAGED", "ATT_GYRO_CAGE_SET", "Gyro Caged", "No", "Yes");
 
         // What the standby horizon is SHOWING - the instrument's own indication, not the
-        // aeroplane's attitude. They drift apart: measured 2.2 degrees indicated against a
-        // true -3.0, a five-degree error, on a gyro that had been running a while.
-        AddReadout(v, "DA40_STBY_GYRO_PITCH", "ATT_GYRO_REL_PITCH", "Standby Horizon Pitch", "degrees", "F1");
-        AddReadout(v, "DA40_STBY_GYRO_BANK", "ATT_GYRO_REL_BANK", "Standby Horizon Bank", "degrees", "F1");
+        // aeroplane's attitude, which it drifts away from.
+        //
+        // ⚠️ The two ANIMATION values the horizon is drawn from, never ATT_GYRO_REL_PITCH/_BANK:
+        // the model writes those only at the moment the cage knob is pulled (IN.xml 382), so they
+        // hold the attitude of the last caging. Seen live 2026-12-30: 18.46 / 14.39 there against
+        // an aeroplane 2 degrees nose up with its wings level.
+        AddReadout(v, "DA40_STBY_GYRO_PITCH", "PITCH_INDICATOR", "Standby Horizon Pitch", "number", "F1");
+        AddReadout(v, "DA40_STBY_GYRO_BANK", "ROLL_INDICATOR", "Standby Horizon Bank", "number", "F1");
 
         // The TRUE attitude, so the drift above is visible rather than implied. A sighted
         // pilot spots a leaning standby horizon by comparing it against the PFD; this is
         // that comparison, in numbers.
         // ⚠️ The aeroplane, not an instrument: never ATTITUDE INDICATOR PITCH/BANK DEGREES,
         // the stock attitude instrument, which sits at -20 / +29 with no power (measured
-        // parked, against a level aeroplane). And in the standby horizon's own sign, so each
-        // pair compares like for like: the model writes
-        // ATT_GYRO_REL_PITCH as the plane's pitch negated (nose up positive) and
-        // ATT_GYRO_REL_BANK with the plane's bank sign (NG IN.xml 382-383, 431-432; XLS the
-        // same), so the pitch is negated in TryGetStandbyDisplayOverride and the bank is not.
+        // parked, against a level aeroplane). And in the standby horizon rows' own sign, so each
+        // pair compares like for like: pitch nose up positive, bank LEFT positive as the sim has
+        // it (StandbyHorizonDegrees, TrueAttitudeText).
         AddTrueAttitude(v, "DA40_STBY_TRUE_PITCH", "PLANE PITCH DEGREES", "Actual Pitch");
         AddTrueAttitude(v, "DA40_STBY_TRUE_BANK", "PLANE BANK DEGREES", "Actual Bank");
 
@@ -155,8 +157,8 @@ public partial class CowsDA40Definition
             Name = "ATT_GYRO_SPEED",
             DisplayName = "Gyro Spin",
             Type = SimVarType.LVar,
-            // "number", with Scale doing the 0-1 to percent conversion below. Asking a
-            // data definition for an L:var in "percent" invites SimConnect to convert it
+            // "number", with Scale doing the 0-1 to percent conversion and PilotUnits naming it.
+            // Asking a data definition for an L:var in "percent" invites SimConnect to convert it
             // as well, which would scale the same number twice (DA40S-3).
             Units = "number",
             UpdateFrequency = UpdateFrequency.OnRequest,
@@ -166,16 +168,22 @@ public partial class CowsDA40Definition
             Format = "F0"
         };
 
-        // Toppled means the instrument has tumbled and is showing a plausible lie.
+        // Toppled means the instrument has tumbled and is showing a plausible lie. The model
+        // writes 1 when it goes over nose down and -1 nose up; both are toppled.
         AddFlag(v, "DA40_STBY_GYRO_TOPPLE", "ATT_GYRO_TOPPLE", "Gyro Toppled", "No", "Yes, toppled");
+        v["DA40_STBY_GYRO_TOPPLE"].ValueDescriptions[-1] = "Yes, toppled";
 
         // The remaining standby instruments, which have no controls of their own.
+        //
+        // ⚠️ L:CALC_IAS, what the needle is driven from, never the stock AIRSPEED INDICATED: that is
+        // the G1000's, and does not carry the standby's own pitot failures and blockage, the
+        // alternate static source or its instrument error (Inputs.xml, NG 1099 / XLS 1263).
         v["DA40_STBY_AIRSPEED"] = new SimVarDefinition
         {
-            Name = "AIRSPEED INDICATED",
+            Name = "CALC_IAS",
             DisplayName = "Backup Airspeed",
-            Type = SimVarType.SimVar,
-            Units = "knots",
+            Type = SimVarType.LVar,
+            Units = "number",
             UpdateFrequency = UpdateFrequency.OnRequest,
             IsAnnounced = false,
             RenderAsReadOnlyStatus = true,
@@ -189,9 +197,10 @@ public partial class CowsDA40Definition
         //     L:PRESSURE_ALT_INDI   67.8 ft -> 155.5 ft
         //     A:INDICATED ALTITUDE  47.3 ft -> 47.3 ft   (unchanged)
         //
-        // L:PRESSURE_ALT_INDI is the model's own needle position - the value its altimeter
-        // strip and 100-foot needle are both animated from - and it carries the instrument's
-        // simulated LAG, which is what a mechanical altimeter actually shows.
+        // L:PRESSURE_ALT_INDI carries the instrument's simulated LAG, which is what a mechanical
+        // altimeter actually shows. The three needles are then drawn with this instrument's own
+        // error on top, (value + SPREAD_ALT_OFF) * SPREAD_ALT, up to about 30 feet and 0.3 percent
+        // (IN.xml, NG 538 / XLS 560), which StandbyAltitudeFeet applies.
         v["DA40_STBY_ALTITUDE"] = new SimVarDefinition
         {
             Name = "PRESSURE_ALT_INDI",
@@ -203,6 +212,10 @@ public partial class CowsDA40Definition
             RenderAsReadOnlyStatus = true,
             Format = "F0"
         };
+
+        // The altimeter's own error, for the row above and Alt+I. Cached, silent, on no panel.
+        AddCachedReadout(v, "DA40_STBY_ALT_FACTOR", "SPREAD_ALT", "Standby Altimeter Factor", "number", "F3");
+        AddCachedReadout(v, "DA40_STBY_ALT_OFFSET", "SPREAD_ALT_OFF", "Standby Altimeter Error", "number", "F0");
 
         v["DA40_STBY_COMPASS"] = new SimVarDefinition
         {
@@ -273,7 +286,22 @@ public partial class CowsDA40Definition
     {
         if (varKey == "DA40_STBY_ALTITUDE")
         {
-            text = $"{value:0} feet";
+            text = FormattableString.Invariant(
+                $"{StandbyAltitudeFeet(value, _stbyAltFactor, _stbyAltOffset):0} feet");
+            return true;
+        }
+
+        if (varKey == "DA40_STBY_AIRSPEED")
+        {
+            // The XLS's figure rests below zero (its formula ends in -11), and the needle on its stop.
+            if (!TryUnitText("knots", Math.Max(0, value), "F0", out text))
+                text = FormattableString.Invariant($"{Math.Max(0, value):0} knots");
+            return true;
+        }
+
+        if (varKey is "DA40_STBY_GYRO_PITCH" or "DA40_STBY_GYRO_BANK")
+        {
+            text = FormattableString.Invariant($"{StandbyHorizonDegrees(varKey, value):0.0} degrees");
             return true;
         }
 
@@ -286,6 +314,29 @@ public partial class CowsDA40Definition
         text = "";
         return false;
     }
+
+    /// <summary>
+    /// The attitude the standby horizon is drawing, in degrees: pitch nose up positive, bank LEFT
+    /// positive (the sim's PLANE BANK sign, which Alt+I and the Actual Bank row share). The model's
+    /// two animation values are <c>pitch difference * 2.5 + 50</c> and <c>bank difference * 0.2777 + 50</c>,
+    /// both differences in the sim's signs (nose down and left positive).
+    /// </summary>
+    internal static double StandbyHorizonDegrees(string varKey, double indicator)
+        => varKey == "DA40_STBY_GYRO_PITCH" ? -(indicator - 50.0) / 2.5 : (indicator - 50.0) / 0.2777;
+
+    private double _stbyAltFactor = 1.0;
+    private double _stbyAltOffset;
+
+    /// <summary>Captures the standby altimeter's own error as the batch delivers it.</summary>
+    private void NoteStandbyAltimeterError(string varKey, double value)
+    {
+        if (varKey == "DA40_STBY_ALT_FACTOR") _stbyAltFactor = value;
+        else if (varKey == "DA40_STBY_ALT_OFFSET") _stbyAltOffset = value;
+    }
+
+    /// <summary>Where the standby altimeter's needles point, error included.</summary>
+    internal static double StandbyAltitudeFeet(double indicated, double factor, double offsetFeet)
+        => (indicated + offsetFeet) * factor;
 
     /// <summary>
     /// The Actual Pitch and Bank rows in the standby horizon's own sign: the sim's pitch is

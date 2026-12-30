@@ -579,12 +579,12 @@ public class CowsDA40PanelStructureTests
     }
 
     [Fact]
-    public void IceLightIsStatusOnly_ThereIsNoSwitchForIt()
+    public void ThereIsNoIceInspectionLight()
     {
-        var def = Ng();
-
-        Assert.Contains("DA40_LIGHT_ICE_STATE", def.GetPanelDisplayVariables()["Lighting Switches"]);
-        Assert.DoesNotContain("DA40_LIGHT_ICE_STATE", def.GetPanelControls()["Lighting Switches"]);
+        // The model saves A:LIGHT WING, but no switch works it and systems.cfg has no light on it.
+        foreach (var variant in new[] { DA40Variant.NG, DA40Variant.XLS })
+            Assert.DoesNotContain(new CowsDA40Definition(variant).GetVariables().Values,
+                d => d.Name is "STATE_LIGHT_ICE" or "LIGHT WING");
     }
 
     [Fact]
@@ -627,15 +627,6 @@ public class CowsDA40PanelStructureTests
         Assert.Contains("DA40_ICE_ALTERNATE_AIR", controls);
         Assert.Contains("DA40_ICE_ALTERNATE_STATIC", controls);
         Assert.Equal(3, controls.Count);
-    }
-
-    [Fact]
-    public void IceLightStaysOnLighting_NotDuplicatedHere()
-    {
-        var def = Ng();
-
-        Assert.Contains("DA40_LIGHT_ICE_STATE", def.GetPanelDisplayVariables()["Lighting Switches"]);
-        Assert.DoesNotContain("DA40_LIGHT_ICE_STATE", def.GetPanelDisplayVariables()["Ice and Pitot"]);
     }
 
     [Fact]
@@ -957,13 +948,13 @@ public class CowsDA40PanelStructureTests
     {
         // Three flap lights and the essential-bus lamp are the only real lamps on the
         // G1000 variant. A flap light can be dark for three different reasons, so the
-        // breakers and the actual flap travel sit beside them.
+        // breakers and the actual flap travel sit beside them. The essential-bus lamp only
+        // repeats the battery bus, whose volts are on the Electrical panel.
         var display = Ng().GetPanelDisplayVariables()["Annunciators"];
 
         Assert.Contains("DA40_ANN_FLAP_UP", display);
         Assert.Contains("DA40_ANN_FLAP_TO", display);
         Assert.Contains("DA40_ANN_FLAP_LDG", display);
-        Assert.Contains("DA40_ANN_ESS_BUS_VOLTS", display);
         Assert.Contains("DA40_ANN_CB_FLAP", display);
         Assert.Contains("DA40_ANN_FLAP_TRAVEL", display);
     }

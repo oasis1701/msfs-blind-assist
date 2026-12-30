@@ -787,25 +787,25 @@ public partial class CowsDA40Definition
     {
         var bits = new List<string>();
 
-        // The airspeed is one SimVar for both indicators, batched as DA40_AIRSPEED: DA40_STBY_AIRSPEED
-        // must stay out of the batch (VAR-7). The altitude is the standby altimeter's own needle,
-        // which follows the standby subscale; INDICATED_ALTITUDE follows the G1000's.
-        if (read("DA40_AIRSPEED") is double ias)
-            bits.Add(FormattableString.Invariant($"Standby airspeed {ias:0} knots"));
+        // Each from the standby's own needle, never the G1000's figure (AIRSPEED INDICATED,
+        // INDICATED ALTITUDE): the two disagreeing is what the standbys are carried for.
+        AddValue(bits, "DA40_STBY_AIRSPEED", read("DA40_STBY_AIRSPEED"), "Standby airspeed");
         AddValue(bits, "DA40_STBY_ALTITUDE", read("DA40_STBY_ALTITUDE"), "altitude");
         AddValue(bits, "DA40_STBY_COMPASS", read("DA40_STBY_COMPASS"), "compass");
 
-        if (read("DA40_STBY_GYRO_PITCH") is double pitch && read("DA40_STBY_GYRO_BANK") is double bank)
+        if (read("DA40_STBY_GYRO_PITCH") is double pitchIndicator && read("DA40_STBY_GYRO_BANK") is double bankIndicator)
         {
-            // ⚠️ The gyro's pitch is nose-up positive, its bank LEFT-positive, like PLANE BANK DEGREES
-            // (see BuildStandbyVariables).
+            // ⚠️ Pitch is nose-up positive, bank LEFT-positive, like PLANE BANK DEGREES.
+            double pitch = StandbyHorizonDegrees("DA40_STBY_GYRO_PITCH", pitchIndicator);
+            double bank = StandbyHorizonDegrees("DA40_STBY_GYRO_BANK", bankIndicator);
             bits.Add($"attitude {Math.Abs(pitch):0} degrees nose {(pitch >= 0 ? "up" : "down")}, " +
                      $"{Math.Abs(bank):0} degrees bank {(Math.Abs(bank) < 1 ? "level" : bank > 0 ? "left" : "right")}");
         }
 
         // Caged or toppled, the horizon is not showing the aeroplane's attitude.
         if (read("DA40_STBY_GYRO_CAGED") is > 0.5) bits.Add("gyro CAGED");
-        if (read("DA40_STBY_GYRO_TOPPLE") is > 0.5) bits.Add("gyro TOPPLED");
+        // 1 or -1, by the way it went over.
+        if (read("DA40_STBY_GYRO_TOPPLE") is > 0.5 or < -0.5) bits.Add("gyro TOPPLED");
 
         return bits.Count == 0 ? "Standby instruments not available yet" : string.Join(", ", bits) + ".";
     }

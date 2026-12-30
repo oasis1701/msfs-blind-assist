@@ -113,7 +113,7 @@ public partial class CowsDA40Definition
     {
         displayText = string.Empty;
         if (!HealthKeys.ContainsKey(varKey)) return false;
-        displayText = $"{HealthPercent(varKey, value):F0}%";
+        displayText = FormattableString.Invariant($"{HealthPercent(varKey, value):F0} percent");
         return true;
     }
 

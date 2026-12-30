@@ -185,15 +185,18 @@ public partial class CowsDA40Definition
 
         // Is anything driving it right now, and is it the pilot? A runaway trim moves
         // with nobody touching it, which is otherwise completely silent.
+        // 1 runs it nose up, -1 nose down (IN.xml 697, 710).
         AddFlag(v, "DA40_TRIM_RUNAWAY", "FAILURES_AFCS_TRIM_RUN",
-            "Trim Runaway", "No", "YES — trim running by itself");
+            "Trim Runaway", "No", "YES — running nose up");
+        v["DA40_TRIM_RUNAWAY"].ValueDescriptions[-1] = "YES — running nose down";
 
         AddFlag(v, "DA40_TRIM_AP_UP", "AUTOPILOT_TRIM_UP", "Autopilot Trimming Up", "No", "Yes");
         AddFlag(v, "DA40_TRIM_AP_DOWN", "AUTOPILOT_TRIM_DN", "Autopilot Trimming Down", "No", "Yes");
 
         // The AP DISC button (above) blocks all trim input while held — the before-takeoff
         // "DISCONN press, check electric trim not working" test; this row is how the test
-        // is read.
+        // is read. A cockpit or keyboard press writes 1.5 and it drains from there, and the model
+        // blocks the trim on anything but 0, so the row does too (TryGetTrimDisplayOverride).
         AddFlag(v, "DA40_TRIM_INHIBITED", "INPUT_AP_DISC",
             "Trim Interrupt Held", "No, trim free", "Yes, trim inhibited");
 
@@ -264,6 +267,9 @@ public partial class CowsDA40Definition
     /// </summary>
     private bool TryGetTrimDisplayOverride(string varKey, double value, out string displayText)
     {
+        displayText = value > 0 ? "Yes, trim inhibited" : "No, trim free";
+        if (varKey == "DA40_TRIM_INHIBITED") return true;
+
         displayText = "";
         if (varKey != "MON_ElevatorTrim") return false;
 

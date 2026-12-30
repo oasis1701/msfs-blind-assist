@@ -44,13 +44,6 @@ public partial class CowsDA40Definition
         // essential bus is off. The switch and the CAS message both say what was COMMANDED.
         AddReadout(v, "DA40_PITOT_POWER", "PITOT_WATT", "Pitot Heater Power", "watts", "F0");
 
-        // ---------- Battery surface charge ----------
-        //
-        // A voltage the battery carries on top of its resting voltage after charging, which
-        // bleeds away under load. (1.1.5's ELEC_BATT_SURF does not exist since 1.2.0.)
-        AddReadout(v, "DA40_ELEC_BATT_SURF", "ELEC_BATT_SURF_VOLT", "Battery Surface Charge",
-            "volts", "F2");
-
         // ---------- The Repair and Refuel key binding: deliberately NOT a button ----------
         //
         // The POH's way out when the MFD menu cannot be reached is the simulator's Repair and

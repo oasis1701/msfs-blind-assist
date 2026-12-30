@@ -36,9 +36,11 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///     lights.
 ///   - There is NO beacon. The AFM abbreviation list defines STROBE as the
 ///     anti-collision light, and the word "beacon" does not occur in the model at all.
-///   - L:STATE_LIGHT_ICE mirrors A:LIGHT WING, the wing/ice inspection light. The model
-///     provides NO cockpit switch for it, so it is reported on the scan and not offered
-///     as a control.
+///   - There is no wing/ice inspection light. L:STATE_LIGHT_ICE saves A:LIGHT WING, but the model
+///     has no switch for it and systems.cfg no light on it, so it is neither offered nor shown.
+///
+/// The status rows say whether each light is LIT, from the circuit that powers it (DA40F-2). The
+/// switch above says what was selected, and L:STATE_LIGHT_* only copies the switch.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -72,16 +74,44 @@ public partial class CowsDA40Definition
 
         AddReadout(v, "DA40_LIGHT_INS_LEVEL", "STATE_LIGHT_INS", "Instrument Brightness", "percent", "F0");
         AddReadout(v, "DA40_LIGHT_FLD_LEVEL", "STATE_LIGHT_FLD", "Flood Brightness", "percent", "F0");
-        AddFlag(v, "DA40_LIGHT_ICE_STATE", "STATE_LIGHT_ICE", "Ice Inspection Light", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_LGN_STATE", "STATE_LIGHT_LGN", "Landing Light State", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_TXI_STATE", "STATE_LIGHT_TXI", "Taxi Light State", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_POS_STATE", "STATE_LIGHT_POS", "Position Light State", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_STB_STATE", "STATE_LIGHT_STB", "Strobe Light State", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_CBN1_STATE", "STATE_LIGHT_CBN1", "Cabin Left State", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_CBN2_STATE", "STATE_LIGHT_CBN2", "Cabin Right State", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_CBN3_STATE", "STATE_LIGHT_CBN3", "Cabin Baggage State", "Off", "On");
+        AddLampState(v, "DA40_LIGHT_LGN_STATE", 14, "Landing Light State");
+        AddLampState(v, "DA40_LIGHT_TXI_STATE", 28, "Taxi Light State");
+        AddLampState(v, "DA40_LIGHT_POS_STATE", 27, "Position Light State");
+        // The strobe's circuit is flashed, so its lamp is the flash timer (LampPairs); any value
+        // but 0 is a running timer, which TryGetLightDisplayOverride says.
+        AddFlag(v, "DA40_LIGHT_STB_STATE", "STROBE_TIMMER", "Strobe Light State", "Not lit", "Lit");
+        AddLampState(v, "DA40_LIGHT_CBN1_STATE", 1, "Cabin Left State");
+        AddLampState(v, "DA40_LIGHT_CBN2_STATE", 29, "Cabin Right State");
+        AddLampState(v, "DA40_LIGHT_CBN3_STATE", 30, "Cabin Baggage State");
 
         return v;
+    }
+
+    /// <summary>
+    /// Whether a light is lit, from its circuit: on only when it is switched on, its breaker is in,
+    /// its bulb has not failed and its bus can power it. OnRequest, because the landing, taxi and
+    /// position circuits are already batched for the lamp watch (VAR-7).
+    /// </summary>
+    private static void AddLampState(Dictionary<string, SimVarDefinition> v, string key, int circuit,
+        string display)
+    {
+        v[key] = new SimVarDefinition
+        {
+            Name = FormattableString.Invariant($"CIRCUIT ON:{circuit}"),
+            DisplayName = display,
+            Type = SimVarType.SimVar,
+            Units = "bool",
+            UpdateFrequency = UpdateFrequency.OnRequest,
+            IsAnnounced = false,
+            RenderAsReadOnlyStatus = true,
+            ValueDescriptions = new Dictionary<double, string> { [0] = "Not lit", [1] = "Lit" }
+        };
+    }
+
+    private static bool TryGetLightDisplayOverride(string varKey, double value, out string text)
+    {
+        text = LampReadsLit(value) ? "Lit" : "Not lit";
+        return varKey == "DA40_LIGHT_STB_STATE";
     }
 
     private static void AddLightSwitch(Dictionary<string, SimVarDefinition> v, string key,
@@ -150,8 +180,7 @@ public partial class CowsDA40Definition
         "DA40_LIGHT_POS_STATE",
         "DA40_LIGHT_STB_STATE",
         "DA40_LIGHT_INS_LEVEL",
-        "DA40_LIGHT_FLD_LEVEL",
-        "DA40_LIGHT_ICE_STATE"
+        "DA40_LIGHT_FLD_LEVEL"
     };
 
     /// <summary>

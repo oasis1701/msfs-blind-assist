@@ -184,6 +184,17 @@ public partial class CowsDA40Definition
         "DA40_ECU_RUNNING_B",
         // The ECU test's stage: read so the button is let go when the test completes.
         "DA40_ECU_TEST_STEP",
+        // Each ECU's fault flag: read so a test one of them failed is told from one let go early.
+        // The CAS says ECU A FAIL and ECU B FAIL.
+        "DA40_ECU_FAIL_A",
+        "DA40_ECU_FAIL_B",
+        // The standby altimeter's own error, the flap lights' supply and the pressure behind the
+        // parking brake: each read into another row's text.
+        "DA40_STBY_ALT_FACTOR",
+        "DA40_STBY_ALT_OFFSET",
+        "DA40_ANN_LAMP_SUPPLY",
+        "DA40_BRAKE_LINE_L",
+        "DA40_BRAKE_LINE_R",
 
         // The three bus voltages the master's read-back speaks. Cached so that announcement
         // can read them; never spoken on their own, because a voltage moves continuously in
@@ -301,6 +312,7 @@ public partial class CowsDA40Definition
     public override void OnSimContextReset()
     {
         base.OnSimContextReset();
+        _ecuTestResult.Reset();
         _loadSettle.Begin();
     }
 
@@ -308,6 +320,7 @@ public partial class CowsDA40Definition
     public override void OnVariableCacheCleared()
     {
         base.OnVariableCacheCleared();
+        _ecuTestResult.Reset();
         _loadSettle.Begin();
     }
 
@@ -324,6 +337,12 @@ public partial class CowsDA40Definition
         // Captured BEFORE the silence gate: the stick is silent by design, and a gate that
         // returns first would leave the elevator comparison with nothing to compare against.
         NoteFlightControlValue(varName, value);
+        NoteStandbyAltimeterError(varName, value);
+        NoteFlapLampSupply(varName, value);
+        NoteBrakeLinePressure(varName, value);
+        // The ECU test's result flags, which read "Fail" through every healthy test. Consumed:
+        // NoteEcuTestStage speaks the real result.
+        if (varName is "DA40_ECU_TEST_FAIL_A" or "DA40_ECU_TEST_FAIL_B") return true;
         NoteBusVoltage(varName, value, announcer);
         // The NG's running state, from the RPM alone (DA40E-16: the combustion flag is wrong
         // both ways). Above the silence gate: the RPM is a silent readout.

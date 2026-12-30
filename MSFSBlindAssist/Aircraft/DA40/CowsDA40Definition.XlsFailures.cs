@@ -78,6 +78,7 @@ public partial class CowsDA40Definition
             XlsFail(v, $"DA40_XLS_FAIL_MAG_{c}R", $"FAILURES_MAG:{c}R",
                 $"Cylinder {c} Right Plug");
 
+            // Rescaled for the pilot: a destroyed cylinder publishes 0.90 (XlsHealthPercent).
             XlsReadout(v, $"DA40_XLS_CYL_HEALTH_{c}", $"HEALTH_CYL:{c}",
                 $"Cylinder {c} Health");
             XlsFlag(v, $"DA40_XLS_CYL_DEAD_{c}", $"KAPUTT_CYL:{c}",

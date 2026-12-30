@@ -88,7 +88,7 @@ public partial class CowsDA40Definition
     private const int EcuTestTypicalMs = 31000;
 
     /// <summary>The model's last stage: the test has finished and the engine is at idle.</summary>
-    internal const double EcuTestCompleteStage = 10;
+    internal const double EcuTestCompleteStage = DA40EcuTestResult.CompleteStage;
 
     /// <summary>
     /// The OTHER hold on the same button, and the aeroplane's own way out of a flat
@@ -230,10 +230,20 @@ public partial class CowsDA40Definition
             RenderAsReadOnlyStatus = true
         };
 
+        // ⚠️ The flags these hang on are not a result (DA40EcuTestResult): they are 1 through every
+        // healthy test and 0 otherwise. The rows show, and NoteEcuTestStage speaks, what the test's
+        // stage and the ECUs' faults say. They stay delivered for their Ctrl+M rows and for the
+        // First Officer, which reads them only after a test it saw complete.
         AddFlag(v, "DA40_ECU_TEST_FAIL_A", "FADEC_ECUTEST_FAIL_A:1", "ECU A Test Result", "Pass", "Fail");
         AddFlag(v, "DA40_ECU_TEST_FAIL_B", "FADEC_ECUTEST_FAIL_B:1", "ECU B Test Result", "Pass", "Fail");
         AddFlag(v, "DA40_ECU_FAIL_A", "FADEC_ECU_FAIL_A:1", "ECU A", "Normal", "Fail");
         AddFlag(v, "DA40_ECU_FAIL_B", "FADEC_ECU_FAIL_B:1", "ECU B", "Normal", "Fail");
+        // Delivered (silent - SilentCachedReadouts): a fault during the test is its failure.
+        foreach (string k in new[] { "DA40_ECU_FAIL_A", "DA40_ECU_FAIL_B" })
+        {
+            v[k].UpdateFrequency = UpdateFrequency.Continuous;
+            v[k].IsAnnounced = true;
+        }
         // Latched failures cannot be cleared by the voter cycle — only Reset: ECU on the MFD.
         AddFlag(v, "DA40_ECU_LATCH_A", "FADEC_ECU_FAIL_LATCH_A:1", "ECU A Fault Latched", "No", "Yes, latched");
         AddFlag(v, "DA40_ECU_LATCH_B", "FADEC_ECU_FAIL_LATCH_B:1", "ECU B Fault Latched", "No", "Yes, latched");
@@ -244,8 +254,11 @@ public partial class CowsDA40Definition
         // read 45.9 on the same airframe.
         AddReadout(v, "DA40_HOBBS", "HOBBS", "Hobbs Meter", "hours", "F1");
 
-        AddReadout(v, "DA40_ECU_RUNTIME_A", "STATE_ECU_A_RUNTIME:1", "ECU A Runtime", "hours", "F1");
-        AddReadout(v, "DA40_ECU_RUNTIME_B", "STATE_ECU_B_RUNTIME:1", "ECU B Runtime", "hours", "F1");
+        // Counted in MINUTES (Logic 1862 adds a sixtieth once a second), said in hours.
+        AddReadout(v, "DA40_ECU_RUNTIME_A", "STATE_ECU_A_RUNTIME:1", "ECU A Runtime", "number", "F1");
+        AddReadout(v, "DA40_ECU_RUNTIME_B", "STATE_ECU_B_RUNTIME:1", "ECU B Runtime", "number", "F1");
+        v["DA40_ECU_RUNTIME_A"].Scale = 1 / 60.0;
+        v["DA40_ECU_RUNTIME_B"].Scale = 1 / 60.0;
 
         // The five AFM preconditions, each shown with its live value so the pilot can see
         // which one is short rather than being told "not ready".
@@ -432,10 +445,28 @@ public partial class CowsDA40Definition
     private void NoteEcuTestStage(string varKey, double value,
         Accessibility.ScreenReaderAnnouncer announcer)
     {
+        if (varKey is "DA40_ECU_FAIL_A" or "DA40_ECU_FAIL_B")
+        {
+            _ecuTestResult.NoteFault(varKey == "DA40_ECU_FAIL_A" ? 0 : 1, value >= 0.5, Environment.TickCount64);
+            SayEcuTestFailure(announcer);
+            return;
+        }
         if (varKey != "DA40_ECU_TEST_STEP") return;
         bool moved = Math.Abs(value - _ecuLastStage) > 0.01;
         _ecuLastStage = value;
-        if (!_holds.IsHeld("ECU_TEST:1")) return;
+        bool held = _holds.IsHeld("ECU_TEST:1");
+        bool completed = _ecuTestResult.NoteStage(value, Environment.TickCount64);
+        SayEcuTestFailure(announcer);
+        // The press said "ECU test running"; the end is what a sighted pilot sees as the
+        // CAS messages clearing and the engine settling at idle, and both ECUs passing.
+        if (completed || (held && value >= EcuTestCompleteStage))
+        {
+            var muted = Settings.SettingsManager.Current.DA40DisabledMonitorVariablesSet;
+            string? said = DA40EcuTestResult.CompletedText(!muted.Contains("DA40_ECU_TEST_STEP"),
+                !muted.Contains("DA40_ECU_TEST_FAIL_A"), !muted.Contains("DA40_ECU_TEST_FAIL_B"));
+            if (said != null) announcer?.AnnounceImmediate(said);
+        }
+        if (!held) return;
         if (value < EcuTestCompleteStage)
         {
             // Still going: a stage change keeps the button down for the next one (above).
@@ -448,11 +479,19 @@ public partial class CowsDA40Definition
         }
         ReleaseHeldLVar("ECU_TEST:1");
         EcuTestCompletedTicks = Environment.TickCount64;
-        // The press said "ECU test running"; the end is what a sighted pilot sees as the
-        // CAS messages clearing and the engine settling at idle. A failed ECU latches its
-        // own fault, which DA40_ECU_TEST_FAIL_A/B and the CAS announce.
-        if (!Settings.SettingsManager.Current.DA40DisabledMonitorVariablesSet.Contains("DA40_ECU_TEST_STEP"))
-            announcer?.AnnounceImmediate("ECU test complete");
+    }
+
+    /// <summary>The ECU test's result, per ECU, from its stage and the ECUs' faults.</summary>
+    private readonly DA40EcuTestResult _ecuTestResult = new();
+
+    /// <summary>Says an ECU failing the test, once, as its row reads.</summary>
+    private void SayEcuTestFailure(Accessibility.ScreenReaderAnnouncer? announcer)
+    {
+        var muted = Settings.SettingsManager.Current.DA40DisabledMonitorVariablesSet;
+        if (_ecuTestResult.TakeFailure(0) && !muted.Contains("DA40_ECU_TEST_FAIL_A"))
+            announcer?.AnnounceImmediate("ECU A Test Result: Fail");
+        if (_ecuTestResult.TakeFailure(1) && !muted.Contains("DA40_ECU_TEST_FAIL_B"))
+            announcer?.AnnounceImmediate("ECU B Test Result: Fail");
     }
 
     /// <summary>Lets go of one held control without completing it.</summary>
@@ -555,6 +594,7 @@ public partial class CowsDA40Definition
                     // sequence (measured: gearbox 29 C, step stayed 0 through the hold).
                     : "ECU test held. Not met: " + string.Join(", ", blockers) + ".");
 
+                _ecuTestResult.NewPress();
                 _ecuTestStartedTicks = Environment.TickCount64;
                 _ecuTestEndedTicks = 0;
                 // The completion runs only when the TIME runs out - the model reaching Complete
@@ -604,6 +644,12 @@ public partial class CowsDA40Definition
     private bool TryGetEcuDisplayOverride(string varKey, double value, out string displayText)
     {
         displayText = "";
+        if (varKey is "DA40_ECU_TEST_FAIL_A" or "DA40_ECU_TEST_FAIL_B")
+        {
+            displayText = DA40EcuTestResult.Describe(
+                varKey == "DA40_ECU_TEST_FAIL_A" ? _ecuTestResult.A : _ecuTestResult.B);
+            return true;
+        }
         if (varKey != "DA40_ECU_TEST_ELAPSED") return false;
 
         if (_ecuTestStartedTicks == 0)

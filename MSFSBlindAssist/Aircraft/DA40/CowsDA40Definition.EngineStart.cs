@@ -25,7 +25,7 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///  • The write path is L:STARTER_SPAD:1 (DA40E-12) — 1 engages, 0 releases. The model
 ///    AUTO-RELEASES once the engine catches (observed at t+1s), which mirrors the real
 ///    spring-loaded key being let go.
-///  • Glow plugs are L:GLOW_ON:1 with L:START_GLOW_TIMER:1 / L:START_GLOW_TEMP:1.
+///  • Glow plugs are L:GLOW_ON:1.
 ///    AFM: "GLOW ON is indicated only when the engine is cold", so a warm-engine start
 ///    shows it off — that is correct, not a dead variable.
 ///
@@ -235,8 +235,9 @@ public partial class CowsDA40Definition
             }
         };
 
-        AddReadout(v, "DA40_START_GLOW_TIMER", "START_GLOW_TIMER:1", "Glow Timer", "seconds", "F0");
-        AddReadout(v, "DA40_START_GLOW_TEMP", "START_GLOW_TEMP:1", "Glow Plug Temperature", "celsius", "F0");
+        // No glow timer or plug temperature: START_GLOW_TIMER:1 starts at the coolant temperature and
+        // counts up from there, and START_GLOW_TEMP:1 is a 0 to 51 index, so neither is a figure in
+        // seconds or degrees. The lamp above is the answer.
 
         // Idle target from AFM start item 10: 710 +/- 30 RPM (higher above 7000 ft).
         //
@@ -272,8 +273,6 @@ public partial class CowsDA40Definition
     {
         "DA40_START_KEY_POSITION",
         "DA40_START_GLOW_ON",
-        "DA40_START_GLOW_TIMER",
-        "DA40_START_GLOW_TEMP",
         "DA40_START_STARTER_ENGAGED",
         "DA40_START_COMBUSTION",
         "DA40_START_RPM",

@@ -339,10 +339,6 @@ public partial class CowsDA40Definition
                 for (int i = 0; i < _primeBoil.Length; i++) if (_primeBoil[i]) lines.Add((i + 1).ToString());
                 displayText = lines.Count == 0 ? "None" : "Forming in line " + string.Join(", ", lines);
                 return true;
-
-            case "DA40_PRIME_LINE_TEMP":
-                displayText = value.ToString("F0");
-                return true;
         }
 
         displayText = string.Empty;

@@ -201,6 +201,69 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
+    /// The unit a pilot hears for a readout registered <c>"number"</c>, as every L:var must be
+    /// (DA40S-3), each read from the model's own arithmetic. A key that is not here speaks no unit:
+    /// the package does not say what it measures.
+    /// </summary>
+    private static readonly Dictionary<string, string> PilotUnits = new(StringComparer.Ordinal)
+    {
+        // Watts over 7200 at two updates a second: watt hours, on all three batteries.
+        ["DA40_ELEC_BATT_CAPACITY"] = "watt hours",
+        ["DA40_ELEC_BATT_ECU_CAPACITY"] = "watt hours",
+        ["DA40_ELEC_BATT_EMER_CAPACITY"] = "watt hours",
+
+        ["DA40_ENG_BLOCK_TEMP"] = "celsius",
+        ["DA40_ENG_RAD_TEMP"] = "celsius",
+        ["DA40_PITOT_TEMP"] = "celsius",
+        ["DA40_PRIME_LINE_TEMP"] = "celsius",
+
+        // How far each thermostat is open (0 to 1 in the model, scaled on the definition).
+        ["DA40_ENG_THERMOSTAT"] = "percent",
+        ["DA40_XLS_OIL_THERMOSTAT"] = "percent",
+        ["DA40_ENG_COOLANT_LEVEL"] = "percent",
+        ["DA40_ENG_COOLANT_LEAK_RATE"] = "percent",
+        ["DA40_ICE_FILTER"] = "percent",
+        ["DA40_STBY_GYRO_SPEED"] = "percent",
+
+        // Every damage counter is capped at 100.
+        ["DA40_DAMAGE_BLOCK_RAW"] = "percent",
+        ["DA40_DAMAGE_OIL_RAW"] = "percent",
+        ["DA40_DAMAGE_TURBO_RAW"] = "percent",
+        ["DA40_DAMAGE_FUEL_RAW"] = "percent",
+        ["DA40_DAMAGE_FUEL_PUMP_1"] = "percent",
+        ["DA40_DAMAGE_FUEL_PUMP_2"] = "percent",
+        ["DA40_XLS_OIL_DAMAGE"] = "percent",
+
+        ["DA40_ECU_RUNTIME_A"] = "hours",
+        ["DA40_ECU_RUNTIME_B"] = "hours",
+
+        ["DA40_XLS_VAR_ALT_OFF"] = "feet",
+        ["DA40_XLS_VAR_PROP_LO"] = "rpm",
+        ["DA40_XLS_VAR_PROP_HI"] = "rpm",
+        ["DA40_XLS_PRIME_SYS_GRAM"] = "grams",
+        ["DA40_XLS_PRIME_SPIDER_GRAM"] = "grams",
+        ["DA40_XLS_PRIME_LINE_GRAM_1"] = "grams",
+        ["DA40_XLS_PRIME_LINE_GRAM_2"] = "grams",
+        ["DA40_XLS_PRIME_LINE_GRAM_3"] = "grams",
+        ["DA40_XLS_PRIME_LINE_GRAM_4"] = "grams",
+    };
+
+    /// <summary>What <paramref name="def"/>'s value is measured in, for the pilot.</summary>
+    private static string PilotUnit(string varKey, SimConnect.SimVarDefinition def)
+        => PilotUnits.TryGetValue(varKey, out string? unit) ? unit : def.Units;
+
+    /// <summary>A zero that was rounded from below: "-0", "-0.0", never "-0.4".</summary>
+    private static readonly System.Text.RegularExpressions.Regex MinusZero =
+        new(@"(?<![\w.])-(?=0(?:\.0+)?(?![\d.]))", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// A row's text with no minus on a zero: .NET formats -0.04 as "-0.0", which a screen reader
+    /// says as "minus zero". Applied once, to every row (<see cref="TryGetDisplayOverride"/>).
+    /// </summary>
+    internal static string WithoutMinusZero(string text)
+        => text.Contains("-0", StringComparison.Ordinal) ? MinusZero.Replace(text, "") : text;
+
+    /// <summary>
     /// A temperature DIFFERENCE measured in Fahrenheit degrees (a drop below a peak, a spread),
     /// in the pilot's unit. ⚠️ Scaled by 5/9 and NEVER offset by 32 (DA40A-23): the absolute
     /// conversion in <see cref="TryUnitText"/> would turn a 32 F drop into 0 degrees celsius.

@@ -12,15 +12,9 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// A variable named in a third-party file is a claim: read it live, or find it in the
 /// package, before defining it.
 ///
-/// AFCS_POWER is on bus.2 (BUS_AVN in systems.cfg), so it reads 0 with the avionics master
-/// off. That is not a fault: it answers "is the autopilot powered at all".
-///
-/// Units are declared "number" and the spoken unit comes from TryGetFsCopilotDisplayOverride:
-/// every one of these is an L:var, and an L:var registered with a converting unit makes
+/// Units are declared "number" and the spoken unit comes from PilotUnits or
+/// TryGetFsCopilotDisplayOverride: an L:var registered with a converting unit makes
 /// SimConnect convert from its own base unit and return garbage (DA40S-3).
-///
-/// ELEC_BATT_ECU_CAPACITY is spoken without a unit. It measured 145.95, so it is not a
-/// percentage, and nothing in the package names its unit.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -73,18 +67,29 @@ public partial class CowsDA40Definition
         // warming. It sits near ambient when off.
         AddFsCopilotReadout(v, "DA40_PITOT_TEMP", "PITOT_TEMP",
             "Pitot Temperature");
+        v["DA40_PITOT_TEMP"].Format = "F0";
 
         // The ECU's own backup battery - what keeps the FADEC alive if the main bus dies.
-        // Unit deliberately unnamed; see the class comment.
         AddFsCopilotReadout(v, "DA40_ELEC_BATT_ECU_CAPACITY", "ELEC_BATT_ECU_CAPACITY",
             "ECU Battery Capacity");
-        // DA40_ELEC_BATT_SURF (the battery's surface charge, ELEC_BATT_SURF_VOLT) is defined in
-        // CowsDA40Definition.Cows120.
+        v["DA40_ELEC_BATT_ECU_CAPACITY"].Format = "F0";
 
-        // Is the autopilot POWERED - a different question from whether it is engaged. It
-        // lives on the avionics bus.
-        AddFsCopilotReadout(v, "DA40_AP_POWERED", "AFCS_POWER",
-            "Autopilot Powered");
+        // Is the autopilot POWERED - a different question from whether it is engaged. Its circuit
+        // is on the avionics bus. ⚠️ Never L:AFCS_POWER: that is the watts its servos are pulling
+        // (the two servo efforts added), so it reads 0 on a powered autopilot that is doing nothing.
+        // OnRequest: the Stick panel's Electric Trim Circuit is batched on the same SimVar (VAR-7).
+        v["DA40_AP_POWERED"] = new SimVarDefinition
+        {
+            Name = "CIRCUIT ON:37",
+            DisplayName = "Autopilot Powered",
+            Type = SimVarType.SimVar,
+            Units = "bool",
+            UpdateFrequency = UpdateFrequency.OnRequest,
+            IsAnnounced = false,
+            RenderAsReadOnlyStatus = true,
+            ExcludeFromMonitorManager = true,
+            ValueDescriptions = new Dictionary<double, string> { [0] = "No", [1] = "Yes" }
+        };
 
         return v;
     }
@@ -113,14 +118,6 @@ public partial class CowsDA40Definition
                 text = FormattableString.Invariant($"{value:0.0} gallons");
                 return true;
 
-            case "DA40_PITOT_TEMP":
-                text = $"{value:0} degrees C";
-                return true;
-
-            case "DA40_AP_POWERED":
-                // A bool dressed as a number by the model. Named as a state, not a figure.
-                text = value > 0.5 ? "Powered" : "Not powered";
-                return true;
         }
 
         text = "";
@@ -135,7 +132,7 @@ public partial class CowsDA40Definition
 
     private static readonly List<string> FsCopilotElectricalRows = new()
     {
-        "DA40_ELEC_BATT_ECU_CAPACITY", "DA40_ELEC_BATT_SURF"
+        "DA40_ELEC_BATT_ECU_CAPACITY"
     };
 
     private static readonly List<string> FsCopilotIcePitotRows = new() { "DA40_PITOT_TEMP" };
@@ -196,9 +193,14 @@ public partial class CowsDA40Definition
             AddFind(v, "DA40_ENG_FIRE", "ENG ON FIRE:1", SimVarType.SimVar, "Engine Fire",
                 "bool", "F0", new Dictionary<double, string> { [0] = "No", [1] = "FIRE" }, true);
 
-        AddFind(v, "DA40_ENG_FAILED", "GENERAL ENG FAILED:1", SimVarType.SimVar,
+        // ⚠️ An L:var with a stock SimVar's name. The model raises L:GENERAL ENG FAILED:1 (the NG's
+        // block destroyed; the XLS's two minutes of fire or three dead cylinders), never the stock one.
+        // On its own subscription, never in the shared batch: a name with spaces SimConnect refused
+        // would shift every later slot.
+        AddFind(v, "DA40_ENG_FAILED", "GENERAL ENG FAILED:1", SimVarType.LVar,
             "Engine Failed",
-            "bool", "F0", yesNo, true);
+            "number", "F0", yesNo, true);
+        v["DA40_ENG_FAILED"].ExcludeFromBatch = true;
 
         // ---------- ENGINE THERMAL, AT FULL RESOLUTION ----------
         //
@@ -207,47 +209,44 @@ public partial class CowsDA40Definition
         // switch - so it is the temperature that can wreck the engine while every gauge a
         // pilot can read stays green. Measured 84.99 C on the ground.
         AddFind(v, "DA40_ENG_BLOCK_TEMP", "WC_TEMP_BLOCK:1", SimVarType.LVar,
-            "Block Temperature");
+            "Block Temperature", format: "F0");
         AddFind(v, "DA40_ENG_RAD_TEMP", "WC_TEMP_RAD:1", SimVarType.LVar,
-            "Radiator Temperature");
+            "Radiator Temperature", format: "F0");
+        // How far it is open, 0 to 1 in the model.
         AddFind(v, "DA40_ENG_THERMOSTAT", "WC_THERMOSTAT:1", SimVarType.LVar,
-            "Thermostat");
+            "Thermostat", format: "F0");
+        v["DA40_ENG_THERMOSTAT"].Scale = 100;
 
-        // The coolant, both halves: how much is left and how fast it is going.
-        AddFind(v, "DA40_ENG_COOLANT_LEVEL", "RECIP ENG COOLANT RESERVOIR PERCENT:1",
-            SimVarType.SimVar, "Coolant Reservoir",
-            "percent", "F0");
+        // The coolant, both halves: how much is left and how much has leaked. ⚠️ Never the stock
+        // RECIP ENG COOLANT RESERVOIR PERCENT, which the model neither reads nor writes: it would
+        // stay full through a leak that boils the engine. L:WC_COOLANT_LVL:1 is 0 to 1.
+        AddFind(v, "DA40_ENG_COOLANT_LEVEL", "WC_COOLANT_LVL:1",
+            SimVarType.LVar, "Coolant Reservoir", format: "F0");
+        v["DA40_ENG_COOLANT_LEVEL"].Scale = 100;
         AddFind(v, "DA40_ENG_COOLANT_LEAK_RATE", "ENG_COOLANT_LEAK:1", SimVarType.LVar,
             "Coolant Leak");
 
-        // ---------- DAMAGE THE HEALTH FIGURES DO NOT COVER ----------
-        //
-        // WARNING: These are SEPARATE accumulators, not components of HEALTH_*. Turbo
-        // friction and fuel oscillation each track their own wear, so an engine can be
-        // accumulating damage that every health percentage still reports as fine.
-        AddFind(v, "DA40_DAMAGE_TURBO_FRICTION", "DAMAGE_TURBO_FRIC:1", SimVarType.LVar,
-            "Turbo Friction Damage");
-        AddFind(v, "DA40_DAMAGE_FUEL_OSCILLATION", "DAMAGE_FUEL_OSCI:1", SimVarType.LVar,
-            "Fuel Oscillation Damage");
-
         // ---------- THE ECUs, BEYOND PASS/FAIL ----------
+        //
+        // The ECU that runs the engine with the voter in Auto: the model picks the one with fewer
+        // hours when the ECUs are powered, and keeps it until they lose power. Not whether an ECU is
+        // starting anything.
         AddFind(v, "DA40_ECU_A_STARTING", "FADEC_START_ECU_A:1", SimVarType.LVar,
-            "ECU A Starting", "number", "F0", yesNo);
+            "ECU A Primary", "number", "F0", yesNo);
         AddFind(v, "DA40_ECU_B_STARTING", "FADEC_START_ECU_B:1", SimVarType.LVar,
-            "ECU B Starting", "number", "F0", yesNo);
-        AddFind(v, "DA40_ECU_A_FAIL_TIME", "FADEC_ECU_FAIL_TIME_A:1", SimVarType.LVar,
-            "ECU A Fault Timer");
-        AddFind(v, "DA40_ECU_B_FAIL_TIME", "FADEC_ECU_FAIL_TIME_B:1", SimVarType.LVar,
-            "ECU B Fault Timer");
+            "ECU B Primary", "number", "F0", yesNo);
 
         // ---------- WHAT THE AUTOPILOT SERVOS ARE PULLING AGAINST ----------
         //
         // The one honest answer to "is the autopilot fighting me". A servo working hard is
-        // how an out-of-trim aeroplane shows itself before the autopilot gives up.
+        // how an out-of-trim aeroplane shows itself before the autopilot gives up. ⚠️ A flag, not a
+        // force: -1 or 1 while the servo is past its threshold one way or the other, 0 within it
+        // (Logic, NG 2853-2896), always 0 with the autopilot off.
+        var servoForce = new Dictionary<double, string> { [-1] = "High", [0] = "Normal", [1] = "High" };
         AddFind(v, "DA40_AP_FORCE_AILERON", "AFCS_FORCE_AIL", SimVarType.LVar,
-            "Aileron Servo Force");
+            "Aileron Servo Force", "number", "F0", servoForce);
         AddFind(v, "DA40_AP_FORCE_ELEVATOR", "AFCS_FORCE_ELE", SimVarType.LVar,
-            "Elevator Servo Force");
+            "Elevator Servo Force", "number", "F0", servoForce);
 
         // ---------- TO/GA's READ-BACK ----------
         //
@@ -258,13 +257,6 @@ public partial class CowsDA40Definition
             "Go Around Mode", "number", "F0",
             new Dictionary<double, string> { [0] = "Off", [1] = "Active" }, true);
         v["DA40_AP_TOGA_ACTIVE"].ExcludeFromMonitorManager = true;
-
-        // ---------- THE START, WHILE IT IS HAPPENING ----------
-        AddFind(v, "DA40_START_AUTOSTART_STEP", "AUTOSTART_STEP", SimVarType.LVar,
-            "Auto Start Step",
-            "number", "F0");
-        AddFind(v, "DA40_START_INPUT", "INPUT_START", SimVarType.LVar,
-            "Start Input", "percent", "F0");
 
         // ---------- Failures: fuel, left and right, and the wastegates ----------
         AddFind(v, "DA40_FAIL_FUEL_LEFT", "FAILURES_FUEL_L", SimVarType.LVar,
@@ -291,23 +283,12 @@ public partial class CowsDA40Definition
 
     private static readonly List<string> FsCopilotEcuRows = new()
     {
-        "DA40_ECU_A_STARTING", "DA40_ECU_B_STARTING",
-        "DA40_ECU_A_FAIL_TIME", "DA40_ECU_B_FAIL_TIME"
+        "DA40_ECU_A_STARTING", "DA40_ECU_B_STARTING"
     };
 
     private static readonly List<string> FsCopilotApRows2 = new()
     {
         "DA40_AP_FORCE_AILERON", "DA40_AP_FORCE_ELEVATOR", "DA40_AP_TOGA_ACTIVE"
-    };
-
-    private static readonly List<string> FsCopilotStartRows = new()
-    {
-        "DA40_START_AUTOSTART_STEP", "DA40_START_INPUT"
-    };
-
-    private static readonly List<string> FsCopilotDamageRows = new()
-    {
-        "DA40_DAMAGE_TURBO_FRICTION", "DA40_DAMAGE_FUEL_OSCILLATION"
     };
 
     private static readonly List<string> FsCopilotFuelFailureRows = new()
@@ -370,8 +351,6 @@ public partial class CowsDA40Definition
             "bool", "F0", yesNo, true);
 
         // ---------- WHAT THE PILOT IS HOLDING ----------
-        AddFind(v, "DA40_TRIM_AXIS_INPUT", "INPUT_TRIM_AXIS", SimVarType.LVar,
-            "Trim Axis Input");
         // ⚠️ Never bind FS Copilot's "ECU_TEST:1_IsDown" (or any _IsDown name): the package
         // has none, and a missing L:var reads 0, so the row would say "No" with the button
         // held. The real variable is ECU_TEST:1, which the model declares
@@ -417,14 +396,12 @@ public partial class CowsDA40Definition
         "DA40_ALTERNATOR_STOCK", "DA40_FUEL_PUMP_STOCK"
     };
 
-    private static readonly List<string> FsCopilotDamageRows2 = new()
+    private static readonly List<string> FsCopilotDamageRows = new()
     {
         "DA40_DAMAGE_BLOCK_RAW", "DA40_DAMAGE_OIL_RAW", "DA40_DAMAGE_TURBO_RAW",
         "DA40_DAMAGE_FUEL_RAW", "DA40_DAMAGE_FUEL_PUMP_1", "DA40_DAMAGE_FUEL_PUMP_2"
     };
 
-
-    private static readonly List<string> FsCopilotTrimRows = new() { "DA40_TRIM_AXIS_INPUT" };
     private static readonly List<string> FsCopilotEcuRows2 = new() { "DA40_ECU_TEST_HELD" };
     private static readonly List<string> FsCopilotIcePitotRows2 = new() { "DA40_PITOT_HEAT_STOCK" };
     private static readonly List<string> FsCopilotEngineFailureRows2 = new()

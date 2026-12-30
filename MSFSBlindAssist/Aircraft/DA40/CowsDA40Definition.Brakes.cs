@@ -15,10 +15,10 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// THE BRAKES REALLY DO FADE, and this is why the panel exists. The model integrates a
 /// temperature from braking energy and cools it over time, then:
 ///
-///     if temp > 400:  fade = max(0.1, 1 - (temp - 400) / 400)
+///     if temp >= 400: fade = max(0.1, 1 - (temp - 400) / 500)
 ///     else:           fade = 1
 ///
-/// so braking authority starts dropping at 400 °C and bottoms out at 760 °C having lost
+/// so braking authority starts dropping at 400 °C and bottoms out at 850 °C having lost
 /// NINETY PERCENT of it. That is the AFM's caution made real — "prolonged permanent
 /// braking while taxiing will overheat the brakes and may cause loss of brake capacity
 /// and subsequent damage to the airplane" — and the aeroplane has no brake temperature
@@ -43,8 +43,8 @@ public partial class CowsDA40Definition
     /// <summary>Where the model starts taking braking authority away.</summary>
     private const double BrakeFadeOnsetC = 400.0;
 
-    /// <summary>Where the model's fade multiplier reaches its 0.1 floor.</summary>
-    private const double BrakeFadeFloorC = 760.0;
+    /// <summary>Where the model's fade multiplier reaches its 0.1 floor: 1 - (850 - 400) / 500.</summary>
+    private const double BrakeFadeFloorC = 850.0;
 
     private static Dictionary<string, SimVarDefinition> BuildBrakeVariables()
     {
@@ -66,8 +66,14 @@ public partial class CowsDA40Definition
 
         // ---------- Status ----------
 
-        AddReadout(v, "DA40_BRAKE_PRESS_L", "BRAKE_PRESS:1", "Park Pressure Left", "percent", "F0");
-        AddReadout(v, "DA40_BRAKE_PRESS_R", "BRAKE_PRESS:2", "Park Pressure Right", "percent", "F0");
+        // ⚠️ What the parking brake HOLDS, never BRAKE_PRESS alone: that is the pedals or the
+        // parking brake, whichever is higher, so pressing the pedals read as a set parking brake.
+        // A failed brake line latches BRAKE_PARK and carries no pressure, so the row is the lower
+        // of the two (ParkPressurePercent); the line pressure is cached, silent, on no panel.
+        AddReadout(v, "DA40_BRAKE_PRESS_L", "BRAKE_PARK:1", "Park Pressure Left", "percent", "F0");
+        AddReadout(v, "DA40_BRAKE_PRESS_R", "BRAKE_PARK:2", "Park Pressure Right", "percent", "F0");
+        AddCachedReadout(v, "DA40_BRAKE_LINE_L", "BRAKE_PRESS:1", "Brake Line Pressure Left", "number", "F0");
+        AddCachedReadout(v, "DA40_BRAKE_LINE_R", "BRAKE_PRESS:2", "Brake Line Pressure Right", "number", "F0");
 
         // Temperature and what it has cost. Neither is a cockpit gauge on this aeroplane
         // — see the class comment for why they are here anyway.
@@ -81,10 +87,11 @@ public partial class CowsDA40Definition
         AddBrakeFade(v, "DA40_BRAKE_FADE_L", "BRAKE_FADE:1", "Brake Effectiveness Left");
         AddBrakeFade(v, "DA40_BRAKE_FADE_R", "BRAKE_FADE:2", "Brake Effectiveness Right");
 
-        // How hard the pedals are actually being pressed, per side. A stuck or dragging
-        // pedal is what heats a brake for no reason, and it is invisible otherwise.
-        AddPedal(v, "DA40_BRAKE_PEDAL_L", "BRAKE LEFT POSITION", "Left Pedal");
-        AddPedal(v, "DA40_BRAKE_PEDAL_R", "BRAKE RIGHT POSITION", "Right Pedal");
+        // How hard each wheel is being braked, whatever is doing it: the pedals, the parking
+        // brake, drag or fade (EX.xml 154-182). A dragging brake heats for no reason, and it is
+        // invisible otherwise. Not the pedals themselves: the model has no such figure.
+        AddWheelBrake(v, "DA40_BRAKE_PEDAL_L", "BRAKE LEFT POSITION", "Left Brake");
+        AddWheelBrake(v, "DA40_BRAKE_PEDAL_R", "BRAKE RIGHT POSITION", "Right Brake");
 
         return v;
     }
@@ -104,7 +111,7 @@ public partial class CowsDA40Definition
         };
     }
 
-    private static void AddPedal(Dictionary<string, SimVarDefinition> v, string key,
+    private static void AddWheelBrake(Dictionary<string, SimVarDefinition> v, string key,
         string simvar, string display)
     {
         v[key] = new SimVarDefinition
@@ -146,6 +153,23 @@ public partial class CowsDA40Definition
         return true;
     }
 
+    private double? _brakeLineLeft;
+    private double? _brakeLineRight;
+
+    /// <summary>Captures the pressure in each brake line as the batch delivers it.</summary>
+    private void NoteBrakeLinePressure(string varKey, double value)
+    {
+        if (varKey == "DA40_BRAKE_LINE_L") _brakeLineLeft = value;
+        else if (varKey == "DA40_BRAKE_LINE_R") _brakeLineRight = value;
+    }
+
+    /// <summary>
+    /// What the parking brake holds on one wheel: what it latched, and no more than its line
+    /// carries. An undelivered line limits nothing.
+    /// </summary>
+    internal static double ParkPressurePercent(double latched, double? line)
+        => line is double l ? Math.Min(latched, l) : latched;
+
     /// <summary>
     /// Brake temperature and fade in words. A multiplier is not a reading a pilot can act
     /// on; "half your braking is gone" is.
@@ -156,13 +180,19 @@ public partial class CowsDA40Definition
 
         switch (varKey)
         {
+            case "DA40_BRAKE_PRESS_L":
+            case "DA40_BRAKE_PRESS_R":
+                displayText = FormattableString.Invariant(
+                    $"{ParkPressurePercent(value, varKey == "DA40_BRAKE_PRESS_L" ? _brakeLineLeft : _brakeLineRight):0} percent");
+                return true;
+
             case "DA40_BRAKE_TEMP_L":
             case "DA40_BRAKE_TEMP_R":
-                displayText = value >= BrakeFadeFloorC
-                    ? $"{value:0} celsius, RED — braking down to a tenth"
-                    : value >= BrakeFadeOnsetC
-                        ? $"{value:0} celsius, HOT — losing braking"
-                        : $"{value:0} celsius, cool";
+                if (!TryUnitText("celsius", value, "F0", out string temperature))
+                    temperature = FormattableString.Invariant($"{value:0} degrees celsius");
+                displayText = temperature + (value >= BrakeFadeFloorC ? ", RED — braking down to a tenth"
+                    : value >= BrakeFadeOnsetC ? ", HOT — losing braking"
+                    : ", cool");
                 return true;
 
             case "DA40_BRAKE_FADE_L":

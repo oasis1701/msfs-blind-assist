@@ -191,15 +191,15 @@ public partial class CowsDA40Definition
     {
         var v = new Dictionary<string, SimVarDefinition>();
 
-        // The fouling MULTIPLIER each plug still fires at. MSFSBA already reads how fouled
-        // each plug IS (DAMAGE_MAG_FOUL:nL/nR); this is what that fouling costs it, and it
-        // is what the firing test is actually compared against.
+        // The spark each plug has LOST to fouling: 0 is a clean plug, 80 percent the worst.
+        // MSFSBA already reads how fouled each plug IS (DAMAGE_MAG_FOUL:nL/nR); this is what
+        // that fouling costs it, and it is what the firing test is actually compared against.
         for (int c = 1; c <= 4; c++)
         {
             XlsNum(v, $"DA40_XLS_FOUL_PWR_{c}L", $"ENG_MAG_FOUL_PWR:{c}L",
-                $"Cylinder {c} Left Plug Power");
+                $"Cylinder {c} Left Plug Power Lost");
             XlsNum(v, $"DA40_XLS_FOUL_PWR_{c}R", $"ENG_MAG_FOUL_PWR:{c}R",
-                $"Cylinder {c} Right Plug Power");
+                $"Cylinder {c} Right Plug Power Lost");
             XlsNum(v, $"DA40_XLS_FOUL_RATE_{c}", $"DAMAGE_MAG_FOUL_RATE:{c}",
                 $"Cylinder {c} Fouling Rate");
         }
@@ -207,16 +207,50 @@ public partial class CowsDA40Definition
         // The oil COOLER and its thermostat. Neither has a gauge — the oil TEMPERATURE
         // does, and is read from its indication — so both are exposed from the model.
         XlsCelsius(v, "DA40_XLS_OIL_COOLER_TEMP", "OC_TEMPERATURE", "Oil Cooler Temperature");
+        // How far it is open, 0 to 1 in the model.
         XlsNum(v, "DA40_XLS_OIL_THERMOSTAT", "OC_THERMOSTAT", "Oil Thermostat");
+        v["DA40_XLS_OIL_THERMOSTAT"].Scale = 100;
+        v["DA40_XLS_OIL_THERMOSTAT"].Format = "F0";
 
         // ⚠️ THE XLS SPELLS THESE THREE WITHOUT AN INDEX. The NG's DAMAGE_BLOCK:1 /
         // DAMAGE_OIL:1 / HEALTH_OIL:1 do not exist on this airframe — reading one returns
         // a phantom 0, which is indistinguishable from an undamaged engine.
         XlsNum(v, "DA40_XLS_OIL_DAMAGE", "DAMAGE_OIL", "Oil Damage");
+        v["DA40_XLS_OIL_DAMAGE"].Format = "F1";
         XlsNum(v, "DA40_XLS_OIL_HEALTH", "HEALTH_OIL", "Oil Health");
         XlsNum(v, "DA40_XLS_DUST_DAMAGE", "DAMAGE_DUST", "Dust Damage");
 
         return v;
+    }
+
+    /// <summary>
+    /// The XLS's health on the same 0 to 100 as the NG's (DA40E-14). ⚠️ Never read raw: the model
+    /// publishes <c>1 - DAMAGE_CYL / 1000</c> for a cylinder and <c>1 - DAMAGE_OIL / 200</c> for the
+    /// oil system, with damage capped at 100, so a destroyed cylinder reads 0.90 and a destroyed
+    /// oil system 0.50.
+    /// </summary>
+    internal static double XlsHealthPercent(string varKey, double raw)
+    {
+        double span = varKey == "DA40_XLS_OIL_HEALTH" ? 2.0 : 10.0;
+        return Math.Clamp(1.0 - (1.0 - raw) * span, 0, 1) * 100.0;
+    }
+
+    private static bool TryGetXlsEngineDetailDisplayOverride(string varKey, double value, out string text)
+    {
+        if (varKey == "DA40_XLS_OIL_HEALTH" || varKey.StartsWith("DA40_XLS_CYL_HEALTH_", StringComparison.Ordinal))
+        {
+            text = FormattableString.Invariant($"{XlsHealthPercent(varKey, value):F0} percent");
+            return true;
+        }
+
+        if (varKey.StartsWith("DA40_XLS_FOUL_PWR_", StringComparison.Ordinal))
+        {
+            text = FormattableString.Invariant($"{value * 100:F0} percent");
+            return true;
+        }
+
+        text = "";
+        return false;
     }
 
     private static List<string> XlsMagnetoDetailDisplay()

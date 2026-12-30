@@ -27,43 +27,38 @@ public partial class CowsDA40Definition
         "DA40_FAIL_ALT",
 
         // STOCK SimVars, which the package-presence scan cannot see because it checks L:vars:
-        // a coolant reservoir and a turbocharger the air-cooled Lycoming has not got, the
+        // a turbocharger the Lycoming has not got, the
         // alternator the NG's single engine master connects (the XLS's own alternator half is
         // DA40_ELEC_ALT_MASTER on the same SimVar, and the XLS has a magneto key), and the
         // NG's EX1 pump switch (the XLS's pump is GENERAL ENG FUEL PUMP SWITCH:1, its own
-        // row). Measured live on the XLS, the coolant read 0 percent.
-        "DA40_ENG_COOLANT_LEVEL",
+        // row).
         "DA40_FAIL_TURBO_STOCK",
         "DA40_ALTERNATOR_STOCK",
         "DA40_FUEL_PUMP_STOCK",
 
         // The Austro's electrical system. The XLS has main, essential, hot and emergency
         // buses and no battery bus between them, and no ECU to give a battery or a bus of
-        // its own. Nor an ESS BUS lamp: the NG draws ESSBUS_LIGHT from the battery bus, the
-        // XLS model has no such component.
+        // its own.
         "DA40_ELEC_BUS_BATT_VOLT",
         "DA40_ELEC_BUS_ECU1_VOLT",
         "DA40_ELEC_BATT_ECU_VOLT",
         "DA40_ELEC_BATT_ECU_PERCENT",
         "DA40_ELEC_BATT_ECU_CAPACITY",
-        "DA40_ANN_ESS_BUS_VOLTS",
 
         // The FADEC. The XLS is started on a magneto key.
         "DA40_ECU_A_STARTING",
         "DA40_ECU_B_STARTING",
-        "DA40_ECU_A_FAIL_TIME",
-        "DA40_ECU_B_FAIL_TIME",
         "DA40_ECU_TEST_HELD",
 
         // The water jacket. The Lycoming is air-cooled.
         "DA40_ENG_BLOCK_TEMP",
         "DA40_ENG_RAD_TEMP",
         "DA40_ENG_THERMOSTAT",
+        "DA40_ENG_COOLANT_LEVEL",
         "DA40_ENG_COOLANT_LEAK_RATE",
 
         // The turbocharger and its wastegates. The Lycoming is normally aspirated.
         "DA40_DAMAGE_TURBO_RAW",
-        "DA40_DAMAGE_TURBO_FRICTION",
         "DA40_FAIL_WASTEGATE_A",
         "DA40_FAIL_WASTEGATE_B",
 
@@ -73,7 +68,6 @@ public partial class CowsDA40Definition
         "DA40_DAMAGE_FUEL_RAW",
         "DA40_DAMAGE_FUEL_PUMP_1",
         "DA40_DAMAGE_FUEL_PUMP_2",
-        "DA40_DAMAGE_FUEL_OSCILLATION",
         // ⚠️ FAILURES_FUEL_L passed the first search for this list only because the XLS's
         // FAILURES_FUEL_LEAK_L contains it. Whole names, never substrings.
         "DA40_FAIL_FUEL_LEFT",

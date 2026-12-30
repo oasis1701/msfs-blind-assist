@@ -23,7 +23,6 @@ public class CowsDA40FsCopilotFindsTests
     [InlineData("DA40_FUEL_TOTALISER_USED", "FUEL_TOTALISER_USE")]
     [InlineData("DA40_PITOT_TEMP", "PITOT_TEMP")]
     [InlineData("DA40_ELEC_BATT_ECU_CAPACITY", "ELEC_BATT_ECU_CAPACITY")]
-    [InlineData("DA40_AP_POWERED", "AFCS_POWER")]
     public void EachFindIsBoundAsAnLVarReadInRawNumbers(string key, string lvar)
     {
         // ⚠️ Units must stay "number" (DA40S-3). An L:var registered with a converting unit makes
@@ -64,7 +63,7 @@ public class CowsDA40FsCopilotFindsTests
         {
             "DA40_G1000_MINIMUMS", "DA40_FUEL_TOTALISER_REM", "DA40_FUEL_TOTALISER_USED",
             "DA40_PITOT_TEMP",
-            "DA40_ELEC_BATT_ECU_CAPACITY", "DA40_ELEC_BATT_SURF", "DA40_AP_POWERED"
+            "DA40_ELEC_BATT_ECU_CAPACITY", "DA40_AP_POWERED"
         })
             Assert.Contains(key, all);
     }
@@ -87,8 +86,7 @@ public class CowsDA40FsCopilotFindsTests
         // holds the XLS to its own package.
         Assert.Contains("DA40_PITOT_TEMP", all);
 
-        // The shared halves do appear: the main battery's surface charge, the GFC 700.
-        Assert.Contains("DA40_ELEC_BATT_SURF", all);
+        // The shared half does appear: the GFC 700.
         Assert.Contains("DA40_AP_POWERED", all);
 
         // ⚠️ The ECU battery does not: the XLS has no ECU, so no ECU battery, and the variable is
@@ -102,10 +100,8 @@ public class CowsDA40FsCopilotFindsTests
     [InlineData("DA40_G1000_MINIMUMS", 0, "Not set")]
     [InlineData("DA40_G1000_MINIMUMS", 250, "250 feet")]
     [InlineData("DA40_FUEL_TOTALISER_REM", 37.3, "37.3 gallons")]
-    [InlineData("DA40_PITOT_TEMP", 29.9, "30 degrees C")]
-    // A bool the model stores as a number, named as a state rather than a figure.
-    [InlineData("DA40_AP_POWERED", 0, "Not powered")]
-    [InlineData("DA40_AP_POWERED", 1, "Powered")]
+    [InlineData("DA40_PITOT_TEMP", 29.9, "30 degrees celsius")]
+    [InlineData("DA40_ELEC_BATT_ECU_CAPACITY", 145.95, "146 watt hours")]
     public void TheUnitAPilotHearsComesFromTheOverride(string key, double value, string expected)
     {
         var def = new CowsDA40Definition(DA40Variant.NG);

@@ -15,7 +15,7 @@ public class CowsDA40ActualAttitudeTests
     [InlineData("DA40_STBY_TRUE_PITCH", -3.13, "3.1 degrees")]
     [InlineData("DA40_STBY_TRUE_PITCH", 2.0, "-2.0 degrees")]
     [InlineData("DA40_STBY_TRUE_PITCH", 0.04, "0.0 degrees")]
-    // The bank keeps the sim's sign, as ATT_GYRO_REL_BANK does.
+    // The bank keeps the sim's sign, left positive, as the standby horizon's row does.
     [InlineData("DA40_STBY_TRUE_BANK", 15.26, "15.3 degrees")]
     [InlineData("DA40_STBY_TRUE_BANK", -0.04, "0.0 degrees")]
     public void ActualAttitudeReadsInTheStandbyHorizonsSign(string key, double simDegrees, string expected)
