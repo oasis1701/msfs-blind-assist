@@ -183,7 +183,7 @@ public sealed partial class G1000Window : Form
             if (_side == "PFD") _owner?.SuspendCasMonitor(true, _client.InvokeAsync);
             _client.Start();
             _connectWatchdog.Start();
-            if (_side == "MFD") _mapTimer.Start();
+            if (_side != "PFD") _mapTimer.Start();
         };
         FormClosed += (_, _) =>
         {
