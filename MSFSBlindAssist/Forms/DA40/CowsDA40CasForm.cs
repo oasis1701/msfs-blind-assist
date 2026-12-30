@@ -34,11 +34,19 @@ public sealed class CowsDA40CasForm : Form
     private IntPtr _previousWindow;
     private int _casCount;
 
-    internal DisplayListBox List => _list;
+    private readonly Button? _acknowledge;
+    private readonly Func<string>? _unacknowledged;
 
-    public CowsDA40CasForm(Func<IReadOnlyList<string>> readCas, Func<IReadOnlyList<string>> readEngine)
+    internal DisplayListBox List => _list;
+    internal Button? AcknowledgeButton => _acknowledge;
+
+    /// <param name="unacknowledged">What waits to be acknowledged, "Warning" or "Caution", "" for nothing.</param>
+    /// <param name="acknowledge">The acknowledge button's press, which speaks its own answer.</param>
+    public CowsDA40CasForm(Func<IReadOnlyList<string>> readCas, Func<IReadOnlyList<string>> readEngine,
+        Func<string>? unacknowledged = null, Action? acknowledge = null)
     {
         (_readCas, _readEngine) = (readCas, readEngine);
+        _unacknowledged = unacknowledged;
 
         Text = "CAS and Engine";
         StartPosition = FormStartPosition.CenterScreen;
@@ -48,8 +56,16 @@ public sealed class CowsDA40CasForm : Form
         ShowInTaskbar = false;
         KeyPreview = true;
 
-        _list = new DisplayListBox { Dock = DockStyle.Fill, AccessibleName = "CAS messages and engine", SelectFirstOnPopulate = true };
+        _list = new DisplayListBox { Dock = DockStyle.Fill, AccessibleName = "CAS messages and engine", SelectFirstOnPopulate = true, TabIndex = 0 };
         Controls.Add(_list);
+        if (unacknowledged != null && acknowledge != null)
+        {
+            // As on the C680's window: docked after the list, so it sits above it, while the list keeps the first tab
+            // stop, and the focus after a press.
+            _acknowledge = new Button { Dock = DockStyle.Top, AutoSize = true, TabIndex = 1, Text = AcknowledgeText("") };
+            _acknowledge.Click += (_, _) => { acknowledge(); _list.Focus(); };
+            Controls.Add(_acknowledge);
+        }
 
         // Same cadence as the panel status displays. A blind pilot reading a row must not
         // have it rewritten under them faster than they can hear it.
@@ -109,7 +125,14 @@ public sealed class CowsDA40CasForm : Form
         int place = Math.Min(PlaceAfter(selected, line, _casCount, cas), _list.Items.Count - 1);
         if (place >= 0 && place != _list.SelectedIndex) _list.SelectedIndex = place;
         _casCount = cas.Count;
+
+        if (_acknowledge != null && AcknowledgeText(_unacknowledged!()) is var text && text != _acknowledge.Text)
+            _acknowledge.Text = text;
     }
+
+    /// <summary>The button with what it would acknowledge, "Acknowledge warning", so it says whether anything waits.</summary>
+    internal static string AcknowledgeText(string unacknowledged)
+        => unacknowledged.Length == 0 ? "&Acknowledge, nothing new" : $"&Acknowledge {unacknowledged.ToLowerInvariant()}";
 
     internal static List<string> LinesOf(IReadOnlyList<string> cas, IReadOnlyList<string> engine)
     {

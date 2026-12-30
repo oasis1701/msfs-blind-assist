@@ -41,6 +41,7 @@ Displays:
   Alt+P      Open the G1000 PFD window
   Alt+M      Open the G1000 MFD window
   Alt+E      CAS messages and engine window: every engine gauge with its arc, bus volts and amps
+             (Alt+A there: acknowledge the warnings and cautions)
   Alt+S      Open the G1000 MFD window on its Engine page
   Alt+I      Read the standby instruments (airspeed, altitude, compass, attitude gyro)
   Alt+D      Describe outside scene

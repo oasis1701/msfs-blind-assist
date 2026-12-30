@@ -191,6 +191,7 @@ internal sealed class G1000CasWatcher
         _current = Array.Empty<string>();
         _currentRead = false;
         _currentDark = false;
+        Unacknowledged = "";
     }
 
     /// <summary>
@@ -210,6 +211,48 @@ internal sealed class G1000CasWatcher
         if (dark) return new[] { "The PFD is off" };
         if (!read) return new[] { "CAS messages not read yet" };
         return cas.Count > 0 ? cas : new[] { "No CAS messages" };
+    }
+
+    /// <summary>
+    /// The most urgent message not acknowledged yet, as the last read showed it: "Warning", "Caution" or "Advisory",
+    /// "" for none. It is what the PFD's softkey 12 says in place of "Alerts" (RootMenu in the G1000's pfd.js, from
+    /// <c>cas_unacknowledged_alerts_level</c>).
+    /// </summary>
+    public string Unacknowledged { get; private set; } = "";
+
+    /// <summary>The softkey's row, a CONTRACT with <c>A.rows</c> in coherent-da40-g1000-agent.js.</summary>
+    private const string AlertsKeyRow = "Softkey 12: ";
+    private const string AlertsKeyAtRest = "Alerts";
+
+    /// <summary>
+    /// What softkey 12 asks to be acknowledged, "" when it asks nothing. ⚠️ Only then does the key acknowledge: at rest
+    /// it opens the Alerts window. Pure so the suite can pin it.
+    /// </summary>
+    internal static string UnacknowledgedOf(IEnumerable<string> rows)
+    {
+        string? row = rows.FirstOrDefault(r => r.StartsWith(AlertsKeyRow, StringComparison.Ordinal));
+        if (row == null) return "";
+        string label = row[AlertsKeyRow.Length..].Split(',')[0].Trim();   // "Alerts, lit"
+        return label is "" or "blank" or AlertsKeyAtRest ? "" : label;
+    }
+
+    /// <summary>
+    /// Acknowledges the CAS messages the way the pilot does it on the PFD: softkey 12, one press for all of them
+    /// (<c>acknowledgeMessages</c> in pfd.js). Read again first, as the last read can be 1.5 s old, and read back after.
+    /// Returns what to say, as the press has no other answer. Call it on the UI thread.
+    /// </summary>
+    public async Task<string> AcknowledgeAsync(Action pressSoftkey12)
+    {
+        if (!await ReadNowAsync()) return "The PFD does not answer";
+        if (_currentDark) return "The PFD is off";
+        if (Unacknowledged.Length == 0) return "Nothing to acknowledge";
+        pressSoftkey12();
+        for (int i = 0; i < 6; i++)
+        {
+            await Task.Delay(250);
+            if (await ReadNowAsync() && Unacknowledged.Length == 0) return "Acknowledged";
+        }
+        return "Not acknowledged";
     }
 
     public void Stop()
@@ -380,6 +423,7 @@ internal sealed class G1000CasWatcher
     private void ReadRows(List<string> rows, ScreenReaderAnnouncer announcer)
     {
         LastRowsAt = Now();
+        Unacknowledged = UnacknowledgedOf(rows);   // a dark screen has no softkeys, so it asks nothing
 
         if (!_sawRows)
         {

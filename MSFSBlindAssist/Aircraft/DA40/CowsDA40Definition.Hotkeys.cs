@@ -617,7 +617,7 @@ public partial class CowsDA40Definition
             // the G1000's CAS window, from the CAS watcher's last scrape, and the EIS strip. Alt+S,
             // the system display's key, opens the MFD on its Engine page (MfdPageFor).
             case HotkeyAction.ReadDisplayUpperECAM:
-                ShowCasWindow(simConnect);
+                ShowCasWindow(simConnect, announcer);
                 return true;
 
             // ---------- Alt+I: the standby instruments ----------
@@ -829,16 +829,30 @@ public partial class CowsDA40Definition
     /// </summary>
     private CowsDA40CasForm? _casWindow;
 
-    private void ShowCasWindow(SimConnectManager simConnect)
+    private void ShowCasWindow(SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
     {
         if (_casWindow == null || _casWindow.IsDisposed)
         {
-            _casWindow = new CowsDA40CasForm(Cas.CurrentLines, () => EngineGlanceRows(simConnect));
+            _casWindow = new CowsDA40CasForm(Cas.CurrentLines, () => EngineGlanceRows(simConnect),
+                () => Cas.Unacknowledged, () => _ = AcknowledgeCasAsync(simConnect, announcer));
             _casWindow.FormClosed += (_, _) => _casWindow = null;
         }
 
         // Not owned by BA's main window: owned, it comes up over BA rather than over the sim.
         _casWindow.ShowForm();
+    }
+
+    /// <summary>
+    /// The window's Acknowledge button. The one G1000 softkey with a second control (DA40-22's exception, the user's
+    /// decision, 2026-12-30): a pilot reading the warnings looks for the acknowledge beside them, where the C680 has it.
+    /// It presses the softkey itself, and the answer is spoken: nothing else tells that it worked.
+    /// </summary>
+    private async System.Threading.Tasks.Task AcknowledgeCasAsync(SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
+    {
+        string answer = await Cas.AcknowledgeAsync(
+            () => simConnect.ExecuteCalculatorCodeUnique("1 (>H:AS1000_PFD_SOFTKEYS_12)"));
+        _casWindow?.RefreshRows();
+        announcer.AnnounceImmediate(answer);
     }
 
     /// <summary>

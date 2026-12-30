@@ -51,6 +51,31 @@ public class CowsDA40CasWindowTests
         Assert.Equal("Oil pressure 4.1 bar, green", form.List.SelectedItem);
     }
 
+    [Fact]
+    public void TheAcknowledgeButtonSaysWhatWaitsAndIsAfterTheList()
+    {
+        string waiting = "";
+        int pressed = 0;
+        using var form = new CowsDA40CasForm(() => new[] { "WARNING: OIL PRES" }, () => Engine, () => waiting, () => pressed++);
+        form.RefreshRows();
+        Assert.Equal("&Acknowledge, nothing new", form.AcknowledgeButton!.Text);
+
+        waiting = "Warning";
+        form.RefreshRows();
+        Assert.Equal("&Acknowledge warning", form.AcknowledgeButton.Text);
+        Assert.True(form.List.TabIndex < form.AcknowledgeButton.TabIndex);
+    }
+
+    [Theory]
+    [InlineData("Softkey 12: Warning, lit", "Warning")]
+    [InlineData("Softkey 12: Caution", "Caution")]
+    [InlineData("Softkey 12: Alerts, lit", "")]     // at rest the key opens the Alerts window
+    [InlineData("Softkey 12: blank", "")]
+    [InlineData("Softkey 1: Warning", "")]
+    [InlineData("Display power: off", "")]
+    public void OnlyTheAlertsKeyAsksForAnAcknowledge(string row, string expected)
+        => Assert.Equal(expected, MSFSBlindAssist.Aircraft.G1000.G1000CasWatcher.UnacknowledgedOf(new[] { "CAS messages: 1", row }));
+
     [Theory]
     [InlineData("Caution: L FUEL LOW", 1, 2)]     // a warning came in above the pilot's caution
     [InlineData("Caution: GONE", 2, 2)]           // their message cleared: still on the messages, never on the gauges
