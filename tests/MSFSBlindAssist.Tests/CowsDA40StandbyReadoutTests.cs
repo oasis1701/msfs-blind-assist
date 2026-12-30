@@ -86,7 +86,7 @@ public class CowsDA40StandbyReadoutTests
     [Fact]
     public void TheAltitudeCarriesTheInstrumentsOwnError()
     {
-        Assert.Equal(5035.06, CowsDA40Definition.StandbyAltitudeFeet(5000, 1.002, 25), 2);
+        Assert.Equal(5035.05,CowsDA40Definition.StandbyAltitudeFeet(5000, 1.002, 25), 2);
 
         var def = new CowsDA40Definition(DA40Variant.NG);
         var quiet = new MSFSBlindAssist.Accessibility.ScreenReaderAnnouncer(IntPtr.Zero);

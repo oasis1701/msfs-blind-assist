@@ -11,6 +11,8 @@ paths:
   - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.EngineHealth.cs"
   - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.PerfTable.cs"
   - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.FsCopilotFinds.cs"
+  - "MSFSBlindAssist/Aircraft/DA40/DA40EcuTestResult.cs"
+  - "tests/MSFSBlindAssist.Tests/**/DA40EcuTestResultTests.cs"
   - "MSFSBlindAssist/Aircraft/DA40/DA40HoldSet.cs"
   - "MSFSBlindAssist/Aircraft/DA40/DA40StartReadiness.cs"
   - "MSFSBlindAssist/Aircraft/DA40/DA40PerformanceTables.cs"
@@ -48,3 +50,4 @@ Loaded with the DA40 engine, fuel and failure code (NG first; engine health is b
 - [DA40E-14] Engine damage accumulates and survives a reload: health is on different scales (a destroyed block publishes 0.875), so readings are rescaled, a fall of 5 points is announced, and `L:RESET_DAMAGE` is the whole repair. Full: docs/invariants/da40-ng-engine.md#da40e-14
 - [DA40E-15] The NG Engine Master row is `RECIP ENG ENGINE MASTER SWITCH:1`; `GENERAL ENG MASTER ALTERNATOR:1` follows it only above 17 V on the ECU bus, so a row on it announced Off/On during every start. The alternator is its own NG-only row (`DA40_ALTERNATOR_STOCK`). Full: docs/invariants/da40-ng-engine.md#da40e-15
 - [DA40E-16] The NG's engine running state is the RPM alone (`EngineRunningFrom`: above 400 running, below 200 stopped, held between); `GENERAL ENG COMBUSTION:1` is wrong both ways (up for minutes after a stop, down for minutes after a reposition with the engine running), so it never decides. Full: docs/invariants/da40-ng-engine.md#da40e-16
+- [DA40E-17] The ECU test's result comes from its stage and the ECUs' faults (`DA40EcuTestResult`), never from `FADEC_ECUTEST_FAIL_A/B:1`: those are 1 through every healthy test and 0 on an aborted or never-run one. Nothing is said at the start, the result once at the end. Full: docs/invariants/da40-ng-engine.md#da40e-17

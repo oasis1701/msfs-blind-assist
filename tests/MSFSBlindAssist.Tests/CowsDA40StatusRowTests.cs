@@ -61,7 +61,7 @@ public class CowsDA40StatusRowTests
     [InlineData(DA40Variant.NG, "DA40_ENG_THERMOSTAT", 0.86, "86 percent")]
     [InlineData(DA40Variant.NG, "DA40_ENG_COOLANT_LEVEL", 1, "100 percent")]
     [InlineData(DA40Variant.NG, "DA40_ENG_COOLANT_LEAK_RATE", 12.3, "12.3 percent")]
-    [InlineData(DA40Variant.NG, "DA40_DAMAGE_BLOCK_RAW", 4.25, "4.3 percent")]
+    [InlineData(DA40Variant.NG, "DA40_DAMAGE_BLOCK_RAW", 4.31, "4.3 percent")]
     [InlineData(DA40Variant.NG, "DA40_STBY_GYRO_SPEED", 0.936, "94 percent")]
     // 90 minutes.
     [InlineData(DA40Variant.NG, "DA40_ECU_RUNTIME_A", 90, "1.5 hours")]

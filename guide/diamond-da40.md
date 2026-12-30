@@ -177,7 +177,7 @@ Shift+F does not match the MFD's fuel totalizer, and is not meant to: the totali
 
 - **Power and Levers**: the single power lever, as a percentage of travel, and the go-around button on it. Output E and P say the load and the RPM the FADEC commands.
 - **Engine Start**: the electric master, the engine master and its guard, the start key (hold it and release it, as in the real aeroplane), and the glow state: on a cold engine wait for the glow indication to go out before you crank.
-- **ECU**: the ECU voter (ECU A, AUTO, ECU B) and the ECU test, which BA holds for you until the test completes, about 30 seconds, saying first any condition that is not met. With the engine master off, the same button resets latched failures and charges the batteries.
+- **ECU**: the ECU voter (ECU A, AUTO, ECU B) and the ECU test, which BA holds for you until the test completes, about 30 seconds, saying first any condition that is not met. At the end BA says once whether each ECU passed. With the engine master off, the same button resets latched failures and charges the batteries.
 - **Fuel Pumps**: the fuel pumps and the transfer pump.
 - **Fuel System**: the fuel valve with its safety wire, and refuelling. The fuel gauge stops at 14 gallons, and BA says so rather than reading it as a quantity.
 

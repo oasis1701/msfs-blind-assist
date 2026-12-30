@@ -133,12 +133,12 @@ combustion model's per-cycle roughness — average before speaking it).
 | `DISP_CHT_HOT`, `DISP_CHT_HOT_CYL` | °F / cylinder index | |
 | `DISP_OP_PROBE` | psi | = stock oil pressure 73.7 / 75.1 |
 | `DISP_FF_PROBE` = `TB_FUEL_FLOW_GPH` | US gal/h | 10.56 = 10.558 |
-| `EGT_MIXTURE` | air/fuel ratio | 10.35 at full rich; POH: rich is 10:1, best power 12.5:1, stoich 14.7:1 |
+| `EGT_MIXTURE` | air/fuel ratio, of cylinder 4 alone | the scratch input of the EGT and power tables, rewritten per cylinder; the row averages `TB_FF_MIXTURE:1-4` instead. 10.35 at full rich; POH: rich is 10:1, best power 12.5:1, stoich 14.7:1 |
 | `OP_PROP_TARGET_RPM`, `PROP_SPREAD_LO/HI` | rpm | governor target; 1469.86 / 2676.38 this engine |
 | `OP_PROP_BETA` | degrees | = stock `PROP BETA:1` |
 | `ENG_COMP_RPM` | rpm | the crank tach — 192 while the stock RPM was also ~190; the two disagree by ~10 % once running (793 vs 1081), stock is the flying tach |
 | `DISP_PROP_RPM_PROBE` / `DISP_PROP_RPM` | rpm / rpm to 10 | = stock 920.5 / 920. ⚠️ `PROP_RPM_SENS:1` — the NG's tach per [da40.md](da40.md) — **does not exist on the XLS** (NG-only); reading it returns a phantom 0. `RPM_SENS_RPM` (728 at 928) is a sensor model, not RPM |
-| `ELEC_BATT_CAPACITY` | Ah-like | nominal **240**, cap 250, restore floor 15; parked self-discharge 7/h of real clock; **3 % after ~50 min of master+pump with the engine dead** |
+| `ELEC_BATT_CAPACITY` | Wh (volts × amperes / 7200, twice a second) | nominal **240**, cap 250, restore floor 15; parked self-discharge 7/h of real clock; **3 % after ~50 min of master+pump with the engine dead** |
 | `ELEC_BATT_AMPS` | A, − discharge / + charge | −76.9 cranking, +7.4 just after start, +3 at run-up |
 | `ELEC_BUS_MAIN_VOLT`, `ELEC_ALT_VOLT_OUT` | V | 28.3 charging; 21.2 on a draining battery |
 | `OC_TEMPERATURE`, `BC_TEMPERATURE`, `FUEL_TEMP` | °C | all = ambient 18.98782 cold; 83.5 / 22 warm |

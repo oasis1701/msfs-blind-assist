@@ -11,7 +11,7 @@ The text is verbatim from the CLAUDE.md invariants PR #242 added; where two bull
 
 ## DA40F-2
 
-- **⚠️ `L:STATE_LIGHT_*` ARE SAVE-STATE MIRRORS, NOT LAMPS** - the model writes them FROM the light SimVar and restores them TO it, so they can never disagree with the switch except for the frame they take to catch up. A watcher built on them produced only timing artefacts ("Landing light lit with the switch OFF" a moment after switching it off). ⚠️ What actually gates a light is `CIRCUIT ON:n` - true only when switched on AND the breaker is in AND the bulb has not failed AND the bus is above 19 V (landing 14, position 27, taxi 28). ⚠️ The strobe is the exception: the model FLASHES circuit 26 (a quarter second in every 1.25), so a 1 Hz sample of it reads dark most of the time and the watch said "Strobe lights not lit" on repeat with every breaker in. Its lamp is the flash timer `L:STROBE_TIMMER`, which the model holds at exactly 0 unless the switch is on, `CB_STB` is in and the main bus is above 20.5 V; a lamp re-arms the settle only when it goes from lit to dark or back. Measured: breaker pulled, `LIGHT LANDING` STAYS 1 and `CIRCUIT ON:14` goes to 0 - which is also why pulling a breaker looks like it does nothing. Announce the fault in one short sentence and say NOTHING when it clears. → [da40.md](../da40.md)
+- **⚠️ `L:STATE_LIGHT_*` ARE SAVE-STATE MIRRORS, NOT LAMPS** - the model writes them FROM the light SimVar and restores them TO it, so they can never disagree with the switch except for the frame they take to catch up. A watcher built on them produced only timing artefacts ("Landing light lit with the switch OFF" a moment after switching it off). ⚠️ What actually gates a light is `CIRCUIT ON:n` - true only when switched on AND the breaker is in AND the bulb has not failed AND the bus is above 19 V (landing 14, position 27, taxi 28). ⚠️ The strobe is the exception: the model FLASHES circuit 26 (a quarter second in every 1.25), so a 1 Hz sample of it reads dark most of the time and the watch said "Strobe lights not lit" on repeat with every breaker in. Its lamp is the flash timer `L:STROBE_TIMMER`, which the model holds at exactly 0 unless the switch is on, `CB_STB` is in and the main bus is above 20.5 V; a lamp re-arms the settle only when it goes from lit to dark or back. Measured: breaker pulled, `LIGHT LANDING` STAYS 1 and `CIRCUIT ON:14` goes to 0 - which is also why pulling a breaker looks like it does nothing. Announce the fault in one short sentence and say NOTHING when it clears. The Light State rows read the same circuits (and the cabin lights' 1, 29 and 30) since 2026-12-30: on `STATE_LIGHT_*` they said On over a pulled breaker. → [da40.md](../da40.md)
 
 ## DA40F-3
 
@@ -31,7 +31,7 @@ The text is verbatim from the CLAUDE.md invariants PR #242 added; where two bull
 
 ## DA40F-6
 
-- DA40 brakes FADE — above 400 C authority drops, by 760 C ninety percent is gone — and the aeroplane has no brake temperature gauge, so per-wheel temperature and fade must be on the scan. → [da40.md](../da40.md)
+- DA40 brakes FADE — above 400 C authority drops, by 850 C ninety percent is gone (`1 - (temp - 400) / 500`, floor 0.1, both variants) — and the aeroplane has no brake temperature gauge, so per-wheel temperature and fade must be on the scan. → [da40.md](../da40.md)
 
 ## DA40F-7
 
