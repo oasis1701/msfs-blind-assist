@@ -545,6 +545,8 @@ public partial class SimConnectManager
         // hand-numbered guidance frames ((DATA_REQUESTS)505..508 in Monitoring.cs), and a request
         // issued under an id already in use REPLACES that request.
         REQUEST_GROUND_TRAFFIC = 600,
+        // RequestSystemState("AircraftLoaded") on connect (SimConnectManager.LoadedAircraft.cs).
+        REQUEST_LOADED_AIRCRAFT_FILE = 690,
         // Aircraft-specific InputEvent (B:) catalog enumeration.
         REQUEST_ENUMERATE_INPUT_EVENTS = 700,
         // Individual variable requests start from 1000

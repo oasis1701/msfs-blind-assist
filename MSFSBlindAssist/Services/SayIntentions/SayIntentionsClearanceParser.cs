@@ -205,6 +205,36 @@ public static class SayIntentionsClearanceParser
         return match.Success ? CleanRunway(NormalizeSpokenRunway(match.Groups["runway"].Value)) : null;
     }
 
+    // A holding point may be named first ("holding point Lima 2, runway 34L"), but never past a word that starts another instruction.
+    private const string HoldingPoint =
+        @"HOLD(?:ING)?[\s-]+POINT(?:\s+(?:OF|AT|FOR))?(?:\s+THE)?" +
+        @"(?:(?:\s+(?!(?:RUNWAYS?|CROSS(?:ING)?|HOLD(?:ING)?|SHORT|REMAIN|VACAT(?:E|ED|ING)|VIA|TAXI|THEN|AND|FOR)\b)[A-Z0-9]+){1,3}?" +
+        @"[\s,-]+(?:FOR\s+)?(?:DEPARTURE\s+)?RUNWAY\s*" +
+        @"|" + PrefixToRunway + @")";
+
+    // "Runway 34L, taxi via ...": not where the words before it say hold short of it, cross it or leave it.
+    private const string NotARunwayLeftOrPassed =
+        @"(?<!\b(?:SHORT|OF|CROSS(?:ING|ED)?|CLEAR|VACAT(?:E|ED|ING)|EXIT(?:ED|ING)?|LEAV(?:E|ING)|OFF|ON|AND|BACKTRACK(?:ING)?|LAND(?:ED|ING))\s(?:THE\s)?)";
+
+    // Within the one sentence ([^.]): what follows a full stop may be about another aircraft.
+    private static readonly Regex TaxiToRunwayCapture = new(
+        @"\bTAXI\s(?:TO\s(?:THE\s)?RUNWAY\s?|VIA\s[^.]{0,200}?\bTO\s(?:THE\s)?RUNWAY\s?|(?:[^.]{0,200}?\b)??" + HoldingPoint + @")(?<runway>" + RunwayToken + @")" +
+        @"|" + NotARunwayLeftOrPassed + @"\bRUNWAY\s(?<runway>" + RunwayToken + @")(?:\s?AT\s[A-Z0-9]+(?:\s[0-9A-Z]+)?)?[\s,.]*TAXI\sVIA\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex Spaces = new(@"\s+", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>The runway in "taxi (via ...) to runway X", "taxi (via ...) (to) holding point (L,) runway X" or "runway X, taxi via", or null.
+    /// <see cref="ParseDestinationRunway"/> misses the second, whose hold phrase is masked, and takes any other
+    /// runway the clearance names, the one just landed on included. Only words that SEND the aircraft to the
+    /// runway may outrank a standing arrival gate ([SI-5]); "taxi to hold short of runway X" sends it to a line on the way.</summary>
+    public static string? ParseTaxiToRunway(string? clearance)
+    {
+        if (string.IsNullOrWhiteSpace(clearance)) return null;
+        var match = TaxiToRunwayCapture.Match(Spaces.Replace(clearance, " "));
+        return match.Success ? CleanRunway(NormalizeSpokenRunway(match.Groups["runway"].Value)) : null;
+    }
+
     /// <summary>The runway the clearance says to hold short OF, or null. First of
     /// <see cref="ParseHoldShortRunways"/> — kept because most clearances hold short
     /// of exactly one runway and most callers want exactly that.</summary>

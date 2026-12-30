@@ -54,7 +54,7 @@ Here is how the pieces fit together on a typical departure:
 1. You open the **taxi planner** (Input Shift+Y). Its window is titled "Taxi Guidance". You choose where you are going, and enter the clearance ATC gave you as a list of steps, in the order ATC said them: the taxiways, any runway you are cleared to cross, and any hold short.
 2. You press **Calculate Route**. BA works out the route over your scenery's real taxiways, adds a stop before every runway the route crosses, and tells you what it has built.
 3. Guidance starts straight away. You release the parking brake, taxi, and follow the tone and the callouts.
-4. At each runway hold line BA tells you to stop, unless you entered the crossing ATC cleared you for. When ATC clears you across or onto the runway, you press **Continue** (Input Y).
+4. At each runway hold line BA tells you to stop, unless you entered the crossing ATC cleared you for. When ATC clears you across or onto the runway, you press **Continue** (Input Y). If you press Calculate Route again while you wait at your departure runway's hold line, BA holds you at that same line.
 5. At the departure runway, BA lines you up on the centreline, tells you when you are lined up, and can hand you over to Takeoff Assist automatically.
 
 After landing it works the same way in reverse: you plan a route from the runway exit to your stand, and BA takes you there and hands you to docking guidance at the gate.
@@ -139,7 +139,7 @@ The list of places you can go, which depends on the destination type.
 - For stands, each item names the stand, its type and its equipment, for example *"Gate A 25 - Gate Medium (Jetway)"*. The stands nearest to you by taxi distance come first, so a stand just across a runway, close as it looks, is listed behind the ones you can reach without going all the way round. If the stand is also known by another name online, the item ends with something like *", also 25 (online)"*. A stand the taxiway network does not reach is still listed, with *"(no taxi route)"* on the end, so you know it exists; BA will tell you it cannot route there if you choose it.
 - For places, each item names the place, its kind and the stand it ends at.
 
-When you pick a runway, or go back to Full length in the Runway entry list, and BA has online data for that airport's painted holding points, it may also tell you which painted line the normal full-length departure uses, for example *"Full length holding point A1."* Without that data it names the taxiway the full-length departure enters by, for example *"Full length entry via N9."* Either helps you check the default matches your clearance before you calculate.
+When you pick a runway, or go back to Full length in the Runway entry list, and BA has online data for that airport's painted holding points, it may also tell you which painted line the normal full-length departure uses, for example *"Full length holding point A1."* Without that data it names the taxiway the full-length departure enters by, for example *"Full length entry via N9."* Either helps you check the default matches your clearance before you calculate. Once the Clearance list holds a taxiway, entered by you or imported from SayIntentions, BA names an entry only when it is on the last taxiway cleared, and otherwise says nothing here, so what you hear never goes against the clearance.
 
 ### Runway entry {#intersection-departure}
 
@@ -166,7 +166,7 @@ Runway only. A checkbox (Alt+3); your screen reader calls it "CAT three, low vis
 
 What you hear:
 
-- When you choose a runway with this box ticked, or tick it while the Runway entry list is on Full length, BA names the CAT II/III line if online data names it: *"CAT three hold A3."* If it does not, you hear *"CAT three hold not named in online data. Full length holding point A1."*, or, at an airport with no painted holding point names online, *"CAT three hold not named in online data. Full length entry via N9."*
+- When you choose a runway with this box ticked, or tick it while the Runway entry list is on Full length, BA names the CAT II/III line if online data names it: *"CAT three hold A3."* If it does not, you hear *"CAT three hold not named in online data. Full length holding point A1."*, or, at an airport with no painted holding point names online, *"CAT three hold not named in online data. Full length entry via N9."* With a clearance entered that ends on another taxiway, the entry is left out; where the painted names belong to other entries than the one you are cleared to, you hear *"CAT three hold on N9 not named in online data."*, with the taxiway your clearance ends on.
 - With another entry chosen in the Runway entry list, BA says nothing, because that entry is where you are going.
 - After you calculate, the route summary tells you what it actually found: *"Holding at the CAT three ILS hold."*, *"No CAT three ILS hold found at this holding point. Holding at the full-length line."*, or *"No CAT three ILS hold found before the runway."*
 
@@ -637,7 +637,7 @@ If your route crosses a runway on the way in, you will be stopped before it, exa
 
 ATC: *"Taxi to stand 40."* or you are flying offline and just want to get to the runway.
 
-Choose the destination, enter no steps, and calculate. BA finds the shortest route over the taxiways, still stopping you before every runway. If the Clearance list still holds steps, clear them first with Clear Steps (Alt+Z).
+Choose the destination, enter no steps, and calculate. BA finds the shortest route over the taxiways, still stopping you before every runway. It goes a little further round rather than through a row of parking stands. If the Clearance list still holds steps, clear them first with Clear Steps (Alt+Z).
 
 ### Example 9: a turn ATC names {#example-9-a-turn-atc-names}
 
@@ -922,6 +922,7 @@ If Calculate fails, BA tells you why and puts the same reason in the summary box
 
 - *"No airport loaded. Enter an ICAO code first."*
 - *"Please select a destination."*
+- *"You are already at C 8."* The stand you chose is the one you are parked on.
 - *"Enter a step, or choose a destination."* Progressive Taxi with an empty Clearance list.
 - *"A leg cannot end on cross taxiway B. Add where to hold short, or the next taxiway."* A Progressive leg's last step is a Cross taxiway step.
 - *"Steps 2 and 4 both name runway 24L, one as a crossing and one as a hold short. Remove one."* The same crossing is in the list twice, once as Cross and once as Hold short of, at the step numbers given (when the two steps use the runway's two ends, both are named, such as *"runway 24L/06R"*). Remove the one ATC did not say. Adding the second step with Add Step replaces the first instead, so you hear this only for a list built another way, such as a step you changed (see [A crossing replaces a hold short](#taxi-step-replaces)).
@@ -953,7 +954,7 @@ Straight after that, BA may add, in this order:
 - Your intersection or holding point, for example *"Intersection B3 departure, runway 27L. About 2400 metres of runway ahead."*
 - Any warning about unmapped ground at the start.
 - A warning that the route does not reach the runway. When you hear it, the turn cue below is not said.
-- **A turn cue, when the route starts behind you or at a sharp angle.** This is common after a pushback, when you are facing the wrong way. You may hear *"Taxiway A is behind you. Turn left to come around."*, *"Make a U-turn to the right."*, *"Sharp turn left onto taxiway K."* or *"Sharp turn right."* When you are facing almost directly away from the route and every stand nearby is on one side, BA sends you round on that side, over the ramp, even if the other way is slightly shorter.
+- **A turn cue, when the route starts behind you or at a sharp angle.** This is common after a pushback, when you are facing the wrong way. You may hear *"Taxiway A is behind you. Turn left to come around."*, *"Make a U-turn to the right."*, *"Sharp turn left onto taxiway K."* or *"Sharp turn right."* When you are facing almost directly away from the route and every stand nearby is on one side, BA sends you round on that side, over the ramp, even if the other way is slightly shorter. Out on a taxiway, BA takes you straight on instead of turning you round when that reaches the next cleared taxiway too, even if the route gets up to a kilometre longer.
 - *"This runway has no full length taxiway. For the full length, recalculate with the full length departure with backtrack option."*, when you chose a runway marked *"(backtrack required)"* without ticking [Full-length departure (requires backtrack)](#full-length-departure-requires-backtrack).
 - Last of all, *"Stop. Hold short of runway 22R. Press continue when cleared."* when you are already standing at a runway hold line that is the route's first stop. You then hear none of the opening lines above, only what BA adds, ending with this. The tone stays silent until you press Continue.
 
@@ -1004,7 +1005,7 @@ Here is what happens along the way, and what you do.
 
 For each turn, you normally get two callouts:
 
-1. **Advance notice**, typically 10 seconds ahead at your current speed: *"In 100 metres, turn left onto taxiway B."*, *"In 80 metres, slight right onto taxiway C."*, or for a turn of 60 degrees or more, *"In 150 metres, sharp right onto taxiway D, 90 degrees."* Where the taxiway name changes but the route goes straight on, you hear *"In 100 metres, continue onto taxiway E."*
+1. **Advance notice**, typically 10 seconds ahead at your current speed: *"In 100 metres, turn left onto taxiway B."*, *"In 80 metres, slight right onto taxiway C."*, or for a turn of 60 degrees or more, *"In 150 metres, sharp right onto taxiway D, 90 degrees."* Where the taxiway name changes but the route goes straight on, you hear *"In 100 metres, continue onto taxiway E."* Where the route turns straight back on itself, the notice names no side, *"In 80 metres, turn back onto taxiway C."*, and the second callout tells you which way round.
 2. **Turn now**, a few seconds before the turn: *"Left now, taxiway B."*, *"Slight right now, taxiway C."* or *"Sharp right now, taxiway D."*
 
 "Slight" means a turn of between about 20 and 60 degrees. The direction word is worked out from the way you are actually pointing at the time, so it always agrees with the tone, even if you have drifted off line.
@@ -1012,6 +1013,8 @@ For each turn, you normally get two callouts:
 When you join the new taxiway you hear its name: *"Taxiway B."*
 
 ### Curves {#curves}
+
+A long bend gets one callout at its start, with its side and how far it turns in all: *"In 45 metres, left bend, 170 degrees."*, or *"In 80 metres, right bend onto taxiway J, 90 degrees."* when it leads onto another taxiway. Its corners are not called one by one: at most you hear *"Slight left now."* or *"Left now."* at the first. You still hear the name of the taxiway you come onto, *"Slow for turn."* if you are too fast, a taxiway you cross and a hold short coming up. Keep following the tone round it.
 
 Some taxiways bend gradually rather than turning at a junction. When the next 100 metres or so curve by 30 degrees or more, you hear *"Curving left."* or *"Curving right."* Follow the tone round the bend.
 
@@ -1038,7 +1041,7 @@ If you start the route already inside a runway's hold line, and the off-chart le
 BA reminds you if you are going too fast:
 
 - *"Slow for turn."* above about 10 knots approaching a turn.
-- *"Slow for sharp turn."* above about 8 knots approaching a turn of 60 degrees or more.
+- *"Slow for sharp turn."* above about 8 knots approaching a turn of 60 degrees or more. It comes about five seconds before *"Sharp left now"* or *"Sharp right now"* if you keep your speed, and about eight seconds or more before it if you brake as told. You hear it once for each turn, and a second time only if you are still above about 12 knots and the turn is not about to be called, or if you have slowed to a crawl or stopped and speed up again before it.
 - *"Taxi speed, 32 knots."* above 30 knots on a straight taxiway.
 
 These repeat at most every eight seconds. If you would like to hear your speed regularly, turn on **Announce ground speed every** on the Taxi Guidance settings tab.
@@ -1076,6 +1079,8 @@ As you approach a hold short, BA counts you down in three steps, starting earlie
 If you come to a stop before the last step, you hear *"Hold short runway 22R. Stop."* The runway name may include the taxiway the line is on, such as *"runway 15R at N"*. A taxiway hold reads *"Hold short taxiway B in 60 metres."*, and a holding point *"Hold short holding point L2 in 60 metres."*
 
 The distances are measured along your route to the line, so each step comes at the same distance whatever lies between you and the line: a turn, a junction, or the short pieces of taxiway some sceneries draw just before it.
+
+At a runway hold line or a holding point, the distance is from the nose of your aircraft to the line, because no part of the aircraft may be past it. On a long aircraft such as an A350 or a 777, the nose is more than 30 metres ahead of the point the simulator gives as its position; BA allows for that. If you stop after "Stop" with the nose within about 20 metres of the line, BA takes it that you are holding there. At a higher speed "Stop" comes earlier: if you come to a stop farther back and hear nothing more, roll on slowly until you hear *"Stop. Hold short of ..."*.
 
 ### At the line {#at-the-line}
 
@@ -1191,7 +1196,7 @@ This does not apply if the route crosses or goes onto the runway, or only meets 
 BA watches for runway hold lines as you move, whether or not they are on your route.
 
 - *"Crossing runway 22R at B."* A reminder that the hold line just ahead is part of your route, a runway crossing you have planned.
-- *"Passing the runway 09L at F hold line."* The route passes a runway hold line but does not then go onto the runway, for example a line set back to protect an ILS beside your taxiway. You are not crossing a runway here. You also hear it at the hold line on the far side of a runway you have just crossed, as you leave it behind.
+- *"Passing the runway 09L at F hold line."* The route passes a runway hold line but does not then go onto the runway, for example a line set back to protect an ILS beside your taxiway. You are not crossing a runway here. You also hear it at the hold line on the far side of a runway you have just crossed, as you leave it behind. Where two such lines with the same name lie one behind the other, you hear it once.
 - Neither reminder is said about the hold short point BA is about to stop you at, once it is within 600 feet along your route: the countdown covers that one. The same goes for the end of a Progressive Taxi leg, and for a runway you are cleared across, which BA counts you down to and names once, at its hold line. A hold line the scenery draws with two hold points may still be named as you pass the first.
 - *"Warning: approaching runway 36L at M8, off route."* You are heading towards a runway hold line that is **not** on your route, for example because you turned the wrong way or missed a turn. Stop and check where you are with Output Alt+Y. This only speaks for a hold line actually ahead of you, on your heading or on the taxiway you are turning onto, not for lines beside a parallel taxiway you are correctly following. It repeats for the same line no more than every ten seconds.
 
@@ -1214,7 +1219,7 @@ If guidance is replaced by something else while you are lining up, you hear *"Li
 
 ### Handing over to Takeoff Assist {#handing-over-to-takeoff-assist}
 
-When you line up, BA can switch on Takeoff Assist for you. You hear *"Lined up. Activating takeoff assist."*, taxi guidance ends, and the takeoff roll tone takes over. This is controlled by **Auto-activate Takeoff Assist on lineup** on the **Hand Fly** tab in Settings, which is on by default. It fires once per route: if you switch Takeoff Assist off afterwards, it will not switch itself back on until your next route. You can always switch Takeoff Assist on or off yourself with Output Ctrl+T. See [Takeoff Assist](takeoff-climb-and-cruise.md#takeoff-assist).
+When you line up, BA can switch on Takeoff Assist for you. After *"Lined up, Runway 27L. Hold position."* you hear *"Activating takeoff assist."* and *"Takeoff assist active, runway 27L at KLAX"*, taxi guidance ends, and the takeoff roll tone takes over. This is controlled by **Auto-activate Takeoff Assist on lineup** on the **Hand Fly** tab in Settings, which is on by default. It fires once per route: if you switch Takeoff Assist off afterwards, it will not switch itself back on until your next route. You can always switch Takeoff Assist on or off yourself with Output Ctrl+T. See [Takeoff Assist](takeoff-climb-and-cruise.md#takeoff-assist).
 
 ## Going Off Route and Recalculation {#taxi-off-route}
 
@@ -1229,6 +1234,8 @@ You count as off route when you are clearly away from the taxiway you should be 
 When BA builds a new route, you hear *"Route changed. Now via C, D, crossing runway 26R. 900 metres to Runway 27L."* It names the taxiways of the new route and every runway it crosses, so you are never surprised by a hold short. BA keeps as much of your original clearance as still applies, starting from the latest cleared taxiway you are on. The new route gets stops before every runway, just like the original.
 
 If the new route would be exactly the same as the rest of your old one, for example after cutting a corner wide, BA says nothing and simply carries on.
+
+While you are turning the way the tone points, BA waits until the turn is over before it decides whether you are off the route. So a sharp corner, or turning round at the start, can take all the room it needs.
 
 BA does not judge a turn you entered (Left onto or Right onto) again from where you are. It keeps what it decided when the route was loaded:
 
@@ -1248,6 +1255,10 @@ Calculating a new route in the planner clears all of this.
 - *"Off route. Unable to recalculate."* BA could not find a route from where you are. Stop, check your position with Output Alt+Y, and plan a new route in the planner.
 - *"Off route. Could not follow clearance. Recalculated route too long. Continuing on original route."* or *"... Recalculated route heads backwards ..."* The only new route BA could find would take you far out of your way, or send you back the way you came, so it kept your original route. Get back onto it, or plan a new one. The middle part may instead give a technical reason from the route builder.
 - *"Off route. Unable to recalculate. The way to Gate C 9 crosses runway 13."* and similar. The only way to your destination from where you are crosses a runway over ground the airport data does not map, so BA will not steer you there.
+
+### "Moving backwards" {#moving-backwards}
+
+If your aircraft rolls backwards while taxi guidance is on, you hear *"Moving backwards."* and the steering tone goes quiet until you stop or roll forwards again: steering by it would turn you the wrong way. Set the parking brake. The usual reason is a tug that is still attached, for example the simulator's own pushback left on after GSX has finished; end the pushback before you release the brake again. Hold shorts and runway warnings go on as usual while you roll backwards. During a pushback by GSX the tone is quiet too, but BA does not say it, because GSX's own steps are spoken. During any other pushback that you asked for yourself the line is expected: let the tug finish, and the tone comes back.
 
 ## Arriving at a Stand {#taxi-gate-arrival}
 
@@ -1385,6 +1396,8 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 | *"In 100 metres, turn left onto taxiway B."* | A turn is coming. | Get ready, slow if needed. |
 | *"In 80 metres, slight right onto taxiway C."* | A gentle turn (20 to 60 degrees) is coming. | Get ready. |
 | *"In 150 metres, sharp right onto taxiway D, 90 degrees."* | A big turn, with its angle. | Slow well before it. |
+| *"In 80 metres, turn back onto taxiway C."* | The route turns straight back on itself, about 180 degrees. | Slow well before it. The *"Sharp left now"* or *"Sharp right now"* that follows gives the side. |
+| *"In 45 metres, left bend, 170 degrees."* | A long bend, with how far it turns in all. | Slow down, then follow the tone all the way round. |
 | *"In 100 metres, continue onto taxiway E."* | The name changes but you go straight. | Carry straight on. |
 | *"Left now, taxiway B."* | Start the turn now. | Turn, following the tone. |
 | *"Off-chart leg. No taxi line for the next 95 metres. Follow the tone, then turn left onto taxiway C."* | A short leg with no taxi line starts here. | Follow the tone. |
@@ -1431,7 +1444,7 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 | *"Stop. Hold short of Runway 27L. Press continue when cleared."* | At your departure runway hold. | Input Y when cleared to line up. |
 | *"Entering Runway 27L, heading 268. Turn right."* | You are cleared on; turn onto the runway. | Follow the lineup tone. |
 | *"Lined up, Runway 27L. Hold position."* | You are on the centreline, aligned. | Wait for takeoff clearance. |
-| *"Lined up. Activating takeoff assist."* | Takeoff Assist is taking over. | Prepare for takeoff. |
+| *"Activating takeoff assist."* | Takeoff Assist is taking over. | Prepare for takeoff. |
 | *"Lineup interrupted. No longer aligning with the runway."* | Lineup guidance was stopped by a new route. | Check what you intended. |
 | *"This route does not reach Runway 27L. Reprogram the taxi route, including the taxiway that connects to the runway."* | You are far from the runway centreline during lineup. | Stop and plan a new route. |
 | *"Stop. Hold short of Runway 32. Press continue when cleared to enter and backtrack."* | Backtrack departure hold. | Input Y when cleared to backtrack. |
@@ -1489,6 +1502,7 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 | *"Off route. Unable to recalculate."* | No new route could be found. | Stop and plan a route. |
 | *"Off route. Could not follow clearance. Recalculated route too long. Continuing on original route."* | The new route would be a big detour, so it kept the old one. | Return to your route or plan a new one. |
 | *"Off route. Unable to recalculate. The way to Gate C 9 crosses runway 13."* | The only way crosses an unmapped runway. | Stop and ask ATC. |
+| *"Moving backwards."* | The aircraft rolls tail-first, usually pulled by a tug that is still attached. The steering tone is quiet meanwhile. | In a pushback you asked for, nothing. Otherwise set the parking brake and end the pushback. |
 
 </div>
 

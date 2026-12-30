@@ -168,6 +168,60 @@ public class TaxiRouterBlockedNodesTests
         Assert.Equal(new[] { onA(37.0005), onA(37.0010), m, onA(37.0015), onA(37.0025) }, path);
     }
 
+    // OMDB, 2026-12-29, "M10B, M8, K7": the piece of K7 behind a gap has a tip nearer to the gap than the junction the
+    // bridge comes in by. The route went 18 m out to the tip and back, called "Sharp left now, taxiway K7".
+    [Theory]
+    [InlineData("A,B", 37.00172)]     // A is left at the junction itself
+    [InlineData("A,B", 37.0025)]      // A is driven on past it
+    [InlineData("S,A,B", 37.00172)]   // and as a later taxiway of the clearance
+    [InlineData("S,A,B", 37.0025)]
+    public void A_bridged_gap_never_goes_out_to_the_next_pieces_tip_and_back(string clearance, double leftAt)
+    {
+        var paths = new List<TaxiPath>
+        {
+            P(36.9990, -122.0000, 37.0000, -122.0000, "S"),
+            P(37.0000, -122.0000, 37.0010, -122.0000, "A"),
+            P(37.0010, -122.0000, 37.00172, -122.0000, "X"),
+            P(37.00172, -122.0000, 37.00152, -121.99975, "A"),
+            P(37.00172, -122.0000, 37.0025, -122.0000, "A"),
+            P(leftAt, -122.0000, leftAt, -122.0020, "B"),
+        };
+        var graph = TaxiGraph.Build(paths, new List<ParkingSpot>(), new List<StartPosition>());
+        int At(double lat) => FindNode(graph, lat, -122.0000).NodeId;
+        int end = FindNode(graph, leftAt, -122.0020).NodeId;
+
+        var route = new TaxiRouter(graph).FindConstrainedPath(
+            At(clearance[0] == 'S' ? 36.9990 : 37.0000), end, clearance.Split(',').ToList())!;
+
+        var way = new List<int> { At(37.0000), At(37.0010), At(37.00172) };
+        if (clearance[0] == 'S') way.Insert(0, At(36.9990));
+        if (leftAt > 37.002) way.Add(At(leftAt));
+        Assert.Equal(way.Append(end), route.Segments.Select(s => s.FromNode.NodeId).Append(route.Segments[^1].ToNode.NodeId));
+    }
+
+    // EGKK "QC, Q, RA" to 26R: RA's other piece ends nearer the runway but leads nowhere, and the way to it passes nodes twice.
+    // With the repeats cut out it was taken for the end of the clearance, 600 m short of the runway.
+    [Fact]
+    public void A_last_taxiway_whose_far_end_is_only_bridged_to_and_back_is_not_the_end_of_the_route()
+    {
+        var paths = new List<TaxiPath>
+        {
+            P(36.9990, -122.0000, 37.0000, -122.0000, "Q"),
+            P(37.0000, -122.0000, 36.9994, -121.9994, "RA"),
+            P(37.0000, -122.0000, 37.0018, -122.0000, "R"),     // the way on, to the runway
+            P(37.0000, -122.0000, 37.0000, -121.9985, "L"),
+            P(37.0000, -121.9985, 36.9998, -121.9988, "RA"),    // the other piece's tip, nearest to the gap
+            P(37.0000, -121.9985, 37.0015, -121.9985, "RA"),    // and its far end, nearest to the runway
+        };
+        var graph = TaxiGraph.Build(paths, new List<ParkingSpot>(), new List<StartPosition>());
+        int runway = FindNode(graph, 37.0018, -122.0000).NodeId;
+
+        var route = new TaxiRouter(graph).FindConstrainedPath(FindNode(graph, 36.9990, -122.0000).NodeId, runway,
+            new List<string> { "Q", "RA" }, destinationIsRunway: true)!;
+
+        Assert.Equal(runway, route.Segments[^1].ToNode.NodeId);
+    }
+
     [Fact]
     public void The_block_itself_is_never_chained_across_as_if_it_were_a_gap()
     {

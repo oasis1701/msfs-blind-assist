@@ -23,7 +23,9 @@ namespace MSFSBlindAssist.Services.Gsx.Remote;
 /// <para>
 /// BASELINE-FIRST: the first Update after construction or Reset() is silent — a
 /// timer already running when this session joins is recorded, and first spoken at
-/// its next reminder mark. Reminders fire on the next billing patch at or after the
+/// its next reminder mark. One exception: a timer that has run for less than a
+/// minute is announced as started, since a restarted GSX publishes its first billing
+/// reading only as the first connection is made. Reminders fire on the next billing patch at or after the
 /// interval, never on their own clock — GSX republishes <c>billing</c> as the hours
 /// accrue, so a reminder lands within a few minutes of its mark; if GSX ever stopped
 /// republishing a running timer, this would fall silent rather than invent one.
@@ -35,6 +37,9 @@ namespace MSFSBlindAssist.Services.Gsx.Remote;
 public sealed class GsxBillingTimerAnnouncer
 {
     internal static readonly TimeSpan ReminderInterval = TimeSpan.FromMinutes(15);
+
+    // A minute: a timer this young in the very first reading started with it, and is news.
+    private const double JustStartedHours = 1.0 / 60;
 
     private readonly Dictionary<string, Memo> _known = new(StringComparer.Ordinal);
     private bool _baselined;
@@ -48,12 +53,13 @@ public sealed class GsxBillingTimerAnnouncer
     }
 
     /// <param name="billingPublished">
-    /// Whether GSX has published a <c>billing</c> key at all. A snapshot taken while
-    /// Couatl is still booting carries none (observed live: the key arrived as a
+    /// Whether the reading is one GSX's running engine published
+    /// (<c>GsxService.BillingPublished</c>). A snapshot taken while
+    /// Couatl is still booting carries no <c>billing</c> key (observed live: it arrived as a
     /// <c>/billing</c> patch within the same second), and baselining on that ABSENCE
     /// would make the first patch announce an already-running jetway as freshly
-    /// started. False = record nothing, baseline nothing; the first published reading
-    /// is the baseline.
+    /// started. A stopped engine's last patch is no reading either. False = record
+    /// nothing, baseline nothing; the first published reading is the baseline.
     /// </param>
     public IReadOnlyList<string> Update(GsxBilling billing, DateTime nowUtc, bool billingPublished = true)
     {
@@ -80,10 +86,11 @@ public sealed class GsxBillingTimerAnnouncer
             if (!_known.TryGetValue(key, out var memo))
             {
                 // First sight of this timer. Before the baseline it is recorded
-                // silently; after it, a timer that appears already running has
-                // just started (GSX adds a timer when the connection is made).
+                // silently, unless it has run for less than a minute; after it, a
+                // timer that appears already running has just started (GSX adds a
+                // timer when the connection is made).
                 _known[key] = new Memo(t.Running, nowUtc);
-                if (_baselined && t.Running)
+                if (t.Running && (_baselined || t.Hours < JustStartedHours))
                     said.Add(StartedPhrase(t));
                 continue;
             }

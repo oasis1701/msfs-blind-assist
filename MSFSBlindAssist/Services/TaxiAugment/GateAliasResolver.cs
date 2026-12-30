@@ -9,6 +9,20 @@ namespace MSFSBlindAssist.Services.TaxiAugment;
 /// </summary>
 public static class GateAliasResolver
 {
+    /// <summary>
+    /// Gives every stand of a list its aliases, from scratch. A name another stand of the list has is none: at EDDL
+    /// V 10 was also "V10A", next to the real V 10A.
+    /// </summary>
+    public static void SetAliases(IList<ParkingSpot> stands, IReadOnlyList<(string Name, double Lat, double Lon)> onlineStands)
+    {
+        var names = stands.Where(s => s.Number > 0).Select(Canonical).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var stand in stands)
+            stand.Aliases = ResolveAliases(stand, onlineStands).Where(alias => !names.Contains(alias)).ToList();
+    }
+
+    private static string Canonical(ParkingSpot stand)
+        => (MSFSBlindAssist.Services.StandId.Parse(stand.Name).Letter + stand.Number + stand.Suffix).ToUpperInvariant();
+
     /// <param name="maxMeters">Distance sanity backstop; a same-number stand farther than this
     /// is treated as a data error and skipped. Pass 0 to disable (identity-only).</param>
     public static List<string> ResolveAliases(
@@ -21,8 +35,7 @@ public static class GateAliasResolver
         if (gate.Number <= 0) return result; // no numeric identity → never match (safety)
 
         string gateLetter = MSFSBlindAssist.Services.StandId.Parse(gate.Name).Letter; // navdata letter ("N"/…) or ""
-        string gateSuffix = gate.Suffix ?? "";
-        string gateCanonical = (gateLetter + gate.Number + gateSuffix).ToUpperInvariant();
+        string gateCanonical = Canonical(gate);
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { gateCanonical };
 

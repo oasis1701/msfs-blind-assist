@@ -44,7 +44,7 @@ public class LegEndWiringTests
         string countdown = Member(text, "private void CheckHoldShortCountdown(");
 
         Assert.Contains("bool taxiing = _state == TaxiGuidanceState.Taxiing;", countdown);
-        Assert.Matches(@"RouteAhead\.NextCountdownStop\(_route\.Segments, _currentSegmentIndex, distToTargetM, HOLD_SHORT_COUNTDOWN_LOOKAHEAD_M,\s+legEnd: _progressiveTerminator != null && taxiing, cleared: taxiing\)", countdown);
+        Assert.Matches(@"RouteAhead\.NextCountdownStop\(_route\.Segments, _currentSegmentIndex, distToTargetM, HoldShortLookaheadM,\s+legEnd: _progressiveTerminator != null && taxiing, cleared: taxiing\)", countdown);
         Assert.Contains("var legEnd = stop.Kind == RouteAhead.CountdownStopKind.LegEnd ? _progressiveTerminator : null;", countdown);
         Assert.DoesNotContain("RouteAhead.NextStop(", countdown);
     }
@@ -58,7 +58,7 @@ public class LegEndWiringTests
     {
         string text = File.ReadAllText(Path.Combine(RepoRoot(), "MSFSBlindAssist", "Services", "TaxiGuidanceManager.cs"));
 
-        Assert.Matches(@"double\? legEndAheadM = _progressiveTerminator != null && !onFinalSegment\s+\? ProgressiveLegEnd\.DistanceAlongTheRoute\(_route\.Segments, _currentSegmentIndex, distToTarget,\s+HOLD_SHORT_COUNTDOWN_LOOKAHEAD_M\)\s+: null;", text);
+        Assert.Matches(@"double\? legEndAheadM = _progressiveTerminator != null && !onFinalSegment\s+\? ProgressiveLegEnd\.DistanceAlongTheRoute\(_route\.Segments, _currentSegmentIndex, distToTarget,\s+HoldShortLookaheadM\)\s+: null;", text);
         Assert.Contains("bool legEndInReach = _progressiveTerminator != null && (onFinalSegment || legEndAheadM != null);", text);
         Assert.Contains("bool nearARunway = legEndInReach", text);
         Assert.Matches(@"bool legEndSlowDownSaid = ProgressiveLegEnd\.SlowDownSaidForIt\(_route\.Segments,\s+_holdShortSlowDownAnnounced && _holdShortRolledSinceSlowDown, _holdShortCountdownNodeId\);", text);
@@ -309,7 +309,7 @@ public class LegEndWiringTests
         // only on a runway route's last segment that misses its runway).
         string countdown = Member(manager, "private void CheckHoldShortCountdown(");
         Assert.Contains("string lead = _routeEndsFarFromRunway && stopIndex == _route.Segments.Count - 1", countdown);
-        Assert.Equal(3, Regex.Matches(countdown, @"AnnounceInstruction\(legEnd != null\s+\? LegEndLine\(legEnd, CountdownTier\.\w+\)\s+: clearedCrossing \? ClearedLine\(\)\s+: \$""\{lead\} in ").Count);
+        Assert.Equal(3, Regex.Matches(countdown, @"AnnounceInstruction\(legEnd != null\s+\? LegEndLine\(legEnd, CountdownTier\.\w+\)\s+: clearedCrossing \? ClearedLine\(\)\s+: (distFeet <= 0\.0 \? \$""\{lead\}\. Stop\.""\s+: )?\$""\{lead\} in ").Count);
         // The stopped-in-zone "Stop." is a hold short's only, never a leg end's or a cleared crossing's, and only after a roll
         // since "Slow down" (HoldShortStoppedInZone).
         Assert.Contains("if (legEnd == null && !clearedCrossing\n            && HoldShortStoppedInZone.SaysStop(_holdShortSlowDownAnnounced, _holdShortStopAnnounced,", countdown.Replace("\r\n", "\n"));

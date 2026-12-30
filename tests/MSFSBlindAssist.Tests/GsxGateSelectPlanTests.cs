@@ -111,6 +111,37 @@ public class GsxGateSelectPlanTests
         Assert.Null(GsxGateSelectPlan.FallbackAttempt(Spot(" Gate 12A", null, 12, "A")));
     }
 
+    // Measured at LOWW (GSX 4.1.3, A350, 2026-12-27): " F 26 / G26", "F 26 / G26" and "F26" are not_found, the title
+    // of the profile's section, "gate f 26", is PREPARED, and 26 is ambiguous with D 26.
+    [Theory]
+    [InlineData(" F 26 / G26", 0, "", "gate f 26")]
+    [InlineData(" Gate 12A", 12, "A", "gate c 12a")]
+    public void A_stand_whose_number_cannot_be_sent_goes_as_its_profile_section_then_verbatim(
+        string identifier, int number, string suffix, string section)
+    {
+        var spot = Spot(identifier, null, number, suffix);
+        spot.GsxSectionName = section;
+        Assert.Equal(section, GsxGateSelectPlan.FirstAttempt(spot));
+        Assert.Equal(identifier, GsxGateSelectPlan.FallbackAttempt(spot));
+    }
+
+    [Fact]
+    public void A_numbered_stand_still_sends_its_number_first_and_its_section_next()
+    {
+        var spot = Spot(" F 23", "F - Parking Positions ODD | F 23", 23);
+        spot.GsxSectionName = "gate f 23";
+        Assert.Equal(23, Assert.IsType<int>(GsxGateSelectPlan.FirstAttempt(spot)));
+        Assert.Equal("gate f 23", GsxGateSelectPlan.FallbackAttempt(spot));
+    }
+
+    [Fact]
+    public void A_section_never_makes_up_for_a_missing_GSX_identifier()
+    {
+        var spot = Spot(null, null, 23);
+        spot.GsxSectionName = "gate f 23";
+        Assert.Null(GsxGateSelectPlan.FirstAttempt(spot));
+    }
+
     [Fact]
     public void The_plan_never_rebuilds_a_label_from_our_own_fields()
     {

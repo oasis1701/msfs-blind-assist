@@ -91,6 +91,14 @@ public sealed class GsxProfileLocator
         return true;
     }
 
+    /// <summary>The handler script beside the profile in use ("eddm-Sw2026.ini" -> "eddm-Sw2026_handler.py"), if it has one.</summary>
+    public bool TryFindHandler(string icao, out string path)
+    {
+        if (!TryFindProfile(icao, out path) && !TryFindPyProfile(icao, out path)) return false;
+        path = Path.Combine(_profileDir, Path.GetFileNameWithoutExtension(path) + "_handler.py");
+        return File.Exists(path);
+    }
+
     // Cache names look like ICAO-<6..10 lowercase alnum> (e.g. KATL-ooh17umq.ini).
     // Downloaded profiles look like omdb-24-iniBuilds.ini / EDDF-Aerosoft.ini (extra
     // dashes or uppercase letters), or ebbr_aerosoft_v2.ini / rjttbasica7.ini, which

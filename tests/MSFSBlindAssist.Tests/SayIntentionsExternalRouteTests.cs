@@ -518,6 +518,19 @@ public class SayIntentionsExternalRouteTests
         Assert.Equal(new[] { new TaxiAssistForm.AppliedHoldShort("15R", "A") }, imported.AppliedHoldShorts);
     }
 
+    // OMDB, 2026-12-23: a route to 30R said "Could not set hold short of runway 30R", then stopped short of it. Another
+    // runway's hold short, the opposite end's or a parallel's included, is still reported.
+    [Theory]
+    [InlineData("Runway 30R", new[] { "30R", "30L", "12L" }, new[] { "30L", "12L" })]
+    [InlineData("Runway 5L" + TaxiAssistForm.BacktrackRequiredSuffix, new[] { "05L" }, new string[0])]
+    public void The_destination_runways_own_hold_short_is_not_reported_as_not_set(
+        string destination, string[] skipped, string[] reported)
+    {
+        var left = skipped.ToList();
+        TaxiAssistForm.DropDestinationHold(left, destination);
+        Assert.Equal(reported, left);
+    }
+
     [Fact]
     public void A_runway_the_airport_lacks_is_skipped()
     {

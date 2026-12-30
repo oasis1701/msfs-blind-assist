@@ -114,7 +114,7 @@ public class TaxiAssistForm : Form
     // fallbacks exist to stop. Latched (not restored on success) so a later list
     // rebuild cannot drop the stand the pilot is being taxied to; cleared when the
     // pilot toggles the checkbox themselves and on every airport load. The occupancy
-    // WARNING still reaches them at Calculate (CheckGateOccupancy).
+    // WARNING still reaches them at Calculate (OccupiedGateWarning).
     private bool _suppressOccupiedFilter;
     // Same shape, same lifetime, for the wingspan "show fitting only" filter — and for
     // a stronger reason. The occupancy filter reads a live traffic feed; this one reads
@@ -1219,7 +1219,13 @@ public class TaxiAssistForm : Form
 
     /// <summary>Loads the airport for an external route and returns the taxiway
     /// names its graph knows. The caller resolves its clearance against THIS list
-    /// so no second TaxiGraph is ever built.</summary>
+    /// so no second TaxiGraph is ever built.
+    ///
+    /// Silent about the runway entrance: the load leaves the runway list on its first
+    /// runway, which is nobody's choice, and the import seats its own next. At OMDB an
+    /// import to 30R via M15A said "Full length entry via N1C.", runway 12L's (2026-12-24).
+    /// The flag stands over the whole wait, so a load the pilot started just before, which
+    /// this one waits for, says nothing either.</summary>
     public async Task<IReadOnlyList<string>> LoadAirportForExternalRouteAsync(
         double lat, double lon, double heading, string icao)
     {
@@ -1227,15 +1233,21 @@ public class TaxiAssistForm : Form
         _aircraftLon = lon;
         _aircraftHeading = heading;
         txtAirport.Text = icao.ToUpperInvariant();
-        await LoadAirportDataAsync(icao);
-        // Same-ICAO reload early-returns, so an import landing after GSX published
-        // this airport (the descent pre-plan case) would otherwise resolve its
-        // destination against the identifier-less fallback list and only discover
-        // that at Calculate time. Refresh here, before TryResolveExternalDestination
-        // reads the combo; the lost-selection result is irrelevant — the import
-        // seats its own destination next.
-        try { RefreshDestinationsIfGateSourceChanged(); }
-        catch (Exception ex) { _taxiFormLog.Error($"Gate-list refresh before import failed: {ex}"); }
+        bool priorSuppressAnnounce = _suppressHoldingPointAnnounce;
+        _suppressHoldingPointAnnounce = true;
+        try
+        {
+            await LoadAirportDataAsync(icao);
+            // Same-ICAO reload early-returns, so an import landing after GSX published
+            // this airport (the descent pre-plan case) would otherwise resolve its
+            // destination against the identifier-less fallback list and only discover
+            // that at Calculate time. Refresh here, before TryResolveExternalDestination
+            // reads the combo; the lost-selection result is irrelevant — the import
+            // seats its own destination next.
+            try { RefreshDestinationsIfGateSourceChanged(); }
+            catch (Exception ex) { _taxiFormLog.Error($"Gate-list refresh before import failed: {ex}"); }
+        }
+        finally { _suppressHoldingPointAnnounce = priorSuppressAnnounce; }
         return _graph?.GetAllTaxiwayNames() ?? new List<string>();
     }
 
@@ -1853,8 +1865,19 @@ public class TaxiAssistForm : Form
                      applied, skipped, appliedHoldShorts, skippedHoldShorts))
             AppendStep(step, speak: false);
 
+        if (isRunway && destinationApplied) DropDestinationHold(skippedHoldShorts, destinationLabel);
+
         return new ExternalRouteOutcome(
             destinationApplied, applied, skipped, appliedHoldShorts, skippedHoldShorts);
+    }
+
+    /// <summary>Takes the destination runway's own hold short out of those reported as not set: guidance always stops
+    /// short of the destination runway, so "Could not set hold short of runway 30R" was untrue on a route to 30R.</summary>
+    internal static void DropDestinationHold(List<string> skippedHoldShortRunways, string destinationLabel)
+    {
+        string name = StripBacktrackSuffix(destinationLabel);
+        if (name.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase)) name = name["Runway ".Length..];
+        skippedHoldShortRunways.RemoveAll(runway => FindRunwayItemIndex(new[] { name }, runway) == 0);
     }
 
     /// <summary>
@@ -2421,6 +2444,19 @@ public class TaxiAssistForm : Form
         bool fitFilterChecked, bool suppressedForExternalDestination, double aircraftWingspanFeet)
         => fitFilterChecked && !suppressedForExternalDestination && aircraftWingspanFeet > 0;
 
+    /// <summary>This list's own count on the status line ("N listed, M hidden (occupied by traffic).", then
+    /// "N listed.") while it is the line shown.</summary>
+    private string? _hiddenStandsStatus;
+
+    /// <summary>The status line once no stand is hidden any more (the filter off, the traffic gone, another
+    /// destination type), and the count to correct at the next pass, or null: a count stands only while it is true.
+    /// Another message is left alone.</summary>
+    internal static (string Status, string? Count) StatusWithoutHiddenStands(string status, string count, int standsListed)
+    {
+        if (status != count) return (status, null);
+        return standsListed > 0 ? ($"{standsListed} listed.", $"{standsListed} listed.") : ("", null);
+    }
+
     private void PopulateDestinations()
     {
         cmbDestination.Items.Clear();
@@ -2435,6 +2471,7 @@ public class TaxiAssistForm : Form
         bool isRunway = cmbDestType.SelectedIndex == 0;
         bool isDeice = cmbDestType.SelectedIndex == 3;
         bool isPlace = cmbDestType.SelectedIndex == 4;
+        int occupiedHidden = 0;
 
         if (isRunway)
         {
@@ -2507,8 +2544,8 @@ public class TaxiAssistForm : Form
             // Uses the same node-resolution and _destinationSpotMap machinery as the
             // gate path so OnCalculateClicked can resolve the spot and hand it to
             // DockingGuidanceManager.SetDestinationGate (which handles the
-            // IsDeiceArea flag internally — emits "Deicing guidance" and uses
-            // datum alignment). MAX_PARKING_TO_GRAPH_M matches the gate path so
+            // IsDeiceArea flag internally — emits "Deicing guidance").
+            // MAX_PARKING_TO_GRAPH_M matches the gate path so
             // spots without a nearby graph node are silently dropped (no way to
             // taxi there).
             const double MAX_DEICE_TO_GRAPH_M = 100.0;
@@ -2591,7 +2628,7 @@ public class TaxiAssistForm : Form
                 }
             }
         }
-        else
+        else if (cmbDestType.SelectedIndex == 1)
         {
             // PARITY WITH THE GATE-TELEPORT DIALOG. Earlier the parking listing
             // was driven off graph nodes that happened to be tagged with a
@@ -2657,7 +2694,7 @@ public class TaxiAssistForm : Form
             // Occupied-stand filter: a stand with an aircraft parked on it is not a
             // destination, so drop it rather than let the pilot taxi to it and hear the
             // "someone is at your gate" warning only at Calculate. Same rule as
-            // CheckGateOccupancy (SpotIsOccupied) so the list and that warning can never
+            // OccupiedGateWarning (SpotIsOccupied) so the list and that warning can never
             // disagree. Applied PER PASS, never baked into _cachedGateSpots — traffic
             // moves. Silently inert when there is no traffic feed.
             // NOT gated on chkHideOccupied.Visible: that is EFFECTIVE visibility, false
@@ -2665,7 +2702,6 @@ public class TaxiAssistForm : Form
             // shown form and unfiltered on a hidden one (the SayIntentions import builds
             // it hidden). This block already sits inside the gate branch, which is the
             // condition the Visible flag was standing in for.
-            int occupiedHidden = 0;
             if (chkHideOccupied.Checked && !_suppressOccupiedFilter && _tcasService != null)
             {
                 // Snapshot the traffic ONCE for the whole pass. This runs on every gate-
@@ -2736,8 +2772,14 @@ public class TaxiAssistForm : Form
             // and the screen reader is already talking). Without it a stand that is
             // simply absent from the list reads as missing scenery data.
             if (occupiedHidden > 0)
-                lblStatus.Text = $"{cmbDestination.Items.Count} listed, " +
-                                 $"{occupiedHidden} hidden (occupied by traffic).";
+                _hiddenStandsStatus = lblStatus.Text = $"{cmbDestination.Items.Count} listed, " +
+                                                       $"{occupiedHidden} hidden (occupied by traffic).";
+        }
+
+        if (occupiedHidden == 0 && _hiddenStandsStatus != null)
+        {
+            (lblStatus.Text, _hiddenStandsStatus) = StatusWithoutHiddenStands(lblStatus.Text, _hiddenStandsStatus,
+                isRunway || isDeice || isPlace ? 0 : cmbDestination.Items.Count);
         }
 
         // Progressive Taxi (index 2) lists nothing here: the leg has no destination and ends
@@ -3221,7 +3263,7 @@ public class TaxiAssistForm : Form
     /// <summary>
     /// The aircraft parked on the stand at these coordinates, or null. ONE rule, shared
     /// by the destination-list filter and the Calculate-time warning
-    /// (<see cref="CheckGateOccupancy"/>) so the list and the warning can never disagree.
+    /// (<see cref="OccupiedGateWarning"/>) so the list and the warning can never disagree.
     /// Reads TcasService's existing snapshot — never polls; callers that need freshness
     /// request the sweep themselves.
     /// </summary>
@@ -3549,6 +3591,11 @@ public class TaxiAssistForm : Form
     /// (TruncateToHoldShort). Silent when the airport has no online holding-point data,
     /// when an entry other than Full length is chosen (D14), and on the repeat of an
     /// already-spoken answer (the combo re-selects itself on every list rebuild).
+    ///
+    /// Never against the clearance [ENT-5]: with a taxiway in the step list, imported or
+    /// entered by hand, only an entrance on the LAST one is named (IsClearedEntrance);
+    /// another is left unsaid, and the answer is not counted as spoken. A ticked CAT III box is
+    /// always answered, then without naming the other entrance.
     /// </summary>
     /// <param name="statusPrefix">When given, the status line keeps this text and the
     /// holding point is appended to it — used by the airport-load path, whose own
@@ -3568,6 +3615,8 @@ public class TaxiAssistForm : Form
         string key = $"{_currentIcao}|{destName}|{(lvp ? "lvp" : "full")}";
         if (key == _lastHoldingPointAnnounceKey) return;
         _lastHoldingPointAnnounceKey = key;
+        string? clearedAs = _steps.LastOrDefault(s => s.IsVia)?.Name;
+        string? cleared = clearedAs == null ? null : ResolveTaxiwayAlias(clearedAs);   // "B (HAWKER)" is the graph's HAWKER
 
         // Full-length entries only: a partway entry is an intersection departure, which
         // this (Full length) route never takes.
@@ -3583,13 +3632,19 @@ public class TaxiAssistForm : Form
             // N9, 30L via K16). Navdata-only, so it works with augmentation off as well.
             string? entrance = ResolveFullLengthEntranceName(destName);
             if (entrance == null) return;
+            bool named = IsClearedEntrance(entrance, Array.Empty<string>(), cleared);
+            if (!named && !lvp)
+            {
+                _lastHoldingPointAnnounceKey = "";
+                return;
+            }
 
             // The LVP tick can't be honoured without painted names — say so rather than
             // letting the pilot hear a full-length entrance as if it answered their
             // CAT III question.
-            string entryMsg = lvp
-                ? $"CAT three hold not named in online data. Full length entry via {entrance}."
-                : $"Full length entry via {entrance}.";
+            string entryMsg = !lvp ? $"Full length entry via {entrance}."
+                : named ? $"CAT three hold not named in online data. Full length entry via {entrance}."
+                : "CAT three hold not named in online data.";
 
             lblStatus.Text = statusPrefix == null
                 ? $"{destName}: {entryMsg}"
@@ -3598,14 +3653,35 @@ public class TaxiAssistForm : Form
             return;
         }
 
+        if (cleared != null)
+        {
+            // By entrance, not by line: M3, the CAT III line of M1's entrance, stays with it.
+            var clearedNodes = fullLength
+                .Where(r => IsClearedEntrance(r.Entry.TaxiwayName, TaxiwaysAt(r.Entry.NodeId), cleared))
+                .Select(r => r.Entry.NodeId)
+                .ToHashSet();
+            fullLength.RemoveAll(r => !clearedNodes.Contains(r.Entry.NodeId));
+            if (fullLength.Count == 0 && !lvp)
+            {
+                _lastHoldingPointAnnounceKey = "";
+                return;
+            }
+        }
+
         // Default (no LVP): the line closest to the runway — the normal clearance, and
         // the one OSM tags holding_position:type=runway (EGKK M1 of the M1/M3 pair).
         var normal = fullLength.FirstOrDefault(
             r => string.Equals(r.Kind.Trim(), "runway", StringComparison.OrdinalIgnoreCase));
-        if (normal.Entry == null) normal = fullLength[0];
+        if (normal.Entry == null && fullLength.Count > 0) normal = fullLength[0];
 
         string message;
-        if (!lvp)
+        if (normal.Entry == null)
+        {
+            // Only with the CAT III box ticked: the painted names are another entrance's, which is not named, but a
+            // tick nothing answers would read as one that found its line.
+            message = $"CAT three hold on {clearedAs} not named in online data.";
+        }
+        else if (!lvp)
         {
             message = $"Full length holding point {normal.Entry.TaxiwayName}.";
         }
@@ -3633,6 +3709,19 @@ public class TaxiAssistForm : Form
         // across it.
         _announcer.Announce(message);
     }
+
+    /// <summary>Whether an entrance may be named beside the clearance: nothing cleared yet, or it is the last cleared
+    /// taxiway's, by its own name or as a painted point ("M1") where that taxiway ("M") meets the runway.</summary>
+    internal static bool IsClearedEntrance(string point, IEnumerable<string> taxiwaysThere, string? cleared) =>
+        cleared == null
+        || point.Equals(cleared, StringComparison.OrdinalIgnoreCase)
+        || taxiwaysThere.Contains(cleared, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The names of the taxiways meeting at a graph node.</summary>
+    private IEnumerable<string> TaxiwaysAt(int nodeId) =>
+        _graph != null && _graph.Adjacency.TryGetValue(nodeId, out var edges)
+            ? edges.Select(e => e.TaxiwayName)
+            : Array.Empty<string>();
 
     // ---- The step block -------------------------------------------------------------------
 
@@ -5322,11 +5411,12 @@ public class TaxiAssistForm : Form
             ApplyGsxStopOffset(destSpot);
         }
 
-        CheckGateOccupancy(isRunwayDest, thresholdLat, thresholdLon);
+        string? gateWarning = OccupiedGateWarning(isRunwayDest, thresholdLat, thresholdLon);
 
         // Recorded just before guidance starts, so a leg that ends as it starts is never ignored (RecordCalculatedSteps).
+        // An imported route's summary carries warnings of its own (what could not be applied, a hold short that was set).
         RecordCalculatedSteps(hasDestination: true);
-        _guidanceManager.StartGuidance(settings);
+        _guidanceManager.StartGuidance(settings, warningToFollow: gateWarning != null || _importSummary != null);
 
         // The departure this runway route lines up for, said in the one Calculate utterance below.
         string rwyLabel = destName.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase)
@@ -5351,7 +5441,7 @@ public class TaxiAssistForm : Form
             ? "This runway has no full length taxiway. For the full length, " +
               "recalculate with the full length departure with backtrack option."
             : null;
-        SpeakCalculateUtterance(plan, backtrackFallbackNote, intersectionLine, holdingPointLine, backtrackAdvisory);
+        SpeakCalculateUtterance(plan, backtrackFallbackNote, intersectionLine, holdingPointLine, backtrackAdvisory, gateWarning);
 
         // GSX gate auto-select: fire-and-forget when the destination is one GSX can prepare
         // (ShouldSendGateSelect — which destination types ask, and for a Place which stands)
@@ -5703,15 +5793,16 @@ public class TaxiAssistForm : Form
     /// callout would otherwise stomp it: the reach warning was showing in the box but never heard at Calculate,
     /// in-sim 2026-06-13, when spoken before StartGuidance), and it must be a SINGLE AnnounceImmediate: consecutive
     /// calls stomp each other. In order: an imported route's summary, a ticked backtrack the airport could not
-    /// honour, the route's own warnings (<c>LastRouteStartWarning</c>, #355's Turn pick notes among them), the
-    /// clearance's checks (<c>CheckClearance</c>: a Cross taxiway step the route never meets), each crossing the route
-    /// clears (<c>DescribeClearedCrossings</c>: "Cleared across runway 24L at P."), this departure's
-    /// intersection or holding point, the unmapped-start warning, the reach warning or else the route-start turn
-    /// cue, the backtrack advisory, and last the start-hold sentence, the instruction to act on. (The Calculate
-    /// sentence itself, the route summary, is queued by LoadRoute.)
+    /// honour, the route's own warnings (<c>LastRouteStartWarning</c>, #355's Turn pick notes among them), an aircraft
+    /// on the destination stand (<c>OccupiedGateWarning</c>), the clearance's checks
+    /// (<c>CheckClearance</c>: a Cross taxiway step the route never meets), each crossing the route clears
+    /// (<c>DescribeClearedCrossings</c>: "Cleared across runway 24L at P."), this departure's intersection
+    /// or holding point, the unmapped-start warning, the reach warning or else the route-start turn cue, the
+    /// backtrack advisory, and last the start-hold sentence, the instruction to act on. (The Calculate sentence itself, the route summary, is queued by LoadRoute.)
     /// </summary>
     private void SpeakCalculateUtterance(ClearancePlan plan, string? backtrackFallbackNote = null,
-        string? intersectionLine = null, string? holdingPointLine = null, string? backtrackAdvisory = null)
+        string? intersectionLine = null, string? holdingPointLine = null, string? backtrackAdvisory = null,
+        string? gateWarning = null)
     {
         var parts = new List<string>();
         // An imported (SayIntentions) route's summary rides at the FRONT of this same utterance —
@@ -5728,6 +5819,7 @@ public class TaxiAssistForm : Form
         // lesson as the reach warning below.
         if (!string.IsNullOrEmpty(_guidanceManager.LastRouteStartWarning))
             parts.Add(_guidanceManager.LastRouteStartWarning);
+        if (gateWarning != null) parts.Add(gateWarning);
         // What the clearance asked that the route does not do: "The route does not cross taxiway B."
         parts.AddRange(_guidanceManager.CheckClearance(plan));
         // Each crossing a Cross step cleared, after the warnings: "Cleared across runway 24L at P." The summary names it
@@ -5858,9 +5950,14 @@ public class TaxiAssistForm : Form
         }
     }
 
-    private void CheckGateOccupancy(bool isRunwayDest, double? gateLat, double? gateLon)
+    /// <summary>
+    /// "Warning: BAW123 is at the destination gate." for a stand that has an aircraft on it, else null. A part of the one
+    /// Calculate utterance (<see cref="SpeakCalculateUtterance"/>), never a call of its own: spoken before StartGuidance it
+    /// was cut by that one's first callout 14 ms later, and never heard (OMDB, 2026-12-26).
+    /// </summary>
+    private string? OccupiedGateWarning(bool isRunwayDest, double? gateLat, double? gateLon)
     {
-        if (isRunwayDest || _tcasService == null || gateLat == null || gateLon == null) return;
+        if (isRunwayDest || _tcasService == null || gateLat == null || gateLon == null) return null;
 
         // Force a fresh SimConnect traffic request before reading the snapshot.
         // TcasService's own 3-second poll timer may have just ticked; without
@@ -5873,15 +5970,12 @@ public class TaxiAssistForm : Form
 
         var occupying = SpotIsOccupied(gateLat.Value, gateLon.Value);
 
-        if (occupying == null) return;
+        if (occupying == null) return null;
 
         string who = string.IsNullOrWhiteSpace(occupying.Callsign)
             ? "an aircraft"
             : occupying.Callsign;
-        // AnnounceImmediate — the very next line in OnCalculateClicked is
-        // StartGuidance, which announces the (long) route summary. A queued
-        // gate warning would be drowned out behind it.
-        _announcer.AnnounceImmediate($"Warning: {who} is at the destination gate.");
+        return $"Warning: {who} is at the destination gate.";
     }
 
     /// <summary>
@@ -6139,20 +6233,30 @@ public class TaxiAssistForm : Form
     /// <summary>
     /// Computes the GSX <c>.py</c> per-aircraft stop offset for <paramref name="spot"/> and
     /// feeds it to docking, so the stop moves to where GSX's VDGS would stop this airframe.
-    /// Applies to ALL non-deice gates — <c>.ini</c> gates INCLUDED: the <c>.py</c>
-    /// <c>customOffset</c> is GSX's per-aircraft adjustment layered ON TOP of the static
-    /// <c>.ini</c>/navdata base (EDDF A66: 777 = 5.3 m, A380 = 6.3 m, base = 1.65 m), so a
-    /// <c>.ini</c> stop position is NOT aircraft-exact on its own. Deice pads stay
-    /// datum-aligned (no offset). Resolves the aircraft id from SimConnect ICAO + wingspan.
-    /// Any miss (no profile / unknown aircraft / parse fail) yields
-    /// <see cref="Services.Gsx.GsxOffset.Zero"/> — the safe base position. Never throws.
+    /// Asked for at every non-deice gate: the <c>.py</c> <c>customOffset</c> is GSX's
+    /// per-aircraft adjustment, counted from the gate's stop position (EDDF A66: 777 = 5.3 m,
+    /// A380 = 6.3 m). <see cref="Services.DockingStopResolver"/> applies it, together with the
+    /// nosewheel distance, and leaves it out at a gate without a stop position to count from.
+    /// Resolves the aircraft id from SimConnect ICAO + wingspan.
+    /// No profile or no function yields <see cref="Services.Gsx.GsxOffset.ByDoor"/> ([DCK-50]); an offset that is there and
+    /// cannot be told (not readable, or no aircraft type) yields null, which docking says ([DCK-48]). Never throws.
+    /// Docking asks again when the loaded aircraft changes, on a background thread.
     /// </summary>
     private void ApplyGsxStopOffset(Database.Models.ParkingSpot? spot)
     {
         if (_dockingManager == null) return;
+        string icao = _currentIcao;
+        _dockingManager.SetStopOffset(() => ReadGsxStopOffset(spot, icao));
 
+        // Cue 2: use the gate's GSX gatedistancethreshold as the engage range when present.
+        // Null for navdata-only and .py-only gates (no threshold) → keeps the 50 m default.
+        _dockingManager.SetEngageRangeMetres(spot?.GateDistanceThreshold);
+    }
+
+    private Services.Gsx.GsxOffset? ReadGsxStopOffset(Database.Models.ParkingSpot? spot, string icao)
+    {
         // Default to base position; only a successful resolution moves the stop.
-        var offset = Services.Gsx.GsxOffset.Zero;
+        Services.Gsx.GsxOffset? offset = Services.Gsx.GsxOffset.Zero;
         // Diagnostic breadcrumbs for the stop-offset chain (why stopOffL was 0 at runtime).
         string dIcaoType = "", dAcId = "";
         int dNumber = spot?.Number ?? -1;
@@ -6160,20 +6264,14 @@ public class TaxiAssistForm : Form
         bool dStopLatSet = spot?.StopLatitude != null;
         try
         {
-            // Apply for BOTH navdata/.py gates (StopLatitude == null, base = parking centre)
-            // AND .ini gates (StopLatitude set, base = the .ini gate position). The .py
-            // customOffset is GSX's PER-AIRCRAFT stop adjustment, which GSX adds on top of the
-            // static gate base regardless of source — that's why the same gate yields different
-            // offsets per airframe (EDDF A66: 777=5.3 m, A380=6.3 m, base=1.65 m). The earlier
-            // `StopLatitude == null` guard wrongly assumed the .ini base was already aircraft-
-            // exact, so at every .ini airport (EDDF, etc.) the 777 parked ~5 m short of GSX's
-            // real VDGS stop. Deice pads stay datum-aligned (no per-aircraft offset).
+            // Every non-deice gate, .ini gates included ([DCK-4]): the same gate gives each airframe
+            // its own offset, so the .ini stop position is not aircraft-exact on its own.
             if (spot != null
                 && !spot.IsDeiceArea
                 && _simConnectManager != null)
             {
-                // Snapshot the aircraft identity once, adjacently. This runs UI-thread on the
-                // Calculate click (not per-frame); each field is an atomic read on x64. The only
+                // Snapshot the aircraft identity once, adjacently. This runs on the Calculate
+                // click and on an aircraft change, never per frame; each field is an atomic read on x64. The only
                 // possible inconsistency is reading the ICAO and wingspan from across the ~1-frame
                 // window of an aircraft swap — and that would only mis-pick the wingspan-derived
                 // ARC group, which is the last-resort fallback (after ICAO and idMajor) and stays
@@ -6183,18 +6281,19 @@ public class TaxiAssistForm : Form
                 double wingspanM = _simConnectManager.AircraftWingSpan > 0
                     ? _simConnectManager.AircraftWingSpan * 0.3048 // feet -> metres
                     : 0.0;
+                Services.Gsx.GsxAircraftId? acId = null; // the simulator names no type
                 if (!string.IsNullOrWhiteSpace(icaoType))
                 {
                     // TryResolve always yields a usable id even when it returns false (idMajor
                     // not derived) — the raw ICAO can still hit an ICAO-keyed table, so we
                     // evaluate with whatever id it produced regardless of the bool.
-                    Services.Gsx.GsxAircraftIdMap.TryResolve(icaoType, wingspanM, out var acId);
+                    Services.Gsx.GsxAircraftIdMap.TryResolve(icaoType, wingspanM, out acId);
                     dAcId = $"{acId.Icao}/maj{acId.IdMajor}/min{acId.IdMinor}";
-                    offset = _stopOffsetResolver.Resolve(_currentIcao, spot.Number, spot.Suffix, acId);
                 }
+                offset = _stopOffsetResolver.Resolve(icao, spot.GsxParkingGroup, spot.Name, spot.Number, spot.Suffix, acId, spot.GsxStopTable);
             }
         }
-        catch (Exception ex) { offset = Services.Gsx.GsxOffset.Zero; dAcId += $" EX:{ex.GetType().Name}"; }
+        catch (Exception ex) { offset = null; dAcId += $" EX:{ex.GetType().Name}"; }
 
         // One-line diagnostic so a live dock reveals exactly why the offset resolved the way it
         // did (airport icao, gate number/suffix as parsed, whether a .ini stop was present, the
@@ -6203,17 +6302,13 @@ public class TaxiAssistForm : Form
         {
             _dockingAircraftLog.Info(string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
-                "STOPOFFSET  icao='{0}' gate#={1} suffix='{2}' stopLatSet={3} ac='{4}' acId={5} -> long={6:F2} lat={7:F2}",
-                _currentIcao, dNumber, dSuffix, dStopLatSet, dIcaoType, dAcId,
-                offset.LongitudinalMetres, offset.LateralMetres));
+                "STOPOFFSET  icao='{0}' gate#={1} suffix='{2}' stopLatSet={3} ac='{4}' acId={5} -> long={6:F2} lat={7:F2}{8}",
+                icao, dNumber, dSuffix, dStopLatSet, dIcaoType, dAcId,
+                offset?.LongitudinalMetres, offset?.LateralMetres, offset == null ? " unreadable" : ""));
         }
         catch { }
 
-        _dockingManager.SetStopOffset(offset);
-
-        // Cue 2: use the gate's GSX gatedistancethreshold as the engage range when present.
-        // Null for navdata-only and .py-only gates (no threshold) → keeps the 50 m default.
-        _dockingManager.SetEngageRangeMetres(spot?.GateDistanceThreshold);
+        return offset;
     }
 
     private void OnStopClicked(object? sender, EventArgs e)

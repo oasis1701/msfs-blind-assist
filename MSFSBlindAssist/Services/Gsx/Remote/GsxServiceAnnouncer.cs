@@ -4,9 +4,12 @@ namespace MSFSBlindAssist.Services.Gsx.Remote;
 /// Decides what to SAY from successive service snapshots. Pure and stateful:
 /// it holds the previous reading and emits only meaningful changes.
 ///
-/// BASELINE-FIRST: the first Update after construction or Reset() is always
-/// silent. Connecting mid-flight must not read the whole board aloud — the same
-/// rule every other MSFSBA monitor follows.
+/// BASELINE-FIRST: the first Update with rows after construction or Reset() is
+/// silent, and the crew lines standing on them count as said. Connecting
+/// mid-flight must not read the whole board aloud — the same rule every other
+/// MSFSBA monitor follows. One exception: a line that waits for the pilot
+/// ("waiting for your action: close L1") is said, as GSX does nothing more until
+/// it is answered.
 ///
 /// THROTTLED: GSX patches <c>/services</c> at roughly 1 Hz while a service runs,
 /// so an unthrottled "announce every change" speaks once PER PASSENGER — about
@@ -102,6 +105,8 @@ public sealed class GsxServiceAnnouncer
     public IReadOnlyList<string> Update(IReadOnlyList<GsxServiceState> current, DateTime nowUtc)
     {
         var said = new List<string>();
+        var bypassed = new List<string>();
+        int bypassedAt = 0;
 
         foreach (var s in current)
         {
@@ -113,8 +118,10 @@ public sealed class GsxServiceAnnouncer
             if (_previous.TryGetValue(s.Id, out var was) && _baselined)
             {
                 Tick(s.Id);
+                int before = said.Count + bypassed.Count;
+                bool ended = was.State != now.State;
 
-                if (was.State != now.State)
+                if (ended)
                 {
                     // A service that changed state starts its counters over
                     // (available -> performing on a turnaround replays 0..N),
@@ -125,24 +132,31 @@ public sealed class GsxServiceAnnouncer
                     string statePhrase = StatePhrase(s);
                     if (statePhrase.Length > 0)
                     {
-                        said.Add(statePhrase);
-                        Spoke(s.Id);
+                        // Asking for pushback bypasses eight services in one patch: one line
+                        // for them all, below, in the first one's place.
+                        bool another = false;
+                        if (string.Equals(now.State, "bypassed", StringComparison.Ordinal))
+                        {
+                            another = bypassed.Count > 0;
+                            if (!another) bypassedAt = said.Count;
+                            bypassed.Add(Name(s));
+                        }
+                        if (!another) said.Add(statePhrase);
                     }
 
                     EmitStateChange(s, was.State, now.State, statePhrase);
-                    // The run just ended: flush its tally before the gates start over.
-                    FlushSummary(s.Id, now.State);
-                    _spoken.Remove(s.Id);
+                    // The crew lines stay known: one still standing is no news because the
+                    // state moved ("Pushback raising towbar wheels." was read twice in 13 s). A new run's differ, come after a blank, or count from the start again.
+                    _spoken[s.Id] = new Spoken(null, null, null, null,
+                        _spoken.TryGetValue(s.Id, out var run) ? run.StatusSpoken : null);
                 }
                 else if (BusPhrase(s, was, now) is { Length: > 0 } busPhrase)
                 {
                     said.Add(busPhrase);
-                    Spoke(s.Id);
                 }
                 else if (ProgressPhrase(s, was, now, nowUtc) is { Length: > 0 } p)
                 {
                     said.Add(p);
-                    Spoke(s.Id);
                 }
 
                 // ADDITIVE, deliberately outside the else-chain above. The chain picks ONE
@@ -155,14 +169,31 @@ public sealed class GsxServiceAnnouncer
                 if (StatusNarrationPhrase(s) is { Length: > 0 } narration)
                 {
                     said.Add(narration);
-                    Spoke(s.Id);
+                }
+
+                // Once a tick, whatever it said, and in the run the tick ended: only then does the summary reconcile.
+                if (said.Count + bypassed.Count > before) Spoke(s.Id);
+                if (ended) FlushSummary(s.Id, now.State);
+            }
+
+            else if (!_baselined && GsxStatusNarration.VehicleLines(s.StatusText) is { Count: > 0 } standing)
+            {
+                // What stands there as GSX connects is known, or the next update reads it all; only a line that waits
+                // for the pilot is news to them, once.
+                _spoken[s.Id] = new Spoken(null, null, null, null, standing);
+                if (standing.Where(GsxStatusNarration.WaitsForThePilot).ToList() is { Count: > 0 } waiting)
+                {
+                    said.Add($"{Name(s)} {string.Join(", ", waiting)}.");
                 }
             }
 
             _previous[s.Id] = now;
         }
 
-        _baselined = true;
+        if (bypassed.Count > 1)
+            said[bypassedAt] = $"Services bypassed: {string.Join(", ", bypassed)}.";
+
+        _baselined |= current.Count > 0;   // the hello carries no rows: the snapshot after it is the baseline
         return said;
     }
 
@@ -296,7 +327,7 @@ public sealed class GsxServiceAnnouncer
                             : $"{Name(s)} in progress by {s.Operator.Trim()}.",
         "completed"  => $"{Name(s)} complete.",
         "available"  => string.Empty,
-        _            => string.IsNullOrEmpty(s.StateText) ? $"{Name(s)}: {s.State}." : s.StateText + ".",
+        _            => string.IsNullOrEmpty(s.StateText) ? $"{Name(s)}: {s.State}." : GsxActiveServiceResolver.StateSentence(s) + ".",
     };
 
     /// <summary>
@@ -325,9 +356,9 @@ public sealed class GsxServiceAnnouncer
     /// <para>
     /// Simultaneous changes are joined into ONE utterance rather than queued as several: when a
     /// service starts, half a dozen vehicles report at once, and six separate announcements of
-    /// one moment is how a useful stream becomes noise. The last-spoken set is per service and
-    /// is cleared with the rest of <c>_spoken</c> on a state change, so the next run narrates
-    /// from the top.
+    /// one moment is how a useful stream becomes noise. The last-spoken set is per service and,
+    /// unlike the rest of <c>_spoken</c>, outlives a state change: only a line that was not
+    /// there before is news. An empty block clears it, so the next run narrates from the top.
     /// </para>
     /// </summary>
     private string StatusNarrationPhrase(GsxServiceState s)
@@ -370,7 +401,7 @@ public sealed class GsxServiceAnnouncer
             // Without this, BusSpoken kept the pre-gap text: run 1 ending on "on the way,
             // ETA 12 secs" and run 2 opening with "on the way, ETA 55 secs" differ only in a
             // standalone digit run, so the gate read run 2's ONSET as a countdown tick and
-            // hushed it. Nothing else rescued it -- _spoken.Remove(s.Id) fires only on a
+            // hushed it. Nothing else rescued it -- Update forgets the bus text only on a
             // STATE change, and a second bus run inside one performing state never crosses
             // one. (approaching / in position / leaving still announced, so the loss was one
             // callout rather than the whole run.)

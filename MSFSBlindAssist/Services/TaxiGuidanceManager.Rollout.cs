@@ -324,6 +324,7 @@ public partial class TaxiGuidanceManager
             }
 
             _rolloutExit = exit;
+            _rolloutChosenExit = exit;
             _isLandingExitRoute = true; // arrival message will direct the pilot to the gate planner
             _rolloutRunwayHeadingTrue = runwayHeadingTrue;
             _rolloutRunway = runway;
@@ -536,6 +537,7 @@ public partial class TaxiGuidanceManager
 
             // Populate rollout state (mirrors BeginLandingRollout, without the _route guard).
             _rolloutExit = exit;
+            _rolloutChosenExit = exit;
             _isLandingExitRoute = true;
             _rolloutRunwayHeadingTrue = runwayHeadingTrue;
             _rolloutRunway = runway;
@@ -1692,6 +1694,12 @@ public partial class TaxiGuidanceManager
 
                     // Skip exits requiring a turn greater than 90° — physically unsuitable.
                     if (e.ExitAngleDegrees > 0.0 && e.ExitAngleDegrees > 90.0)
+                        continue;
+
+                    // Skip an exit on the other side of the runway from the planned one. After a retarget
+                    // across the runway that is the side the pilot chose or the one now headed for.
+                    if (!Navigation.RolloutExitGate.IsOnThePlannedSide(e, _rolloutExit)
+                        && !Navigation.RolloutExitGate.IsOnThePlannedSide(e, _rolloutChosenExit ?? _rolloutExit))
                         continue;
 
                     // Skip an exit this rollout already failed to route to: offered again it fails again,
@@ -3274,7 +3282,10 @@ public partial class TaxiGuidanceManager
                 // A pilot-chosen exit (TryRetargetActiveRolloutExit) brings its own sentence — said only
                 // for that exit, never for a fall-forward to another one.
                 if (overrideAnnouncement != null && ReferenceEquals(candidate, newExit))
+                {
+                    _rolloutChosenExit = candidate;
                     AnnounceInstruction(overrideAnnouncement);
+                }
                 else
                     AnnounceRetarget(reason, prevTaxiwayName, candidate, lat, lon, headingTrue, queued);
                 // A turn-pad exit whose only way off is a guided backtrack (LandingExitBacktrack): said
@@ -3292,7 +3303,8 @@ public partial class TaxiGuidanceManager
             RolloutDiag($"RetargetLandingExit: route to '{candidate.TaxiwayName}' failed ({error}) — " +
                 $"trying next downfield exit");
             _rolloutUnroutableExitNodes.Add(candidate.NodeId);
-            candidate = NextDownfieldExit(candidate);
+            candidate = NextDownfieldExit(candidate,
+                onTheSideOf: reason == Navigation.RetargetReason.Earlier ? plannedExit : null);
         }
 
         if (reason == Navigation.RetargetReason.Earlier)
@@ -3434,10 +3446,13 @@ public partial class TaxiGuidanceManager
     /// not a greater-than-90-degree turn. Null when none remain. Same
     /// suitability rule as the overshoot next-exit scan.
     /// </summary>
-    private Navigation.LandingExit? NextDownfieldExit(Navigation.LandingExit afterExit)
+    /// <param name="onTheSideOf">The planned exit whose side of the runway the next one must not be known to
+    /// leave (an EARLIER retarget, [ROL-44]); null takes either side.</param>
+    private Navigation.LandingExit? NextDownfieldExit(Navigation.LandingExit afterExit, Navigation.LandingExit? onTheSideOf)
         => Navigation.RolloutExitGate.FirstSuitableDownfieldExit(
             ExitsBeforeLahsoHold(),
-            afterExit.DistanceFromThresholdFeet + ROLLOUT_OVERSHOOT_FT);
+            afterExit.DistanceFromThresholdFeet + ROLLOUT_OVERSHOOT_FT,
+            onTheSideOf);
 
 
     /// <summary>
@@ -3970,6 +3985,8 @@ public partial class TaxiGuidanceManager
         // Shared with the post-landing backtrack (UpdateBacktracking).
         double toneHeadingError = BacktrackToneHeadingError(
             lat, lon, headingTrue, _lineupTargetLat, _lineupTargetLon, reciprocalHdgTrue);
+        // Still short of the runway: along the entry taxiway first, as in UpdateLineup [STR-19].
+        if (LineupStubHeading(lat, lon) is double stubHeading) toneHeadingError = NormalizeAngle(stubHeading - headingTrue);
 
         bool firstFrame = !_headingErrorInitialized;
         // >90° from the backtrack heading = still turning onto the runway from the
@@ -4017,6 +4034,7 @@ public partial class TaxiGuidanceManager
             // announces "Lined up", and fires RequestTakeoffAssistAutoActivate. Reset
             // the smoother so the reciprocal-phase error can't leak into it.
             SetState(TaxiGuidanceState.LiningUp);
+            _lineupStubActive = false;
             _lineupAnnouncedAligned = false;
             _smoothedHeadingError = 0.0;
             _headingErrorInitialized = false;
@@ -4108,13 +4126,40 @@ public partial class TaxiGuidanceManager
     {
         _lineupStubActive = false;
         _lineupStubRunway = null;
-        if (!_isRunwayLineup || _route?.RunwayEntryStub is not { Count: >= 2 } || _graph == null) return;
+        if (!_isRunwayLineup || _graph == null || (_lineupPath = LineupPath()) is not { Count: >= 2 }) return;
         string dest = _destinationName ?? "";
         if (dest.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase)) dest = dest.Substring(7).Trim();
         var cl = RouteRunwayCrossings.FindCenterlineForDesignator(_graph.RunwayCenterlines, dest);
         if (cl == null) return;
         _lineupStubRunway = RunwayShape.For(cl);
         _lineupStubActive = true;
+    }
+
+    // What the entry-stub phase follows (LineupPath).
+    private IReadOnlyList<(double Lat, double Lon)>? _lineupPath;
+
+    /// <summary>
+    /// The way onto the runway from where the aircraft holds: the entry stub from the line on, and for an aircraft held with its nose
+    /// short of the line ([HLD-30], up to a nose and 20 m before) first from where it stands up to the line, by the route's nodes
+    /// still ahead of its nose. Measured from the line alone it was more than <see cref="LINEUP_STUB_MAX_OFF_M"/> off the stub, and
+    /// the tone turned it onto the runway heading there; by the whole of the route's last pieces the tone led an aircraft with the line
+    /// straight ahead back to a piece it had cut past (EGCC BD to 23R).
+    /// </summary>
+    private IReadOnlyList<(double Lat, double Lon)>? LineupPath()
+    {
+        var stub = _route?.RunwayEntryStub;
+        if (_noseAheadM <= 0.0 || stub is not { Count: >= 2 } || _route is not { Segments.Count: > 0 }) return stub;
+        // A line beyond the runway, the stub going back over the last pieces (KMSY F to 29): the aircraft stands on the stub already,
+        // and led up to the line and back it went round in circles.
+        var last = _route.Segments[^1];
+        if (Math.Abs(NormalizeAngle(NavigationCalculator.CalculateBearing(stub[0].Lat, stub[0].Lon, stub[1].Lat, stub[1].Lon)
+                - NavigationCalculator.CalculateBearing(last.FromNode.Latitude, last.FromNode.Longitude, last.ToNode.Latitude, last.ToNode.Longitude))) > 90.0)
+            return stub;
+        var path = new List<(double Lat, double Lon)> { (_lastLat, _lastLon) };
+        for (int i = NoseWayTo(_route.Segments.Count - 1, _noseAheadM + HoldLineNose.StandstillMetres).Segment; i < _route.Segments.Count - 1; i++)
+            path.Add((_route.Segments[i].ToNode.Latitude, _route.Segments[i].ToNode.Longitude));
+        path.AddRange(stub);
+        return path;
     }
 
     /// <summary>
@@ -4126,7 +4171,7 @@ public partial class TaxiGuidanceManager
     private double? LineupStubHeading(double lat, double lon)
     {
         if (!_lineupStubActive) return null;
-        var stub = _route?.RunwayEntryStub;
+        var stub = _lineupPath;
         if (stub is not { Count: >= 2 } || _lineupStubRunway == null
             || _lineupStubRunway.Contains(lat, lon, 0.0)
             || LandingExitPathFollow.DistanceToPathMeters(stub, lat, lon) > LINEUP_STUB_MAX_OFF_M

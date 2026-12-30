@@ -4,10 +4,11 @@ paths:
 ---
 # Taxi steering rules for the routing partial
 
-MIRRORS: copied word for word from taxi-steering.md, which leaves this partial out for the rule budget: these are its rules whose code `TaxiGuidanceManager.Routing.cs` declares (`AdvanceToNearestSegment`, `LoadRoute`, `RunwaysOnEntryStub`). Change a rule there and here together; ClaudeContextBudgetTests fails if the two differ.
+MIRRORS: copied word for word from taxi-steering.md, which leaves this partial out for the rule budget: these are its rules whose code `TaxiGuidanceManager.Routing.cs` declares (`AdvanceToNearestSegment`, `LoadRoute`, `RunwaysOnEntryStub`), plus STR-19, whose stub `TruncateToHoldShort` builds. Change a rule there and here together; ClaudeContextBudgetTests fails if the two differ.
 
 - [STR-5] `AdvanceToNearestSegment` needs the pin-breaker `GuidanceGeometry.HasPassedOntoNextSegment` (30m cross-track) in BOTH un-advanceable cases, via `AdvanceSegment()`, and it must NEVER fire while the current segment is a hold-short (a silent pass is the incursion direction). Full: docs/invariants/taxi-steering.md#str-5
 - [STR-18] The route-start turn cue has ONE owner (`RouteStartTurnCue`), composed via `ComposeInitialTurnCue` from `LoadRoute` and the handoff RE-ANCHOR, never on the first taxiing frame; delivered once via `ConsumeInitialTurnCue()`, the per-frame one-shot included, angle from `ComputeSteeringHeadingError`, both sides true north (more: see full). Full: docs/invariants/taxi-steering.md#str-18
+- [STR-19] After Continue at a runway hold the lineup tone follows the entry stub (`LineupStubHeading`) onto pavement, handing over AT the edge; continue a short one along its own taxiway (`EntryStubOnward.Find`); keep only one reaching the destination runway. Full: docs/invariants/taxi-steering.md#str-19
 - [STR-20] An entry stub ending on the destination centreline up to `ENTRY_STUB_BEYOND_END_M` (100 m, `RunwayReachGate.StubBeyondEndMeters`) past the recorded end still reaches the runway (`RunwaysOnEntryStub` fallback; `TaxiRouter.DestinationRunways` reads a destination node the same way); never widen either lateral bound past the runway's half-width. Full: docs/invariants/taxi-steering.md#str-20
 - [STR-21] `AdvanceToNearestSegment` must not skip past a SHARP junction early (the `ADVANCE_*` hairpin guard, covering every segment past the junction); each gate is measured, so re-run a VirtualPilot A/B before touching one. Full: docs/invariants/taxi-steering.md#str-21
 

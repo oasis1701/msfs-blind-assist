@@ -47,10 +47,10 @@ var eddf = GsxPyProfileReader.Load(eddfPath);
 Assert(GsxAircraftIdMap.TryResolve("B77W", out var b77w), "resolve B77W");
 Assert(b77w.IdMajor == 777 && b77w.IdMinor == 300, $"B77W -> idMajor=777 idMinor=300 (got {b77w.IdMajor}/{b77w.IdMinor})");
 
-Assert(eddf.TryGetOffsetFunctionName(66, "", out string f66), "gate 66 has a function");
+string f66 = Function(eddf, 66, "");
 Assert(f66 == "customOffsetA54A58A62A66", $"gate 66 -> customOffsetA54A58A62A66 (got '{f66}')");
 
-var off66 = GsxPyOffsetEvaluator.Evaluate(eddf, 66, "", b77w);
+var off66 = GsxPyOffsetEvaluator.Evaluate(eddf, 66, "", b77w)!.Value;
 AssertNear(off66.LongitudinalMetres, 5.3, 0.01, "EDDF 66 B77W longitudinal == 5.3 m");
 AssertNear(off66.LateralMetres, 0.0, 0.01, "EDDF 66 B77W lateral == 0 m");
 
@@ -62,18 +62,18 @@ AssertNear(off66.LateralMetres, 0.0, 0.01, "EDDF 66 B77W lateral == 0 m");
 if (Directory.Exists(gsxDir))
 {
     var resolver = new GsxStopOffsetResolver();
-    var rOff = resolver.Resolve("EDDF", 66, "", b77w);
+    var rOff = resolver.Resolve("EDDF", "GATE_A", "A", 66, "", b77w)!.Value;
     AssertNear(rOff.LongitudinalMetres, 5.3, 0.01, "RESOLVER EDDF 66 B77W == 5.3 m (locator+parse+eval)");
 
     // Suffix DOES change the function: A66A -> customOffsetA54586266A, whose table has NO 777
     // entry (only A220/A320-family/Embraer + a 737 sub-table), so the 777 correctly falls to the
     // base 0. This is the live-verified case: the pilot picked A66A and GSX applies 0 to the 777.
-    var rOffA = resolver.Resolve("EDDF", 66, "A", b77w);
+    var rOffA = resolver.Resolve("EDDF", "GATE_A", "A", 66, "A", b77w)!.Value;
     AssertNear(rOffA.LongitudinalMetres, 0.0, 0.01, "RESOLVER EDDF 66A B77W == 0 m (no 777 entry -> base)");
     // Proof the A66A function is actually evaluated (not a parse miss): an A320 DOES get its
     // generic-table value of -2.5 m at A66A. If this were a parse failure both would read 0.
     GsxAircraftIdMap.TryResolve("A320", 34.1, out var a320b);
-    var rOffA320 = resolver.Resolve("EDDF", 66, "A", a320b);
+    var rOffA320 = resolver.Resolve("EDDF", "GATE_A", "A", 66, "A", a320b)!.Value;
     AssertNear(rOffA320.LongitudinalMetres, -2.5, 0.01, "RESOLVER EDDF 66A A320 == -2.5 m (generic[320], proves eval)");
 }
 
@@ -81,35 +81,17 @@ if (Directory.Exists(gsxDir))
 // 2) Suffix dispatch: 66 vs 66A vs 66B map to different functions.
 // ---------------------------------------------------------------------------
 Console.WriteLine("== EDDF gate 66 suffix dispatch ==");
-Assert(eddf.TryGetOffsetFunctionName(66, "A", out string f66a), "gate 66A has a function");
+string f66a = Function(eddf, 66, "A");
 Assert(f66a == "customOffsetA54586266A", $"66A -> customOffsetA54586266A (got '{f66a}')");
 Assert(f66a != f66, "66A function differs from 66");
 
-Assert(eddf.TryGetOffsetFunctionName(66, "B", out string f66b), "gate 66B has a function");
+string f66b = Function(eddf, 66, "B");
 Assert(f66b == "customOffsetA66B", $"66B -> customOffsetA66B (got '{f66b}')");
 Assert(f66b != f66 && f66b != f66a, "66B function differs from 66 and 66A");
 
-// ---------------------------------------------------------------------------
-// 3) Table parsing internals for customOffsetA54A58A62A66.
-//    table777 = {0:1.65, 300:5.3}; generic table has 380:6.3.
-// ---------------------------------------------------------------------------
-Console.WriteLine("== EDDF customOffsetA54A58A62A66 table parsing ==");
-var fnA66 = eddf.GetFunction("customOffsetA54A58A62A66");
-Assert(fnA66.Kind == GsxPyProfileReader.IdiomKind.HandleAircraftOffsets,
-    $"idiom == HandleAircraftOffsets (got {fnA66.Kind})");
-Assert(fnA66.SpecificTables.TryGetValue(777, out var spec777), "specificTables has key 777");
-if (fnA66.SpecificTables.TryGetValue(777, out spec777))
-{
-    AssertNear(spec777.SubTable[300].Longitudinal, 5.3, 0.001, "table777[300] == 5.3");
-    AssertNear(spec777.SubTable[0].Longitudinal, 1.65, 0.001, "table777[0] == 1.65");
-}
-Assert(fnA66.GenericTable.ContainsKey(380), "generic table has key 380");
-if (fnA66.GenericTable.TryGetValue(380, out var g380))
-    AssertNear(g380.Longitudinal, 6.3, 0.001, "generic table[380] == 6.3");
-
 // Cross-check: A388 (380) -> generic table 380 -> 6.3 (not in specificTables).
 Assert(GsxAircraftIdMap.TryResolve("A388", out var a388), "resolve A388");
-var offA388 = GsxPyOffsetEvaluator.Evaluate(eddf, 66, "", a388);
+var offA388 = GsxPyOffsetEvaluator.Evaluate(eddf, 66, "", a388)!.Value;
 AssertNear(offA388.LongitudinalMetres, 6.3, 0.01, "EDDF 66 A388 -> 6.3 m (generic 380)");
 
 // ---------------------------------------------------------------------------
@@ -123,10 +105,10 @@ Console.WriteLine("== Universal aircraft-id derivation (no hardcoding) ==");
 GsxAircraftIdMap.TryResolve("B77W", 0, out var dB77W);
 Assert(dB77W.IdMajor == 777 && dB77W.IdMinor == 300, $"B77W derives 777/300 (got {dB77W.IdMajor}/{dB77W.IdMinor})");
 
-// A359 widebody: idMajor 350, idMinor 900-ish family (exception pins 1000 for GSX; assert >=900).
+// A359: idMinor 900, as GSX itself logs it (the A350-1000 is 1000).
 GsxAircraftIdMap.TryResolve("A359", 64.75, out var dA359);
 Assert(dA359.IdMajor == 350, $"A359 -> idMajor 350 (got {dA359.IdMajor})");
-Assert(dA359.IdMinor >= 900, $"A359 -> idMinor >= 900 (got {dA359.IdMinor})");
+Assert(dA359.IdMinor == 900, $"A359 -> idMinor 900 (got {dA359.IdMinor})");
 
 // Invented B79X: never-seen, but the B7X family pattern must derive idMajor 797 (707+9*10).
 Assert(GsxAircraftIdMap.TryDeriveFromIcao("B79X", out int b79xMajor, out _), "B79X derives (family pattern)");
@@ -228,23 +210,19 @@ if (File.Exists(skboPath))
     var skbo = GsxPyProfileReader.Load(skboPath);
 
     // Gate 29: TableIcao["B77W"] = 8.1 (ICAO hit precedes idMajor/group).
-    Assert(skbo.TryGetOffsetFunctionName(29, "", out string s29), "SKBO gate 29 has a function");
+    string s29 = Function(skbo, 29, "");
     Assert(s29 == "Gate_29", $"SKBO 29 -> Gate_29 (got '{s29}')");
-    var sfn29 = skbo.GetFunction("Gate_29");
-    Assert(sfn29.Kind == GsxPyProfileReader.IdiomKind.IcaoAircraftOffsets,
-        $"SKBO Gate_29 idiom == IcaoAircraftOffsets (got {sfn29.Kind})");
-    var s29off = GsxPyOffsetEvaluator.Evaluate(skbo, 29, "", b77w);
+    var s29off = GsxPyOffsetEvaluator.Evaluate(skbo, 29, "", b77w)!.Value;
     AssertNear(s29off.LongitudinalMetres, 8.1, 0.01, "SKBO 29 B77W -> 8.1 m (TableIcao B77W)");
 
     // Gate 29 with A320 (320/0): no ICAO/aircraftValues entry for 320 except 0:0; group "Medium"
     // isn't in ARC-* TableGroup, so falls to base 0.
     Assert(GsxAircraftIdMap.TryResolve("A320", out var a320), "resolve A320");
-    var s29a320 = GsxPyOffsetEvaluator.Evaluate(skbo, 29, "", a320);
+    var s29a320 = GsxPyOffsetEvaluator.Evaluate(skbo, 29, "", a320)!.Value;
     AssertNear(s29a320.LongitudinalMetres, 0.0, 0.01, "SKBO 29 A320 -> 0 m (base)");
 
     // Gate 34/35: tuple value. TableIcao["B77W"] = (13.6, -3.5).
-    Assert(skbo.TryGetOffsetFunctionName(34, "", out string s34), "SKBO gate 34 has a function");
-    var s34off = GsxPyOffsetEvaluator.Evaluate(skbo, 34, "", b77w);
+    var s34off = GsxPyOffsetEvaluator.Evaluate(skbo, 34, "", b77w)!.Value;
     AssertNear(s34off.LongitudinalMetres, 13.6, 0.01, "SKBO 34 B77W longitudinal == 13.6 m");
     AssertNear(s34off.LateralMetres, -3.5, 0.01, "SKBO 34 B77W lateral == -3.5 m");
 }
@@ -263,10 +241,7 @@ string ellxPath = Directory.Exists(gsxDir)
 if (File.Exists(ellxPath))
 {
     var ellx = GsxPyProfileReader.Load(ellxPath);
-    var fnT1 = ellx.GetFunction("customOffsetType1");
-    Assert(fnT1.Kind == GsxPyProfileReader.IdiomKind.IcaoAircraftOffsets,
-        $"ELLX customOffsetType1 idiom == IcaoAircraftOffsets (got {fnT1.Kind})");
-    var t1 = GsxPyOffsetEvaluator.Evaluate(fnT1, b77w);
+    var t1 = ellx.Offset("customOffsetType1", b77w)!.Value;
     AssertNear(t1.LongitudinalMetres, 9.6, 0.01, "ELLX customOffsetType1 B77W -> 9.6 m (ICAO table)");
 }
 else
@@ -277,6 +252,10 @@ else
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL PASS" : $"{failures} FAILURE(S)");
 return failures == 0 ? 0 : 1;
+
+// The one function a stand names; empty for none.
+static string Function(GsxPyProfileReader profile, int number, string suffix)
+    => string.Join(", ", profile.OffsetFunctions(number, suffix));
 
 // ===========================================================================
 void RunSweep(string dir)
@@ -294,9 +273,9 @@ void RunSweep(string dir)
 
     int profilesScanned = 0;
     int gatesEvaluated = 0;
-    int unclassified = 0;
+    int unreadable = 0;
+    var unreadableSamples = new List<string>();
     int outOfBand = 0;
-    var idiomCounts = new Dictionary<GsxPyProfileReader.IdiomKind, int>();
     var outOfBandSamples = new List<string>();
     var throwingProfiles = new List<string>();
 
@@ -317,18 +296,12 @@ void RunSweep(string dir)
             int number = int.Parse(key.Substring(0, i), CultureInfo.InvariantCulture);
             string suffix = key.Substring(i);
 
-            // Classify once per function (the gate map points at it).
-            var fn = profile.GetFunction(kv.Value);
-            if (fn.Kind == GsxPyProfileReader.IdiomKind.Unclassified)
-                unclassified++;
-            idiomCounts[fn.Kind] = idiomCounts.GetValueOrDefault(fn.Kind) + 1;
-
             foreach (var ac in acs)
             {
-                GsxOffset off;
+                GsxOffset? found;
                 try
                 {
-                    off = GsxPyOffsetEvaluator.Evaluate(profile, number, suffix, ac);
+                    found = GsxPyOffsetEvaluator.Evaluate(profile, number, suffix, ac);
                 }
                 catch (Exception ex)
                 {
@@ -337,6 +310,12 @@ void RunSweep(string dir)
                     continue;
                 }
                 gatesEvaluated++;
+                if (found is not { } off)
+                {
+                    unreadable++;
+                    if (unreadableSamples.Count < 40) unreadableSamples.Add($"{Path.GetFileName(path)} gate {key} {ac.Icao} via {string.Join(", ", kv.Value)}");
+                    continue;
+                }
 
                 if (Math.Abs(off.LongitudinalMetres) > 30 || Math.Abs(off.LateralMetres) > 30)
                 {
@@ -344,7 +323,7 @@ void RunSweep(string dir)
                     if (outOfBandSamples.Count < 20)
                         outOfBandSamples.Add(
                             $"{Path.GetFileName(path)} gate {key} {ac.Icao} -> " +
-                            $"({off.LongitudinalMetres:0.##}, {off.LateralMetres:0.##}) via {kv.Value}");
+                            $"({off.LongitudinalMetres:0.##}, {off.LateralMetres:0.##}) via {string.Join(", ", kv.Value)}");
                 }
             }
         }
@@ -357,10 +336,9 @@ void RunSweep(string dir)
     Console.WriteLine("---- SWEEP SUMMARY ----");
     Console.WriteLine($"Profiles scanned : {profilesScanned}");
     Console.WriteLine($"Gates evaluated  : {gatesEvaluated}  (x{testIcaos.Length} aircraft)");
-    Console.WriteLine($"Distinct gate-funcs unclassified (fell back to 0): {unclassified}");
-    Console.WriteLine("Idiom distribution (per gate-map entry):");
-    foreach (var kv in idiomCounts.OrderByDescending(k => k.Value))
-        Console.WriteLine($"   {kv.Key,-24} {kv.Value}");
+    // Docking says so at these and guides to the parking position.
+    Console.WriteLine($"Offsets that cannot be read: {unreadable}");
+    foreach (var s in unreadableSamples) Console.WriteLine($"   {s}");
 
     if (outOfBandSamples.Count > 0)
     {

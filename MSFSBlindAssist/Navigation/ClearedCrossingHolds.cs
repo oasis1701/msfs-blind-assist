@@ -641,8 +641,12 @@ public static class ClearedCrossingHolds
         NoRunwayAhead,
     }
 
-    /// <summary>The aircraft as the key sees it: where it is, and how fast it moves (knots).</summary>
-    public readonly record struct HoldShortKeyAircraft(double Lat, double Lon, double GroundSpeedKts);
+    /// <summary>The aircraft as the key sees it: where it is, how fast it moves (knots), and its nose, which every distance to a line is
+    /// counted from (<see cref="HoldLineNose"/>): how far that is ahead of the position, on which true heading, and how much of it
+    /// counts at the stop ending a segment, as the countdown takes it (null: none), and which runway a line's node guards.</summary>
+    public readonly record struct HoldShortKeyAircraft(double Lat, double Lon, double GroundSpeedKts, double NoseAheadMetres = 0.0,
+                                                       double HeadingTrue = 0.0, Func<TaxiRouteSegment, double>? NoseAheadAt = null,
+                                                       Func<TaxiNode, RunwayShape?>? RunwayGuardedAt = null);
 
     /// <summary>The last cleared line said as passed: its label, its stop node, and how long ago, in seconds (sim clock).</summary>
     public sealed record PassedLine(string Label, int StopNodeId, double SecondsAgo);
@@ -874,10 +878,16 @@ public static class ClearedCrossingHolds
 
     // Past the line of the stop on route node stopNodeIndex, by the route: more than the stop tolerance beyond its node,
     // or within it either side and on the pavement of a runway the stop guards (a painted line can hug the pavement edge,
-    // so an aircraft a few metres past it can be on the runway). Null when the aircraft is off the route there.
+    // so an aircraft a few metres past it can be on the runway). Null when the aircraft is off the route there. Past it with its nose
+    // too: an A350-1000 up to 43 m over the line was told it holds short of it, nothing left to go.
     private static bool? PastByRoute(TaxiRoute route, int stopNodeIndex, string label, HoldShortKeyAircraft aircraft,
                                      IReadOnlyList<TaxiGraph.RunwayCenterline>? runways)
     {
+        if (stopNodeIndex > 0 && aircraft.NoseAheadAt?.Invoke(route.Segments[stopNodeIndex - 1]) is > 0.0 and double ahead)
+        {
+            var (lat, lon) = HoldLineNose.At(aircraft.Lat, aircraft.Lon, aircraft.HeadingTrue, ahead);
+            if (PastByRoute(route, stopNodeIndex, label, new HoldShortKeyAircraft(lat, lon, aircraft.GroundSpeedKts), runways) is true) return true;
+        }
         if (MetresPastStop(route, stopNodeIndex, aircraft.Lat, aircraft.Lon) is not double past) return null;
         return past > RouteRunwayCrossings.StopPassedToleranceMetres
                || (past > -RouteRunwayCrossings.StopPassedToleranceMetres && OnGuardedPavement(label, aircraft, runways));
@@ -935,12 +945,19 @@ public static class ClearedCrossingHolds
             ? TaxiGraph.FastDistanceMeters(a.Lat, a.Lon, end.Latitude, end.Longitude)
             : segments[c].DistanceMeters;
         for (int i = c + 1; i <= stopSegment && i < segments.Count; i++) metres += segments[i].DistanceMeters;
+        // From the nose to a line, as the countdown counts it; a route's end that is no line is reached by the position.
+        if (stopSegment >= 0 && stopSegment < segments.Count && segments[stopSegment] is var stop
+            && (stop.IsHoldShortPoint || stop.PlacedHoldLabel != null)
+            && aircraft is { NoseAheadAt: { } noseAt } plane)
+            metres = HoldLineNose.ToLine(segments, stopSegment, plane.Lat, plane.Lon, plane.HeadingTrue, noseAt(stop), metres,
+                stop.ToNode is { } line ? plane.RunwayGuardedAt?.Invoke(line) : null).Metres;
         return Math.Max(metres, 0.0);
     }
 
     private static double MetresToStart(TaxiRoute route, HoldShortKeyAircraft? aircraft)
         => aircraft is { } a && route.Segments.Count > 0 && route.Segments[0].FromNode is { } start
-            ? TaxiGraph.FastDistanceMeters(a.Lat, a.Lon, start.Latitude, start.Longitude)
+            ? HoldLineNose.MetresTo(start, a.Lat, a.Lon, a.HeadingTrue,
+                HoldLineNose.AtStop(a.NoseAheadMetres, route.PlacedStartHoldLabel ?? route.StartHoldRunway))
             : 0.0;
 
     // The stop's own label; the destination's name for an unlabelled last segment.

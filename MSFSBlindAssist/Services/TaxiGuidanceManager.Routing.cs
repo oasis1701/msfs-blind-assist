@@ -179,6 +179,7 @@ public partial class TaxiGuidanceManager
         var priorBacktrackDepApproachAnnounced = _backtrackDepApproachAnnounced;
         var priorHoldingPointHoldNodeId = _holdingPointHoldNodeId;
         var priorHoldingPointName = _holdingPointName;
+        var priorRunwayEntryPicked = _runwayEntryPicked;
         var priorIsRunwayLineup = _isRunwayLineup;
         var priorProgressiveTerminator = _progressiveTerminator;
         var priorLegEndAtTurnStart = _legEndAtTurnStart;
@@ -219,6 +220,7 @@ public partial class TaxiGuidanceManager
             _backtrackDepApproachAnnounced = priorBacktrackDepApproachAnnounced;
             _holdingPointHoldNodeId = priorHoldingPointHoldNodeId;
             _holdingPointName = priorHoldingPointName;
+            _runwayEntryPicked = priorRunwayEntryPicked;
             _isRunwayLineup = priorIsRunwayLineup;
             _progressiveTerminator = priorProgressiveTerminator;
             _legEndAtTurnStart = priorLegEndAtTurnStart;
@@ -286,6 +288,8 @@ public partial class TaxiGuidanceManager
             // the previous route's holding-point pin through the recalc path.
             _holdingPointHoldNodeId = holdingPointHoldNodeId ?? 0;
             _holdingPointName = _holdingPointHoldNodeId != 0 ? (holdingPointName ?? "") : "";
+            _runwayEntryPicked = isRunwayDestination
+                && (intersectionDeparture || _holdingPointHoldNodeId != 0 || fullLengthBacktrack);
             // Cleared for every load, so a failed load can never leave the previous route's
             // unmapped-start warning for the form or the one-shot to speak.
             LastRouteUnmappedStartWarning = null;
@@ -505,10 +509,13 @@ public partial class TaxiGuidanceManager
                         crossStart = _graph.FindNearestNodeOnTaxiway(
                             aircraftLat, aircraftLon, firstCleared, requiredComponentId: aircraftComp);
                     crossStart ??= _graph.FindNearestNodeInDirection(
-                        aircraftLat, aircraftLon, aircraftHeading, requiredComponentId: aircraftComp);
+                        aircraftLat, aircraftLon, aircraftHeading, requiredComponentId: aircraftComp,
+                        excludeBridgeOnlyStandStubs: true);
                     crossStart ??= aircraftNearestNode;
 
-                    var crossRouter = new TaxiRouter(_graph);
+                    var crossRouter = new TaxiRouter(_graph) { EntryPicked = _runwayEntryPicked };
+                    if (string.IsNullOrEmpty(startTaxiwayName) && !landingRolloutRoute)
+                        crossRouter.Aircraft = StraightOnFrom(aircraftLat, aircraftLon, aircraftHeading + aircraftHeadingMagVar);
                     crossingRoute = crossRouter.FindCrossComponentPath(
                         crossStart.NodeId, destinationNodeId, taxiwaySequence,
                         isRunwayDestination, TaxiRouter.UNCHARTED_CROSSING_MAX_M,
@@ -524,7 +531,7 @@ public partial class TaxiGuidanceManager
             bool attemptLeadIn = false;
             double leadInGap = 0;
             TaxiNode? startNode = null;
-            var router = new TaxiRouter(_graph);
+            var router = new TaxiRouter(_graph) { EntryPicked = _runwayEntryPicked };
             TaxiRoute? route;
             int routeStartNodeId;
             TaxiLeadIn.LeadInInfo leadIn = default;
@@ -534,6 +541,7 @@ public partial class TaxiGuidanceManager
             int settledStartNodeId = 0;
             // The start picked on the aircraft's own runway [RTE-37]; 0 for every other start.
             int runwayStartNodeId = 0;
+            bool startsAtHold = false;   // RouteStartAtHold moved the start one node back
 
             if (isCrossComponentRoute)
             {
@@ -578,6 +586,12 @@ public partial class TaxiGuidanceManager
                 settledStartNodeId = runwayStart.NodeId;
             }
 
+            // From here on every cleared route is built from the aircraft: one that would open by turning it round goes
+            // on ahead instead where that reaches the clearance too [RTE-49], never from runway pavement. A runway start has
+            // its own order (ahead before behind), and a landing-exit route its own retry below.
+            if (runwayStart == null && string.IsNullOrEmpty(startTaxiwayName) && !landingRolloutRoute)
+                router.Aircraft = StraightOnFrom(aircraftLat, aircraftLon, headingTrue);
+
             firstTwNode = runwayStart == null && firstCleared != null
                 ? SelectFirstTaxiwayEntry(aircraftLat, aircraftLon, headingTrue, firstCleared, destComponentId, destinationNodeId)
                 : null;
@@ -596,25 +610,61 @@ public partial class TaxiGuidanceManager
                 clearanceEntry = leadInEntry;
             if (clearanceEntry != null && taxiwaySequence is { Count: > 1 })
             {
-                // From a runway start the full clearance's route was built just above: Count starts from it.
-                int undriven = UndrivenClearanceStart.Count(
-                    router, clearanceEntry.NodeId, destinationNodeId, taxiwaySequence, isRunwayDestination, out var settled,
-                    fullClearanceRoute: runwayStart != null ? runwayStartRoute : null);
-                // Only a Turn pick keeps a first taxiway in: a stop a step entered keyed to one is kept with no row
-                // below, looked for along the whole route. The step list keeps a finished Via step in front of a stop
-                // still ahead, and a stop keyed to it once kept that taxiway, so the route went back along it behind
-                // the aircraft.
-                bool leaveOut = undriven > 0
-                    // A Turn pick on the first taxiway that stays names the turn from one that would go.
-                    && UndrivenClearanceStart.TurnPicksAllow(undriven, turnPicks?.Keys)
-                    // A runway start keeps its own rule: the route taken must not come back onto the runway.
-                    && (runwayStart == null || !RouteRunwayStart.RouteReturnsToRunway(
-                            runwayShapes!, settled!.Segments, aircraftLat, aircraftLon, headingTrue));
-                // The route just built is the one the start from this node builds below.
-                if (undriven == 0 || leaveOut)
+                TaxiNode entry = clearanceEntry;
+                List<string> cleared = taxiwaySequence;
+                int undriven = 0;
+                bool leaveOut = false;
+                JudgeStart();
+                // The way straight on [RTE-49] can be too long a lead-in where the route that turns round is not: a turn-round on
+                // the pavement is still better than a straight line over the grass. Judged here, before anything is left out: the
+                // route the pilot then gets can turn back at a taxiway the way straight on drove, or drive one it did not.
+                if (router.Aircraft != null
+                    && LeadInRefused(settledRoute, cleared[leaveOut ? undriven : 0]))
                 {
-                    settledRoute = settled;
-                    settledStartNodeId = clearanceEntry.NodeId;
+                    router.Aircraft = null;
+                    JudgeStart();
+                }
+
+                void JudgeStart()
+                {
+                    // From a runway start the full clearance's route was built just above: Count starts from it.
+                    undriven = UndrivenClearanceStart.Count(
+                        router, entry.NodeId, destinationNodeId, cleared, isRunwayDestination, out var settled,
+                        fullClearanceRoute: runwayStart != null ? runwayStartRoute : null);
+                    // Only a Turn pick keeps a first taxiway in: a stop a step entered keyed to one is kept with no row
+                    // below, looked for along the whole route. The step list keeps a finished Via step in front of a stop
+                    // still ahead, and a stop keyed to it once kept that taxiway, so the route went back along it behind
+                    // the aircraft.
+                    leaveOut = undriven > 0
+                        // A Turn pick on the first taxiway that stays names the turn from one that would go.
+                        && UndrivenClearanceStart.TurnPicksAllow(undriven, turnPicks?.Keys)
+                        // A runway start keeps its own rule: the route taken must not come back onto the runway.
+                        && (runwayStart == null || !RouteRunwayStart.RouteReturnsToRunway(
+                                runwayShapes!, settled!.Segments, aircraftLat, aircraftLon, headingTrue));
+                    // The route just built is the one the start from this node builds below; a taxiway kept for a Turn
+                    // pick needs the full clearance's.
+                    if (undriven == 0 || leaveOut)
+                    {
+                        settledRoute = settled;
+                        settledStartNodeId = entry.NodeId;
+                    }
+                    else if (runwayStart == null)
+                    {
+                        settledRoute = router.FindConstrainedPath(entry.NodeId, destinationNodeId, cleared,
+                            destinationIsRunway: isRunwayDestination);
+                        settledStartNodeId = entry.NodeId;
+                    }
+                }
+
+                // Whether the start below would refuse this route as a lead-in onto the first taxiway that stays.
+                bool LeadInRefused(TaxiRoute? judged, string firstStaying)
+                {
+                    if (judged is not { Segments.Count: > 0 }) return true;
+                    if (SelectFirstTaxiwayEntry(aircraftLat, aircraftLon, headingTrue, firstStaying, destComponentId, destinationNodeId)
+                        is not { } onFirst || onFirst.NodeId == entry.NodeId) return false;
+                    double gap = TaxiGraph.FastDistanceMeters(aircraftLat, aircraftLon, onFirst.Latitude, onFirst.Longitude);
+                    return gap > TaxiLeadIn.TriggerMeters && !TaxiLeadIn.IsAcceptable(
+                        TaxiLeadIn.Extract(judged, firstStaying).DistanceMeters, gap, judged.ConstrainedFallbackReason);
                 }
                 if (leaveOut)
                 {
@@ -709,6 +759,11 @@ public partial class TaxiGuidanceManager
                 startNode ??= _graph.FindNearestNodeInDirection(
                     aircraftLat, aircraftLon, aircraftHeading,
                     requiredComponentId: destComponentId, excludeBridgeOnlyStandStubs: true);
+                // The network's nearest node to a runway no taxiway reaches can be the stand the aircraft is on (BGBW, CYPH, CYVP).
+                if (isRunwayDestination && startNode?.NodeId == destinationNodeId)
+                    startNode = _graph.FindNearestNodeInDirection(
+                        aircraftLat, aircraftLon, aircraftHeading,
+                        requiredComponentId: destComponentId, excludeBridgeOnlyStandStubs: true, ownStandCounts: false);
             }
             if (startNode == null)
             {
@@ -738,6 +793,26 @@ public partial class TaxiGuidanceManager
                         return RouteReachabilityMessages.DestinationNotConnected(destinationName);
                 }
                 return Fail("Could not find a nearby taxiway node.");
+            }
+
+            // On the destination stand's own lead-in the nearest node ahead is the stand itself: start where the lead-in does.
+            if (!isRunwayDestination && startNode.NodeId == destinationNodeId && taxiwaySequence is not { Count: > 0 }
+                && !_graph.IsAtThisStand(destinationNodeId, aircraftLat, aircraftLon, aircraftHeading))
+                startNode = _graph.StandLeadInStart(destinationNodeId, aircraftLat, aircraftLon, toPad: destinationHeading.HasValue) ?? startNode;
+
+            // Where the aircraft already waits for the destination runway the nearest node is the stop itself, which a
+            // route that starts there cannot stop at: start one node back.
+            if (isRunwayDestination && !landingRolloutRoute && runwayStart == null && !attemptLeadIn
+                && string.IsNullOrEmpty(startTaxiwayName))
+            {
+                var beforeLine = RouteStartAtHold.Find(_graph, startNode,
+                    destinationName.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase) ? destinationName.Substring(7).Trim() : null,
+                    _graph.Nodes.GetValueOrDefault(destinationNodeId), _holdingPointHoldNodeId, firstCleared,
+                    aircraftLat, aircraftLon, headingTrue);
+                startsAtHold = beforeLine.NodeId != startNode.NodeId;
+                if (startsAtHold)
+                    _guidanceLog.Info($"Route start at the runway's hold {startNode.NodeId}: from node {beforeLine.NodeId} instead");
+                startNode = beforeLine;
             }
 
             // Calculate route.
@@ -849,6 +924,20 @@ public partial class TaxiGuidanceManager
                     accepted = TaxiLeadIn.IsAcceptable(
                         leadIn.DistanceMeters, leadInGap, route.ConstrainedFallbackReason);
                 }
+                // The way straight on [RTE-49] too long a lead-in onto a lone cleared taxiway: the route that turns round
+                // is judged instead. (With more than one it was, where the taxiways to leave out were counted.)
+                if (!accepted && router.Aircraft != null)
+                {
+                    router.Aircraft = null;
+                    if (router.FindConstrainedPath(startNode!.NodeId, destinationNodeId, taxiwaySequence!,
+                            destinationIsRunway: isRunwayDestination) is { Segments.Count: > 0 } turning)
+                    {
+                        route = turning;
+                        leadIn = TaxiLeadIn.Extract(route, firstCleared!);
+                        accepted = TaxiLeadIn.IsAcceptable(
+                            leadIn.DistanceMeters, leadInGap, route.ConstrainedFallbackReason);
+                    }
+                }
                 if (!accepted)
                 {
                     // Couldn't build a sensible lead-in (route empty, router fell back,
@@ -872,6 +961,8 @@ public partial class TaxiGuidanceManager
                 // reachability classes (PR #238 review, Task 7 Defect A) -- only DestinationNotConnected
                 // gets the named refusal; LeavingUnconnectedPosition still falls through to the generic
                 // message below, unchanged from before this fix.
+                // Asked now: the rollback puts back the graph from before this call, none on the session's first route.
+                bool atStand = !isRunwayDestination && _graph.IsAtThisStand(destinationNodeId, aircraftLat, aircraftLon, aircraftHeading);
                 if (LoadRefusalRollback.ShouldRestore(reachability))
                 {
                     _guidanceLog.Info($"Reachability: refused dest=\"{destinationName}\" class={reachability} " +
@@ -880,7 +971,9 @@ public partial class TaxiGuidanceManager
                     if (reachability == ReachabilityClass.DestinationNotConnected)
                         return RouteReachabilityMessages.DestinationNotConnected(destinationName);
                 }
-                return Fail("Could not calculate a route to the destination.");
+                return Fail(atStand
+                    ? $"You are already at {RouteReachabilityMessages.SpokenDestinationName(destinationName)}."
+                    : "Could not calculate a route to the destination.");
             }
 
             // The aircraft is not on the destination's piece of network, so the route starts with a
@@ -1067,7 +1160,8 @@ public partial class TaxiGuidanceManager
                         // the parallel taxiway across the infield.
                         KeepRouteStart: RouteReachability.IsOffDestinationNetwork(reachability) || runwayStartNodeId != 0,
                         Log: m => _guidanceLog.Info(m),   // the applier's lines start "Turn pick row ..."
-                        LegEndCrossedTaxiways: legEndCrossedTaxiways));
+                        LegEndCrossedTaxiways: legEndCrossedTaxiways,
+                        RunwayEntryPicked: _runwayEntryPicked));
                     if (!ReferenceEquals(turnPickResult.Route, route))
                     {
                         route = turnPickResult.Route;
@@ -1246,7 +1340,7 @@ public partial class TaxiGuidanceManager
             _routeEndVerdict = RunwayReachVerdict.Reaches;
             if (isRunwayDestination && _hasLineupTarget)
             {
-                var reach = RunwayReachGate.Evaluate(
+                var reach = RunwayReachGate.WithEntryStub(RunwayReachGate.Evaluate(
                     isRunwayDestination: true,
                     DestinationCrossTrackMeters(destinationNodeId), RUNWAY_REACH_MAX_CROSS_M,
                     routeReachedDestination,
@@ -1254,7 +1348,7 @@ public partial class TaxiGuidanceManager
                         RouteEndIsRunwayHold(preTruncationEndNode, destinationName),
                     preTruncationEndNode != null,
                     () => RouteEndWalkToRunwayMeters(preTruncationEndNode!, destinationName),
-                    RUNWAY_REACH_MAX_WALK_M);
+                    RUNWAY_REACH_MAX_WALK_M), EntryStubMeetsRunwayNearEntry(route, destinationName, destinationNodeId));
 
                 _routeReachesRunway = reach.Verdict == RunwayReachVerdict.Reaches;
                 _routeEndsFarFromRunway = RunwayReachGate.EndsFarFromRunway(
@@ -1342,7 +1436,8 @@ public partial class TaxiGuidanceManager
                 double startGapM = TaxiGraph.FastDistanceMeters(
                     aircraftLat, aircraftLon, firstRouteNode.Latitude, firstRouteNode.Longitude);
                 // A start picked on the aircraft's own runway is a roll along it, not a far-away route.
-                if (startGapM > RouteStartGate.FAR_START_WARN_M && _routeStartGapMeters <= 0.0)
+                if (startGapM > RouteStartGate.FAR_START_WARN_M && _routeStartGapMeters <= 0.0
+                    && !(startsAtHold && RouteStartAtHold.IsOnSegment(firstRouteNode, route.Segments[0].ToNode, aircraftLat, aircraftLon)))
                     routeStartWarning =
                         $"Warning: the route begins {FormatDistance(startGapM)} from your position.";
             }
@@ -1398,9 +1493,10 @@ public partial class TaxiGuidanceManager
             // "left"/"right" can contradict the pan and a blind pilot has nothing to break
             // the tie. That is enforced structurally, not by similarity: this calls the very
             // method the per-frame tone site calls (ComputeSteeringHeadingError), against
-            // the route and segment cursor just assigned above (AdoptRoute,
-            // _currentSegmentIndex = 0) — so it reads the look-ahead walk target the tone
-            // will read on its first frame, degenerate-segment guard and all. Do not
+            // the route just adopted (AdoptRoute) and the segment the first frames will settle
+            // on from the cursor assigned above (SegmentAtStandstill, which can lie past
+            // segment 0) — so it reads the look-ahead walk target the tone will steer by once
+            // they have, degenerate-segment guard and all. Do not
             // "simplify" this back to route.Segments[0].BearingDegrees: that is a different
             // number (35° apart on the live KATL route) and the walk exists precisely
             // because raw navdata segment bearings are unrepresentative.
@@ -1442,6 +1538,7 @@ public partial class TaxiGuidanceManager
             _lastSpeedWarningTime = DateTime.MinValue;
             _lastIncursionWarningTime = DateTime.MinValue;
             _offRouteSince = DateTime.MinValue;
+            _turnTowardRoute.Reset();
             _hasJoinedRoute = false;
             _minPerpWhileUnjoinedM = double.MaxValue;
             _lastSegmentAdvanceTime = DateTime.MinValue;
@@ -1476,7 +1573,8 @@ public partial class TaxiGuidanceManager
             // avoid stepping on rollout instructions, but the form still
             // wants the text).
             {
-                string summary = BuildRouteSummary(route, isRunwayDestination, leadIn, firstCleared);
+                string summary = BuildRouteSummary(route, isRunwayDestination, leadIn, firstCleared, aircraftLat, aircraftLon,
+                    !isRunwayDestination && destinationThresholdLat is { } standLat && destinationThresholdLon is { } standLon ? (standLat, standLon) : null);
                 if (!string.IsNullOrEmpty(runwayHoldShortWarning))
                     summary = summary + " " + runwayHoldShortWarning;
                 if (!string.IsNullOrEmpty(reversedEntryNote))
@@ -1730,6 +1828,7 @@ public partial class TaxiGuidanceManager
         bool BacktrackDeparture,
         bool BacktrackDepApproachAnnounced,
         int HoldingPointHoldNodeId,
+        bool RunwayEntryPicked,
         bool IsRunwayLineup,
         Navigation.ProgressiveTerminator? ProgressiveTerminator,
         double LineupTargetLat,
@@ -1750,7 +1849,7 @@ public partial class TaxiGuidanceManager
     private LoadRouteRollback CaptureLoadRouteRollback() => new(
         _dataProvider, _destinationNodeId, _destinationName, _icao, _originalTaxiwaySequence,
         _preferIlsHold, _backtrackDeparture, _backtrackDepApproachAnnounced, _holdingPointHoldNodeId,
-        _isRunwayLineup, _progressiveTerminator, _lineupTargetLat, _lineupTargetLon,
+        _runwayEntryPicked, _isRunwayLineup, _progressiveTerminator, _lineupTargetLat, _lineupTargetLon,
         _lineupHeadingMag, _lineupHeadingTrue, _hasLineupTarget, _autoActivateFired,
         _postHighSpeedExitMinBearing, _graph, _graphGeneration, _turnBlockedNodes, _clearedCrossings,
         _pastHoldLines, _clearanceProgress, _legEndAtTurnStart);
@@ -1766,6 +1865,7 @@ public partial class TaxiGuidanceManager
         _backtrackDeparture = r.BacktrackDeparture;
         _backtrackDepApproachAnnounced = r.BacktrackDepApproachAnnounced;
         _holdingPointHoldNodeId = r.HoldingPointHoldNodeId;
+        _runwayEntryPicked = r.RunwayEntryPicked;
         _isRunwayLineup = r.IsRunwayLineup;
         _progressiveTerminator = r.ProgressiveTerminator;
         _lineupTargetLat = r.LineupTargetLat;
@@ -1814,37 +1914,35 @@ public partial class TaxiGuidanceManager
     }
 
     /// <summary>
-    /// Advances _currentSegmentIndex to the segment closest to the aircraft's current position.
-    /// Only moves forward (never backward). Handles segment skipping when updates are sparse.
+    /// The segment nearest the aircraft among <paramref name="from"/> and the five after it, by the distance to its
+    /// nearer end: <see cref="AdvanceToNearestSegment"/>'s scan, shared with <see cref="SegmentAtStandstill"/>.
     /// </summary>
-    private void AdvanceToNearestSegment(double lat, double lon, double headingTrue)
+    internal static int NearestSegmentAhead(IReadOnlyList<TaxiRouteSegment> segments, int from,
+        double lat, double lon, double headingTrue, out double distanceM)
     {
-        if (_route == null) return;
-
-        int bestIdx = _currentSegmentIndex;
-        double bestDist = double.MaxValue;
+        int bestIdx = from;
+        distanceM = double.MaxValue;
 
         // Hairpin guard — see ADVANCE_TRACKING_CROSS_M.
         bool trackingShortOfEnd = false;
-        if (_currentSegmentIndex < _route.Segments.Count)
+        if (from < segments.Count)
         {
-            AlongTrackToSegmentEnd(lat, lon, _route.Segments[_currentSegmentIndex],
-                out double alongRemM, out double crossM);
+            AlongTrackToSegmentEnd(lat, lon, segments[from], out double alongRemM, out double crossM);
             trackingShortOfEnd = alongRemM > ADVANCE_GUARD_MIN_REMAINING_M
                                  && Math.Abs(crossM) <= ADVANCE_TRACKING_CROSS_M;
         }
         bool sharpJunctionAhead = trackingShortOfEnd
-            && _currentSegmentIndex + 1 < _route.Segments.Count
-            && Math.Abs(_route.Segments[_currentSegmentIndex + 1].TurnAngleDegrees) >= ADVANCE_MAX_HEADING_OFF_DEG
-            && Math.Abs(_route.Segments[_currentSegmentIndex + 1].TurnAngleDegrees) < ADVANCE_GUARD_MAX_TURN_DEG;
+            && from + 1 < segments.Count
+            && Math.Abs(segments[from + 1].TurnAngleDegrees) >= ADVANCE_MAX_HEADING_OFF_DEG
+            && Math.Abs(segments[from + 1].TurnAngleDegrees) < ADVANCE_GUARD_MAX_TURN_DEG;
 
         // Look at current segment and up to 5 segments ahead
-        int lookAhead = Math.Min(_currentSegmentIndex + 6, _route.Segments.Count);
-        for (int i = _currentSegmentIndex; i < lookAhead; i++)
+        int lookAhead = Math.Min(from + 6, segments.Count);
+        for (int i = from; i < lookAhead; i++)
         {
-            var seg = _route.Segments[i];
+            var seg = segments[i];
 
-            if (i > _currentSegmentIndex && sharpJunctionAhead
+            if (i > from && sharpJunctionAhead
                 && Math.Abs(NormalizeAngle(seg.BearingDegrees - headingTrue)) > ADVANCE_MAX_HEADING_OFF_DEG)
                 continue;
 
@@ -1854,12 +1952,62 @@ public partial class TaxiGuidanceManager
                 lat, lon, seg.FromNode.Latitude, seg.FromNode.Longitude);
             double dist = Math.Min(distToEnd, distToStart);
 
-            if (dist < bestDist)
+            if (dist < distanceM)
             {
-                bestDist = dist;
+                distanceM = dist;
                 bestIdx = i;
             }
         }
+        return bestIdx;
+    }
+
+    /// <summary>
+    /// The segment the next position frames move the cursor to from <paramref name="from"/> while the aircraft stands still:
+    /// the scan of <see cref="AdvanceToNearestSegment"/>, its pin breaker and the capture radius, repeated until nothing
+    /// moves. It starts at the cursor as the frames do: 0 on a fresh route, the segment just anchored at a landing-exit
+    /// handoff, which a walk from 0 would not reach past a hold short or a far stretch already behind. For the route-start turn cue, which must speak of the segment the tone will steer by: a route can begin
+    /// beside the aircraft and come past it (OMDB M11, 2026-12-26: words from segment 0, tone from segment 6). It never
+    /// steps past a hold short.
+    /// </summary>
+    internal static int SegmentAtStandstill(IReadOnlyList<TaxiRouteSegment> segments, int from,
+        double lat, double lon, double headingTrue)
+    {
+        if (segments.Count == 0) return 0;
+        double[] lats = [.. segments.Select(s => s.FromNode.Latitude), segments[^1].ToNode.Latitude];
+        double[] lons = [.. segments.Select(s => s.FromNode.Longitude), segments[^1].ToNode.Longitude];
+
+        int at = from;
+        while (at < segments.Count - 1)
+        {
+            if (segments[at].IsHoldShortPoint) return at;
+
+            int next = NearestSegmentAhead(segments, at, lat, lon, headingTrue, out double distanceM);
+            if (distanceM > SEGMENT_ADVANCE_MAX_DIST_M) next = at;
+            if (next == at)
+            {
+                bool captured = TaxiGraph.FastDistanceMeters(lat, lon,
+                    segments[at].ToNode.Latitude, segments[at].ToNode.Longitude) < WAYPOINT_CAPTURE_RADIUS_M;
+                if (!captured && !GuidanceGeometry.HasPassedOntoNextSegment(lats, lons, at, lat, lon, SEGMENT_PASS_ADVANCE_MAX_CROSS_M))
+                    return at;
+                next = at + 1;
+            }
+
+            for (int i = at; i < next; i++)
+                if (segments[i].IsHoldShortPoint) return i;
+            at = next;
+        }
+        return at;
+    }
+
+    /// <summary>
+    /// Advances _currentSegmentIndex to the segment closest to the aircraft's current position.
+    /// Only moves forward (never backward). Handles segment skipping when updates are sparse.
+    /// </summary>
+    private void AdvanceToNearestSegment(double lat, double lon, double headingTrue)
+    {
+        if (_route == null) return;
+
+        int bestIdx = NearestSegmentAhead(_route.Segments, _currentSegmentIndex, lat, lon, headingTrue, out double bestDist);
 
         // Endpoint-tie pin breaker (KLAS 26R, 2026-08-20). The scan above measures
         // ENDPOINT distance, and the current segment shares its end node with the
@@ -2040,9 +2188,7 @@ public partial class TaxiGuidanceManager
         double offNose = Math.Abs(TaxiGraph.NormalizeAngle(
             NavigationCalculator.CalculateBearing(aircraftLat, aircraftLon, nearest.Latitude, nearest.Longitude) - headingTrue));
         if (!RouteStartAnchorLaw.NearestIsBehind(nearestM, offNose)) return nearest;
-        bool atStand = _graph.Nodes.Values.Any(n => n.Type == TaxiNodeType.Parking
-            && TaxiGraph.FastDistanceMeters(aircraftLat, aircraftLon, n.Latitude, n.Longitude) <= RouteStartAnchorLaw.StandRadiusMetres);
-        if (atStand) return nearest;
+        if (IsAtStand(aircraftLat, aircraftLon)) return nearest;
         var ahead = _graph.FindNearestNodeInDirection(
             aircraftLat, aircraftLon, headingTrue, requiredComponentId: destComponentId, excludeBridgeOnlyStandStubs: true);
         if (ahead == null || ahead.NodeId == nearest.NodeId) return nearest;
@@ -2052,6 +2198,18 @@ public partial class TaxiGuidanceManager
                           $"behind ({nearestM:F0} m, {offNose:F0} deg off the nose)");
         return ahead;
     }
+
+    private bool IsAtStand(double lat, double lon)
+        => _graph!.Nodes.Values.Any(n => n.Type == TaxiNodeType.Parking
+            && TaxiGraph.FastDistanceMeters(lat, lon, n.Latitude, n.Longitude) <= RouteStartAnchorLaw.StandRadiusMetres);
+
+    /// <summary>The aircraft for <see cref="TaxiRouter.Aircraft"/>: null at a stand, where "ahead" is the terminal
+    /// and the pushback turns the aircraft, and on runway pavement, where it is a run along the runway. No runway gate
+    /// sees that one: a route that starts on the pavement does not enter it (KNZY "B2, G" to a runway, 255 m for 40).</summary>
+    private RouteAircraft? StraightOnFrom(double lat, double lon, double headingTrue)
+        => LegacyTurnRoundForHarness || IsAtStand(lat, lon)
+            || RunwayPavement.IsOnPavement(lat, lon, _graph!.RunwayCenterlines)
+            ? null : new RouteAircraft(lat, lon, headingTrue);
 
     /// <summary>
     /// Attempts to recalculate the route from the current position to the destination.
@@ -2264,7 +2422,7 @@ public partial class TaxiGuidanceManager
         // it (the holding-point pin below re-routes on it) and the kept-tail route when that is the one.
         (TaxiRoute? Route, TaxiRouter Router, TaxiRoute? KeptTail) BuildRecalcFrom(int startNodeId)
         {
-            var r = new TaxiRouter(_graph);
+            var r = new TaxiRouter(_graph) { EntryPicked = _runwayEntryPicked };
             TaxiRoute? kept = null;
             if (turnPicksInPlay)
             {
@@ -2284,7 +2442,7 @@ public partial class TaxiGuidanceManager
             if ((built == null || built.Segments.Count == 0) && r.BlockedNodes.Count > 0)
             {
                 _guidanceLog.Info($"Turn pick: recalc found no route with {r.BlockedNodes.Count} blocked node(s); retrying without them");
-                r = new TaxiRouter(_graph);
+                r = new TaxiRouter(_graph) { EntryPicked = _runwayEntryPicked };
                 built = BuildNormalRecalcRoute(r, startNodeId);
             }
             return (built, r, kept);
@@ -2708,14 +2866,14 @@ public partial class TaxiGuidanceManager
         // inside the walk probe never runs for a recalc that is thrown away.
         if (_isRunwayLineup)
         {
-            var reach = RunwayReachGate.Evaluate(
+            var reach = RunwayReachGate.WithEntryStub(RunwayReachGate.Evaluate(
                 isRunwayDestination: true,
                 DestinationCrossTrackMeters(_destinationNodeId), RUNWAY_REACH_MAX_CROSS_M,
                 recalcReachedDestination,
                 recalcEndNode != null && RouteEndIsRunwayHold(recalcEndNode, _destinationName),
                 recalcEndNode != null,
                 () => RouteEndWalkToRunwayMeters(recalcEndNode!, _destinationName),
-                RUNWAY_REACH_MAX_WALK_M);
+                RUNWAY_REACH_MAX_WALK_M), EntryStubMeetsRunwayNearEntry(newRoute, _destinationName, _destinationNodeId));
             _routeReachesRunway = reach.Verdict == RunwayReachVerdict.Reaches;
             _routeEndsFarFromRunway = RunwayReachGate.EndsFarFromRunway(
                 reach, RouteEndCrossTrackMeters(recalcEndNode));
@@ -2948,7 +3106,7 @@ public partial class TaxiGuidanceManager
                 return;
 
             case TaxiwayChangeGate.Decision.SpeakNow:
-                AnnounceInstruction($"Taxiway {newTaxiwayName}.");
+                AnnounceInstruction($"Taxiway {newTaxiwayName}.", followsTurn: true);
                 _lastAnnouncedTaxiway = newTaxiwayName!;
                 // Supersedes anything still waiting from an earlier deferral: the pilot is
                 // about to hear the newest name directly, so a stale intermediate one must
@@ -3014,7 +3172,7 @@ public partial class TaxiGuidanceManager
         _pendingTaxiwayAnnouncement = null; // one-shot delivery either way
         if (TaxiwayChangeGate.ShouldSpeakDeferred(pending, currentTaxiwayName, _lastAnnouncedTaxiway))
         {
-            AnnounceInstruction($"Taxiway {pending}.");
+            AnnounceInstruction($"Taxiway {pending}.", followsTurn: true);
             // Only now -- actually spoken -- does it become the dedupe record (Minor 1).
             _lastAnnouncedTaxiway = pending;
         }
@@ -3262,7 +3420,7 @@ public partial class TaxiGuidanceManager
         // ILS-critical-area holds run 90–107.5 m. 60 m is a conservative
         // middle ground that keeps the aircraft off the runway for any code
         // short of a full CAT II/III ILS hold.
-        const double SYNTHETIC_BACKOFF_M = 60.0;
+        const double SYNTHETIC_BACKOFF_M = RouteStartAtHold.SyntheticBackoffMetres;
         // Backoff reference: the point where the route MEETS THE RUNWAY — the destination
         // node — NOT the lineup point. For an ordinary full-length departure the two
         // coincide, so this is a no-op there. They diverge by hundreds of metres on three
@@ -3309,7 +3467,8 @@ public partial class TaxiGuidanceManager
             ? new List<(double Lat, double Lon)>(carriedStub) : null;
         route.RunwayEntryStubAlsoOn = carriedEntryStub != null
             ? new List<string>(carriedEntryStub.RunwayEntryStubAlsoOn) : new List<string>();
-        if (truncateAt >= 0 && truncateAt < route.Segments.Count - 1)
+        bool cutsTail = truncateAt >= 0 && truncateAt < route.Segments.Count - 1;
+        if (cutsTail || (truncateAt >= 0 && route.RunwayEntryStub == null))
         {
             // Keep what is cut: the entry stub the lineup tone follows onto the runway.
             var stub = new List<(double Lat, double Lon)>();
@@ -3319,8 +3478,25 @@ public partial class TaxiGuidanceManager
             // "reaches" the runway at a node far to its side (KVPS 12: 900 m off) has a tail that
             // leads AWAY from the runway, and following it would take the pilot away too.
             var alsoOn = RunwaysOnEntryStub(stub.Count >= 2 ? stub : null, destDesignator, out bool reachesRunway);
+            // A tail that stops short of the runway (OTHH 34R via A: the destination node lies 7 m
+            // beside the pavement), or none at all because the destination node IS the hold, is
+            // continued along the entry's own taxiway to the pavement.
+            if (!reachesRunway && destDesignator != null && _graph != null
+                && Navigation.EntryStubOnward.Find(_graph, route, truncateAt, destDesignator, _lineupHeadingTrue, entryNode) is { } onward)
+            {
+                stub.AddRange(onward);
+                alsoOn = RunwaysOnEntryStub(stub, destDesignator, out reachesRunway);
+                double stubMeters = 0;
+                for (int i = 1; i < stub.Count; i++)
+                    stubMeters += TaxiGraph.FastDistanceMeters(stub[i - 1].Lat, stub[i - 1].Lon, stub[i].Lat, stub[i].Lon);
+                _guidanceLog.Info($"Entry stub continued along the taxiway: hold node {route.Segments[truncateAt].ToNode?.NodeId}, " +
+                    $"{onward.Count} points on, to {onward[^1].Lat:F6},{onward[^1].Lon:F6}, {stubMeters:F0} m in all, reaches {destinationName}: {reachesRunway}");
+            }
             route.RunwayEntryStub = reachesRunway ? stub : null;
             route.RunwayEntryStubAlsoOn = reachesRunway ? alsoOn : new List<string>();
+        }
+        if (cutsTail)
+        {
             route.Segments.RemoveRange(truncateAt + 1, route.Segments.Count - truncateAt - 1);
             double total = 0;
             foreach (var s in route.Segments) total += s.DistanceMeters;
@@ -3370,6 +3546,16 @@ public partial class TaxiGuidanceManager
                 // point A2 …" — the pilot hears the stop is the line they named.
                 ? $"{destinationName} at holding point {_holdingPointName}"
                 : destinationName;
+    }
+
+    /// <summary>Whether the route's entry stub settles that it reaches its runway ([STR-19]).</summary>
+    private bool EntryStubMeetsRunwayNearEntry(TaxiRoute route, string destinationName, int destinationNodeId)
+    {
+        string? designator = destinationName.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase)
+            ? destinationName.Substring(7).Trim() : null;
+        Database.Models.TaxiNode? entry = null;
+        if (destinationNodeId != 0) _graph?.Nodes.TryGetValue(destinationNodeId, out entry);
+        return Navigation.EntryStubOnward.MeetsRunwayNearEntry(_graph, route.RunwayEntryStub, designator, _lineupHeadingTrue, entry);
     }
 
     /// <summary>
@@ -4262,10 +4448,13 @@ public partial class TaxiGuidanceManager
     /// <summary>Virtual-pilot harness only: keep the short way round on an opening near-reversal for A/B measurement. Never set in the app.</summary>
     internal static bool LegacyTurnSideForHarness;
 
+    /// <summary>Virtual-pilot harness only: keep a cleared route that opens by turning the aircraft round for A/B measurement. Never set in the app.</summary>
+    internal static bool LegacyTurnRoundForHarness;
+
     /// <summary>How far back along the route a destination hold found on runway pavement may move.</summary>
     private const double HOLD_OFF_PAVEMENT_LOOKBACK_M = 200.0;
     /// <summary>A hold this close (route distance) to the runway entry is its hold line whatever it is labelled.</summary>
-    private const double DEST_HOLD_NEAR_M = 200.0;
+    private const double DEST_HOLD_NEAR_M = RouteStartAtHold.DestinationHoldNearMetres;
     /// <summary>No hold further back than this (route distance) from the runway entry is the destination's hold line.</summary>
     private const double DEST_HOLD_MAX_BACK_M = 1000.0;
 

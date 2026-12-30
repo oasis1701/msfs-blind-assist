@@ -18,6 +18,7 @@ public sealed class GsxGate
     public double? StopLongitude { get; set; }              // parkingsystem_stopposition lon
     public double? StopHeading { get; set; }                // parkingsystem_stopposition heading
     public bool HasJetway { get; set; }
+    public bool IgnorePreferredExit { get; set; }           // "ignorepreferredexit"
     public int GsxType { get; set; }                        // raw .ini "type" (fallback only)
     public double? MaxWingspanMeters { get; set; }          // "maxwingspan" — primary size source
     public string VdgsType { get; set; } = string.Empty;    // "parkingsystem" (e.g. SafeDockT42, Marshaller)
@@ -31,4 +32,19 @@ public sealed class GsxGate
     /// Used by docking guidance as the engage range instead of the fixed 50 m default.
     /// </summary>
     public double? GateDistanceThreshold { get; set; }
+
+    /// <summary>"rectlength" and "rectwidth" (metres): the rectangle in which GSX counts an aircraft as parked, used only when both are set ([DCK-18]).</summary>
+    public double? RectLength { get; set; }
+    public double? RectWidth { get; set; }
+
+    /// <summary>
+    /// The group a GSX <c>.py</c> profile lists this section's stand in: "GATE_E" for [gate e 4],
+    /// "E_PARKING" for [e parking 200], "PARKING" for [parking 12]. <see cref="Concourse"/> alone does
+    /// not tell them apart ([DCK-47]).
+    /// </summary>
+    public string ParkingGroup { get; set; } = string.Empty;
+
+    /// <summary>The number in "stoptable" (0: none) and the table it names: where each aircraft type stops ([DCK-49]).</summary>
+    public int StopTableNumber { get; set; }
+    public Services.Gsx.GsxStopTable? StopTable { get; set; }
 }

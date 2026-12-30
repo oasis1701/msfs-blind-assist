@@ -236,6 +236,95 @@ public class SayIntentionsDestinationCandidatesTests
         Assert.Equal("24", candidates[0].Identifier);
     }
 
+    /// <summary>OTHH, 2026-12-27: pushed back from C8 for a departure while flight.json still held the last landing's
+    /// gate (flight_destination OTHH, assigned_gate "Gate B9"). Ground: "Taxi to holding point runway 34L via W1, J, L.",
+    /// taxi_route "W1, J, L, RWY34L". The import seated gate B9 and led 5.6 km round the airport.</summary>
+    private static SayIntentionsFlightContext OthhStandingArrival() => new()
+    {
+        Destination = "OTHH",
+        AssignedGate = "Gate B9",
+        DepartureRunway = "34L",
+        ArrivalRunway = "34R",
+        ClearedForLanding = "34R"
+    };
+
+    [Theory]
+    [InlineData("Taxi to holding point runway 34L via W1, J, L.")]
+    [InlineData("Emirates 844 Super, taxi to the holding point of runway three four left via W1, J, L.")]
+    [InlineData("Taxi to holding point 34L via W1, J, L.")]
+    [InlineData("Taxi to runway 34L via W1, J, L.")]
+    // The holding point named before the runway, and the usual wording in the United States.
+    [InlineData("Taxi to holding point L, runway 34L, via W1, J, L.")]
+    [InlineData("Taxi to holding point Lima 2 runway 34L via W1, J, L.")]
+    [InlineData("Runway 34L taxi via W1, J, L.")]
+    [InlineData("Emirates 844 Super, runway 34L, taxi via W1, J, L, hold short of runway 34R.")]
+    [InlineData("Runway three four left, taxi via W1, J, L.")]
+    [InlineData("Taxi via W1, J, L to holding point runway 34L.")]
+    [InlineData("Taxi via W1, J, L, holding point runway 34L.")]
+    [InlineData("Taxi via W1, J, L to runway 34L.")]
+    [InlineData("Taxi holding point runway 34L via W1, J, L.")]
+    [InlineData("Runway 34L at L2, taxi via W1, J, L.")]
+    [InlineData("Runway 34L. Taxi via W1, J, L.")]
+    [InlineData("Taxi to holding point Lima 2 for departure runway 34L via W1, J, L.")]
+    public void A_departure_clearance_wins_over_the_last_landings_gate(string clearance)
+    {
+        var (candidates, arrivalGate) = MainForm.BuildSayIntentionsDestinationCandidates(
+            OthhStandingArrival(), parkingName: "Gate B9", clearance, "OTHH",
+            routeDestinationRunway: "34L");
+
+        // Only that runway: never the stale gate, and never the runway landed on.
+        var only = Assert.Single(candidates);
+        Assert.True(only.IsRunway);
+        Assert.Equal("34L", only.Identifier);
+        Assert.Null(arrivalGate);
+    }
+
+    [Theory]
+    // The route has to end at that runway: a taxi in that names one on the way ends at a taxiway.
+    [InlineData("Taxi to holding point runway 34L via W1, J, L.", null)]
+    [InlineData("Taxi to holding point runway 34L via W1, J, L.", "34R")]
+    // The controller's words have to send the aircraft there.
+    [InlineData("Runway 34L, exit right, taxi via W1, J, L.", "34L")]
+    [InlineData("Taxi via W1, J, hold short of runway 34L.", "34L")]
+    [InlineData("Taxi via W1, J, cross runway 34L, L.", "34L")]
+    [InlineData("Taxi to gate B9 via W1, J, holding point runway 34L.", "34L")]
+    [InlineData("Taxi to hold short of runway 34L via W1, J, L.", "34L")]
+    [InlineData("Taxi to holding point L, cross runway 34L, via J.", "34L")]
+    [InlineData("Taxi to holding point L, hold short of runway 34L.", "34L")]
+    [InlineData("Hold short of runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("Cross runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("When clear of runway 34L taxi via W1, J, L.", "34L")]
+    [InlineData("Vacate runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("Exit the runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("Cross runway 34R and runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("Hold short of runway 34R and runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("Backtrack runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("Landing runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("Taxi to holding point K vacating runway 34L.", "34L")]
+    [InlineData("Taxi via W1, J. Aircraft ahead goes to runway 34L.", "34L")]
+    [InlineData("", "34L")]
+    public void The_assigned_gate_stays_the_destination_without_both_signs(string clearance, string? routeEnd)
+    {
+        var (candidates, arrivalGate) = MainForm.BuildSayIntentionsDestinationCandidates(
+            OthhStandingArrival(), parkingName: null, clearance, "OTHH", routeDestinationRunway: routeEnd);
+
+        Assert.All(candidates, c => Assert.False(c.IsRunway));
+        Assert.Equal("Gate B9", arrivalGate);
+    }
+
+    // The patterns overlap: a long run of spaces must not hang the import (it is made one space first), nor one of anything else.
+    [Theory]
+    [InlineData(' ')]
+    [InlineData('-')]
+    [InlineData(',')]
+    public void A_clearance_with_a_long_run_of_one_character_is_read_at_once(char filler)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        MSFSBlindAssist.Services.SayIntentions.SayIntentionsClearanceParser.ParseTaxiToRunway(
+            "Taxi to runway" + new string(filler, 2000) + "via A");
+        Assert.True(clock.ElapsedMilliseconds < 1000, $"{clock.ElapsedMilliseconds} ms");
+    }
+
     [Fact]
     public void A_known_arrival_still_offers_gates_only_whatever_the_route_names()
     {

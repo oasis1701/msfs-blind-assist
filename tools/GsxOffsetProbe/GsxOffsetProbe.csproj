@@ -8,11 +8,14 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxAircraftId.cs" Link="Linked\GsxAircraftId.cs" />
+    <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxNosewheel.cs" Link="Linked\GsxNosewheel.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxOffset.cs" Link="Linked\GsxOffset.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxPyProfileReader.cs" Link="Linked\GsxPyProfileReader.cs" />
+    <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxPython.cs" Link="Linked\GsxPython.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxPyOffsetEvaluator.cs" Link="Linked\GsxPyOffsetEvaluator.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxProfileLocator.cs" Link="Linked\GsxProfileLocator.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxStopOffsetResolver.cs" Link="Linked\GsxStopOffsetResolver.cs" />
+    <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxStopTable.cs" Link="Linked\GsxStopTable.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\AircraftCfgCatalog.cs" Link="Linked\AircraftCfgCatalog.cs" />
     <!-- The package-folder layout the catalog walks (Community, Community2024, Official*); dependency-free by design so it can be linked here. -->
     <Compile Include="..\..\MSFSBlindAssist\Database\MsfsPackageLayout.cs" Link="Linked\MsfsPackageLayout.cs" />

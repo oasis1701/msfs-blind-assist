@@ -24,6 +24,14 @@ public class TaxiFrameUtteranceTests
         Assert.Equal("Slight right now. Slow for turn.",
             TaxiGuidanceManager.ComposeFrameUtterance(new[] { "In 30 metres, slight right.", "Slight right now.", "Slow for turn." }));
 
+    // The "now" is about the bend's first corner alone, and the later ones stay silent once the notice is said.
+    [Theory]
+    [InlineData("In 20 metres, left bend, 150 degrees.")]
+    [InlineData("In 60 feet, right bend onto taxiway J, 90 degrees.")]
+    public void BendNoticeInTheSameFrameAsTheTurnNow_IsKept(string notice) =>
+        Assert.Equal(notice + " Slight left now. Slow for turn.",
+            TaxiGuidanceManager.ComposeFrameUtterance(new[] { notice, "Slight left now.", "Slow for turn." }));
+
     [Fact]
     public void RolloutTurnAheadInTheSameFrameAsTurnNow_IsDropped() =>
         Assert.Equal("Turn left now, taxiway Y3.",

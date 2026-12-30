@@ -37,6 +37,16 @@ public class RouteStartHoldLineCallTests
 
     private static readonly IReadOnlyList<TaxiGraph.RunwayCenterline> Runways = new[] { Rwy01C };
 
+    // OTHH, 2026-12-25: two lines named "runway 16R at L7", one behind the other, were each said as passed.
+    [Theory]
+    [InlineData("runway 16R at L7", 45, true)]
+    [InlineData("runway 16R at L7", 100, true)]
+    [InlineData("runway 16R at L7", 400, false)]     // the same name met again farther on
+    [InlineData("runway 16R at L6", 45, false)]
+    [InlineData("runway 34L at L7", 45, false)]
+    public void The_second_of_two_lines_with_one_name_is_not_said_again(string name, double metresApart, bool twin) =>
+        Assert.Equal(twin, IsTwinOfPassedLine(name, "runway 16R at L7", metresApart));
+
     // Y5's hold line for 01C: node 1466 in the route the app built, the route's start.
     private const int HoldId = 1466;
     private static readonly TaxiNode Hold = Node(HoldId, 38.953819, -77.458366, TaxiNodeType.HoldShort, "runway 01C at Y5");

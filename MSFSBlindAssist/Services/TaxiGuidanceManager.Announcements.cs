@@ -11,9 +11,41 @@ public partial class TaxiGuidanceManager
     /// <summary>Uncharted crossings shorter than this skip the spoken entering/exit
     /// narration — the hop is over before the sentence finishes.</summary>
     private const double UNCHARTED_ANNOUNCE_MIN_M = 40.0;
+
+    // The bend whose one notice was said at its first corner. A new route is another object, so nothing has to clear it.
+    private RouteAhead.SaidBend? _saidBend;
+
+    // Whether the aircraft had to turn onto the current segment, and whether it has.
+    private TaxiRoute? _ontoSegmentRoute;
+    private int _ontoSegmentIndex = -1;
+    private bool _ontoSegmentByTurn, _ontoSegmentMade;
+
+    // The junction whose notice waits for its own "… now", and how far before it that "now" is said.
+    private TaxiRoute? _awaitedNowRoute;
+    private int _awaitedNowIndex = -1;
+    private double _awaitedNowMetres;
+
+    /// <summary>
+    /// Judged by the heading, every frame: the cursor moves to a segment <see cref="WAYPOINT_CAPTURE_RADIUS_M"/> before its start,
+    /// the aircraft still pointing along the one before, and by distance alone the turn onto it counted as made a quarter of the way
+    /// round an arc. Never the route's first segment, which the aircraft may join from any side, nor one within the capture radius:
+    /// the cursor leaves it before the aircraft is there, so the turn made is the two together.
+    /// </summary>
+    private void NoteTurnOntoSegment(TaxiRouteSegment currentSeg)
+    {
+        bool pointsAlongIt = Math.Abs(NormalizeAngle(currentSeg.BearingDegrees - _lastHeading)) < RouteAhead.StraightDegrees;
+        if (!ReferenceEquals(_ontoSegmentRoute, _route) || _ontoSegmentIndex != _currentSegmentIndex)
+        {
+            (_ontoSegmentRoute, _ontoSegmentIndex, _ontoSegmentMade) = (_route, _currentSegmentIndex, false);
+            _ontoSegmentByTurn = !pointsAlongIt && _currentSegmentIndex > 0 && currentSeg.DistanceMeters > WAYPOINT_CAPTURE_RADIUS_M;
+        }
+        _ontoSegmentMade |= pointsAlongIt;
+    }
+
     private void CheckUpcomingAnnouncements(double distToTargetM, TaxiRouteSegment currentSeg, double arrivalRadius)
     {
         if (_route == null) return;
+        NoteTurnOntoSegment(currentSeg);
 
         // Uncharted-crossing narration. Entering the synthetic segment gets an
         // IMMEDIATE explanation — the tone is about to steer across pavement the
@@ -123,7 +155,7 @@ public partial class TaxiGuidanceManager
                 // Not "Runway 20L ahead" 1,500 m from the runway (_routeEndsFarFromRunway).
                 AnnounceInstruction(_routeEndsFarFromRunway
                     ? "End of route ahead."
-                    : $"{_route.DestinationName} ahead.");
+                    : $"{_route.DestinationName} ahead.", followsTurn: true);
                 _approachAnnounced = true;
             }
             return;
@@ -145,8 +177,10 @@ public partial class TaxiGuidanceManager
             return;
 
         // Cumulative-curve cue — fires for gentle multi-segment curves that the
-        // discrete-turn logic below cannot see (every individual junction < 20°).
-        TryAnnounceCurve(distToTargetM);
+        // discrete-turn logic below cannot see (every individual junction < 20°). Not before or inside
+        // a bend whose one notice was said (RouteAhead.BendAt): it already told the side and how far.
+        if (_saidBend?.IsAheadOrUnderWay(_route, _currentSegmentIndex) != true)
+            TryAnnounceCurve(distToTargetM);
 
         string nextTaxiway = nextSeg.TaxiwayName;
         bool taxiwayChanging = !string.IsNullOrEmpty(nextTaxiway) &&
@@ -208,6 +242,9 @@ public partial class TaxiGuidanceManager
             APPROACH_ANNOUNCE_MIN_M, APPROACH_ANNOUNCE_MAX_M);
         if (sharpTurn) approachDist *= SHARP_TURN_APPROACH_FACTOR;
 
+        // A later corner of a bend whose notice was said at its first one (below): the tone steers through it.
+        if (_saidBend?.HasLaterCorner(_route, junction.Index) == true) return;
+
         // The two latches below belong to ONE junction of ONE route: the cursor now passes several
         // short segments between the advance notice and the turn, and a latch cleared on every
         // segment advance (as _approachAnnounced is) would say the notice again on each.
@@ -230,9 +267,19 @@ public partial class TaxiGuidanceManager
         // right onto taxiway E2, 120 degrees." where the turn is a sharp left, KDTW D 3, VirtualPilot)
         // and cut off "Steering guidance active. Join taxiway E2 in 90 metres.".
         bool junctionAhead = junction.Index > _currentSegmentIndex;
-        double headingForNotice = junctionAhead
-            ? RouteAhead.RouteBearingInto(_route.Segments, junction.Index, TURN_WORD_APPROACH_M)
-            : headingAtJunction;
+        // The same on a segment the aircraft had to turn onto (NoteTurnOntoSegment): of two square turns 50 m apart the second was
+        // "continue onto taxiway C", the way the aircraft still pointed. Not where the route turns back on itself: its directions
+        // in and out are opposite, their difference gives either side, and the way round is the heading's to say, as for the tone.
+        // That is known only at the turn: the notice names no side there, the "… now" does.
+        bool turnsBack = turnAngle > 180.0 - TURNS_BACK_WITHIN_DEG;
+        // Until that turn is made the "… now" waits: its side would be measured from the way before it. No longer than the
+        // junction is there: AdvanceSegment leaves it behind in the frame that brings the aircraft within the capture radius, and
+        // notice and "now" both go by the heading then, the way straight across the two turns.
+        bool turnBeforeIsUnmade = _ontoSegmentByTurn && !_ontoSegmentMade && !junctionAhead;
+        bool turnBeforeIsToCome = turnBeforeIsUnmade && toJunctionM >= WAYPOINT_CAPTURE_RADIUS_M;
+        double headingForNotice = turnsBack || turnBeforeIsUnmade && !turnBeforeIsToCome || !junctionAhead && !_ontoSegmentByTurn
+            ? headingAtJunction
+            : RouteAhead.RouteBearingInto(_route.Segments, junction.Index, TURN_WORD_APPROACH_M);
 
         // Advance notice (speed-scaled). Terse: direction + taxiway + angle for sharp.
         // Speed-slow warning is owned by CheckSpeedWarnings — don't duplicate it here.
@@ -252,13 +299,45 @@ public partial class TaxiGuidanceManager
         // until the callout was gone for good. Hand the gate WAYPOINT_CAPTURE_RADIUS_M as
         // its clear radius so it measures to the point where AdvanceSegment actually fires,
         // not to the junction.
-        if (toJunctionM < approachDist && !advanceSaid
+        // A bend the navdata draws as a row of corners has one notice, with how far the whole bend turns, measured to
+        // where it begins: corners too slight to be junctions can come before this one. Its later corners stay silent
+        // (above).
+        var bend = RouteAhead.BendAt(_route.Segments, junction.Index, SHARP_TURN_ANGLE_DEG, from: _currentSegmentIndex);
+        bool cornersFollow = bend.LastIndex > junction.Index;
+        double toBendM = cornersFollow ? Math.Max(0.0, toJunctionM - bend.LeadMetres) : toJunctionM;
+        bool saidAsATurn = false;   // a slight bend's notice, in a turn's ordinary words, in this frame
+
+        // Imminent turn at speed-scaled distance (~4 seconds lead at current ground speed).
+        // At 10 kts → 21m; at 20 kts → 41m; at 30 kts → 62m. Clamped to [20, 75]m.
+        // 1 knot = 0.5144 m/s (StartWarningChatterGate.MetersPerSecondPerKnot); 4 sec * m/s = meters of lead.
+        // Sharp turns: push "turn now" further out (SHARP_TURN_IMMINENT_FACTOR) so the pilot begins the
+        // turn slightly early, giving a wider radius on the outside of the corner.
+        // Keeps the wheels on pavement — no lawn mowing.
+        double turnImminentDistance = TurnNowMetres(_lastGroundSpeedKts, sharpTurn);
+        if (ReferenceEquals(_awaitedNowRoute, _route) && _awaitedNowIndex == junction.Index)
+            turnImminentDistance = Math.Max(turnImminentDistance, _awaitedNowMetres);
+
+        // While the "… now" of the turn before is still being said, the notice waits for the crossing and the speed advice that
+        // wait as well: queued alone, it was cut off as it began by whichever of them came first. Not where this junction's own
+        // "now" is due, or the junction would be gone by then. With that "now" due within the second it waits for it, too, and is
+        // left out beside it (ComposeFrameUtterance). That "now" keeps its distance from then on: it moved away from a pilot who
+        // slowed as told, and neither was said (WMKK, the left onto Q).
+        double metresASecond = _lastGroundSpeedKts * StartWarningChatterGate.MetersPerSecondPerKnot;
+        double toOwnNowM = toJunctionM - (turnBeforeIsToCome ? WAYPOINT_CAPTURE_RADIUS_M : turnImminentDistance);
+        bool ownNowDue = toOwnNowM >= 0 && toOwnNowM < metresASecond && (turnBeforeIsToCome
+            || (MSFSBlindAssist.Utils.SimClock.UtcNow - _turnNowSaidTime).TotalSeconds < TURN_NOW_SPEAKING_SEC + 1.0);
+        if (ownNowDue && !turnBeforeIsToCome && !advanceSaid)
+            (_awaitedNowRoute, _awaitedNowIndex, _awaitedNowMetres) = (_route, junction.Index, turnImminentDistance);
+        bool waitsForATurn = ownNowDue || (toJunctionM >= turnImminentDistance && StartWarningChatterGate.ShouldHold(
+            MSFSBlindAssist.Utils.SimClock.UtcNow, _turnNowSaidTime.AddSeconds(TURN_NOW_SPEAKING_SEC),
+            toJunctionM, WAYPOINT_CAPTURE_RADIUS_M, _lastGroundSpeedKts));
+        if (toBendM < approachDist && !advanceSaid && !waitsForATurn
             && !(junctionAhead && _lastGroundSpeedKts < ADVANCE_NOTICE_AHEAD_MIN_KTS) &&
             !StartWarningChatterGate.ShouldHold(
                 MSFSBlindAssist.Utils.SimClock.UtcNow, _startChatterSuppressUntil,
                 toJunctionM, WAYPOINT_CAPTURE_RADIUS_M, _lastGroundSpeedKts))
         {
-            string distStr = toJunctionM > 15 ? $"In {FormatDistance(toJunctionM)}, " : "";
+            double toTurnM = toJunctionM;
             // Direction is computed from the aircraft's CURRENT heading toward the
             // turning segment's bearing — see ComputeTurnVerbalFromHeading. This makes
             // the verbal cue match the steering tone (which is also heading-based)
@@ -280,34 +359,56 @@ public partial class TaxiGuidanceManager
                 ? $", {(int)Math.Round(turnAngle / 10.0) * 10} degrees"
                 : "";
 
-            AnnounceInstruction($"{distStr}{sharpStr}{turnStr}{taxiStr}{angleStr}.");
+            // The bend's notice, unless the word above says the other side (the aircraft does not point along the route
+            // yet) or, in a slight bend, no side at all.
+            string bendSide = bend.TotalDegrees < 0 ? "left" : "right";
+            bool wordOnBendSide = turnStr.EndsWith(bendSide, StringComparison.Ordinal);
+            if (cornersFollow && (wordOnBendSide || turnStr == "continue"))
+            {
+                saidAsATurn = Math.Abs(bend.TotalDegrees) < SHARP_TURN_ANGLE_DEG;
+                if (!saidAsATurn)
+                {
+                    sharpStr = "";
+                    turnStr = bendSide + " bend";
+                    angleStr = $", {(int)Math.Round(Math.Abs(bend.TotalDegrees) / 10.0) * 10} degrees";
+                    wordOnBendSide = true;
+                }
+                if (wordOnBendSide)
+                {
+                    _saidBend = new RouteAhead.SaidBend(_route, junction.Index, bend.LastIndex);
+                    toTurnM = toBendM;
+                    if (bend.Onto.Length > 0) taxiStr = $" onto taxiway {bend.Onto}";
+                }
+            }
+            else if (turnsBack && fullTurnWord)
+                (sharpStr, turnStr, angleStr) = ("", "turn back", "");
+
+            string distStr = toTurnM > 15 ? $"In {FormatDistance(toTurnM)}, " : "";
+            AnnounceInstruction($"{distStr}{sharpStr}{turnStr}{taxiStr}{angleStr}.", followsTurn: true);
             _approachJunctionRoute = _route;
             _approachJunctionIndex = junction.Index;
+            _advanceNoticeFrame = _frameSpeech;
             advanceSaid = true;
         }
 
-        // Imminent turn at speed-scaled distance (~4 seconds lead at current ground speed).
-        // At 10 kts → 21m; at 20 kts → 41m; at 30 kts → 62m. Clamped to [20, 75]m.
-        // 1 knot = 0.5144 m/s (StartWarningChatterGate.MetersPerSecondPerKnot); 4 sec * m/s = meters of lead.
-        double turnImminentDistance = Math.Clamp(
-            _lastGroundSpeedKts * StartWarningChatterGate.MetersPerSecondPerKnot * TURN_IMMINENT_SEC_LEAD,
-            TURN_IMMINENT_MIN_M, TURN_IMMINENT_MAX_M);
-        // Sharp turns: push "turn now" further out so the pilot begins the turn
-        // slightly early, giving a wider radius on the outside of the corner.
-        // Keeps the wheels on pavement — no lawn mowing.
-        if (sharpTurn) turnImminentDistance *= 1.3;
-
         bool nowSaid = ReferenceEquals(_turnImminentJunctionRoute, _route) && _turnImminentJunctionIndex == junction.Index;
-        if (turnHasTurn && toJunctionM < turnImminentDistance && !nowSaid && advanceSaid)
+        if (turnHasTurn && toJunctionM < turnImminentDistance && !nowSaid && advanceSaid && !turnBeforeIsToCome)
         {
             string taxiStr = turnTaxiwayChanging ? $", taxiway {turnTaxiway}" : "";
             // Same as the advance-notice cue: actual heading, not route's static turn.
             string turnStr = ComputeTurnVerbalFromHeading(turnOutBearing, headingAtJunction);
             string sharpStr = sharpTurn && (turnStr == "left" || turnStr == "right") ? "sharp " : "";
             // Already pointing along the next leg: there is no turn left to call, and
-            // "continue now." is not an instruction.
+            // "continue now." is not an instruction. Coming out of the turn onto this segment the nose passes
+            // that direction on its way: the "now" is not used up by it.
+            if (turnStr == "continue" && _ontoSegmentByTurn && !junctionAhead) return;
             if (turnStr != "continue")
+            {
                 AnnounceInstruction($"{sharpStr}{turnStr} now{taxiStr}.");
+                (_turnNowSaidTime, _turnNowFrame) = (MSFSBlindAssist.Utils.SimClock.UtcNow, _frameSpeech);
+                // ComposeFrameUtterance leaves such a notice out beside a "now": the bend was not said, and its later corners speak.
+                if (saidAsATurn) _saidBend = null;
+            }
             _turnImminentJunctionRoute = _route;
             _turnImminentJunctionIndex = junction.Index;
         }
@@ -388,8 +489,26 @@ public partial class TaxiGuidanceManager
             Math.Abs(_lastRouteHeadingErrorDeg) >= CURVE_ANNOUNCE_MAX_OPPOSING_ERROR_DEG)
             return;
 
+        // Nor just before the notice that tells this very curve ("In 80 metres, right bend onto taxiway M, 60 degrees.").
+        // Unlatched: should that notice never come, the cue still speaks once the junction is behind.
+        if (NoticeToComeTellsTheCurve(sign, distToTargetM)) return;
+
         _curveAnnouncedSign = sign;
-        AnnounceInstruction(sign < 0 ? "Curving left." : "Curving right.");
+        AnnounceInstruction(sign < 0 ? "Curving left." : "Curving right.", followsTurn: true);
+    }
+
+    /// <summary>Whether the advance notice of the next junction is still to be said and will tell the curve to
+    /// <paramref name="sign"/>'s side (<see cref="RouteAhead.NoticeTellsTheCurve"/>). Never for the last hop onto a
+    /// runway, whose junction has no notice.</summary>
+    private bool NoticeToComeTellsTheCurve(int sign, double distToTargetM)
+    {
+        if (_route == null
+            || RouteAhead.NextJunction(_route.Segments, _currentSegmentIndex, distToTargetM,
+                APPROACH_ANNOUNCE_MAX_M * SHARP_TURN_APPROACH_FACTOR, TURN_WORD_APPROACH_M) is not { } junction) return false;
+        if (ReferenceEquals(_approachJunctionRoute, _route) && _approachJunctionIndex == junction.Index) return false;
+        if (_isRunwayLineup && !_routeEndsFarFromRunway
+            && RouteAhead.RunEnd(_route.Segments, junction.Index) + 1 == _route.Segments.Count - 1) return false;
+        return RouteAhead.NoticeTellsTheCurve(_route.Segments, _currentSegmentIndex, junction.Index, sign, SHARP_TURN_ANGLE_DEG);
     }
 
     /// <summary>
@@ -412,6 +531,10 @@ public partial class TaxiGuidanceManager
         // Skip if the upcoming turn/taxiway-change announcement will carry the info.
         if (hasTurn || taxiwayChanging) return;
 
+        // Never over a "Sharp right now, taxiway B." still being said: a crossing told late or not at all costs the pilot less.
+        DateTime now = MSFSBlindAssist.Utils.SimClock.UtcNow;
+        if ((now - _turnNowSaidTime).TotalSeconds < TURN_NOW_SPEAKING_SEC) return;
+
         var junctionNode = currentSeg.ToNode;
         if (junctionNode == null) return;
         if (junctionNode.NodeId == _lastCrossingNodeId) return;
@@ -420,10 +543,17 @@ public partial class TaxiGuidanceManager
         // beyond the one the route is following through it.
         if (junctionNode.TaxiwayNames.Count <= 1) return;
 
+        // The taxiway the pilot was just told to turn onto is not one the route crosses: the scenery often joins it at two
+        // points a few metres apart, and the route turns at the second.
+        string turnsOnto = _route != null && ReferenceEquals(_approachJunctionRoute, _route) && _approachJunctionIndex > _currentSegmentIndex
+            ? RouteAhead.TaxiwayOnto(_route.Segments, _approachJunctionIndex)
+            : "";
+
         var otherTaxiways = new List<string>();
         foreach (var name in junctionNode.TaxiwayNames)
         {
             if (string.IsNullOrEmpty(name)) continue;
+            if (name.Equals(turnsOnto, StringComparison.OrdinalIgnoreCase)) continue;
             if (name.Equals(currentSeg.TaxiwayName, StringComparison.OrdinalIgnoreCase)) continue;
             if (name.Equals(nextSeg.TaxiwayName, StringComparison.OrdinalIgnoreCase)) continue;
             otherTaxiways.Add(name);
@@ -441,7 +571,6 @@ public partial class TaxiGuidanceManager
         // intersection as two graph nodes 5–15m apart, which would otherwise fire
         // "Crossing taxiway Link 53" twice in a row. Suppress repeats of the same
         // NAME within the dedup window even across different junction nodes.
-        DateTime now = MSFSBlindAssist.Utils.SimClock.UtcNow;
         var freshNames = new List<string>();
         foreach (var name in otherTaxiways)
         {
@@ -509,14 +638,15 @@ public partial class TaxiGuidanceManager
     /// (route summary at LoadRoute, ground-speed callouts) so they don't
     /// step on each other when stacked.
     /// </summary>
-    private void AnnounceInstruction(string text)
+    /// <param name="followsTurn">See <see cref="SpeakNow"/>.</param>
+    private void AnnounceInstruction(string text, bool followsTurn = false)
     {
         // Callouts are composed from lower-case parts ("left now.", "sharp right now, taxiway
         // B."); a sentence read aloud and in braille starts with a capital.
         if (text.Length > 0 && char.IsLower(text[0]))
             text = char.ToUpperInvariant(text[0]) + text.Substring(1);
         _lastInstruction = text;
-        SpeakNow(text);
+        SpeakNow(text, followsTurn);
     }
 
     /// <summary>
@@ -526,17 +656,27 @@ public partial class TaxiGuidanceManager
     /// right now." cut off by "Slow for turn." — the direction never heard at all
     /// (VirtualPilot 2026-09-25: ~12,000 such frames over the 100-airport run).
     /// </summary>
-    private void SpeakNow(string text)
+    /// <param name="followsTurn">Information that may come after a turn's "… now" still being said, never cut it off: a frame of
+    /// nothing else is queued behind it.</param>
+    private void SpeakNow(string text, bool followsTurn = false)
     {
         if (string.IsNullOrEmpty(text)) return;
-        if (_frameSpeech != null) _frameSpeech.Add(text);
+        if (_frameSpeech != null)
+        {
+            _frameSpeech.Add(text);
+            _frameInterrupts |= !followsTurn;
+        }
         else _announcer.AnnounceImmediate(text);
     }
 
     private void FlushFrameSpeech(List<string> parts, List<string> queued)
     {
         string? joined = ComposeFrameUtterance(parts);
-        if (joined != null) _announcer.AnnounceImmediate(joined);
+        bool interrupts = _frameInterrupts
+            || (MSFSBlindAssist.Utils.SimClock.UtcNow - _turnNowSaidTime).TotalSeconds >= TURN_NOW_SPEAKING_SEC;
+        _frameInterrupts = false;
+        if (joined != null && interrupts) _announcer.AnnounceImmediate(joined);
+        else if (joined != null) _announcer.Announce(joined);
         // Queued lines go AFTER the frame's one interrupting utterance: queued earlier in the
         // frame, that utterance would have discarded them unheard.
         foreach (var q in queued) _announcer.Announce(q);
@@ -572,7 +712,8 @@ public partial class TaxiGuidanceManager
             System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant));
         if (hasNow && lines.Count > 1)
             lines.RemoveAll(l => (l.StartsWith("In ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(l,
-                    @"^In [^,]+, (?:sharp |slight )?(?:left|right)\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+                    // Not a bend's: its "now" is the first corner's alone, and the later corners stay silent once the notice is said.
+                    @"^In [^,]+, (?:(?:sharp |slight )?(?:left|right)|turn back)\b(?! bend)", System.Text.RegularExpressions.RegexOptions.CultureInvariant))
                 // The rollout's speed-scaled "Left turn ahead, taxiway Y3." landing in the same frame as
                 // "Turn left now, taxiway Y3." is no longer advance notice (KDTW 22L Y3, VirtualPilot).
                 || System.Text.RegularExpressions.Regex.IsMatch(l, @"^(?:(?:Left|Right) )?[Tt]urn ahead\b",
@@ -817,6 +958,9 @@ public partial class TaxiGuidanceManager
             // Plus all remaining segments after current
             for (int i = _currentSegmentIndex + 1; i < _route.Segments.Count; i++)
                 remaining += _route.Segments[i].DistanceMeters;
+            // To the departure runway's line, and to the hold a leg ends at, from the nose, as the countdown says it [HLD-30].
+            if (_progressiveTerminator is { } legEnd ? ProgressiveLegEnd.EndsAtAHold(legEnd.Type) : _isRunwayLineup && !_routeEndsFarFromRunway)
+                remaining = NoseWayTo(_route.Segments.Count - 1, remaining).Metres;
         }
         else
         {
@@ -878,10 +1022,7 @@ public partial class TaxiGuidanceManager
         // The next stop of any kind (the Hold short key's finder), the route's last segment left out: the sentence's end
         // already names it. A cleared crossing is named as one, so the pilot hears BA will not stop there.
         string stopClause = "";
-        var aircraftNow = _positionInitialized
-            ? new ClearedCrossingHolds.HoldShortKeyAircraft(_lastLat, _lastLon, _lastGroundSpeedKts)
-            : (ClearedCrossingHolds.HoldShortKeyAircraft?)null;
-        if (ClearedCrossingHolds.FindNextStop(_route, _currentSegmentIndex, aircraftNow, _graph?.RunwayCenterlines,
+        if (ClearedCrossingHolds.FindNextStop(_route, _currentSegmentIndex, AircraftNow(), _graph?.RunwayCenterlines,
                 _destinationName, leaveOutLast: true, includeCleared: true, skipStart: false) is { } nextStop)
             stopClause = ClearedCrossingCallouts.StatusClause(nextStop.Label, FormatDistance(nextStop.Metres), nextStop.Cleared);
 
@@ -895,9 +1036,9 @@ public partial class TaxiGuidanceManager
 
     private string BuildRouteSummary(
         TaxiRoute route, bool isRunwayDestination,
-        TaxiLeadIn.LeadInInfo leadIn, string? firstClearedTaxiway)
+        TaxiLeadIn.LeadInInfo leadIn, string? firstClearedTaxiway, double aircraftLat, double aircraftLon, (double Lat, double Lon)? stand)
     {
-        string distStr = FormatDistance(route.TotalDistanceMeters);
+        string distStr = FormatDistance(MetresLeft(route, aircraftLat, aircraftLon, stand));
 
         // If the user specified a taxiway sequence, that part is announced as entered (the
         // route's segments carry connectors between cleared taxiways the pilot never read

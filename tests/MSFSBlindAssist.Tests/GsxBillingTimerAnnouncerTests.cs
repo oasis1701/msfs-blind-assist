@@ -28,6 +28,18 @@ public class GsxBillingTimerAnnouncerTests
         Assert.Empty(a.Update(Billing(("Jetway operations", 0.1, true, 0)), T0));
     }
 
+    // GSX publishes its first billing reading as the first connection of the flight is made: the jetways docked at 22:09:52 (OTHH,
+    // 2026-12-26) and nothing said that their timer ran.
+    [Fact]
+    public void A_timer_that_starts_with_the_first_reading_is_announced()
+    {
+        var a = new GsxBillingTimerAnnouncer();
+        a.Update(GsxBilling.Empty, T0, billingPublished: false);
+        Assert.Equal("Jetway operations timer running.",
+            Assert.Single(a.Update(Billing(("Jetway operations", 0.001, true, 0)), T0.AddSeconds(1))));
+        Assert.Empty(a.Update(Billing(("Jetway operations", 0.002, true, 0)), T0.AddSeconds(5)));
+    }
+
     [Fact]
     public void A_timer_that_starts_running_is_announced()
     {
@@ -102,6 +114,31 @@ public class GsxBillingTimerAnnouncerTests
         // …but a timer that starts AFTER that baseline announces.
         var said = a.Update(Billing(("Jetway operations", 0.1, true, 0), ("GPU operations", 0, true, 0)), T0.AddSeconds(30));
         Assert.Equal("GPU operations timer running.", Assert.Single(said));
+    }
+
+    // "Restart GSX" with the jetways docked (OMDB B24, 2026-12-27): the engine stopped, settled its invoice and sent one more billing
+    // patch with the jetway's clock at zero, which was said as "Jetway operations timer running." 36 s before the restarted engine's.
+    [Fact]
+    public void A_billing_patch_of_a_stopped_engine_is_no_reading()
+    {
+        var state = new GsxRemoteState();
+        state.Apply(GsxFrame.Parse("""{"type":"hello","protocol":1,"gsxRunning":true}"""));
+        state.Apply(GsxFrame.Parse("""{"type":"snapshot","billing":{"timers":[]}}"""));
+        Assert.True(MSFSBlindAssist.Services.GsxService.BillingPublished(state));
+
+        state.Apply(GsxFrame.Parse("""{"type":"event","topic":"engine","gsxRunning":false,"restarting":true}"""));
+        Assert.False(MSFSBlindAssist.Services.GsxService.BillingPublished(state));
+
+        state.Apply(GsxFrame.Parse("""{"type":"event","topic":"engine","gsxRunning":true}"""));
+        Assert.True(MSFSBlindAssist.Services.GsxService.BillingPublished(state));
+    }
+
+    // Pinned from the source text: building a GsxService reads the PC's own GSX files.
+    [Fact]
+    public void The_service_asks_whether_the_billing_is_a_running_engines()
+    {
+        string source = File.ReadAllText(Path.Combine(ClaudeContextBudgetTests.RepoRoot(), "MSFSBlindAssist", "Services", "GsxService.cs"));
+        Assert.Contains("_timerAnnouncer.Update(Billing, DateTime.UtcNow, BillingPublished(_state))", source, StringComparison.Ordinal);
     }
 
     [Fact]

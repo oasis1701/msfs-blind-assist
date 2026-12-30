@@ -142,6 +142,25 @@ public class ClearedCrossingHoldShortKeyTests
         Assert.False(route.Segments[0].IsHoldShortPoint);
     }
 
+    // An A350-1000's nose is 32.7 m ahead of the position [HLD-30]: with it well over the line the aircraft is past it, never told that
+    // it holds short "in 0 metres"; short of it, the distance is the nose's.
+    [Theory]
+    [InlineData(-120.0, Answer.PastTheLine, 0.0)]     // the position 20 m short, the nose 12.7 m over
+    [InlineData(-130.0, Answer.RestoreSegment, 0.0)]  // the nose 2.7 m over: still at the line
+    [InlineData(-200.0, Answer.RestoreSegment, 67.3)]
+    public void With_the_nose_over_the_line_it_is_past_it(double north, Answer expected, double metres)
+    {
+        var state = Taxiing(0, 500, north) with
+        {
+            Aircraft = new ClearedCrossingHolds.HoldShortKeyAircraft(Lat(north), Lon(500), 5.0, 32.7, 0.0, _ => 32.7),
+        };
+
+        var d = ClearedCrossingHolds.DecideHoldShortKey(ClearedAcrossOnA(), state);
+
+        Assert.Equal(expected, d.Answer);
+        if (expected == Answer.RestoreSegment) Assert.Equal(metres, d.Metres, 0.3);
+    }
+
     // Off the route there is no along-route answer: on the pavement of the runway the stop guards it is past the line;
     // anywhere else the cursor's view stands and the stop ahead comes back.
     [Fact]

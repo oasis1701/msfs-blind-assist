@@ -1093,6 +1093,9 @@ public partial class MainForm
     /// rather than seat anything — an honest "this scenery has no such stand" is
     /// actionable; a plausible runway is a hazard.
     ///
+    /// ONE exception, a departure on which the last landing's record still stands: the
+    /// controller sends the aircraft to a runway and taxi_route ends at the same one.
+    ///
     /// Everywhere else the pre-existing order stands: the clearance's own runway,
     /// its gate, the departure runway, the arrival runway. At the departure airport
     /// flight_destination differs, so departures are untouched — and an assigned
@@ -1144,18 +1147,20 @@ public partial class MainForm
 
         if (!string.IsNullOrWhiteSpace(assignedGate))
         {
-            // ACCEPTED RESIDUAL, deliberately undesigned-for: a departure imported
-            // while the PREVIOUS leg's arrival record still stands — a turnaround
-            // before the next SayIntentions flight is filed, or a round-robin plan
-            // whose flight_destination equals the departure airport — lands in this
-            // branch and cannot seat its cleared runway. When flight.json rolls
-            // these fields is UNOBSERVED (the wire-format doc's standing caveat),
-            // and in the normal SI workflow filing the next flight — which a taxi
-            // clearance presupposes — rolls them. The failure here is LOUD (the
-            // abort names the gate; destProbe records every miss), where the
-            // failure this fork removes was a silent confident route onto the
-            // runway just vacated. Revisit only against a live capture showing a
-            // departure clearance alongside a standing arrival record.
+            // A departure whose PREVIOUS leg's arrival record still stands (a turnaround,
+            // a round-robin plan). OTHH, 2026-12-27: "Taxi to holding point runway 34L via
+            // W1, J, L." with taxi_route "W1, J, L, RWY34L" was led to the last landing's
+            // gate, 5.6 km away. Two signs together, never one: the controller SENDS the
+            // aircraft to the runway and names no gate, and the published route ends at
+            // that same runway. Then it is the only candidate: the gate is the old one.
+            string? sentTo = SayIntentionsClearanceParser.ParseTaxiToRunway(clearance);
+            if (sentTo != null
+                && string.IsNullOrWhiteSpace(clearanceGate.Identifier)
+                && sentTo == SayIntentionsClearanceParser.CleanRunway(routeDestinationRunway))
+            {
+                return (new List<TaxiAssistForm.ExternalDestination> { new(true, sentTo) }, null);
+            }
+
             return (new List<TaxiAssistForm.ExternalDestination>
             {
                 clearanceGate,

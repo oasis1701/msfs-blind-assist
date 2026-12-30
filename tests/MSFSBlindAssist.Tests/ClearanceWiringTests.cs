@@ -120,7 +120,7 @@ public class ClearanceWiringTests
     {
         string load = Member(RoutingSource(), "public string? LoadRoute(");
 
-        int gateStart = load.IndexOf("bool leaveOut = undriven > 0", StringComparison.Ordinal);
+        int gateStart = load.IndexOf("leaveOut = undriven > 0", StringComparison.Ordinal);
         Assert.True(gateStart >= 0, "the leave-out gate not found");
         string gate = load[gateStart..load.IndexOf(';', gateStart)];
         Assert.Contains("UndrivenClearanceStart.TurnPicksAllow(undriven, turnPicks?.Keys)", gate);
@@ -355,6 +355,37 @@ public class ClearanceWiringTests
         Assert.Single(Regex.Matches(Member(form, "private void OnCalculateClicked("), @"SpeakCalculateUtterance\("));
         Assert.DoesNotContain("progParts", form);
         Assert.DoesNotContain("standstillParts", form);
+    }
+
+    // OMDB F19, 2026-12-26: "Warning: an aircraft is at the destination gate." was an utterance of its own, cut 14 ms later
+    // by StartGuidance's first callout, so it was never heard. It rides in the one utterance, with the warnings.
+    [Fact]
+    public void The_occupied_gate_warning_is_a_part_of_the_one_calculate_utterance()
+    {
+        string form = FormSource();
+
+        string check = Member(form, "private string? OccupiedGateWarning(");
+        Assert.DoesNotContain("_announcer.", check);
+        Assert.Contains("return $\"Warning: {who} is at the destination gate.\";", check);
+
+        string calculate = Member(form, "private void OnCalculateClicked(");
+        Assert.Contains("OccupiedGateWarning(isRunwayDest, thresholdLat, thresholdLon)", calculate);
+        Assert.Contains("SpeakCalculateUtterance(plan, backtrackFallbackNote, intersectionLine, holdingPointLine, backtrackAdvisory, gateWarning);", calculate);
+
+        string speak = Member(form, "private void SpeakCalculateUtterance(");
+        int route = speak.IndexOf("parts.Add(_guidanceManager.LastRouteStartWarning);", StringComparison.Ordinal);
+        int gate = speak.IndexOf("if (gateWarning != null) parts.Add(gateWarning);", StringComparison.Ordinal);
+        int checks = speak.IndexOf("parts.AddRange(_guidanceManager.CheckClearance(plan));", StringComparison.Ordinal);
+        Assert.True(route >= 0 && gate > route && checks > gate, "the gate warning follows the route's own warnings");
+
+        // And it opens the grace window the route's own warnings open, or the first frame's turn notice cuts it ([RTE-27]).
+        // So does an imported route's summary: OMDB, 2026-12-26, "In 65 metres, left bend, 80 degrees." cut "SayIntentions
+        // route to Runway 30R. ... Hold short of runway 30L after K7." after a tenth of a second.
+        Assert.Contains("_guidanceManager.StartGuidance(settings, warningToFollow: gateWarning != null || _importSummary != null);", calculate);
+        string manager = File.ReadAllText(Path.Combine(RepoRoot(), "MSFSBlindAssist", "Services", "TaxiGuidanceManager.cs"));
+        string start = Member(manager, "public void StartGuidance(");
+        string window = start.Substring(start.IndexOf("_startChatterSuppressUntil = ", StringComparison.Ordinal));
+        Assert.Contains("|| warningToFollow)", window.Substring(0, window.IndexOf('?')));
     }
 
     // Task 7: the window empties its step list when a leg is over and, while a route is live, shows only what is still
@@ -1103,6 +1134,21 @@ public class ClearanceWiringTests
             "the steps are logged after the trim and before the plan is built");
         Assert.Contains("hasDestination ? cmbDestination.SelectedItem?.ToString() : null));", calculate);
         Assert.Single(Regex.Matches(form, @"ClearanceStepEntry\.LogLine\("));
+    }
+
+    // [RTE-47]: a runway entry the pilot picked is known to every router the manager builds, on a load and on a
+    // recalculation, and comes back with a refused load.
+    [Fact]
+    public void Every_router_is_told_of_a_picked_runway_entry()
+    {
+        string routing = RoutingSource();
+        Assert.DoesNotContain("new TaxiRouter(_graph);", routing);
+        Assert.Equal(4, Regex.Matches(routing,
+            @"new TaxiRouter\(_graph\) \{ EntryPicked = _runwayEntryPicked \};").Count);
+        Assert.Contains("&& (intersectionDeparture || _holdingPointHoldNodeId != 0 || fullLengthBacktrack);", routing);
+        Assert.Contains("_runwayEntryPicked = priorRunwayEntryPicked;", FailSnapshot(routing));
+        Assert.Contains("_runwayEntryPicked = r.RunwayEntryPicked;", routing);
+        Assert.Contains("RunwayEntryPicked: _runwayEntryPicked));", routing);   // the Turn picks' own search
     }
 
     private static string FormSource()

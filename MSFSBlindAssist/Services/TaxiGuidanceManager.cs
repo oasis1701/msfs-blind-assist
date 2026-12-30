@@ -139,6 +139,12 @@ public partial class TaxiGuidanceManager : IDisposable
     public void SetDockingPending(bool pending) { _dockingPending = pending; }
     private bool _dockingPending;
 
+    /// <summary>The loaded aircraft's nosewheel distance ahead of its datum, null when not known: hold lines stop its nose [HLD-30].</summary>
+    public void SetNosewheelDistance(double? metres)
+    {
+        lock (_stateLock) _noseAheadM = Navigation.HoldLineNose.AheadMetres(metres);
+    }
+
     // Single lock serializing all access to _route / _graph / _state and related
     // tracking fields between the SimConnect position thread (UpdatePosition)
     // and UI-thread callers (LoadRoute, StopGuidance, ContinuePastHoldShort,
@@ -197,6 +203,14 @@ public partial class TaxiGuidanceManager : IDisposable
     /// Unwired counts as not engaged, which is exactly the behaviour before the cue existed.
     /// </summary>
     public Func<bool>? CenterlineCueEngagedProvider { get; set; }
+
+    /// <summary>
+    /// True while GSX pushes the aircraft back (BackwardsMovement.IsGsxPushback): its own steps are spoken, so
+    /// "Moving backwards." is not. MainForm wires it; unwired, every roll backwards under guidance is said.
+    /// </summary>
+    public Func<bool>? GsxPushbackProvider { get; set; }
+
+    private readonly BackwardsMovement _backwards = new();
 
     // The rollout is held for an airborne sample (LandingExitGoAround.HoldsRollout); logged on each change only.
     private bool _rolloutAirborneHold;
@@ -335,6 +349,9 @@ public partial class TaxiGuidanceManager : IDisposable
     // stop node IS the picked node — "Stop. Hold short of Runway 26L at holding point
     // A1." — so the pilot hears the stop is the line they named. Empty otherwise.
     private string _holdingPointName = "";
+    // The pilot picked where the CURRENT route enters its runway (an intersection, a holding point or the
+    // backtrack entrance), kept for a recalculation as the pin above is: TaxiRouter.EntryPicked, [RTE-47].
+    private bool _runwayEntryPicked;
 
     // Route polyline cache for GuidanceGeometry (node k = segment k's FromNode,
     // last entry = final ToNode). Rebuilt lazily whenever _route changes —
@@ -442,11 +459,21 @@ public partial class TaxiGuidanceManager : IDisposable
     private int _approachJunctionIndex = -1;
     private TaxiRoute? _turnImminentJunctionRoute;
     private int _turnImminentJunctionIndex = -1;
+    // The sharp turn "Slow for sharp turn." was last said for, keyed the same way.
+    private TaxiRoute? _sharpAdviceRoute;
+    private int _sharpAdviceIndex = -1;
+    // The aircraft has been below TAXIING_MIN_KTS since: said again when it speeds up.
+    private bool _sharpAdviceRearmed;
+    // When the last "… now" was said, and in which frame: the advice joins it there, and never cuts it off after.
+    private DateTime _turnNowSaidTime = DateTime.MinValue;
+    private List<string>? _turnNowFrame;
+    // The frame the last "In X, turn…" was said in: advice to slow due within a few seconds of it joins it.
+    private List<string>? _advanceNoticeFrame;
 
     private void ResetJunctionCallouts()
     {
-        _approachJunctionRoute = _turnImminentJunctionRoute = null;
-        _approachJunctionIndex = _turnImminentJunctionIndex = -1;
+        _approachJunctionRoute = _turnImminentJunctionRoute = _sharpAdviceRoute = null;
+        _approachJunctionIndex = _turnImminentJunctionIndex = _sharpAdviceIndex = -1;
     }
     // Yaw-episode tracker driving the "Straighten." rollout cue. The original
     // design armed off the route's per-junction TurnAngleDegrees — DEAD ON REAL
@@ -483,9 +510,11 @@ public partial class TaxiGuidanceManager : IDisposable
     private const double SHARP_TURN_APPROACH_FACTOR = 1.5;       // a sharp turn's advance notice comes this much earlier
     private const double TURN_WORD_APPROACH_M = RouteAhead.DirectionMetres;   // route taken for its direction into and out of a junction (RouteAhead)
     private const double ADVANCE_NOTICE_AHEAD_MIN_KTS = 1.0;     // a junction beyond the current segment is announced only once moving
+    private const double TURNS_BACK_WITHIN_DEG = 5.0;            // this close to 180 the route's own turn has no side (KLSV B)
     private const double TURN_IMMINENT_MIN_M = 20.0;             // floor: ~65ft (slow taxi, stopped)
     private const double TURN_IMMINENT_MAX_M = 75.0;             // ceiling: ~245ft (fast jet taxi)
     private const double TURN_IMMINENT_SEC_LEAD = 4.0;           // desired lead time at current ground speed
+    private const double SHARP_TURN_IMMINENT_FACTOR = 1.3;       // a sharp turn's "now" comes this much earlier: a wider radius
     private const double CROSSING_ANNOUNCE_DISTANCE_M = 50.0;    // ~150ft "crossing taxiway X"
     // Cumulative-curve verbal cue. Navdata models gentle curves as chains of
     // 5–15 m segments bending 5–15° each — every step is below the 20°
@@ -833,6 +862,8 @@ public partial class TaxiGuidanceManager : IDisposable
     // Off-route persistence tracker — off-route must be sustained for
     // OFF_ROUTE_PERSISTENCE_SEC before a recalc fires. MinValue = not off-route.
     private DateTime _offRouteSince = DateTime.MinValue;
+    // The turn the tone is asking for, while the aircraft is making it: not off route [RTE-50].
+    private readonly TurnTowardRoute _turnTowardRoute = new();
     // Segment index whose IsUncharted "entering uncharted apron" announcement has
     // fired (-1 = none). Also drives the one-shot "back on charted taxiways" when
     // the index advances past it. Reset on LoadRoute.
@@ -847,9 +878,19 @@ public partial class TaxiGuidanceManager : IDisposable
     // from the gate), and recalcing during that join was silently trimming the
     // entered clearance before the pilot started following it (PHNL 2026-06-13:
     // 4–5 recalcs at 3–6 kt while still on segment 0, cutting Z A L N Z D → Z D).
-    // Set true the first frame the aircraft is within perp tolerance of the route;
-    // reset on LoadRoute / StopGuidance.
+    // Set true the first frame the aircraft is within perp tolerance of the route and not
+    // still to be pushed back (IsStillToBePushedBack); reset on LoadRoute / StopGuidance.
     private bool _hasJoinedRoute = false;
+
+    /// <summary>
+    /// The aircraft is on the route's first segment, which leads out of a stand, and does not face along it: it is parked nose in
+    /// there, or being pushed back. It lies on that segment's line all the while without having joined the route ([RTE-7]). Only on that
+    /// segment, which the aircraft leaves 25 m before its end node: from there the latch sets as for any other route.
+    /// </summary>
+    internal static bool IsStillToBePushedBack(TaxiRouteSegment segment, int segmentIndex, double headingTrue) =>
+        segmentIndex == 0 && segment.FromNode.Type == TaxiNodeType.Parking
+        && Math.Abs(NormalizeAngle(headingTrue - NavigationCalculator.CalculateBearing(
+               segment.FromNode.Latitude, segment.FromNode.Longitude, segment.ToNode.Latitude, segment.ToNode.Longitude))) > 90.0;
     // Closest the aircraft has come to the route line while it has yet to join it.
     // Feeds the never-joined escape in the off-route detector; MaxValue = no sample yet.
     private double _minPerpWhileUnjoinedM = double.MaxValue;
@@ -909,6 +950,11 @@ public partial class TaxiGuidanceManager : IDisposable
     // Speed-aware warnings
     private DateTime _lastSpeedWarningTime = DateTime.MinValue;
     private const double SPEED_WARNING_COOLDOWN_SEC = 8.0;
+    private const double TURN_NOW_SPEAKING_SEC = 3.0;   // how long a "Sharp right now, taxiway B." is still being said
+    private const double TURN_NOW_SIDE_HEARD_SEC = 1.5; // how long its "Sharp right now" is
+    private const double ADVICE_JOINS_NOTICE_SEC = 3.0; // advice to slow due this soon after a turn's notice is said with it
+    private const double COOLDOWN_ENDS_EARLIER_WITH_NOTICE_SEC = 1.0; // the same for the cooldown's end (3 s said "Slow for turn." more often)
+    private const double TAXIING_MIN_KTS = 5.0;   // below it no speed warning is said
     // FAA / airline standard taxi speeds:
     //   - Straight, unrestricted: 30 kt max (our cap)
     //   - Normal turn: 10 kt max
@@ -919,8 +965,16 @@ public partial class TaxiGuidanceManager : IDisposable
     private const double MAX_TAXI_SPEED_SHARP_TURN_KTS = 8.0;  // conservative for 60°+ turns
     // Lookahead distance for the "slow for turn" warning. Scales with speed so
     // the pilot has time to bleed off knots before the turn: 6 s of travel time
-    // at current ground speed, floored at 40 m, ceilinged at 150 m.
+    // at current ground speed, floored at 40 m, ceilinged at 150 m. A sharp turn's is 10 s: its
+    // "Sharp right now" comes 5.2 s before the junction (TURN_IMMINENT_SEC_LEAD x
+    // SHARP_TURN_IMMINENT_FACTOR), so at 6 s the advice to slow came under a second before the turn
+    // itself (OTHH, an A350 at 17 kt, 2026-12-24). Its advance notice is 15 s out, so 10 s cuts nothing.
+    // A normal turn keeps 6 s: its notice is 10 s out, and an earlier advice would talk over it.
     private const double TURN_SPEED_WARN_SEC_LEAD = 6.0;
+    private const double SHARP_TURN_SPEED_WARN_SEC_LEAD = 10.0;
+    // A second "Slow for sharp turn." for the same junction (SharpAdviceAgain).
+    private const double SHARP_TURN_FAR_TOO_FAST_KTS = 12.0;
+    private const double SHARP_ADVICE_AGAIN_MIN_SEC_BEFORE_NOW = 3.0;
     private const double TURN_SPEED_WARN_MIN_M = 40.0;
     private const double TURN_SPEED_WARN_MAX_M = 150.0;
 
@@ -938,6 +992,10 @@ public partial class TaxiGuidanceManager : IDisposable
     private int _holdShortCountdownNodeId = -1;
     // How far ahead along the route the countdown looks for the next stop: the outer tier's 600 ft cap.
     private const double HOLD_SHORT_COUNTDOWN_LOOKAHEAD_M = 600.0 / METERS_TO_FEET;
+    // How far the loaded aircraft's nose is ahead of the position everything is measured from (HoldLineNose [HLD-30]); 0 = not known.
+    private double _noseAheadM;
+    // The look-ahead, counted from the nose.
+    private double HoldShortLookaheadM => HOLD_SHORT_COUNTDOWN_LOOKAHEAD_M + _noseAheadM;
 
     // Parking countdown announcements
     private bool _parkingAnnounce50 = false;
@@ -946,6 +1004,8 @@ public partial class TaxiGuidanceManager : IDisposable
 
     // Runway incursion detection (off-route hold-short proximity)
     private int _lastIncursionWarnedNodeId = -1;
+    // The line last said as "Passing the X hold line.": its name and node (RunwayIncursionWatch.IsTwinOfPassedLine).
+    private (string Name, int NodeId)? _lastPassingLine;
     private DateTime _lastIncursionWarningTime = DateTime.MinValue;
     // True while the incursion cooldown was started by an accepted recalculation ("Route changed …")
     // rather than by a warning of its own: only then is an off-route warning inside the window queued
@@ -985,7 +1045,7 @@ public partial class TaxiGuidanceManager : IDisposable
     private double _lineupHeadingTrue, _lineupHeadingMag;
     private bool _lineupAnnouncedAligned = false;
     // Runway lineup from a hold line set back from the runway: after Continue the tone first
-    // follows the route's cut-off entry stub (TaxiRoute.RunwayEntryStub) onto the pavement, and only
+    // follows the way on from it, the entry stub (TaxiRoute.RunwayEntryStub), onto the pavement, and only
     // then flies the centreline intercept. Straight from the hold, the intercept turned the pilot
     // onto the grass: KORD Y4 -> 04R, hold 95 m out, "Turn left" at the line, 137 degrees, and
     // "Lined up" 500 m down the runway from the intersection picked (VirtualPilot 2026-09-18).
@@ -1182,6 +1242,9 @@ public partial class TaxiGuidanceManager : IDisposable
     // transitions to Taxiing (GS dropped below ROLLOUT_TAXI_GS_KTS, or the
     // pilot has begun the actual turn onto the exit).
     private Navigation.LandingExit? _rolloutExit;
+    // The exit the PILOT chose for this rollout (the plan, or a re-pick on the roll): _rolloutExit moves on with every
+    // retarget, and one to the other side of the runway must not make the undershoot scan forget the side the stand is on.
+    private Navigation.LandingExit? _rolloutChosenExit;
     private double _rolloutRunwayHeadingTrue;
     // Runway and full exit list captured at BeginLandingRollout time, so the
     // overshoot-retarget path can pick the next downfield exit without rebuilding
@@ -2491,7 +2554,10 @@ public partial class TaxiGuidanceManager : IDisposable
     /// is wherever the placeholder route happens to begin (a parallel taxiway — "Taxiway A.
     /// Steering guidance active." ahead of "Touchdown… exit taxiway C9" on every landing,
     /// VirtualPilot 2026-09-18), and the touchdown callout is the instruction that matters.</param>
-    public void StartGuidance(UserSettings settings, bool announceStart = true)
+    /// <param name="warningToFollow">The caller speaks a warning of its OWN right after this call (the form's
+    /// "BAW123 is at the destination gate.", an imported route's summary): it opens the same grace window as the
+    /// route's warnings.</param>
+    public void StartGuidance(UserSettings settings, bool announceStart = true, bool warningToFollow = false)
     {
         lock (_stateLock)
         {
@@ -2505,7 +2571,7 @@ public partial class TaxiGuidanceManager : IDisposable
         // informational taxiway-crossing / taxiway-change / curve / destination-ahead callouts
         // don't stomp it at start.
         _startChatterSuppressUntil = (LastRouteReachWarning != null || LastRouteUnmappedStartWarning != null
-                                      || LastRouteStartWarning != null)
+                                      || LastRouteStartWarning != null || warningToFollow)
             ? MSFSBlindAssist.Utils.SimClock.UtcNow.AddSeconds(START_WARNING_CHATTER_GRACE_SEC)
             : DateTime.MinValue;
 
@@ -2621,6 +2687,9 @@ public partial class TaxiGuidanceManager : IDisposable
         lock (_stateLock)
         {
         _lastGroundSpeedKts = groundSpeedKts;
+        // Slowed right down or stopped, the pilot has done as told: speeding up again before the turn, they are told again.
+        // Here, not in CheckSpeedWarnings, which no frame of a hold reaches.
+        if (groundSpeedKts < TAXIING_MIN_KTS) _sharpAdviceRearmed = true;
 
         // NOTE: the periodic ground-speed announcer used to live here. It has been moved to
         // the global Services/GroundSpeedAnnouncer (fed by the always-on GROUND_VELOCITY
@@ -2821,6 +2890,20 @@ public partial class TaxiGuidanceManager : IDisposable
             return;
         }
 
+        // Rolling tail-first (BackwardsMovement): the tone and the turn calls judge the nose, so below they stay silent,
+        // and off-route is not judged. The route's stops go on, being read from the position, and so does the runway
+        // guard, given the way the aircraft moves in place of the way it points [RTE-45].
+        if (_backwards.Step(lat, lon, headingTrue, groundSpeedKts, MSFSBlindAssist.Utils.SimClock.UtcNow, GsxPushbackProvider))
+        {
+            _guidanceLog.Info(FormattableString.Invariant($"Moving backwards at {groundSpeedKts:F1} kt, heading {headingTrue:F0}."));
+            AnnounceInstruction("Moving backwards.");
+        }
+        // A pushback lasts until the aircraft rolls ahead: its tug swings the nose round in the middle of it. Off-route waits for that;
+        // the tone and the turn calls wait only while GSX says it still pushes, so no other push keeps them from the first metres ahead.
+        bool pushed = _backwards.IsPushed;
+        bool backwards = _backwards.IsBackwards || (pushed && GsxPushbackProvider?.Invoke() == true);
+        if (backwards) _steeringTone.Pause();
+
         // The exit: from the handoff until exit guidance ends (Arrived) — not after, where unmapped
         // aprons would make it cry wolf.
         if (_isLandingExitRoute)
@@ -2984,7 +3067,7 @@ public partial class TaxiGuidanceManager : IDisposable
         // arrival test below.
         double? legEndAheadM = _progressiveTerminator != null && !onFinalSegment
             ? ProgressiveLegEnd.DistanceAlongTheRoute(_route.Segments, _currentSegmentIndex, distToTarget,
-                  HOLD_SHORT_COUNTDOWN_LOOKAHEAD_M)
+                  HoldShortLookaheadM)
             : null;
         // On or within the clear margin of a runway: asked once per frame, and only while the end of such a leg is on its
         // last segment or the countdown's next stop along the route, for its arrival tests below and its countdown
@@ -3079,6 +3162,9 @@ public partial class TaxiGuidanceManager : IDisposable
                 }
             }
         }
+
+        // A long aircraft holds where its nose is short of the line, before any of the captures below.
+        if (TryHoldForTheNose(lat, lon, headingTrue, distToTarget, groundSpeedKts, nearARunway, onRunwayPavement)) return;
 
         // A leg's end before its last segment: counted down along the route, its "Slow down" and "Stop." can come while the
         // cursor is short of the last segment, and a pilot who stops where BA said ends the leg there, as on the last
@@ -3217,7 +3303,7 @@ public partial class TaxiGuidanceManager : IDisposable
         // the route doesn't reach its runway (LastRouteReachWarning set): that
         // warning is the priority — the form speaks it after StartGuidance, and a
         // turn cue here would be moot (the pilot will reprogram) AND would stomp it.
-        if (!_initialTurnCueAnnounced)
+        if (!_initialTurnCueAnnounced && !backwards)
         {
             _initialTurnCueAnnounced = true;
             // The cue is composed once by LoadRoute and owned by RouteStartTurnCue. Speak
@@ -3375,7 +3461,7 @@ public partial class TaxiGuidanceManager : IDisposable
         // whose two leads are equal. Read by the tone and the "Straighten." cue alike.
         double turnLead = GuidanceGeometry.TurnLeadSeconds(
             _yawEpisodeTurnDeg, TurnLeadSeconds, SharpTurnLeadSeconds);
-        if (!_steeringToneSuppressed)
+        if (!_steeringToneSuppressed && !backwards)
         {
             // Rollout anticipation: only while genuinely yawing, so straight-line
             // sensor noise can't perturb the tone. The runway lineup tone takes the
@@ -3399,7 +3485,7 @@ public partial class TaxiGuidanceManager : IDisposable
         // zero by DESIGN — without the straightness gate this would false-fire
         // inside every long curve), and the projected error crosses through
         // centre against the yaw direction: unwind NOW or overshoot.
-        if (turnLead > 0.0 && _yawEpisodeSign != 0 && !_straightenFiredThisEpisode
+        if (!backwards && turnLead > 0.0 && _yawEpisodeSign != 0 && !_straightenFiredThisEpisode
             && Math.Abs(_yawRateDegSec) >= STRAIGHTEN_EPISODE_MIN_RATE_DEG_SEC
             && Math.Abs(_yawEpisodeTurnDeg) >= STRAIGHTEN_MIN_TURN_DEG)
         {
@@ -3413,7 +3499,9 @@ public partial class TaxiGuidanceManager : IDisposable
                     _smoothedHeadingError, _yawRateDegSec, turnLead, TurnLeadMaxDegrees);
                 // Crossed centre: projected error now on the OPPOSITE side of the
                 // yaw direction (turning right but projected error says left).
-                if (projected * _yawEpisodeSign <= 0)
+                // Not over the "Sharp left now" of a next turn close by, just begun; still due after it, it is said then.
+                if (projected * _yawEpisodeSign <= 0
+                    && (MSFSBlindAssist.Utils.SimClock.UtcNow - _turnNowSaidTime).TotalSeconds >= TURN_NOW_SIDE_HEARD_SEC)
                 {
                     AnnounceInstruction("Straighten.");
                     _straightenFiredThisEpisode = true;
@@ -3455,16 +3543,16 @@ public partial class TaxiGuidanceManager : IDisposable
         FlushPendingTaxiwayAnnouncement(currentSeg.TaxiwayName);
 
         // Check for upcoming announcements
-        CheckUpcomingAnnouncements(distToTarget, currentSeg, announcementClearRadius);
+        if (!backwards) CheckUpcomingAnnouncements(distToTarget, currentSeg, announcementClearRadius);
 
         // Check hold-short countdown (300/150/50ft cadence) — critical runway incursion prevention
         CheckHoldShortCountdown(distToTarget, currentSeg, nearARunway, onRunwayPavement);
 
         // Check ground speed warnings (too fast for turn, too fast straight)
-        CheckSpeedWarnings(distToTarget, currentSeg);
+        if (!backwards) CheckSpeedWarnings(distToTarget, currentSeg);
 
         // Runway incursion: warn if approaching any off-route hold-short node
-        CheckRunwayIncursion(lat, lon, headingTrue);
+        CheckRunwayIncursion(lat, lon, _backwards.IsBackwards ? _backwards.TrackTrue : headingTrue);
 
         // Parking countdown on the final segment (50/20/10 ft)
         CheckParkingCountdown(distToTarget);
@@ -3545,6 +3633,8 @@ public partial class TaxiGuidanceManager : IDisposable
                 nextSeg.ToNode.Latitude, nextSeg.ToNode.Longitude);
             if (perpNext < perp) perp = perpNext;
         }
+        // Let go with its nose short of the line, a long aircraft is still on the pieces that lead up to it.
+        perp = Math.Min(perp, PerpToTheWayUpToTheLineLeft(lat, lon));
 
         // Also require that we're not simply past the segment's end (the endpoint-advance
         // check already handled forward progress; here we only flag lateral drift or
@@ -3552,7 +3642,8 @@ public partial class TaxiGuidanceManager : IDisposable
         double distFromSegStart = TaxiGraph.FastDistanceMeters(
             lat, lon, currentSeg.FromNode.Latitude, currentSeg.FromNode.Longitude);
         bool farBehindStart = distFromSegStart > currentSeg.DistanceMeters + 50.0
-                              && distToTarget > distFromSegStart;
+                              && distToTarget > distFromSegStart
+                              && PerpToTheWayUpToTheLineLeft(lat, lon) > perpTolerance;
 
         // Detect backwards travel along the segment axis. When the aircraft moves
         // in nearly the opposite direction to the segment bearing, cross-track stays
@@ -3607,13 +3698,21 @@ public partial class TaxiGuidanceManager : IDisposable
         if ((MSFSBlindAssist.Utils.SimClock.UtcNow - _lastSegmentAdvanceTime).TotalSeconds < POST_TURN_OFFROUTE_GRACE_SEC)
             nearTurn = true;
 
+        // A pushback neither joins the route nor leaves it, whatever lines the tug pulls the aircraft over.
+        if (pushed)
+        {
+            _offRouteSince = DateTime.MinValue;
+            return;
+        }
+
         // Route-joined latch (see field). Until the aircraft has reached the route
         // line once, the taxi from the gate onto the first taxiway reads as
         // "off-route" by definition — suppress recalc so the entered clearance
-        // isn't trimmed before the pilot joins it.
+        // isn't trimmed before the pilot joins it. An aircraft still to be pushed back is on the
+        // line of its own lead-in, and has not joined the route by that.
         if (perp <= perpTolerance)
         {
-            _hasJoinedRoute = true;
+            _hasJoinedRoute |= !IsStillToBePushedBack(currentSeg, _currentSegmentIndex, headingTrue);
 
             // PR #238 review, Critical A re-fix. The reachability-refusal latch
             // (ReachabilityRefusalGate's _lastReachabilityRefusalKey) must ALSO clear here,
@@ -3622,7 +3721,7 @@ public partial class TaxiGuidanceManager : IDisposable
             // be decided by the `else` of the offRouteNow persistence guard further down (the
             // ORIGINAL Important 2 fix) — but that guard's `else` runs whenever offRouteNow
             // reads false, or ground speed drops below OFF_ROUTE_MIN_GS_KTS, and offRouteNow
-            // has THREE independent ways to read false, only one of which is "the episode is
+            // has several independent ways to read false, only one of which is "the episode is
             // over":
             //   - perp <= perpTolerance (this test) — genuinely back on the route line.
             //   - nearTurn — true for POST_TURN_OFFROUTE_GRACE_SEC after EVERY ordinary
@@ -3674,7 +3773,13 @@ public partial class TaxiGuidanceManager : IDisposable
             if (_route.Segments[ui].IsUncharted) { unchartedAhead = true; break; }
         }
 
-        bool offRouteNow = (_hasJoinedRoute || neverJoinedEscape) && !nearTurn && !unchartedAhead
+        // Turning the way the tone points is following the guidance, however far the turning circle
+        // carries the aircraft off the line. Judged by position alone, the turn a route starts with
+        // was answered with "Off route" half way round, and the 160° corner at LEMD (L5 to L4) was
+        // recalculated back to the same corner on every circle [RTE-50].
+        bool turningToRoute = _turnTowardRoute.IsUnderWay(_smoothedHeadingError, _yawRateDegSec, headingTrue);
+
+        bool offRouteNow = (_hasJoinedRoute || neverJoinedEscape) && !nearTurn && !turningToRoute && !unchartedAhead
                            && (perp > perpTolerance || farBehindStart || goingBackward);
 
         // Persistence: off-route must be sustained for N seconds AND the aircraft
@@ -3704,8 +3809,8 @@ public partial class TaxiGuidanceManager : IDisposable
             // Deliberately does NOT ALSO clear _lastReachabilityRefusalKey here (PR #238
             // review, Critical A re-fix — this branch used to, and that was the regression).
             // This `else` is not specific to "the episode ended, the aircraft is back on
-            // route": it is reached whenever offRouteNow reads false for ANY of its three
-            // reasons (back on route, nearTurn, or a low-speed frame while still off-route —
+            // route": it is reached whenever offRouteNow reads false for ANY of its
+            // reasons (back on route, nearTurn, turningToRoute, or a low-speed frame while still off-route —
             // see the perp <= perpTolerance block above for the one test that actually means
             // "on route," and for why the other two fire routinely INSIDE a sustained
             // off-route episode). Clearing the latch on nearTurn or a momentary stop reopened
@@ -3719,6 +3824,8 @@ public partial class TaxiGuidanceManager : IDisposable
     }
 
     private List<string>? _frameSpeech;
+    // The frame holds a line that may cut off a turn's "… now" (SpeakNow's followsTurn is false for it).
+    private bool _frameInterrupts;
     private List<string>? _frameQueuedSpeech;
     // First node of the route LoadRoute adopted (not of a recalculation) — see CheckRunwayIncursion.
     private int _loadedRouteStartNodeId = -1;
@@ -3780,9 +3887,10 @@ public partial class TaxiGuidanceManager : IDisposable
         => ComputeSteeringHeadingError(lat, lon, headingTrue, out _, out _);
 
     /// <summary>
-    /// Composes (or clears) <see cref="LastRouteInitialTurnCue"/> for the route and segment
-    /// cursor CURRENTLY set, from the aircraft's live position and TRUE heading. The one
-    /// composer, so the cue is always the tone's own quantity and one wording.
+    /// Composes (or clears) <see cref="LastRouteInitialTurnCue"/> for the route CURRENTLY set and
+    /// the segment the aircraft stands at (<see cref="SegmentAtStandstill"/>, never before the
+    /// cursor), from the aircraft's live position and TRUE heading. The one composer, so the cue
+    /// is always the tone's own quantity and one wording.
     ///
     /// <para>Called by <c>LoadRoute</c> with the cursor at 0, and again by the landing-exit
     /// handoff's re-anchor. That second call is not tidiness: when the handoff re-route
@@ -3794,30 +3902,49 @@ public partial class TaxiGuidanceManager : IDisposable
     /// design computed this cue fresh on the first taxiing frame and this one does not.
     /// Recomposing restores that, without giving the cue a second wording.</para>
     ///
-    /// <para>The taxiway is the first NAMED leg at or after the cursor — the first leg
-    /// actually ahead, which for a re-anchored cursor is not <c>Segments[0]</c>.</para>
+    /// <para>The taxiway is the first NAMED leg at or after that segment — the first leg
+    /// actually ahead, which is not always <c>Segments[0]</c>.</para>
     /// </summary>
     private void ComposeInitialTurnCue(double lat, double lon, double headingTrue, bool preferRampSide = false)
     {
         LastRouteInitialTurnCue = null;
         if (_route == null || _route.Segments.Count == 0) return;
 
+        // Composed for the segment the first frames settle on, or the words speak of the route's first segment and the tone
+        // steers by one further on (SegmentAtStandstill). Only read here: moving the cursor stays the frames' own work.
+        int cursor = _currentSegmentIndex;
+        _currentSegmentIndex = SegmentAtStandstill(_route.Segments, cursor, lat, lon, headingTrue);
+        int settled = _currentSegmentIndex;
         double initialErr = ComputeSteeringHeadingError(lat, lon, headingTrue);
+        _currentSegmentIndex = cursor;
         if (preferRampSide && _graph != null)
             initialErr = Navigation.RouteStartTurnCue.PreferRampSide(initialErr, lat, lon, headingTrue,
                 _graph.Nodes.Values
                     .Where(n => n.Type == Database.Models.TaxiNodeType.Parking)
                     .Select(n => (n.Latitude, n.Longitude)));
         string? firstNamed = null;
-        for (int i = Math.Max(0, _currentSegmentIndex); i < _route.Segments.Count; i++)
+        for (int i = settled; i < _route.Segments.Count; i++)
         {
             if (string.IsNullOrEmpty(_route.Segments[i].TaxiwayName)) continue;
             firstNamed = _route.Segments[i].TaxiwayName;
             break;
         }
-        LastRouteInitialTurnCue = Navigation.RouteStartTurnCue.Compose(initialErr, firstNamed);
+        LastRouteInitialTurnCue = IsAtItsOnlyHold(_route, lat, lon, headingTrue) ? null : Navigation.RouteStartTurnCue.Compose(initialErr, firstNamed);
         _initialTurnSign = LastRouteInitialTurnCue != null ? Math.Sign(initialErr) : 0;
     }
+
+    /// <summary>
+    /// A route calculated at the hold line it ends at (<see cref="Navigation.RouteStartAtHold"/>): the aircraft holds there from the first
+    /// frame, and the line, a few metres behind the nose, is nothing to turn to. Facing away from the runway it does have to turn.
+    /// </summary>
+    private bool IsAtItsOnlyHold(TaxiRoute route, double lat, double lon, double headingTrue)
+        => route.Segments.Count == 1 && route.Segments[0] is { IsHoldShortPoint: true, FromNode: { } back, ToNode: { } line }
+           && TaxiGraph.FastDistanceMeters(lat, lon, line.Latitude, line.Longitude)
+              < Navigation.HoldLineNose.CaptureMetres(NoseAheadAt(route.Segments[0]), ARRIVAL_RADIUS_M)
+           && (Navigation.RouteStartAtHold.IsFacingAlong(back, line, headingTrue)
+               // Where the segment runs back to the line from a node beyond it, the way on to the runway entry tells.
+               || (_graph?.Nodes.GetValueOrDefault(_destinationNodeId) is { } entry
+                   && Navigation.RouteStartAtHold.IsFacingAlong(line, entry, headingTrue)));
 
     /// <inheritdoc cref="ComputeSteeringHeadingError(double, double, double)"/>
     /// <remarks>
@@ -3943,7 +4070,7 @@ public partial class TaxiGuidanceManager : IDisposable
         // they belong to (_holdShortCountdownNodeId), so a stop that drifts back out of range and in
         // again is never counted down twice.
         bool taxiing = _state == TaxiGuidanceState.Taxiing;
-        if (RouteAhead.NextCountdownStop(_route.Segments, _currentSegmentIndex, distToTargetM, HOLD_SHORT_COUNTDOWN_LOOKAHEAD_M,
+        if (RouteAhead.NextCountdownStop(_route.Segments, _currentSegmentIndex, distToTargetM, HoldShortLookaheadM,
                 legEnd: _progressiveTerminator != null && taxiing, cleared: taxiing) is not { } stop)
             return;
         int stopIndex = stop.Index;
@@ -3973,7 +4100,11 @@ public partial class TaxiGuidanceManager : IDisposable
         if (_holdShortOuterAnnounced && _holdShortSlowDownAnnounced && _holdShortStopAnnounced)
             return;
 
-        double distFeet = stopAlongM * METERS_TO_FEET;
+        // Counted from the nose, which the line stops [HLD-30]; an end that is no line (the end of the taxiway, of a route far
+        // from its runway) from the position, as its arrival is.
+        bool endsAtNoLine = legEnd != null ? !ProgressiveLegEnd.EndsAtAHold(legEnd.Type)
+            : _routeEndsFarFromRunway && stopIndex == _route.Segments.Count - 1;
+        double distFeet = (endsAtNoLine ? stopAlongM : NoseWayTo(stopIndex, stopAlongM).Metres) * METERS_TO_FEET;
         string what = !string.IsNullOrEmpty(stopSeg.HoldShortRunway)
             ? stopSeg.HoldShortRunway
             : "hold short";
@@ -4054,9 +4185,11 @@ public partial class TaxiGuidanceManager : IDisposable
         }
         if (distFeet < stopDistFt && !_holdShortStopAnnounced && stopMaySpeak)
         {
+            // The nose already at a line come upon from the side: "in 0 metres" would say nothing.
             AnnounceInstruction(legEnd != null
                 ? LegEndLine(legEnd, CountdownTier.Stop)
                 : clearedCrossing ? ClearedLine()
+                : distFeet <= 0.0 ? $"{lead}. Stop."
                 : $"{lead} in {DistanceFormatter.FromFeet(distFeet)}. Stop.");
             _holdShortStopAnnounced = true;
             return;
@@ -4076,6 +4209,119 @@ public partial class TaxiGuidanceManager : IDisposable
             AnnounceInstruction($"{lead}. Stop.");
             _holdShortStopAnnounced = true;
         }
+    }
+
+    /// <summary>
+    /// How far the nose is ahead of the position at the stop ending <paramref name="segment"/> (<see cref="Navigation.HoldLineNose.AtStop"/>).
+    /// </summary>
+    private double NoseAheadAt(TaxiRouteSegment segment)
+        => _progressiveTerminator?.Type == ProgressiveTerminatorType.HoldShortTaxiway && ReferenceEquals(segment, _route?.Segments[^1])
+            ? 0.0
+            : Navigation.HoldLineNose.AtStop(_noseAheadM, segment.PlacedHoldLabel ?? segment.HoldShortRunway, ComesOffTheRunwayOf(segment));
+
+    // Coming off the runway the line ending segment guards (HoldLineNose.ComesOffItsRunway), by the route.
+    private bool ComesOffTheRunwayOf(TaxiRouteSegment segment)
+        => _route != null && segment.ToNode is { } line && RunwayGuardedAt(line) is { } runway
+           && _route.Segments.IndexOf(segment) is >= 0 and int index
+           && Navigation.HoldLineNose.ComesOffItsRunway(_route.Segments, index, runway, _lastLat, _lastLon);
+
+    /// <summary>The nose's way to the line ending segment <paramref name="stopIndex"/>, the position's own being
+    /// <paramref name="positionM"/> (<see cref="Navigation.HoldLineNose.ToLine"/>).</summary>
+    private Navigation.HoldLineNose.Way NoseWayTo(int stopIndex, double positionM)
+        => Navigation.HoldLineNose.ToLine(_route!.Segments, stopIndex, _lastLat, _lastLon, _lastHeading,
+            NoseAheadAt(_route.Segments[stopIndex]), positionM,
+            _route.Segments[stopIndex].ToNode is { } line ? RunwayGuardedAt(line) : null);
+
+    /// <summary>The aircraft for the Hold short key and the status, its nose measured as the countdown measures it.</summary>
+    private ClearedCrossingHolds.HoldShortKeyAircraft? AircraftNow() => _positionInitialized
+        ? new ClearedCrossingHolds.HoldShortKeyAircraft(_lastLat, _lastLon, _lastGroundSpeedKts, _noseAheadM, _lastHeading, NoseAheadAt, RunwayGuardedAt)
+        : null;
+
+    /// <summary>
+    /// Holds a long aircraft with its nose short of the next stop's line [HLD-30]: a hold short on the way, the departure runway's
+    /// own line, the end of a leg that ends at a hold. The stop is found along the route, whichever segment the cursor is on, by the
+    /// countdown's own measure (<see cref="NoseWayTo"/>): what it said "Stop." for is held. A nose the position's own captures already
+    /// keep short of the line, an unknown one, and an aircraft rolling tail first are left to those captures. True when it holds: the
+    /// frame is done.
+    /// </summary>
+    private bool TryHoldForTheNose(double lat, double lon, double headingTrue, double distToTargetM, double groundSpeedKts,
+                                   bool nearARunway, bool onRunwayPavement)
+    {
+        if (_route == null || _state != TaxiGuidanceState.Taxiing || _noseAheadM <= 0.0 || _backwards.IsBackwards) return false;
+        var segments = _route.Segments;
+        if (RouteAhead.NextCountdownStop(segments, _currentSegmentIndex, distToTargetM,
+                HoldShortLookaheadM,
+                legEnd: _progressiveTerminator != null, cleared: true) is not { Kind: not RouteAhead.CountdownStopKind.ClearedCrossing } stop)
+            return false;
+
+        var stopSeg = segments[stop.Index];
+        double noseM = NoseAheadAt(stopSeg);
+        if (noseM <= 0.0) return false;
+        bool last = stop.Index == segments.Count - 1;
+        bool departureLine = last && _progressiveTerminator == null;
+        if (departureLine && (!_isRunwayLineup || !_hasLineupTarget || _routeEndsFarFromRunway)) return false;
+        if (stop.Kind == RouteAhead.CountdownStopKind.LegEnd
+            && (!ProgressiveLegEnd.EndsAtAHold(_progressiveTerminator!.Type)
+                || ProgressiveLegEnd.HeldOffByRunway(_progressiveTerminator.Type, nearARunway, onRunwayPavement)
+                || ProgressiveLegEnd.RunwayBeforeTheEnd(segments, _currentSegmentIndex, lat, lon, _graph?.RunwayCenterlines)))
+            return false;
+
+        var way = NoseWayTo(stop.Index, stop.AlongMetres);
+        // Stopped at the countdown's "Stop.", said 15 m before the line and more, the aircraft holds there, whichever way it points, with
+        // at most StandstillMetres left (a fast one is told to stop earlier, and rolls on); at the runway it departs from without that
+        // word too, as RUNWAY_HOLD_STANDSTILL_CAPTURE_M. (Counted from the position, "Stop." was
+        // said on the way only at a speed that carried the aircraft on to the capture.) A leg's end has its own standstill
+        // (ProgressiveLegEnd.Arrived).
+        bool toldToStop = _holdShortStopAnnounced && stopSeg.ToNode?.NodeId == _holdShortCountdownNodeId;
+        bool standing = groundSpeedKts <= RUNWAY_HOLD_STANDSTILL_MAX_KTS
+            && (departureLine || (toldToStop && stop.Kind == RouteAhead.CountdownStopKind.HoldShort));
+        double releasedM = departureLine ? ARRIVAL_RADIUS_M : WAYPOINT_CAPTURE_RADIUS_M;
+        // Turned along the runway since "Stop.", the nose may be near the line with a long way round left.
+        double standsM = standing && toldToStop && stopSeg.ToNode is { } line && RunwayGuardedAt(line) is { } runway
+            ? Math.Min(way.Metres, Navigation.HoldLineNose.MetresShortOf(runway, line, lat, lon, headingTrue, noseM) ?? double.MaxValue)
+            : way.Metres;
+        if (standing
+                ? standsM > Navigation.HoldLineNose.StandstillMetres
+                : way.Metres > Navigation.HoldLineNose.StopShortMetres
+                  || (Navigation.HoldLineNose.CaptureMetres(noseM, releasedM) <= releasedM && !way.HeadsForTheLine))
+            return false;
+        if (way.AsideMetres > Navigation.HoldLineNose.MaxAsideMetres && !way.HeadsForTheLine && !(standing && toldToStop)) return false;
+
+        _guidanceLog.Info($"Hold with the nose short of the line: {stopSeg.HoldShortRunway} seg={stop.Index} from {_currentSegmentIndex}, " +
+                          $"{way.Metres:F1} m to go, {way.AsideMetres:F1} m aside, the position {stop.AlongMetres:F1} m, nose {noseM:F1} m ahead.");
+        if (last)
+        {
+            _currentSegmentIndex = stop.Index;
+            HandleArrival();
+            return true;
+        }
+        _currentSegmentIndex = stop.Index + 1;
+        _lastSegmentAdvanceTime = MSFSBlindAssist.Utils.SimClock.UtcNow;
+        HandleHoldShort(stopSeg);
+        return true;
+    }
+
+    /// <summary>
+    /// How far beside the pieces leading up to the line just left the aircraft is, while the cursor is on the segment behind that
+    /// line: <see cref="TryHoldForTheNose"/> holds it up to a nose and 20 m before, farther from the next segment than the off-route
+    /// tolerance. <see cref="double.MaxValue"/> anywhere else.
+    /// </summary>
+    private double PerpToTheWayUpToTheLineLeft(double lat, double lon)
+    {
+        if (_noseAheadM <= 0.0 || _route == null || _currentSegmentIndex < 1
+            || _route.Segments[_currentSegmentIndex - 1] is not { } lineSeg
+            || !(lineSeg.IsHoldShortPoint || lineSeg.PlacedHoldLabel != null))
+            return double.MaxValue;
+        const double BRAKING_ROOM_M = 5.0;
+        double nearest = double.MaxValue, back = 0.0;
+        double reachM = _noseAheadM + Navigation.HoldLineNose.StandstillMetres + BRAKING_ROOM_M;
+        for (int i = _currentSegmentIndex - 1; i >= 0 && back < reachM; back += _route.Segments[i].DistanceMeters, i--)
+        {
+            var seg = _route.Segments[i];
+            nearest = Math.Min(nearest, PerpendicularDistanceToSegmentMeters(lat, lon,
+                seg.FromNode.Latitude, seg.FromNode.Longitude, seg.ToNode.Latitude, seg.ToNode.Longitude));
+        }
+        return nearest;
     }
 
     /// <summary>
@@ -4233,28 +4479,54 @@ public partial class TaxiGuidanceManager : IDisposable
         PassClearedLine(ClearedCrossingHolds.LineLabel(_route.PlacedStartHoldLabel, _route.StartHoldClearedRunways), start.NodeId);
     }
 
+    /// <summary>How far before a turn "Slow for turn." / "Slow for sharp turn." may come at this speed, in metres.</summary>
+    internal static double TurnSpeedWarnMetres(double groundSpeedKts, bool sharpTurn) => Math.Clamp(
+        groundSpeedKts * StartWarningChatterGate.MetersPerSecondPerKnot
+            * (sharpTurn ? SHARP_TURN_SPEED_WARN_SEC_LEAD : TURN_SPEED_WARN_SEC_LEAD),
+        TURN_SPEED_WARN_MIN_M, TURN_SPEED_WARN_MAX_M);
+
+    /// <summary>How far before a turn its "… now" comes at this speed, in metres.</summary>
+    internal static double TurnNowMetres(double groundSpeedKts, bool sharpTurn) => Math.Clamp(
+        groundSpeedKts * StartWarningChatterGate.MetersPerSecondPerKnot * TURN_IMMINENT_SEC_LEAD,
+        TURN_IMMINENT_MIN_M, TURN_IMMINENT_MAX_M) * (sharpTurn ? SHARP_TURN_IMMINENT_FACTOR : 1.0);
+
+    /// <summary>
+    /// Whether "Slow for sharp turn." is said a second time for one junction: only to a pilot still far too fast for it, and
+    /// only with time for the words, and to act on them, before its "… now".
+    /// </summary>
+    internal static bool SharpAdviceAgain(double groundSpeedKts, double toTurnMetres) =>
+        groundSpeedKts > SHARP_TURN_FAR_TOO_FAST_KTS
+        && toTurnMetres - TurnNowMetres(groundSpeedKts, sharpTurn: true)
+            > groundSpeedKts * StartWarningChatterGate.MetersPerSecondPerKnot * SHARP_ADVICE_AGAIN_MIN_SEC_BEFORE_NOW;
+
     /// <summary>
     /// Warns if ground speed is too high for the current situation.
     /// Per FAA / major-carrier SOPs:
     ///   - >30 kt straight: "Taxi speed" (exceeding max straight-line taxi speed)
     ///   - >10 kt with a normal turn ahead: "Slow for turn"
     ///   - >8 kt with a SHARP (≥60°) turn ahead: "Slow for sharp turn"
-    /// Lookahead scales with speed (6 s at current GS, clamped 40–150 m) so the
-    /// warning fires early enough to actually bleed off energy before the turn.
-    /// Cooldown prevents spam.
+    /// Lookahead scales with speed (6 s at current GS, 10 s for a sharp turn, clamped
+    /// 40–150 m) so the warning fires early enough to actually bleed off energy before
+    /// the turn. Cooldown prevents spam; a sharp turn's advice is said once for each
+    /// junction (<see cref="SharpAdviceAgain"/>), until the aircraft has been below 5 kt,
+    /// and the first one for a junction does not wait for the cooldown.
     /// </summary>
     private void CheckSpeedWarnings(double distToTargetM, TaxiRouteSegment currentSeg)
     {
         if (_route == null) return;
-        if (_lastGroundSpeedKts < 5) return;  // not taxiing
+        if (_lastGroundSpeedKts < TAXIING_MIN_KTS) return;
 
-        if ((MSFSBlindAssist.Utils.SimClock.UtcNow - _lastSpeedWarningTime).TotalSeconds < SPEED_WARNING_COOLDOWN_SEC)
-            return;
+        var now = MSFSBlindAssist.Utils.SimClock.UtcNow;
+        // In the frame of a turn's advance notice also the advice due while that is still being said: alone, moments later, it
+        // cut the notice off ("In 50 metres, sharp left onto taxiway C, 90 degrees." after 0.9 s).
+        bool noticeFrame = ReferenceEquals(_advanceNoticeFrame, _frameSpeech) && _frameSpeech != null;
+        bool coolingDown = (now - _lastSpeedWarningTime).TotalSeconds
+            < SPEED_WARNING_COOLDOWN_SEC - (noticeFrame ? COOLDOWN_ENDS_EARLIER_WITH_NOTICE_SEC : 0.0);
 
         // Speed-scaled lookahead — at 20 kt (≈10 m/s), 6 s = 60 m of lead.
-        double turnWarnDist = Math.Clamp(
-            _lastGroundSpeedKts * 0.5144 * TURN_SPEED_WARN_SEC_LEAD,
-            TURN_SPEED_WARN_MIN_M, TURN_SPEED_WARN_MAX_M);
+        double withNotice = noticeFrame
+            ? ADVICE_JOINS_NOTICE_SEC * _lastGroundSpeedKts * StartWarningChatterGate.MetersPerSecondPerKnot : 0.0;
+        double turnWarnDist = TurnSpeedWarnMetres(_lastGroundSpeedKts, sharpTurn: false) + withNotice;
 
         // Any turn within the lookahead ALONG THE ROUTE, not only at the end of the current segment:
         // after a run of 4 to 9 m segments the cursor reached the segment before KEWR's F3 junction
@@ -4262,23 +4534,44 @@ public partial class TaxiGuidanceManager : IDisposable
         // sharp turn.", 2026-11-26), where the 6 s lookahead wanted it 56 m out.
         var turnsAhead = RouteAhead.TurnsWithin(
             _route.Segments, _currentSegmentIndex, distToTargetM, turnWarnDist, SHARP_TURN_ANGLE_DEG, TURN_WORD_APPROACH_M);
-        bool sharpTurnComing = turnsAhead.Sharp;
-        bool normalTurnComing = turnsAhead.Turn && !turnsAhead.Sharp;
+        var (_, sharpTurnComing, sharpIndex, sharpMetres) = RouteAhead.TurnsWithin(
+            _route.Segments, _currentSegmentIndex, distToTargetM,
+            TurnSpeedWarnMetres(_lastGroundSpeedKts, sharpTurn: true) + withNotice, SHARP_TURN_ANGLE_DEG, TURN_WORD_APPROACH_M);
+        bool normalTurnComing = turnsAhead.Turn && !sharpTurnComing;
 
         if (sharpTurnComing && _lastGroundSpeedKts > MAX_TAXI_SPEED_SHARP_TURN_KTS)
         {
-            SpeakNow("Slow for sharp turn.");
-            _lastSpeedWarningTime = MSFSBlindAssist.Utils.SimClock.UtcNow;
+            // Once for each junction, and again only as SharpAdviceAgain has it or once the aircraft has been below 5 kt
+            // (UpdatePositionFrame): a pilot braking as told was still above the limit 8 s later, and the repeat ran into
+            // "Sharp right now." or cut it off (VirtualPilot, KDFW, KATL).
+            // The first advice for a junction does not wait out the cooldown: "Taxi speed, 31 knots." or an S-bend's first
+            // turn would take most of its 10 s. It does wait for a "… now" of an earlier frame to be heard.
+            if (ReferenceEquals(_sharpAdviceRoute, _route)
+                && RouteAhead.IsSameJunction(_route.Segments, _sharpAdviceIndex, sharpIndex)
+                && (coolingDown || !_sharpAdviceRearmed && !SharpAdviceAgain(_lastGroundSpeedKts, sharpMetres)))
+                return;
+            // With a notice it goes behind that "now" as the notice does.
+            if (!ReferenceEquals(_turnNowFrame, _frameSpeech) && !noticeFrame && (now - _turnNowSaidTime).TotalSeconds < TURN_NOW_SPEAKING_SEC)
+                return;
+            SpeakNow("Slow for sharp turn.", followsTurn: noticeFrame);
+            _lastSpeedWarningTime = now;
+            _sharpAdviceRoute = _route;
+            _sharpAdviceIndex = sharpIndex;
+            _sharpAdviceRearmed = false;
+        }
+        else if (coolingDown)
+        {
+            return;
         }
         else if (normalTurnComing && _lastGroundSpeedKts > MAX_TAXI_SPEED_TURN_KTS)
         {
-            SpeakNow("Slow for turn.");
-            _lastSpeedWarningTime = MSFSBlindAssist.Utils.SimClock.UtcNow;
+            SpeakNow("Slow for turn.", followsTurn: true);
+            _lastSpeedWarningTime = now;
         }
         else if (!normalTurnComing && !sharpTurnComing && _lastGroundSpeedKts > MAX_TAXI_SPEED_STRAIGHT_KTS)
         {
-            SpeakNow($"Taxi speed, {(int)_lastGroundSpeedKts} knots.");
-            _lastSpeedWarningTime = MSFSBlindAssist.Utils.SimClock.UtcNow;
+            SpeakNow($"Taxi speed, {(int)_lastGroundSpeedKts} knots.", followsTurn: true);
+            _lastSpeedWarningTime = now;
         }
     }
 
@@ -4306,6 +4599,7 @@ public partial class TaxiGuidanceManager : IDisposable
     /// tools/VirtualPilot (docs/virtual-pilot.md): a pilot rounding a junction wide of its node
     /// (KORD G/G2) or standing short of a hold line after "Continue" (KMSP C6) is on the route.
     /// </summary>
+    /// <param name="headingTrue">The way the aircraft moves: its heading, or its track while it rolls tail-first [RTE-45].</param>
     private void CheckRunwayIncursion(double lat, double lon, double headingTrue)
     {
         if (_graph == null) return;
@@ -4344,7 +4638,7 @@ public partial class TaxiGuidanceManager : IDisposable
                 curEnd != null ? TaxiGraph.FastDistanceMeters(lat, lon, curEnd.Latitude, curEnd.Longitude) : 0.0,
                 legEnd: _progressiveTerminator != null && taxiing, cleared: taxiing, _holdShortCountdownNodeId,
                 _holdShortOuterAnnounced || _holdShortSlowDownAnnounced || _holdShortStopAnnounced,
-                HOLD_SHORT_COUNTDOWN_LOOKAHEAD_M);
+                HoldShortLookaheadM);
         }
         // The cooldown is a pure TIME check. It used to also require _lastIncursionWarnedNodeId
         // != -1, which meant any path that re-armed the node id disarmed the cooldown with it —
@@ -4400,29 +4694,7 @@ public partial class TaxiGuidanceManager : IDisposable
         // Per-graph HS/ILS-HS candidate list, cached. A NEW graph is a new airport with its own
         // node numbering (ids restart at 1 per graph), so the per-node memory — the warned-node
         // latch and the withheld-log set — goes with it.
-        if (!ReferenceEquals(_holdShortNodesGraph, _graph))
-        {
-            var list = new List<TaxiNode>();
-            foreach (var node in _graph.Nodes.Values)
-            {
-                if (node.Type == TaxiNodeType.HoldShort || node.Type == TaxiNodeType.ILSHoldShort)
-                    list.Add(node);
-            }
-            _cachedHoldShortNodes = list;
-            _holdShortNodesGraph = _graph;
-            // Everything the guard knows about a node that depends only on the map — the paths
-            // leading into it and the runway it guards — is built once here, not per frame.
-            var shapes = RunwayPavement.BuildShapes(_graph.RunwayCenterlines);
-            _incursionRunwayShapes = shapes;
-            _incursionNodeGeometry.Clear();
-            foreach (var node in list)
-            {
-                _incursionNodeGeometry[node.NodeId] = new IncursionNodeGeometry(
-                    CollectPathsIntoNode(node, shapes),
-                    RunwayIncursionWatch.GuardedRunway(node.Latitude, node.Longitude, shapes));
-            }
-            ResetIncursionNodeMemory();
-        }
+        ReadHoldNodesOfNewGraph(_graph);
         // The loaded route's start node, while the aircraft is still standing at it: a hold node
         // the pilot is waiting at is not one they are approaching.
         int routeStartNodeId = _route != null && _route.Segments.Count > 0
@@ -4491,7 +4763,7 @@ public partial class TaxiGuidanceManager : IDisposable
                 && (RunwayIncursionWatch.IsLeftBehind(
                         d, NavigationCalculator.CalculateBearing(lat, lon, node.Latitude, node.Longitude), headingTrue)
                     || RunwayIncursionWatch.IsPassedLineBehind(
-                        passedOnRoute, approachedOffTheRoute: approached && !IsTrackingRoute(lat, lon))))
+                        passedOnRoute, approachedOffTheRoute: approached && !IsTrackingRoute(lat, lon, headingTrue))))
             {
                 bool calledACrossing = RouteReachesRunwayAfter(node.NodeId);
                 leftBehind = RunwayIncursionWatch.IsPlannedLineLeftBehind(
@@ -4508,6 +4780,8 @@ public partial class TaxiGuidanceManager : IDisposable
         if (pick == null || pick.Value.NodeId == _lastIncursionWarnedNodeId)
             return;
         string rwy = pick.Value.SpokenName;
+        // Spoken by the runway end the route was announced with; the judgements below keep the scenery's name.
+        string said = RouteRunwayCrossings.LineAsTheRouteNames(_route, _route?.DestinationName, pick.Value.NodeId, rwy);
         var pickNode = _graph.Nodes[pick.Value.NodeId];
         if (pick.Value.OnRoute && inIncursionCooldown)
             return;
@@ -4525,12 +4799,27 @@ public partial class TaxiGuidanceManager : IDisposable
                 _isLandingExitRoute, _rolloutRunway.RunwayID, rwy,
                 AbsLateralFromRunwayMeters(lat, lon, _rolloutRunway.StartLat, _rolloutRunway.StartLon, _rolloutRunwayHeadingTrue),
                 AbsLateralFromRunwayMeters(pickNode.Latitude, pickNode.Longitude, _rolloutRunway.StartLat, _rolloutRunway.StartLon, _rolloutRunwayHeadingTrue));
-            if (!vacatingOwnRunway)
-                SpeakNow(PlannedLineIsACrossing(pick.Value.NodeId)
-                    ? $"Crossing {rwy}."
-                    : $"Passing the {rwy} hold line.");
+            bool crossing = PlannedLineIsACrossing(pick.Value.NodeId);
+            // A second line painted behind the first under the same name: said once.
+            bool twin = !crossing && _lastPassingLine is { } last && _graph.Nodes.TryGetValue(last.NodeId, out var lastNode)
+                && RunwayIncursionWatch.IsTwinOfPassedLine(rwy, last.Name,
+                    TaxiGraph.FastDistanceMeters(pickNode.Latitude, pickNode.Longitude, lastNode.Latitude, lastNode.Longitude));
+            if (twin)
+            {
+                // Nothing said, so no cooldown opens: a crossing or a warning right behind it comes at once.
+                _lastIncursionWarnedNodeId = pick.Value.NodeId;
+                return;
+            }
+            // A line passed on the way to the next stop and called just like it: "Passing the … hold line." would
+            // sound as if that stop were already behind. Only the sentence goes, as for the stop itself above.
+            bool theNextStopsName = !crossing && _route != null && IsNamedLikeTheNextStop(said, _route.Segments, _currentSegmentIndex,
+                scheduledHsNodeId >= 0 ? scheduledHsNodeId : laterStopHsNodeId);
+            if (!vacatingOwnRunway && !theNextStopsName)
+                SpeakNow(crossing ? $"Crossing {said}." : $"Passing the {said} hold line.");
+            if (!crossing && !vacatingOwnRunway && !theNextStopsName)
+                _lastPassingLine = (rwy, pick.Value.NodeId);
         }
-        else if (_route != null && IsTrackingRoute(lat, lon))
+        else if (_route != null && IsTrackingRoute(lat, lon, headingTrue))
         {
             // Off the route's hold list but ON the route: a line beside the taxiway being followed,
             // or one behind a "Continue" the pilot stopped short of. Nothing latched — the moment
@@ -4551,11 +4840,11 @@ public partial class TaxiGuidanceManager : IDisposable
         }
         else if (inIncursionCooldown)
         {
-            QueueSpeech($"Warning: approaching {rwy}, off route.");
+            QueueSpeech($"Warning: approaching {said}, off route.");
         }
         else
         {
-            SpeakNow($"Warning: approaching {rwy}, off route.");
+            SpeakNow($"Warning: approaching {said}, off route.");
         }
         _lastIncursionWarnedNodeId = pick.Value.NodeId;
         _lastIncursionWarningTime = MSFSBlindAssist.Utils.SimClock.UtcNow;
@@ -4571,7 +4860,7 @@ public partial class TaxiGuidanceManager : IDisposable
     /// ON_ROUTE_TRACKING_HDG_DEG of that segment's bearing. Used only to silence the
     /// off-route runway warning for hold lines beside the route (CheckRunwayIncursion).
     /// </summary>
-    private bool IsTrackingRoute(double lat, double lon)
+    private bool IsTrackingRoute(double lat, double lon, double headingTrue)
     {
         if (_route == null || _route.Segments.Count == 0) return false;
         // Three segments back, not one: a pilot stops SHORT of a hold line (KMSP C6: 18 m), and
@@ -4592,7 +4881,7 @@ public partial class TaxiGuidanceManager : IDisposable
                 new[] { (seg.FromNode.Latitude, seg.FromNode.Longitude), (seg.ToNode.Latitude, seg.ToNode.Longitude) },
                 lat, lon);
             if (d <= ON_ROUTE_TRACKING_M
-                && Math.Abs(NormalizeAngle(seg.BearingDegrees - _lastHeading)) <= ON_ROUTE_TRACKING_HDG_DEG)
+                && Math.Abs(NormalizeAngle(seg.BearingDegrees - headingTrue)) <= ON_ROUTE_TRACKING_HDG_DEG)
                 return true;
         }
         return false;
@@ -4616,6 +4905,20 @@ public partial class TaxiGuidanceManager : IDisposable
             return -1;
         bool countdownBegun = nodeId == countdownNodeId && anyTierLatched;
         return countdownBegun || stop.AlongMetres + toCurrentEndMetres <= lookaheadMetres ? nodeId : -1;
+    }
+
+    /// <summary>
+    /// Is this what the countdown calls the route's next stop, the node <see cref="CountdownStopNodeForGuard"/> found?
+    /// Sceneries paint two lines of one name behind each other (EDDF M17, 49 m apart). Only a stop still being held
+    /// short of counts: a cleared one is not announced as a stop. Pure — <c>IncursionGuardRunwayNameTests</c>.
+    /// </summary>
+    internal static bool IsNamedLikeTheNextStop(string said, IReadOnlyList<TaxiRouteSegment> segments, int currentIndex, int stopNodeId)
+    {
+        if (stopNodeId < 0) return false;
+        for (int i = Math.Max(0, currentIndex); i < segments.Count; i++)
+            if (segments[i].IsHoldShortPoint && segments[i].ToNode?.NodeId == stopNodeId)
+                return string.Equals(segments[i].HoldShortRunway, said, StringComparison.OrdinalIgnoreCase);
+        return false;
     }
 
     /// <summary>
@@ -4727,7 +5030,7 @@ public partial class TaxiGuidanceManager : IDisposable
     /// <summary>
     /// Forgets which hold-short nodes the incursion guard has spoken or logged about: the
     /// warned-node latch AND the once-per-node "Incursion warning withheld" log set, always
-    /// together (a new route, a recalculation, a stop, or a new graph whose node ids restart).
+    /// together (a new route, a recalculation, a stop, Continue at the line the latch holds, or a new graph whose node ids restart).
     /// The only place the latch is re-armed — <c>IncursionGuardResetTests</c>: the accepted
     /// recalculation once re-armed the latch alone and left the log set holding the old route's
     /// withheld nodes.
@@ -4735,7 +5038,36 @@ public partial class TaxiGuidanceManager : IDisposable
     private void ResetIncursionNodeMemory()
     {
         _lastIncursionWarnedNodeId = -1;
+        _lastPassingLine = null;
         _incursionWithheldLoggedNodes.Clear();
+    }
+
+    /// <summary>
+    /// Everything the incursion guard knows about a hold node that depends only on the map (the paths leading into it and the runway it
+    /// guards), built once per graph, by whoever asks first: the hold of the nose [HLD-30] asks before the guard runs, and in a new
+    /// graph's first frame it read the graph before's nodes, whose numbers start at 1 too.
+    /// </summary>
+    private void ReadHoldNodesOfNewGraph(TaxiGraph graph)
+    {
+        if (ReferenceEquals(_holdShortNodesGraph, graph)) return;
+        var list = new List<TaxiNode>();
+        foreach (var node in graph.Nodes.Values)
+        {
+            if (node.Type == TaxiNodeType.HoldShort || node.Type == TaxiNodeType.ILSHoldShort)
+                list.Add(node);
+        }
+        _cachedHoldShortNodes = list;
+        _holdShortNodesGraph = graph;
+        var shapes = RunwayPavement.BuildShapes(graph.RunwayCenterlines);
+        _incursionRunwayShapes = shapes;
+        _incursionNodeGeometry.Clear();
+        foreach (var node in list)
+        {
+            _incursionNodeGeometry[node.NodeId] = new IncursionNodeGeometry(
+                CollectPathsIntoNode(node, shapes),
+                RunwayIncursionWatch.GuardedRunway(node.Latitude, node.Longitude, shapes));
+        }
+        ResetIncursionNodeMemory();
     }
 
     /// <summary>
@@ -5028,6 +5360,12 @@ public partial class TaxiGuidanceManager : IDisposable
         _holdStages = Array.Empty<string>();
         _holdStageIndex = 0;
 
+        // Let go at a line, the aircraft crosses it now. The guard may have ticked it off in silence on the way (the countdown's next
+        // stop, CheckRunwayIncursion's laterStopHsNodeId), and "Crossing runway X" then never came: KPDX 21 at B, held 37 m before it.
+        if (!_holdShortAtDestination && _currentSegmentIndex >= 1 && _currentSegmentIndex <= _route.Segments.Count
+            && _route.Segments[_currentSegmentIndex - 1].ToNode?.NodeId == _lastIncursionWarnedNodeId)
+            ResetIncursionNodeMemory();
+
         // Belt-and-braces (PR #238 review, Important 1): SetState's own leaving-Taxiing hook
         // already cleared _pendingTaxiwayAnnouncement the moment guidance entered this hold
         // -- reaching HoldShort at all requires having left Taxiing first -- so this is
@@ -5080,6 +5418,7 @@ public partial class TaxiGuidanceManager : IDisposable
                 SetState(TaxiGuidanceState.BacktrackDeparture);
                 _backtrackDepApproachAnnounced = false;
                 _steeringTone.Resume();
+                BeginLineupStub();
                 _smoothedHeadingError = 0;
                 _headingErrorInitialized = false;
                 int backHdg = (int)Math.Round((_lineupHeadingMag + 180.0) % 360.0);
@@ -5112,9 +5451,10 @@ public partial class TaxiGuidanceManager : IDisposable
                 (headingError > 0 ? " Turn right." : " Turn left.");
             // Still short of the runway on the entry taxiway, heading along it: the turn comes at
             // the runway, not here — "Turn left" at a set-back hold line reads as "turn now".
+            // Held with its nose short of the line, it still has the bends up to it to follow: the way from where it stands counts.
             if (turnDir.Length > 0 && _lineupStubActive && _route?.RunwayEntryStub is { Count: >= 2 } st
-                && Math.Abs(NormalizeAngle(NavigationCalculator.CalculateBearing(
-                       st[0].Lat, st[0].Lon, st[^1].Lat, st[^1].Lon) - _lastHeading)) < 45)
+                && Math.Abs(NormalizeAngle(((_noseAheadM > 0.0 ? LineupStubHeading(_lastLat, _lastLon) : null)
+                       ?? NavigationCalculator.CalculateBearing(st[0].Lat, st[0].Lon, st[^1].Lat, st[^1].Lon)) - _lastHeading)) < 45)
                 turnDir = headingError > 0 ? " Continue onto the runway, then turn right." : " Continue onto the runway, then turn left.";
 
             // Terse — pilot already knows what they were cleared for when they pressed Continue.
@@ -5220,9 +5560,7 @@ public partial class TaxiGuidanceManager : IDisposable
             ? null
             : new ClearedCrossingHolds.PassedLine(_passedClearedLabel, _passedClearedNodeId,
                 (MSFSBlindAssist.Utils.SimClock.UtcNow - _passedClearedAtUtc).TotalSeconds);
-        var aircraft = _positionInitialized
-            ? new ClearedCrossingHolds.HoldShortKeyAircraft(_lastLat, _lastLon, _lastGroundSpeedKts)
-            : (ClearedCrossingHolds.HoldShortKeyAircraft?)null;
+        var aircraft = AircraftNow();
         var decision = ClearedCrossingHolds.DecideHoldShortKey(_route, new ClearedCrossingHolds.HoldShortKeyState(
             guiding, _currentSegmentIndex, holding, holding && _holdShortAtDestination, aircraft,
             _graph?.RunwayCenterlines, passed, _destinationName));
@@ -5713,6 +6051,7 @@ public partial class TaxiGuidanceManager : IDisposable
         _lastSpeedWarningTime = DateTime.MinValue;
         _lastIncursionWarningTime = DateTime.MinValue;
         _offRouteSince = DateTime.MinValue;
+        _turnTowardRoute.Reset();
         _hasJoinedRoute = false;
         _minPerpWhileUnjoinedM = double.MaxValue;
         _lastSegmentAdvanceTime = DateTime.MinValue;
@@ -5728,6 +6067,7 @@ public partial class TaxiGuidanceManager : IDisposable
         // subsequent BeginLandingRollout caller assume a clean baseline
         // without depending on its own field assignments to overwrite.
         _rolloutExit = null;
+        _rolloutChosenExit = null;
         _isLandingExitRoute = false;
         _rolloutAirborneHold = false;
         ResetLandingExitOutcomeFlags();   // fresh session: no failed handoff to remember

@@ -165,6 +165,22 @@ public partial class TaxiGuidanceManager
         crossM = ex * (-uy) + ey * ux;                   // signed perpendicular
     }
 
+    /// <summary>The route's length from the aircraft to the stand or pad (<paramref name="end"/>, if given): without the part of its
+    /// first segment behind an aircraft already on it, and of its last one beyond the stand's own point.</summary>
+    internal static double MetresLeft(TaxiRoute route, double lat, double lon, (double Lat, double Lon)? end = null)
+    {
+        const double ON_IT_M = 25.0;
+        if (route.Segments.Count == 0) return route.TotalDistanceMeters;
+        TaxiRouteSegment first = route.Segments[0], last = route.Segments[^1];
+        double left = route.TotalDistanceMeters;
+        AlongTrackToSegmentEnd(lat, lon, first, out double toFirstEndM, out double crossM);
+        if (Math.Abs(crossM) <= ON_IT_M) left -= Math.Clamp(first.DistanceMeters - toFirstEndM, 0.0, first.DistanceMeters);
+        if (end is not { } stand) return left;
+        AlongTrackToSegmentEnd(stand.Lat, stand.Lon, last, out double beyondStandM, out crossM);
+        if (Math.Abs(crossM) <= ON_IT_M) left -= Math.Clamp(beyondStandM, 0.0, last.DistanceMeters);
+        return Math.Max(left, 0.0);
+    }
+
     /// <summary>
     /// The aircraft's offsets from the hold node ending segment <paramref name="holdIndex"/>, for
     /// <see cref="Navigation.HoldShortAbeam.IsReached"/>: along and across the hold segment's own
@@ -200,17 +216,24 @@ public partial class TaxiGuidanceManager
     /// (<see cref="Navigation.HoldShortAbeam.MetresBehindLine"/>), or null when the node guards no
     /// runway the incursion guard knows: a node that is not a hold-short node in the navdata (a
     /// stop the route placed itself, a named holding point), or one too far from any centreline.
-    /// Read from the guard's per-graph cache, which <see cref="CheckRunwayIncursion"/> builds
-    /// earlier in the same position frame.
+    /// Read from the guard's per-graph cache (<see cref="ReadHoldNodesOfNewGraph"/>).
     /// </summary>
     private double? MetresBehindHoldLine(TaxiNode holdNode, double lat, double lon)
     {
+        if (_graph != null) ReadHoldNodesOfNewGraph(_graph);
         if (!_incursionNodeGeometry.TryGetValue(holdNode.NodeId, out var geometry)
             || geometry.GuardedRunway is not { } runway)
             return null;
         return Navigation.HoldShortAbeam.MetresBehindLine(
             runway.Project(holdNode.Latitude, holdNode.Longitude).Lateral,
             runway.Project(lat, lon).Lateral);
+    }
+
+    // The runway a hold node guards, from the same cache; null as above.
+    private Navigation.RunwayShape? RunwayGuardedAt(TaxiNode holdNode)
+    {
+        if (_graph != null) ReadHoldNodesOfNewGraph(_graph);
+        return _incursionNodeGeometry.TryGetValue(holdNode.NodeId, out var geometry) ? geometry.GuardedRunway : null;
     }
 
     /// <summary>
