@@ -72,7 +72,6 @@ public class G1000WindowActionTests
     public void TheEqualsKeyStepsUpAndShiftWithPlusDoesNot()
     {
         using var rig = Rig(Setup, "Trim");
-        rig.Window.ShiftDown = () => false;
         foreach (char key in "=+-") rig.Type(key);   // '+' without Shift is the number pad's
         Assert.Equal(new[] { "3 inc", "3 inc", "3 dec" }, rig.Acts);
         rig.Window.ShiftDown = () => true;

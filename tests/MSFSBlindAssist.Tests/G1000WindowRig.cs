@@ -43,6 +43,7 @@ internal sealed class G1000WindowRig : IDisposable
             Invoke = Answer,
             Wait = _ => Task.CompletedTask,
             Now = () => Clock,
+            ShiftDown = () => false,   // never the real keyboard: somebody may be typing on it
             Connected = () => connected,
             Calculate = Calculated.Add,
         };
