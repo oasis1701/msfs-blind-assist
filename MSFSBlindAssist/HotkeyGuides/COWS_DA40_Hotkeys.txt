@@ -15,7 +15,8 @@ G1000 Windows (PFD and MFD):
   Alt+K             Go to the softkeys (Enter presses one)
   Delete            Remove a flight plan waypoint, or on a heading everything under it
   = / Minus         Change a spin button (number pad plus works too)
-  Backspace         Empty the scratchpad, or close the small window or list that is open
+  Backspace         Empty the scratchpad, or close the small window or list that is open;
+                    on a waypoint's page, back to the flight plan
   Page Up/Down      Previous / next page (MFD)
   Alt+F             Flight plan
   Alt+D             Direct-To

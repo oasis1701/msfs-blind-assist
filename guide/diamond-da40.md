@@ -98,7 +98,7 @@ You never work the G1000's own cursor. Arrow to a line and press Enter, and BA p
 </div>
 
 - **Delete** on a flight plan waypoint removes it. On a heading it removes the whole departure, arrival, approach or airway under it. The G1000 asks first.
-- **Backspace** empties the scratchpad if you typed something. Otherwise it closes the small window or list that is open. It never removes anything from your flight plan.
+- **Backspace** empties the scratchpad if you typed something. Otherwise it closes the small window or list that is open, and on the page Enter opened for a waypoint it takes you back to that waypoint in the flight plan. It never removes anything from your flight plan.
 - **Page Up** and **Page Down** go to the previous and next page on the MFD.
 - **Alt+F** is Flight plan, **Alt+D** Direct-To, **Alt+P** Procedures and **Alt+M** Menu. **Alt+K** goes to the softkeys.
 - **Ctrl+Page Up** and **Ctrl+Page Down** change the map range. **F5** refreshes, **Escape** closes the window.

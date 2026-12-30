@@ -406,6 +406,28 @@ public class G1000WindowActionTests
         Assert.Equal(new[] { "Scratchpad cleared", "Waypoint Information page closed", "Nothing to go back from" }, rig.Speech.All);
     }
 
+    /// <summary>Enter on a waypoint opens its Information page, a page and no window, and the G1000 has no key back from it.</summary>
+    [Fact]
+    public void BackspaceOnAWaypointsPageGoesBackToThatWaypointInThePlan()
+    {
+        var vor = Page("VorInformation", "VOR Information", L(50, G1000Kind.Edit, "VOR: MTL"));
+        using var rig = Rig(Plan, "MTL");
+        rig.OnAct = (_, verb, _) => { rig.Screen = verb == "goPage" ? Plan : vor; return ""; };
+        rig.Enter();
+        rig.Press(Keys.Back);
+        Assert.Equal("goPage FPLPage", rig.Acts[^1]);
+        Assert.StartsWith("MTL", rig.Row);
+        Assert.Equal(new[] { "VOR Information", "FPL - Active Flight Plan" }, rig.Speech.All);
+
+        // Used up: on the plan there is nothing to go back from, nor on that page reached another way.
+        rig.Press(Keys.Back);
+        rig.Screen = vor;
+        rig.Drew("c");
+        rig.Press(Keys.Back);
+        Assert.Equal(2, rig.Speech.All.Count(s => s == "Nothing to go back from"));
+        Assert.Equal(2, rig.Acts.Count);
+    }
+
     /// <summary>From the list too: the screen reader does not read the line the pilot is back on.</summary>
     [Theory]
     [InlineData(true)]

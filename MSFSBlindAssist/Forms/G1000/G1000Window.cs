@@ -316,6 +316,7 @@ public sealed partial class G1000Window : Form
         int extraAt = _extraPlace.After(before == null ? null : SecondList(before), _extra.SelectedIndex, SecondList(now));
         string news = NewsOf(before, _list.SelectedIndex, now, _place.Returned);
         _screen = now;
+        if (_cameFrom is { } from && from.Opened != now.Page) _cameFrom = null;
 
         string caption = now.Title.Length > 0 ? $"{_title}: {now.Title}" : _title;
         if (Text != caption) Text = caption;
@@ -464,6 +465,7 @@ public sealed partial class G1000Window : Form
                     return true;
                 case Keys.Back:
                     if (_screen == null) Say(NoAnswer);
+                    else if (_cameFrom is { } from && !_screen.Over && _scratchpad.Text.Length == 0) _ = BackToPlanAsync(from.Page, from.Line);
                     else _ = RunAsync(G1000Keys.Backspace(_screen, _scratchpad.Text), null);
                     return true;
                 // With a window open, and on the PFD, these move through the lines, so a half-finished window is never thrown away.

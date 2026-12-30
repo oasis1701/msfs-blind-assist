@@ -66,7 +66,11 @@ public sealed partial class G1000Window
             case G1000Do.Act:
                 if (await WentAsync(await ActAsync(line!.Id, action.Verb, action.Text), action.Text) is false) return;
                 if (!action.KeepsText) EntryTaken();
+                string page = _screen!.Page;
                 await AfterAsync(line, action.Verb == "focus");
+                // Enter on a waypoint opens its Information page, a page of its own and no window over the plan.
+                if (line.Kind == G1000Kind.Leg && _screen is { Over: false, Page.Length: > 0 } opened && opened.Page != page)
+                    _cameFrom = (page, line, opened.Page);
                 break;
             case G1000Do.Pick:
                 await PickAsync(line!, action.Text);
@@ -410,6 +414,22 @@ public sealed partial class G1000Window
             if (await WentAsync(why)) await AfterAsync(null, closing: true);
         });
     }
+
+    /// <summary>The flight plan a waypoint's page was opened from, the waypoint, and that page; null once another page shows.</summary>
+    private (string Page, G1000Line Line, string Opened)? _cameFrom;
+
+    /// <summary>Backspace on the page a waypoint opened: back to the flight plan, on that waypoint. The G1000 has no key for it.</summary>
+    private Task BackToPlanAsync(string page, G1000Line line) => Exclusive(async () =>
+    {
+        string answer = await Invoke($"window.__MSFSBA_DA40G1000 && window.__MSFSBA_DA40G1000.goPage({JsonSerializer.Serialize(page)})");
+        if (_disposed) return;
+        if (answer != "ok") { await FailedAsync(answer.Length > 0 ? "The page did not open" : NoAnswer); return; }
+        var (now, there) = await ReadUntilAsync(s => s.Page == page && Same(s, line) != null);
+        if (_disposed) return;
+        if (now == null) { Say(NoAnswer); return; }
+        int at = there ? now.Lines.ToList().IndexOf(Same(now, line)!) : -1;
+        Show(now, select: at >= 0 ? at : null);
+    });
 
     private Task GoToAsync(string page) => Exclusive(async () =>
     {
