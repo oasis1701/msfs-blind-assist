@@ -1,4 +1,5 @@
 using MSFSBlindAssist.Accessibility;
+using MSFSBlindAssist.Aircraft.G1000;
 using MSFSBlindAssist.Forms.DA40;
 using MSFSBlindAssist.Hotkeys;
 using MSFSBlindAssist.SimConnect;
@@ -701,39 +702,49 @@ public partial class CowsDA40Definition
 
             // ---------- Characteristic speeds ----------
             // The Airbus set (green dot / S / F / VLS) does not exist on a DA40, so these
-            // keys carry the speeds this aeroplane actually flies, from AFM section 2, each on one key only.
-            case HotkeyAction.ReadSpeedVS:
-                announcer.AnnounceImmediate(
-                    $"Rotate {speeds.Vr:0} knots. Best rate of climb {speeds.VyFlapsTakeoff:0} " +
-                    $"with take-off flap, {speeds.VyFlapsUp:0} clean.");
-                return true;
-
-            case HotkeyAction.ReadSpeedVLS:
-                announcer.AnnounceImmediate(
-                    $"Approach {speeds.Vref:0} knots. Short field {speeds.VrefShortField:0}.");
-                return true;
+            // keys carry the speeds this aeroplane actually flies, off its airspeed tape, each on one key only.
+            case HotkeyAction.ReadSpeedGD: return SaySpeeds(action, simConnect, announcer);
+            case HotkeyAction.ReadSpeedS: return SaySpeeds(action, simConnect, announcer);
+            case HotkeyAction.ReadSpeedF: return SaySpeeds(action, simConnect, announcer);
+            case HotkeyAction.ReadSpeedVLS: return SaySpeeds(action, simConnect, announcer);
+            case HotkeyAction.ReadSpeedVS: return SaySpeeds(action, simConnect, announcer);
 
             case HotkeyAction.ReadSpeedVFE:
                 announcer.AnnounceImmediate(speeds.FlapLimitWords(ReadNow(simConnect, "DA40_FLAPS_POSITION")));
                 return true;
-
-            case HotkeyAction.ReadSpeedGD:
-                announcer.AnnounceImmediate(
-                    $"Stall {speeds.VsLanding:0} knots with landing flap, {speeds.VsClean:0} clean.");
-                return true;
-
-            case HotkeyAction.ReadSpeedS:
-                announcer.AnnounceImmediate(
-                    $"Manoeuvring {speeds.Va:0} knots. Never exceed {speeds.Vne:0}. " +
-                    $"Maximum structural cruise {speeds.Vno:0}.");
-                return true;
-
-            case HotkeyAction.ReadSpeedF:
-                announcer.AnnounceImmediate($"Best glide {speeds.VbestGlide:0} knots.");
-                return true;
         }
 
         return false;
+    }
+
+    /// <summary>How long a speed key waits for the PFD, which answers in some 20 ms, before it says the manual's.</summary>
+    private const int SpeedTapeWaitMs = 1000;
+
+    private int _speedKeyPresses;
+
+    private bool SaySpeeds(HotkeyAction action, SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
+    {
+        _ = SaySpeedsAsync(action, ReadNow(simConnect, "DA40_GROSS_WEIGHT"), announcer);
+        return true;
+    }
+
+    /// <summary>Shift+1 to Shift+5 (<see cref="DA40SpeedWords"/>), the tape read as the key is pressed. Of two presses the
+    /// later one speaks.</summary>
+    private async Task SaySpeedsAsync(HotkeyAction action, double? weightLb, ScreenReaderAnnouncer announcer)
+    {
+        try
+        {
+            int press = ++_speedKeyPresses;
+            G1000SpeedTape? tape = null;
+            if (DA40SpeedWords.ReadsTheTape(action))
+            {
+                var read = InvokeOnCasClientAsync(G1000SpeedTape.Expression);
+                if (await Task.WhenAny(read, Task.Delay(SpeedTapeWaitMs)) == read) tape = G1000SpeedTape.Parse(await read);
+                if (press != _speedKeyPresses) return;
+            }
+            announcer.AnnounceImmediate(DA40SpeedWords.Compose(action, DA40Speeds.For(_variant), tape, weightLb));
+        }
+        catch (Exception ex) { Utils.Logging.Log.Debug("DA40", $"Speed readout: {ex.Message}"); }
     }
 
     /// <summary>

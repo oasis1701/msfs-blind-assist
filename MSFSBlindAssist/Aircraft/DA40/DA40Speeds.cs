@@ -8,19 +8,23 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// for — green dot, S, F, VLS — have no meaning on a DA40. The same keys carry these
 /// instead, so the pilot gets the speeds this aeroplane is actually flown on.
 ///
-/// Where the POH quotes a range, the figure used is the one a pilot would fly to:
-/// the higher end of an approach-speed range (the safe end at weight) and the AFM's
-/// manoeuvring speed at maximum mass.
+/// Approach, manoeuvring and the climb with the flaps up go by the weight, from the AFM's tables. The others are at
+/// maximum mass; the keys take those the airspeed tape shows from the tape (<see cref="DA40SpeedWords"/>).
 /// </summary>
 public sealed record DA40Speeds
 {
     public double Vr { get; init; }
     public double VyFlapsTakeoff { get; init; }
-    public double VyFlapsUp { get; init; }
-    public double Vref { get; init; }
+    public required DA40SpeedByWeight VyFlapsUp { get; init; }
+    public required DA40SpeedByWeight Vref { get; init; }
     public double VbestGlide { get; init; }
+    /// <summary>The short-field approach, light and heavy: the POH has the two ends and no table between them.</summary>
+    public double VrefShortFieldLight { get; init; }
     public double VrefShortField { get; init; }
-    public double Va { get; init; }
+    public required DA40SpeedByWeight Va { get; init; }
+
+    /// <summary>Whether the G1000's Vy marker is the climb with the flaps up (NG) or with take-off flap (XLS).</summary>
+    public bool TapeVyIsFlapsUp { get; init; }
     public double VfeTakeoff { get; init; }
     public double VfeLanding { get; init; }
     public double Vno { get; init; }
@@ -36,11 +40,15 @@ public sealed record DA40Speeds
     {
         Vr = 67,
         VyFlapsTakeoff = 72,
-        VyFlapsUp = 88,
-        Vref = 77,               // POH range 66-77
+        VyFlapsUp = new(false, (1310, 88)),
+        TapeVyIsFlapsUp = true,
+        // The landing checklist's table (AFM 4A), which the landing and go-around performance agree with (72 at 1100 kg).
+        // The table in 4A.2 has 72 at 1000 kg and 76 at 1100.
+        Vref = new(false, (940, 66), (1000, 68), (1100, 72), (1200, 76), (1280, 77)),
         VbestGlide = 88,
-        VrefShortField = 69,     // POH range 63-69
-        Va = 113,                // 111 / 108 / 113 by mass; this is the figure at max
+        VrefShortFieldLight = 63,
+        VrefShortField = 69,
+        Va = new(true, (1080, 101), (1180, 108), (1310, 113)),   // AFM 2.2; the POH's table misprints 101 as 111
         VfeTakeoff = 110,
         VfeLanding = 98,
         Vno = 130,
@@ -54,11 +62,13 @@ public sealed record DA40Speeds
     {
         Vr = 59,
         VyFlapsTakeoff = 67,     // POH range 66-67
-        VyFlapsUp = 73,
-        Vref = 73,
+        VyFlapsUp = new(false, (850, 60), (1000, 68), (1150, 73), (1200, 76)),   // AFM 4A.2
+        TapeVyIsFlapsUp = false,
+        Vref = new(false, (850, 58), (1000, 63), (1150, 71), (1200, 73)),
         VbestGlide = 76,         // POH range 73-76
-        VrefShortField = 64,     // POH range 62-64
-        Va = 111,                // 94 below 2284 lb, 111 above
+        VrefShortFieldLight = 62,
+        VrefShortField = 64,
+        Va = new(true, (1036, 94), (1200, 111)),   // AFM 2.2 with MÄM 40-227, the 1200 kg aeroplane
         VfeTakeoff = 108,
         VfeLanding = 91,
         Vno = 129,

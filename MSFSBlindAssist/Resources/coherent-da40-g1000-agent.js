@@ -3,7 +3,8 @@
 // The flight values (airspeed, altitude, vertical speed, heading) are not scraped: they are
 // stock SimVars MSFSBA already reads, and the DOM is a far worse source for them. The
 // airspeed box is a scroller, so its textContent is the whole digit strip
-// ("210987654321 123456789012-2109876543210...") rather than the value.
+// ("210987654321 123456789012-2109876543210...") rather than the value. The speed tape (A.speedTape)
+// is read from the instrument's own data source for the same reason.
 //
 // One agent file serves the PFD and the MFD, because CoherentDisplayClient installs one
 // agent per view. A.side() decides which by the instrument element, and A.rows() renders the
@@ -13,7 +14,7 @@
 (function () {
     var A = {};
 
-    A.VERSION = 39;
+    A.VERSION = 40;
 
     function visible(el) {
         if (!el) return false;
@@ -612,6 +613,12 @@
     /// alone; its number is only drawn while the airspeed is below the tape. The setting names and the order of
     /// precedence (the pilot's value, the FMS's, the aircraft's) are the published source's (VSpeedUserSettingUtils.activeValue).
     A.speedBugs = function () {
+        return A.vSpeeds().filter(function (v) { return v.shown; })
+            .sort(function (a, b) { return b.knots - a.knots; }).map(function (v) { return v.label + " " + v.knots; });
+    };
+
+    /// Every V-speed the PFD has a value for, whether its bug is on or not: [{ name, label, knots, shown }].
+    A.vSpeeds = function () {
         var found = [];
         try {
             var pfd = document.querySelector("wtg1000-pfd"), store = pfd && pfd.vSpeedSettingManager;
@@ -626,18 +633,79 @@
             catch (e) { drawn = null; }
             store.vSpeedGroups.forEach(function (group) {
                 group.vSpeedDefinitions.forEach(function (def) {
-                    if (drawn && drawn.indexOf(def.name) < 0 || setting("Show", def.name) !== true) return;
                     var user = setting("UserValue", def.name), fms = setting("FmsValue", def.name);
                     var knots = user >= 0 ? user : fms > 0 ? fms : setting("DefaultValue", def.name);
                     if (!(knots > 0)) return;
                     // "VNE" is one word to a screen reader's ear as "Vne", like the others.
                     var label = String(def.label || def.name);
                     if (/^V[A-Z0-9]{1,4}$/i.test(label)) label = "V" + label.slice(1).toLowerCase();
-                    found.push({ label: label, knots: Math.round(knots) });
+                    found.push({ name: String(def.name), label: label, knots: Math.round(knots),
+                        shown: !(drawn && drawn.indexOf(def.name) < 0) && setting("Show", def.name) === true });
                 });
             });
         } catch (e2) { return []; }
-        return found.sort(function (a, b) { return b.knots - a.knots; }).map(function (b) { return b.label + " " + b.knots; });
+        return found;
+    };
+
+    /// The airspeed tape as the PFD draws it: { ok, failed, ias, minimum, maximum, trend, lookahead, bands, speeds }, or
+    /// { ok: false } when there is no tape to read or the display is dark. The numbers are the tape's own data source and
+    /// its own colour bands (garminsdk AirspeedTape), never measured off the drawing: it slides, and cuts a band off at its edge.
+    A.speedTape = function () {
+        var pfd = document.querySelector("wtg1000-pfd"), data = pfd && pfd.airspeedIndicatorDataProvider;
+        var config = pfd && pfd.airframeOptions && pfd.airframeOptions.airspeedIndicatorConfig;
+        if (!data || !config || !config.colorRangeDefinitions || !A.powered()) return { ok: false };
+        if (data.isDataFailed.get()) return { ok: true, failed: true };
+        // A band's end is a number, or a function that gives one, plain or as something to read.
+        function end(def) {
+            var v = typeof def === "function" ? def().value : def;
+            return v && typeof v.get === "function" ? v.get() : v;
+        }
+        var bands = [];
+        config.colorRangeDefinitions.forEach(function (d) {
+            var from = Math.round(end(d.minimum)), to = Math.round(end(d.maximum));
+            if (to > from) bands.push({ color: String(d.color), from: from, to: to });
+        });
+        // The arrow's own visibility: the tape hides it for a small change, and off the scale.
+        var arrow = document.querySelector(".airspeed-trend"), ias = data.iasKnots.get(), scale = config.tapeScaleOptions || {};
+        return {
+            ok: true, failed: false, ias: ias, minimum: scale.minimum, maximum: scale.maximum,
+            trend: arrow && arrow.style.display !== "none" ? Math.round(ias + data.iasTrend.get()) : null,
+            lookahead: data.trendLookahead.get(), bands: bands, speeds: A.vSpeeds()
+        };
+    };
+
+    /// For the speed keys (G1000SpeedTape.Parse).
+    A.speedTapeJson = function () {
+        try { return JSON.stringify(A.speedTape()); }
+        catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
+    };
+
+    /// The tape as lines: the airspeed with the colours beside it, where the trend arrow ends, the bands from the bottom up.
+    A.speedTapeRows = function () {
+        var t;
+        try { t = A.speedTape(); } catch (e) { return []; }
+        if (!t.ok) return [];
+        if (t.failed) return ["Airspeed: FAILED"];
+        var WORDS = { BarberPole: "red and white stripes" };
+        function word(b) { return WORDS[b.color] || b.color.toLowerCase(); }
+        // The colour goes by the speed said: 59.97 is "60" and white.
+        var rows = [], beside = [], merged = [], ias = Math.round(t.ias);
+        // The green band is two pieces, half as wide beside the white: one band to say.
+        t.bands.forEach(function (b) {
+            if (b.from <= ias && ias < b.to) beside.push(word(b));
+            var below = merged.filter(function (m) { return m.color === b.color && m.to === b.from; })[0];
+            if (below) below.to = b.to;
+            else merged.push({ color: b.color, from: b.from, to: b.to });
+        });
+        // Under the bottom of the scale the PFD shows dashes.
+        rows.push("Airspeed: " + (t.ias < t.minimum ? "below " + t.minimum
+            : ias + (beside.length ? ", " + beside.join(" and ") : "")));
+        // Braking hard, the arrow runs off the bottom of the scale and its end works out below zero.
+        if (t.trend !== null) rows.push("Speed trend: " + (t.trend < t.minimum ? "below " + t.minimum : t.trend) + " in " + t.lookahead + " seconds");
+        if (merged.length) rows.push("Speed bands: " + merged.map(function (b) {
+            return word(b) + (b.from <= t.minimum ? " below " + b.to : b.to >= t.maximum ? " above " + b.from : " " + b.from + " to " + b.to);
+        }).join(", "));
+        return rows;
     };
 
     A.pfdWindows = function () {
@@ -656,6 +724,10 @@
 
         var wind = A.wind();
         if (wind) out.push("Wind: " + wind);
+
+        out = out.concat(A.speedTapeRows());
+        var bugs = A.speedBugs();
+        if (bugs.length) out.push("Speed bugs: " + bugs.join(", "));
 
         var pre = shown(".preselect-box");
         if (pre) {
@@ -764,9 +836,6 @@
             var pv = spacedText(press);
             if (pv) out.push("Altimeter setting: " + pv);
         }
-
-        var bugs = A.speedBugs();
-        if (bugs.length) out.push("Speed bugs: " + bugs.join(", "));
 
         // The transponder in words: code, mode and whether it is identing. The display
         // abbreviates - "XPDR 1000 STBY". The code is spelt out so a screen reader reads four

@@ -432,6 +432,45 @@ test('the speed bugs give their values from the instrument\'s own settings, the 
   assert.ok(!texts(F.start('PFD').read()).some(t => /^Speed bugs/.test(t)), 'no settings, no row');
 });
 
+/** The PFD's airspeed tape: its data source and the DA40-NG's colour bands as read live 2026-12-30, each end a function. */
+function tape(ias, trend, o) {
+  const g = F.start('PFD'), pfd = g.doc.querySelector('wtg1000-pfd'), at = v => () => ({ value: v });
+  const band = (color, from, to) => ({ color, minimum: at(from), maximum: at(to) });
+  pfd.airspeedIndicatorDataProvider = { iasKnots: F.subject(ias), iasTrend: F.subject(trend || 0), trendLookahead: F.subject(6), isDataFailed: F.subject(!!(o && o.failed)) };
+  pfd.airframeOptions = { airspeedIndicatorConfig: { vSpeedBugConfigs: [], tapeScaleOptions: { minimum: 20, maximum: 999 }, colorRangeDefinitions: [
+    band('Red', 20, 59.99999999999985), band('White', 59.99999999999985, 98), band('Green', 66, 98), band('Green', 98, 129), band('Yellow', 129, 172),
+    { color: 'BarberPole', minimum: 172, maximum: () => ({ value: F.subject(999) }) }] } };
+  const arrow = F.el('div.airspeed-trend');
+  if (!trend) arrow.setAttribute('style', 'display: none');
+  g.doc.body.appendChild(arrow);
+  if (o && o.dark) { const e = F.el('div#Electricity'); e.setAttribute('state', 'off'); g.doc.body.appendChild(e); }
+  return g;
+}
+
+const BANDS = 'Speed bands: red below 60, white 60 to 98, green 66 to 129, yellow 129 to 172, red and white stripes above 172';
+for (const [what, ias, trend, lines] of [
+  ['parked, under the scale', 0, 0, ['Airspeed: below 20', BANDS]],
+  ['on the roll, speeding up', 40.4, 11.2, ['Airspeed: 40, red', 'Speed trend: 52 in 6 seconds', BANDS]],
+  ['the colour goes by the speed said', 59.97, 0, ['Airspeed: 60, white', BANDS]],
+  ['braking, the arrow off the bottom (live 2026-12-30)', 22.2, -25, ['Airspeed: 22, red', 'Speed trend: below 20 in 6 seconds', BANDS]],
+  ['slowing with flaps', 85, -6, ['Airspeed: 85, white and green', 'Speed trend: 79 in 6 seconds', BANDS]],
+  ['cruise, steady', 120, 0, ['Airspeed: 120, green', BANDS]],
+  ['too fast', 180, 0, ['Airspeed: 180, red and white stripes', BANDS]]
+]) {
+  test('the speed tape: ' + what, () =>
+    assert.deepStrictEqual(texts(tape(ias, trend).read()).filter(t => /^(Airspeed|Speed trend|Speed bands): /.test(t)), lines));
+}
+
+test('no speed tape is made up: failed air data, a dark display, no tape', () => {
+  const rows = g => texts(g.read()).filter(t => /^(Airspeed|Speed trend|Speed bands): /.test(t));
+  const json = g => JSON.parse(g.A.speedTapeJson());
+  assert.deepStrictEqual(rows(tape(85, 0, { failed: true })), ['Airspeed: FAILED']);
+  assert.deepStrictEqual(json(tape(85, 0, { failed: true })), { ok: true, failed: true });
+  assert.deepStrictEqual(json(tape(85, 0, { dark: true })), { ok: false });
+  assert.deepStrictEqual(rows(F.start('PFD')), []);
+  assert.deepStrictEqual(json(F.start('PFD')), { ok: false });
+});
+
 // The needles as the published source draws them (CourseNeedles, HSIMapCourseDeviation, VerticalDeviation): pictures moved by a
 // transform. Read as text they gave "Vertical deviation: G" and nothing for the localizer (ILS 03 ESOK, 2026-10-30).
 const moved = (px, down) => 'transform: translate3d(' + (down ? '0px, ' + px : px + 'px, 0') + 'px, 0px);';

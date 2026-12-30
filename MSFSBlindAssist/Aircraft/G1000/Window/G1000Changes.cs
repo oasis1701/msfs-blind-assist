@@ -64,7 +64,7 @@ public static class G1000Changes
     /// <summary>Rows that move with the clock or the aeroplane and that no key sets.</summary>
     public static bool ChangesOnItsOwn(string name) => name switch
     {
-        "Time" or "Information bar" or "Data bar" or "Active waypoint" or "Wind" or "Cross track"
+        "Time" or "Airspeed" or "Speed trend" or "Information bar" or "Data bar" or "Active waypoint" or "Wind" or "Cross track"
             or "Localizer" or "Course" or "Vertical deviation" or "Glideslope" or "Glidepath" or "Glidepath preview" or "Vertical path"
             or "DME" or "CAS messages" or "Alert messages" or "Waypoint alert"   // the last, a turn countdown
             or "Selected Waypoint Weather" or "Waypoint" or "Top of descent" or "Bottom of descent" or "Target vertical speed" or "Required vertical speed" => true,   // the VNV profile's

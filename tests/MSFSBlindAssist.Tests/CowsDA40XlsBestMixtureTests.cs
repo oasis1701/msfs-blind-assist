@@ -83,7 +83,7 @@ public class CowsDA40XlsBestMixtureTests
     [InlineData("DA40_XLS_COMBUSTION", 0.0)]
     public void TheEngineStoppingEndsTheWatchAndTheWalk(string key, double value)
     {
-        using var quiet = new ScreenReaderAnnouncer(IntPtr.Zero) { Suppressed = true };
+        using var quiet = new ScreenReaderAnnouncer(IntPtr.Zero) { OwnerMute = true };   // Suppressed lets AnnounceImmediate out, aloud
         var def = Walking(quiet);
         def.ProcessSimVarUpdate(key, value, quiet);
         Assert.Equal((false, false), def.BestMixtureState);
@@ -93,7 +93,7 @@ public class CowsDA40XlsBestMixtureTests
     [Fact]
     public void ARunningEngineLeavesTheWalkAlone()
     {
-        using var quiet = new ScreenReaderAnnouncer(IntPtr.Zero) { Suppressed = true };
+        using var quiet = new ScreenReaderAnnouncer(IntPtr.Zero) { OwnerMute = true };   // Suppressed lets AnnounceImmediate out, aloud
         var def = Walking(quiet);
         def.ProcessSimVarUpdate("DA40_XLS_RPM", 1900, quiet);
         def.ProcessSimVarUpdate("DA40_XLS_MIXTURE_SET", 80, quiet);
@@ -106,7 +106,7 @@ public class CowsDA40XlsBestMixtureTests
     public void AMixtureMsfsbaSetsEndsTheWatchAndTheWalk()
     {
         // The panel's write, which every First Officer step uses too.
-        using var quiet = new ScreenReaderAnnouncer(IntPtr.Zero) { Suppressed = true };
+        using var quiet = new ScreenReaderAnnouncer(IntPtr.Zero) { OwnerMute = true };   // Suppressed lets AnnounceImmediate out, aloud
         var def = Walking(quiet);
         Set(def, "DA40_XLS_MIXTURE_SET", 0, quiet);
         Assert.Equal((false, false), def.BestMixtureState);

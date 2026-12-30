@@ -128,7 +128,9 @@ A line that starts with *"condition"* says when the lines under it apply. *"One 
 
 After you press something you hear once what changed, or *"no change"*. A small window says so when it opens and closes, for example *"Nearest Airports page open"* and *"Nearest Airports page closed"*, and a question is read out as it opens. To hear a question again, press Up Arrow from its first button.
 
-The PFD's list gives the autopilot's modes a line each: *"Autopilot: AP"* (or FD when only the flight director is on), *"Lateral: HDG, GPS armed"*, *"Vertical: FLC, ALTS armed"* and, while it holds a speed, *"Speed target: 85 KT"*. The speed bugs that are switched on come with their values, for example *"Speed bugs: Vne 172, Vy 90, Vg 88, Vx 72, Vr 67"*.
+The PFD's list gives the autopilot's modes a line each: *"Autopilot: AP"* (or FD when only the flight director is on), *"Lateral: HDG, GPS armed"*, *"Vertical: FLC, ALTS armed"* and, while it holds a speed, *"Speed target: 85 KT"*. 
+
+The speed tape has its own lines. *"Airspeed: 85, white and green"* is your speed and the colours beside it. *"Speed trend: 79 in 6 seconds"* is where the trend arrow ends, the speed you will have if nothing changes; the line is there only while the G1000 draws the arrow. *"Speed bands: red below 60, white 60 to 98, green 66 to 129, yellow 129 to 172, red and white stripes above 172"* gives the colours: white is the flap range, green normal flying, yellow smooth air only. The speed bugs that are switched on come with their values, for example *"Speed bugs: Vne 172, Vy 90, Vg 88, Vx 72, Vr 67"*.
 
 The PFD's list also says where the navigation needles are, in dots, by the side the pointer is on: *"Localizer: pointer 0.4 dots right"* means the localizer is to your right, and *"Glideslope: pointer 1.3 dots above"* means the glideslope is above you. On a VOR or GPS the first line is *"Course"*, and on a GPS approach the second is *"Glidepath"*. These lines are for reading; BA does not speak them as they move.
 
@@ -184,7 +186,7 @@ The table lists the DA40's own output keys and what each reads.
 | L | Flaps: UP, T/O or LDG. |
 | Shift+G | "Fixed gear". |
 | W, Shift+W | Gross weight and centre of gravity, with the maximum: W in pounds, Shift+W in kilograms. |
-| Shift+1 to Shift+6 | The AFM's speeds: Shift+1 stall, Shift+2 manoeuvring and never-exceed, Shift+3 best glide, Shift+4 approach and short field, Shift+5 rotate and climb, Shift+6 the flaps you have set with their limit, and the next setting with its own. |
+| Shift+1 to Shift+6 | Speeds: Shift+1 stall, Shift+2 manoeuvring, never-exceed and maximum cruise, Shift+3 best glide, Shift+4 approach and short field, Shift+5 rotate and climb, Shift+6 the flaps you have set with their limit, and the next setting with its own. The speeds the G1000's speed tape shows are read from it, and like the tape they do not change with your weight. Manoeuvring and approach are not on the tape: they come from the flight manual, for the weight you have now. If the tape cannot be read, the key says *"Speed tape not read"* and gives the manual's speeds. |
 | Ctrl+W | The waypoint you are flying to: ident, distance, bearing and time, and the approach, airway, SID or STAR it is on. |
 | D, Shift+D | Distance and time to the destination, and distance and time to the top of descent. D needs the aircraft moving and says "not computed" when it is stopped; Shift+D leaves the time out then, and says "no vertical path computed" when no descent is programmed. |
 

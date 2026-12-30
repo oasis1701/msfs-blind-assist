@@ -74,9 +74,9 @@ Navigation:
 
 Speeds:
   Shift+1    Stall with landing flap and clean
-  Shift+2    Manoeuvring, never-exceed and maximum structural cruise
+  Shift+2    Manoeuvring for the weight now, never-exceed and maximum structural cruise
   Shift+3    Best glide
-  Shift+4    Approach and short-field approach
+  Shift+4    Approach for the weight now, and short-field approach
   Shift+5    Rotate, and best rate of climb with take-off flap and clean
   Shift+6    Flap setting and its limit, and the next one's
 
