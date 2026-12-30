@@ -54,7 +54,7 @@ internal sealed class G1000TurnAlert
     }
 
     internal static string Words(int track, int seconds) => FormattableString.Invariant(
-        $"Next desired track {(track == 0 ? 360 : track):000} {(seconds == 0 ? "now" : seconds == 1 ? "in 1 second" : $"in {seconds} seconds")}");
+        $"Track {(track == 0 ? 360 : track):000} {(seconds == 0 ? "now" : seconds == 1 ? "in 1 second" : $"in {seconds} seconds")}");
 
     private static int Apart(int a, int b)
     {

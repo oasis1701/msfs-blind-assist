@@ -30,7 +30,7 @@ public partial class CowsDA40Definition
     private static void AddWaypointMonitorRow(Dictionary<string, SimVarDefinition> v) =>
         G1000Waypoints.AddMonitorRow(v, WaypointMonitorKey);
 
-    /// <summary>The Ctrl+M row that silences the turn alert, "Next desired track 275 in 5 seconds".</summary>
+    /// <summary>The Ctrl+M row that silences the turn alert, "Track 275 in 5 seconds".</summary>
     internal const string TurnAlertKey = "DA40_TURN_ALERT";
 
     private static void AddTurnAlertRow(Dictionary<string, SimVarDefinition> v) =>

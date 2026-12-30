@@ -47,7 +47,7 @@ public class G1000TurnAlertTests
         Read("Next DTK 275° in 2 sec");
         Read("Next DTK 275° now");
         Read(null);
-        Assert.Equal(new[] { "Next desired track 275 in 5 seconds." }, _said.All);
+        Assert.Equal(new[] { "Track 275 in 5 seconds." }, _said.All);
         Assert.Empty(_said.Interrupts);      // it waits for what is being said
     }
 
@@ -78,21 +78,21 @@ public class G1000TurnAlertTests
 
     /// <summary>Along an airway one waypoint after another has the same track, and legs without a name differ by their track.</summary>
     [Theory]
-    [InlineData("FRIHO, from ZIASE", "Next DTK 275° in 5 sec", "Next desired track 275 in 5 seconds.")]
-    [InlineData("ZIASE, from HEGMI", "Next DTK 5° in 4 sec", "Next desired track 005 in 4 seconds.")]
+    [InlineData("FRIHO, from ZIASE", "Next DTK 275° in 5 sec", "Track 275 in 5 seconds.")]
+    [InlineData("ZIASE, from HEGMI", "Next DTK 5° in 4 sec", "Track 005 in 4 seconds.")]
     public void TheNextTurnIsSaid(string leg, string alert, string expected)
     {
         Read("Next DTK 275° in 5 sec");
         Read("Next DTK 275° now", after: 5);
         Read(null, leg);
         Read(alert, leg, after: 10);
-        Assert.Equal(new[] { "Next desired track 275 in 5 seconds.", expected }, _said.All);
+        Assert.Equal(new[] { "Track 275 in 5 seconds.", expected }, _said.All);
     }
 
     [Theory]
-    [InlineData("Next DTK 275° in 1 sec", "Next desired track 275 in 1 second.")]
-    [InlineData("Next DTK 275° now", "Next desired track 275 now.")]
-    [InlineData("Next DTK 0° in 5 sec", "Next desired track 360 in 5 seconds.")]
+    [InlineData("Next DTK 275° in 1 sec", "Track 275 in 1 second.")]
+    [InlineData("Next DTK 275° now", "Track 275 now.")]
+    [InlineData("Next DTK 0° in 5 sec", "Track 360 in 5 seconds.")]
     [InlineData("Arriving at waypoint", null)]
     public void ItSaysWhatIsShown(string alert, string? expected)
     {
@@ -133,7 +133,7 @@ public class G1000TurnAlertTests
     {
         _now = _now.AddSeconds(1.5);
         _watcher.ProcessRows(Rows("Next DTK 275° in 5 sec", "ZIASE, from HEGMI", "AP, HDG, ALT", "Caution: L FUEL LOW"));
-        Assert.Equal(new[] { "Caution: L FUEL LOW. Next desired track 275 in 5 seconds. Autopilot HDG." }, _said.All);
+        Assert.Equal(new[] { "Caution: L FUEL LOW. Track 275 in 5 seconds. Autopilot HDG." }, _said.All);
     }
 
     [Theory]
