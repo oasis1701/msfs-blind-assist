@@ -178,7 +178,7 @@ The table lists the DA40's own output keys and what each reads.
 | Alt+S | Opens the G1000 MFD window on its Engine page. |
 | Alt+I | The standby instruments: airspeed, altitude, compass and attitude, with a warning if the gyro is caged or has toppled. |
 | P | RPM (the NG also says what the governor is targeting when it differs). |
-| E | Power: NG load, fuel flow and power lever; XLS manifold pressure, RPM, fuel flow, throttle and mixture. |
+| E | Power: NG load and power lever; XLS manifold pressure, RPM, throttle and mixture. |
 | Shift+P | Engine temperatures: NG oil, coolant and gearbox; XLS oil, hottest cylinder head and hottest exhaust. With the XLS's Lean Assist on, [the cylinder you lean by](#da40-leaning) comes first. |
 | F | Fuel in each tank and the total, in the units set on the MFD's Aux System Setup page; while that is gallons, litres are given too. |
 | Shift+F | Fuel flow, endurance at that flow, and the difference between the tanks against the AFM limit: 9 gallons on the NG, 10 on the XLS. |

@@ -599,11 +599,9 @@ public partial class CowsDA40Definition
                 var bits = new List<string>();
                 Add(bits, simConnect, "DA40_POWER_LOAD", "Load");
                 // On the XLS, power is manifold pressure and RPM - the two numbers every
-                // Lycoming cruise table is written in - and the fuel flow beside them.
+                // Lycoming cruise table is written in. The fuel flow is Shift+F's alone.
                 Add(bits, simConnect, "DA40_XLS_MAP", "Manifold pressure");
                 Add(bits, simConnect, "DA40_XLS_RPM", "");
-                Add(bits, simConnect, "DA40_POWER_FUEL_FLOW", "fuel flow");
-                Add(bits, simConnect, "DA40_XLS_FUEL_FLOW", "fuel flow");
 
                 if (IsNG) Add(bits, simConnect, "DA40_POWER_LEVER_SET", "power lever");
                 else

@@ -82,8 +82,8 @@ Speeds:
 
 Engine:
   P          RPM, with the governor target (NG) or the propeller lever (XLS)
-  E          Power. NG: load, fuel flow, power lever. XLS: manifold pressure, RPM,
-             fuel flow, throttle, mixture
+  E          Power. NG: load, power lever. XLS: manifold pressure, RPM, throttle,
+             mixture
   Shift+P    Engine temperatures. NG: oil, coolant, gearbox. XLS: oil, hottest
              cylinder head, hottest exhaust; with Lean Assist on, first how far the
              first cylinder to peak is below its peak
