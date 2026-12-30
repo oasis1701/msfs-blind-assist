@@ -66,6 +66,9 @@ public sealed partial class G1000Window : Form
     internal Func<int, Task> Wait { get; set; } = Task.Delay;
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
+    /// <summary>Whether Shift is down, which a typed character does not say.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Func<bool> ShiftDown { get; set; } = () => ModifierKeys.HasFlag(Keys.Shift);
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<bool> Connected { get; set; }
     /// <summary>Sends calculator code that must never be dropped as a repeat (DA40G-2).</summary>
@@ -122,10 +125,12 @@ public sealed partial class G1000Window : Form
         {
             list.KeyPress += (_, e) =>
             {
-                if (e.KeyChar is not ('+' or '-')) return;
+                // The two keys side by side, never with Shift (the owner's ruling, 2026-12-30): '=' is the plus key as it is
+                // pressed on a US keyboard, '+' the number pad's, or the main one where that needs no Shift.
+                if (e.KeyChar is not ('+' or '=' or '-') || ShiftDown()) return;
                 e.Handled = true;
                 _acting = list;
-                if (SelectedLine(list) is { } line) _ = RunAsync(G1000Keys.Step(line, e.KeyChar == '+'), line);
+                if (SelectedLine(list) is { } line) _ = RunAsync(G1000Keys.Step(line, e.KeyChar != '-'), line);
                 else Say(NothingThere);
             };
             list.Enter += (_, _) => _acting = list;

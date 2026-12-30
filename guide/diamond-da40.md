@@ -90,7 +90,7 @@ You never work the G1000's own cursor. Arrow to a line and press Enter, and BA p
 | button | Presses it. |
 | combo box, collapsed | Opens its list of choices, and Enter picks one. If you typed the name of a choice first, Enter picks that. |
 | edit | Enters what you typed. |
-| spin button | Nothing. Press **Plus** or **Minus** to change the value. |
+| spin button | Nothing. Press **=** or **Minus** to change the value, or plus and minus on the number pad. |
 | list item | Selects it, or picks it in a list of choices. |
 | check box | Ticks or unticks it. |
 | dimmed | Nothing, because the G1000 does not offer it now. You hear *"Unavailable"*. |
