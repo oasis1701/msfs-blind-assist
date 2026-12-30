@@ -1398,6 +1398,16 @@
         return out;
     };
 
+    /// The ident out of a facility's ICAO key, the way the published source cuts it (IcaoUtils). ⚠️ The key has fixed columns
+    /// and need not hold a space (DA40M-5): "WK2KABQMACOL" is the fix MACOL, region K2, at KABQ. One letter for the kind,
+    /// two for the region, four for the airport, then the ident; in the longer second form the airport has eight.
+    /// <paramref name="struct"/> is the same key as fields, where the facility carries one.
+    A.identOf = function (icao, struct) {
+        if (struct && struct.ident) return String(struct.ident).trim();
+        var s = String(icao || "");
+        return s.slice(s.length > 12 ? 11 : 7).trim();
+    };
+
     // ------------------------------------------------- the flight plan's selected waypoint weather
     //
     // The box shows the METAR of what the G1000's cursor is on in the plan (MFDFPLWeather): an airport among the legs, the
@@ -1406,11 +1416,7 @@
     /// What the plan's cursor is on: { name, airport }, airport the ident whose METAR the G1000 asks for or "" when it asks for
     /// none; null with nothing selected or no way to tell.
     A.planSelection = function () {
-        // "A      KABQ " is an airport: the first letter is the kind, the last word the ident.
-        function airportOf(icao) {
-            var s = String(icao || "");
-            return /^A/.test(s) ? s.trim().split(/\s+/).pop() : "";
-        }
+        function airportOf(icao) { return /^A/.test(String(icao || "")) ? A.identOf(icao) : ""; }
         try {
             var page = A.M.get(A.M.vs().openPage);
             var plan = A.M.inst(page.activeFplRef) || A.M.inst(page.fplRef), sel = plan && A.M.get(plan.selectionSub);
@@ -3577,19 +3583,10 @@
             // filled in, and the SimVar can be empty too. The fix is still on the leg as its
             // ICAO.
             //
-            // The ident is the LAST whitespace-separated token of an MSFS ICAO string:
-            // "A          VCRI " gives VCRI, "V  ED  SPY  " gives SPY. Taking the token
-            // rather than a fixed slice is what makes it work across facility types, whose
-            // region and airport fields are filled in differently.
+            // Its ident is cut from the key's columns (A.identOf).
             function identOf(lg) {
-                try {
-                    var icao = lg && lg.leg && lg.leg.fixIcao;
-                    if (!icao) return "";
-                    var parts = String(icao).trim().split(/\s+/);
-                    var last = parts[parts.length - 1] || "";
-                    // A single leading type letter on its own is not an ident.
-                    return last.length > 1 ? last : "";
-                } catch (e) { return ""; }
+                try { return lg && lg.leg ? A.identOf(lg.leg.fixIcao, lg.leg.fixIcaoStruct) : ""; }
+                catch (e) { return ""; }
             }
 
             function nameAt(n) {
@@ -4285,9 +4282,21 @@
     };
 
     A.Map.legName = function (leg) {
-        if (!leg) return "";
-        var fix = leg.leg && String(leg.leg.fixIcao || "").trim().split(/\s+/).pop() || "";
-        return leg.name || (fix.length > 1 ? fix : "");
+        return leg ? leg.name || (leg.leg ? A.identOf(leg.leg.fixIcao, leg.leg.fixIcaoStruct) : "") : "";
+    };
+
+    /// The legs still to be flown, the active one first; none without a plan. The missed approach is no part of the route
+    /// until it is flown.
+    A.Map.legsAhead = function () {
+        var fp = A.M.activePlan(), at = fp ? fp.activeLateralLeg : -1, MISSED = 2, legs = [];
+        if (!fp || !(at >= 0) || at >= fp.length) return legs;
+        var missed = !!(fp.getLeg(at).flags & MISSED);
+        for (var i = at; i < fp.length; i++) {
+            var leg = fp.getLeg(i);
+            if (!missed && leg.flags & MISSED) break;
+            legs.push(leg);
+        }
+        return legs;
     };
 
     A.Map.simVar = function (name, unit) {
@@ -4306,13 +4315,7 @@
         var off = A.Map.simVar("GPS WP CROSS TRK", "nautical miles");
         if (Math.abs(off) >= 0.05) out.push({ t: "Off route: " + Math.abs(off).toFixed(1) + " NM " + (off > 0 ? "left" : "right"), moving: true });
 
-        // The missed approach is no part of the route until it is flown.
-        var MISSED = 2, missed = !!(fp.getLeg(at).flags & MISSED), legs = [], i;
-        for (i = at; i < fp.length; i++) {
-            var leg = fp.getLeg(i);
-            if (!missed && leg.flags & MISSED) break;
-            legs.push(leg);
-        }
+        var legs = A.Map.legsAhead(), i;
         for (i = 0; i + 1 < legs.length; i++) {
             var next = A.Map.courseAt(legs[i + 1], false), turn = Math.round(A.Map.turn(next - A.Map.courseAt(legs[i], true)));
             if (isNaN(turn)) break;                         // a leg with no path: what comes after it is not known
@@ -4365,25 +4368,40 @@
         return found.length ? found : [{ t: "Traffic: none", moving: true }];
     };
 
-    var POINT_KINDS = [["A", "Airport"], ["V", "VOR"], ["N", "NDB"], ["W", "Fix"], ["U", "User waypoint"]];
+    var POINT_KINDS = { A: "Airport", V: "VOR", N: "NDB", W: "Fix", U: "User waypoint" };
 
-    /// The airports, navaids and fixes the map draws, a kind at a time, nearest first: "Airport KLAM, 6.2 NM, 27° right". The
+    /// What an airport's symbol says it is: the H of a heliport, the R of a private or a military field, else an airport
+    /// (DefaultWaypointIconImageCache.getForAirport). The colours for a tower and for fuel are not said.
+    A.Map.airportWord = function (f) {
+        return f.airportClass === 4 ? "Heliport" : f.airportPrivateType === 3 ? "Private airport" : f.airportPrivateType === 2 ? "Military airport" : "Airport";
+    };
+
+    /// The waypoints the map draws, of the kinds given and in their order, nearest first: "Airport KLAM, 6.2 NM, 27° right". The
     /// renderer's own entries are read: one with an icon is drawn, whatever setting, range or detail level decided it.
-    /// One drawn as part of the route is in the route's lines already.
-    A.Map.points = function (ctx, own) {
-        var ROUTE_ROLES = 2 | 4, kinds = {}, out = [];       // MapWaypointRenderRole.FlightPlanActive, FlightPlanInactive
+    ///
+    /// Flight plan waypoints: those still ahead are the route's lines and are left out here. One already passed, or only on the
+    /// missed approach, is on the map like any other and is listed like any other.
+    A.Map.points = function (ctx, own, order) {
+        var kinds = {}, out = [];
         if (!own) return out;
+        var ahead = [];
+        try { ahead = A.Map.legsAhead().filter(function (l) { return l.calculated; }); } catch (e) { ahead = []; }
+        function onRoute(ident, p) {
+            return ahead.some(function (l) {
+                return A.Map.legName(l) === ident && A.Map.way({ lat: l.calculated.endLat, lon: l.calculated.endLon }, p.lat, p.lon).nm < 0.5;
+            });
+        }
         ctx.waypointRenderer.registered.forEach(function (entry) {
-            var w = entry.waypoint;
-            if (!entry.icon || entry.lastRenderedRole & ROUTE_ROLES || !w || !w.facility) return;
-            var icao = String((A.M.get(w.facility) || {}).icao || ""), ident = icao.trim().split(/\s+/).pop(), p = A.M.get(w.location);
-            if (!p || !ident || !A.Map.inView(ctx, p.lat, p.lon)) return;
-            var way = A.Map.way(own, p.lat, p.lon);
-            (kinds[icao.charAt(0)] = kinds[icao.charAt(0)] || []).push({ ident: ident, on: w, way: way });
+            var w = entry.waypoint, f = entry.icon && w && w.facility ? A.M.get(w.facility) : null, p = f ? A.M.get(w.location) : null;
+            if (!p) return;
+            var kind = String(f.icaoStruct && f.icaoStruct.type || f.icao || "").charAt(0), ident = A.identOf(f.icao, f.icaoStruct);
+            if (!ident || order.indexOf(kind) < 0 || !A.Map.inView(ctx, p.lat, p.lon) || onRoute(ident, p)) return;
+            (kinds[kind] = kinds[kind] || []).push({ on: w, way: A.Map.way(own, p.lat, p.lon),
+                name: (kind === "A" ? A.Map.airportWord(f) : POINT_KINDS[kind]) + " " + ident });
         });
-        POINT_KINDS.forEach(function (kind) {
-            (kinds[kind[0]] || []).sort(function (a, b) { return a.way.nm - b.way.nm; }).forEach(function (f) {
-                out.push({ t: kind[1] + " " + f.ident + ", " + A.Map.where(own, f.way), on: f.on, moving: true });
+        order.split("").forEach(function (kind) {
+            (kinds[kind] || []).sort(function (a, b) { return a.way.nm - b.way.nm; }).forEach(function (f) {
+                out.push({ t: f.name + ", " + A.Map.where(own, f.way), on: f.on, moving: true });
             });
         });
         return out;
@@ -4396,8 +4414,12 @@
     /// The airspaces the map draws: "ABQ, class C, to 9400 feet", "SAF, class D, 6500 to 9000 feet". By name, with no distance: an
     /// airspace is an area, and the nearest point of its outline is not on the map to read. A facility's altitudes are metres.
     /// Its box decides whether it is on the map, as the map's own search does, so one just outside a corner can be listed.
+    ///
+    /// ⚠️ The simulator holds the same airspace once for each source of its data, each with a name of its own (DA40M-6): "ALBUQUERQUE",
+    /// "ALBUQUERQUE INTL AIRPORT", "ASW NM C ALBUQUERQUE INTL (C)". Those of one class and the same limits whose boxes lie on
+    /// each other are one, by its shortest name. Two that only share their limits are two.
     A.Map.airspaces = function (ctx) {
-        var v = A.Map.bounds(ctx), said = {}, out = [];
+        var v = A.Map.bounds(ctx), named = {}, out = [];
         function feet(metres) { return Math.round(metres / 0.3048 / 100) * 100; }
         ctx.airspaceRenderManager.getRegisteredAirspaces().forEach(function (a) {
             var f = a.facility, c = [[f.topLeft.lat, f.topLeft.long], [f.topLeft.lat, f.bottomRight.long], [f.bottomRight.lat, f.topLeft.long],
@@ -4406,14 +4428,31 @@
                 return [at[0], at[1]];
             });
             function side(n, best) { return best.apply(null, c.map(function (p) { return p[n]; })); }
-            if (side(0, Math.min) > v[2] || side(0, Math.max) < v[0] || side(1, Math.min) > v[3] || side(1, Math.max) < v[1]) return;
+            var onMap = !(side(0, Math.min) > v[2] || side(0, Math.max) < v[0] || side(1, Math.min) > v[3] || side(1, Math.max) < v[1]);
             var AGL = 2, UNLIMITED = 3, floor = feet(f.minAlt), top = feet(f.maxAlt);        // BoundaryAltitudeType
             var words = f.maxAltType === UNLIMITED ? (floor > 0 ? "from " + floor + " feet, no top" : "no top")
                 : (floor > 0 ? floor + " " : "") + "to " + top + " feet" + (f.maxAltType === AGL ? " above ground" : "");
-            var t = [String(f.name || "").trim(), AIRSPACES[f.type] || "airspace", words].filter(function (x) { return x; }).join(", ");
-            if (said[t]) return;                             // one airspace is often several areas with the same limits
-            said[t] = true;
-            out.push({ t: t, on: f, moving: true });
+            var name = String(f.name || "").trim(), what = (AIRSPACES[f.type] || "airspace") + ", " + words, t = name ? name + ", " + what : what;
+            var box = [f.bottomRight.lat, f.topLeft.long, f.topLeft.lat, f.bottomRight.long];      // south, west, north, east
+            // One airspace is often several areas with the same name and limits: one line, and the box round them all.
+            var one = named[t];
+            if (!one) named[t] = { t: t, name: name, what: what, on: f, box: box, onMap: onMap };
+            else {
+                one.onMap = one.onMap || onMap;
+                if (f.id < one.on.id) one.on = f;            // the same one whatever order they come in
+                one.box = [Math.min(one.box[0], box[0]), Math.min(one.box[1], box[1]), Math.max(one.box[2], box[2]), Math.max(one.box[3], box[3])];
+            }
+        });
+        // Each side of the two boxes within half a mile, or a seventh of the box: the sources do not draw it to the yard.
+        function sameArea(a, b) {
+            return a.every(function (edge, i) { return Math.abs(edge - b[i]) <= Math.max(0.5 / 60, (a[i % 2 + 2] - a[i % 2]) / 7); });
+        }
+        Object.keys(named).map(function (t) { return named[t]; }).sort(function (a, b) {
+            return a.name.length - b.name.length || (a.name < b.name ? -1 : 1);
+        }).forEach(function (one) {
+            if (one.onMap && !out.some(function (o) { return o.what === one.what && sameArea(o.box, one.box); })) {
+                out.push({ t: one.t, on: one.on, moving: true, what: one.what, box: one.box });
+            }
         });
         return out.sort(function (a, b) { return a.t < b.t ? -1 : a.t > b.t ? 1 : 0; });
     };
@@ -4459,8 +4498,9 @@
             var held = "";
             try { held = ctx.waypointRenderer.registered.size + "/" + ctx.airspaceRenderManager.getRegisteredAirspaces().length; } catch (e) { held = ""; }
             if (Math.abs(now - kept.slowAt) >= A.Map.SLOW_MS || held !== kept.held) {
-                kept.slow = part("Airports and navaids", function () { return A.Map.points(ctx, own); })
-                    .concat(part("Airspaces", function () { return A.Map.airspaces(ctx); }));
+                // The fixes last: they are most of a dense map, and would bury the airspaces.
+                kept.slow = part("Airports and navaids", function () { return A.Map.points(ctx, own, "AVN"); })
+                    .concat(part("Airspaces", function () { return A.Map.airspaces(ctx); }), part("Fixes", function () { return A.Map.points(ctx, own, "WU"); }));
                 kept.slowAt = now;
                 kept.held = held;
             }

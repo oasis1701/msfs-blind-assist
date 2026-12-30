@@ -569,11 +569,11 @@ function navMap(o) {
   g.ctx = page.compiledMap.context;
   g.airspaces = [];
   /** A waypoint the renderer holds: its icon is null while it is not drawn, and 8 is the role of one that is only on the map. */
-  g.point = (icao, lat, lon, more) => g.ctx.waypointRenderer.registered.set(icao, Object.assign({ icon: {}, lastRenderedRole: 8,
-    waypoint: { location: s({ lat: lat * MILE, lon: lon * MILE }), facility: s({ icao }) } }, more));
-  /** [name, type, floor feet, top feet, top's kind (1 sea level, 2 ground, 3 none), miles ahead] */
-  g.airspace = (name, type, floor, top, kind, ahead) => g.airspaces.push({ facility: { name, type, minAlt: floor * 0.3048, maxAlt: top * 0.3048, minAltType: 1, maxAltType: kind,
-    topLeft: { lat: 5 * MILE, long: (ahead - 5) * MILE }, bottomRight: { lat: -5 * MILE, long: (ahead + 5) * MILE } } });
+  g.point = (icao, lat, lon, more, facility) => g.ctx.waypointRenderer.registered.set(icao, Object.assign({ icon: {}, lastRenderedRole: 8,
+    waypoint: { location: s({ lat: lat * MILE, lon: lon * MILE }), facility: s(Object.assign({ icao }, facility)) } }, more));
+  /** [name, type, floor feet, top feet, top's kind (1 sea level, 2 ground, 3 none), miles ahead, half its width] */
+  g.airspace = (name, type, floor, top, kind, ahead, half) => g.airspaces.push({ facility: { id: g.airspaces.length, name, type, minAlt: floor * 0.3048, maxAlt: top * 0.3048,
+    minAltType: 1, maxAltType: kind, topLeft: { lat: 5 * MILE, long: (ahead - (half || 5)) * MILE }, bottomRight: { lat: -5 * MILE, long: (ahead + (half || 5)) * MILE } } });
   /** Reads as a later poll does: the clock has moved on. */
   g.later = (ms) => { g.clock = (g.clock || 1e12) + ms; g.window.Date.now = () => g.clock; return g.read(); };
   return g;
@@ -629,20 +629,80 @@ test('a line on the map keeps its number while the list is sorted anew, and is n
   assert.deepStrictEqual(r.lines.filter(l => l.state !== 'moving').map(l => l.text), ['Map: range 25 NM, north up', 'Map detail: all', 'Terrain: off', 'NEXRAD: off']);
 });
 
-test('airports, then navaids, then fixes, nearest first, only what is drawn, on the map and not on the route', () => {
+test('airports, navaids, airspaces, then fixes, nearest first, only what is drawn and on the map', () => {
   const g = navMap({ legs: ROUTE });
-  g.point('W        NELLO', 0, 8);
+  g.point('W      NELLO', 0, 8);
   g.point('A      KSAF ', -5, 10);
   g.point('A      KLAM ', 0, 6.2);
-  g.point('V  K2   SAF  ', 0, -12);
-  g.point('N       ABC  ', 3, 0);
+  g.point('VK2    TAS  ', 0, -12);
+  g.point('N      ABC  ', 3, 0);
+  g.point('U      USR1 ', 0, 4);
   g.point('A      KFAR ', 0, 90);                    // off the map
   g.point('A      KSML ', 0, 2, { icon: null });     // left out by its size at this range
-  g.point('W       ABQ  ', 25, 30, { lastRenderedRole: 4 });
+  g.airspace('AEG', 5, 0, 3000, 1, 5);
   g.ctx.waypointRenderer.registered.set('runway', { icon: {}, lastRenderedRole: 8, waypoint: {} });
-  assert.deepStrictEqual(onMap(g.read()).slice(4), ['Airport KLAM, 6.2 NM ahead', 'Airport KSAF, 11.2 NM, 27° right', 'VOR SAF, 12.0 NM behind',
-    'NDB ABC, 3.0 NM, 90° left', 'Fix NELLO, 8.0 NM ahead']);
+  assert.deepStrictEqual(texts(g.read()).slice(6), ['Airport KLAM, 6.2 NM ahead', 'Airport KSAF, 11.2 NM, 27° right', 'VOR TAS, 12.0 NM behind',
+    'NDB ABC, 3.0 NM, 90° left', 'AEG, class D, to 3000 feet', 'Fix NELLO, 8.0 NM ahead', 'User waypoint USR1, 4.0 NM ahead', 'Terrain: off', 'NEXRAD: off']);
   assert.ok(find(g.read(), 'KSAF').id < 0);
+});
+
+test('an ident is cut from its key\'s columns, whichever form the facility carries', () => {
+  const g = navMap({});
+  g.point('WK2KABQMACOL', 0, 1);                     // both as read at KABQ
+  g.point('NK2KAEGAE   ', 0, 2);
+  g.point('WK2KABQAB', 0, 3);
+  g.point('WK2KABQ    RIVRR   ', 0, 4);              // the longer form: eight columns each for the airport and the ident
+  g.point('', 0, 5, {}, { icaoStruct: { type: 'W', region: 'K2', airport: 'KABQ', ident: 'CURLY' } });
+  assert.deepStrictEqual(onMap(g.read()).slice(2), ['NDB AE, 2.0 NM ahead', 'Fix MACOL, 1.0 NM ahead', 'Fix AB, 3.0 NM ahead', 'Fix RIVRR, 4.0 NM ahead',
+    'Fix CURLY, 5.0 NM ahead']);
+});
+
+test('an airport is named by the symbol the map gives it', () => {
+  const g = navMap({});
+  g.point('A      NM11 ', 0, 1, {}, { airportClass: 4, airportPrivateType: 3 });
+  g.point('A      KQC86', 0, 2, {}, { airportClass: 4, airportPrivateType: 1 });
+  g.point('A      NM77 ', 0, 3, {}, { airportClass: 2, airportPrivateType: 3 });
+  g.point('A      KIKR ', 0, 4, {}, { airportClass: 1, airportPrivateType: 2 });
+  g.point('A      KAEG ', 0, 5, {}, { airportClass: 1, airportPrivateType: 1 });
+  g.point('A      KXXX ', 0, 6, {}, { airportClass: 1, airportPrivateType: 0 });
+  assert.deepStrictEqual(onMap(g.read()).slice(2), ['Heliport NM11, 1.0 NM ahead', 'Heliport KQC86, 2.0 NM ahead', 'Private airport NM77, 3.0 NM ahead',
+    'Military airport KIKR, 4.0 NM ahead', 'Airport KAEG, 5.0 NM ahead', 'Airport KXXX, 6.0 NM ahead']);
+});
+
+test('a flight plan waypoint already passed is listed like any other, and one still ahead only on the route', () => {
+  // As at KABQ: the plan began at ABQ, a VOR the map draws in its flight plan role, and has gone on.
+  const g = navMap({ legs: [['ABQ', 0, -7], ['SAF', 0, 30], ['ANTON', 10, 30], ['MISS', 5, 5, 2]] });
+  g.point('VK2    ABQ  ', 0, -7, { lastRenderedRole: 4 });
+  g.point('VK2    SAF  ', 0, 30, { lastRenderedRole: 2 });
+  g.point('WK2    ANTON', 10, 30, { lastRenderedRole: 4 });
+  g.point('WK2    MISS ', 5, 5, { lastRenderedRole: 4 });
+  g.point('NK2    SAF  ', -20, 0);                   // another SAF, 36 miles from the leg's
+  assert.deepStrictEqual(onMap(g.read()), ['Active leg: ABQ to SAF, 12.4 NM', 'Next turn: at SAF, left 90° to 010', 'ANTON, 31.6 NM, 18° left', 'Traffic: none',
+    'VOR ABQ, 7.0 NM behind', 'NDB SAF, 20.0 NM, 90° right', 'Fix MISS, 7.1 NM, 45° left']);
+});
+
+test('one airspace from three sources is one line by its plainest name, and two with the same limits stay two', () => {
+  const g = navMap({});
+  g.airspace('ALBUQUERQUE INTL AIRPORT', 4, 6900, 9400, 1, 10);
+  g.airspace('ASW NM C ALBUQUERQUE INTL (C)', 4, 6900, 9400, 1, 10.3);
+  g.airspace('ALBUQUERQUE', 4, 6900, 9400, 1, 9.9, 5.2);
+  g.airspace('ALBUQUERQUE INTL AIRPORT', 4, 0, 9400, 1, 10, 2.5);
+  g.airspace('ALBUQUERQUE', 4, 0, 9400, 1, 10, 2.5);
+  g.airspace('SANTA FE', 4, 6900, 9400, 1, 25);      // the same limits somewhere else
+  g.airspace('INNER', 4, 6900, 9400, 1, 10, 1);      // and inside the first
+  assert.deepStrictEqual(onMap(g.read()).slice(2), ['ALBUQUERQUE, class C, 6900 to 9400 feet', 'ALBUQUERQUE, class C, to 9400 feet',
+    'INNER, class C, 6900 to 9400 feet', 'SANTA FE, class C, 6900 to 9400 feet']);
+  const id = find(g.read(), 'ALBUQUERQUE, class C, 6900').id;
+  g.airspaces.reverse();
+  assert.equal(find(g.later(9000), 'ALBUQUERQUE, class C, 6900').id, id, 'whatever order they come in');
+});
+
+test('an airspace drawn in halves by one source and whole by another is one', () => {
+  const g = navMap({});
+  g.airspace('ABQ', 4, 0, 9400, 1, 7.5, 2.5);
+  g.airspace('ABQ', 4, 0, 9400, 1, 12.5, 2.5);
+  g.airspace('ALBUQUERQUE', 4, 0, 9400, 1, 10, 5);
+  assert.deepStrictEqual(onMap(g.read()).slice(2), ['ABQ, class C, to 9400 feet']);
 });
 
 test('an airspace is its name, its class and its limits, once, and only on the map', () => {
@@ -678,9 +738,9 @@ test('the waypoints keep a slower beat, until the G1000 has found more of them',
 
 test('six hundred waypoints are read in a moment', () => {
   const g = navMap({});
-  for (let i = 0; i < 600; i++) g.point('W       F' + i, (i % 25) - 12, Math.floor(i / 25) - 12);
+  for (let i = 0; i < 600; i++) g.point('WK2KABQF' + i, (i % 25) - 12, Math.floor(i / 25) - 12);
   const from = process.hrtime.bigint();
-  const found = g.A.Map.points(g.ctx, { lat: 0, lon: 0, hdg: 90 });
+  const found = g.A.Map.points(g.ctx, { lat: 0, lon: 0, hdg: 90 }, 'WU');
   assert.equal(found.length, 600);
   assert.ok(Number(process.hrtime.bigint() - from) / 1e6 < 200);
 });
@@ -701,7 +761,7 @@ test('a part of the map that cannot be read says so and takes nothing else with 
   const g = navMap({ legs: ROUTE });
   g.fp.getLeg = () => { throw new Error('changed'); };
   g.ctx.waypointRenderer = undefined;
-  assert.deepStrictEqual(onMap(g.read()), ['Route: not available', 'Traffic: none', 'Airports and navaids: not available']);
+  assert.deepStrictEqual(onMap(g.read()), ['Route: not available', 'Traffic: none', 'Airports and navaids: not available', 'Fixes: not available']);
 });
 
 test('the softkeys carry their number and whether they are dimmed', () => {
