@@ -76,7 +76,9 @@ public partial class CowsDA40Definition
 
     private static readonly List<string> PowerControls = new()
     {
-        "DA40_POWER_LEVER_SET"
+        "DA40_POWER_LEVER_SET",
+        // The go-around button is on the lever (CowsDA40Definition.Autopilot.cs).
+        "DA40_AP_TOGA"
     };
 
     private static readonly List<string> PowerDisplay = new()

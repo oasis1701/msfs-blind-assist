@@ -318,10 +318,13 @@ public class FlowManager<TExec, TState>
                 // (FlowStep.RunOnlyIfStepSent: the APU cool-down waits). When that switch was
                 // already set, skipped or failed there is nothing to wait for: pass silently as
                 // done — no speech, so no inter-step pause either (FO-5 paces spoken steps), and
-                // not a skip, so a step that requires this one still runs.
-                if (step.RunOnlyIfStepSent != null && !_sentStepIds.Contains(step.RunOnlyIfStepSent))
+                // not a skip, so a step that requires this one still runs. The same for a step that
+                // stands in for an earlier one this run did not skip (FlowStep.RunOnlyIfStepSkipped:
+                // the Captain reminder for a setting with no value): that one has said its own line.
+                if ((step.RunOnlyIfStepSent != null && !_sentStepIds.Contains(step.RunOnlyIfStepSent))
+                    || (step.RunOnlyIfStepSkipped != null && !_skippedStepIds.Contains(step.RunOnlyIfStepSkipped)))
                 {
-                    Log.Debug("FO", $"{flow.Id}.{step.Id}: passed, {step.RunOnlyIfStepSent} was not sent this run");
+                    Log.Debug("FO", $"{flow.Id}.{step.Id}: passed, not needed after {step.RunOnlyIfStepSent ?? step.RunOnlyIfStepSkipped}");
                     StepCompleted?.Invoke(flow, step, i);
                     foreach (var itemId in step.LinkedChecklistItemIds)
                         _checklist.MarkComplete(itemId);

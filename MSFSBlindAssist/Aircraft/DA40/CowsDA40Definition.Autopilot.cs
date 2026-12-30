@@ -41,10 +41,11 @@ public partial class CowsDA40Definition
 
         // ---------- TO/GA ----------
         //
-        // The go-around button on the power lever. It is a button, not a state: pressing it
-        // again does not un-press it. There is no variable to read back either, so the button
-        // carries no resting state and the aeroplane answers through the flight director's own
-        // pitch command, which the Flight Director panel reads.
+        // The go-around button on the power lever, so it is on the Power and Levers panel (AFM
+        // supplement A30: "a power lever mounted GA (go-around) switch"; COWS models no button to
+        // click), and in the autopilot window with the mode keys. A press like theirs
+        // (ApPressKeys): the event goes out and the FMA answers, "GA" in the air and "TO" on the
+        // ground, which is also the button's label.
         v["DA40_AP_TOGA"] = new SimVarDefinition
         {
             Name = "DA40_AP_TOGA",
@@ -268,7 +269,8 @@ public partial class CowsDA40Definition
 
     private static readonly string[] ApPressKeys =
     {
-        "DA40_AP_HDG", "DA40_AP_NAV", "DA40_AP_APR", "DA40_AP_BC", "DA40_AP_ALT", "DA40_AP_VS", "DA40_AP_FLC"
+        "DA40_AP_HDG", "DA40_AP_NAV", "DA40_AP_APR", "DA40_AP_BC", "DA40_AP_ALT", "DA40_AP_VS", "DA40_AP_FLC",
+        "DA40_AP_TOGA"
     };
 
     /// <summary>An autopilot mode or the master: a two-state row backed by a stock SimVar, rendered as a button.</summary>
@@ -458,9 +460,11 @@ public partial class CowsDA40Definition
             "DA40_AP_ALT" => new[] { "ALT" },
             "DA40_AP_VS" => new[] { "VS" },
             "DA40_AP_FLC" => new[] { "FLC" },
+            "DA40_AP_TOGA" => new[] { "GA", "TO" },
             _ => Array.Empty<string>()
         };
-        string s = string.Join(", ", FmaTokens(fma).Where(t => mine.Contains(ModeBase(t))));
+        // Distinct: a go-around is the lateral and the vertical mode at once, "GA, GA".
+        string s = string.Join(", ", FmaTokens(fma).Where(t => mine.Contains(ModeBase(t))).Distinct());
         return s.Length > 0 ? s : "Off";
     }
 
@@ -516,11 +520,13 @@ public partial class CowsDA40Definition
     private static readonly HashSet<string> ApModeRows = new(StringComparer.Ordinal)
     {
         "DA40_AP_MASTER", "DA40_AP_FD", "DA40_AP_HDG", "DA40_AP_NAV", "DA40_AP_APR", "DA40_AP_BC",
-        "DA40_AP_ALT", "DA40_AP_VS", "DA40_AP_FLC"
+        "DA40_AP_ALT", "DA40_AP_VS", "DA40_AP_FLC", "DA40_AP_TOGA"
     };
 
     private void NoteApRowForPress(string varKey, double value, ScreenReaderAnnouncer announcer)
     {
+        // The go-around button has no variable of its own; its read-back is a row beside it.
+        if (varKey == "DA40_AP_TOGA_ACTIVE") varKey = "DA40_AP_TOGA";
         if (!ApModeRows.Contains(varKey)) return;
         bool on = value >= 0.5;
         if (_apRowState.TryGetValue(varKey, out bool was) && was != on)
@@ -718,7 +724,7 @@ public partial class CowsDA40Definition
     internal static bool ApModeIsSpokenByFma(string key, double value) => key switch
     {
         "DA40_AP_HDG" or "DA40_AP_NAV" or "DA40_AP_APR" or "DA40_AP_BC" or
-        "DA40_AP_ALT" or "DA40_AP_VS" or "DA40_AP_FLC" => true,
+        "DA40_AP_ALT" or "DA40_AP_VS" or "DA40_AP_FLC" or "DA40_AP_TOGA_ACTIVE" => true,
         "DA40_AP_MASTER" or "DA40_AP_FD" => value >= 0.5,
         _ => false
     };
@@ -779,7 +785,6 @@ public partial class CowsDA40Definition
 
     private static readonly List<string> AutopilotControls = new()
     {
-        "DA40_AP_TOGA",
         "DA40_AP_MASTER",
         // The FD key is a GFC 700 key beside AP, so it is here and not on the Flight Director
         // panel, which has the command bars (DA40A-4: never on both).
@@ -890,24 +895,14 @@ public partial class CowsDA40Definition
             // list (garminsdk.js:11731, 11861), like every other event here.
             "DA40_AP_VS" => "AP_VS_HOLD",
             "DA40_AP_FLC" => "FLIGHT_LEVEL_CHANGE",
+            // The vendor's own name for the go-around button (KEY_AUTO_THROTTLE_TO_GA), on an
+            // aeroplane with no autothrottle: it turns the flight director on and commands wings
+            // level, 10 degrees nose up (measured; the SimVar reports -10, signed the other way).
+            // The way out is another mode or a disconnect. Nothing fixed is said for the press:
+            // the FMA is what says the G1000 took it.
+            "DA40_AP_TOGA" => "AUTO_THROTTLE_TO_GA",
             _ => null
         };
-
-        // ---------- TO/GA ----------
-        //
-        // The go-around button on the power lever. The vendor's own bindings name it
-        // KEY_AUTO_THROTTLE_TO_GA; with no autothrottle on this aeroplane, it commands the
-        // flight director. Verified live: with the director off and its pitch command at zero,
-        // one press turned it on and set 10 degrees nose up, wings level. (The SimVar reports
-        // -10; DescribeFlightDirector undoes the sign.)
-        //
-        // The way out of the mode is to select another one or to disconnect.
-        if (varKey == "DA40_AP_TOGA")
-        {
-            simConnect.ExecuteCalculatorCodeUnique("1 (>K:AUTO_THROTTLE_TO_GA)");
-            announcer.AnnounceImmediate("Go around, flight director 10 degrees nose up");
-            return true;
-        }
 
         if (onOff != null)
         {

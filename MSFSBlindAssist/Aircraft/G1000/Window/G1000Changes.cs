@@ -60,7 +60,8 @@ public static class G1000Changes
     /// <summary>Rows that move with the clock or the aeroplane and that no key sets.</summary>
     public static bool ChangesOnItsOwn(string name) => name switch
     {
-        "Time" or "Information bar" or "Data bar" or "Active waypoint" or "Wind" or "Cross track" or "Vertical deviation"
+        "Time" or "Information bar" or "Data bar" or "Active waypoint" or "Wind" or "Cross track"
+            or "Localizer" or "Course" or "Vertical deviation" or "Glideslope" or "Glidepath" or "Glidepath preview" or "Vertical path"
             or "DME" or "CAS messages" or "Alert messages" or "Waypoint alert" => true,   // the last, a turn countdown
         _ => name.StartsWith("Bearing pointer", StringComparison.Ordinal)
     };

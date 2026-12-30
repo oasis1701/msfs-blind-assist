@@ -260,6 +260,67 @@ test('the PFD at rest lists its messages, modes and instruments; a window sends 
   assert.ok(r.extra.some(l => l.kind === 'baro'));
 });
 
+// The needles as the published source draws them (CourseNeedles, HSIMapCourseDeviation, VerticalDeviation): pictures moved by a
+// transform. Read as text they gave "Vertical deviation: G" and nothing for the localizer (ILS 03 ESOK, 2026-10-30).
+const moved = (px, down) => 'transform: translate3d(' + (down ? '0px, ' + px : px + 'px, 0') + 'px, 0px);';
+function styled(e, style) { if (style) e.setAttribute('style', style); return e; }
+
+function rose(g, source, drawn, px, o) {
+  const needle = i => styled(F.el('div.hsi-rose-needle-group', [
+    styled(F.el('div.hsi-rose-needle-group'), i !== drawn ? '' : o && o.off ? 'display: none' : o && o.from ? 'transform: rotate3d(0, 0, 1, 180deg);' : ''),
+    styled(F.el('div.hsi-rose-needle-group'), i !== drawn ? '' : o && o.off ? 'display: none' : moved(px))]), i === drawn ? '' : 'display: none');
+  g.doc.body.appendChild(F.el('div.hsi-rose-container', [F.el('div.course-needles-rotating', [0, 1, 2].map(needle)), F.el('div.hsi-nav-source', source)]));
+}
+
+function vdev(g, o) {
+  const at = (cls, px) => styled(F.el('div.' + cls), px === undefined ? 'display: none' : moved(px, true));
+  g.doc.body.appendChild(F.el('div.verticaldev-box', [
+    F.el('div.vertdev-background', [at('vertdev-diamond-deviation', o.live), at('vertdev-diamond-deviation', o.preview), at('vertdev-vnav-deviation', o.vnav)]),
+    F.el('div.vertdev-source', 'G'), F.el('div.NO', o.none ? 'NO' : ''), F.el('div.GSGP', o.none ? 'GS' : '')]));
+}
+
+const pointers = g => texts(g.read()).filter(t => /pointer|signal|no course|deviation/.test(t));
+
+test('an ILS reads both needles in dots, by the side the pointer is on', () => {
+  const g = F.start('PFD');
+  rose(g, 'LOC1', 0, 12.8);
+  vdev(g, { live: -50 });
+  assert.deepStrictEqual(pointers(g), ['Localizer: pointer 0.4 dots right', 'Glideslope: pointer 1.3 dots above']);
+});
+
+test('a needle in the middle, one at the end of its scale and one with no signal say so', () => {
+  let g = F.start('PFD');
+  rose(g, 'LOC2', 1, 0.4);
+  vdev(g, { live: 105 });
+  assert.deepStrictEqual(pointers(g), ['Localizer: pointer centred', 'Glideslope: pointer at the bottom edge']);
+  g = F.start('PFD');
+  rose(g, 'LOC1', 0, 0, { off: true });
+  vdev(g, { none: true });
+  assert.deepStrictEqual(pointers(g), ['Localizer: no signal', 'Vertical deviation: no glideslope signal']);
+});
+
+test('a VOR says to or from, and GPS its course, its glidepath and the VNAV path', () => {
+  let g = F.start('PFD');
+  rose(g, 'VOR1', 0, -80, { from: true });
+  assert.deepStrictEqual(pointers(g), ['Course: pointer at the left edge, from']);
+  g = F.start('PFD');
+  rose(g, 'GPS', 2, -32);
+  vdev(g, { preview: 40, vnav: -20 });
+  assert.deepStrictEqual(pointers(g), ['Course: pointer 1.0 dots left', 'Glidepath preview: pointer 1.0 dots below', 'Vertical path: pointer 0.5 dots above']);
+});
+
+test('the HSI map\'s pointer is read on its own scale, hidden past the left end', () => {
+  const map = (style, none) => {
+    const g = F.start('PFD');
+    g.doc.body.appendChild(F.el('div.hsi-map-container', [F.el('div.hsi-map-nav-src', 'LOC1'), styled(F.el('div.hsi-map-deviation'), style),
+      styled(F.el('div.hsi-map-coursedev-nosignal-text', 'NO LOC'), none ? '' : 'display: none')]));
+    return pointers(g);
+  };
+  assert.deepStrictEqual(map(moved(35.25)), ['Localizer: pointer 1.0 dots right']);
+  assert.deepStrictEqual(map('display: none'), ['Localizer: pointer at the left edge']);
+  assert.deepStrictEqual(map('', true), ['Localizer: no signal']);
+});
+
 test('what moves on its own under a heading says so, and only that', () => {
   const g = F.start('PFD');
   g.doc.body.appendChild(F.el('div.cas-display', F.el('div.annunciation.caution', 'PITOT HT OFF')));

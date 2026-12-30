@@ -249,10 +249,15 @@ public partial class CowsDA40Definition
         AddFind(v, "DA40_AP_FORCE_ELEVATOR", "AFCS_FORCE_ELE", SimVarType.LVar,
             "Elevator Servo Force");
 
-        // ---------- TO/GA: WT_TOGA_ACTIVE is the button's read-back ----------
+        // ---------- TO/GA's READ-BACK ----------
+        //
+        // The state behind the go-around button when the FMA cannot be read, and what tells the
+        // press check the press was taken. Delivered but never spoken: the FMA says "GA"
+        // (ApModeIsSpokenByFma), so it has no Monitor Manager row either.
         AddFind(v, "DA40_AP_TOGA_ACTIVE", "WT_TOGA_ACTIVE", SimVarType.LVar,
             "Go Around Mode", "number", "F0",
             new Dictionary<double, string> { [0] = "Off", [1] = "Active" }, true);
+        v["DA40_AP_TOGA_ACTIVE"].ExcludeFromMonitorManager = true;
 
         // ---------- THE START, WHILE IT IS HAPPENING ----------
         AddFind(v, "DA40_START_AUTOSTART_STEP", "AUTOSTART_STEP", SimVarType.LVar,

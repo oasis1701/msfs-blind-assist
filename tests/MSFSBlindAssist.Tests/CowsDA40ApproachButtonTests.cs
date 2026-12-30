@@ -129,6 +129,29 @@ public class CowsDA40ApproachButtonTests
         => Assert.Equal("Approach Mode: On",
             CowsDA40Definition.ApproachFlagNews(on: true, "", "", rowsFresh: false));
 
+    // The go-around button is on the power lever (AFM supplement A30), a press like the mode keys: the
+    // FMA is its one announcement and its label.
+    [Theory]
+    [InlineData("GA, GA, ALTS armed", "GA")]
+    [InlineData("TO, TO", "TO")]
+    [InlineData("AP, HDG, ALT", "Off")]
+    public void GoAroundSaysWhatTheFmaShows(string fma, string expected)
+        => Assert.Equal(expected, CowsDA40Definition.DescribeModeState("DA40_AP_TOGA", null, fma, fmaFresh: true, approachOn: false));
+
+    [Theory]
+    [InlineData(DA40Variant.NG)]
+    [InlineData(DA40Variant.XLS)]
+    public void GoAroundIsOnThePowerLeverAndOnlyTheFmaSpeaksIt(DA40Variant variant)
+    {
+        var def = new CowsDA40Definition(variant);
+        var panels = def.GetPanelControls();
+        Assert.Contains("DA40_AP_TOGA", panels["Power and Levers"]);
+        Assert.DoesNotContain("DA40_AP_TOGA", panels["GFC 700"]);
+        Assert.True(CowsDA40Definition.ApModeIsPress("DA40_AP_TOGA"));
+        Assert.True(CowsDA40Definition.ApModeIsSpokenByFma("DA40_AP_TOGA_ACTIVE", 1));
+        Assert.True(def.GetVariables()["DA40_AP_TOGA_ACTIVE"].ExcludeFromMonitorManager);
+    }
+
     // The real AP and FD keys are GFC 700 keys like the modes, so both are buttons on that panel. A
     // combo for the master would keep showing "On" over a refused engage. Never copy the director
     // to a second panel (DA40A-4).

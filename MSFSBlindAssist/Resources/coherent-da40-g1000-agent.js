@@ -367,6 +367,85 @@
         };
     };
 
+    // ------------------------------------------------- where the needles are
+    //
+    // ⚠️ THE NEEDLES ARE NOT TEXT. The course needle and the glideslope diamond are pictures
+    // moved by a transform, so a reader of text found only the scale's letter, "Vertical
+    // deviation: G", and nothing at all for the localizer (ILS 03 ESOK, 2026-10-30). Read as the
+    // display draws them, in the dots of its own scale (published source, msfs-avionics-mirror:
+    // CourseNeedleComponent, HSIMapCourseDeviation, VerticalDeviation), and worded as the
+    // Citation's PFD window words its pointers.
+
+    /// How far an element is moved along one axis (0 across, 1 down), in pixels; null when it never was.
+    A.movedBy = function (e, axis) {
+        var m = /translate3d\(\s*(-?[\d.]+(?:e-?\d+)?)px,\s*(-?[\d.]+(?:e-?\d+)?)px/.exec(e.getAttribute("style") || "");
+        return m ? parseFloat(m[axis + 1]) : null;
+    };
+
+    /// "0.4 dots right", "centred", or "at the right edge" where the display stops the pointer.
+    A.pointerAt = function (px, perDot, low, high, less, more, lowEdge, highEdge) {
+        if (px === null) return "not available";
+        if (px <= low) return "pointer at the " + lowEdge + " edge";
+        if (px >= high) return "pointer at the " + highEdge + " edge";
+        var dots = Math.round(Math.abs(px) / perDot * 10) / 10;
+        return "pointer " + (dots === 0 ? "centred" : dots.toFixed(1) + " dots " + (px > 0 ? more : less));
+    };
+
+    /// The course needle, on the rose or on the HSI map, whichever is drawn; "" with neither.
+    A.courseRow = function () {
+        var source = A.nav().source;
+        if (!source) return "";
+        var name = /^LOC/.test(source) ? "Localizer: " : "Course: ";
+        var none = /^GPS/.test(source) ? "no course" : "no signal";
+        var side = function (px, perDot, full) {
+            return A.pointerAt(px, perDot, -full, full, "left", "right", "left", "right");
+        };
+
+        var map = firstVisible(".hsi-map-container");
+        if (map) {
+            if (firstVisible(".hsi-map-coursedev-nosignal-text", map)) return name + none;
+            var moved = map.querySelector(".hsi-map-deviation");
+            if (!moved) return "";
+            // The map hides its pointer past the left end and holds it at the right end.
+            return name + (visible(moved) ? side(A.movedBy(moved, 0), 35.25, 90) : "pointer at the left edge");
+        }
+
+        // NAV 1's, NAV 2's and the GPS's needles are all in the page and one is drawn. Inside it are
+        // two groups of the same class: the to/from triangle, then the needle that moves.
+        var needles = document.querySelectorAll(".course-needles-rotating > .hsi-rose-needle-group");
+        for (var i = 0; i < needles.length; i++) {
+            if (!visible(needles[i])) continue;
+            var parts = needles[i].querySelectorAll(".hsi-rose-needle-group");
+            if (parts.length < 2) return "";
+            var needle = parts[parts.length - 1];
+            if (!visible(needle)) return name + none;
+            var from = /180deg/.test(parts[0].getAttribute("style") || "");
+            return name + side(A.movedBy(needle, 0), 32, 79.5) + (/^VOR/.test(source) ? (from ? ", from" : ", to") : "");
+        }
+        return "";
+    };
+
+    /// The glideslope, glidepath and VNAV pointers beside the altitude tape, one row each.
+    A.verticalRows = function () {
+        var box = firstVisible(".verticaldev-box");
+        if (!box) return [];
+        var words = A.fieldsOf(box);
+        // "G, NO, GS" is the scale's letter and the flag saying there is no signal behind it.
+        if (/NO,?\s*GS/i.test(words)) return ["Vertical deviation: no glideslope signal"];
+        if (/NO,?\s*GP/i.test(words)) return ["Vertical deviation: no glidepath signal"];
+
+        var rows = [];
+        function row(name, e) {
+            if (e && visible(e)) rows.push(name + ": " + A.pointerAt(A.movedBy(e, 1), 40, -99.5, 104.5, "above", "below", "top", "bottom"));
+        }
+        // Two diamonds in the page's order: the live one, then the grey preview of a glidepath to come.
+        var diamonds = box.querySelectorAll(".vertdev-diamond-deviation");
+        row(/^GPS/.test(A.nav().source) ? "Glidepath" : "Glideslope", diamonds[0]);
+        row("Glidepath preview", diamonds[1]);
+        row("Vertical path", box.querySelector(".vertdev-vnav-deviation"));
+        return rows;
+    };
+
     // ------------------------------------------------- the PFD's optional windows
     //
     // The wind, the bearing pointers and the other windows the pilot turns on from PFD Opt are
@@ -567,17 +646,7 @@
             if (at) out.push("Waypoint alert: " + at);
         }
 
-        // Vertical deviation - the glideslope or glidepath needle, and whether there is
-        // one at all. Read field-wise: run together it says "GNOGS" for "G, NO GS".
-        var vdev = shown(".verticaldev-box");
-        if (vdev) {
-            var v = A.fieldsOf(vdev);
-            // "G, NO, GS" is the fields of "G" and "NO GS" - the scale letter and the
-            // flag saying there is no signal behind it. Said plainly it is one fact.
-            if (/NO,?\s*GS/i.test(v)) v = "no glideslope signal";
-            else if (/NO,?\s*GP/i.test(v)) v = "no glidepath signal";
-            if (v) out.push("Vertical deviation: " + v);
-        }
+        out = out.concat(A.verticalRows());
 
         // The information bar along the bottom: outside air temperature, ISA deviation, true
         // airspeed, ground speed. Some of these have SimVars MSFSBA answers elsewhere, and
@@ -2418,8 +2487,18 @@
             cell = cell.parentElement;
         }
 
+        // ⚠️ A CLIMB THAT REACHES THE FIELD'S OWN -label HAS LEFT ITS ROW. Select Departure and
+        // Select Arrival draw "Departure", its selector, "Runway", its selector, "Transition",
+        // its selector as siblings of one container (PFD.js slctproc-*). Stripping one value from
+        // that container left the others' labels and values: every field read "Departure Runway
+        // Transition: NONE" at ESGT (2026-10-27), and the runway "ArrivalARQU1LRunway
+        // TransitionARQUS: 03" at ESGG (2026-10-30). A text test cannot catch it (the welded
+        // text has no spaces to find the label by), so the test is structural: once the climb
+        // holds the label element, that label is the name.
+        var ownLabel = A.M.siblingLabelOf(host, true);
         var e2 = host.parentElement;
         for (var d = 0; d < 6 && e2; d++) {
+            if (ownLabel && e2.contains(ownLabel)) return spacedText(ownLabel);
             // ⚠️ A label lives in the field's own row, never above the list the row is in.
             // A page menu's rows are self-describing ("Engine Damage: ON") and have no label
             // node at all, so a climb past the list would name every row after the menu's
@@ -2462,9 +2541,10 @@
     /// "APR", its selector, "TRANS", its selector, "MINS", the toggle and the value as siblings
     /// of one container, each label classed -label (PFD.js slct-appr-*), so labelOf's climb
     /// finds no name. The nearest -label before the field's cell names it, which also gives the
-    /// minimums value, after its toggle, the MINS label. Only a field the climb left unnamed
-    /// comes here. The departure and arrival dialogs pair the same way (A.procChoiceLines).
-    A.M.siblingLabelOf = function (host) {
+    /// minimums value, after its toggle, the MINS label. The departure and arrival dialogs pair
+    /// the same way (A.procChoiceLines), and labelOf's climb stops at the label.
+    /// <paramref name="asElement"/> answers the label element (or null) instead of its text.
+    A.M.siblingLabelOf = function (host, asElement) {
         // Six levels, not three: the minimums value is a digit editor nested inside its
         // -value cell, and three levels do not reach the cell. A box or a list is the edge of
         // the field's own row, so the search stops there.
@@ -2476,12 +2556,12 @@
                 if (!hasClassContaining(sib, "-label") || !visible(sib)) continue;
                 if (sib.querySelector(".highlight-select")) break;
                 var st = spacedText(sib);
-                if (st && st.length <= 48 && /[A-Za-z]/.test(st)) return st;
+                if (st && st.length <= 48 && /[A-Za-z]/.test(st)) return asElement ? sib : st;
                 break;
             }
             cell = cell.parentElement;
         }
-        return "";
+        return asElement ? null : "";
     };
 
     /// The BOX a field lives in - "Date / Time", "Display Units", "Nearest Airport".
@@ -3820,6 +3900,8 @@
         rows.push("Navigation source: " + (n.source || "not shown")
             + (n.sensitivity ? ", " + n.sensitivity : "")
             + (n.suspended ? ", SUSPENDED" : ""));
+        var course = A.courseRow();
+        if (course) rows.push(course);
         if (n.crossTrack) rows.push("Cross track: " + n.crossTrack);
         if (n.message) rows.push("GPS message: " + n.message);
     };

@@ -207,6 +207,8 @@ public partial class CowsDA40Definition
     private static readonly List<string> XlsPowerControls = new()
     {
         "DA40_XLS_THROTTLE_SET",
+        // The go-around button is on the throttle (CowsDA40Definition.Autopilot.cs).
+        "DA40_AP_TOGA",
         "DA40_XLS_PROP_SET",
         "DA40_XLS_MIXTURE_SET"
     };

@@ -1021,10 +1021,11 @@ public class CowsDA40PanelStructureTests
     public void NgPowerPanelHasExactlyOneLever()
     {
         // The FADEC sets propeller and mixture from the power lever, so the NG pedestal
-        // is a single quadrant. A prop or mixture control here would be inventing one.
+        // is a single quadrant. A prop or mixture control here would be inventing one. The
+        // go-around button is on the lever itself.
         var controls = Ng().GetPanelControls()["Power and Levers"];
 
-        Assert.Equal(new[] { "DA40_POWER_LEVER_SET" }, controls.ToArray());
+        Assert.Equal(new[] { "DA40_POWER_LEVER_SET", "DA40_AP_TOGA" }, controls.ToArray());
     }
 
     [Fact]

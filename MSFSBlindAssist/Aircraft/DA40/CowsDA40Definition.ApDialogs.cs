@@ -164,7 +164,10 @@ public partial class CowsDA40Definition
                 ModeToggle("&Backcourse mode", "DA40_AP_BC", sc, ann),
                 ModeToggle("Hold current a&ltitude", "DA40_AP_ALT", sc, ann),
                 ModeToggle("&Vertical speed mode", "DA40_AP_VS", sc, ann),
-                ModeToggle("&Flight level change", "DA40_AP_FLC", sc, ann)
+                ModeToggle("&Flight level change", "DA40_AP_FLC", sc, ann),
+                // Not a GFC 700 key but the button that commands it, as the MD-11's autopilot
+                // window has its go-around: on a missed approach the pilot is already here.
+                ModeToggle("&Go around", "DA40_AP_TOGA", sc, ann)
             };
 
             // Buttons only: the value box is hidden (ShowValueField), since there is nothing to type.

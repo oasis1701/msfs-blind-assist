@@ -23,6 +23,17 @@ public class G1000ChangesTests
             Pfd(T("CAS messages: 1"), T("Caution: PITOT HT OFF", "moving"), T("RPM: 710", "moving"), T("Navigation source: GPS")),
             Pfd(T("CAS messages: 2"), T("Caution: FUEL LOW", "moving"), T("Caution: PITOT HT OFF", "moving"), T("RPM: 720", "moving"), T("Navigation source: LOC1"))));
 
+    /// <summary>The needles move with the aeroplane, so a softkey is never answered with one.</summary>
+    [Theory]
+    [InlineData("Localizer: pointer 0.4 dots right", "Localizer: pointer 0.3 dots right")]
+    [InlineData("Course: pointer centred", "Course: pointer 0.1 dots left")]
+    [InlineData("Glideslope: pointer 1.3 dots above", "Glideslope: pointer 1.2 dots above")]
+    [InlineData("Glidepath preview: pointer 1.0 dots below", "Glidepath preview: pointer 0.9 dots below")]
+    [InlineData("Vertical path: pointer 0.5 dots above", "Vertical path: pointer 0.4 dots above")]
+    public void ANeedleIsNeverTheAnswer(string before, string after) =>
+        Assert.Equal("Navigation source: LOC1", G1000Changes.First(
+            Pfd(T(before), T("Navigation source: GPS")), Pfd(T(after), T("Navigation source: LOC1"))));
+
     [Fact]
     public void ALineThatOnlyAppearedIsNoChange() =>
         Assert.Equal("", G1000Changes.First(Pfd(T("Autopilot: off")), Pfd(T("Autopilot: off"), T("GPS message: x"))));

@@ -131,6 +131,25 @@ public class DA40FoStructureTests
                     Assert.True(flow.Steps.Take(i).Any(s => s.Id == dep), $"{flow.Id}/{flow.Steps[i].Id} requires {dep}");
     }
 
+    // A setting's Captain stand-in is silent unless its step was skipped. A SkipCondition said "Already
+    // set: Standby altimeter: set it to the G1000's" two seconds after the step had set it (2026-10-30).
+    [Theory]
+    [MemberData(nameof(Data.Variants), MemberType = typeof(Data))]
+    public void A_stand_in_follows_the_step_it_stands_in_for_and_never_says_already_set(DA40Variant v)
+    {
+        int found = 0;
+        foreach (var flow in Data.Flows(v))
+            for (int i = 0; i < flow.Steps.Count; i++)
+            {
+                var step = flow.Steps[i];
+                if (step.RunOnlyIfStepSkipped == null && !step.Id.EndsWith("_CPT", StringComparison.Ordinal)) continue;
+                found++;
+                Assert.Contains(flow.Steps.Take(i), s => s.Id == step.RunOnlyIfStepSkipped && s.TargetValueProvider != null);
+                Assert.Null(step.SkipCondition);
+            }
+        Assert.True(found > 0);
+    }
+
     // FO-25: the flows that cut the engine or its fuel check first, read-only and Stop, unread failing.
     [Theory]
     [InlineData(DA40Variant.NG, "BEFORE_START", "BS_ENGINE_STOPPED", DA40FoStateEvaluator.EngineStoppedField)]
