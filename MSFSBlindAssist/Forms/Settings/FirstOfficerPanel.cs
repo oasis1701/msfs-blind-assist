@@ -22,6 +22,7 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
     private CheckBox autoAltimetersCheck = null!;
     private CheckBox autoCenterPumpsCheck = null!;
     private CheckBox speakFlowProgressCheck = null!;
+    private CheckBox autoFuelTransferCheck = null!;
     private Label autoSeatbeltLabel = null!;
     private ComboBox autoSeatbeltCombo = null!;
     private Label gpwsTestLabel = null!;
@@ -68,11 +69,11 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
 
         autoFlapsCheck = new CheckBox
         {
-            Text = "Auto-manage flaps (FBW A380, A32NX, Headwind A330, iniBuilds A350)",
+            Text = "Auto-manage flaps (FBW A380, A32NX, Headwind A330, iniBuilds A350, Diamond DA40)",
             Location = new Point(20, 125),
             AutoSize = true,
             AccessibleName = "Auto-manage flaps",
-            AccessibleDescription = "Automatically extend and retract flaps on the FlyByWire A380 and A32NX, the Headwind A330 and the iniBuilds A350 using the speed-tape values. Has no effect on other aircraft."
+            AccessibleDescription = "Automatically extend and retract flaps on the FlyByWire A380 and A32NX, the Headwind A330 and the iniBuilds A350 using the speed-tape values, and on the Diamond DA40 by height and the flap limit speeds. Has no effect on other aircraft."
         };
 
         autoApCheck = new CheckBox
@@ -177,12 +178,21 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
             AccessibleDescription = "Speak each step as a flow runs. When off, a flow speaks only Captain actions, steps it skipped or could not complete, and when it starts and completes."
         };
 
+        autoFuelTransferCheck = new CheckBox
+        {
+            Text = "Auto-manage fuel transfer (Diamond DA40-NG)",
+            Location = new Point(20, 440),
+            AutoSize = true,
+            AccessibleName = "Auto-manage fuel transfer",
+            AccessibleDescription = "On the Diamond DA40-NG, turn the fuel transfer pump on in flight when the auxiliary tank holds 6 gallons more than the main tank, and off when they are even. When off, the fuel transfer is left to you."
+        };
+
         Controls.AddRange(new Control[]
         {
             titleLabel, autoGearUpCheck, autoGearDownCheck, autoFlapsCheck, autoApCheck,
             apAltitudeLabel, apAltitudeText, autoLights10kCheck, autoAltimetersCheck,
             autoSeatbeltLabel, autoSeatbeltCombo, gpwsTestLabel, gpwsTestCombo,
-            autoCenterPumpsCheck, speakFlowProgressCheck
+            autoCenterPumpsCheck, speakFlowProgressCheck, autoFuelTransferCheck
         });
     }
 
@@ -203,6 +213,7 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
         gpwsTestCombo.TabIndex = 12;
         autoCenterPumpsCheck.TabIndex = 13;
         speakFlowProgressCheck.TabIndex = 14;
+        autoFuelTransferCheck.TabIndex = 15;
     }
 
     public void LoadFrom(UserSettings settings)
@@ -216,6 +227,7 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
         autoAltimetersCheck.Checked = settings.FOAutoAltimetersEnabled;
         autoCenterPumpsCheck.Checked = settings.FOAutoCenterPumpsEnabled;
         speakFlowProgressCheck.Checked = settings.FOSpeakFlowProgress;
+        autoFuelTransferCheck.Checked = settings.FOAutoFuelTransferEnabled;
         autoSeatbeltCombo.SelectedIndex = Math.Clamp(settings.FOAutoSeatbeltMode, 0, 2);
         gpwsTestCombo.SelectedIndex = settings.FOGpws737LongTest ? 1 : 0;
     }
@@ -244,6 +256,7 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
         settings.FOAutoAltimetersEnabled = autoAltimetersCheck.Checked;
         settings.FOAutoCenterPumpsEnabled = autoCenterPumpsCheck.Checked;
         settings.FOSpeakFlowProgress = speakFlowProgressCheck.Checked;
+        settings.FOAutoFuelTransferEnabled = autoFuelTransferCheck.Checked;
         settings.FOAutoSeatbeltMode = autoSeatbeltCombo.SelectedIndex < 0 ? 0 : autoSeatbeltCombo.SelectedIndex;
         settings.FOGpws737LongTest = gpwsTestCombo.SelectedIndex == 1;
     }

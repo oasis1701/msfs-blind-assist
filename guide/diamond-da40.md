@@ -240,6 +240,8 @@ Before Engine Start stops at once unless the engine reads stopped and you are on
 ### After take-off {#da40-fo-automation}
 
 - The automatic autopilot engagement (Settings, First Officer) waits for 800 feet above the ground on the DA40, the GFC 700's own limitation, whatever height you set.
+- **Auto-manage flaps** (Settings, First Officer, off by default) raises the flaps above 400 feet after take-off, once you are at the climb speed. On the way down it sets T/O below 1,500 feet above the ground and LDG below 600, each only when you are at least 5 knots under its limit. Come in faster than that and they wait for you to slow down. You hear, for example, *"Speed checked. Flaps T/O."* A setting you move yourself is left alone, and after a go-around the flaps are yours.
+- **Auto-manage fuel transfer** (NG only, off by default) switches the transfer pump on in the air when the auxiliary tank holds 6 gallons more than the main, *"Auxiliary tank 6 gallons over the main. Fuel transfer on."*, and off when they are even or when you come below 1,500 feet above the ground. The manual allows 9 gallons between them. If you switch the pump off yourself, it stays off.
 - The DA40 has fixed gear, so the automatic gear calls never fire on it.
 - At the transition altitude from your SimBrief plan, the First Officer sets both altimeters to 29.92, and at the transition level reminds you to set the local pressure. Above and below 10,000 feet it switches the landing and taxi lights.
 

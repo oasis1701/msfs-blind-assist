@@ -1001,7 +1001,7 @@ a generic type).
 A tenth profile, and the first general-aviation one: `FirstOfficer/DA40/`, one `DA40FoProfile` for
 both COWS airframes, the DA40-NG (Austro AE300, FADEC) and the DA40-XLS (Lycoming IO-360, mixture,
 propeller, magnetos), registered in `FirstOfficerWindows` under both aircraft codes ("DA40-NG First
-Officer", "DA40-XLS First Officer"). Its rules are FOD-1 to FOD-7 (`.claude/rules/first-officer-da40.md`);
+Officer", "DA40-XLS First Officer"). Its rules are FOD-1 to FOD-9 (`.claude/rules/first-officer-da40.md`);
 the aircraft itself is [da40.md](da40.md).
 
 **The procedures are the aircraft's own.** The phases follow the COWS checklist pages, which COWS
@@ -1061,8 +1061,9 @@ boost pump the POH switches off in the climb, not a fuel cut.
 the definition's own confirmation is muted and the write's echo marked, so the step is the one
 voice, except a refusal, the ECU test's verdict and a numeric setting.
 
-**Automation.** No auto-flaps (FO-15) and no gear: the DA40's gear is fixed, which the simulator does
-not say (FO-27, `HasRetractableGear`). The universal auto-AP presses `AUTOPILOT_ON` through the
+**Automation.** "Auto-manage flaps" moves the flaps (`DA40FlapSchedule`, FOD-8) and "Auto-manage fuel
+transfer" the NG's transfer switch (`DA40FuelTransfer`, FOD-9), both off by default. No gear: the DA40's
+is fixed, which the simulator does not say (FO-27, `HasRetractableGear`). The universal auto-AP presses `AUTOPILOT_ON` through the
 calculator, confirmed on `AUTOPILOT MASTER`, never below 800 ft AGL, the GFC 700 supplement's
 limitation (FO-17). The phase monitor switches the landing and taxi lights at 10,000 ft (FO-19), sets
 both altimeters to 29.92 at the SimBrief transition altitude and reminds the pilot of the local

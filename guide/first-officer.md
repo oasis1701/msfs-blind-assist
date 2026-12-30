@@ -141,7 +141,7 @@ The **First Officer** tab of Settings (File menu, Settings) has these options:
 |---|---|---|
 | Auto-raise gear on positive rate (climb) | Raises the gear after a takeoff BA watched from the ground: *"Positive rate. Gear up."* | Off |
 | Auto-lower gear at 2000 ft AGL (descent) | Lowers the gear on a real descent below 2,000 feet above the ground, at 250 knots or less: *"Gear down."* | Off |
-| Auto-manage flaps (FBW A380, A32NX, Headwind A330, iniBuilds A350) | Extends and retracts the flaps by the speed tape, on those four aircraft only. | Off |
+| Auto-manage flaps (FBW A380, A32NX, Headwind A330, iniBuilds A350, Diamond DA40) | Extends and retracts the flaps, on those aircraft only: by the speed tape on the Airbuses, by height and the manual's speeds on the DA40 (see [After take-off](diamond-da40.md#da40-fo-automation) there). | Off |
 | Auto-engage autopilot on climbout | Engages the autopilot climbing through the height below, after a takeoff BA watched, for example *"350 feet. Autopilot engaged."* On the BlueBird 757 it also has the First Officer press LNAV and VNAV at 400 feet (see [The BlueBird 757](#fo-bbs757)). | Off |
 | Autopilot engagement altitude (feet AGL) | The height for the setting above, 100 to 3,000 feet. An aircraft with a higher minimum uses its own, such as 400 feet on the PMDG 737. | 350 |
 | Automatically switch landing lights at 10,000 feet | Landing lights off climbing through 10,000 feet and on descending through it. | On |
@@ -149,11 +149,12 @@ The **First Officer** tab of Settings (File menu, Settings) has these options:
 | Auto seat belt signs | Disabled; At 10,000 feet; or Top of climb and top of descent. | Disabled |
 | GPWS test type (PMDG 737) | Which GPWS self-test the 737's Preflight flow and checklist run: Short test or Long test. | Short test |
 | Auto-manage center fuel pumps (PMDG 737/777, iFly MAX8 and BlueBird 757) | Center tank pumps on during ground setup when the center tank has fuel, and off when it runs dry. | Off |
+| Auto-manage fuel transfer (Diamond DA40-NG) | Moves fuel from the auxiliary to the main tank before the difference reaches its limit, and stops when they are even. | Off |
 | Speak flow progress | Speaks each step as a flow runs. When off, a flow speaks only "flow started", Captain actions, skipped or failed steps and "flow complete". | On |
 
 </div>
 
-The gear and autopilot options work on every aircraft, including the HorizonSim 787, whether or not the First Officer window has been opened. The landing lights, altimeters, seat belts, flaps and center pumps work once you have opened the First Officer window, and keep working with it closed until you change aircraft.
+The gear and autopilot options work on every aircraft, including the HorizonSim 787, whether or not the First Officer window has been opened. The landing lights, altimeters, seat belts, flaps, fuel transfer and center pumps work once you have opened the First Officer window, and keep working with it closed until you change aircraft.
 
 ## If something goes wrong {#fo-if-something-goes-wrong}
 
