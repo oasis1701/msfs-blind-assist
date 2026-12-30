@@ -619,12 +619,12 @@ function navMap(o) {
   };
   g.own = { lat: 0, lon: 0 };
   g.modules = { ownAirplaneProps: { position: { get: () => g.own }, hdgTrue: s(90), magVar: s(-10) },
-    traffic: { alertLevelVisibility: s(15), altitudeRestrictionAbove: number(2700), altitudeRestrictionBelow: number(2700) }, garminTraffic: { showIntruderLabel: s(true) },
+    traffic: { show: s(o.traffic !== false), operatingMode: s(o.mode || 'TAOnly'), alertLevelVisibility: s(15), altitudeRestrictionAbove: number(2700), altitudeRestrictionBelow: number(2700) }, garminTraffic: { showIntruderLabel: s(true) },
     terrain: { terrainMode: s(0) }, nexrad: { showNexrad: s(false) } };
-  g.trafficOn = o.traffic !== false;
   page.compiledMap = { context: { model: { getModule: k => g.modules[k] }, deadZone: s([0, 56, 0, 0]),
     projection: { getProjectedSize: () => [876, 734], project: (p, out) => { out[0] = 438 + p.lon * px; out[1] = 395 - p.lat * px; return out; } },
-    getLayer: k => k === 'traffic' ? { isVisible: () => g.trafficOn, intruderIcons: g.icons } : undefined,
+    // The real layer's isVisible is one mode change behind: never to be asked.
+    getLayer: k => k === 'traffic' ? { isVisible: () => { throw new Error('asked the layer'); }, intruderIcons: g.icons } : undefined,
     waypointRenderer: { registered: new Map() }, airspaceRenderManager: { getRegisteredAirspaces: () => g.airspaces } } };
   g.ctx = page.compiledMap.context;
   g.airspaces = [];
@@ -659,6 +659,19 @@ test('what is not so is not said: on the route, no plan, traffic off or none', (
   assert.deepStrictEqual(onMap(navMap({ legs: ROUTE.slice(0, 2), off: 0.04, traffic: false }).read()), ['Active leg: KLAM to SAF, 12.4 NM', 'Traffic: off']);
   assert.deepStrictEqual(onMap(navMap({}).read()), ['Active leg: none', 'Traffic: none']);
   assert.ok(texts(navMap({ legs: ROUTE, off: -1.2 }).read()).includes('Off route: 1.2 NM right'));
+});
+
+test('a traffic system that looks for nothing says so, whatever icons it still holds', () => {
+  for (const mode of ['Standby', 'Off', 'Failed', 'Test']) {
+    const g = navMap({ mode });
+    g.intruder(0, 0, 4, 500);
+    assert.deepStrictEqual(onMap(g.read()).slice(1), ['Traffic: ' + mode.toLowerCase()]);
+  }
+  const g = navMap({ mode: 'Standby' });
+  g.intruder(0, 0, 4, 500);
+  g.read();
+  g.modules.traffic.operatingMode.set('TAOnly');                       // airborne
+  assert.deepStrictEqual(onMap(g.later(5000)).slice(1), ["12 o'clock, 4.0 NM, 500 feet above"]);
 });
 
 test('traffic is what the map draws: its altitude band, its label setting, its edge, and nothing off scale', () => {

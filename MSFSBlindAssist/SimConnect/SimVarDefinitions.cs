@@ -297,6 +297,26 @@ public class SimVarDefinition
     /// </summary>
     public string CurrentValueSourceKey { get; set; } = string.Empty;
     /// <summary>
+    /// The .NET number format the pre-filled value (<see cref="CurrentValueSourceKey"/>) is shown in. Null
+    /// (default) = the source row's own <see cref="Format"/>. Set it where that shows less than the field
+    /// takes (a pitch trim row on the default whole number), as Enter sets the text as it stands.
+    /// </summary>
+    public string? CurrentValueFormat { get; set; }
+    /// <summary>
+    /// The text this typed field is pre-filled with for <paramref name="value"/>, the raw reading of
+    /// <paramref name="source"/> (the <see cref="CurrentValueSourceKey"/> row). Enter on it untouched sends it
+    /// back, so it must read back as the value: "3.4", never "3"; a BCD squawk (BCO16) as its four digits, never
+    /// its decimal reading. Invariant culture (CORE-21), no minus sign on a zero. Pure.
+    /// </summary>
+    public string CurrentValueText(SimVarDefinition? source, double value)
+    {
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        if (source?.Units == "BCO16") return ((int)Math.Round(value)).ToString("X4", invariant);
+        string text = (value * (source?.Scale ?? 1.0) + (source?.Offset ?? 0.0))
+            .ToString(CurrentValueFormat ?? source?.Format ?? "F0", invariant);
+        return text.StartsWith('-') && !text.Any(c => c is >= '1' and <= '9') ? text[1..] : text;
+    }
+    /// <summary>
     /// When true, the panel renderer skips the ComboBox/Button path and renders a read-only TextBox
     /// whose Text mirrors the current ValueDescriptions mapping for the cached value. Used for
     /// annunciators and other status-only variables that have ValueDescriptions but are not

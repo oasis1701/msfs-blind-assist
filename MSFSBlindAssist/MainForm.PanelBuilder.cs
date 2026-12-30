@@ -1187,8 +1187,8 @@ public partial class MainForm
                     {
                         if (currentSimVarValues.TryGetValue(srcKey, out double cur))
                         {
-                            textBox.Text = ((int)Math.Round(cur)).ToString(
-                                System.Globalization.CultureInfo.InvariantCulture);
+                            currentAircraft.GetVariables().TryGetValue(srcKey, out var srcDef);
+                            textBox.Text = varDef.CurrentValueText(srcDef, cur);
                             textBox.SelectAll();
                         }
                     };
