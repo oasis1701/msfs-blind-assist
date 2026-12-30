@@ -116,6 +116,20 @@ public partial class CowsDA40Definition
     /// <summary>1 or 2, the radio whose MIC key is lit; 0 until the sim has said.</summary>
     private int _transmitRadio;
 
+    /// <summary>
+    /// The transmitting radio, taken before the two MIC buttons are named again: MainForm's own
+    /// relabel of a row's dependents runs before the definition sees the row, so on its own it left
+    /// both buttons one change behind.
+    /// </summary>
+    private void NoteTransmitRadio(double com2Transmits)
+    {
+        int radio = com2Transmits >= 0.5 ? 2 : 1;
+        if (radio == _transmitRadio) return;
+        _transmitRadio = radio;
+        RelabelControl?.Invoke(Com1Mic);
+        RelabelControl?.Invoke(Com2Mic);
+    }
+
     /// <summary>"On" or "Off" for a MIC key, "" for any other control and before the first reading.</summary>
     internal static string MicKeyState(string varKey, int transmitRadio)
     {

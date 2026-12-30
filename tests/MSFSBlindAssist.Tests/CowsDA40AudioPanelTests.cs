@@ -45,6 +45,20 @@ public class CowsDA40AudioPanelTests
         => Assert.Equal(shown, CowsDA40Definition.MicKeyState(key, transmitRadio));
 
     [Fact]
+    public void TheMicKeysAreNamedFromTheNewTransmitReadingNotTheOneBefore()
+    {
+        // MainForm renames a row's buttons before the definition sees the row, so the definition
+        // renames them itself once it has it (seen live: both stayed one change behind).
+        var def = new CowsDA40Definition(DA40Variant.NG);
+        var named = new List<string>();
+        def.RelabelControl = key => named.Add(def.TryDescribeControlState(key, out string s) ? key[^8..] + " " + s : key);
+        def.ProcessSimVarUpdate("DA40_AUDIO_TRANSMIT", 0, null!);
+        def.ProcessSimVarUpdate("DA40_AUDIO_TRANSMIT", 0, null!);
+        def.ProcessSimVarUpdate("DA40_AUDIO_TRANSMIT", 1, null!);
+        Assert.Equal(new[] { "COM1_MIC On", "COM2_MIC Off", "COM1_MIC Off", "COM2_MIC On" }, named);
+    }
+
+    [Fact]
     public void TheMicKeysFollowTheTransmitRowWhichIsOnNoPanel()
     {
         var def = new CowsDA40Definition(DA40Variant.NG);

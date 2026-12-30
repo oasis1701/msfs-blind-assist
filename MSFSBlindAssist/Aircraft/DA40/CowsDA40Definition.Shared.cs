@@ -353,7 +353,7 @@ public partial class CowsDA40Definition
         // Which receiver the CDI is on, so only that course speaks. Silent.
         if (NoteCdiSource(varName, value)) return true;
         // Which MIC key is lit, for the two buttons' names. Never announces itself.
-        if (varName == "DA40_AUDIO_TRANSMIT") _transmitRadio = value >= 0.5 ? 2 : 1;
+        if (varName == "DA40_AUDIO_TRANSMIT") NoteTransmitRadio(value);
         // A COM audio flag that moved because MSFSBA just set one of the others. Silent.
         if (IsComAudioSideEffect(varName)) return true;
         // The squawk the G1000 window just set and reads back itself. Silent.
