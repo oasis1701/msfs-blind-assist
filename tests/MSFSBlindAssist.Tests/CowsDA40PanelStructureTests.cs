@@ -74,7 +74,7 @@ public class CowsDA40PanelStructureTests
         // worse copy of it.
         var expected = new[]
         {
-            "Instrument Panel", "Center Console", "Circuit Breakers",
+            "Instrument Panel", "Center Console", "Flight Controls", "Circuit Breakers",
             "Autopilot", "Cabin", "Simulation"
         };
 
@@ -108,8 +108,9 @@ public class CowsDA40PanelStructureTests
         var structure = def.GetPanelStructure();
         var controls = def.GetPanelControls();
 
-        foreach (string panel in new[] { "Audio", "Flaps", "Fuel Pumps", "Stick" })
+        foreach (string panel in new[] { "Audio", "Flaps", "Fuel Pumps" })
             Assert.Contains(panel, structure["Instrument Panel"]);
+        Assert.Equal(new[] { "Stick", "Control Surfaces" }, structure["Flight Controls"]);
         Assert.Contains("Cabin Lights", structure["Cabin"]);
 
         Assert.Equal(new[] { "DA40_TRIM_NOSE_UP", "DA40_TRIM_NOSE_DOWN", "DA40_TRIM_AP_DISC" }, controls["Stick"]);

@@ -75,8 +75,8 @@ public class CowsDA40InteractionSurfaceTests
         // ---------------- flight controls and handling ----------------
         ["HANDLING_Flaps"] = "Flaps: selector",
         ["HANDLING_Wheel_ElevatorTrim_Pitch"] = "Elevator Trim: trim wheel",
-        ["HANDLING_Yokes"] = "Flight Controls: surface positions",
-        ["HANDLING_RudderPedals"] = "Flight Controls and Brakes: rudder and toe brakes",
+        ["HANDLING_Yokes"] = "Control Surfaces: surface positions",
+        ["HANDLING_RudderPedals"] = "Control Surfaces and Brakes: rudder and toe brakes",
         ["LANDING_GEAR_Switch_ParkingBrake"] = "Brakes: parking brake",
         ["AP_DISC"] = "Stick: autopilot disconnect",
 

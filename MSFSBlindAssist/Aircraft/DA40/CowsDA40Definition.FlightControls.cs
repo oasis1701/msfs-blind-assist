@@ -3,7 +3,7 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// Center Console → Flight Controls. Both variants.
+/// Flight Controls → Control Surfaces. Both variants.
 ///
 /// This panel exists for one checklist item: "Flight controls . . . CHECKED" in BEFORE TAKE
 /// OFF CHECK on the aeroplane's own electronic checklist. It means moving the stick and the
@@ -27,7 +27,7 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// </summary>
 public partial class CowsDA40Definition
 {
-    private const string FlightControlsPanel = "Flight Controls";
+    private const string FlightControlsPanel = "Control Surfaces";
 
     private static Dictionary<string, SimVarDefinition> BuildFlightControlVariables()
     {

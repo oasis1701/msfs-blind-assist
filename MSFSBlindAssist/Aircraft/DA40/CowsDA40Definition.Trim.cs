@@ -5,7 +5,7 @@ using MSFSBlindAssist.Utils.Logging;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// Center Console → Elevator Trim (the wheel) and Instrument Panel → Stick (the electric trim
+/// Center Console → Elevator Trim (the wheel) and Flight Controls → Stick (the electric trim
 /// switch and AP DISC). Both variants — the XLS model uses the same INPUT_TRIM_AXIS,
 /// INPUT_TRIM_SPAD, INPUT_AP_DISC and circuit 37.
 ///

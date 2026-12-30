@@ -115,17 +115,21 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
                 "Radios",
                 AudioPanel,
                 FlapsPanel,
-                "ELT",
-                StickPanel
+                "ELT"
             },
             ["Center Console"] = new List<string>
             {
                 "Power and Levers",
                 "Fuel System",
                 "Elevator Trim",
-                "Flight Controls",
                 "Brakes",
                 "Cabin Heat and Vent"
+            },
+            // The stick stands on the floor in front of the pilot, on neither panel.
+            ["Flight Controls"] = new List<string>
+            {
+                StickPanel,
+                FlightControlsPanel
             },
             // The section already says "Circuit Breakers"; repeating "CB" on every panel
             // just makes each one longer to hear. "Bus and Power" / "Airframe Systems"
