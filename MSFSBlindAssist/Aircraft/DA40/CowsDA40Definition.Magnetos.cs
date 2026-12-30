@@ -24,7 +24,8 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///    runs on a cockpit CLICK, never on an L:var write — six sustained writes turned
 ///    nothing over. The crank is <c>L:STARTER_SPAD:1</c>: 1 engages, 0 releases, it HOLDS,
 ///    and it does not auto-release on the XLS the way the NG's does. So the combo's START
-///    entry writes SPAD, and there is a Release button.
+///    entry writes SPAD, every other entry lets it go first (<see cref="MagnetoKeyWrite"/>), and
+///    there is a Release button.
 ///  • The stock <c>RECIP ENG LEFT/RIGHT MAGNETO</c> read 1/1 at every position — dead. Which
 ///    magnetos are live is the per-cylinder firing map, <c>ENG_MAG_CYL:1L</c> / <c>:1R</c>.
 ///    <c>ENG_MAG_PWR</c> is NOT switch state: it read 0.85 with that magneto OFF, and rises
@@ -149,12 +150,13 @@ public partial class CowsDA40Definition
     };
 
     /// <summary>
-    /// Magnetos writes. Positions 0–3 go to the key itself, through the calculator path and
-    /// uniquified — the same position twice running is a byte-identical string and the
-    /// second would be dropped. START goes to the starter, not the key (see the file
-    /// comment); a bare "button pressed" from the reader says nothing about whether the
-    /// engine is being cranked, which is the whole question, so it speaks — the same
-    /// deliberate exception the NG's start key makes.
+    /// Magnetos writes. Positions 0–3 let go of the starter and turn the key itself
+    /// (<see cref="MagnetoKeyWrite"/>), through the calculator path and uniquified — the same
+    /// position twice running is a byte-identical string and the second would be dropped. START
+    /// goes to the starter, not the key (see the file comment); a bare "button pressed" from the
+    /// reader says nothing about whether the engine is being cranked, which is the whole question,
+    /// so it speaks — the same deliberate exception the NG's start key makes. Turning the key back
+    /// from START says that the starter is released, which "Both" from the reader does not.
     /// </summary>
     private bool HandleMagnetoSet(string varKey, double value, SimConnectManager simConnect,
         ScreenReaderAnnouncer announcer)
@@ -166,23 +168,47 @@ public partial class CowsDA40Definition
                 if (position == DA40MagnetoCheck.PositionStart)
                 {
                     simConnect.ExecuteCalculatorCodeUnique("1 (>L:STARTER_SPAD:1)");
+                    _starterHeld = true;
                     announcer.AnnounceImmediate("Cranking");
                     return true;
                 }
                 if (position < DA40MagnetoCheck.PositionOff || position > DA40MagnetoCheck.PositionBoth)
                     return true;
-                simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{position} (>L:STARTER_SWITCH)"));
+                simConnect.ExecuteCalculatorCodeUnique(MagnetoKeyWrite(position));
+                if (_starterHeld)
+                    // Not "engine running" with the key turned to OFF: it is about to stop.
+                    AnnounceStarterReleased(announcer, sayRunning: position != DA40MagnetoCheck.PositionOff);
                 return true;
 
             case "DA40_MAG_RELEASE":
                 simConnect.ExecuteCalculatorCodeUnique("0 (>L:STARTER_SPAD:1)");
-                announcer.AnnounceImmediate(_magRpmNow >= DA40MagnetoCheck.RunningRpm
-                    ? "Starter released, engine running"
-                    : "Starter released");
+                AnnounceStarterReleased(announcer, sayRunning: true);
                 return true;
         }
 
         return false;
+    }
+
+    /// <summary>MSFSBA is holding the key in START: set by the combo's START, cleared by whatever lets go.</summary>
+    private bool _starterHeld;
+
+    /// <summary>
+    /// The key turned to OFF, R, L or BOTH, letting go of START first.
+    ///
+    /// ⚠️ TURNING THE KEY ALONE DOES NOT STOP A CRANK. While <c>STARTER_SPAD:1</c> is set the model keeps the starter
+    /// held and puts the key back in START, engine running or not (Inputs.xml PRESET_ENGINE); seen live 2026-12-30 as
+    /// "WARNING: STARTER" after START and then BOTH. <c>SET_STARTER1_HELD</c> 0 is what the cockpit's own key does in
+    /// each of these four positions (CODE_POS_0 to 3). One string, so the model never runs between them.
+    /// </summary>
+    internal static string MagnetoKeyWrite(int position) => FormattableString.Invariant(
+        $"0 (>L:STARTER_SPAD:1) 0 (>K:SET_STARTER1_HELD) {position} (>L:STARTER_SWITCH)");
+
+    private void AnnounceStarterReleased(ScreenReaderAnnouncer announcer, bool sayRunning)
+    {
+        _starterHeld = false;
+        announcer.AnnounceImmediate(sayRunning && _magRpmNow >= DA40MagnetoCheck.RunningRpm
+            ? "Starter released, engine running"
+            : "Starter released");
     }
 
     // ==================================================================================
@@ -238,6 +264,9 @@ public partial class CowsDA40Definition
         int previous = _magLastPosition;
         _magLastPosition = position;
 
+        // A crank only ever shows START and BOTH, so somewhere else the key was turned in the cockpit.
+        if (position != previous && position < DA40MagnetoCheck.PositionBoth) _starterHeld = false;
+
         // A first reading is not a change.
         if (previous < 0) return false;
 
@@ -247,8 +276,8 @@ public partial class CowsDA40Definition
         if (DA40MagnetoCheck.IsSingleMagneto(position))
         {
             // Leaving BOTH: remember the RPM the engine was doing on both magnetos. Going
-            // straight from one side to the other keeps the baseline already taken.
-            if (previous == DA40MagnetoCheck.PositionBoth)
+            // straight from one side to the other keeps the baseline already taken. START fires on both too.
+            if (previous is DA40MagnetoCheck.PositionBoth or DA40MagnetoCheck.PositionStart)
                 _magBaselineRpm = DA40MagnetoCheck.BaselineRpm(_magRpmNow, _magRpmAtMs, _magRpmBefore, Environment.TickCount64);
 
             // A stopped engine is being prepared, not checked.
@@ -331,6 +360,7 @@ public partial class CowsDA40Definition
         _magSettle.Cancel();
         _magPendingPosition = -1;
         _magLastPosition = -1;
+        _starterHeld = false;
         _magDropLeft = null;
         _magDropRight = null;
         _magAnnouncer = null;
