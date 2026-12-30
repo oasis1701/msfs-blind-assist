@@ -666,6 +666,12 @@ public class TakeoffAssistManager : IDisposable
     }
 
     /// <summary>
+    /// The frames ended with the connection: the tone is quiet until they come again ([SIM-27]). Every frame
+    /// sets its volume.
+    /// </summary>
+    public void OnConnectionLost() => centerlineTone?.UpdateVolume(0);
+
+    /// <summary>
     /// Resets the takeoff assist manager state
     /// </summary>
     public void Reset()

@@ -98,4 +98,18 @@ Found on 2026-12-28 at Vienna: an A350 was left for the main menu 11 m before it
 
 Nor the main menu's camera at once when it comes straight from the flight. MSFS 2024 shows it every time a pause menu closes, by Escape or Resume: 34, 32 for 0.13 to 0.34 s, 29, 2 (measured frame by frame, 2026-12-29). Leaving is 34, 35 for 4.3 s, 32. Taken for leaving, every pause ended the route, docking, visual guidance, takeoff assist and hand fly without a word. So a 32 straight from a flight's camera has to stand for `MenuStandsMs` (15 s; `LeftMeanwhile`, asked on MainForm's 33 ms tick), and the flight runs until then, or it would also "begin again" after each pause. Never shorten it to the flash measured: a simulator that stalls as its pause menu closes would lose all guidance unsaid, and every real leave measured (11) came by 35, which waits for nothing.
 
-The flight of the last connection is left too when the next one finds a menu (`Reset` keeps `_flightSeen`): a simulator that quit or crashed in a flight and was started again would else be steered to the last flight's stand. A connection found again within the flight leaves guidance on, but nothing asks for its position frames again (as before this rule; a known gap, not a choice): its state stays what it was, a steering tone that was sounding holds its last side, and no turn, hold short or stop is called any more, without a word, until guidance is started anew. A landing exit that was planned but not used yet stays planned.
+The flight of the last connection is left too when the next one finds a menu (`Reset` keeps `_flightSeen`): a simulator that quit or crashed in a flight and was started again would else be steered to the last flight's stand. A connection found again within the flight leaves guidance on, and it goes on ([SIM-27]). A landing exit that was planned but not used yet stays planned.
+
+## SIM-27
+
+- Guidance goes on after a reconnect in its flight: `GuidanceStreams` keeps what is wanted, `ResumeGuidanceStreams` asks the new connection for it, and `MainForm.OnConnectionLost` silences every guidance tone until its next frame.
+
+Taxi and docking guidance, takeoff assist, hand fly and visual guidance each run on frames that were asked for once, as the mode was switched on. SimConnect forgets a request with its connection. So after a drop within a flight the modes stayed on without a position: the tones held their last pitch and side, and no turn, hold short or stop was called any more, without a word, until the pilot switched the mode off and on.
+
+Each `Start…Monitoring` and `Stop…Monitoring` records its wish before it asks whether there is a connection. A mode switched off while there is none (the Stop button, an aircraft switch) would else come back with the next one, and one that starts then would never get its frames.
+
+The new connection is asked on MainForm's 33 ms tick, after `CheckFlightLeft`, and only once a flight runs. A simulator that crashed and was started again shows its menu first, whose camera ends the modes ([SIM-26]) and with them the wishes; asked for at "Connected to" instead, the tones could sound for an aircraft that is nowhere yet.
+
+The tones are silenced on the way down, not stopped, and only the guidance's own: the settings' Test Tone plays without a simulator too. Taxi, docking and takeoff assist set their tone in every frame. Hand fly and visual guidance set the volume once, so each remembers that it waits and puts it back with its next frame; settings saved meanwhile do not bring the old note back.
+
+The manual landing assist is not part of it: `LandingFlareAssistManager.OnConnectionLost` ends its engagement, and its next slow sample asks for its frames again.

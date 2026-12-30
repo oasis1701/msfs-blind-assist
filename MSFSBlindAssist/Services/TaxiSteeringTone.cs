@@ -278,6 +278,9 @@ public class TaxiSteeringTone : IDisposable
         } // end lock(_lock)
     }
 
+    /// <summary>Quiet until the next frame's error sounds it again; a pause stays a pause.</summary>
+    public void Silence() { lock (_lock) SetSilent(); }
+
     /// <summary>
     /// Pauses the tone (e.g., at hold-short points).
     /// </summary>

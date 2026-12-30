@@ -563,6 +563,7 @@ public partial class MainForm
     {
         simConnectManager.CheckFlightLeft();
         BeginFlightGroundState();
+        simConnectManager.ResumeGuidanceStreams();
 
         int processedCount = 0;
         int batchStartQueueSize = queuedEventCount;

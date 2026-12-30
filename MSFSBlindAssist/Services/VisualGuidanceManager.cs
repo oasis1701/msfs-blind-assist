@@ -821,6 +821,19 @@ public class VisualGuidanceManager : IDisposable
     private static double StandardBank(double simConnectBank) => -simConnectBank;
 
     /// <summary>
+    /// The frames ended with the connection ([SIM-27]): both tones are quiet until <see cref="ProcessUpdate"/>
+    /// has the next, since a held pair goes on asking for the last attitude.
+    /// </summary>
+    public void OnConnectionLost()
+    {
+        _tonesWaitForFrame = true;
+        desiredAttitudeTone?.UpdateVolume(0);
+        currentAttitudeTone?.UpdateVolume(0);
+    }
+
+    private bool _tonesWaitForFrame;
+
+    /// <summary>
     /// Applies a bank command to a tone, honoring the hard-pan setting. In hard-pan mode the
     /// pan snaps to ±1.0 once bank magnitude exceeds <see cref="HARD_PAN_DEADBAND_DEG"/> — useful
     /// for stereo-speaker setups where partial pan is hard to distinguish from centred.
@@ -1119,6 +1132,12 @@ public class VisualGuidanceManager : IDisposable
             // Init throws (bad audio device, driver issue). Re-check both tones after this — the
             // early-out at the top of ProcessUpdate only proves they were non-null on entry.
             StartTonesIfNeeded();
+            if (_tonesWaitForFrame)
+            {
+                _tonesWaitForFrame = false;
+                desiredAttitudeTone?.UpdateVolume(guidanceVolume);
+                currentAttitudeTone?.UpdateVolume(currentToneVolume);
+            }
 
             // Update desired (PID-commanded) attitude tone
             if (desiredAttitudeTone != null)

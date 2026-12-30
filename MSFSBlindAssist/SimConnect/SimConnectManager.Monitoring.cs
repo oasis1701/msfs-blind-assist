@@ -118,9 +118,43 @@ public partial class SimConnectManager
     }
 
 
+    /// <summary>
+    /// Which guidance streams are wanted ([SIM-27]). Each Start and Stop below records its wish before it asks
+    /// whether there is a connection: a mode goes on, or is switched off, while there is none.
+    /// </summary>
+    private readonly GuidanceStreams _guidanceStreams = new();
+    private (bool Heading, bool VerticalSpeed) _handFlyStreamParts;
+    private DateTime _nextStreamResumeUtc;
+
+    /// <summary>
+    /// Asks this connection for the streams of the guidance modes that went on through the last one's end. Call on
+    /// every tick, after <see cref="CheckFlightLeft"/>: it waits for a flight, since a simulator started anew first
+    /// shows its menu, which ends the modes. Does nothing for a stream asked for already; one the simulator refuses
+    /// is asked for again a second later.
+    /// </summary>
+    public void ResumeGuidanceStreams()
+    {
+        if (!IsConnected || simConnect == null || !FlightRunning) return;
+        if (DateTime.UtcNow < _nextStreamResumeUtc) return;
+
+        foreach (GuidanceStream stream in _guidanceStreams.Missing())
+        {
+            _nextStreamResumeUtc = DateTime.UtcNow.AddSeconds(1);
+            Log.Info("SimConnect", $"Guidance goes on after the reconnect: {stream}");
+            switch (stream)
+            {
+                case GuidanceStream.TakeoffAssist: StartTakeoffAssistMonitoring(); break;
+                case GuidanceStream.Taxi: StartTaxiGuidanceMonitoring(); break;
+                case GuidanceStream.HandFly: StartHandFlyMonitoring(_handFlyStreamParts.Heading, _handFlyStreamParts.VerticalSpeed); break;
+                case GuidanceStream.Visual: StartVisualGuidanceMonitoring(); break;
+            }
+        }
+    }
+
     // Takeoff assist monitoring
     public void StartTakeoffAssistMonitoring()
     {
+        _guidanceStreams.Want(GuidanceStream.TakeoffAssist);
         if (!IsConnected || simConnect == null) return;
 
         try
@@ -133,6 +167,7 @@ public partial class SimConnectManager
                 SIMCONNECT_PERIOD.SIM_FRAME,
                 SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);
 
+            _guidanceStreams.Asked(GuidanceStream.TakeoffAssist);
             Log.Debug("SimConnect", "Takeoff assist monitoring started (consolidated data)");
         }
         catch (Exception ex)
@@ -143,6 +178,7 @@ public partial class SimConnectManager
 
     public void StopTakeoffAssistMonitoring()
     {
+        _guidanceStreams.Drop(GuidanceStream.TakeoffAssist);
         if (!IsConnected || simConnect == null) return;
 
         try
@@ -165,6 +201,7 @@ public partial class SimConnectManager
     // Taxi guidance monitoring (reuses TakeoffAssistData struct for lat, lon, heading)
     public void StartTaxiGuidanceMonitoring()
     {
+        _guidanceStreams.Want(GuidanceStream.Taxi);
         if (!IsConnected || simConnect == null) return;
 
         try
@@ -175,6 +212,7 @@ public partial class SimConnectManager
                 SIMCONNECT_PERIOD.SIM_FRAME,
                 SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);
 
+            _guidanceStreams.Asked(GuidanceStream.Taxi);
             Log.Debug("SimConnect", "Taxi guidance monitoring started");
         }
         catch (Exception ex)
@@ -185,6 +223,7 @@ public partial class SimConnectManager
 
     public void StopTaxiGuidanceMonitoring()
     {
+        _guidanceStreams.Drop(GuidanceStream.Taxi);
         if (!IsConnected || simConnect == null) return;
 
         try
@@ -216,6 +255,8 @@ public partial class SimConnectManager
     public void StartHandFlyMonitoring(bool monitorHeading, bool monitorVerticalSpeed,
         bool drainCancelledStreams = false)
     {
+        _guidanceStreams.Want(GuidanceStream.HandFly);
+        _handFlyStreamParts = (monitorHeading, monitorVerticalSpeed);
         if (!IsConnected || simConnect == null) return;
 
         try
@@ -283,6 +324,7 @@ public partial class SimConnectManager
                     SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);
             }
 
+            _guidanceStreams.Asked(GuidanceStream.HandFly);
             Log.Debug("SimConnect", $"Hand fly mode monitoring started (Heading: {monitorHeading}, VS: {monitorVerticalSpeed})");
         }
         catch (Exception ex)
@@ -293,6 +335,7 @@ public partial class SimConnectManager
 
     public void StopHandFlyMonitoring()
     {
+        _guidanceStreams.Drop(GuidanceStream.HandFly);
         if (!IsConnected || simConnect == null) return;
 
         try
@@ -335,6 +378,7 @@ public partial class SimConnectManager
     // Visual guidance monitoring
     public void StartVisualGuidanceMonitoring()
     {
+        _guidanceStreams.Want(GuidanceStream.Visual);
         if (!IsConnected || simConnect == null) return;
 
         try
@@ -349,6 +393,7 @@ public partial class SimConnectManager
                 SIMCONNECT_PERIOD.SIM_FRAME,
                 SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);
 
+            _guidanceStreams.Asked(GuidanceStream.Visual);
             Log.Debug("SimConnect", "Visual guidance monitoring started (consolidated data)");
         }
         catch (Exception ex)
@@ -412,6 +457,7 @@ public partial class SimConnectManager
 
     public void StopVisualGuidanceMonitoring()
     {
+        _guidanceStreams.Drop(GuidanceStream.Visual);
         if (!IsConnected || simConnect == null) return;
 
         try

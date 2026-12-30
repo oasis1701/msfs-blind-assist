@@ -1011,7 +1011,8 @@ public partial class SimConnectManager
         try
         {
             simConnect = new Microsoft.FlightSimulator.SimConnect.SimConnect("FBWBA", windowHandle, WM_USER_SIMCONNECT, null, 0);
-            IsConnected = true;  // Set IMMEDIATELY so StartContinuousMonitoring() can run
+            _guidanceStreams.ConnectionOpened();
+            IsConnected = true; // Set IMMEDIATELY so StartContinuousMonitoring() can run
             reconnectTimer.Stop();
 
             SetupDataDefinitions();

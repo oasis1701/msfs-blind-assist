@@ -31,6 +31,11 @@ public class HandFlyManager : IDisposable
     // Announcements (if feedback mode includes them) still fire — only the tone is muted.
     private bool audioSuppressedByVG = false;
 
+    // The frames ended with the connection ([SIM-27]): the tone is quiet until the next, whatever starts it meanwhile.
+    private bool toneWaitsForFrame;
+    private double ToneVolume => toneWaitsForFrame ? 0 : volume;
+    internal double? ToneVolumeForTests => audioGenerator?.CommandedVolume;
+
     // Heading and VS monitoring settings
     private bool monitorHeading;
     private bool monitorVerticalSpeed;
@@ -128,7 +133,7 @@ public class HandFlyManager : IDisposable
                 try
                 {
                     audioGenerator = new AudioToneGenerator();
-                    audioGenerator.Start(waveType, volume);
+                    audioGenerator.Start(waveType, ToneVolume);
                     Log.Debug("Services", "Audio tone started");
                 }
                 catch (Exception ex)
@@ -195,6 +200,11 @@ public class HandFlyManager : IDisposable
 
         // Update audio tone frequency in real-time
         audioGenerator?.UpdatePitch(currentPitch);
+        if (toneWaitsForFrame)
+        {
+            toneWaitsForFrame = false;
+            audioGenerator?.UpdateVolume(ToneVolume);
+        }
 
         // Handle announcements based on feedback mode (muted during the
         // post-handoff grace window so the breadcrumb isn't interrupted)
@@ -469,7 +479,7 @@ public class HandFlyManager : IDisposable
                 if (audioGenerator != null)
                 {
                     audioGenerator.UpdateWaveType(waveType);
-                    audioGenerator.UpdateVolume(volume);
+                    audioGenerator.UpdateVolume(ToneVolume);
                 }
                 else
                 {
@@ -477,7 +487,7 @@ public class HandFlyManager : IDisposable
                     try
                     {
                         audioGenerator = new AudioToneGenerator();
-                        audioGenerator.Start(waveType, volume);
+                        audioGenerator.Start(waveType, ToneVolume);
                         Log.Debug("Services", "Audio tone started via settings update");
                     }
                     catch (Exception ex)
@@ -511,6 +521,13 @@ public class HandFlyManager : IDisposable
         }
     }
 
+    /// <summary>The connection is gone and with it the pitch and bank the tone tells: quiet until they come again.</summary>
+    public void OnConnectionLost()
+    {
+        toneWaitsForFrame = true;
+        audioGenerator?.UpdateVolume(ToneVolume);
+    }
+
     /// <summary>
     /// Mute the HandFly tone for the duration of a visual-guidance session. Visual guidance
     /// runs two tones with the same Hz/pan mapping as HandFly's single tone; playing all three
@@ -541,7 +558,7 @@ public class HandFlyManager : IDisposable
             try
             {
                 audioGenerator = new AudioToneGenerator();
-                audioGenerator.Start(waveType, volume);
+                audioGenerator.Start(waveType, ToneVolume);
                 Log.Debug("Services", "Audio resumed after visual guidance");
             }
             catch (Exception ex)

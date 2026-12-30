@@ -30,6 +30,7 @@ paths:
   - "MSFSBlindAssist/Services/GroundStateChange.cs"
   - "tests/MSFSBlindAssist.Tests/**/*GroundStateGate*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*GroundStateChange*.cs"
+  - "tests/MSFSBlindAssist.Tests/**/*GuidanceAfterReconnect*.cs"
 ---
 # Core SimConnect and MainForm rules
 
@@ -45,3 +46,4 @@ Loaded when Claude reads matching code. Background: docs/architecture.md. Full t
 - [SIM-22] Whether a flight runs (`FlightRunning`) is the "Sim" event AND `CAMERA STATE` (`SimStateTracker.IsMenuCamera`), never "Sim" alone: MSFS 2024 keeps "Sim" at 1 and the last aircraft's title at its main menu and world map. Speech on a timer or from the position asks it first, a key answers; `SIM_ON_GROUND` goes through `GroundStateGate`. Full: docs/invariants/core-simconnect.md#sim-22
 - [SIM-23] The aircraft's title, ATC model and wing span are taken again when another aircraft loads (`SimConnectManager.TryAnnounceConnection`, `TakeIdentity`: silent, never the connect pipeline), and asked for once more as its flight begins; never drop the answers because the connection is complete: stands and docking then went by the old aircraft. Full: docs/invariants/core-simconnect.md#sim-23
 - [SIM-26] Guidance belongs to its flight: `SimConnectManager.FlightLeft` (main menu or world map, once per flight) ends taxi, docking and visual guidance, takeoff assist and hand fly without a word. Never on a load (camera 30, Restart's too), "Sim" 0 or a pause: closing the pause menu flashes the main menu's camera, which must stand `MenuStandsMs`. Full: docs/invariants/core-simconnect.md#sim-26
+- [SIM-27] Guidance goes on after a reconnect: `GuidanceStreams` keeps what is wanted (told before any `IsConnected` guard), `ResumeGuidanceStreams` asks again once `FlightRunning`, `MainForm.OnConnectionLost` ends the tones; a new mode joins all. Full: docs/invariants/core-simconnect.md#sim-27

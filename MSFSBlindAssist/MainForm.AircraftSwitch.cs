@@ -271,6 +271,13 @@ public partial class MainForm
         }
         currentAircraft?.OnSimContextReset();
         currentAircraft?.OnVariableCacheCleared();
+        // The guidance frames ended with the connection. The modes stay on for ResumeGuidanceStreams ([SIM-27]), but a
+        // tone left on its last frame steers a blind pilot by a position minutes old.
+        taxiGuidanceManager?.OnConnectionLost();
+        dockingGuidanceManager?.OnConnectionLost();
+        visualGuidanceManager?.OnConnectionLost();
+        takeoffAssistManager?.OnConnectionLost();
+        handFlyManager?.OnConnectionLost();
     }
 
     private void OnConnectionStatusChanged(object? sender, string status)
