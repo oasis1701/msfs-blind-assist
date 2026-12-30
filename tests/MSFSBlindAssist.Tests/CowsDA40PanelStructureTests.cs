@@ -103,7 +103,8 @@ public class CowsDA40PanelStructureTests
     {
         // From the cockpit model's node positions (both variants' DA40IN.gltf): the audio keys, the
         // flap lever and the fuel pump switches are on the instrument panel, the cabin lights on
-        // the ceiling, and the trim switch and AP DISC on the stick.
+        // the ceiling, and the trim switch and AP DISC on the stick. The headset jacks are on the
+        // back of the center console, by the aircraft's own checklist.
         var def = new CowsDA40Definition(variant);
         var structure = def.GetPanelStructure();
         var controls = def.GetPanelControls();
@@ -112,6 +113,8 @@ public class CowsDA40PanelStructureTests
             Assert.Contains(panel, structure["Instrument Panel"]);
         Assert.Equal(new[] { "Stick", "Control Surfaces" }, structure["Flight Controls"]);
         Assert.Contains("Cabin Lights", structure["Cabin"]);
+        Assert.Contains("Headset", structure["Center Console"]);
+        Assert.Equal(new[] { "DA40_AUDIO_HEADSET" }, controls["Headset"]);
 
         Assert.Equal(new[] { "DA40_TRIM_NOSE_UP", "DA40_TRIM_NOSE_DOWN", "DA40_TRIM_AP_DISC" }, controls["Stick"]);
         Assert.Equal(new[] { "DA40_LIGHT_CABIN_LEFT", "DA40_LIGHT_CABIN_RIGHT", "DA40_LIGHT_CABIN_BAGGAGE" }, controls["Cabin Lights"]);
@@ -1550,7 +1553,7 @@ public class CowsDA40PanelStructureTests
     {
         // The GMA 1347 sits between the displays, on neither screen, so the display windows
         // cannot press it: every key the model gives a push node is here, with the PFD's VOL
-        // knobs per radio and the headset jack - the only audio item COWS models on its own.
+        // knobs per radio. The headset jacks are on the center console, on a panel of their own.
         var controls = new CowsDA40Definition(variant).GetPanelControls()["Audio"];
 
         Assert.Equal(new[]
@@ -1569,8 +1572,7 @@ public class CowsDA40PanelStructureTests
             "DA40_AUDIO_COM1_VOL_SET",
             "DA40_AUDIO_COM2_VOL_SET",
             "DA40_AUDIO_NAV1_VOL_SET",
-            "DA40_AUDIO_NAV2_VOL_SET",
-            "DA40_AUDIO_HEADSET"
+            "DA40_AUDIO_NAV2_VOL_SET"
         }, controls.ToArray());
     }
 

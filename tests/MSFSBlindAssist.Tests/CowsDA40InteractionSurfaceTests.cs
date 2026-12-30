@@ -112,7 +112,7 @@ public class CowsDA40InteractionSurfaceTests
         ["PASSENGER"] = "Cabin Heat and Vent",
         ["PILOT"] = "Seating and Payload: pilot figure",
         ["CO_PILOT"] = "Seating and Payload: copilot figure",
-        ["JACK"] = "Audio: headset jacks",
+        ["JACK"] = "Headset (Center Console): headset jacks",
         ["PANEL_SHAKE"] = "Aircraft Options via the MFD Engine page menu: panel shake",
         ["DA40_Breakers"] = "Circuit Breakers: all 34",
 

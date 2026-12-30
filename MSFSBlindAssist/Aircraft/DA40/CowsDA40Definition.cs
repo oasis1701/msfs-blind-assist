@@ -123,7 +123,9 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
                 "Fuel System",
                 "Elevator Trim",
                 "Brakes",
-                "Cabin Heat and Vent"
+                "Cabin Heat and Vent",
+                // The jacks are on the console's rearward side.
+                HeadsetPanel
             },
             // The stick stands on the floor in front of the pilot, on neither panel.
             ["Flight Controls"] = new List<string>
@@ -250,6 +252,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         controls[FuelPumpsPanel] = new List<string>(IsNG ? FuelPumpControls : XlsFuelPumpControls);
         controls[BrakesPanel] = new List<string>(BrakeControls);
         controls[AudioPanel] = new List<string>(AudioControls);
+        controls[HeadsetPanel] = new List<string>(HeadsetControls);
 
         controls[DoorsPanel] = new List<string>(DoorControls);
         controls[EltPanel] = new List<string>(EltControls);

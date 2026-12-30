@@ -163,6 +163,7 @@ public partial class CowsDA40Definition
                 ApproachButton(sc, ann),
                 ModeToggle("&Backcourse mode", "DA40_AP_BC", sc, ann),
                 ModeToggle("Hold current a&ltitude", "DA40_AP_ALT", sc, ann),
+                ModeToggle("V&ertical navigation (VNV)", VnvKey, sc, ann),
                 ModeToggle("&Vertical speed mode", "DA40_AP_VS", sc, ann),
                 ModeToggle("&Flight level change", "DA40_AP_FLC", sc, ann),
                 // Not a GFC 700 key but the button that commands it, as the MD-11's autopilot

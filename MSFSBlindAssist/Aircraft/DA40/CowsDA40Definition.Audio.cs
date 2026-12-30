@@ -27,9 +27,11 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// ⚠️ MKR/MUTE IS THE MARKER MUTE, NOT THE MARKER AUDIO. The cockpit key moves MARKER BEACON
 /// TEST MUTE and leaves MARKER SOUND at 1 (measured: AS1000_MID_MKR 1, then 0).
 ///
-/// And the headset jack, which is a real clickspot on the console and the ONLY audio item
-/// COWS models itself: L:HEADSET is referenced by exactly one file in the package,
-/// sound.xml. It changes what the pilot hears, nothing else.
+/// The headset jacks are not on this panel: they are on the rearward side of the center console
+/// (the aircraft's checklist: "Click the headset jacks behind the center console."), so they are
+/// Center Console → Headset. They are the ONLY audio item COWS models itself: L:HEADSET is
+/// referenced by exactly one file in the package, sound.xml. It changes what the pilot hears,
+/// nothing else.
 ///
 /// The volumes are the PFD's two VOL knobs, which act on whichever radio holds the tuning
 /// box; here they are set per radio through COM1/COM2_VOLUME_SET and NAV1/NAV2_VOLUME_SET_EX1,
@@ -38,6 +40,7 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 public partial class CowsDA40Definition
 {
     private const string AudioPanel = "Audio";
+    private const string HeadsetPanel = "Headset";
 
     private static Dictionary<string, SimVarDefinition> BuildAudioVariables()
     {
@@ -250,9 +253,10 @@ public partial class CowsDA40Definition
         "DA40_AUDIO_COM1_VOL_SET",
         "DA40_AUDIO_COM2_VOL_SET",
         "DA40_AUDIO_NAV1_VOL_SET",
-        "DA40_AUDIO_NAV2_VOL_SET",
-        "DA40_AUDIO_HEADSET"
+        "DA40_AUDIO_NAV2_VOL_SET"
     };
+
+    private static readonly List<string> HeadsetControls = new() { "DA40_AUDIO_HEADSET" };
 
     private static readonly List<string> AudioDisplay = new()
     {

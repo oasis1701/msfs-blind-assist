@@ -90,9 +90,20 @@ public class CowsDA40AutopilotHotkeyTests
         foreach (string key in new[]
         {
             "DA40_AP_MASTER", "DA40_AP_FD", "DA40_AP_HDG", "DA40_AP_NAV", "DA40_AP_APR",
-            "DA40_AP_BC", "DA40_AP_ALT", "DA40_AP_VS", "DA40_AP_FLC",
+            "DA40_AP_BC", "DA40_AP_ALT", "DA40_AP_VNV", "DA40_AP_VS", "DA40_AP_FLC",
             "DA40_AP_ALT_SET", "DA40_AP_IAS_SET", "DA40_AP_HDG_SET", "DA40_AP_VS_SET"
         })
             Assert.True(vars.ContainsKey(key), $"{key} is used by an autopilot dialog but not defined");
+    }
+
+    [Fact]
+    public void TheAutopilotWindowHasTheVnvKeyAfterAltitude()
+    {
+        string code = DefinitionCode();
+        int alt = code.IndexOf("ModeToggle(\"Hold current a&ltitude\"", StringComparison.Ordinal);
+        int vnv = code.IndexOf("ModeToggle(\"V&ertical navigation (VNV)\", VnvKey", StringComparison.Ordinal);
+        Assert.True(alt >= 0 && alt < vnv, "Ctrl+P should list VNV after altitude");
+        Assert.True(code.IndexOf("ModeToggle(\"&Vertical speed mode\"", vnv, StringComparison.Ordinal) > vnv,
+            "Ctrl+P should list VNV before vertical speed");
     }
 }

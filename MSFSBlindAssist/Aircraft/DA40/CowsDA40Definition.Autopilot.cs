@@ -74,6 +74,12 @@ public partial class CowsDA40Definition
 
         // ---------- Vertical modes ----------
         AddApMode(v, "DA40_AP_ALT", "AUTOPILOT ALTITUDE LOCK", "Altitude Hold");
+        // The VNV key, beside ALT on the bezel. ⚠️ Its state is the G1000's own VNAV state, never
+        // L:XMLVAR_VNAVButtonValue, the only thing the key itself flips (DA40A-30): 2 is on, 1 is
+        // enabled and off, 0 is disabled (VNavState).
+        AddApMode(v, VnvKey, "WTAP_VNav_State", "Vertical Navigation (VNV)",
+            SimVarType.LVar, "number");
+        v[VnvKey].ValueDescriptions = new Dictionary<double, string> { [0] = "Off", [1] = "Off", [2] = "On" };
         AddApMode(v, "DA40_AP_VS", "AUTOPILOT VERTICAL HOLD", "Vertical Speed Mode");
         AddApMode(v, "DA40_AP_FLC", "AUTOPILOT FLIGHT LEVEL CHANGE", "Flight Level Change");
 
@@ -266,11 +272,16 @@ public partial class CowsDA40Definition
     /// </summary>
     internal static bool ApSwitchIsPress(string key) => key is "DA40_AP_MASTER" or "DA40_AP_FD";
 
+    private const string VnvKey = "DA40_AP_VNV";
+
     private static readonly string[] ApPressKeys =
     {
-        "DA40_AP_HDG", "DA40_AP_NAV", "DA40_AP_APR", "DA40_AP_BC", "DA40_AP_ALT", "DA40_AP_VS", "DA40_AP_FLC",
-        "DA40_AP_TOGA"
+        "DA40_AP_HDG", "DA40_AP_NAV", "DA40_AP_APR", "DA40_AP_BC", "DA40_AP_ALT", VnvKey, "DA40_AP_VS",
+        "DA40_AP_FLC", "DA40_AP_TOGA"
     };
+
+    /// <summary>Whether a GFC 700 row's value means on: VNV's is the G1000's VNAV state, on at 2.</summary>
+    internal static bool ApRowIsOn(string key, double value) => value >= (key == VnvKey ? 1.5 : 0.5);
 
     /// <summary>An autopilot mode or the master: a two-state row backed by a stock SimVar, rendered as a button.</summary>
     private static void AddApMode(Dictionary<string, SimVarDefinition> v, string key,
@@ -410,8 +421,14 @@ public partial class CowsDA40Definition
         }));
     }
 
+    /// <summary>
+    /// The FMA's modes one by one. ⚠️ "GS/V" and "GP/V" are two armed modes in one slot (the G1000's
+    /// Fma.tsx, getVerticalApproachArmedString): the approach's GS or GP, and VNV's VPTH.
+    /// </summary>
     private static string[] FmaTokens(string fma) => G1000.G1000CasWatcher.FmaModes(fma)
-        .Split(", ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        .Split(", ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .SelectMany(t => t is "GS/V armed" or "GP/V armed" ? new[] { t[..2] + " armed", "VPTH armed" } : new[] { t })
+        .ToArray();
 
     /// <summary>An FMA mode without its " armed" ("GS armed" gives "GS").</summary>
     private static string ModeBase(string token)
@@ -429,12 +446,27 @@ public partial class CowsDA40Definition
     /// </summary>
     internal static string DescribeApproachState(double? flag, string fma, bool fmaFresh,
         bool fmaPredatesFlag = false, string? shownBefore = null)
+        => DescribeFlaggedMode(flag is double f ? f >= 0.5 : null, ApproachModesOnFma(fma), fmaFresh, fmaPredatesFlag, shownBefore);
+
+    /// <summary>
+    /// The VNV button's state: the G1000's VNAV state, and while it is on what the FMA shows for it,
+    /// "VPTH armed", "VPTH", or "ALTV" (the altitude the flight plan asks for), alone or together.
+    /// "On, nothing armed" is VNAV on with the path not armed (below 30 knots, or the selected
+    /// altitude not more than 75 feet below the aeroplane): it arms by itself, and a press turns it off.
+    /// ALTS is the selected altitude's, never VNV's. Pure so the suite can pin it.
+    /// </summary>
+    internal static string DescribeVnvState(bool? on, string fma, bool fmaFresh,
+        bool fmaPredatesFlag = false, string? shownBefore = null)
+        => DescribeFlaggedMode(on, string.Join(", ", FmaTokens(fma).Where(t => ModeBase(t) is "VPTH" or "ALTV").Distinct()),
+            fmaFresh, fmaPredatesFlag, shownBefore);
+
+    /// <summary>A key whose on and off is the G1000's own flag, and whose modes are the FMA's.</summary>
+    private static string DescribeFlaggedMode(bool? on, string modes, bool fmaFresh, bool fmaPredatesFlag, string? shownBefore)
     {
-        if (flag is not double f) return "";
-        if (f < 0.5) return "Off";
+        if (on is not bool o) return "";
+        if (!o) return "Off";
         if (!fmaFresh) return "On";
         if (fmaPredatesFlag) return string.IsNullOrEmpty(shownBefore) ? "On" : shownBefore;
-        string modes = ApproachModesOnFma(fma);
         return modes.Length > 0 ? modes : "On, nothing armed";
     }
 
@@ -467,25 +499,27 @@ public partial class CowsDA40Definition
         return s.Length > 0 ? s : "Off";
     }
 
-    /// <summary>A mode key's label state now, from the FMA (Approach from its flag and the FMA).</summary>
+    /// <summary>A mode key's label state now, from the FMA (Approach and VNV from their flag and the FMA).</summary>
     private string ModeLabelState(string key)
     {
         bool fresh = FmaIsFresh();
-        if (key == "DA40_AP_APR")
-        {
-            _approachLabel = DescribeApproachState(_apRowState.TryGetValue(key, out bool f) ? (f ? 1 : 0) : null,
-                Cas.CurrentFma, fresh, fmaPredatesFlag: Cas.LastRowsAt < _apFlagMovedAt, shownBefore: _approachLabel);
-            return _approachLabel;
-        }
         bool? row = _apRowState.TryGetValue(key, out bool r) ? r : null;
+        if (key is "DA40_AP_APR" or VnvKey)
+        {
+            bool predates = _apRowMovedAt.TryGetValue(key, out DateTime moved) && Cas.LastRowsAt < moved;
+            _flagLabels.TryGetValue(key, out string? before);
+            return _flagLabels[key] = key == VnvKey
+                ? DescribeVnvState(row, Cas.CurrentFma, fresh, predates, before)
+                : DescribeApproachState(row is bool on ? (on ? 1 : 0) : null, Cas.CurrentFma, fresh, predates, before);
+        }
         bool apr = _apRowState.TryGetValue("DA40_AP_APR", out bool a) && a;
         return DescribeModeState(key, row, Cas.CurrentFma, fresh, apr);
     }
 
-    /// <summary>When the approach flag last moved, and the Approach label last given: held while
-    /// the FMA predates the flag (<see cref="DescribeApproachState"/>).</summary>
-    private DateTime _apFlagMovedAt = DateTime.MinValue;
-    private string? _approachLabel;
+    /// <summary>When each mode row last moved, and the label last given to a key with a flag of its
+    /// own: held while the FMA predates the flag (<see cref="DescribeApproachState"/>).</summary>
+    private readonly Dictionary<string, DateTime> _apRowMovedAt = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _flagLabels = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Every PFD read relabels the panel's mode buttons (<see cref="RelabelControl"/>): they are
@@ -519,7 +553,7 @@ public partial class CowsDA40Definition
     private static readonly HashSet<string> ApModeRows = new(StringComparer.Ordinal)
     {
         "DA40_AP_MASTER", "DA40_AP_FD", "DA40_AP_HDG", "DA40_AP_NAV", "DA40_AP_APR", "DA40_AP_BC",
-        "DA40_AP_ALT", "DA40_AP_VS", "DA40_AP_FLC", "DA40_AP_TOGA"
+        "DA40_AP_ALT", VnvKey, "DA40_AP_VS", "DA40_AP_FLC", "DA40_AP_TOGA"
     };
 
     private void NoteApRowForPress(string varKey, double value, ScreenReaderAnnouncer announcer)
@@ -527,15 +561,12 @@ public partial class CowsDA40Definition
         // The go-around button has no variable of its own; its read-back is a row beside it.
         if (varKey == "DA40_AP_TOGA_ACTIVE") varKey = "DA40_AP_TOGA";
         if (!ApModeRows.Contains(varKey)) return;
-        bool on = value >= 0.5;
+        bool on = ApRowIsOn(varKey, value);
         if (_apRowState.TryGetValue(varKey, out bool was) && was != on)
         {
             _apRowMoves[varKey] = _apRowMoves.GetValueOrDefault(varKey) + 1;
-            if (varKey == "DA40_AP_APR")
-            {
-                _apFlagMovedAt = Cas.Now();
-                WatchApproachFlag(on, announcer);
-            }
+            _apRowMovedAt[varKey] = Cas.Now();
+            if (varKey == "DA40_AP_APR") WatchApproachFlag(on, announcer);
         }
         _apRowState[varKey] = on;
     }
@@ -723,7 +754,7 @@ public partial class CowsDA40Definition
     internal static bool ApModeIsSpokenByFma(string key, double value) => key switch
     {
         "DA40_AP_HDG" or "DA40_AP_NAV" or "DA40_AP_APR" or "DA40_AP_BC" or
-        "DA40_AP_ALT" or "DA40_AP_VS" or "DA40_AP_FLC" or "DA40_AP_TOGA_ACTIVE" => true,
+        "DA40_AP_ALT" or VnvKey or "DA40_AP_VS" or "DA40_AP_FLC" or "DA40_AP_TOGA_ACTIVE" => true,
         "DA40_AP_MASTER" or "DA40_AP_FD" => value >= 0.5,
         _ => false
     };
@@ -793,6 +824,7 @@ public partial class CowsDA40Definition
         "DA40_AP_APR",
         "DA40_AP_BC",
         "DA40_AP_ALT",
+        VnvKey,
         "DA40_AP_VS",
         "DA40_AP_FLC",
         "DA40_AP_ALT_SET",
@@ -867,6 +899,10 @@ public partial class CowsDA40Definition
             FormattableString.Invariant($"{feet} (>A:AUTOPILOT ALTITUDE LOCK VAR, feet)"));
     }
 
+    /// <summary>One GFC 700 key's press: an H event as it is, anything else as a K event.</summary>
+    internal static string ApKeyWrite(string ev)
+        => ev.StartsWith("H:", StringComparison.Ordinal) ? $"(>{ev})" : $"1 (>K:{ev})";
+
     private bool HandleAutopilotSet(string varKey, double value, SimConnectManager simConnect,
         ScreenReaderAnnouncer announcer)
     {
@@ -875,7 +911,7 @@ public partial class CowsDA40Definition
         // panel button always presses with 1. That picks AP's and FD's ON or OFF, and VS's and
         // FLC's target sync (DA40A-24).
         if (ApModeIsPress(varKey) || ApSwitchIsPress(varKey))
-            on = !(simConnect.GetCachedVariableValue(varKey) is double row && row >= 0.5);
+            on = !(simConnect.GetCachedVariableValue(varKey) is double row && ApRowIsOn(varKey, row));
 
         string? onOff = varKey switch
         {
@@ -888,6 +924,8 @@ public partial class CowsDA40Definition
             "DA40_AP_APR" => "AP_APR_HOLD",
             "DA40_AP_BC" => "AP_BC_HOLD",
             "DA40_AP_ALT" => "AP_ALT_HOLD",
+            // No K event exists: the G1000 listens for this H event (GarminAPStateManager).
+            VnvKey => "H:AS1000_VNAV_TOGGLE",
             // ⚠️ AP_VS_HOLD, never AP_VS_HOLD_ON / _OFF: the Working Title GFC 700's state
             // manager has no case for the _HOLD_ pair, which leaves the autopilot in pitch hold
             // (measured live on the XLS, 2026-10-05). The plain AP_VS_HOLD is in its intercept
@@ -907,8 +945,9 @@ public partial class CowsDA40Definition
         {
             NoteOwnApModePress(varKey, on);
             // Unique, because a mode selected twice running is the same string twice and
-            // MobiFlight coalesces byte-identical consecutive commands.
-            simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"1 (>K:{onOff})"));
+            // MobiFlight coalesces byte-identical consecutive commands. SendHVar is not unique, so
+            // an H event goes this way too.
+            simConnect.ExecuteCalculatorCodeUnique(ApKeyWrite(onOff));
             WatchApPress(varKey, announcer);
             return true;
         }
