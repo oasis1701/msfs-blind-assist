@@ -229,6 +229,10 @@ public partial class TaxiGuidanceManager
             runway.Project(lat, lon).Lateral);
     }
 
+    // The runway a hold node guards, from the same cache; null as above.
+    private Navigation.RunwayShape? RunwayGuardedAt(TaxiNode holdNode)
+        => _incursionNodeGeometry.TryGetValue(holdNode.NodeId, out var geometry) ? geometry.GuardedRunway : null;
+
     /// <summary>
     /// Absolute lateral (cross-runway) offset in meters of <paramref name="pointLat/Lon"/>
     /// from the runway centerline. The centerline passes through

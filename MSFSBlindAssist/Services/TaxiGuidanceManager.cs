@@ -4216,18 +4216,24 @@ public partial class TaxiGuidanceManager : IDisposable
     private double NoseAheadAt(TaxiRouteSegment segment)
         => _progressiveTerminator?.Type == ProgressiveTerminatorType.HoldShortTaxiway && ReferenceEquals(segment, _route?.Segments[^1])
             ? 0.0
-            : Navigation.HoldLineNose.AtStop(_noseAheadM, segment.PlacedHoldLabel ?? segment.HoldShortRunway,
-                segment.ToNode is { } line ? MetresBehindHoldLine(line, _lastLat, _lastLon) : null);
+            : Navigation.HoldLineNose.AtStop(_noseAheadM, segment.PlacedHoldLabel ?? segment.HoldShortRunway, ComesOffTheRunwayOf(segment));
+
+    // Coming off the runway the line ending segment guards (HoldLineNose.ComesOffItsRunway), by the route.
+    private bool ComesOffTheRunwayOf(TaxiRouteSegment segment)
+        => _route != null && segment.ToNode is { } line && RunwayGuardedAt(line) is { } runway
+           && _route.Segments.IndexOf(segment) is >= 0 and int index
+           && Navigation.HoldLineNose.ComesOffItsRunway(_route.Segments, index, runway, _lastLat, _lastLon);
 
     /// <summary>The nose's way to the line ending segment <paramref name="stopIndex"/>, the position's own being
     /// <paramref name="positionM"/> (<see cref="Navigation.HoldLineNose.ToLine"/>).</summary>
     private Navigation.HoldLineNose.Way NoseWayTo(int stopIndex, double positionM)
         => Navigation.HoldLineNose.ToLine(_route!.Segments, stopIndex, _lastLat, _lastLon, _lastHeading,
-            NoseAheadAt(_route.Segments[stopIndex]), positionM);
+            NoseAheadAt(_route.Segments[stopIndex]), positionM,
+            _route.Segments[stopIndex].ToNode is { } line ? RunwayGuardedAt(line) : null);
 
     /// <summary>The aircraft for the Hold short key and the status, its nose measured as the countdown measures it.</summary>
     private ClearedCrossingHolds.HoldShortKeyAircraft? AircraftNow() => _positionInitialized
-        ? new ClearedCrossingHolds.HoldShortKeyAircraft(_lastLat, _lastLon, _lastGroundSpeedKts, _noseAheadM, _lastHeading, NoseAheadAt)
+        ? new ClearedCrossingHolds.HoldShortKeyAircraft(_lastLat, _lastLon, _lastGroundSpeedKts, _noseAheadM, _lastHeading, NoseAheadAt, RunwayGuardedAt)
         : null;
 
     /// <summary>
@@ -4271,9 +4277,9 @@ public partial class TaxiGuidanceManager : IDisposable
         if (standing
                 ? way.Metres > Navigation.HoldLineNose.StandstillMetres
                 : way.Metres > Navigation.HoldLineNose.StopShortMetres
-                  || Navigation.HoldLineNose.CaptureMetres(noseM, releasedM) <= releasedM)
+                  || (Navigation.HoldLineNose.CaptureMetres(noseM, releasedM) <= releasedM && !way.HeadsForTheLine))
             return false;
-        if (way.AsideMetres > Navigation.HoldLineNose.MaxAsideMetres && !(standing && toldToStop)) return false;
+        if (way.AsideMetres > Navigation.HoldLineNose.MaxAsideMetres && !way.HeadsForTheLine && !(standing && toldToStop)) return false;
 
         _guidanceLog.Info($"Hold with the nose short of the line: {stopSeg.HoldShortRunway} seg={stop.Index} from {_currentSegmentIndex}, " +
                           $"{way.Metres:F1} m to go, {way.AsideMetres:F1} m aside, the position {stop.AlongMetres:F1} m, nose {noseM:F1} m ahead.");

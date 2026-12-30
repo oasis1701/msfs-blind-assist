@@ -28,13 +28,56 @@ public class HoldLineNoseTests
 
     // Coming off the runway to a line beyond it, the aircraft goes on to the line itself: a nose before it its tail is on the runway.
     [Theory]
-    [InlineData(null, 30.0)]
-    [InlineData(40.0, 30.0)]
-    [InlineData(0.0, 30.0)]
-    [InlineData(-0.1, 0.0)]
-    [InlineData(-90.0, 0.0)]
-    public void A_line_come_to_from_its_runway_is_the_positions(double? behindLine, double nose)
-        => Assert.Equal(nose, HoldLineNose.AtStop(30.0, "runway 11 at B", behindLine));
+    [InlineData(false, 30.0)]
+    [InlineData(true, 0.0)]
+    public void A_line_come_to_from_its_runway_is_the_positions(bool offItsRunway, double nose)
+        => Assert.Equal(nose, HoldLineNose.AtStop(30.0, "runway 11 at B", offItsRunway));
+
+    // The runway runs east-west through 0, the line is 100 m north of it. Which side the aircraft comes from is the route's to say: an
+    // A350-1000 swinging wide in the turn before the line stood nearer the runway than it, counted as coming off that runway, and
+    // was not held at "Stop." (KATL N to D). The first point up the route clearly nearer or farther than the line decides.
+    [Theory]
+    [InlineData(-40.0, false, 0.0, 300.0, 0.0, 200.0)]                // down to the line, the aircraft past it
+    [InlineData(-3.0, false, 300.0, 102.0, 100.0, 101.0, 0.0, 130.0)] // along a parallel taxiway, then down to it
+    [InlineData(-60.0, true, 0.0, -200.0, 0.0, 0.0)]                  // across the runway to the line beyond it
+    [InlineData(-60.0, true, 0.0, 0.0, 0.0, 99.0)]                    // the same, the last piece 1 m long
+    [InlineData(5.0, false, 0.0, -200.0, 0.0, 0.0)]                   // there, no longer nearer the runway than the line
+    [InlineData(-3.0, true, 300.0, 100.0)]                            // the route does not say: where the aircraft is
+    public void Coming_off_the_lines_runway_is_the_routes_to_say(double aircraftBehindLine, bool comesOffIt, params double[] eastNorth)
+    {
+        var points = Enumerable.Range(0, eastNorth.Length / 2).Select(i => (eastNorth[2 * i], eastNorth[2 * i + 1])).Append((0.0, 100.0)).ToArray();
+        var route = Route(points);
+        Assert.Equal(comesOffIt, HoldLineNose.ComesOffItsRunway(route, route.Count - 1, RunwayShape.For(RunwayFixture.EastWest()),
+            RunwayFixture.Lat(100 + aircraftBehindLine), RunwayFixture.Lon(20)));
+    }
+
+    // Straight ahead the nose crosses the line, whatever is left of the route round the corner (EDDM A8 to 08L: "in 20 metres" with the
+    // nose 6 m over it). Only within 30 m of the line's node, and only going toward the runway: along a parallel taxiway a few metres
+    // behind the line the way is the route's.
+    [Theory]
+    [InlineData(22, 152.7, 180, 20.0, true)]
+    [InlineData(22, 125, 180, 0.0, true)]      // the nose over it
+    [InlineData(20, 128.3, 150, 0.0, true)]    // over it on a slant, 36 m beside the node: 28.3 m of the 32.7 point at the runway
+    [InlineData(5, 152.7, 180, 19.0, false)]   // 5 m beside the route: the route's own way, at a line across a slanted taxiway too
+    [InlineData(60, 152.7, 180, 40.0, false)]  // 60 m beside the node: not at this line
+    [InlineData(80, 106, 270, 40.0, false)]    // along the runway, 6 m farther from it than the line
+    public void The_line_straight_ahead_counts(double east, double north, double heading, double metres, bool straight)
+    {
+        var way = HoldLineNose.ToLine(Route((300, 140), (0, 140), (0, 100)), 1, RunwayFixture.Lat(north), RunwayFixture.Lon(east), heading,
+            32.7, 55, RunwayShape.For(RunwayFixture.EastWest()));
+        Assert.Equal(straight, way.HeadsForTheLine);
+        if (straight) Assert.Equal(metres, way.Metres, 0.3);
+        else Assert.True(way.Metres > metres, $"{way}");
+    }
+
+    // The Hold short key at the line a route starts at: the nose counts as far as it points there.
+    [Theory]
+    [InlineData(180, 17.3)]
+    [InlineData(90, 50.0)]
+    [InlineData(0, 50.0)]
+    [InlineData(120, 33.65)]
+    public void To_a_point_the_nose_counts_as_far_as_it_points_there(double heading, double metres)
+        => Assert.Equal(metres, HoldLineNose.MetresTo(N(1, 0, 100), RunwayFixture.Lat(150), RunwayFixture.Lon(0), heading, 32.7), 0.3);
 
     [Theory]
     [InlineData(0.0, 25.0, 25.0)]

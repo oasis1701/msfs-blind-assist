@@ -163,6 +163,39 @@ public sealed class HoldLineNoseFrameTests : IDisposable
         Assert.EndsWith("100 metres to Runway 09.", _manager.GetStatusAnnouncement(), StringComparison.Ordinal);
     }
 
+    // EDDM A8 to 08L, KMIA M9 to 26L: beside the route by more than 15 m the nose still crosses the line, straight ahead.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Beside_the_route_the_nose_stops_before_the_line_it_heads_for(bool toTheRunway)
+    {
+        const double Aside = 22;
+        Start(toTheRunway, A350Nosewheel, lastPiece: 30, aside: 300);
+        double step = 8 * StartWarningChatterGate.MetersPerSecondPerKnot * FrameSec, east = East + 300, north = LineNorth + 330;
+        for (; east > East + Aside; east -= step * Math.Sqrt(0.5), north -= step * Math.Sqrt(0.5)) Frame(north, 8, 225, east);
+        for (; north > 0 && _manager.State != TaxiGuidanceState.HoldShort; north -= step) Frame(north, 8, 180, east);
+
+        Assert.InRange(north - LineNorth - HoldLineNose.AheadMetres(A350Nosewheel), 6.0, 10.0);
+    }
+
+    // A leg that ends at a runway's line: the countdown said "in 15 metres", the status in the same frame 50.
+    [Theory]
+    [InlineData(A350Nosewheel, 32.7)]
+    [InlineData(null, 0.0)]
+    public void The_status_at_the_end_of_a_leg_counts_from_the_nose(double? nosewheel, double nose)
+    {
+        var graph = Field();
+        _manager.SetNosewheelDistance(nosewheel);
+        Assert.Null(_manager.LoadRoute(new RouteStartAtHoldTests.NoAirport(), "TEST", RunwayFixture.Lat(500), RunwayFixture.Lon(East), 180,
+            graph.FindNearestNode(RunwayFixture.Lat(LineNorth), RunwayFixture.Lon(East))!.NodeId, "hold short of runway 09",
+            new List<string> { "L" }, prebuiltGraph: graph,
+            progressiveTerminator: new ProgressiveTerminator(ProgressiveTerminatorType.HoldShortRunway, "09")));
+        _manager.StartGuidance(new UserSettings(), announceStart: false);
+        for (double at = 340; at > LineNorth + 100 + nose; at -= 0.2) Frame(at, 10);
+
+        Assert.Contains("100 metres to hold short of runway 09", _manager.GetStatusAnnouncement(), StringComparison.Ordinal);
+    }
+
     private string Heard => string.Join(" | ", _speech.All);
 
     // The A350-1000's nose is 32.7 m ahead of its datum: 8 m before the line is 40.7 m for the datum. With the last piece 2 m long the

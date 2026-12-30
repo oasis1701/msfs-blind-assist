@@ -958,8 +958,8 @@ public partial class TaxiGuidanceManager
             // Plus all remaining segments after current
             for (int i = _currentSegmentIndex + 1; i < _route.Segments.Count; i++)
                 remaining += _route.Segments[i].DistanceMeters;
-            // To the departure runway's line from the nose, as the countdown says it [HLD-30].
-            if (_isRunwayLineup && !_routeEndsFarFromRunway)
+            // To the departure runway's line, and to the hold a leg ends at, from the nose, as the countdown says it [HLD-30].
+            if (_progressiveTerminator is { } legEnd ? ProgressiveLegEnd.EndsAtAHold(legEnd.Type) : _isRunwayLineup && !_routeEndsFarFromRunway)
                 remaining = NoseWayTo(_route.Segments.Count - 1, remaining).Metres;
         }
         else

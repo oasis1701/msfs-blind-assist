@@ -23,6 +23,16 @@ public static class HoldLineNose
     /// <summary>Beside the route by more than this, the nose is not on its way along it: at least the straight way to the line is left.</summary>
     public const double OnRouteMetres = 25.0;
 
+    // Beside the route by more than this, the way straight ahead counts too. Nearer, the route's is the better one: a line lies across
+    // its taxiway, not along the runway, where that meets the runway on a slant (LEPA S1 to 24L, 7 m off).
+    private const double OffRouteMetres = 10.0;
+
+    // How far beside its node a line counts: a wide connector, its fillet, and an aircraft swinging wide of both (KATL N to D, 40 m).
+    private const double BesideTheNodeMetres = 45.0;
+
+    // Under 6 degrees toward the runway the nose goes along it.
+    private const double MinClosing = 0.1;
+
     // The nose can be farther along the route than its own length ahead of the position: across a bend.
     private const double BendCutMetres = 25.0;
 
@@ -37,14 +47,34 @@ public static class HoldLineNose
 
     /// <summary>
     /// How far ahead the nose counts at the stop labelled <paramref name="stopLabel"/>. Nothing before a taxiway: that stop is
-    /// already set back by the nose (<see cref="TaxiwayHoldPlacement.SetbackMetres"/>). Nothing either for an aircraft nearer the
-    /// line's runway than the line is (<paramref name="metresBehindLine"/> below 0, <see cref="HoldShortAbeam.MetresBehindLine"/>):
-    /// it comes off that runway to the line beyond it, and stopped a nose before it would stand with its tail on the runway (KMSY B
-    /// beyond 11/29, an A350-1000).
+    /// already set back by the nose (<see cref="TaxiwayHoldPlacement.SetbackMetres"/>). Nothing either for an aircraft coming off the
+    /// line's own runway to the line beyond it (<see cref="ComesOffItsRunway"/>): stopped a nose before it, its tail would stand on the
+    /// runway (KMSY B beyond 11/29, an A350-1000).
     /// </summary>
-    public static double AtStop(double noseAheadMetres, string? stopLabel, double? metresBehindLine = null)
-        => metresBehindLine < 0.0 || stopLabel?.TrimStart().StartsWith("taxiway ", StringComparison.OrdinalIgnoreCase) == true
+    public static double AtStop(double noseAheadMetres, string? stopLabel, bool comesOffItsRunway = false)
+        => comesOffItsRunway || stopLabel?.TrimStart().StartsWith("taxiway ", StringComparison.OrdinalIgnoreCase) == true
             ? 0.0 : noseAheadMetres;
+
+    /// <summary>
+    /// Whether the aircraft comes off <paramref name="runway"/> to the line ending segment <paramref name="stopIndex"/>, which guards
+    /// it: nearer the runway than the line, on a route that comes from there too. Never by the position alone: swinging wide in the
+    /// turn before the line, an A350-1000 came nearer the runway than it and was not held at "Stop." (KATL N to D). The route's
+    /// nearest point up from the line that is clearly on one side of it tells; where none is, the position does.
+    /// </summary>
+    public static bool ComesOffItsRunway(IReadOnlyList<TaxiRouteSegment> segments, int stopIndex, RunwayShape runway, double lat, double lon)
+    {
+        const double LevelMetres = 3.0;
+        if (segments[stopIndex].ToNode is not { } line || BehindLine(runway, line, lat, lon) >= 0.0) return false;
+        for (int i = stopIndex; i >= 0 && segments[i].FromNode is { } before; i--)
+        {
+            double behind = BehindLine(runway, line, before.Latitude, before.Longitude);
+            if (Math.Abs(behind) > LevelMetres) return behind < 0.0;
+        }
+        return true;
+    }
+
+    private static double BehindLine(RunwayShape runway, TaxiNode line, double lat, double lon)
+        => HoldShortAbeam.MetresBehindLine(runway.Project(line.Latitude, line.Longitude).Lateral, runway.Project(lat, lon).Lateral);
 
     /// <summary>How far from the line the datum is when the aircraft is stopped: <paramref name="datumMetres"/>, or farther for a long nose.</summary>
     public static double CaptureMetres(double noseAheadMetres, double datumMetres)
@@ -59,19 +89,29 @@ public static class HoldLineNose
                 lon + noseAheadMetres * Math.Sin(heading) / (MetresPerDegree * Math.Cos(lat * Math.PI / 180.0)));
     }
 
-    /// <summary>The nose on the way to a line: the segment it is at, how far it still has to go to the line, and how far beside the
-    /// route it is.</summary>
-    public readonly record struct Way(int Segment, double Metres, double AsideMetres);
+    /// <summary>How far the nose is from <paramref name="point"/>: the position's way there, less as much of the nose as points there.</summary>
+    public static double MetresTo(TaxiNode point, double lat, double lon, double headingTrue, double noseAheadMetres)
+    {
+        double metres = TaxiGraph.FastDistanceMeters(lat, lon, point.Latitude, point.Longitude);
+        double off = headingTrue - NavigationCalculator.CalculateBearing(lat, lon, point.Latitude, point.Longitude);
+        return Math.Max(metres - noseAheadMetres * Math.Max(Math.Cos(off * Math.PI / 180.0), 0.0), 0.0);
+    }
+
+    /// <summary>The nose on the way to a line: the segment it is at, how far it still has to go to the line, how far beside the
+    /// route it is, and whether that way is the one straight ahead, whatever is left of the route.</summary>
+    public readonly record struct Way(int Segment, double Metres, double AsideMetres, bool HeadsForTheLine = false);
 
     /// <summary>
     /// The nose's own way to the line ending segment <paramref name="stopIndex"/>, along the route from the point of it nearest the nose:
     /// the ONE measure the countdown, the hold, the read-outs and the lineup go by. Never the position's way less a nose: in a bend, and
     /// before a corner, the nose is not a whole nose nearer the line (KPDX A2 to 10L: "Stop." came 48 m out, and the aircraft that
     /// stopped there was too far off the line's direction to be held). Never farther than the position's own way,
-    /// <paramref name="positionMetres"/>.
+    /// <paramref name="positionMetres"/>, nor, off the route, than the line is straight ahead where the <paramref name="runway"/> it guards is known:
+    /// in a tight turn before the line the nose swings out beside the route and over the line with metres of route left (EDDM A8 to
+    /// 08L, "in 20 metres. Stop." with the nose 6 m over it).
     /// </summary>
     public static Way ToLine(IReadOnlyList<TaxiRouteSegment> segments, int stopIndex, double lat, double lon, double headingTrue,
-                             double noseAheadMetres, double positionMetres)
+                             double noseAheadMetres, double positionMetres, RunwayShape? runway = null)
     {
         if (noseAheadMetres <= 0.0) return new Way(stopIndex, positionMetres, 0.0);
         var nose = At(lat, lon, headingTrue, noseAheadMetres);
@@ -89,8 +129,32 @@ public static class HoldLineNose
             beyond += segment.DistanceMeters;
         }
         double metres = best.Metres;
-        if (best.AsideMetres > OnRouteMetres && segments[stopIndex].ToNode is { } line)
+        var line = segments[stopIndex].ToNode;
+        if (best.AsideMetres > OnRouteMetres && line != null)
             metres = Math.Max(metres, TaxiGraph.FastDistanceMeters(nose.Lat, nose.Lon, line.Latitude, line.Longitude));
-        return best with { Metres = Math.Clamp(metres, 0.0, positionMetres) };
+        metres = Math.Clamp(metres, 0.0, positionMetres);
+        return best.AsideMetres > OffRouteMetres && runway != null && line != null && StraightAhead(runway, line, nose.Lat, nose.Lon, headingTrue) is { } straight && straight <= metres
+            ? best with { Metres = straight, HeadsForTheLine = true }
+            : best with { Metres = metres };
+    }
+
+    /// <summary>
+    /// How far straight ahead the nose crosses the line, taken as running along its runway through <paramref name="line"/>: 0 once it
+    /// is over it. Null where it goes along the runway or away from it, and where it would cross more than
+    /// <see cref="BesideTheNodeMetres"/> from the node: at another taxiway, or beside this one.
+    /// </summary>
+    private static double? StraightAhead(RunwayShape runway, TaxiNode line, double noseLat, double noseLon, double headingTrue)
+    {
+        double behind = BehindLine(runway, line, noseLat, noseLon);
+        double noseAlong = runway.Project(noseLat, noseLon).Along;
+        double beside = noseAlong - runway.Project(line.Latitude, line.Longitude).Along;
+        if (behind <= 0.0) return Math.Abs(beside) <= BesideTheNodeMetres ? 0.0 : null;
+        const double Step = 10.0;
+        var (lat, lon) = At(noseLat, noseLon, headingTrue, Step);
+        double closing = (behind - BehindLine(runway, line, lat, lon)) / Step;
+        if (closing < MinClosing) return null;
+        double ahead = behind / closing;
+        beside += ahead / Step * (runway.Project(lat, lon).Along - noseAlong);
+        return Math.Abs(beside) <= BesideTheNodeMetres ? ahead : null;
     }
 }
