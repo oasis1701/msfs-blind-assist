@@ -89,14 +89,33 @@ public class CowsDA40PanelStructureTests
 
         Assert.Contains("ECU", ng["Instrument Panel"]);
 
-        // There is no separate "Fuel Transfer" panel: the transfer pump lives on the Fuel
-        // System panel with the valve and the pumps, because they are one system.
-        Assert.DoesNotContain("Fuel Transfer", ng["Center Console"]);
         Assert.Contains("Fuel System", ng["Center Console"]);
 
         Assert.DoesNotContain("Magnetos", ng["Instrument Panel"]);
         Assert.DoesNotContain("Mixture and Propeller", ng["Center Console"]);
         Assert.DoesNotContain("Priming", ng["Center Console"]);
+    }
+
+    [Theory]
+    [InlineData(DA40Variant.NG)]
+    [InlineData(DA40Variant.XLS)]
+    public void APanelIsInTheSectionWhereItsControlsSit(DA40Variant variant)
+    {
+        // From the cockpit model's node positions (both variants' DA40IN.gltf): the audio keys, the
+        // flap lever and the fuel pump switches are on the instrument panel, the cabin lights on
+        // the ceiling, and the trim switch and AP DISC on the stick.
+        var def = new CowsDA40Definition(variant);
+        var structure = def.GetPanelStructure();
+        var controls = def.GetPanelControls();
+
+        foreach (string panel in new[] { "Audio", "Flaps", "Fuel Pumps", "Stick" })
+            Assert.Contains(panel, structure["Instrument Panel"]);
+        Assert.Contains("Cabin Lights", structure["Cabin"]);
+
+        Assert.Equal(new[] { "DA40_TRIM_NOSE_UP", "DA40_TRIM_NOSE_DOWN", "DA40_TRIM_AP_DISC" }, controls["Stick"]);
+        Assert.Equal(new[] { "DA40_LIGHT_CABIN_RIGHT", "DA40_LIGHT_CABIN_LEFT", "DA40_LIGHT_CABIN_BAGGAGE" }, controls["Cabin Lights"]);
+        Assert.Equal(variant == DA40Variant.NG ? new[] { "DA40_FUEL_PUMPS", "DA40_FUEL_TRANSFER" } : new[] { "DA40_XLS_FUEL_PUMP" },
+            controls["Fuel Pumps"]);
     }
 
     [Fact]
@@ -523,7 +542,7 @@ public class CowsDA40PanelStructureTests
     {
         // Three overhead switches on the aeroplane, so three controls here. The
         // all-at-once shortcut is an extra, never a replacement.
-        var controls = Ng().GetPanelControls()["Lighting Switches"];
+        var controls = Ng().GetPanelControls()["Cabin Lights"];
 
         Assert.Contains("DA40_LIGHT_CABIN_RIGHT", controls);
         Assert.Contains("DA40_LIGHT_CABIN_LEFT", controls);
@@ -531,7 +550,8 @@ public class CowsDA40PanelStructureTests
         // The COWS all-at-once clickspot is a mouse shortcut, not a panel control, and
         // the three switches already do everything it does.
         Assert.DoesNotContain("DA40_LIGHT_CABIN_ALL", controls);
-        Assert.Equal(9, controls.Count);
+        Assert.Equal(3, controls.Count);
+        Assert.Equal(6, Ng().GetPanelControls()["Lighting Switches"].Count);
     }
 
     [Fact]
@@ -1104,14 +1124,17 @@ public class CowsDA40PanelStructureTests
     {
         // The difference is computed from the two quantities as they render, in list
         // order. Moving it above either tank would silently compute it from a stale pair.
-        var display = Ng().GetPanelDisplayVariables()["Fuel System"];
+        foreach (string panel in new[] { "Fuel System", "Fuel Pumps" })
+        {
+            var display = Ng().GetPanelDisplayVariables()[panel];
 
-        int main = display.IndexOf("DA40_FUEL_MAIN_ACTUAL");
-        int aux = display.IndexOf("DA40_FUEL_AUX_ACTUAL");
-        int diff = display.IndexOf("DA40_FUEL_DIFFERENCE");
+            int main = display.IndexOf("DA40_FUEL_MAIN_ACTUAL");
+            int aux = display.IndexOf("DA40_FUEL_AUX_ACTUAL");
+            int diff = display.IndexOf("DA40_FUEL_DIFFERENCE");
 
-        Assert.True(diff > main && diff > aux,
-            "the tank difference must render after both tank quantities");
+            Assert.True(main >= 0 && aux >= 0 && diff > main && diff > aux,
+                $"{panel}: the tank difference must render after both tank quantities");
+        }
     }
 
     [Fact]
@@ -1136,7 +1159,7 @@ public class CowsDA40PanelStructureTests
         // The switch can be ON with the pump stopped for four different reasons - main
         // tank full, auxiliary empty, breaker out, bus volts low - and the AFM says the
         // switch deliberately stays put when the pump stops itself.
-        var display = Ng().GetPanelDisplayVariables()["Fuel System"];
+        var display = Ng().GetPanelDisplayVariables()["Fuel Pumps"];
 
         Assert.Contains("DA40_FUEL_TRANSFER_RUNNING", display);
         Assert.Contains("DA40_FUEL_CB_XFER", display);
@@ -1392,24 +1415,14 @@ public class CowsDA40PanelStructureTests
     [Theory]
     [InlineData(DA40Variant.NG)]
     [InlineData(DA40Variant.XLS)]
-    public void TrimPanelOffersTheWheelAndTheStickSwitch(DA40Variant variant)
+    public void TrimPanelOffersTheWheelAndNotTheStickSwitch(DA40Variant variant)
     {
-        // Two genuinely different paths to the same axis: the mechanical wheel (a typed
-        // setting, works with everything off) and the electric stick switch (held, needs
-        // its circuit). Plus a centring reference.
+        // Two genuinely different paths to the same axis: the mechanical wheel on the console (a
+        // typed setting, works with everything off) and the electric switch on the stick (held,
+        // needs its circuit), which is on the Stick panel. Plus a centring reference.
         var controls = new CowsDA40Definition(variant).GetPanelControls()["Elevator Trim"];
 
-        // AP DISC lives here rather than on the Autopilot panel: its other job is the trim
-        // interrupt, which is what the before-takeoff check exercises, and it needs nothing
-        // from the autopilot to work.
-        Assert.Equal(new[]
-        {
-            "DA40_TRIM_SET",
-            "DA40_TRIM_NOSE_UP",
-            "DA40_TRIM_NOSE_DOWN",
-            "DA40_TRIM_CENTRE",
-            "DA40_TRIM_AP_DISC"
-        }, controls.ToArray());
+        Assert.Equal(new[] { "DA40_TRIM_SET", "DA40_TRIM_CENTRE" }, controls.ToArray());
     }
 
     [Fact]
@@ -1424,11 +1437,12 @@ public class CowsDA40PanelStructureTests
     }
 
     [Fact]
-    public void TrimScanCarriesRunawayAndTheInterrupt()
+    public void StickScanCarriesRunawayAndTheInterrupt()
     {
         // A runaway trim moves with nobody touching it and is otherwise silent, and the
         // AFM's remedy is the AP disconnect button, whose effect is read from here.
-        var display = Ng().GetPanelDisplayVariables()["Elevator Trim"];
+        Assert.Contains("DA40_TRIM_RUNAWAY", Ng().GetPanelDisplayVariables()["Elevator Trim"]);
+        var display = Ng().GetPanelDisplayVariables()["Stick"];
 
         Assert.Contains("DA40_TRIM_RUNAWAY", display);
         Assert.Contains("DA40_TRIM_INHIBITED", display);
@@ -1556,6 +1570,7 @@ public class CowsDA40PanelStructureTests
             "DA40_AUDIO_ADF_IDENT",
             "DA40_AUDIO_MKR_MUTE",
             "DA40_AUDIO_HI_SENS",
+            "DA40_STBY_DISPLAY_BACKUP",
             "DA40_AUDIO_COM1_VOL_SET",
             "DA40_AUDIO_COM2_VOL_SET",
             "DA40_AUDIO_NAV1_VOL_SET",

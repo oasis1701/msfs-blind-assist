@@ -5,8 +5,9 @@ using MSFSBlindAssist.Utils.Logging;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// Center Console → Elevator Trim. Both variants — the XLS model uses the same
-/// INPUT_TRIM_AXIS, INPUT_TRIM_SPAD, INPUT_AP_DISC and circuit 37.
+/// Center Console → Elevator Trim (the wheel) and Instrument Panel → Stick (the electric trim
+/// switch and AP DISC). Both variants — the XLS model uses the same INPUT_TRIM_AXIS,
+/// INPUT_TRIM_SPAD, INPUT_AP_DISC and circuit 37.
 ///
 /// PITCH ONLY. The DA40 has no cockpit rudder or aileron trim: AFM 7.3.4 describes a
 /// rudder trim TAB adjusted on the ground with a screwdriver, and the pre-flight
@@ -22,8 +23,8 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// 1:1 onto ELEVATOR TRIM PCT — measured live, writing 25 gave exactly 25 % and 1.75
 /// degrees, against the airframe's 7-degree limit.
 ///
-/// So this panel offers the wheel as a typed setting and the stick switch as two held
-/// buttons, at the aeroplane's own rate: INPUT_TRIM_SPEED is 1.0, which the model turns
+/// So the wheel is a typed setting and the stick switch two held buttons, at the aeroplane's
+/// own rate: INPUT_TRIM_SPEED is 1.0, which the model turns
 /// into 10 units per second, so a full sweep takes about 20 seconds and a one-second
 /// press is 10 % of the range.
 ///
@@ -53,6 +54,10 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 public partial class CowsDA40Definition
 {
     private const string TrimPanel = "Elevator Trim";
+
+    /// <summary>What is on the control stick: the electric trim switch and AP DISC. A stick, in the
+    /// AFM's word, though the model's nodes are named yoke_*.</summary>
+    private const string StickPanel = "Stick";
 
     /// <summary>
     /// One press step for the held buttons. The model moves the axis at
@@ -224,19 +229,31 @@ public partial class CowsDA40Definition
     private static readonly List<string> TrimControls = new()
     {
         "DA40_TRIM_SET",
-        "DA40_TRIM_NOSE_UP",
-        "DA40_TRIM_NOSE_DOWN",
-        "DA40_TRIM_CENTRE",
-        "DA40_TRIM_AP_DISC"
+        "DA40_TRIM_CENTRE"
     };
 
     private static readonly List<string> TrimDisplay = new()
     {
         "MON_ElevatorTrim",
         "DA40_TRIM_RUNAWAY",
-        "DA40_TRIM_INHIBITED",
         "DA40_TRIM_AP_UP",
-        "DA40_TRIM_AP_DOWN",
+        "DA40_TRIM_AP_DOWN"
+    };
+
+    private static readonly List<string> StickControls = new()
+    {
+        "DA40_TRIM_NOSE_UP",
+        "DA40_TRIM_NOSE_DOWN",
+        "DA40_TRIM_AP_DISC"
+    };
+
+    // The position and the runaway are on both panels: they are what the switch and AP DISC are
+    // pressed for, and they are readings, not controls.
+    private static readonly List<string> StickDisplay = new()
+    {
+        "MON_ElevatorTrim",
+        "DA40_TRIM_RUNAWAY",
+        "DA40_TRIM_INHIBITED",
         "DA40_TRIM_CIRCUIT"
     };
 

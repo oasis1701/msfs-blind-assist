@@ -4,17 +4,17 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// Center Console → Audio. Both variants.
+/// Instrument Panel → Audio. Both variants.
 ///
 /// The DA40's audio panel is the GMA 1347 between the two displays: the stock
 /// ASOBO_AS1000_MID template with NO_AUX, NO_COM_3 and NO_NAV_3 (both variants' IN.xml). Its
 /// keys are on neither SCREEN, so the display windows cannot press them and they live here
 /// (DA40-22 covers what a display draws, not the bezel between them). The model gives a push
 /// node to exactly these: COM1 MIC, COM2 MIC, COM1, COM2, NAV1, NAV2, DME, ADF, MKR/MUTE,
-/// HI SENS and DISPLAY BACKUP (the last on Standby Instruments). There is no SPKR, PA, AUX or
-/// MAN SQ node, and PILOT has its lamp but no push node, so none of those is offered.
+/// HI SENS and DISPLAY BACKUP. There is no SPKR, PA, AUX or MAN SQ node, and PILOT has its lamp
+/// but no push node, so none of those is offered.
 ///
-/// Every one is a push with a light (AS1000_MID_Push_*_Active_1), so every one is a button whose
+/// Every key is a push with a light (AS1000_MID_Push_*_Active_1), so every one is a button whose
 /// name shows it: "NAV1: On". The two MIC keys show the Transmit Radio row, which is the one
 /// that speaks and is on no panel. There is no "monitor both" key: with COM1 MIC lit, COM2
 /// does it, and COM RECEIVE ALL moves with it.
@@ -246,6 +246,7 @@ public partial class CowsDA40Definition
         "DA40_AUDIO_ADF_IDENT",
         "DA40_AUDIO_MKR_MUTE",
         "DA40_AUDIO_HI_SENS",
+        "DA40_STBY_DISPLAY_BACKUP",
         "DA40_AUDIO_COM1_VOL_SET",
         "DA40_AUDIO_COM2_VOL_SET",
         "DA40_AUDIO_NAV1_VOL_SET",

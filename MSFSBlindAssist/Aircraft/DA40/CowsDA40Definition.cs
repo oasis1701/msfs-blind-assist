@@ -98,29 +98,34 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
 
     public override Dictionary<string, List<string>> GetPanelStructure()
     {
+        // A panel is in the section where its controls sit in the cockpit (the model's node
+        // positions), not with the rest of its system: the fuel pump switches are on the
+        // instrument panel and the fuel valve on the console.
         var structure = new Dictionary<string, List<string>>
         {
             ["Instrument Panel"] = new List<string>
             {
                 "Electrical",
                 "Engine Start",
+                FuelPumpsPanel,
                 "Lighting Switches",
                 "Ice and Pitot",
                 "Standby Instruments",
                 "Annunciators",
                 "Radios",
-                "ELT"
+                AudioPanel,
+                FlapsPanel,
+                "ELT",
+                StickPanel
             },
             ["Center Console"] = new List<string>
             {
                 "Power and Levers",
                 "Fuel System",
-                "Flaps",
                 "Elevator Trim",
                 "Flight Controls",
                 "Brakes",
-                "Cabin Heat and Vent",
-                "Audio"
+                "Cabin Heat and Vent"
             },
             // The section already says "Circuit Breakers"; repeating "CB" on every panel
             // just makes each one longer to hear. "Bus and Power" / "Airframe Systems"
@@ -150,6 +155,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
             ["Cabin"] = new List<string>
             {
                 "Doors and Windows",
+                CabinLightsPanel,
                 "Seating and Payload"
             },
             // The failure set is built from the aircraft's own L:vars, grouped the way
@@ -181,9 +187,6 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         if (IsNG)
         {
             structure["Instrument Panel"].Insert(2, "ECU");
-
-            // No separate "Fuel Transfer" panel: the transfer switch, the fuel valve and the
-            // pumps are one system, on the Fuel System panel.
         }
         else
         {
@@ -238,6 +241,9 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         if (IsNG) controls[FuelPanel] = new List<string>(FuelControls);
         controls[FlapsPanel] = new List<string>(FlapsControls);
         controls[TrimPanel] = new List<string>(TrimControls);
+        controls[StickPanel] = new List<string>(StickControls);
+        controls[CabinLightsPanel] = new List<string>(CabinLightControls);
+        controls[FuelPumpsPanel] = new List<string>(IsNG ? FuelPumpControls : XlsFuelPumpControls);
         controls[BrakesPanel] = new List<string>(BrakeControls);
         controls[AudioPanel] = new List<string>(AudioControls);
 
@@ -545,6 +551,9 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         if (IsNG) d[FuelPanel] = new List<string>(FuelDisplay);
         d[FlapsPanel] = new List<string>(FlapsDisplay);
         d[TrimPanel] = new List<string>(TrimDisplay);
+        d[StickPanel] = new List<string>(StickDisplay);
+        d[CabinLightsPanel] = new List<string>(CabinLightDisplay);
+        d[FuelPumpsPanel] = new List<string>(IsNG ? FuelPumpDisplay : XlsFuelPumpDisplay);
         d[FlightControlsPanel] = new List<string>(FlightControlDisplay);
         // The autopilot's own health: its self test, its pre-flight test and whether it has
         // failed.

@@ -26,9 +26,8 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// between 28.00 and 31.50 — a separate setting from the G1000's, which is exactly why
 /// the AFM's descent checklist says "Altimeters (2) ... SET". Both must be set.
 ///
-/// The Display Backup button lives here rather than with the audio panel it is physically
-/// mounted on: reversionary mode is what a pilot reaches for when a display dies, which is
-/// the same emergency the standby instruments exist for.
+/// The Display Backup button's variable and write are here; it is on the Audio panel, under
+/// whose keys it is mounted.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -246,8 +245,7 @@ public partial class CowsDA40Definition
         // where nothing else can turn the knob, as with the GFC 700's five selected values.
         "DA40_G1000_BARO_SET",
         "DA40_STBY_ALTIMETER_SET",
-        "DA40_STBY_GYRO_CAGE",
-        "DA40_STBY_DISPLAY_BACKUP"
+        "DA40_STBY_GYRO_CAGE"
     };
 
     private static readonly List<string> StandbyDisplay = new()

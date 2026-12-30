@@ -3,7 +3,7 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// Instrument Panel → Lighting Switches.
+/// Instrument Panel → Lighting Switches, and Cabin → Cabin Lights for the three on the ceiling.
 ///
 /// The AFM's abbreviation list names the switch bank exactly: LANDING, TAXI/MAP,
 /// POSITION, STROBE (= anti-collision), INST. LT and FLOOD. Legend item 10 is
@@ -43,6 +43,7 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 public partial class CowsDA40Definition
 {
     private const string LightingPanel = "Lighting Switches";
+    private const string CabinLightsPanel = "Cabin Lights";
 
     private static Dictionary<string, SimVarDefinition> BuildLightingVariables()
     {
@@ -123,10 +124,21 @@ public partial class CowsDA40Definition
         "DA40_LIGHT_POSITION",
         "DA40_LIGHT_STROBE",
         "DA40_LIGHT_INSTRUMENT_SET",
-        "DA40_LIGHT_FLOOD_SET",
+        "DA40_LIGHT_FLOOD_SET"
+    };
+
+    private static readonly List<string> CabinLightControls = new()
+    {
         "DA40_LIGHT_CABIN_RIGHT",
         "DA40_LIGHT_CABIN_LEFT",
         "DA40_LIGHT_CABIN_BAGGAGE"
+    };
+
+    private static readonly List<string> CabinLightDisplay = new()
+    {
+        "DA40_LIGHT_CBN1_STATE",
+        "DA40_LIGHT_CBN2_STATE",
+        "DA40_LIGHT_CBN3_STATE"
     };
 
     private static readonly List<string> LightingDisplay = new()
@@ -137,9 +149,6 @@ public partial class CowsDA40Definition
         "DA40_LIGHT_STB_STATE",
         "DA40_LIGHT_INS_LEVEL",
         "DA40_LIGHT_FLD_LEVEL",
-        "DA40_LIGHT_CBN1_STATE",
-        "DA40_LIGHT_CBN2_STATE",
-        "DA40_LIGHT_CBN3_STATE",
         "DA40_LIGHT_ICE_STATE"
     };
 

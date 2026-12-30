@@ -4,7 +4,7 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// Center Console → Flaps. Both variants — the flap system is the same three-position
+/// Instrument Panel → Flaps. Both variants — the flap system is the same three-position
 /// arrangement on the NG and the XLS, only the limit speeds differ.
 ///
 /// One switch, three positions, and the AFM is explicit that they are not proportional:

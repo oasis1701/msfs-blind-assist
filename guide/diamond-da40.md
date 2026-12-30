@@ -39,11 +39,11 @@ After a flight loads, BA waits a few seconds before it speaks the aircraft's swi
 
 Press Ctrl+1 for the Sections list and Ctrl+2 for the Panels list. The controls are named exactly as the placards in the cockpit name them.
 
-- **Instrument Panel**: Electrical, Engine Start, ECU (NG) or Magnetos (XLS), Lighting Switches, Ice and Pitot, Standby Instruments, Annunciators, Radios, ELT.
-- **Center Console**: Power and Levers, Mixture and Propeller (XLS), Fuel System, Priming (XLS), Flaps, Elevator Trim, Flight Controls, Brakes, Cabin Heat and Vent, Audio.
+- **Instrument Panel**: Electrical, Engine Start, ECU (NG) or Magnetos (XLS), Fuel Pumps, Lighting Switches, Ice and Pitot, Standby Instruments, Annunciators, Radios, Audio, Flaps, ELT, Stick (the electric trim switch and AP DISC).
+- **Center Console**: Power and Levers, Mixture and Propeller (XLS), Fuel System, Priming (XLS), Elevator Trim, Flight Controls, Brakes, Cabin Heat and Vent.
 - **Circuit Breakers**: all 34 breakers, in six groups (Engine and Fuel, Flight Instruments, Avionics, Bus and Power, Lighting, Airframe Systems). Each one can be pulled and pushed back in.
 - **Autopilot**: GFC 700 and Flight Director.
-- **Cabin**: Doors and Windows, Seating and Payload.
+- **Cabin**: Doors and Windows, Cabin Lights, Seating and Payload.
 - **Simulation**: the aircraft's whole failure set, engine damage, the reset, and the COWS options.
 
 There is no G1000 panel: the PFD and the MFD have their own windows (see [The G1000 windows](#da40-g1000)), because everything on them is already reachable there.
@@ -177,7 +177,8 @@ Shift+F does not match the MFD's fuel totalizer, and is not meant to: the totali
 - **Power and Levers**: the single power lever, as a percentage of travel, and the go-around button on it. Output E and P say the load and the RPM the FADEC commands.
 - **Engine Start**: the electric master, the engine master and its guard, the start key (hold it and release it, as in the real aeroplane), and the glow state: on a cold engine wait for the glow indication to go out before you crank.
 - **ECU**: the ECU voter (ECU A, AUTO, ECU B) and the ECU test, which BA holds for you until the test completes, about 30 seconds, saying first any condition that is not met. With the engine master off, the same button resets latched failures and charges the batteries.
-- **Fuel System**: the fuel pumps, the transfer pump and the fuel valve with its safety wire. The fuel gauge stops at 14 gallons, and BA says so rather than reading it as a quantity.
+- **Fuel Pumps**: the fuel pumps and the transfer pump.
+- **Fuel System**: the fuel valve with its safety wire, and refuelling. The fuel gauge stops at 14 gallons, and BA says so rather than reading it as a quantity.
 
 ## The DA40-XLS {#da40-xls}
 
@@ -185,7 +186,7 @@ Shift+F does not match the MFD's fuel totalizer, and is not meant to: the totali
 - **Mixture and Propeller**: **Set Best Mixture**, which runs the aircraft's lean assist and says where the mixture settled, and **Cycle Propeller** for the run-up. You can also lean by ear: type a mixture value and listen to Output Shift+P and E.
 - **Magnetos**: the ignition key (OFF, R, L, BOTH, START). During a magneto check BA says the RPM drop on each side.
 - **Priming**: how far the engine is primed and whether it is flooded, with Clear Flooding.
-- **Fuel System**: the fuel selector (LEFT, RIGHT, OFF) and the electric fuel pump.
+- **Fuel System**: the fuel selector (LEFT, RIGHT, OFF) and refuelling. The electric fuel pump is on **Fuel Pumps**.
 - **Engine Start**: the aircraft's own auto-start and auto-shutdown, narrated step by step if you use them.
 
 ## The First Officer and checklists {#da40-checklists}

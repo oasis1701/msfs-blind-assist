@@ -4,7 +4,7 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// Center Console → Fuel System (DA40-XLS).
+/// Center Console → Fuel System and Instrument Panel → Fuel Pumps (DA40-XLS).
 ///
 /// A conventional light-single fuel system: two wing tanks, a LEFT / RIGHT / OFF selector on
 /// the centre console, one electric pump, and the engine-driven pump behind it. Nothing the
@@ -183,10 +183,22 @@ public partial class CowsDA40Definition
     private static readonly List<string> XlsFuelControls = new()
     {
         "DA40_XLS_FUEL_SELECTOR",
-        "DA40_XLS_FUEL_PUMP",
         "DA40_XLS_FUEL_LEFT_LOAD_SET",
         "DA40_XLS_FUEL_RIGHT_LOAD_SET",
         "DA40_XLS_FUEL_FILL"
+    };
+
+    private static readonly List<string> XlsFuelPumpControls = new()
+    {
+        "DA40_XLS_FUEL_PUMP"
+    };
+
+    // The pressure is on both panels: it is what the pump is switched on for.
+    private static readonly List<string> XlsFuelPumpDisplay = new()
+    {
+        "DA40_XLS_FUEL_PUMP_RUNNING",
+        "DA40_XLS_FUEL_PRESSURE",
+        "DA40_XLS_FUEL_VAPOUR"
     };
 
     // What is in the tanks, what the gauge says, the difference, what the engine is drawing
@@ -201,7 +213,6 @@ public partial class CowsDA40Definition
         "DA40_XLS_FUEL_FEED",
         "DA40_XLS_FUEL_PRESSURE",
         "DA40_XLS_FUEL_FLOW",
-        "DA40_XLS_FUEL_PUMP_RUNNING",
         "DA40_XLS_FUEL_VAPOUR",
         "DA40_PRIME_FUEL_TEMP"
     };

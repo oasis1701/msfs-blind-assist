@@ -4,7 +4,8 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// Center Console → Fuel System (DA40-NG).
+/// Center Console → Fuel System (the valve and the tanks) and Instrument Panel → Fuel Pumps (the
+/// pump and transfer switches, AFM 7.4 legend items 6 and 2). DA40-NG.
 ///
 /// The NG's fuel system is asymmetric and that asymmetry is the whole panel. Fuel is
 /// drawn from the MAIN tank (LEFT wing) only. What the engine does not burn is routed
@@ -51,6 +52,7 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 public partial class CowsDA40Definition
 {
     private const string FuelPanel = "Fuel System";
+    private const string FuelPumpsPanel = "Fuel Pumps";
 
     /// <summary>
     /// AFM 2.14.4: the indication saturates here. Above it the gauge cannot say how much
@@ -342,9 +344,25 @@ public partial class CowsDA40Definition
         "DA40_FUEL_AUX_LOAD_SET",
         "DA40_FUEL_FILL_FULL",
         "DA40_FUEL_VALVE",
-        "DA40_FUEL_WIRE",
+        "DA40_FUEL_WIRE"
+    };
+
+    private static readonly List<string> FuelPumpControls = new()
+    {
         "DA40_FUEL_PUMPS",
         "DA40_FUEL_TRANSFER"
+    };
+
+    // What the two switches do: the pressure the pumps make, whether the transfer pump turns, and
+    // what is in the tanks it moves fuel between (the difference after both, as below).
+    private static readonly List<string> FuelPumpDisplay = new()
+    {
+        "DA40_FUEL_PRESSURE",
+        "DA40_FUEL_TRANSFER_RUNNING",
+        "DA40_FUEL_CB_XFER",
+        "DA40_FUEL_MAIN_ACTUAL",
+        "DA40_FUEL_AUX_ACTUAL",
+        "DA40_FUEL_DIFFERENCE"
     };
 
     // ORDER MATTERS for the two tank quantities and the difference — see
@@ -365,9 +383,7 @@ public partial class CowsDA40Definition
         "DA40_FUEL_PRESSURE",
         "DA40_FUEL_FEED",
         "DA40_FUEL_PRIMED",
-        "DA40_FUEL_TRANSFER_RUNNING",
-        "DA40_FUEL_XFER_EMERG",
-        "DA40_FUEL_CB_XFER"
+        "DA40_FUEL_XFER_EMERG"
     };
 
     /// <summary>

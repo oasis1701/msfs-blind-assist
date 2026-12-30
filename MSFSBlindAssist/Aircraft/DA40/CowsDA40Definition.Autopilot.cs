@@ -26,9 +26,8 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// flies, so they are here and not on the Radios panel: a pilot selecting HDG mode needs the
 /// bug in the same place. Never on both (DA40A-4).
 ///
-/// The autopilot disconnect is deliberately not here. It lives on the Elevator Trim panel
-/// because it is the red button on the control stick, next to the trim switch it also
-/// interrupts, and one control belongs in one place.
+/// The autopilot disconnect is deliberately not here. It is on the Stick panel, as the red
+/// button on the control stick, next to the trim switch it also interrupts.
 /// </summary>
 public partial class CowsDA40Definition
 {
