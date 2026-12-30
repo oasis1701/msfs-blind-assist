@@ -70,6 +70,17 @@ public sealed record DA40Speeds
     public static DA40Speeds For(DA40Variant variant)
         => variant == DA40Variant.NG ? Ng : Xls;
 
+    /// <summary>The flaps as set with their limit, and the next setting with its own: "Flaps T/O, limit 110 knots. Next LDG,
+    /// 98." Null is a position not read yet, which is no flaps up: only the limits are said.</summary>
+    public string FlapLimitWords(double? flapIndex) => flapIndex is not { } f || double.IsNaN(f)
+        ? FormattableString.Invariant($"Flap limits: T/O {VfeTakeoff:0} knots, LDG {VfeLanding:0}.")
+        : Math.Round(f) switch
+        {
+            1 => FormattableString.Invariant($"Flaps T/O, limit {VfeTakeoff:0} knots. Next LDG, {VfeLanding:0}."),
+            2 => FormattableString.Invariant($"Flaps LDG, limit {VfeLanding:0} knots."),
+            _ => FormattableString.Invariant($"Flaps up. Next T/O, limit {VfeTakeoff:0} knots, then LDG, {VfeLanding:0}."),
+        };
+
     /// <summary>True when the airframe's never-exceed speed has been passed.</summary>
     public bool ExceedsVne(double kias) => kias > Vne;
 

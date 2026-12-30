@@ -73,12 +73,12 @@ Navigation:
   Shift+D    Read distance and time to top of descent
 
 Speeds:
-  Shift+1    Best glide
+  Shift+1    Stall with landing flap and clean
   Shift+2    Manoeuvring, never-exceed and maximum structural cruise
-  Shift+3    Take-off and landing flap limits
-  Shift+4    Approach, short-field approach and best glide
-  Shift+5    Rotate, best rate of climb, and stall
-  Shift+6    Flap limit for the current flap setting
+  Shift+3    Best glide
+  Shift+4    Approach and short-field approach
+  Shift+5    Rotate, and best rate of climb with take-off flap and clean
+  Shift+6    Flap setting and its limit, and the next one's
 
 Engine:
   P          RPM, with the governor target (NG) or the propeller lever (XLS)

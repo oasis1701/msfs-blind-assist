@@ -701,35 +701,25 @@ public partial class CowsDA40Definition
 
             // ---------- Characteristic speeds ----------
             // The Airbus set (green dot / S / F / VLS) does not exist on a DA40, so these
-            // keys carry the speeds this aeroplane actually flies, from AFM section 2.
+            // keys carry the speeds this aeroplane actually flies, from AFM section 2, each on one key only.
             case HotkeyAction.ReadSpeedVS:
                 announcer.AnnounceImmediate(
                     $"Rotate {speeds.Vr:0} knots. Best rate of climb {speeds.VyFlapsTakeoff:0} " +
-                    $"with take-off flap, {speeds.VyFlapsUp:0} clean. " +
-                    $"Stall {speeds.VsLanding:0} with landing flap, {speeds.VsClean:0} clean.");
+                    $"with take-off flap, {speeds.VyFlapsUp:0} clean.");
                 return true;
 
             case HotkeyAction.ReadSpeedVLS:
                 announcer.AnnounceImmediate(
-                    $"Approach {speeds.Vref:0} knots. Short field {speeds.VrefShortField:0}. " +
-                    $"Best glide {speeds.VbestGlide:0}.");
+                    $"Approach {speeds.Vref:0} knots. Short field {speeds.VrefShortField:0}.");
                 return true;
 
             case HotkeyAction.ReadSpeedVFE:
-            {
-                int flap = (int)Math.Round(ReadNow(simConnect, "DA40_FLAPS_POSITION") ?? 0);
-                string limit = flap switch
-                {
-                    1 => $"Take-off flap limit {speeds.VfeTakeoff:0} knots",
-                    2 => $"Landing flap limit {speeds.VfeLanding:0} knots",
-                    _ => $"Next flap limit {speeds.VfeTakeoff:0} knots"
-                };
-                announcer.AnnounceImmediate(limit);
+                announcer.AnnounceImmediate(speeds.FlapLimitWords(ReadNow(simConnect, "DA40_FLAPS_POSITION")));
                 return true;
-            }
 
             case HotkeyAction.ReadSpeedGD:
-                announcer.AnnounceImmediate($"Best glide {speeds.VbestGlide:0} knots.");
+                announcer.AnnounceImmediate(
+                    $"Stall {speeds.VsLanding:0} knots with landing flap, {speeds.VsClean:0} clean.");
                 return true;
 
             case HotkeyAction.ReadSpeedS:
@@ -739,8 +729,7 @@ public partial class CowsDA40Definition
                 return true;
 
             case HotkeyAction.ReadSpeedF:
-                announcer.AnnounceImmediate(
-                    $"Flap limits: take-off {speeds.VfeTakeoff:0}, landing {speeds.VfeLanding:0} knots.");
+                announcer.AnnounceImmediate($"Best glide {speeds.VbestGlide:0} knots.");
                 return true;
         }
 

@@ -43,6 +43,15 @@ public class DA40SpeedsTests
         Assert.True(s.VsClean < s.VyFlapsTakeoff);   // the First Officer raises the flaps at this one (FOD-8)
     }
 
+    [Theory]
+    [InlineData(DA40Variant.NG, 0.0, "Flaps up. Next T/O, limit 110 knots, then LDG, 98.")]
+    [InlineData(DA40Variant.NG, 1.0, "Flaps T/O, limit 110 knots. Next LDG, 98.")]
+    [InlineData(DA40Variant.NG, 2.0, "Flaps LDG, limit 98 knots.")]
+    [InlineData(DA40Variant.XLS, 1.0, "Flaps T/O, limit 108 knots. Next LDG, 91.")]
+    [InlineData(DA40Variant.NG, null, "Flap limits: T/O 110 knots, LDG 98.")]
+    public void TheFlapLimitKeySaysTheSettingAndTheNextOne(DA40Variant v, double? flaps, string words)
+        => Assert.Equal(words, DA40Speeds.For(v).FlapLimitWords(flaps));
+
     [Fact]
     public void TheTwoVariantsGenuinelyDiffer()
     {
