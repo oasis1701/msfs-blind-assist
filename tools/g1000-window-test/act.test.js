@@ -76,6 +76,30 @@ test('the checklist page opens its lists with ENT, and never turns the knob that
   assert.deepStrictEqual(g.keys, ['AS1000_MFD_ENT_Push']);
 });
 
+for (const checklist of ['Da40NgChecklistPage', 'Da40ChecklistPage']) {
+  test('the page box opens ' + checklist + ' with its own softkeys, as the aircraft\'s softkey does, and once', () => {
+    const g = F.start('MFD'), map = { name: 'navmap-root' }, own = { name: 'da40-checklist' };
+    // SoftKeyMenuSystem.ts: a stack of menus, and a page that puts up its own clears it first.
+    const menus = { menuStack: [{}, map], getMenu: n => ({ 'da40-checklist': own, 'navmap-root': map })[n],
+      pushMenu(n) { this.menuStack.push(this.getMenu(n)); } };
+    const page = key => { const v = new F.View(key, F.el('div.mfd-page.open')); v.props = { menuSystem: menus }; return v; };
+    const pages = { [checklist]: page(checklist), NavMapPage: page('NavMapPage') };
+    Object.keys(pages).forEach(k => g.service.registeredViews.set(k, () => pages[k]));
+    g.service.open = key => g.service.setPage(pages[key]);
+    g.service.open('NavMapPage');
+    assert.equal(g.A.goPage(checklist), 'ok');
+    assert.equal(g.service.openPageKey.get(), checklist);
+    assert.deepStrictEqual(menus.menuStack.slice(1), [map, own]);
+    assert.equal(g.A.goPage(checklist), 'ok');
+    assert.deepStrictEqual(menus.menuStack.slice(1), [map, own], 'opened again over itself');
+    menus.menuStack.length = 2;
+    assert.equal(g.A.goPage('NavMapPage'), 'ok');
+    assert.deepStrictEqual(menus.menuStack.slice(1), [map], 'no other page gets it');
+    delete pages[checklist].props;
+    assert.equal(g.A.goPage(checklist), 'ok', 'a page without a menu system still opens');
+  });
+}
+
 test('ent on the ninth field presses it and no other', () => {
   const g = tenButtons();
   assert.deepStrictEqual(g.act(id(g, 'Button 9'), 'ent'), { ok: true });

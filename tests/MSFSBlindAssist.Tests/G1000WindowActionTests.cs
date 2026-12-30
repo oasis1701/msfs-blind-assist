@@ -175,6 +175,38 @@ public class G1000WindowActionTests
         Assert.StartsWith("Fuel pumps", rig.Row);
     }
 
+    /// <summary>The emergency groups are the first, so the list of groups starts at its top and not at the current group, which is
+    /// "selected" further down; a group's checklists start at the current one. Each says what to choose, and closes in the usual words.</summary>
+    [Fact]
+    public void TheChecklistListsSayWhatToChooseAndTheGroupsStartAtTheTop()
+    {
+        var page = Page("Da40NgChecklistPage", "Checklist", L(1, G1000Kind.Combo, "Checklist group: NORMAL"), L(2, G1000Kind.Combo, "Checklist: LEGEND"));
+        var groups = Over(page, "Da40NgChecklistCategorySelectionPopup", "Checklist groups", L(10, G1000Kind.Item, "EMERGENCY Procedures ENGINE", "pick"),
+            L(11, G1000Kind.Item, "NORMAL", "pick", cur: true)) with { Opening = "Choose a checklist group" };
+        var lists = Over(page, "Da40NgChecklistSelectionPopup", "Checklists", L(20, G1000Kind.Item, "ENGINE FAILURE", "pick"),
+            L(21, G1000Kind.Item, "RESTART", "pick", cur: true)) with { Opening = "Choose a checklist, EMERGENCY Procedures ENGINE" };
+        using var rig = Rig(page, "Checklist group");
+        rig.OnAct = (id, verb, _) => { rig.Screen = verb == "back" ? page : id == 1 ? groups : lists; return ""; };
+        rig.Enter();
+        Assert.Equal("EMERGENCY Procedures ENGINE, list item", rig.Row);
+        rig.Enter();
+        Assert.Equal("RESTART, list item, selected", rig.Row);
+        rig.Press(Keys.Back);
+        Assert.Equal(new[] { "1 open", "10 ent", "0 back Da40NgChecklistSelectionPopup" }, rig.Acts);
+        Assert.Equal(new[] { "Choose a checklist group", "Choose a checklist, EMERGENCY Procedures ENGINE", "Checklists page closed" }, rig.Speech.All);
+    }
+
+    /// <summary>A checklist's own heading reads "heading" and stands for no control, so Delete sends nothing for it.</summary>
+    [Fact]
+    public void AChecklistHeadingCannotBeCleared()
+    {
+        using var rig = Rig(Page("Da40NgChecklistPage", "Checklist", L(0, G1000Kind.Text, "RESTART", "heading")), "RESTART");
+        Assert.Equal("RESTART, heading", rig.Row);
+        rig.Press(Keys.Delete);
+        Assert.Empty(rig.Acts);
+        Assert.Equal(new[] { "Cannot be cleared" }, rig.Speech.All);
+    }
+
     [Fact]
     public void TheNextChecklistIsNamedAndThePilotStartsAtItsTop()
     {

@@ -13,7 +13,8 @@ public enum G1000Kind
 /// <paramref name="State"/> is a check line's "checked" or "not checked", a standby frequency's
 /// "tuning", "radio" on the MFD's read-only radios, "runway" on a flight plan line that opens Set
 /// Runway, "pick" on a list item that Enter chooses instead of selecting, "heading" on a
-/// flight plan heading, which Delete can clear with all that is under it, and "moving" on a CAS message,
+/// flight plan heading, which Delete can clear with all that is under it, and on a checklist's own
+/// heading, which stands for no control and cannot be cleared, and "moving" on a CAS message,
 /// an alert or an engine gauge, which changes on its own.
 /// </summary>
 public sealed record G1000Line(int Id, G1000Kind Kind, string Text, bool Dim, bool Current, string State);
@@ -25,10 +26,11 @@ public sealed record G1000Softkey(int Number, string Label, bool Dim, bool? Lit 
 /// The PFD or MFD as the agent's <c>A.winRead()</c> gives it. <paramref name="Lines"/> is the page, or
 /// the window, list or question open over it (<paramref name="Over"/>) alone, a question's own words first,
 /// so it can be read again after it was spoken; <paramref name="Extra"/>
-/// is the radios and gauges list. <paramref name="Cursor"/> is whether the G1000's own cursor is on.
+/// is the radios and gauges list. <paramref name="Cursor"/> is whether the G1000's own cursor is on. <paramref name="Opening"/>
+/// is what to say as the window opens, "" for its title and "page open".
 /// </summary>
 public sealed record G1000Screen(string Side, string View, string Page, string Title, bool Over, bool Dark, bool Startup, string Question,
-    IReadOnlyList<G1000Line> Lines, IReadOnlyList<G1000Softkey> Softkeys, IReadOnlyList<G1000Line> Extra, bool Cursor = false)
+    IReadOnlyList<G1000Line> Lines, IReadOnlyList<G1000Softkey> Softkeys, IReadOnlyList<G1000Line> Extra, bool Cursor = false, string Opening = "")
 {
     /// <summary>The agent's answer, or null when it is not one (nothing came back, or the page threw).</summary>
     public static G1000Screen? Parse(string json)
@@ -48,7 +50,7 @@ public sealed record G1000Screen(string Side, string View, string Page, string T
                     ? keys.EnumerateArray().Select(k => new G1000Softkey(k.GetProperty("n").GetInt32(), Str(k, "label"), Flag(k, "dim"),
                         k.TryGetProperty("lit", out _) ? Flag(k, "lit") : null)).ToList()
                     : Array.Empty<G1000Softkey>(),
-                root.TryGetProperty("extra", out var extra) ? ReadLines(extra) : Array.Empty<G1000Line>(), Flag(root, "cursor"));
+                root.TryGetProperty("extra", out var extra) ? ReadLines(extra) : Array.Empty<G1000Line>(), Flag(root, "cursor"), Str(root, "opening"));
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         {

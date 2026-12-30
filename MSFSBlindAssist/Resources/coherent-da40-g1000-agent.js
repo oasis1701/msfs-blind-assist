@@ -13,7 +13,7 @@
 (function () {
     var A = {};
 
-    A.VERSION = 38;
+    A.VERSION = 39;
 
     function visible(el) {
         if (!el) return false;
@@ -340,16 +340,55 @@
             if (arrow && classList(arrow).indexOf("hide-element") < 0) {
                 dir = /rotate\(\s*180/.test(arrow.getAttribute("transform") || "") ? " down" : " up";
             }
-            if (value) parts.push("target " + value + (units ? " " + units : "") + dir);
+            if (value) {
+                target = value + (units ? " " + units : "") + dir;
+                parts.push("target " + target);
+            }
             return parts.join(", ");
         }
 
+        var target = "";
         return {
             autopilot: one(".fma-ap-label"),
             yawDamper: one(".fma-yd-label"),
             lateral: lateralModes(),
-            vertical: verticalModes()
+            vertical: verticalModes(),
+            target: target
         };
+    };
+
+    /// The FMA as the window shows it, a line each, in the Citation's words (C680FmaSpeech.Rows): "Autopilot: AP",
+    /// "Lateral: HDG, GPS armed", "Vertical: FLC, ALTS armed" and, when the vertical mode holds a speed, "Speed target: 85 KT".
+    /// Any other target stays beside its mode: "Vertical: VS, target 500 FPM down, ALTS armed".
+    ///
+    /// ⚠️ For the window alone. The CAS watcher speaks the mode changes from the one "Autopilot: " row of A.rows
+    /// (G1000CasWatcher), which A.pushMessagesAndModes still makes and which must not change (DA40G-41).
+    A.modeRows = function () {
+        var f = A.fma(), isSpeed = /^\S+ (KT|KTS|M|MACH)$/i.test(f.target);
+        // A slot with nothing active keeps its armed mode: "Lateral: none, GPS armed".
+        function slot(active, armed) {
+            var bits = [active || "none"];
+            for (var i = 0; i < armed.length; i++) {
+                var a = armed[i] ? text(armed[i]) : "";
+                if (a) bits.push(a + " armed");
+            }
+            return bits.join(", ");
+        }
+        var lateral = document.querySelector(".lateral-active-mode")
+            ? slot(text(firstVisible(".lateral-active-mode")), [firstVisible(".lateral-armed-mode")]) : f.lateral || "none";
+
+        var host = firstVisible(".fma-ap-vertical-modes"), vert = host && host.querySelector(".activeVerticalMode");
+        var vertical = f.vertical || "none";
+        if (vert) {
+            var mode = text(vert);
+            vertical = slot(mode && f.target && !isSpeed ? mode + ", target " + f.target : mode, host.querySelectorAll(".right"));
+        }
+
+        // Modes with no "AP" are the flight director's (DA40G-30).
+        var on = [f.autopilot, f.yawDamper, !f.autopilot && (f.lateral || f.vertical) ? "FD" : ""].filter(function (x) { return x; });
+        var rows = ["Autopilot: " + (on.length ? on.join(", ") : "off"), "Lateral: " + lateral, "Vertical: " + vertical];
+        if (isSpeed) rows.push("Speed target: " + f.target);
+        return rows;
     };
 
     // ------------------------------------------------------- navigation source
@@ -560,6 +599,41 @@
         });
     };
 
+    /// The V-speed bugs that are switched on, the fastest first: ["Vne 172", "Vy 90"]. Which are on is a choice the pilot
+    /// made on the Timer and References window, and nothing else reports it.
+    ///
+    /// ⚠️ The values come from the PFD's own V-speed settings, never off the tape. A bug on the moving tape draws its letter
+    /// alone; its number is only drawn while the airspeed is below the tape. The setting names and the order of
+    /// precedence (the pilot's value, the FMS's, the aircraft's) are the published source's (VSpeedUserSettingUtils.activeValue).
+    A.speedBugs = function () {
+        var found = [];
+        try {
+            var pfd = document.querySelector("wtg1000-pfd"), store = pfd && pfd.vSpeedSettingManager;
+            if (!store) return found;
+            var setting = function (kind, name) {
+                var s = store.tryGetSetting("vSpeed" + kind + "_" + name);
+                return s ? s.get() : undefined;
+            };
+            // The tape can leave out a V-speed the aircraft has: its own list of bugs says which it draws.
+            var drawn = null;
+            try { drawn = pfd.airframeOptions.airspeedIndicatorConfig.vSpeedBugConfigs.map(function (b) { return b.name; }); }
+            catch (e) { drawn = null; }
+            store.vSpeedGroups.forEach(function (group) {
+                group.vSpeedDefinitions.forEach(function (def) {
+                    if (drawn && drawn.indexOf(def.name) < 0 || setting("Show", def.name) !== true) return;
+                    var user = setting("UserValue", def.name), fms = setting("FmsValue", def.name);
+                    var knots = user >= 0 ? user : fms > 0 ? fms : setting("DefaultValue", def.name);
+                    if (!(knots > 0)) return;
+                    // "VNE" is one word to a screen reader's ear as "Vne", like the others.
+                    var label = String(def.label || def.name);
+                    if (/^V[A-Z0-9]{1,4}$/i.test(label)) label = "V" + label.slice(1).toLowerCase();
+                    found.push({ label: label, knots: Math.round(knots) });
+                });
+            });
+        } catch (e2) { return []; }
+        return found.sort(function (a, b) { return b.knots - a.knots; }).map(function (b) { return b.label + " " + b.knots; });
+    };
+
     A.pfdWindows = function () {
         var out = [];
 
@@ -685,20 +759,8 @@
             if (pv) out.push("Altimeter setting: " + pv);
         }
 
-        // Which V-speed bugs the airspeed tape is showing. The DA40's own references -
-        // Vne, Vg, Vy, Vx, Vr - are set on the Timer/References window, and which are
-        // ENABLED is a choice the pilot made that nothing else reports back.
-        var bugs = shown(".airspeed-vspeed-bug-container");
-        if (bugs) {
-            var names = { NE: "Vne", G: "Vg", Y: "Vy", X: "Vx", R: "Vr" };
-            var listed = [];
-            var raw = A.fieldsOf(bugs).split(/[,\s]+/);
-            for (var r2 = 0; r2 < raw.length; r2++) {
-                var n = raw[r2].trim();
-                if (n && names[n]) listed.push(names[n]);
-            }
-            if (listed.length) out.push("Speed bugs shown: " + listed.join(", "));
-        }
+        var bugs = A.speedBugs();
+        if (bugs.length) out.push("Speed bugs: " + bugs.join(", "));
 
         // The transponder in words: code, mode and whether it is identing. The display
         // abbreviates - "XPDR 1000 STBY". The code is spelt out so a screen reader reads four
@@ -1309,6 +1371,33 @@
         return owned;
     };
 
+    /// The flight plan page's VNV profile, a line for each value it has: a blank one is no line. The boxes are the
+    /// published source's (MFDFPLVNavProfile). The time box is headed TOD or BOD, whichever comes next.
+    /// ⚠️ The window's softkey read-back leaves these names out as moving by themselves (G1000Changes.ChangesOnItsOwn).
+    A.vnvLines = function (box) {
+        var out = [];
+        function value(sel) {
+            var t = A.tidy(spacedText(box.querySelector(sel)));
+            return /\d/.test(t) ? t : "";
+        }
+        function add(name, v) { if (v) out.push(name + ": " + v); }
+
+        var fix = A.tidy(spacedText(box.querySelector(".mfd-fpl-vnav-wpt > span")));
+        if (!fix.replace(/blank/g, "").trim()) fix = "";
+        add("Waypoint", [fix, value(".mfd-fpl-vnav-tgtalt")].filter(function (x) { return x; }).join(", "));
+
+        // "17:26" is minutes and seconds; an hour or more is drawn "1+05".
+        var time = value(".mfd-fpl-vnav-tod .mfd-fpl-vnav-value").replace(/^(\d+)\s*\+\s*(\d+)$/, "$1 h $2 min");
+        var bottom = /BOD/.test(text(box.querySelector(".mfd-fpl-vnav-tod > label")));
+        add(bottom ? "Bottom of descent" : "Top of descent", time && "in " + time);
+
+        add("Target vertical speed", value(".mfd-fpl-vnav-tgtvs .mfd-fpl-vnav-value"));
+        add("Path angle", value(".mfd-fpl-vnav-fpa > span"));
+        add("Required vertical speed", value(".mfd-fpl-vnav-vsreq .mfd-fpl-vnav-value"));
+        add("Vertical deviation", value(".mfd-fpl-vnav-vdev .mfd-fpl-vnav-value"));
+        return out;
+    };
+
     // Every box of labelled rows under one root, as "Title:" then its rows indented.
     //
     // Shared between pages and dialogs, because the G1000 builds both the same way. A box's
@@ -1328,7 +1417,9 @@
             if (!visible(box)) continue;
 
             var boxTitle = text(box.querySelector(".groupbox-title"));
-            var boxLines = A.rowsOf(box);
+            var vnv = box.querySelector(".mfd-fpl-vnav") ? A.vnvLines(box) : null;
+            if (vnv && !vnv.length) { lines.push((boxTitle || "VNV Profile") + ": none"); continue; }
+            var boxLines = vnv || A.rowsOf(box);
 
             // An empty box is still drawn, so it is read as its title plus ", empty": the
             // Intersection page's "Reference VOR", the NDB page's "Frequency" and the flight
@@ -1786,6 +1877,24 @@
         return !!(box && classList(box).indexOf("completed") >= 0);
     };
 
+    /// A checklist line that is no action, as { text, heading }. The aircraft's own LEGEND checklist gives the symbols:
+    /// ">" is a first level decision, "?" a second level one and "#" a third, and as many of the symbol as there are
+    /// possible conditions, so ">> If in green range:" is one of two at the first level.
+    ///
+    /// Only a line with a symbol is a condition. The same bold type without one is a heading ("RESTART", "During flight:"),
+    /// unless it is a whole sentence; and a WARNING, CAUTION or NOTE already says what it is.
+    A.checklistNote = function (item, words) {
+        var m = /^(>+|\?+|#+)\s*(.+)$/.exec(words);
+        if (m) {
+            var level = ">?#".indexOf(m[1].charAt(0)) + 1;
+            return { text: "condition" + (level > 1 ? " level " + level : "") + (m[1].length > 1 ? ", one of " + m[1].length : "") + ": " + m[2],
+                     heading: false };
+        }
+        if (/^(WARNING|CAUTION|NOTE)\b/i.test(words)) return { text: words, heading: false };
+        if (item.querySelector(".Da40-checklist-subtitle, .Da40-checklist-section-title") && !/\.$/.test(words)) return { text: words, heading: true };
+        return { text: "note: " + words, heading: false };
+    };
+
     A.checklistPage = function (p) {
         // A selection popup sits ON TOP of the page, so it must be answered first or the
         // pilot is read the checklist behind the list they are actually navigating.
@@ -1816,15 +1925,7 @@
                 // to the pause it is drawn to be.
                 var line = raw.replace(/\.{2,}/g, " ... ").replace(/\s+/g, " ").trim();
 
-                // A note is not an action, and saying so stops a condition being read as
-                // something to do. A CONDITION ("> If ECU A caution persists:", "# If
-                // additional engine problems are observed:") is its own kind of line: the
-                // marker is the checklist's typography for it, and is said as the word.
-                if (!box) {
-                    line = item.querySelector(".Da40-checklist-subtitle")
-                        ? "condition: " + line.replace(/^[>#]\s*/, "")
-                        : "note: " + line;
-                }
+                if (!box) line = A.checklistNote(item, line).text;
 
                 var cls = classList(item);
                 if (cls.indexOf("checklist-focus") >= 0) line += " (current)";
@@ -3473,9 +3574,21 @@
 
             // ⚠️ A PFD window is a SUBVIEW and an MFD page is not (DA40G-7): opened the other
             // way it is registered but never shown.
-            vs.open(key, A.side() === "PFD");
+            var opened = vs.open(key, A.side() === "PFD");
+            if (/ChecklistPage$/.test(key)) A.M.pushChecklistKeys(opened || A.M.view());
             return "ok";
         } catch (e) { return "error " + e; }
+    };
+
+    /// ⚠️ The checklist page does not put up its own softkeys (DA40G-42). Every other page does as it opens; the aircraft's
+    /// Checklist softkey opens this one and then pushes its menu (Group, Checklist, Check, Exit, EMER), and without that
+    /// the page before leaves its keys here. The NG's plugin and the XLS's are alike. Pushed once: a page opened again over
+    /// itself has the menu already.
+    A.M.pushChecklistKeys = function (page) {
+        try {
+            var menus = page.props.menuSystem, menu = menus.getMenu("da40-checklist"), stack = menus.menuStack || [];
+            if (menu && stack[stack.length - 1] !== menu) menus.pushMenu("da40-checklist");
+        } catch (e) { }                                  // the page is open all the same
     };
 
     /// The hold dialog's heading, "Hold South of MTL": which side of the fix the hold is on.
@@ -3874,8 +3987,9 @@
     };
 
     // ---------------------------------------------------------------- PFD rows
-    /// The messages, the autopilot's modes and the navigation source.
-    A.pushMessagesAndModes = function (rows) {
+    /// The messages, the autopilot's modes and the navigation source. <paramref name="forWindow"/>: the modes a line each
+    /// (A.modeRows), for the window; without it, the one row the CAS watcher reads.
+    A.pushMessagesAndModes = function (rows, forWindow) {
         var cas = A.cas();
         rows.push("CAS messages: " + (cas.length === 0 ? "none" : cas.length));
         for (var i = 0; i < cas.length; i++) {
@@ -3895,13 +4009,18 @@
             for (var am = 0; am < alerts.length; am++) rows.push("  " + alerts[am]);
         }
 
-        var f = A.fma();
-        // Lateral before vertical, which is the order the strip is drawn in.
-        // The yaw damper sits with the autopilot, so the vertical target stays the LAST
-        // field - the CAS watcher strips it from its comparison (see A.fma).
-        var modes = [f.autopilot, f.yawDamper, f.lateral, f.vertical]
-            .filter(function (x) { return x; });
-        rows.push("Autopilot: " + (modes.length ? modes.join(", ") : "off"));
+        if (forWindow) {
+            A.modeRows().forEach(function (row) { rows.push(row); });
+        } else {
+            // ⚠️ A CONTRACT with G1000CasWatcher, which speaks the mode changes from this one row (DA40G-41).
+            var f = A.fma();
+            // Lateral before vertical, which is the order the strip is drawn in.
+            // The yaw damper sits with the autopilot, so the vertical target stays the LAST
+            // field - the CAS watcher strips it from its comparison (see A.fma).
+            var modes = [f.autopilot, f.yawDamper, f.lateral, f.vertical]
+                .filter(function (x) { return x; });
+            rows.push("Autopilot: " + (modes.length ? modes.join(", ") : "off"));
+        }
 
         var n = A.nav();
         rows.push("Navigation source: " + (n.source || "not shown")
@@ -4281,7 +4400,8 @@
         [".timerref-timer-container", "Timer"], [".timerref-timer-updown", "Timer direction"],
         [".timerref-mins-toggle", "Minimums"], [".timerref-mins-value", "Minimums altitude"],
         [".ADFDME-standby-adf", "ADF standby"], [".ADFDME-adf-select-toggle", "ADF mode"], [".ADFDME-dme-select-toggle", "DME mode"],
-        [".pfd-setup-mode-toggle", "Light"], [".pfd-dto-course", "Course"]
+        [".pfd-setup-mode-toggle", "Light"], [".pfd-dto-course", "Course"],
+        [".mfd-fpl-vnav-fpa", "VNV path angle"]             // a spin button, listed apart from its box
     ];
     A.W.ownName = function (el) {
         if (!el || !el.closest) return "";
@@ -4312,6 +4432,8 @@
         // A control that is a whole titled box takes the cursor and does nothing with it; its
         // words come with the page's.
         if (isNewer && !input && el.querySelector(".groupbox-title")) return null;
+        // The VNV profile leaves a value it has not got out (A.vnvLines), and with no profile there is no angle to step.
+        if (A.W.closest(el, ".mfd-fpl-vnav-fpa") && !/\d/.test(text(el))) return null;
         if (typeof c.getIsVisible === "function" && !c.getIsVisible()) return null;
 
         // A field with a box and no label of its own takes the box's name: "Transition: VECTORS".
@@ -4347,8 +4469,8 @@
             var words = text(box || check).replace(/\s*\.{2,}\s*/g, " ... ").replace(/\s+/g, " ").trim();
             if (!words) return null;
             if (box) { o.state = A.checklistItemDone(check) ? "checked" : "not checked"; return A.W.line(id, "check", words, o); }
-            return A.W.line(0, "text", check.querySelector(".Da40-checklist-subtitle")
-                ? "condition: " + words.replace(/^[>#]\s*/, "") : "note: " + words, {});
+            var note = A.checklistNote(check, words);
+            return A.W.line(0, "text", note.text, { state: note.heading ? "heading" : "" });
         }
         if (A.W.closest(el, ".checklist-category")) return A.W.line(id, "combo", "Checklist group: " + text(el), o);
         if (A.W.closest(el, ".checklist-title")) return A.W.line(id, "combo", "Checklist: " + text(el), o);
@@ -4619,7 +4741,7 @@
 
     A.W.instrumentRows = function () {
         var rows = [];
-        A.pushMessagesAndModes(rows);
+        A.pushMessagesAndModes(rows, true);
         return rows.concat(A.pfdWindows());
     };
 
@@ -4648,14 +4770,24 @@
         return (root && text(root.querySelector("h1"))) || "Window";
     };
 
+    /// What is said when a window opens in place of "<title> page open", "" for the usual words. The checklist lists open one
+    /// after the other, and a group's checklists say which group: the page behind them names it already.
+    A.W.opening = function () {
+        var key = A.W.viewKey();
+        if (/ChecklistCategorySelectionPopup$/.test(key)) return "Choose a checklist group";
+        if (!/ChecklistSelectionPopup$/.test(key)) return "";
+        var group = text(document.querySelector(".checklist-category"));
+        return "Choose a checklist" + (group ? ", " + A.tidy(group) : "");
+    };
+
     /// The display as typed lines, a JSON string:
-    /// { ok, dark, startup, cursor, side, view, page, title, over, question, lines, softkeys, extra },
+    /// { ok, dark, startup, cursor, side, view, page, title, opening, over, question, lines, softkeys, extra },
     /// a line being { id, kind, text, dim, cur, state }. `lines` is the page, or the window open
     /// over it alone; `extra` the radios, the gauges and, under a PFD window, its instruments.
     A.winRead = function () {
         try {
             var r = { ok: true, dark: !A.powered(), startup: false, cursor: false, side: A.side(), view: "", page: "", title: "",
-                      over: false, question: "", lines: [], softkeys: [], extra: [] };
+                      opening: "", over: false, question: "", lines: [], softkeys: [], extra: [] };
             if (r.dark) return JSON.stringify(r);
 
             var starting = r.side === "MFD" ? A.startup() : null;
@@ -4673,6 +4805,7 @@
             r.over = !!r.view && r.view !== r.page;
             r.cursor = A.M.cursor() === true;
             r.title = A.W.title(view, r.over);
+            if (r.over) r.opening = A.W.opening();
 
             if (view && (r.over || r.side === "MFD")) {
                 r.lines = A.W.contentLines(view, r.over);

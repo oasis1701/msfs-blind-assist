@@ -62,7 +62,8 @@ public static class G1000Changes
     {
         "Time" or "Information bar" or "Data bar" or "Active waypoint" or "Wind" or "Cross track"
             or "Localizer" or "Course" or "Vertical deviation" or "Glideslope" or "Glidepath" or "Glidepath preview" or "Vertical path"
-            or "DME" or "CAS messages" or "Alert messages" or "Waypoint alert" => true,   // the last, a turn countdown
+            or "DME" or "CAS messages" or "Alert messages" or "Waypoint alert"   // the last, a turn countdown
+            or "Waypoint" or "Top of descent" or "Bottom of descent" or "Target vertical speed" or "Required vertical speed" => true,   // the VNV profile's
         _ => name.StartsWith("Bearing pointer", StringComparison.Ordinal)
     };
 }

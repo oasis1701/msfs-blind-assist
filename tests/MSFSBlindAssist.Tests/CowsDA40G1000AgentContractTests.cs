@@ -59,6 +59,36 @@ public class CowsDA40G1000AgentContractTests
         Assert.Contains("MSFSBA_DISP_INSTALLED", Agent(), StringComparison.Ordinal);
     }
 
+    /// <summary>The CAS watcher speaks the mode changes from one "Autopilot: " row of the polled rows. The window's mode lines
+    /// are split and must stay the window's: fed "Autopilot: AP" alone, the watcher would say no mode at all (DA40G-41).</summary>
+    [Fact]
+    public void TheModeLinesAreSplitForTheWindowAlone()
+    {
+        string agent = Agent();
+        static string Body(string agent, string name)
+        {
+            var m = Regex.Match(agent, Regex.Escape(name) + @" = function \([^)]*\) \{(.*?)\r?\n    \};", RegexOptions.Singleline);
+            Assert.True(m.Success, name + " not found");
+            return m.Groups[1].Value;
+        }
+        Assert.Contains("A.pushMessagesAndModes(rows);", Body(agent, "A.pfdRows"), StringComparison.Ordinal);
+        Assert.Contains("A.pushMessagesAndModes(rows, true);", Body(agent, "A.W.instrumentRows"), StringComparison.Ordinal);
+        Assert.Contains(@"rows.push(""Autopilot: "" + (modes.length ? modes.join("", "") : ""off""))", Body(agent, "A.pushMessagesAndModes"), StringComparison.Ordinal);
+
+        // That row, through the watcher: what is spoken for it is what it always was.
+        var said = new GatedSpeechCapture();
+        var watcher = new MSFSBlindAssist.Aircraft.G1000.G1000CasWatcher("test", () => false);
+        watcher.Arm(said);
+        void Row(string modes) => watcher.ProcessRows(new() { "CAS messages: none", "Autopilot: " + modes });
+        Row("AP, HDG, FLC, ALTS armed, target 85 KT");
+        Row("AP, HDG, GPS armed, FLC, ALTS armed, target 85 KT");
+        Row("AP, HDG, GPS armed, FLC, ALTS armed, target 90 KT");
+        Row("AP, GPS, VS, ALTS armed, target 500 FPM down");
+        Row("GPS, ALT, target 3000 FT");
+        Row("off");
+        Assert.Equal(new[] { "Autopilot GPS armed.", "Autopilot GPS, VS.", "Flight director GPS, ALT." }, said.All);
+    }
+
     [Fact]
     public void NoFunctionIsDefinedTwiceOnTheAgent()
     {

@@ -108,15 +108,23 @@ You never work the G1000's own cursor. Arrow to a line and press Enter, and BA p
 
 **To set an altitude on a waypoint**, type a slash and the feet, for example `/5000`, and press Enter on its line. A slash alone removes the altitude. The word "blank" on a waypoint line stands for a course, distance or altitude the G1000 does not have.
 
+**To check the descent**, read the lines under *"Active VNV Profile"* near the end of the flight plan page: the next waypoint with an altitude, the time to the top of descent, the target and required vertical speeds and how far you are off the path. *"VNV path angle"* is a line of its own above them, and = and Minus change it. With no descent to fly you hear *"Active VNV Profile: none"*.
+
 **To load a SimBrief plan**, press **Alt+F** and then **Page Down** for the Flight Plan Catalog. Press Enter on your flight to select it, press **Alt+K** and Enter on Activate, then go back to the main list and press Enter on OK.
 
 **To load a procedure**, press **Alt+P** and choose Select Approach, Select Arrival or Select Departure. Pick from the lists that open, check the page, and press Enter on *Load?* near its end.
+
+**To read the aircraft's own checklists**, choose Checklist, EIS in the Go to page box. Enter on *Checklist group* or *Checklist* opens a list to choose from, and Enter on an item ticks it. **For the emergency checklists**, press **Alt+K** on that page and Enter on EMER, which opens the emergency landing list. For the others, press Enter on *Checklist group*: the emergency groups are at the top.
+
+A line that starts with *"condition"* says when the lines under it apply. *"One of 2"* means there are two such conditions to choose between, and *"level 2"* or *"level 3"* is a condition within the one above.
 
 ### What you will hear {#da40-g1000-hear}
 
 After you press something you hear once what changed, or *"no change"*. A small window says so when it opens and closes, for example *"Nearest Airports page open"* and *"Nearest Airports page closed"*, and a question is read out as it opens. To hear a question again, press Up Arrow from its first button.
 
-The PFD's list says where the navigation needles are, in dots, by the side the pointer is on: *"Localizer: pointer 0.4 dots right"* means the localizer is to your right, and *"Glideslope: pointer 1.3 dots above"* means the glideslope is above you. On a VOR or GPS the first line is *"Course"*, and on a GPS approach the second is *"Glidepath"*. These lines are for reading; BA does not speak them as they move.
+The PFD's list gives the autopilot's modes a line each: *"Autopilot: AP"* (or FD when only the flight director is on), *"Lateral: HDG, GPS armed"*, *"Vertical: FLC, ALTS armed"* and, while it holds a speed, *"Speed target: 85 KT"*. The speed bugs that are switched on come with their values, for example *"Speed bugs: Vne 172, Vy 90, Vg 88, Vx 72, Vr 67"*.
+
+The PFD's list also says where the navigation needles are, in dots, by the side the pointer is on: *"Localizer: pointer 0.4 dots right"* means the localizer is to your right, and *"Glideslope: pointer 1.3 dots above"* means the glideslope is above you. On a VOR or GPS the first line is *"Course"*, and on a GPS approach the second is *"Glidepath"*. These lines are for reading; BA does not speak them as they move.
 
 The CAS messages (warnings, cautions and advisories) are spoken as they appear, whether or not a window is open, and Output **Alt+E** reads the ones showing now. Mode changes on the flight mode annunciator are spoken as they happen, naming the autopilot's modes when it is engaged and the flight director's when it is not. When the autopilot engages or disconnects, or the flight director comes on, you hear all the modes. After that you hear only what changed, for example *"Flight director LOC armed, GS armed"* when you arm the approach, *"Autopilot GS"* when the glideslope captures, or *"Autopilot LOC disarmed, GS disarmed"* when armed modes go without capturing. Mode changes wait for whatever is being said to finish; a new warning or caution is still spoken at once. When the G1000 changes the course source by itself, as it does from GPS to LOC on an ILS, you hear the new source before the mode change it causes, for example *"Navigation source LOC1"*. When you switch the CDI with its softkey, the new course is said after the new source, never over it. When the flight plan sequences you hear the waypoint, for example *"Passing SOXOM. Next VEKIN, 14 miles."*; BA never makes the radio call for you. Untick **Waypoint Passing Call** in the Monitor Manager to silence it; Output **Ctrl+W** still reads the active waypoint.
 

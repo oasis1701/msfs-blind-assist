@@ -92,6 +92,41 @@ test('flight plan follows activeFplRef, not the first copy', () => {
   assert.equal(g.A.W.entry(find(r, 'MTL').id).c,g.live[1].legs[0]);
 });
 
+/** The flight plan page with its VNV profile, as the published source draws it (MFDFPLVNavProfile.tsx). */
+function vnv(o) {
+  const g = plan(), none = '_ _ _ _ _';
+  const cell = (cls, label, v, unit) => F.el('div.mfd-fpl-vnav-' + cls, [F.el('label', label), F.el('div.mfd-fpl-vnav-value', unit ? [F.el('span', v), F.el('span', unit)] : v)]);
+  const angle = F.el('span.supplied-value', o.fpa || '_ _ _ _°');
+  const fpa = new F.HwItem(angle, { fpa: F.subject(3), onChanged() {} });
+  g.page.hwRoot.register(new F.HardwareUiControl({}, [fpa]));
+  g.page.element.appendChild(F.groupbox('Active VNV Profile', F.el('div', [
+    F.el('div.mfd-fpl-vnav.row-1', [F.el('div.mfd-fpl-vnav-wpt', [F.el('label', 'WPT'), F.el('span', o.wpt || '_ _ _ _ _ _ _ _ _ _ _ _')]),
+      F.el('div.mfd-fpl-vnav-tgtalt', [F.el('span', o.alt || none), F.el('span', 'FT')]), cell('tod', o.label || 'TOD', o.time || '_ _ : _ _')]),
+    F.el('div.mfd-fpl-vnav.row-2', [cell('tgtvs', 'VS TGT', o.tgt || none, 'FPM'), F.el('div.mfd-fpl-vnav-fpa', [F.el('label', 'FPA'), angle])]),
+    F.el('div.mfd-fpl-vnav.row-3', [cell('vsreq', 'VS REQ', o.req || none, 'FPM'), cell('vdev', 'V DEV', o.dev || none, 'FT')])])));
+  const r = g.read();
+  return { g, r, box: r.lines.filter(l => !['leg', 'blank'].includes(l.kind) && !/^(Origin|Enroute|Destination)/.test(l.text)).map(l => [l.text, l.kind]) };
+}
+
+test('the VNV profile is a line for each value, in words, and a blank value is no line', () => {
+  assert.deepStrictEqual(vnv({ wpt: 'ABQ', alt: '9500', time: '17:26', tgt: '-666', fpa: '-3.0°' }).box, [
+    ['VNV path angle: -3.0°', 'spin'], ['Active VNV Profile:', 'text'], ['Waypoint: ABQ, 9500 FT', 'text'], ['Top of descent: in 17:26', 'text'],
+    ['Target vertical speed: -666 FPM', 'text']]);
+  assert.deepStrictEqual(vnv({ wpt: 'MTL', alt: '2500', label: 'BOD', time: '3:05', tgt: '-666', fpa: '-3.0°', req: '-640', dev: '-120' }).box.slice(2).map(l => l[0]), [
+    'Waypoint: MTL, 2500 FT', 'Bottom of descent: in 3:05', 'Target vertical speed: -666 FPM', 'Required vertical speed: -640 FPM', 'Vertical deviation: -120 FT']);
+  assert.ok(vnv({ wpt: 'ABQ', alt: '9500', time: '1+05' }).box.some(l => l[0] === 'Top of descent: in 1 h 05 min'));
+});
+
+test('with no VNV profile one line says so, and there is no angle to step', () => {
+  assert.deepStrictEqual(vnv({}).box, [['Active VNV Profile: none', 'text']]);
+});
+
+test('the VNV path angle is stepped with the knob', () => {
+  const { g, r } = vnv({ wpt: 'ABQ', fpa: '-3.0°' });
+  assert.deepStrictEqual(g.act(find(r, 'VNV path angle').id, 'inc'), { ok: true });
+  assert.deepStrictEqual(g.keys, ['AS1000_MFD_FMS_Upper_INC']);
+});
+
 test('an open choice list is the only content', () => {
   const g = setup();
   g.service.open(F.choiceList(['Celsius', 'Fahrenheit'], 1));
@@ -216,6 +251,56 @@ test('checklist items are check lines, notes are text', () => {
   assert.ok(texts(r).includes('Checklist: BEFORE START'));
 });
 
+/** A checklist page of these rows: [class, words]. The rows as both plugins draw them. */
+function checklist(rows) {
+  const g = F.start('MFD');
+  const page = new F.View('Da40NgChecklistPage', F.el('div.mfd-page.open'));
+  const list = new F.HwList(rows.map(([cls, t]) => {
+    const e = F.el('div.Da40-checklist-item-display', F.el('div.' + cls, t)), c = new F.HwItem(e);
+    c.itemRef = F.ref(e); delete c.el; return c;
+  }), 'Da40-checklist-display-list');
+  page.hwRoot = list; page.listRef2 = F.ref(list);
+  page.element.appendChild(F.el('div.Da40-checklist-page-container', [F.el('div.checklist-category', 'EMERGENCY LANDING  and Other EMERGENCIES'),
+    F.el('div.checklist-title', 'LEGEND'), list.element]));
+  g.service.setPage(page);
+  return g;
+}
+
+test('a checklist line is a condition only with its symbol, a heading in bold without one, and no note says it is a warning', () => {
+  const sub = 'Da40-checklist-subtitle';
+  const cases = [
+    [sub, '> If ECU A caution persists:', 'condition: If ECU A caution persists:', ''],
+    [sub, '>> If in green range:', 'condition, one of 2: If in green range:', ''],
+    [sub + '.indent1', '? If VOLTS LOW caution light still ON:', 'condition level 2: If VOLTS LOW caution light still ON:', ''],
+    [sub + '.indent2', '?? During climb:', 'condition level 2, one of 2: During climb:', ''],
+    [sub + '.indent3', '# If no success:', 'condition level 3: If no success:', ''],
+    [sub, 'RESTART', 'RESTART', 'heading'],
+    [sub, 'Clearing procedure:', 'Clearing procedure:', 'heading'],
+    [sub, 'I accept the terms and conditions.', 'note: I accept the terms and conditions.', ''],
+    ['Da40-checklist-section-title', 'APPROACH', 'APPROACH', 'heading'],
+    ['Da40-checklist-warning', 'WARNING: Be prepared for engine fail', 'WARNING: Be prepared for engine fail', ''],
+    ['Da40-checklist-note', 'NOTE: Expect failure of the pitot-static-system', 'NOTE: Expect failure of the pitot-static-system', ''],
+    ['Da40-checklist-text', 'On final:', 'note: On final:', '']
+  ];
+  const r = checklist(cases.map(c => c.slice(0, 2))).read();
+  // Each once: the page's own text says none of them a second time.
+  assert.deepStrictEqual(r.lines.filter(l => !/^Checklist/.test(l.text)).map(l => [l.text, l.kind, l.state, l.id]), cases.map(c => [c[2], 'text', c[3], 0]));
+});
+
+test('the checklist lists say what to choose, and which group\'s checklists they are', () => {
+  const g = checklist([['Da40-checklist-text', 'On final:']]);
+  assert.equal(g.read().opening, '');
+  for (const [view, opening, title] of [['Da40NgChecklistCategorySelectionPopup', 'Choose a checklist group', 'Checklist groups'],
+    ['Da40ChecklistSelectionPopup', 'Choose a checklist, EMERGENCY LANDING and Other EMERGENCIES', 'Checklists'], ['WptInfo', '', undefined]]) {
+    const v = new F.View(view, F.el('div.popout-dialog'));
+    g.service.open(v);
+    const r = g.read();
+    assert.equal(r.opening, opening);
+    if (title) assert.equal(r.title, title);
+    v.close();
+  }
+});
+
 test('the same control keeps its id across reads and a new control gets a new one', () => {
   const g = plan();
   const first = find(g.read(), 'MTL').id;
@@ -258,6 +343,72 @@ test('the PFD at rest lists its messages, modes and instruments; a window sends 
   assert.deepStrictEqual(texts(r), ['OK']);
   assert.ok(r.extra.some(l => l.text === 'Caution: PITOT HT OFF'));
   assert.ok(r.extra.some(l => l.kind === 'baro'));
+});
+
+/** The mode strip as the published source draws it (Fma.tsx, FmaApSlot.tsx): a mode, its armed modes and a target, each in its own box. */
+function fma(o) {
+  const g = F.start('PFD');
+  const labels = F.el('div#CenterBarBottomMiddle' + (o.ap ? '.fma-ap-displayed' : ''), [F.el('span.fma-ap-label', 'AP'), F.el('span.fma-yd-label', 'YD')]);
+  if (!o.ap) labels.children[0].style.display = 'none';
+  if (!o.yd) labels.children[1].style.display = 'none';
+  const arrow = g.doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+  if (o.arrow) arrow.setAttribute('transform', o.arrow === 'down' ? 'rotate(180,6,10)' : 'rotate(0,6,10)'); else arrow.setAttribute('class', 'hide-element');
+  g.doc.body.appendChild(F.el('div#NavComBoxCenter', [
+    F.el('div#CenterBarBottomLeft', [F.el('div.lateral-armed-mode', o.latArmed || ''), F.el('div.lateral-active-mode', F.el('span', o.lat || ''))]),
+    labels,
+    F.el('div.fma-ap-vertical-modes', [F.el('div.activeVerticalMode', F.el('span', o.vert || ' ')), F.el('div.verticalModeArrow', arrow),
+      F.el('div.verticalModeValue', o.value || ''), F.el('div.verticalModeUnits', o.units || ''), F.el('div.right', o.armed || ' '), F.el('div.right', o.appr || ' ')])]));
+  return g;
+}
+
+// `fed` is the one row the CAS watcher speaks the mode changes from: exactly the words it had before the window's lines were split.
+for (const [what, o, lines, fed] of [
+  ['a speed target is a line of its own', { ap: true, lat: 'HDG', latArmed: 'GPS', vert: 'FLC', armed: 'ALTS', value: '85', units: 'KT' },
+    ['Autopilot: AP', 'Lateral: HDG, GPS armed', 'Vertical: FLC, ALTS armed', 'Speed target: 85 KT'], 'Autopilot: AP, HDG, GPS armed, FLC, ALTS armed, target 85 KT'],
+  ['a vertical speed stays with its mode', { ap: true, lat: 'GPS', vert: 'VS', armed: 'ALTS', value: '500', units: 'FPM', arrow: 'down' },
+    ['Autopilot: AP', 'Lateral: GPS', 'Vertical: VS, target 500 FPM down, ALTS armed'], 'Autopilot: AP, GPS, VS, ALTS armed, target 500 FPM down'],
+  ['modes without AP are the flight director\'s', { lat: 'ROL', latArmed: 'LOC', vert: 'ALT', appr: 'GS', value: '3000', units: 'FT' },
+    ['Autopilot: FD', 'Lateral: ROL, LOC armed', 'Vertical: ALT, target 3000 FT, GS armed'], 'Autopilot: ROL, LOC armed, ALT, GS armed, target 3000 FT'],
+  ['the yaw damper is with the autopilot', { ap: true, yd: true, lat: 'ROL', vert: 'PIT' },
+    ['Autopilot: AP, YD', 'Lateral: ROL', 'Vertical: PIT'], 'Autopilot: AP, YD, ROL, PIT'],
+  ['nothing on says off and none', {}, ['Autopilot: off', 'Lateral: none', 'Vertical: none'], 'Autopilot: off']
+]) {
+  test('the PFD\'s mode lines: ' + what, () => {
+    const g = fma(o);
+    const said = texts(g.read()).filter(t => /^(Autopilot|Lateral|Vertical|Speed target): /.test(t));
+    assert.deepStrictEqual(said, lines);
+    const rows = g.rows().rows;
+    assert.deepStrictEqual(rows.filter(r => /^Autopilot: /.test(r)), [fed]);
+    assert.ok(!rows.some(r => /^(Lateral|Vertical|Speed target): /.test(r)), JSON.stringify(rows));
+  });
+}
+
+/** The PFD's V-speed settings (VSpeedUserSettingManager): [name, label, default, { show, user, fms }]. */
+function vspeeds(g, speeds, bugs) {
+  const settings = {};
+  speeds.forEach(([name, , knots, o]) => Object.assign(settings, { ['vSpeedShow_' + name]: !(o && o.show === false), ['vSpeedDefaultValue_' + name]: knots,
+    ['vSpeedUserValue_' + name]: o && o.user !== undefined ? o.user : -1, ['vSpeedFmsValue_' + name]: o && o.fms !== undefined ? o.fms : -1 }));
+  const pfd = g.doc.querySelector('wtg1000-pfd');
+  pfd.vSpeedSettingManager = {
+    vSpeedGroups: new Map([['', { name: '', vSpeedDefinitions: speeds.map(([name, label, defaultValue]) => ({ name, label, defaultValue })) }]]),
+    tryGetSetting: n => n in settings ? F.subject(settings[n]) : undefined
+  };
+  if (bugs) pfd.airframeOptions = { airspeedIndicatorConfig: { vSpeedBugConfigs: bugs.map(name => ({ name })) } };
+  return texts(g.read()).filter(t => /^Speed bugs/.test(t));
+}
+
+test('the speed bugs give their values from the instrument\'s own settings, the fastest first', () => {
+  const DA40 = [['VNE', 'VNE', 172], ['Vg', 'Vg', 88], ['Vy', 'Vy', 90], ['Vx', 'Vx', 72], ['Vr', 'Vr', 67]];
+  // The tape is drawn as it is in flight, letters only: nothing is read off it.
+  const g = F.start('PFD');
+  g.doc.body.appendChild(F.el('div.airspeed-vspeed-bug-container', F.el('div.airspeed-vspeed-bug-icon-label', 'Y')));
+  assert.deepStrictEqual(vspeeds(g, DA40), ['Speed bugs: Vne 172, Vy 90, Vg 88, Vx 72, Vr 67']);
+  // The pilot's own value stands before the aircraft's, a bug that is off or has no value is left out, and so is a speed with no bug.
+  assert.deepStrictEqual(vspeeds(F.start('PFD'), [['Vr', 'Vr', 67, { user: 70 }], ['Vy', 'Vy', 90, { show: false }], ['Vx', 'Vx', 0], ['Vfe', 'Vfe', 110]], ['Vr', 'Vy', 'Vx']),
+    ['Speed bugs: Vr 70']);
+  assert.deepStrictEqual(vspeeds(F.start('PFD'), [['Vr', 'Vr', 67, { show: false }]]), []);
+  assert.ok(!texts(g.read()).some(t => /bugs shown/.test(t)));
+  assert.ok(!texts(F.start('PFD').read()).some(t => /^Speed bugs/.test(t)), 'no settings, no row');
 });
 
 // The needles as the published source draws them (CourseNeedles, HSIMapCourseDeviation, VerticalDeviation): pictures moved by a

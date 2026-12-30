@@ -60,7 +60,10 @@ public sealed class G1000Place
     /// <summary>A question's own line was spoken as it opened, so the pilot starts on its first answer, with the question above.</summary>
     private static int Landing(G1000Screen screen)
     {
-        for (int i = 0; i < screen.Lines.Count; i++)
+        // The checklist groups begin with the emergency ones, which are what a pilot opens the list in a hurry for: from the
+        // current group, further down, they would have to know to go up (2026-12-30).
+        bool fromTheTop = screen.View.EndsWith("ChecklistCategorySelectionPopup", StringComparison.Ordinal);
+        for (int i = 0; i < screen.Lines.Count && !fromTheTop; i++)
             if (screen.Lines[i] is { Kind: G1000Kind.Item, State: "pick", Current: true }) return i;
         if (screen.Question.Length > 0 && screen.Lines.Count > 1 && screen.Lines[0].Text == screen.Question) return 1;
         return screen.Lines.Count > 0 ? 0 : -1;

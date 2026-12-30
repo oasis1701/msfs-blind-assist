@@ -30,6 +30,12 @@ public class G1000ChangesTests
     [InlineData("Glideslope: pointer 1.3 dots above", "Glideslope: pointer 1.2 dots above")]
     [InlineData("Glidepath preview: pointer 1.0 dots below", "Glidepath preview: pointer 0.9 dots below")]
     [InlineData("Vertical path: pointer 0.5 dots above", "Vertical path: pointer 0.4 dots above")]
+    // The flight plan page's VNV profile runs on its own too.
+    [InlineData("Waypoint: ABQ, 9500 FT", "Waypoint: SAF, 7500 FT")]
+    [InlineData("Top of descent: in 17:26", "Top of descent: in 17:25")]
+    [InlineData("Bottom of descent: in 0:26", "Bottom of descent: in 0:25")]
+    [InlineData("Target vertical speed: -666 FPM", "Target vertical speed: -660 FPM")]
+    [InlineData("Required vertical speed: -640 FPM", "Required vertical speed: -650 FPM")]
     public void ANeedleIsNeverTheAnswer(string before, string after) =>
         Assert.Equal("Navigation source: LOC1", G1000Changes.First(
             Pfd(T(before), T("Navigation source: GPS")), Pfd(T(after), T("Navigation source: LOC1"))));

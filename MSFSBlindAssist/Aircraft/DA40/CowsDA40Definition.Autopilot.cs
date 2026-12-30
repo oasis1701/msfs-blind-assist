@@ -14,7 +14,7 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// not get a panel (DA40-22), but the GFC 700's buttons are not on the PFD or MFD bezel. They
 /// are a separate mode controller between the two screens, so there is no display page to
 /// drive them from. What the autopilot is doing still belongs to the display (the FMA, read
-/// by the PFD window as "Autopilot: ..."), and is not repeated here.
+/// by the PFD window's Autopilot, Lateral and Vertical lines), and is not repeated here.
 ///
 /// Approach is a push button, like the real key (DA40A-28). It sends the plain AP_APR_HOLD,
 /// so the G1000 decides what the press means against its own approach flag, and it reads

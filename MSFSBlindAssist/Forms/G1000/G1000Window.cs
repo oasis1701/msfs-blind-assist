@@ -346,8 +346,10 @@ public sealed partial class G1000Window : Form
 
     private string DarkSaid => $"The {_side} is off.";
 
-    /// <summary>The owner's words for a small window that opens over the page (2026-12-29), "" for one with no title.</summary>
-    private static string OpenSaid(G1000Screen window) => window.Title.Length > 0 ? window.Title + " page open" : "";
+    /// <summary>The owner's words for a small window that opens over the page (2026-12-29), "" for one with no title. The checklist
+    /// lists have words of their own: "Choose a checklist group".</summary>
+    private static string OpenSaid(G1000Screen window) =>
+        window.Opening.Length > 0 ? window.Opening : window.Title.Length > 0 ? window.Title + " page open" : "";
 
     private string NewsOf(G1000Screen? before, int selected, G1000Screen now, bool returned)
     {
