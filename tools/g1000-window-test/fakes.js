@@ -567,10 +567,12 @@ function radios(rows) {
   doc.body.appendChild(box.left); doc.body.appendChild(box.right);
 }
 
+/** A label ending in a star is dimmed. The light bar is in every key and drawn on one that is on (+) or off (-). */
 function softkeys(labels) {
   doc.body.appendChild(el('div.softkeys-container', labels.map(l => {
-    const dim = l.endsWith('*');
-    return el('div.softkey-tab' + (dim ? '.text-disabled' : ''), [el('div.softkey-tab-label', l.replace('*', '')), el('div.softkey-tab-value')]);
+    const dim = l.endsWith('*'), key = l.replace('*', ''), light = /[+-]$/.test(key) ? key.slice(-1) : '';
+    return el('div.softkey-tab' + (dim ? '.text-disabled' : ''), [el('div.softkey-tab-label', light ? key.slice(0, -1) : key), el('div.softkey-tab-value'),
+      el('div.softkey-tab-indicator' + (light ? '.shown' : '') + (light === '+' ? (dim ? '.indicating-dim' : '.indicating') : ''))]);
   })));
 }
 

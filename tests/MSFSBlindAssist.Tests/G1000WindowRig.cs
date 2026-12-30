@@ -80,7 +80,8 @@ internal sealed class G1000WindowRig : IDisposable
         {
             ok = true, dark = s.Dark, startup = s.Startup, cursor = s.Cursor, side = s.Side, view = s.View, page = s.Page, title = s.Title,
             over = s.Over, question = s.Question, lines = Lines(s.Lines), extra = Lines(s.Extra),
-            softkeys = s.Softkeys.Select(k => new { n = k.Number, label = k.Label, dim = k.Dim })
+            softkeys = s.Softkeys.Select(k => k.Lit is bool lit
+                ? (object)new { n = k.Number, label = k.Label, dim = k.Dim, lit } : new { n = k.Number, label = k.Label, dim = k.Dim })
         });
     }
 

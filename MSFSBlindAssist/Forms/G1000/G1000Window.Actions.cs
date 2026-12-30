@@ -451,7 +451,7 @@ public sealed partial class G1000Window
 
             string news = Show(now, speak: false);
             string changed = news.Length > 0 ? "" : G1000Changes.First(before, now);
-            string keys = before.Softkeys.SequenceEqual(now.Softkeys) ? "" : "Softkeys now: " + SoftkeyNames(now);
+            string keys = G1000Screen.SoftkeyNews(before.Softkeys, now.Softkeys);
             if (news.Length == 0 && changed.Length == 0 && Moved(before, now)) changed = ClosedSaid(before);
             string said = string.Join(". ", new[] { news, changed, keys }.Where(s => s.Length > 0));
             Say(said.Length > 0 ? said : label);
@@ -462,13 +462,6 @@ public sealed partial class G1000Window
             _burstBefore = null;
             if (!_disposed) Say(NoAnswer);
         }
-    }
-
-    /// <summary>The softkeys in words, between semicolons, as a label can hold a comma.</summary>
-    private static string SoftkeyNames(G1000Screen s)
-    {
-        var names = s.Softkeys.Where(k => k.Label.Length > 0).Select(k => k.Label + (k.Dim ? ", dimmed" : "")).ToList();
-        return names.Count > 0 ? string.Join("; ", names) : "all blank";
     }
 
     /// <summary>A softkey can act on the line the G1000's cursor is on, so with the cursor on it goes to the selected line first, and

@@ -18,7 +18,8 @@ public enum G1000Kind
 /// </summary>
 public sealed record G1000Line(int Id, G1000Kind Kind, string Text, bool Dim, bool Current, string State);
 
-public sealed record G1000Softkey(int Number, string Label, bool Dim);
+/// <summary>One of the twelve softkeys. <paramref name="Lit"/> is the light bar under its label, null on a key that has none.</summary>
+public sealed record G1000Softkey(int Number, string Label, bool Dim, bool? Lit = null);
 
 /// <summary>
 /// The PFD or MFD as the agent's <c>A.winRead()</c> gives it. <paramref name="Lines"/> is the page, or
@@ -40,7 +41,8 @@ public sealed record G1000Screen(string Side, string View, string Page, string T
             return new G1000Screen(Str(root, "side"), Str(root, "view"), Str(root, "page"), Str(root, "title"), Flag(root, "over"),
                 Flag(root, "dark"), Flag(root, "startup"), Str(root, "question"), ReadLines(lines),
                 root.TryGetProperty("softkeys", out var keys)
-                    ? keys.EnumerateArray().Select(k => new G1000Softkey(k.GetProperty("n").GetInt32(), Str(k, "label"), Flag(k, "dim"))).ToList()
+                    ? keys.EnumerateArray().Select(k => new G1000Softkey(k.GetProperty("n").GetInt32(), Str(k, "label"), Flag(k, "dim"),
+                        k.TryGetProperty("lit", out _) ? Flag(k, "lit") : null)).ToList()
                     : Array.Empty<G1000Softkey>(),
                 root.TryGetProperty("extra", out var extra) ? ReadLines(extra) : Array.Empty<G1000Line>(), Flag(root, "cursor"));
         }
@@ -93,7 +95,21 @@ public sealed record G1000Screen(string Side, string View, string Page, string T
         return line.Text + (kind.Length > 0 ? ", " + kind : "") + (line.Dim ? ", dimmed" : "");
     }
 
-    /// <summary>"Activate, softkey 5"; a key the display leaves unlabelled is "blank, softkey 6".</summary>
+    /// <summary>"Activate, softkey 5", "Traffic, on, softkey 3"; a key the display leaves unlabelled is "blank, softkey 6".</summary>
     public static string Shown(G1000Softkey key) =>
-        FormattableString.Invariant($"{(key.Label.Length > 0 ? key.Label : "blank")}, softkey {key.Number}") + (key.Dim ? ", dimmed" : "");
+        FormattableString.Invariant($"{(key.Label.Length > 0 ? key.Label : "blank")}{Light(key)}, softkey {key.Number}") + (key.Dim ? ", dimmed" : "");
+
+    /// <summary>", on" or ", off" for a key with a light, else nothing.</summary>
+    private static string Light(G1000Softkey key) => key.Lit switch { true => ", on", false => ", off", null => "" };
+
+    /// <summary>What a press did to the softkeys, or "" for nothing: a new row is read whole; on the same row only the keys whose
+    /// light changed are, "Terrain, on; Topo, off". Between semicolons, as a label can hold a comma.</summary>
+    public static string SoftkeyNews(IReadOnlyList<G1000Softkey> before, IReadOnlyList<G1000Softkey> now)
+    {
+        if (before.SequenceEqual(now)) return "";
+        bool sameRow = before.Select(k => k with { Lit = null }).SequenceEqual(now.Select(k => k with { Lit = null }));
+        var said = now.Where((k, i) => k.Label.Length > 0 && !(sameRow && k == before[i]))
+            .Select(k => k.Label + Light(k) + (k.Dim ? ", dimmed" : "")).ToList();
+        return (sameRow ? "" : "Softkeys now: ") + (said.Count > 0 ? string.Join("; ", said) : "all blank");
+    }
 }

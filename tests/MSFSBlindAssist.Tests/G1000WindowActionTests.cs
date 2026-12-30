@@ -495,6 +495,21 @@ public class G1000WindowActionTests
     }
 
     [Fact]
+    public void ALightThatChangedIsSaidAloneNotTheWholeRow()
+    {
+        G1000Softkey[] Row(bool traffic, bool topo) => new G1000Softkey[] { new(1, "Traffic", false, traffic), new(2, "Topo", false, topo), new(3, "Back", false) };
+        using var rig = Rig(Pfd with { Softkeys = Row(false, true) }, "");
+        Assert.Equal(new[] { "Traffic, off, softkey 1", "Topo, on, softkey 2", "Back, softkey 3" }, rig.Window.SoftkeyList.Items.Cast<string>());
+        rig.Window.Calculate = _ => rig.Screen = Pfd with { Softkeys = Row(true, true) };
+        Soften(rig, 1);
+        Assert.Equal(new[] { "Traffic, on" }, rig.Speech.All);
+        Assert.Equal("Traffic, on, softkey 1", rig.Window.SoftkeyList.Items[0]);
+        rig.Window.Calculate = _ => rig.Screen = Pfd with { Softkeys = Row(false, false) };
+        Soften(rig, 1);
+        Assert.Equal("Traffic, off; Topo, off", rig.Speech.All[^1]);
+    }
+
+    [Fact]
     public void ADimmedSoftkeyIsUnavailableAndNothingIsSentWithoutTheSim()
     {
         using var rig = Rig(Setup, "Minimum");

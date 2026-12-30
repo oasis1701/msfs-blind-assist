@@ -51,6 +51,13 @@ public class G1000ScreenTests
     public void ASoftkeySaysItsNumber(int number, string label, bool dim, string shown) =>
         Assert.Equal(shown, G1000Screen.Shown(new G1000Softkey(number, label, dim)));
 
+    [Fact]
+    public void ASoftkeyWithALightSaysItBeforeItsNumber()
+    {
+        Assert.Equal("Traffic, on, softkey 3", G1000Screen.Shown(new G1000Softkey(3, "Traffic", false, true)));
+        Assert.Equal("Topo, off, softkey 4, dimmed", G1000Screen.Shown(new G1000Softkey(4, "Topo", true, false)));
+    }
+
     /// <summary>What A.winRead answers for the setup page of tools/g1000-window-test (read.test.js), shortened.</summary>
     private const string Mfd = """
         {"ok":true,"dark":false,"startup":false,"cursor":true,"side":"MFD","view":"ContextMenuDialog","page":"SystemSetupPage",

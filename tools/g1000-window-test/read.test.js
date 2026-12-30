@@ -384,6 +384,13 @@ test('the softkeys carry their number and whether they are dimmed', () => {
   assert.deepStrictEqual(g.read().softkeys, [{ n: 1, label: 'Engine', dim: false }, { n: 2, label: '', dim: false }, { n: 3, label: 'Activate', dim: true }]);
 });
 
+test('a softkey with a light says whether it is lit, and one without says nothing', () => {
+  const g = setup();
+  F.softkeys(['Traffic+', 'Topo-', 'Terrain+*', 'Back']);
+  assert.deepStrictEqual(g.read().softkeys, [{ n: 1, label: 'Traffic', dim: false, lit: true }, { n: 2, label: 'Topo', dim: false, lit: false },
+    { n: 3, label: 'Terrain', dim: true, lit: true }, { n: 4, label: 'Back', dim: false }]);
+});
+
 test('a dark screen reads dark with no lines', () => {
   const g = setup();
   F.softkeys(['Engine']);

@@ -77,7 +77,7 @@ Each window has these parts, in Tab order:
 1. **Go to page**, a combo box of every page the G1000 has. On the PFD it lists the small windows, such as Nearest Airports and Timer and References.
 2. The main list, called **Page** on the MFD and **Display** on the PFD. The window opens here. When a small window, a list or a question opens over the page, the main list shows only that.
 3. **Scratchpad**, where you type.
-4. **Softkeys**, the twelve keys under the screen.
+4. **Softkeys**, the twelve keys under the screen. A key with a light says whether it is on or off, for example "Traffic, on, softkey 1".
 5. **Radios and gauges**, with the radios, the data bar and the engine strip.
 6. Buttons for Flight plan, Direct-To, Procedures, Menu, Clear and the map range.
 

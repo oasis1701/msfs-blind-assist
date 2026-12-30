@@ -773,12 +773,18 @@
             var label = text(tab.querySelector(".softkey-tab-label"));
             var value = text(tab.querySelector(".softkey-tab-value"));
             var cls = classList(tab);
+            // The key's light: a bar under the label, drawn (`shown`) only on a key that is on or
+            // off, and green (`indicating`, `indicating-dim` on a disabled key) when it is on
+            // (SoftKey.tsx). A picture, so no text says it. Null on a key with no light.
+            var light = tab.querySelector(".softkey-tab-indicator"), bar = light ? classList(light) : [];
 
             out.push({
                 index: i + 1,
                 label: label,
                 value: value,
-                active: cls.indexOf("active") >= 0 || cls.indexOf("highlight") >= 0,
+                lit: bar.indexOf("shown") < 0 ? null
+                    : bar.indexOf("indicating") >= 0 || bar.indexOf("indicating-dim") >= 0,
+                active: cls.indexOf("highlighted") >= 0,
                 // The G1000 disables a softkey it cannot honour on the current page and marks
                 // it `text-disabled` (grey, rgb(70,70,70)) — 22 labelled keys across 8 pages,
                 // measured live. Without this the pilot hears "Softkey 5: Activate", presses
@@ -4004,6 +4010,7 @@
                 + (key.label || "blank")
                 + (key.value ? " " + key.value : "")
                 + (key.active ? ", selected" : "")
+                + (key.label && key.lit !== null ? (key.lit ? ", on" : ", off") : "")
                 // A blank slot reads "blank" and never ", dimmed": no label means nothing is
                 // greyed out, it means the key does nothing here at all.
                 + (key.disabled && key.label ? ", dimmed" : ""));
@@ -4617,8 +4624,10 @@
 
     A.W.softkeys = function () {
         return A.softkeys().map(function (k) {
-            return { n: k.index, label: A.tidy((k.label || "") + (k.label && k.value ? " " + k.value : "") + (k.label && k.active ? ", selected" : "")),
-                     dim: !!(k.disabled && k.label) };
+            var key = { n: k.index, label: A.tidy((k.label || "") + (k.label && k.value ? " " + k.value : "") + (k.label && k.active ? ", selected" : "")),
+                        dim: !!(k.disabled && k.label) };
+            if (k.label && k.lit !== null) key.lit = k.lit;
+            return key;
         });
     };
 
