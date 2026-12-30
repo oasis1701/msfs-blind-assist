@@ -4274,8 +4274,12 @@ public partial class TaxiGuidanceManager : IDisposable
         bool standing = groundSpeedKts <= RUNWAY_HOLD_STANDSTILL_MAX_KTS
             && (departureLine || (toldToStop && stop.Kind == RouteAhead.CountdownStopKind.HoldShort));
         double releasedM = departureLine ? ARRIVAL_RADIUS_M : WAYPOINT_CAPTURE_RADIUS_M;
+        // Turned along the runway since "Stop.", the nose may be near the line with a long way round left.
+        double standsM = standing && toldToStop && stopSeg.ToNode is { } line && RunwayGuardedAt(line) is { } runway
+            ? Math.Min(way.Metres, Navigation.HoldLineNose.MetresShortOf(runway, line, lat, lon, headingTrue, noseM) ?? double.MaxValue)
+            : way.Metres;
         if (standing
-                ? way.Metres > Navigation.HoldLineNose.StandstillMetres
+                ? standsM > Navigation.HoldLineNose.StandstillMetres
                 : way.Metres > Navigation.HoldLineNose.StopShortMetres
                   || (Navigation.HoldLineNose.CaptureMetres(noseM, releasedM) <= releasedM && !way.HeadsForTheLine))
             return false;

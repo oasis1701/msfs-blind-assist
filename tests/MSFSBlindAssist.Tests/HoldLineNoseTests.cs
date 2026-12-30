@@ -43,6 +43,8 @@ public class HoldLineNoseTests
     [InlineData(-60.0, true, 0.0, 0.0, 0.0, 99.0)]                    // the same, the last piece 1 m long
     [InlineData(5.0, false, 0.0, -200.0, 0.0, 0.0)]                   // there, no longer nearer the runway than the line
     [InlineData(-3.0, true, 300.0, 100.0)]                            // the route does not say: where the aircraft is
+    [InlineData(-60.0, true, 0.0, -200.0, 0.0, 130.0, 10.0, 130.0)]   // across, a little beyond the line and back to it (KMIA K2)
+    [InlineData(-3.0, false, 900.0, -200.0, 900.0, 300.0, 0.0, 300.0)] // across it elsewhere, a kilometre before
     public void Coming_off_the_lines_runway_is_the_routes_to_say(double aircraftBehindLine, bool comesOffIt, params double[] eastNorth)
     {
         var points = Enumerable.Range(0, eastNorth.Length / 2).Select(i => (eastNorth[2 * i], eastNorth[2 * i + 1])).Append((0.0, 100.0)).ToArray();
@@ -51,23 +53,47 @@ public class HoldLineNoseTests
             RunwayFixture.Lat(100 + aircraftBehindLine), RunwayFixture.Lon(20)));
     }
 
+    // Navdata's line for 09 at VABB B lies on the runway: the way there leads over its pavement, and still comes down to the line.
+    [Fact]
+    public void A_line_on_the_runway_is_not_come_to_from_it()
+    {
+        var route = Route((0, 60), (100, 20), (200, 5));
+        Assert.False(HoldLineNose.ComesOffItsRunway(route, 1, RunwayShape.For(RunwayFixture.EastWest()), RunwayFixture.Lat(3), RunwayFixture.Lon(185)));
+    }
+
     // Straight ahead the nose crosses the line, whatever is left of the route round the corner (EDDM A8 to 08L: "in 20 metres" with the
-    // nose 6 m over it). Only within 30 m of the line's node, and only going toward the runway: along a parallel taxiway a few metres
-    // behind the line the way is the route's.
+    // nose 6 m over it). Only within 60 m of the line's node, only going toward the runway (along a parallel taxiway a few metres behind
+    // the line the way is the route's), and only on the last stretch: in a U-turn with 180 m of route left the nose swings across the
+    // line's height too, and the hold there was lifted by a Continue that led off the pavement (LLBG R3 to K).
     [Theory]
     [InlineData(22, 152.7, 180, 20.0, true)]
     [InlineData(22, 125, 180, 0.0, true)]      // the nose over it
     [InlineData(20, 128.3, 150, 0.0, true)]    // over it on a slant, 36 m beside the node: 28.3 m of the 32.7 point at the runway
     [InlineData(5, 152.7, 180, 19.0, false)]   // 5 m beside the route: the route's own way, at a line across a slanted taxiway too
-    [InlineData(60, 152.7, 180, 40.0, false)]  // 60 m beside the node: not at this line
+    [InlineData(57, 152.7, 180, 20.0, true)]   // 57 m beside the node, swinging wide of a hairpin (KATL N to D)
+    [InlineData(70, 152.7, 180, 20.0, false)]  // 70 m: not at this line
     [InlineData(80, 106, 270, 40.0, false)]    // along the runway, 6 m farther from it than the line
-    public void The_line_straight_ahead_counts(double east, double north, double heading, double metres, bool straight)
+    [InlineData(22, 152.7, 180, 20.0, false, 180)]
+    public void The_line_straight_ahead_counts(double east, double north, double heading, double metres, bool straight, double position = 55)
     {
         var way = HoldLineNose.ToLine(Route((300, 140), (0, 140), (0, 100)), 1, RunwayFixture.Lat(north), RunwayFixture.Lon(east), heading,
-            32.7, 55, RunwayShape.For(RunwayFixture.EastWest()));
+            32.7, position, RunwayShape.For(RunwayFixture.EastWest()));
         Assert.Equal(straight, way.HeadsForTheLine);
         if (straight) Assert.Equal(metres, way.Metres, 0.3);
         else Assert.True(way.Metres > metres, $"{way}");
+    }
+
+    // Stopped at "Stop." with the nose along the runway, the straight way is gone and the route's is long (KPHL E to E4, 28 m, the nose
+    // 16.5 m from the line): how near the line the nose is counts, whichever way it points.
+    [Theory]
+    [InlineData(40, 116.5, 270, 16.5)]
+    [InlineData(20, 90, 270, 0.0)]              // over it
+    [InlineData(120, 116.5, 270, null)]         // 87 m beside the node: at another line
+    public void How_near_the_line_the_nose_is(double east, double north, double heading, double? metres)
+    {
+        double? near = HoldLineNose.MetresShortOf(RunwayShape.For(RunwayFixture.EastWest()), N(1, 0, 100), RunwayFixture.Lat(north), RunwayFixture.Lon(east), heading, 32.7);
+        Assert.Equal(metres == null, near == null);
+        if (metres is { } expected) Assert.Equal(expected, near!.Value, 0.3);
     }
 
     // The Hold short key at the line a route starts at: the nose counts as far as it points there.

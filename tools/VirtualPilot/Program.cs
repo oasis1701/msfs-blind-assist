@@ -3147,6 +3147,11 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
                 var (noseLat, noseLon) = HoldLineNose.At(lat, lon, hdg, FlownNose.AheadM);
                 double over = -Geo.Dist(noseLat, noseLon, heldSeg.ToNode.Latitude, heldSeg.ToNode.Longitude)
                               * Math.Cos((TaxiPlanBearing(noseLat, noseLon, heldSeg.ToNode) - heldSeg.BearingDegrees) * Math.PI / 180);
+                // Swung out beside the piece, the nose can be over the line and not past the node along it (KATL N to D): squarely to the
+                // runway too, where the piece meets it squarely.
+                if (MetresBehindHoldLine(w, heldSeg.FromNode.Latitude, heldSeg.FromNode.Longitude, heldSeg.ToNode) >= 0.85 * heldSeg.DistanceMeters
+                    && MetresBehindHoldLine(w, noseLat, noseLon, heldSeg.ToNode) is { } noseBehind)
+                    over = Math.Max(over, -noseBehind);
                 if (over > 2)
                     found.Add(new Finding(w.Icao, "NOSE_PAST_HOLD_LINE", where,
                         string.Create(CultureInfo.InvariantCulture, $"{over:F0} m past n{heldSeg.ToNode.NodeId}, t={t:F0}s ({lat:F6},{lon:F6}) hdg {hdg:F0}: {newStop.Text}")));

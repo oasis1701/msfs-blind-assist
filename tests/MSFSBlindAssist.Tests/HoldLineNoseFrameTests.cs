@@ -127,6 +127,20 @@ public sealed class HoldLineNoseFrameTests : IDisposable
         Assert.Equal(TaxiGuidanceState.HoldShort, _manager.State);
     }
 
+    // KPHL E to E4: "in 10 metres. Stop.", then the aircraft came to a stop turned along the runway, its nose 15 m from the line and
+    // 28 m of route left. Not held, Continue answered "No stop."
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Turned_along_the_runway_after_stop_it_still_holds(bool toTheRunway)
+    {
+        Start(toTheRunway, A350Nosewheel, lastPiece: 30, aside: 300);
+        CutTheBend(5, () => Heard.Contains(" Stop.", StringComparison.Ordinal));
+        for (int i = 0; i < 10; i++) Frame(LineNorth + 15, 0, 90, East + 24);
+
+        Assert.Equal(TaxiGuidanceState.HoldShort, _manager.State);
+    }
+
     // The one who rolls on is held with the nose short of the line, not over it.
     [Theory]
     [InlineData(true)]
