@@ -1,6 +1,7 @@
 ---
 paths:
   - "MSFSBlindAssist/FirstOfficer/DA40/**"
+  - "MSFSBlindAssist/Aircraft/DA40/DA40XlsMixture.cs"
   - "tests/MSFSBlindAssist.Tests/FirstOfficer/DA40/**"
 ---
 # First Officer rules: COWS Diamond DA40 (NG and XLS)
