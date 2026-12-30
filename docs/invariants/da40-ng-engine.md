@@ -5,7 +5,7 @@ The text is verbatim from the CLAUDE.md invariants PR #242 added; where two bull
 
 ## DA40E-1
 
-- The ECU voter is INVERTED: 0 = ECU B, 1 = AUTO, 2 = ECU A (from the model's ANIMTIPs). → [da40.md](../da40.md)
+- The ECU voter is 0 = ECU A, 1 = AUTO, 2 = ECU B: the panel's print, and the ECU that runs (Logic.xml requests A at 0 and B at 2). The model's ANIMTIPs have A and B swapped; the label and the First Officer's A and B steps followed them until 2026-12-30, so each set the other ECU. → [da40.md](../da40.md)
 
 ## DA40E-2
 

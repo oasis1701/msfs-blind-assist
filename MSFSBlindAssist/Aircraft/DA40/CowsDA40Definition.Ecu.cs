@@ -24,9 +24,10 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// reaches 1890 rpm. If the engine cannot reach it the test loops between the first two
 /// stages instead of progressing — seen live — which is why that value is on the scan.
 ///
-/// The voter. L:ECU_VOTER:1 is 0 = ECU B, 1 = AUTO, 2 = ECU A, never the intuitive A/AUTO/B
-/// (DA40E-1): the order is the model's own tooltips (ANIMTIP_0 "ECU B", ANIMTIP_1 "AUTO",
-/// ANIMTIP_2 "ECU A"). All three positions were written and read back live, and L:STATE_VOTER
+/// The voter. L:ECU_VOTER:1 is 0 = ECU A, 1 = AUTO, 2 = ECU B (DA40E-1). ⚠️ The model's tooltips
+/// (ANIMTIP_0 "ECU B", ANIMTIP_2 "ECU A") have A and B swapped and were followed here until
+/// 2026-12-30: at 0 the switch points up at the printed ECU A and ECU A runs, at 2 it points down
+/// at ECU B and ECU B runs (cockpit switch moved with the mouse, photographed). L:STATE_VOTER
 /// mirrors the value one frame later.
 ///
 /// PRECONDITIONS ARE REPORTED, NEVER ENFORCED. The AFM lists five conditions for the
@@ -120,12 +121,12 @@ public partial class CowsDA40Definition
             Type = SimVarType.LVar,
             UpdateFrequency = UpdateFrequency.Continuous,
             IsAnnounced = true,
-            // Order from the model's own ANIMTIPs — not the intuitive A/AUTO/B.
+            // The panel's print and the ECU that runs, never the model's ANIMTIPs (DA40E-1).
             ValueDescriptions = new Dictionary<double, string>
             {
-                [0] = "ECU B",
+                [0] = "ECU A",
                 [1] = "Auto",
-                [2] = "ECU A"
+                [2] = "ECU B"
             }
         };
 

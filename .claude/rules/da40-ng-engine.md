@@ -34,7 +34,7 @@ paths:
 
 Loaded with the DA40 engine, fuel and failure code (NG first; engine health is both). Full text of each rule: docs/invariants/da40-ng-engine.md.
 
-- [DA40E-1] The ECU voter is INVERTED: 0 = ECU B, 1 = AUTO, 2 = ECU A. Full: docs/invariants/da40-ng-engine.md#da40e-1
+- [DA40E-1] The ECU voter is 0 = ECU A, 1 = AUTO, 2 = ECU B, as printed and as the engine runs; the model's ANIMTIPs have A and B swapped, so never label it from them. Full: docs/invariants/da40-ng-engine.md#da40e-1
 - [DA40E-2] The NG fuel valve cannot leave MAIN until the safety wire is broken: the model forces `0 (>L:FUEL_SELECTOR)` while `FUEL_SELECTOR_WIRE_CUT` is clear. Both AFM uses (EMERGENCY, OFF for an engine fire) need it broken. Full: docs/invariants/da40-ng-engine.md#da40e-2
 - [DA40E-3] The NG fuel gauge saturates at 14 US gal (AFM 2.14.4): never report the indication as a quantity without saying it is on the cap. Full: docs/invariants/da40-ng-engine.md#da40e-3
 - [DA40E-4] The transfer pump SWITCH and whether the pump is TURNING are different facts (main full, aux empty, breaker, low volts): report both. Full: docs/invariants/da40-ng-engine.md#da40e-4

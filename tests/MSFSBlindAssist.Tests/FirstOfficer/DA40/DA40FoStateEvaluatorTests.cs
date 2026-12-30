@@ -122,7 +122,7 @@ public class DA40FoStateEvaluatorTests
     {
         Assert.Equal(1, With(DA40Variant.NG, ("DA40_START_ENGINE_MASTER", 0), ("DA40_FUEL_PUMPS", 0), ("DA40_ECU_VOTER", 1))
             .GetValue(E.StartSwitchesSafeField));
-        // The voter is inverted: 2 is ECU A (DA40E-1).
+        // 2 is ECU B (DA40E-1).
         Assert.Equal(0, With(DA40Variant.NG, ("DA40_START_ENGINE_MASTER", 0), ("DA40_FUEL_PUMPS", 0), ("DA40_ECU_VOTER", 2))
             .GetValue(E.StartSwitchesSafeField));
     }

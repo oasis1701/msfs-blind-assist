@@ -467,15 +467,26 @@ public class CowsDA40PanelStructureTests
     }
 
     [Fact]
-    public void EcuVoterUsesTheModelsOwnLabelOrder_NotTheIntuitiveOne()
+    public void EcuVoterFollowsThePanelsPrint_NotTheModelsSwappedTooltips()
     {
-        // The obvious guess is A / AUTO / B. The model's ANIMTIPs say otherwise, and the
-        // tooltips are what a sighted pilot actually reads off the switch.
+        // At 0 the switch points at the printed ECU A and ECU A runs; the ANIMTIPs have A and B
+        // swapped (seen in the cockpit, 2026-12-30, DA40E-1).
         var v = Ng().GetVariables()["DA40_ECU_VOTER"];
 
-        Assert.Equal("ECU B", v.ValueDescriptions[0]);
+        Assert.Equal("ECU A", v.ValueDescriptions[0]);
         Assert.Equal("Auto",  v.ValueDescriptions[1]);
-        Assert.Equal("ECU A", v.ValueDescriptions[2]);
+        Assert.Equal("ECU B", v.ValueDescriptions[2]);
+    }
+
+    [Theory]
+    [InlineData("BT_VOTER_A", "ECU A")]
+    [InlineData("BT_VOTER_B", "ECU B")]
+    public void The_first_officers_voter_steps_set_the_ecu_they_name(string stepId, string position)
+    {
+        var step = MSFSBlindAssist.FirstOfficer.DA40.DA40FoProcedures.Build(DA40Variant.NG)
+            .SelectMany(p => p.Steps).Single(s => s.Id == stepId);
+
+        Assert.Equal(position, Ng().GetVariables()["DA40_ECU_VOTER"].ValueDescriptions[step.TargetValue!.Value]);
     }
 
     [Fact]

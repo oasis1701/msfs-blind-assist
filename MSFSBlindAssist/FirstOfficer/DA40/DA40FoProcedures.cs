@@ -160,11 +160,11 @@ internal static class DA40FoProcedures
         PowerLeverIdle(p, "BT", "Power lever", R.BtcPowerIdle);
         p.Check("BT_TEMPS", "Engine temperatures: green", E.EngineTempsField, On, 10, R.BtcTemps);
         // "Voter switch: A, Auto, B, Auto. Check for rpm bump": each position held long enough to hear it.
-        p.Move("BT_VOTER_A", "ECU voter: A", "DA40_ECU_VOTER", 2);
+        p.Move("BT_VOTER_A", "ECU voter: A", "DA40_ECU_VOTER", 0);
         p.Wait("BT_VOTER_A_WAIT", "RPM on ECU A", SettleSeconds);
         p.Move("BT_VOTER_AUTO1", "ECU voter: auto", "DA40_ECU_VOTER", 1);
         p.Wait("BT_VOTER_AUTO1_WAIT", "RPM on auto", SettleSeconds);
-        p.Move("BT_VOTER_B", "ECU voter: B", "DA40_ECU_VOTER", 0);
+        p.Move("BT_VOTER_B", "ECU voter: B", "DA40_ECU_VOTER", 2);
         p.Wait("BT_VOTER_B_WAIT", "RPM on ECU B", SettleSeconds);
         p.Move("BT_VOTER_AUTO", "ECU voter: auto", "DA40_ECU_VOTER", 1, "DA40_ECU_VOTER", Is(1), R.BtcVoter);
         p.Run("BT_ECU_TEST", "ECU test: press and hold until complete", X.EcuTestKey, 1, cl: R.BtcEcuTest);
