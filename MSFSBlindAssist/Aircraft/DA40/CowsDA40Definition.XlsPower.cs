@@ -85,11 +85,16 @@ public partial class CowsDA40Definition
             Format = "F0"
         };
 
+        // Read per frame, not on the 1 Hz batch, so a tap is answered at once (DA40X-13).
+        FastLever(v[PropLeverKey]);
+        FastLever(v[MixtureLeverKey]);
+        AddLeverFlags(v);
+
         // ---------- Status ----------
 
         // Where the three levers are, beside the NG's Lever Position. Keys of their own because a
-        // control is never repeated on a scan, and OnRequest because the controls above hold these
-        // names in the batch (VAR-7).
+        // control is never repeated on a scan, and OnRequest because the throttle control above holds
+        // its name in the batch (VAR-7).
         v["DA40_XLS_THROTTLE_POS"] = new SimVarDefinition
         {
             Name = "GENERAL ENG THROTTLE LEVER POSITION:1",

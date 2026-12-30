@@ -1,4 +1,5 @@
 using MSFSBlindAssist.Accessibility;
+using MSFSBlindAssist.SimConnect;
 
 namespace MSFSBlindAssist.Aircraft.DA40;
 
@@ -6,6 +7,10 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// The XLS's mixture and propeller levers, spoken where they come to rest (DA40X-13), whoever moved
 /// them: the simulator's keys, hardware, the aircraft's own scripts. Pulled to cut-off with the keys,
 /// the mixture used to say nothing, and all the pilot heard was "Engine: Stopped".
+///
+/// ⚠️ EVERYTHING HERE IS FAST-SAMPLED (<see cref="FastLever"/>), the two levers and what decides whether
+/// they may speak: on the 1 Hz batch a tap was answered one to two seconds late. A signal left on the
+/// batch arrives up to a second after a lever it explains, and the lever has spoken by then.
 ///
 /// ⚠️ THE THROTTLE STAYS SILENT, as the NG's power lever does (DA40-9). It is worked all the way down an
 /// approach, the engine note answers it, and E reads it; the airliners that speak a thrust lever speak
@@ -21,11 +26,21 @@ public partial class CowsDA40Definition
     private const string PropLeverKey = "DA40_XLS_PROP_SET";
     private const string MixtureLeverKey = "DA40_XLS_MIXTURE_SET";
 
+    /// <summary>The aircraft's own flag: its Set Best Mixture is walking the lever, whoever started it.</summary>
+    private const string MixtureWalkKey = "DA40_XLS_MIXTURE_WALK";
+
     /// <summary>
-    /// How long after the auto-start ends its last lever movement is still its own: the levers and the
-    /// script's flag ride the 1 Hz batch, so over one period.
+    /// The auto-start's running flag again, for the levers alone. ⚠️ A key of its own beside the batched
+    /// DA40_XLS_AUTO_ACTIVE (VAR-7: this one is not in the batch): the narration needs that one, in
+    /// step with the script's counter, which is residue from the last run until the batch brings both.
     /// </summary>
-    private const int AutoStartLeverQuietMs = 2500;
+    private const string AutoStartLeversKey = "DA40_XLS_AUTO_LEVERS";
+
+    /// <summary>
+    /// How long after the auto-start ends a lever movement is still its own. Its flag and the levers are
+    /// both read per frame but separately, so this only covers one arriving a few frames behind.
+    /// </summary>
+    private const int AutoStartLeverQuietMs = 500;
 
     private readonly Dictionary<string, DA40LeverSettle> _levers = new(StringComparer.Ordinal)
     {
@@ -36,6 +51,25 @@ public partial class CowsDA40Definition
     private System.Windows.Forms.Timer? _leverTimer;
     private ScreenReaderAnnouncer? _leverAnnouncer;
     private DateTime _leverQuietUntil = DateTime.MinValue;
+    private bool _autoStartMovesLevers;
+
+    /// <summary>
+    /// Read on its own SIM_FRAME subscription, as both altimeters are. It is seeded at connect (SIM-19), so
+    /// a lever that never moves is still in the cache for E, P and the First Officer.
+    /// </summary>
+    private static SimVarDefinition FastLever(SimVarDefinition def)
+    {
+        def.ExcludeFromBatch = true;
+        def.HighFrequency = true;
+        return def;
+    }
+
+    /// <summary>The two silent flags that decide whether a lever may speak.</summary>
+    private static void AddLeverFlags(Dictionary<string, SimVarDefinition> v)
+    {
+        v[MixtureWalkKey] = FastLever(Capture("MIXTURE_SET_BEST", "Mixture Walk"));
+        v[AutoStartLeversKey] = FastLever(Capture("INPUT_START", "Auto-start Levers"));
+    }
 
     /// <summary>A lever in whole percent, 0 to 100.</summary>
     private static int LeverPercent(double percent)
@@ -58,18 +92,24 @@ public partial class CowsDA40Definition
     /// Cycle Propeller what the cycle did, the auto-start each of its steps.
     /// </summary>
     private bool LeverSpokenElsewhere(string varKey, DateTime now)
-        => _autoActive || now < _leverQuietUntil
+        => _autoStartMovesLevers || now < _leverQuietUntil
            || (varKey == MixtureLeverKey ? _bestMixture != null : _propCycleTimer != null);
-
-    /// <summary>The auto-start ended: its last lever movement may still be on its way.</summary>
-    private void NoteAutoStartEnded(DateTime now) => _leverQuietUntil = now.AddMilliseconds(AutoStartLeverQuietMs);
 
     /// <summary>MSFSBA set a lever and whatever set it says so.</summary>
     internal void NoteLeverSetByUs(string varKey, double percent, DateTime now) => _levers[varKey].Said(percent, now);
 
-    /// <summary>A lever was delivered. After a load it is recorded, never spoken (DA40-14).</summary>
+    /// <summary>A lever, or one of its two flags, was delivered. After a load a lever is recorded, never spoken (DA40-14).</summary>
     internal void NoteLeverValue(string varKey, double value, DateTime now)
     {
+        if (varKey == MixtureWalkKey) { _levers[MixtureLeverKey].Walking = value > 0.5; return; }
+        if (varKey == AutoStartLeversKey)
+        {
+            // Any positive reading is running, -1 the shutdown script (DA40_XLS_AUTO_ACTIVE).
+            bool running = value > 0.001;
+            if (_autoStartMovesLevers && !running) _leverQuietUntil = now.AddMilliseconds(AutoStartLeverQuietMs);
+            _autoStartMovesLevers = running;
+            return;
+        }
         if (!_levers.TryGetValue(varKey, out var lever)) return;
         if (_loadSettle.Settling || LeverSpokenElsewhere(varKey, now)) lever.Adopt(value);
         else lever.Observe(value, now);
@@ -89,16 +129,17 @@ public partial class CowsDA40Definition
 
     private void NoteLever(string varKey, double value, ScreenReaderAnnouncer announcer)
     {
-        if (!_levers.ContainsKey(varKey)) return;
-        _leverAnnouncer = announcer;
         NoteLeverValue(varKey, value, DateTime.UtcNow);
-        if (!_levers[varKey].HasPending) return;
+        if (!_levers.TryGetValue(varKey, out var lever) || !lever.HasPending) return;
+        _leverAnnouncer = announcer;
         if (_leverTimer == null)
         {
-            _leverTimer = new System.Windows.Forms.Timer { Interval = 100 };
+            // Polled, not restarted, because the two levers settle apart; short, because what it adds
+            // is heard as delay. It runs only while a call waits.
+            _leverTimer = new System.Windows.Forms.Timer { Interval = 50 };
             _leverTimer.Tick += (_, _) => UnderLoadSettle(_leverAnnouncer, FlushLevers);
         }
-        _leverTimer.Start();
+        if (!_leverTimer.Enabled) _leverTimer.Start();
     }
 
     private void FlushLevers()
@@ -118,6 +159,7 @@ public partial class CowsDA40Definition
         _leverTimer = null;
         _leverAnnouncer = null;
         _leverQuietUntil = DateTime.MinValue;
+        _autoStartMovesLevers = false;
         foreach (var lever in _levers.Values) lever.Reset();
     }
 }

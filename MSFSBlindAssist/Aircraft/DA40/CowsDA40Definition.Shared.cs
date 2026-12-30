@@ -253,7 +253,10 @@ public partial class CowsDA40Definition
         // speaks the propeller and mixture where they come to rest (SilentKeysSpokenByOwnTracker).
         "DA40_XLS_THROTTLE_SET",
         PropLeverKey,
-        MixtureLeverKey
+        MixtureLeverKey,
+        // Whether the aircraft is moving a lever itself, for that call-out.
+        MixtureWalkKey,
+        AutoStartLeversKey
     };
 
     /// <summary>

@@ -1,5 +1,4 @@
 using System;
-using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Aircraft.DA40;
 using MSFSBlindAssist.Services;
 using MSFSBlindAssist.SimConnect;
@@ -37,24 +36,71 @@ public class CowsDA40XlsLeverTests
     [Fact]
     public void PulledToCutOffItSpeaksOnceAtTheStopAndNeverOnTheWay()
     {
+        // The key held down: 3 percent a step, a slow repeat of 100 ms.
         var def = Xls();
-        for (int s = 1; s <= 4; s++)
+        int ms = 0;
+        for (double v = 97; v > 0; v -= 3)
         {
-            def.NoteLeverValue(Mixture, 100 - 25 * s, At(1000 * s));
-            // Right up to the next 1 Hz delivery.
-            Assert.Equal("", Due(def, 1000 * s + 999));
+            def.NoteLeverValue(Mixture, v, At(ms += 100));
+            Assert.Equal("", Due(def, ms + 99));
         }
-        Assert.Equal("", Due(def, 4000 + DA40LeverSettle.SettleMs - 1));
-        Assert.Equal("Mixture idle cut-off", Due(def, 4000 + DA40LeverSettle.SettleMs));
-        Assert.Equal("", Due(def, 20_000));
+        def.NoteLeverValue(Mixture, 0, At(ms += 100));
+        Assert.Equal("", Due(def, ms + DA40LeverSettle.SettleMs - 1));
+        Assert.Equal("Mixture idle cut-off", Due(def, ms + DA40LeverSettle.SettleMs));
+        Assert.Equal("", Due(def, ms + 20_000));
     }
 
     [Fact]
-    public void OnePressOfTheSmallestMixtureKeySpeaks()
+    public void OneTapOfTheSmallestMixtureKeyIsAnsweredWithinAThirdOfASecond()
     {
         var def = Xls(mixture: 60);
         def.NoteLeverValue(Mixture, 59, At(1000));
-        Assert.Equal("Mixture 59 percent", Due(def, 3000));
+        Assert.Equal("Mixture 59 percent", Due(def, 1333));
+    }
+
+    [Theory]
+    // From the rich side the walk ends at speed; from the lean side it slows towards nothing.
+    [InlineData(100, 62)]
+    [InlineData(40, 62)]
+    public void TheAircraftsOwnMixtureWalkIsSilentUntilItsFlagClears(double from, double to)
+    {
+        // Started with the simulator's key, so nothing of MSFSBA's speaks for it.
+        var def = Xls(mixture: from);
+        def.NoteLeverValue("DA40_XLS_MIXTURE_WALK", 1, At(0));
+        double v = from;
+        int ms = 0;
+        while (Math.Abs(v - to) > 0.1)
+        {
+            v += (to - v) * 0.02 / 5;   // a frame of an approach with a five-second time constant
+            def.NoteLeverValue(Mixture, v, At(ms += 20));
+            Assert.Equal("", Due(def, ms + 19));
+        }
+        def.NoteLeverValue("DA40_XLS_MIXTURE_WALK", 0, At(ms));
+        Assert.Equal("Mixture 62 percent", Due(def, ms + DA40LeverSettle.SettleMs));
+        Assert.Equal("", Due(def, ms + 20_000));
+    }
+
+    [Fact]
+    public void AWalkStuckAtAStopStillSaysWhereTheLeverIs()
+    {
+        // The engine stopped under it: the flag never clears, and the lever is dragged to cut-off.
+        var def = Xls(mixture: 60);
+        def.NoteLeverValue("DA40_XLS_MIXTURE_WALK", 1, At(0));
+        def.NoteLeverValue(Mixture, 0, At(1000));
+        Assert.Equal("Mixture idle cut-off", Due(def, 1000 + DA40LeverSettle.WalkSettleMs));
+    }
+
+    [Theory]
+    [InlineData(Mixture)]
+    [InlineData(Prop)]
+    [InlineData("DA40_XLS_MIXTURE_WALK")]
+    [InlineData("DA40_XLS_AUTO_LEVERS")]
+    public void TheLeversAndWhatSilencesThemAreReadPerFrame(string key)
+    {
+        // One of them on the 1 Hz batch, and a tap waits a second or a script's move is spoken first.
+        var v = new CowsDA40Definition(DA40Variant.XLS).GetVariables()[key];
+        Assert.True(v.ExcludeFromBatch && v.HighFrequency && v.IsAnnounced);
+        Assert.Equal(UpdateFrequency.Continuous, v.UpdateFrequency);
     }
 
     [Fact]
@@ -103,7 +149,7 @@ public class CowsDA40XlsLeverTests
         // The panel's write and every First Officer step go through the same write.
         var def = Xls();
         def.NoteLeverSetByUs(Mixture, 0, At(1000));
-        def.NoteLeverValue(Mixture, 0, At(1900));
+        def.NoteLeverValue(Mixture, 0, At(1100));
         Assert.Equal("", Due(def, 10_000));
     }
 
@@ -112,12 +158,12 @@ public class CowsDA40XlsLeverTests
     {
         var def = Xls(mixture: 0);
         def.NoteLeverSetByUs(Mixture, 100, At(0));
-        for (int s = 1; s <= 5; s++) def.NoteLeverValue(Mixture, 100, At(1000 * s));
+        def.NoteLeverValue(Mixture, 100, At(100));
         def.NoteLeverSetByUs(Mixture, 0, At(5500));
-        // The last rich sample lands after the cut-off was written.
-        def.NoteLeverValue(Mixture, 100, At(5600));
-        Assert.Equal("", Due(def, 6900));
-        def.NoteLeverValue(Mixture, 0, At(7000));
+        // A rich sample still on its way when the cut-off was written, and the sim stutters.
+        def.NoteLeverValue(Mixture, 100, At(5510));
+        Assert.Equal("", Due(def, 6400));
+        def.NoteLeverValue(Mixture, 0, At(6410));
         Assert.Equal("", Due(def, 20_000));
     }
 
@@ -144,21 +190,19 @@ public class CowsDA40XlsLeverTests
     [Fact]
     public void TheAutoStartSpeaksForTheLeversUntilItsLastMoveHasLanded()
     {
-        using var quiet = new ScreenReaderAnnouncer(IntPtr.Zero) { Suppressed = true };
         var def = Xls();
-        def.ProcessSimVarUpdate("DA40_XLS_AUTO_ACTIVE", 1, quiet);
-        DateTime now = DateTime.UtcNow;
-        def.NoteLeverValue(Mixture, 0, now);
-        Assert.Equal("", def.DueLeverCalls(now.AddSeconds(5), NothingMuted));
+        // The script zeroes the mixture in its first step, delivered a frame before its flag.
+        def.NoteLeverValue(Mixture, 0, At(0));
+        def.NoteLeverValue("DA40_XLS_AUTO_LEVERS", 0.01, At(20));
+        Assert.Equal("", Due(def, 5000));
 
-        def.ProcessSimVarUpdate("DA40_XLS_AUTO_ACTIVE", 0, quiet);
-        now = DateTime.UtcNow;
-        def.NoteLeverValue(Mixture, 90, now.AddSeconds(1));
-        Assert.Equal("", def.DueLeverCalls(now.AddSeconds(8), NothingMuted));
+        def.NoteLeverValue("DA40_XLS_AUTO_LEVERS", 0, At(20_000));
+        def.NoteLeverValue(Mixture, 90, At(20_100));
+        Assert.Equal("", Due(def, 28_000));
 
         // Over: the pilot's own move is news again.
-        def.NoteLeverValue(Mixture, 70, now.AddSeconds(9));
-        Assert.Equal("Mixture 70 percent", def.DueLeverCalls(now.AddSeconds(11), NothingMuted));
+        def.NoteLeverValue(Mixture, 70, At(29_000));
+        Assert.Equal("Mixture 70 percent", Due(def, 29_000 + DA40LeverSettle.SettleMs));
     }
 
     [Fact]
@@ -206,7 +250,7 @@ public class CowsDA40XlsLeverTests
         foreach (string key in new[] { "DA40_XLS_THROTTLE_POS", "DA40_XLS_PROP_POS", "DA40_XLS_MIXTURE_POS" })
         {
             Assert.Contains(key, display["Power and Levers"]);
-            // The control's own key holds the name in the batch (VAR-7).
+            // The control's own key holds the live value (VAR-7).
             Assert.Equal(UpdateFrequency.OnRequest, def.GetVariables()[key].UpdateFrequency);
         }
         Assert.Contains("DA40_XLS_PROP_POS", display["Mixture and Propeller"]);

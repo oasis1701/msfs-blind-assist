@@ -101,7 +101,8 @@ public class CowsDA40HotkeyCacheTests
 
         foreach (var (key, v) in vars)
         {
-            if (v.UpdateFrequency != UpdateFrequency.Continuous || !v.IsAnnounced)
+            // A copy on its own subscription has no struct slot to shift (VAR-7).
+            if (v.UpdateFrequency != UpdateFrequency.Continuous || !v.IsAnnounced || v.ExcludeFromBatch)
             {
                 continue;
             }

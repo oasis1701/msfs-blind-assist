@@ -330,17 +330,31 @@ public partial class CowsDA40Definition
 
     /// <summary>
     /// Where Set Best Mixture left the lever (DA40X-10). The walk takes seconds, and the mixture's own
-    /// call-out leaves it to this one (LeverSpokenElsewhere, DA40X-13). Said once, when
-    /// the lever has been still for <see cref="SettleMs"/> (over the 1 Hz batch that feeds it, DA40S-2), or at <see cref="TimeoutMs"/>.
+    /// call-out leaves it to this one (LeverSpokenElsewhere, DA40X-13). Said once, as soon as the
+    /// aircraft's own flag has come on and gone off again: the walk clears it in the frame it arrives.
+    ///
+    /// A walk whose flag was never seen (with automixture on it lives for one frame, and at best mixture
+    /// already for as little) or that is stuck against a stop is over when the lever has been still for
+    /// <see cref="SettleMs"/>, or at <see cref="TimeoutMs"/>.
     /// </summary>
     internal sealed class BestMixtureSettle
     {
-        public const int SettleMs = 2500;
+        /// <summary>
+        /// FAST-SAMPLED: the lever and the flag are read per frame. What this has to outlast is the press
+        /// itself, whose write lands and is read back before the lever first moves.
+        /// </summary>
+        public const int SettleMs = 1000;
+
+        /// <summary>
+        /// For a lever that never stands still with no walk running (a trembling axis). ⚠️ Never applied
+        /// to a running walk: one was still moving at 30 seconds (2026-12-30) and was read out there.
+        /// </summary>
         public const int TimeoutMs = 30000;
 
         private readonly DateTime _start;
         private double _last;
         private DateTime _lastMove;
+        private bool _walked;
 
         public BestMixtureSettle(DateTime start, double value)
         {
@@ -351,13 +365,17 @@ public partial class CowsDA40Definition
 
         public bool Done { get; private set; }
 
-        /// <summary>The lever's settled value, once; null while it moves and after.</summary>
-        public double? Step(double value, DateTime now)
+        /// <summary>Where the lever was left, once; null while it moves and after. <paramref name="walking"/> is the aircraft's flag.</summary>
+        public double? Step(double value, bool walking, DateTime now)
         {
             if (Done) return null;
-            if (Math.Abs(value - _last) > 0.5) { _last = value; _lastMove = now; }
-            if ((now - _lastMove).TotalMilliseconds < SettleMs &&
-                (now - _start).TotalMilliseconds < TimeoutMs) return null;
+            // A walk can creep: see DA40LeverSettle.LeastWalk.
+            if (Math.Abs(value - _last) >= DA40LeverSettle.LeastWalk) { _last = value; _lastMove = now; }
+            bool arrived = _walked && !walking;
+            _walked |= walking;
+            bool still = (now - _lastMove).TotalMilliseconds >= SettleMs;
+            bool timedOut = !walking && (now - _start).TotalMilliseconds >= TimeoutMs;
+            if (!arrived && !still && !timedOut) return null;
             Done = true;
             return value;
         }
@@ -374,12 +392,12 @@ public partial class CowsDA40Definition
         StopBestMixtureWatch();
         _bestMixture = new BestMixtureSettle(DateTime.UtcNow,
             simConnect.GetCachedVariableValue("DA40_XLS_MIXTURE_SET") ?? 0);
-        _bestMixtureTimer = new System.Windows.Forms.Timer { Interval = 250 };
+        _bestMixtureTimer = new System.Windows.Forms.Timer { Interval = 50 };
         _bestMixtureTimer.Tick += (_, _) =>
         {
             double? v = simConnect.GetCachedVariableValue("DA40_XLS_MIXTURE_SET");
             if (v == null || _bestMixture == null) return;
-            double? settled = _bestMixture.Step(v.Value, DateTime.UtcNow);
+            double? settled = _bestMixture.Step(v.Value, _levers[MixtureLeverKey].Walking, DateTime.UtcNow);
             if (settled == null) return;
             StopBestMixtureWatch();
             _levers[MixtureLeverKey].Adopt(settled.Value);

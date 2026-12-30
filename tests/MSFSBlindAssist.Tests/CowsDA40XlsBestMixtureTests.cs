@@ -18,33 +18,45 @@ public class CowsDA40XlsBestMixtureTests
     [Fact]
     public void TheWalkIsSpokenOnceWhereItStops()
     {
+        // The press's write has not landed yet, then the aircraft's flag comes on, and goes off as it arrives.
         var s = new CowsDA40Definition.BestMixtureSettle(T0, 100);
-        Assert.Null(s.Step(96, T0.AddSeconds(1)));
-        Assert.Null(s.Step(80, T0.AddSeconds(2)));
-        Assert.Null(s.Step(62, T0.AddSeconds(3)));
-        Assert.Null(s.Step(62, T0.AddSeconds(4)));
-        Assert.Equal(62, s.Step(62, T0.AddSeconds(3).AddMilliseconds(CowsDA40Definition.BestMixtureSettle.SettleMs)));
+        Assert.Null(s.Step(100, walking: false, T0.AddMilliseconds(100)));
+        Assert.Null(s.Step(96, walking: true, T0.AddSeconds(1)));
+        Assert.Null(s.Step(62.1, walking: true, T0.AddSeconds(3)));
+        Assert.Equal(62, s.Step(62, walking: false, T0.AddMilliseconds(3050)));
         Assert.True(s.Done);
-        Assert.Null(s.Step(62, T0.AddSeconds(9)));
+        Assert.Null(s.Step(62, walking: false, T0.AddSeconds(9)));
+    }
+
+    [Fact]
+    public void ALongSlowWalkIsNotReadOutHalfWay()
+    {
+        // The slowest the walk goes from the rich side, for a minute.
+        var s = new CowsDA40Definition.BestMixtureSettle(T0, 80);
+        double v = 80;
+        for (int ms = 50; ms <= 60_000; ms += 50)
+            Assert.Null(s.Step(v -= 0.17 * 0.05, walking: true, T0.AddMilliseconds(ms)));
+        Assert.Equal(v, s.Step(v, walking: false, T0.AddMilliseconds(60_050)));
     }
 
     [Fact]
     public void ALeverThatNeverMovesIsStillAnswered()
     {
-        // Already at best (or the automixture snap landed before the first sample).
+        // Already at best, or the automixture snap: the flag lived for one frame and was never seen.
+        int settle = CowsDA40Definition.BestMixtureSettle.SettleMs;
         var s = new CowsDA40Definition.BestMixtureSettle(T0, 72);
-        Assert.Null(s.Step(72, T0.AddSeconds(1)));
-        Assert.Equal(72, s.Step(72, T0.AddMilliseconds(CowsDA40Definition.BestMixtureSettle.SettleMs)));
+        Assert.Null(s.Step(72, walking: false, T0.AddMilliseconds(settle - 1)));
+        Assert.Equal(72, s.Step(72, walking: false, T0.AddMilliseconds(settle)));
     }
 
     [Fact]
-    public void AWalkThatNeverSettlesIsAnsweredAtTheTimeout()
+    public void ATremblingLeverWithNoWalkIsAnsweredAtTheTimeout()
     {
-        var s = new CowsDA40Definition.BestMixtureSettle(T0, 100);
-        double v = 100;
-        for (int ms = 500; ms < CowsDA40Definition.BestMixtureSettle.TimeoutMs; ms += 500)
-            Assert.Null(s.Step(v -= 1, T0.AddMilliseconds(ms)));
-        Assert.Equal(v - 1, s.Step(v - 1, T0.AddMilliseconds(CowsDA40Definition.BestMixtureSettle.TimeoutMs)));
+        int timeout = CowsDA40Definition.BestMixtureSettle.TimeoutMs;
+        var s = new CowsDA40Definition.BestMixtureSettle(T0, 72);
+        for (int ms = 500; ms < timeout; ms += 500)
+            Assert.Null(s.Step(ms % 1000 == 0 ? 72 : 72.3, walking: false, T0.AddMilliseconds(ms)));
+        Assert.Equal(72, s.Step(72, walking: false, T0.AddMilliseconds(timeout)));
     }
 
     // ---------- The walk ends with the engine, and when MSFSBA sets the mixture itself ----------

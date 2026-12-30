@@ -107,5 +107,8 @@ public class CowsDA40SettleExceedsBatchTests
             "The radio grace must outlast the radio settle");
         Assert.True(Read(baro, "OwnWriteGraceMs") > Read(baro, "BaroSettleMs"),
             "The baro grace must outlast the baro settle");
+        string lever = File.ReadAllText(Path.Combine(folder, "DA40LeverSettle.cs"));
+        Assert.True(Read(lever, "OwnWriteGraceMs") > Read(lever, " SettleMs"),
+            "The lever grace must outlast the lever settle");
     }
 }

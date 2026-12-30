@@ -278,7 +278,6 @@ public partial class CowsDA40Definition
                 }
                 else
                 {
-                    NoteAutoStartEnded(DateTime.UtcNow);
                     if (!Muted("DA40_XLS_AUTO_STEP"))
                         announcer.Announce(DA40AutoStart.Outcome(_autoHighestStep, _autoStep, _startCombustion));
                     _autoSpokenStep = -1;
