@@ -4123,13 +4123,39 @@ public partial class TaxiGuidanceManager
     {
         _lineupStubActive = false;
         _lineupStubRunway = null;
-        if (!_isRunwayLineup || _route?.RunwayEntryStub is not { Count: >= 2 } || _graph == null) return;
+        if (!_isRunwayLineup || _graph == null || (_lineupPath = LineupPath()) is not { Count: >= 2 }) return;
         string dest = _destinationName ?? "";
         if (dest.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase)) dest = dest.Substring(7).Trim();
         var cl = RouteRunwayCrossings.FindCenterlineForDesignator(_graph.RunwayCenterlines, dest);
         if (cl == null) return;
         _lineupStubRunway = RunwayShape.For(cl);
         _lineupStubActive = true;
+    }
+
+    // What the entry-stub phase follows (LineupPath).
+    private IReadOnlyList<(double Lat, double Lon)>? _lineupPath;
+
+    /// <summary>
+    /// The way onto the runway from where the aircraft holds: the entry stub from the line on, led by the route's last pieces up to
+    /// the line for an aircraft held with its nose short of it ([HLD-30], up to a nose and 20 m before). Measured from the line alone
+    /// it was more than <see cref="LINEUP_STUB_MAX_OFF_M"/> off the stub, and the tone turned it onto the runway heading there.
+    /// </summary>
+    private IReadOnlyList<(double Lat, double Lon)>? LineupPath()
+    {
+        var stub = _route?.RunwayEntryStub;
+        if (_noseAheadM <= 0.0 || stub is not { Count: >= 2 } || _route is not { Segments.Count: > 0 }) return stub;
+        // A line beyond the runway, the stub going back over the last pieces (KMSY F to 29): the aircraft stands on the stub already,
+        // and led up to the line and back it went round in circles.
+        var last = _route.Segments[^1];
+        if (Math.Abs(NormalizeAngle(NavigationCalculator.CalculateBearing(stub[0].Lat, stub[0].Lon, stub[1].Lat, stub[1].Lon)
+                - NavigationCalculator.CalculateBearing(last.FromNode.Latitude, last.FromNode.Longitude, last.ToNode.Latitude, last.ToNode.Longitude))) > 90.0)
+            return stub;
+        var path = new List<(double Lat, double Lon)>();
+        double back = 0.0, reachM = _noseAheadM + HoldLineNose.StandstillMetres;
+        for (int i = _route.Segments.Count - 1; i >= 0 && back < reachM; back += _route.Segments[i].DistanceMeters, i--)
+            path.Insert(0, (_route.Segments[i].FromNode.Latitude, _route.Segments[i].FromNode.Longitude));
+        path.AddRange(stub);
+        return path;
     }
 
     /// <summary>
@@ -4141,7 +4167,7 @@ public partial class TaxiGuidanceManager
     private double? LineupStubHeading(double lat, double lon)
     {
         if (!_lineupStubActive) return null;
-        var stub = _route?.RunwayEntryStub;
+        var stub = _lineupPath;
         if (stub is not { Count: >= 2 } || _lineupStubRunway == null
             || _lineupStubRunway.Contains(lat, lon, 0.0)
             || LandingExitPathFollow.DistanceToPathMeters(stub, lat, lon) > LINEUP_STUB_MAX_OFF_M

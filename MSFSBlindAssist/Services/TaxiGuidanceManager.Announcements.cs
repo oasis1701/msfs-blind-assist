@@ -1020,7 +1020,7 @@ public partial class TaxiGuidanceManager
         // already names it. A cleared crossing is named as one, so the pilot hears BA will not stop there.
         string stopClause = "";
         var aircraftNow = _positionInitialized
-            ? new ClearedCrossingHolds.HoldShortKeyAircraft(_lastLat, _lastLon, _lastGroundSpeedKts)
+            ? new ClearedCrossingHolds.HoldShortKeyAircraft(_lastLat, _lastLon, _lastGroundSpeedKts, _noseAheadM)
             : (ClearedCrossingHolds.HoldShortKeyAircraft?)null;
         if (ClearedCrossingHolds.FindNextStop(_route, _currentSegmentIndex, aircraftNow, _graph?.RunwayCenterlines,
                 _destinationName, leaveOutLast: true, includeCleared: true, skipStart: false) is { } nextStop)

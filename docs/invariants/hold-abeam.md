@@ -1,4 +1,4 @@
-# Hold-short passed beside its node
+# Where a hold short is taken: beside its node, and by the nose
 
 Full text of the rules in `.claude/rules/hold-abeam.md`. Background: [taxi-guidance.md](../taxi-guidance.md).
 
@@ -45,3 +45,24 @@ The guardrails:
 - **Fly `missturn` and the ordinary modes before changing either figure.** `MISSED_TURN_STOPPED_BEHIND_LINE` must stay at 0, and the 11 stops must stay.
 
 Not flown: a missed turn above 20 kt.
+
+## HLD-30
+
+A runway hold line stops the whole aircraft, and the first part of it to reach the line is the nose. Every position the sim gives is the aircraft's datum, 11.6 m behind the nosewheel on an A320 and 27.7 m on an A350-1000. Taken 25 m before the line for the datum, "Stop. Hold short of ..." left an A320's nose about 8 m short and an A350-1000's 8 m past it (LROP taxiway H, 2026-12-29).
+
+`TaxiGuidanceManager.SetNosewheelDistance` takes the distance `MainForm.UpdateNosewheelDistance` also gives docking. `HoldLineNose.AheadMetres` adds the part of the nose in front of its wheel (0.35 of the distance, 1 to 5 m). With no distance known everything is as before.
+
+- **The countdown** to a runway hold line or a holding point, held or cleared across, counts from the nose. At a line come upon from the side with the nose already there, the last step is "Hold short runway X at Y. Stop.": "in 0 metres" says nothing.
+- **The hold** (`TryHoldForTheNose`) comes when the nose is 8 m before the line (`StopShortMetres`), what an A320 always had. It goes through the ordinary stop (`HandleHoldShort`, or `HandleArrival` at the departure runway, whose Continue is a lineup clearance), so only the place moves.
+- **Standing still** the nose may be up to 20 m short (`StandstillMetres`): "Stop." is said 15 m before the line, and a pilot who stops at once has to be held there. That holds at the departure runway, and on the way once "Stop." was said for that stop. An aircraft that stopped for another reason farther on is left alone.
+- **Only ever earlier.** The datum's own captures (25 m, 12 m at the departure runway, [HLD-24](#hld-24)) stay. A light aircraft's are the larger ones.
+- **Never at a taxiway stop** (`AtStop`): `TaxiwayHoldPlacement.SetbackMetres` already sets it back for the aircraft.
+- **Never at a line come to from its own runway** (`AtStop`, by `MetresBehindHoldLine`): a holding point beyond the runway just crossed (KMSY B beyond 11/29). Stopped a nose before it, an A350-1000 stood with its tail on the runway; it goes on to the line as before.
+- **Only for an aircraft that points at the line** (`PointsAtTheLine`: within 15 m of the axis and 30 degrees of its direction). One still to turn onto a short connector is measured round the corner, where its nose is not.
+
+What follows from holding farther back:
+
+- **After Continue at the departure runway** the lineup tone first follows the route's last pieces up to the line, then the entry stub ([STR-19](taxi-steering.md#str-19)). More than 25 m from the stub's start the stub was given up at once, and the tone turned the aircraft onto the runway heading 40 m before the line. No stub, or one that leads back over the last pieces (KMSY F to 29, whose line lies beyond the runway), keeps the stub alone: led up to the line and back, the aircraft went round in circles.
+- **"Crossing runway X" after Continue.** The incursion guard ticks off the countdown's next stop in silence within 40 m ([RTE-41](taxi-position.md#rte-41)), and a hold taken 37 m out was let go inside that: the crossing was never said (KPDX runway 21 at B). `ContinuePastHoldShort` now clears that tick for the stop it lets go. It was a fault without the nose too: at 15 airports 14 crossings that nobody heard named are named since.
+
+Measured with VirtualPilot (`VP_NOSE=27.7`, fs2024 navdata, 15 airports, 6 plans each): see [virtual-pilot.md](../virtual-pilot.md), "The nose at a hold line". Before changing a figure fly `taxi`, `departures`, `legends` and `missturn` with 27.7, with 11.6 and without `VP_NOSE`.

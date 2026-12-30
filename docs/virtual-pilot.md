@@ -167,6 +167,11 @@ Three environment variables set up the A/B:
   manager, which the app wires from the aircraft definition (the Fenix A320: `1.3,1.7,45`). Unset
   keeps the manager's defaults (1.2, 1.2, 30), as every earlier run flew.
 
+`VP_NOSE=<metres>` gives the flight's manager the nosewheel's distance ahead of the position (11.6 an A320, 27.7 an A350-1000), so
+holds are taken by the nose ([HLD-30](invariants/hold-abeam.md#hld-30)). Unset, no distance is known, as every earlier run flew. The
+checks that measure a stop from the aircraft (`HP_HELD_AWAY_FROM_POINT`, `HOLD_FAR_BEFORE_RUNWAY`, `HOLD_FOR_RUNWAY_END`,
+`DEST_RUNWAY_ENTERED_UNHELD`, `RUNWAY_CROSSED_UNANNOUNCED`) allow that much more.
+
 `VP_LINEUPTRACE=1` adds to a `--trace` the runway lineup five times a second: heading, the heading
 the tone steers to, the error, the pan and the position in the runway frame.
 
@@ -2292,3 +2297,22 @@ The bold ones are the repeats now left out: it is said again only above 12 kt wi
 Heard in the harness too, in 24 flights traced at KATL, KDFW, EHAM and OTHH. KDFW to Parking 27 (`KDFW:taxi:7`): the repeat 1.2 s before "Slight left now, taxiway C.", which without it is "Sharp left now, taxiway C.". KATL to A 29 (`KATL:taxi:3`): the repeat 1.2 s before "Sharp left now.". Both are gone. A third flight (KDFW to B 33) now hears "Slow for turn." for its next turn, which the repeat's cooldown had kept back; the other 21 speak the same.
 
 The four modes above flown again, this branch before and after: 7,352 flights, no route changed. `RUNWAY_CROSSED_UNANNOUNCED` 1,135 → 1,137, `TAXI_OFF_PAVEMENT` 1,395 → 1,394, `TAXI_RECALC_WHILE_FOLLOWING` 220 → 219, `TURN_ADVANCE_OTHER_WAY` 347 → 351, `WRONG_TURN_WARNED` 381 → 376, `WRONG_TURN_SILENT` 15 → 16. The one new silent wrong turn (YPDN, Parking 215) is not new to the app: the harness turns off only within 4 m of the junction, and before, that flight passed it further out and never made the wrong turn.
+
+## The nose at a hold line (2026-12-30, 15 fs2024 airports, 6 plans each, plain navdata)
+
+[HLD-30](invariants/hold-abeam.md#hld-30): `WSSS,EDDB,LFPG,FAOR,OKKK,KEUG,EGSS,EGCC,KLBB,FACT,LICC,KPDX,LEPA,KMSY,LROP`, the app before against after, without `VP_NOSE` and with 27.7. Scenarios with no finding:
+
+| mode (scenarios) | before | after, no nose | after, 27.7 |
+|---|---|---|---|
+| `taxi` (176) | 114 | 122 | 122 |
+| `departures` (404) | 224 | 231 | 238 |
+| `legends` (110) | 108 | 108 | 108 |
+| `landings` (574) | 550 | 550 | 550 |
+
+`RUNWAY_CROSSED_UNANNOUNCED` loses 22 lines without a nose and 27 with it: the tick the incursion guard had put on a line in silence is cleared at Continue. One `HOLD_LINE_CALL_REPEATED` came with that (KPDX E, named again at the far line).
+
+With 27.7 the departures also lose 14 `HP_HELD_AWAY_FROM_POINT`, 5 `OFF_ROUTE_WARNING_ON_ROUTE` and 4 `HOLD_FAR_BEFORE_RUNWAY`. Ten `HP_HOLD_NOT_NAMED` came for flights that had `HP_HELD_AWAY_FROM_POINT` before: held at another line than the point picked, now inside the check's distance. The other new lines, each traced, are flights a few metres either side of a check's bound (LFPG V9 12 m off the pavement in the lineup, LROP spot 211 held 287 m before the runway, WSSS D5 13 m off in a hairpin, EDDB CAT3 and KPDX E 13A, which have the like on the old app). With 11.6 (`departures`) one line came, WSSS D5.
+
+`missturn` flies the same without a nose. With 27.7 one of its places goes: at KPDX C to E the turn lies nearer runway 10R's line than an A350-1000's nose is held before it.
+
+What the traces found on the way, each fixed: a lineup tone that left the taxiway 40 m before the line, one that led round in circles (KMSY F to 29), a pilot who stopped at "Stop." and was never held, a crossing never named (KPDX 21 at B), and a stop beyond a runway with the tail still on it (KMSY B).

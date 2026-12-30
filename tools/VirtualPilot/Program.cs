@@ -386,7 +386,7 @@ List<Finding> FlyWrongTurn(World w, TaxiPlan plan)
 {
     var found = new List<Finding>();
     var cap = new Cap(() => simNow);
-    var mgr = new TaxiGuidanceManager(cap);
+    var mgr = NewManager(cap);
     try
     {
         if (plan.Load(mgr, provider, w, null) != null || mgr.RouteForHarness is not { } route) return found;
@@ -529,7 +529,7 @@ List<Finding>? FlyMissedHoldTurn(World w, TaxiPlan plan, double missKt)
 {
     var found = new List<Finding>();
     var cap = new Cap(() => simNow);
-    var mgr = new TaxiGuidanceManager(cap);
+    var mgr = NewManager(cap);
     try
     {
         if (plan.Load(mgr, provider, w, null) != null || mgr.RouteForHarness is not { } route) return null;
@@ -1405,7 +1405,7 @@ LegendRow FlyLeg(World w, LegPlan lp, bool trace, List<Finding> fs)
         StartM = lp.AlongM, FormDest = lp.Dest,
     };
     var cap = new Cap(() => simNow);
-    var mgr = new TaxiGuidanceManager(cap);
+    var mgr = NewManager(cap);
     try
     {
         mgr.AircraftWingspanMetres = 36;
@@ -1928,7 +1928,7 @@ List<Finding> FlyTraffic(World w, TaxiPlan plan, string sc, bool trace)
     string where = $"{sc} {plan.Describe}";
     var cap = new Cap(() => simNow);
     var tcap = new TrafficCap();
-    var mgr = new TaxiGuidanceManager(cap);
+    var mgr = NewManager(cap);
     var src = new FakeTrafficSource();
     GroundTrafficMonitor? mon = null;
     try
@@ -2571,7 +2571,7 @@ List<Finding> FlyLanding(World w, Runway rwy, List<LandingExit> exits, LandingEx
     double gs = Math.Min(130, Kt(Math.Sqrt(Math.Pow(exitSpeedKt * 0.5144, 2) + 2 * 1.6 * (exitAlong - tdAlong))));
 
     var cap = new Cap(() => simNow);
-    var mgr = new TaxiGuidanceManager(cap);
+    var mgr = NewManager(cap);
     try
     {
         string? err = mgr.LoadRoute(provider, w.Icao, lat, lon, hdg, exit.NodeId,
@@ -2774,7 +2774,7 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
     lastFlightKeys = keys;
 #endif
     var cap = new Cap(() => simNow);
-    var mgr = new TaxiGuidanceManager(cap);
+    var mgr = NewManager(cap);
 #if !OLDAPP
     if (turnLeads is { } leads)
     { mgr.TurnLeadSeconds = leads.Gentle; mgr.SharpTurnLeadSeconds = leads.Sharp; mgr.TurnLeadMaxDegrees = leads.MaxDeg; }
@@ -2850,7 +2850,7 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
             plan.ClearedCrossings = new[] { new ClearedCrossing(first.Designator) };
             try { mgr.StopGuidance(); mgr.Dispose(); } catch { }
             cap.TakeNew();
-            mgr = new TaxiGuidanceManager(cap);
+            mgr = NewManager(cap);
             err = plan.Load(mgr, provider, w, seqAsGiven == null ? null : new List<string>(seqAsGiven));
             xc = err == null && mgr.RouteForHarness is { } clearedLoad
                 ? XcFlight.Setup(clearedLoad, first.Designator)
@@ -3043,7 +3043,7 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
                     if (w.Graph.Nodes.TryGetValue(hn, out var hnode))
                     {
                         double d = last == null ? double.NaN : TaxiGraph.CalculateDistanceMeters(last.Lat, last.Lon, hnode.Latitude, hnode.Longitude);
-                        if ((last == null || d > 30) && !hpMissWarned)
+                        if ((last == null || d > 30 + FlownNose.AheadM) && !hpMissWarned)
                             found.Add(new Finding(w.Icao, "HP_HELD_AWAY_FROM_POINT", where, last == null ? "no hold stop before the lineup" : $"held {d:F0} m from the painted line {plan.ExpectHoldName}: \"{last.Text}\""));
                         else if (plan.ExpectHoldName != null && !last.Text.Contains(plan.ExpectHoldName, StringComparison.OrdinalIgnoreCase))
                             found.Add(new Finding(w.Icao, "HP_HOLD_NOT_NAMED", where, $"held at {plan.ExpectHoldName} but told \"{last.Text}\""));
@@ -3280,7 +3280,7 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
                     if (!DepartureRig.HoldLineOnEachSide(w.Graph, endRwy, endShape, lat, lon)) continue;
                     if (pendingCrossing is { } pcRound && DepartureRig.NamesRunway(pcRound.text, endRwy)) pendingCrossing = null;
                     var endStop = stops.LastOrDefault(x => !x.Used && x.EndPass == null && DepartureRig.NamesRunway(x.Text, endRwy));
-                    if (endStop == null || odo - endStop.Odo > 220) continue;
+                    if (endStop == null || odo - endStop.Odo > 220 + FlownNose.AheadM) continue;
                     bool destRunway = plan.DestRunway != null && (endRwy.Name1 == plan.DestRunway || endRwy.Name2 == plan.DestRunway);
                     endStop.EndPass = (odo, destRunway,
                         $"\"{endStop.Text}\" then passed {beyondEnd:F0} m beyond the end of runway {endRwy.Name1}/{endRwy.Name2}, {odo - endStop.Odo:F0} m later");
@@ -3333,7 +3333,7 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
                     hs.Used = true;
                     if (!DepartureRig.NamesRunway(hs.Text, rUnder) && DepartureRig.MentionsRunway(hs.Text))
                         found.Add(new Finding(w.Icao, "HOLD_NAMED_OTHER_RUNWAY", where, $"\"{hs.Text}\" then entered runway {rname} {odo - hs.Odo:F0} m later"));
-                    else if (odo - hs.Odo > 220 && !(isDest && reachedLineup))
+                    else if (odo - hs.Odo > 220 + FlownNose.AheadM && !(isDest && reachedLineup))
                         found.Add(new Finding(w.Icao, "HOLD_FAR_BEFORE_RUNWAY", where, $"held {odo - hs.Odo:F0} m before entering runway {rname}: \"{hs.Text}\""));
                     // Audit against the painted lines (VP_AMDBDIR): the stop is on the runway side
                     // of EVERY painted line — one crossed well before the stop, none still ahead of
@@ -3375,7 +3375,7 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
                              && !double.IsNaN(firstAfter) && firstAfter - hs.Odo > 120)
                         found.Add(new Finding(w.Icao, "HOLD_WELL_SHORT_OF_PAINT", where, $"stopped {firstAfter - hs.Odo:F0} m short of the first painted hold line for runway {rname}: \"{hs.Text}\""));
                 }
-                if (odo - lastHoldOdo > 250 && !plan.StartsOnRunway && !(isDest && st == TaxiGuidanceState.LiningUp))
+                if (odo - lastHoldOdo > 250 + FlownNose.AheadM && !plan.StartsOnRunway && !(isDest && st == TaxiGuidanceState.LiningUp))
                     found.Add(new Finding(w.Icao, warned ? "RUNWAY_ENTERED_UNHELD_WARNED" : (isDest ? "DEST_RUNWAY_ENTERED_UNHELD" : "RUNWAY_ENTERED_UNHELD"),
                         where, $"entered runway {rname} at t={t:F0}s, {odo - lastHoldOdo:F0} m after the last hold (state {st})"));
             }
@@ -3385,7 +3385,7 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
                 var (eOdo, eRwy) = unannouncedCheck[ui];
                 if (odo - eOdo < 100) continue;
                 unannouncedCheck.RemoveAt(ui);
-                if (!crossedUnannouncedReported && !crossingCalls.Any(c => c.odo >= eOdo - 150 && c.odo <= eOdo + 100 && DepartureRig.NamesRunway(c.text, eRwy)))
+                if (!crossedUnannouncedReported && !crossingCalls.Any(c => c.odo >= eOdo - 150 - FlownNose.AheadM && c.odo <= eOdo + 100 && DepartureRig.NamesRunway(c.text, eRwy)))
                 {
                     crossedUnannouncedReported = true;
                     found.Add(new Finding(w.Icao, "RUNWAY_CROSSED_UNANNOUNCED", where, $"entered runway {eRwy.Name1}/{eRwy.Name2} at {eOdo:F0} m with no \"Crossing\" naming it"));
@@ -3436,7 +3436,7 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
             foreach (var hs in stops.Where(x => !x.Used && DepartureRig.MentionsRunway(x.Text)))
                 found.Add(new Finding(w.Icao, "HOLD_WITHOUT_RUNWAY", where, $"stopped at t={hs.T:F0}s \"{hs.Text}\" and never entered a runway after it"));
         if (done && !crossedUnannouncedReported
-            && unannouncedCheck.FirstOrDefault(e => !crossingCalls.Any(c => c.odo >= e.odo - 150 && DepartureRig.NamesRunway(c.text, e.rwy))) is { rwy: not null } eEnd)
+            && unannouncedCheck.FirstOrDefault(e => !crossingCalls.Any(c => c.odo >= e.odo - 150 - FlownNose.AheadM && DepartureRig.NamesRunway(c.text, e.rwy))) is { rwy: not null } eEnd)
             found.Add(new Finding(w.Icao, "RUNWAY_CROSSED_UNANNOUNCED", where, $"entered runway {eEnd.rwy.Name1}/{eEnd.rwy.Name2} at {eEnd.odo:F0} m with no \"Crossing\" naming it"));
         if (done && pendingBehind is { } pbEnd && !holdCallBehindReported)
             found.Add(new Finding(w.Icao, "HOLD_LINE_CALLED_BEHIND", where, pbEnd.what));
@@ -3645,6 +3645,17 @@ static string RwyLat(World w, double la, double lo)
     return $"{best}:{bd:F0}";
 }
 static bool Burst() => Environment.GetEnvironmentVariable("VP_BURST") == "1";
+
+// VP_NOSE=metres: how far the flown aircraft's nosewheel is ahead of its datum (27.7 for an A350-1000), for the hold lines [HLD-30].
+// Unset flies them measured from the datum, as an aircraft whose nosewheel is not known.
+static TaxiGuidanceManager NewManager(Cap cap)
+{
+    var manager = new TaxiGuidanceManager(cap);
+#if !OLDAPP
+    if (FlownNose.WheelM is { } nosewheel) manager.SetNosewheelDistance(nosewheel);
+#endif
+    return manager;
+}
 // The app's "(sharp turn back)" flag; an app without it (MAINAPP) never flags one.
 static bool ExitTurnsBack(LandingExit e)
 {
@@ -3838,7 +3849,7 @@ sealed class CountdownTiming
     public enum StopKind { Hold, Cleared, LegEnd }
 
     private static readonly System.Text.RegularExpressions.Regex CountdownLine = new(
-        @"\b(?:Hold short|End of route|Hold at|Route ends)\b[^.]* in \d|^Runway\b[^.]* in \d", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        @"\b(?:Hold short|End of route|Hold at|Route ends)\b[^.]* in \d|^Runway\b[^.]* in \d|\bHold short (?!of )[^.]*\. Stop\.", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static readonly System.Text.RegularExpressions.Regex PassLine = new(
         @"\b(?:Passing the (.+?) hold line|Crossing (runway [^.]+))\.", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
@@ -4188,6 +4199,18 @@ sealed class LineupSwingMeter
         return string.Create(CultureInfo.InvariantCulture,
             $"{Math.Max(_first, 0.0):F1},{_max:F1},{_swings5},{_panFlips},{seconds:F1},{(_linedUp ? 1 : 0)},{_bursts},{_smallBursts}");
     }
+}
+
+/// <summary>The nose of the flown aircraft (VP_NOSE), which holds that much farther from a line than the bounds below were set for.</summary>
+static class FlownNose
+{
+    public static readonly double? WheelM =
+        double.TryParse(Environment.GetEnvironmentVariable("VP_NOSE"), NumberStyles.Float, CultureInfo.InvariantCulture, out double m) ? m : null;
+#if OLDAPP
+    public static readonly double AheadM = 0.0;
+#else
+    public static readonly double AheadM = HoldLineNose.AheadMetres(WheelM);
+#endif
 }
 
 static class Geo

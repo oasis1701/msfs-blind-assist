@@ -554,13 +554,14 @@ public partial class MainForm
 
     /// <summary>
     /// Gives docking the loaded aircraft's nosewheel distance and doors, which place its datum short of GSX's stop
-    /// position ([DCK-16], [DCK-50]). Runs when the simulator names the aircraft's file, when it names the type and when GSX
-    /// publishes the doors; only the newest run may answer, so an earlier aircraft's never outlives it.
+    /// position ([DCK-16], [DCK-50]), and taxi guidance the same distance, which keeps the nose short of a hold line
+    /// ([HLD-30]) with or without GSX: only the scan of every package is GSX's own need. Runs when the simulator names the
+    /// aircraft's file, when it names the type and when GSX publishes the doors; only the newest run may answer, so an earlier aircraft's never outlives it.
     /// </summary>
     private void UpdateNosewheelDistance()
     {
         int request = System.Threading.Interlocked.Increment(ref _nosewheelRequest);
-        if (!GsxLikelyInstalled()) return;   // no GSX, no GSX stop position
+        bool gsx = GsxLikelyInstalled();   // no GSX, no GSX stop position
         string? file = simConnectManager.LoadedAircraftFile;
         string? icaoType = simConnectManager.CurrentAircraftIcaoType;
         Services.Gsx.GsxLiveDoors? live = _gsxDoors;
@@ -574,7 +575,7 @@ public partial class MainForm
                 var found = _gsxAirplaneProfile.GetNosewheel(file, icaoType, scan: false);
                 var doors = _gsxAirplaneProfile.GetDoors(file, icaoType, scan: false, live);
                 said = Publish(found, doors);
-                if (!said || (doors != null && found.Source is not ("type table" or "none"))) return;
+                if (!said || !gsx || (doors != null && found.Source is not ("type table" or "none"))) return;
                 var scanned = _gsxAirplaneProfile.GetNosewheel(file, icaoType);
                 var scannedDoors = _gsxAirplaneProfile.GetDoors(file, icaoType, live: live);
                 if (scanned != found || scannedDoors != doors) Publish(scanned, scannedDoors);
@@ -586,6 +587,7 @@ public partial class MainForm
         {
             if (request != System.Threading.Volatile.Read(ref _nosewheelRequest)) return false;
             dockingGuidanceManager?.SetNosewheelDistance(nosewheel.Metres, doors);
+            taxiGuidanceManager?.SetNosewheelDistance(nosewheel.Metres);
             _dockingAircraftLog.Info(string.Format(System.Globalization.CultureInfo.InvariantCulture,
                 "nosewheel={0:F2} ({1})  door={4:F2} foremost={5:F2}  ICAO=\"{2}\"  file=\"{3}\"", nosewheel.Metres, nosewheel.Source, icaoType, file,
                 doors?.DoorLongitudinalMetres, doors?.ForemostDoorMetres));
