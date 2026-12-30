@@ -4402,6 +4402,10 @@
     A.Map.traffic = function (ctx, own) {
         var layer = ctx.getLayer("traffic"), tm = A.Map.module(ctx, "traffic"), gm = A.Map.module(ctx, "garminTraffic");
         if (!layer || !tm || !layer.isVisible()) return [{ t: "Traffic: off" }];
+        // The modes in which the map crosses out its traffic symbol (MapTrafficStatusIndicator.DISABLED_MODES): it looks for
+        // no aircraft, so "none" would be wrong. Standby is every parked aeroplane's.
+        var mode = A.M.get(tm.operatingMode);
+        if (/^(Off|Standby|Failed|Test)$/.test(mode)) return [{ t: "Traffic: " + mode.toLowerCase(), moving: true }];
         if (!own) return [];
         var flags = A.M.get(tm.alertLevelVisibility), labels = !gm || A.M.get(gm.showIntruderLabel), found = [];
         var above = A.M.get(tm.altitudeRestrictionAbove).number, below = A.M.get(tm.altitudeRestrictionBelow).number;      // feet
