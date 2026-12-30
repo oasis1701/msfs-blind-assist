@@ -53,6 +53,25 @@ public class CowsDA40XlsLeanReadoutTests
         Assert.StartsWith("Cylinder 3, 100 degrees fahrenheit below its peak,", ShiftP());
     }
 
+    /// <summary>MSFSBA started, or was restarted, with the assist on (live 2026-12-30): the drops are read before the peaks, and
+    /// all four were called at 0 °F, "-18 degrees celsius".</summary>
+    [Fact]
+    public void PeaksFromBeforeMsfsbaReadThemAreNotCalled()
+    {
+        Assist(true);
+        for (int n = 1; n <= 3; n++) _def.ProcessSimVarUpdate($"DA40_XLS_LEAN_DELTA_{n}", 40, _said);
+        Cylinder(4, 1450, 0);
+        for (int n = 1; n <= 3; n++) Cylinder(n, 1484, 41);
+        Assert.Empty(_said.All);
+
+        Cylinder(4, 1460, 12);                    // still climbing at the first read: its peak is news
+        Assert.StartsWith("Cylinder 4 peaked at 1460", Assert.Single(_said.All));
+
+        Assist(false); Assist(true);              // a session MSFSBA saw begin
+        Cylinder(1, 1484, 12);
+        Assert.StartsWith("Cylinder 1 peaked at 1484", _said.All[^1]);
+    }
+
     /// <summary>Its highest so far is where a climbing cylinder is, so "at its peak" would be said at full rich.</summary>
     [Fact]
     public void ACylinderStillClimbingIsNotAtItsPeak()

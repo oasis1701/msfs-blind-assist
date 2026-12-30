@@ -563,6 +563,7 @@ public partial class CowsDA40Definition
             case "DA40_XLS_LEAN_ASSIST":
                 bool on = value > 0.5;
                 if (on != _leanAssistOn) { _leanAssistOn = on; Array.Clear(_leanPeakSpoken); _leanFirst = null; }
+                _leanFromBefore = on && (_leanFromBefore ?? true);
                 return false;
             case "DA40_XLS_CHT_HOT_CYL": _chtHotCyl = (int)Math.Round(value); return false;
             case "DA40_XLS_RED_BOX": _afr[0] = value; NoteRedBox(0, announcer); return false;
@@ -609,15 +610,27 @@ public partial class CowsDA40Definition
     /// <summary>"Cylinder 3 peaked at 1484 degrees fahrenheit" - once per cylinder per assist session.</summary>
     private void NotePeak(int n, ScreenReaderAnnouncer announcer)
     {
-        if (!_leanAssistOn || _leanPeakSpoken[n] || _leanDelta[n] < PeakedAtF) return;
+        if (!_leanAssistOn) return;
+        bool firstRead = !_leanSeen[n];
+        _leanSeen[n] = true;
+        if (_leanPeakSpoken[n] || _leanDelta[n] < PeakedAtF) return;
         _leanPeakSpoken[n] = true;
         _leanFirst ??= n;
+        // Past its peak at the first read, in a session that was on before MSFSBA read it: old news, and the peak itself is
+        // read after the drop, so it was called as 0 °F ("Cylinder 1 peaked at -18 degrees celsius", all four, live).
+        if (firstRead && _leanFromBefore == true) return;
         if (Muted("DA40_XLS_LEAN_ASSIST")) return;
         announcer.Announce($"Cylinder {n + 1} peaked at {Fahrenheit(_leanPeak[n])}");
     }
 
     /// <summary>The cylinder the first "peaked" call-out of this assist session named; null until one has.</summary>
     private int? _leanFirst;
+
+    /// <summary>Whether this assist session was on already at the first read of it; null before that read.</summary>
+    private bool? _leanFromBefore;
+
+    /// <summary>The cylinders whose drop has been read with the assist on.</summary>
+    private readonly bool[] _leanSeen = new bool[DA40CylinderState.CylinderCount];
 
     /// <summary>
     /// What Output Shift+P says of the Lean Assist (DA40X-15); null with it off.
@@ -784,6 +797,8 @@ public partial class CowsDA40Definition
         _bestMixtureTachUp = _bestMixtureFiring = false;
         _leanAssistOn = false;
         _leanFirst = null;
+        _leanFromBefore = null;
+        Array.Clear(_leanSeen);
         Array.Clear(_leanPeak); Array.Clear(_leanDelta); Array.Clear(_leanPeakSpoken);
         Array.Clear(_egt); Array.Clear(_cht); _chtHotCyl = 0;
         Array.Clear(_afr); Array.Clear(_heatKw); Array.Clear(_cooling); Array.Clear(_damage); Array.Clear(_plugs);
