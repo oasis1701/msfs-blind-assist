@@ -3642,7 +3642,8 @@ public partial class TaxiGuidanceManager : IDisposable
         double distFromSegStart = TaxiGraph.FastDistanceMeters(
             lat, lon, currentSeg.FromNode.Latitude, currentSeg.FromNode.Longitude);
         bool farBehindStart = distFromSegStart > currentSeg.DistanceMeters + 50.0
-                              && distToTarget > distFromSegStart;
+                              && distToTarget > distFromSegStart
+                              && PerpToTheWayUpToTheLineLeft(lat, lon) > perpTolerance;
 
         // Detect backwards travel along the segment axis. When the aircraft moves
         // in nearly the opposite direction to the segment bearing, cross-track stays
@@ -4266,8 +4267,9 @@ public partial class TaxiGuidanceManager : IDisposable
             return false;
 
         var way = NoseWayTo(stop.Index, stop.AlongMetres);
-        // Stopped at the countdown's "Stop.", said 15 m before the line and more, the aircraft holds there, whichever way it points; at
-        // the runway it departs from without that word too, as RUNWAY_HOLD_STANDSTILL_CAPTURE_M. (Counted from the position, "Stop." was
+        // Stopped at the countdown's "Stop.", said 15 m before the line and more, the aircraft holds there, whichever way it points, with
+        // at most StandstillMetres left (a fast one is told to stop earlier, and rolls on); at the runway it departs from without that
+        // word too, as RUNWAY_HOLD_STANDSTILL_CAPTURE_M. (Counted from the position, "Stop." was
         // said on the way only at a speed that carried the aircraft on to the capture.) A leg's end has its own standstill
         // (ProgressiveLegEnd.Arrived).
         bool toldToStop = _holdShortStopAnnounced && stopSeg.ToNode?.NodeId == _holdShortCountdownNodeId;
@@ -4692,29 +4694,7 @@ public partial class TaxiGuidanceManager : IDisposable
         // Per-graph HS/ILS-HS candidate list, cached. A NEW graph is a new airport with its own
         // node numbering (ids restart at 1 per graph), so the per-node memory — the warned-node
         // latch and the withheld-log set — goes with it.
-        if (!ReferenceEquals(_holdShortNodesGraph, _graph))
-        {
-            var list = new List<TaxiNode>();
-            foreach (var node in _graph.Nodes.Values)
-            {
-                if (node.Type == TaxiNodeType.HoldShort || node.Type == TaxiNodeType.ILSHoldShort)
-                    list.Add(node);
-            }
-            _cachedHoldShortNodes = list;
-            _holdShortNodesGraph = _graph;
-            // Everything the guard knows about a node that depends only on the map — the paths
-            // leading into it and the runway it guards — is built once here, not per frame.
-            var shapes = RunwayPavement.BuildShapes(_graph.RunwayCenterlines);
-            _incursionRunwayShapes = shapes;
-            _incursionNodeGeometry.Clear();
-            foreach (var node in list)
-            {
-                _incursionNodeGeometry[node.NodeId] = new IncursionNodeGeometry(
-                    CollectPathsIntoNode(node, shapes),
-                    RunwayIncursionWatch.GuardedRunway(node.Latitude, node.Longitude, shapes));
-            }
-            ResetIncursionNodeMemory();
-        }
+        ReadHoldNodesOfNewGraph(_graph);
         // The loaded route's start node, while the aircraft is still standing at it: a hold node
         // the pilot is waiting at is not one they are approaching.
         int routeStartNodeId = _route != null && _route.Segments.Count > 0
@@ -5060,6 +5040,34 @@ public partial class TaxiGuidanceManager : IDisposable
         _lastIncursionWarnedNodeId = -1;
         _lastPassingLine = null;
         _incursionWithheldLoggedNodes.Clear();
+    }
+
+    /// <summary>
+    /// Everything the incursion guard knows about a hold node that depends only on the map (the paths leading into it and the runway it
+    /// guards), built once per graph, by whoever asks first: the hold of the nose [HLD-30] asks before the guard runs, and in a new
+    /// graph's first frame it read the graph before's nodes, whose numbers start at 1 too.
+    /// </summary>
+    private void ReadHoldNodesOfNewGraph(TaxiGraph graph)
+    {
+        if (ReferenceEquals(_holdShortNodesGraph, graph)) return;
+        var list = new List<TaxiNode>();
+        foreach (var node in graph.Nodes.Values)
+        {
+            if (node.Type == TaxiNodeType.HoldShort || node.Type == TaxiNodeType.ILSHoldShort)
+                list.Add(node);
+        }
+        _cachedHoldShortNodes = list;
+        _holdShortNodesGraph = graph;
+        var shapes = RunwayPavement.BuildShapes(graph.RunwayCenterlines);
+        _incursionRunwayShapes = shapes;
+        _incursionNodeGeometry.Clear();
+        foreach (var node in list)
+        {
+            _incursionNodeGeometry[node.NodeId] = new IncursionNodeGeometry(
+                CollectPathsIntoNode(node, shapes),
+                RunwayIncursionWatch.GuardedRunway(node.Latitude, node.Longitude, shapes));
+        }
+        ResetIncursionNodeMemory();
     }
 
     /// <summary>
@@ -5410,6 +5418,7 @@ public partial class TaxiGuidanceManager : IDisposable
                 SetState(TaxiGuidanceState.BacktrackDeparture);
                 _backtrackDepApproachAnnounced = false;
                 _steeringTone.Resume();
+                BeginLineupStub();
                 _smoothedHeadingError = 0;
                 _headingErrorInitialized = false;
                 int backHdg = (int)Math.Round((_lineupHeadingMag + 180.0) % 360.0);

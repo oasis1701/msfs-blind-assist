@@ -216,11 +216,11 @@ public partial class TaxiGuidanceManager
     /// (<see cref="Navigation.HoldShortAbeam.MetresBehindLine"/>), or null when the node guards no
     /// runway the incursion guard knows: a node that is not a hold-short node in the navdata (a
     /// stop the route placed itself, a named holding point), or one too far from any centreline.
-    /// Read from the guard's per-graph cache, which <see cref="CheckRunwayIncursion"/> builds
-    /// earlier in the same position frame.
+    /// Read from the guard's per-graph cache (<see cref="ReadHoldNodesOfNewGraph"/>).
     /// </summary>
     private double? MetresBehindHoldLine(TaxiNode holdNode, double lat, double lon)
     {
+        if (_graph != null) ReadHoldNodesOfNewGraph(_graph);
         if (!_incursionNodeGeometry.TryGetValue(holdNode.NodeId, out var geometry)
             || geometry.GuardedRunway is not { } runway)
             return null;
@@ -231,7 +231,10 @@ public partial class TaxiGuidanceManager
 
     // The runway a hold node guards, from the same cache; null as above.
     private Navigation.RunwayShape? RunwayGuardedAt(TaxiNode holdNode)
-        => _incursionNodeGeometry.TryGetValue(holdNode.NodeId, out var geometry) ? geometry.GuardedRunway : null;
+    {
+        if (_graph != null) ReadHoldNodesOfNewGraph(_graph);
+        return _incursionNodeGeometry.TryGetValue(holdNode.NodeId, out var geometry) ? geometry.GuardedRunway : null;
+    }
 
     /// <summary>
     /// Absolute lateral (cross-runway) offset in meters of <paramref name="pointLat/Lon"/>

@@ -1080,7 +1080,7 @@ If you come to a stop before the last step, you hear *"Hold short runway 22R. St
 
 The distances are measured along your route to the line, so each step comes at the same distance whatever lies between you and the line: a turn, a junction, or the short pieces of taxiway some sceneries draw just before it.
 
-At a runway hold line or a holding point, the distance is from the nose of your aircraft to the line, because no part of the aircraft may be past it. On a long aircraft such as an A350 or a 777, the nose is more than 30 metres ahead of the point the simulator gives as its position; BA allows for that. If you stop as soon as you hear "Stop", BA takes it that you are holding at the line.
+At a runway hold line or a holding point, the distance is from the nose of your aircraft to the line, because no part of the aircraft may be past it. On a long aircraft such as an A350 or a 777, the nose is more than 30 metres ahead of the point the simulator gives as its position; BA allows for that. If you stop after "Stop" with the nose within about 20 metres of the line, BA takes it that you are holding there. At a higher speed "Stop" comes earlier: if you come to a stop farther back and hear nothing more, roll on slowly until you hear *"Stop. Hold short of ..."*.
 
 ### At the line {#at-the-line}
 

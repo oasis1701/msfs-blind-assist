@@ -3985,6 +3985,8 @@ public partial class TaxiGuidanceManager
         // Shared with the post-landing backtrack (UpdateBacktracking).
         double toneHeadingError = BacktrackToneHeadingError(
             lat, lon, headingTrue, _lineupTargetLat, _lineupTargetLon, reciprocalHdgTrue);
+        // Still short of the runway: along the entry taxiway first, as in UpdateLineup [STR-19].
+        if (LineupStubHeading(lat, lon) is double stubHeading) toneHeadingError = NormalizeAngle(stubHeading - headingTrue);
 
         bool firstFrame = !_headingErrorInitialized;
         // >90° from the backtrack heading = still turning onto the runway from the
@@ -4032,6 +4034,7 @@ public partial class TaxiGuidanceManager
             // announces "Lined up", and fires RequestTakeoffAssistAutoActivate. Reset
             // the smoother so the reciprocal-phase error can't leak into it.
             SetState(TaxiGuidanceState.LiningUp);
+            _lineupStubActive = false;
             _lineupAnnouncedAligned = false;
             _smoothedHeadingError = 0.0;
             _headingErrorInitialized = false;

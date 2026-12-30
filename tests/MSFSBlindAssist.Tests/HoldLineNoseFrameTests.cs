@@ -319,6 +319,35 @@ public sealed class HoldLineNoseFrameTests : IDisposable
         Assert.Contains("Continue onto the runway, then turn left.", Heard);
     }
 
+    // A full-length departure enters runway 27 at its far end and backtracks east. Let go before the line, the tone follows the taxiway
+    // onto the runway: it turned the aircraft onto the backtrack heading, 90 degrees left, where it stood, 40 m before the line.
+    [Theory]
+    [InlineData(A350Nosewheel)]
+    [InlineData(null)]
+    public void A_backtrack_departure_follows_the_taxiway_onto_the_runway_first(double? nosewheel)
+    {
+        var graph = Field();
+        _manager.SetNosewheelDistance(nosewheel);
+        Assert.Null(_manager.LoadRoute(new RouteStartAtHoldTests.NoAirport(), "TEST", RunwayFixture.Lat(500), RunwayFixture.Lon(East), 180,
+            graph.FindNearestNode(RunwayFixture.Lat(0), RunwayFixture.Lon(East))!.NodeId, "Runway 27", new List<string> { "L" },
+            destinationHeading: 270, destinationThresholdLat: RunwayFixture.Lat(0), destinationThresholdLon: RunwayFixture.Lon(2940),
+            destinationHeadingTrue: 270, isRunwayDestination: true, prebuiltGraph: graph, fullLengthBacktrack: true));
+        _manager.StartGuidance(new UserSettings(), announceStart: false);
+        double at = TaxiToTheHold() + LineNorth;
+        Frame(at, 0);
+        _manager.ContinuePastHoldShort();
+        Assert.Equal(TaxiGuidanceState.BacktrackDeparture, _manager.State);
+
+        var error = typeof(TaxiGuidanceManager).GetField("_smoothedHeadingError", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        for (; at > 32; at -= 5 * StartWarningChatterGate.MetersPerSecondPerKnot * FrameSec)
+        {
+            Frame(at, 5);
+            Assert.InRange((double)error.GetValue(_manager)!, -5, 5);
+        }
+        for (; at > 5; at -= 5 * StartWarningChatterGate.MetersPerSecondPerKnot * FrameSec) Frame(at, 5);
+        Assert.InRange((double)error.GetValue(_manager)!, -120, -60);
+    }
+
     // Stopped where "Stop." is said, 15 m and more before the line, the pilot holds: at the runway they take off from and at one on
     // the way (an A320 too, whose "Stop." there is new), and is told to press continue.
     [Theory]
