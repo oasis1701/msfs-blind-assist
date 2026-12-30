@@ -30,6 +30,21 @@ public partial class CowsDA40Definition
     private static void AddWaypointMonitorRow(Dictionary<string, SimVarDefinition> v) =>
         G1000Waypoints.AddMonitorRow(v, WaypointMonitorKey);
 
+    /// <summary>The Ctrl+M row that silences the turn alert, "Next desired track 275 in 5 seconds".</summary>
+    internal const string TurnAlertKey = "DA40_TURN_ALERT";
+
+    private static void AddTurnAlertRow(Dictionary<string, SimVarDefinition> v) =>
+        G1000Waypoints.AddTurnAlertRow(v, TurnAlertKey);
+
+    /// <summary>Whether the aeroplane is on the ground, null until the sim has said.</summary>
+    private bool? _onGround;
+
+    /// <summary>Whether a turn coming up is said: in the air, and not muted in Ctrl+M. The G1000 starts no alert on the
+    /// ground, but one that began before a touchdown runs on.</summary>
+    internal static bool TurnAlertIsSaid(bool? onGround, IReadOnlySet<string> muted) => onGround != true && !muted.Contains(TurnAlertKey);
+
+    private bool TurnAlertOn() => TurnAlertIsSaid(_onGround, Settings.SettingsManager.Current.DA40DisabledMonitorVariablesSet);
+
     /// <summary>The G1000's VNAV output, for Shift+D (<see cref="G1000Waypoints.AddVnavReadouts"/>).</summary>
     private static void AddVnavReadouts(Dictionary<string, SimVarDefinition> v) =>
         G1000Waypoints.AddVnavReadouts(v, VnavTodDistanceKey, VnavTodLegKey);

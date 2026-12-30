@@ -18,7 +18,7 @@ public partial class CowsDA40Definition : IG1000DisplayOwner
 
     private G1000CasWatcher NewCasWatcher()
     {
-        var watcher = new G1000CasWatcher("DA40", () => _loadSettle.Settling, rows => NoteDisplayUnits(rows));
+        var watcher = new G1000CasWatcher("DA40", () => _loadSettle.Settling, rows => NoteDisplayUnits(rows), TurnAlertOn);
         watcher.RowsRead += RelabelApModeButtons;
         return watcher;
     }

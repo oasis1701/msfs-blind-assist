@@ -38,6 +38,8 @@ internal sealed class G1000CasWatcher
     private readonly string _logCategory;
     private readonly Func<bool> _quiet;
     private readonly Action<List<string>>? _onRows;
+    private readonly Func<bool>? _turnAlertOn;
+    private readonly G1000TurnAlert _turn = new();
 
     private CoherentDisplayClient? _client;
     private ScreenReaderAnnouncer? _announcer;
@@ -73,8 +75,11 @@ internal sealed class G1000CasWatcher
     /// <param name="quiet">True while the aircraft's own post-load quiet period runs: every scrape
     /// then only records (the G1000 restarts on a flight load and raises its start-up messages).</param>
     /// <param name="onRows">Every scrape, before anything is announced (the DA40's display units).</param>
-    public G1000CasWatcher(string logCategory, Func<bool> quiet, Action<List<string>>? onRows = null)
+    /// <param name="turnAlert">Whether a turn coming up is said now (<see cref="G1000TurnAlert"/>): the aircraft's
+    /// Ctrl+M row and whether it is in the air. Null for never.</param>
+    public G1000CasWatcher(string logCategory, Func<bool> quiet, Action<List<string>>? onRows = null, Func<bool>? turnAlert = null)
     {
+        _turnAlertOn = turnAlert;
         _logCategory = logCategory;
         _quiet = quiet;
         _onRows = onRows;
@@ -180,6 +185,7 @@ internal sealed class G1000CasWatcher
         _sawRows = false;
         _baselined = false;
         _debounce.Baseline(Array.Empty<string>());
+        _turn.Forget();
         _lastFma = "";
         _lastNavSource = "";
         _current = Array.Empty<string>();
@@ -412,6 +418,8 @@ internal sealed class G1000CasWatcher
             if (row.StartsWith("Autopilot: ", StringComparison.Ordinal)) fma = FmaModes(row.Substring(11));
         }
         string nav = NavSourceOf(rows);
+        // Stepped on every read, before the quiet return and the mute: a turn not said is still a turn seen.
+        string? turn = _turn.Step(rows, Now());
 
         // First pass after a connect is the baseline and is never spoken — and so is every
         // pass in the quiet period after a flight load, when the G1000 restarts and raises its
@@ -450,7 +458,8 @@ internal sealed class G1000CasWatcher
             _lastNavSource = nav;
         }
 
-        var (immediate, queued) = ComposeCasSpeech(appeared, cleared, fmaChange, navChange);
+        if (_turnAlertOn?.Invoke() != true) turn = null;
+        var (immediate, queued) = ComposeCasSpeech(appeared, cleared, fmaChange, navChange, turn);
         if (immediate.Length > 0) announcer.AnnounceImmediate(immediate);
         foreach (string line in queued) announcer.Announce(line);
     }
@@ -519,10 +528,12 @@ internal sealed class G1000CasWatcher
     /// </summary>
     internal static (string Immediate, List<string> Queued) ComposeCasSpeech(
         IReadOnlyList<string> appeared, IReadOnlyList<string> cleared, string? fmaChange,
-        string? navChange = null)
+        string? navChange = null, string? turn = null)
     {
         var parts = new List<string>(appeared);
         var modes = new List<string>();
+        // First of the queued ones: it has seconds to be heard in.
+        if (!string.IsNullOrEmpty(turn)) modes.Add(turn);
         if (!string.IsNullOrEmpty(navChange)) modes.Add(navChange);
         if (!string.IsNullOrEmpty(fmaChange)) modes.Add(fmaChange);
 

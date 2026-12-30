@@ -62,12 +62,20 @@ internal sealed class G1000Waypoints
     /// ProcessSimVarUpdate; the passing call is spoken from the SimConnect callback below, which
     /// checks this row's mute itself.
     /// </summary>
-    internal static void AddMonitorRow(Dictionary<string, SimVarDefinition> v, string key)
+    internal static void AddMonitorRow(Dictionary<string, SimVarDefinition> v, string key) =>
+        AddMonitorRow(v, key, "GPS IS ACTIVE FLIGHT PLAN", "Waypoint Passing Call");
+
+    /// <summary>The Ctrl+M row of the turn alert (<see cref="G1000TurnAlert"/>), as the passing call's: a genuine
+    /// reading, on a SimVar name no other key has. The watcher checks its mute before it speaks.</summary>
+    internal static void AddTurnAlertRow(Dictionary<string, SimVarDefinition> v, string key) =>
+        AddMonitorRow(v, key, "GPS IS DIRECTTO FLIGHTPLAN", "Turn Alert");
+
+    private static void AddMonitorRow(Dictionary<string, SimVarDefinition> v, string key, string simVar, string label)
     {
         v[key] = new SimVarDefinition
         {
-            Name = "GPS IS ACTIVE FLIGHT PLAN",
-            DisplayName = "Waypoint Passing Call",
+            Name = simVar,
+            DisplayName = label,
             Type = SimVarType.SimVar,
             Units = "Bool",
             UpdateFrequency = UpdateFrequency.Continuous,

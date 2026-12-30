@@ -238,6 +238,9 @@ public partial class CowsDA40Definition
         // spoken from the GPS waypoint callback, which checks this key's mute for itself.
         "DA40_WAYPOINT_PASSING",
 
+        // The turn alert's Ctrl+M row, the same way: the CAS watcher speaks it and checks the mute.
+        TurnAlertKey,
+
         // The G1000's VNAV output, polled for the Shift+D readout and never spoken on its own.
         "DA40_VNAV_TOD_DIST",
         "DA40_VNAV_TOD_LEG",
@@ -371,6 +374,8 @@ public partial class CowsDA40Definition
         NoteFuelValveChange(varName, value);
         // Which receiver the CDI is on, so only that course speaks. Silent.
         if (NoteCdiSource(varName, value)) return true;
+        // For the turn alert. The generic announcer still says "On ground" and "Airborne".
+        if (varName == "SIM_ON_GROUND") _onGround = value >= 0.5;
         // Which MIC key is lit, for the two buttons' names. Never announces itself.
         if (varName == "DA40_AUDIO_TRANSMIT") NoteTransmitRadio(value);
         // A COM audio flag that moved because MSFSBA just set one of the others. Silent.
