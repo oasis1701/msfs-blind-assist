@@ -261,6 +261,7 @@ public static class TaxiwayHoldPlacement
             HoldShortRunway = "",
             IsUncharted = segment.IsUncharted,
             IsOffChartTurn = segment.IsOffChartTurn,
+            MarkedClosed = segment.MarkedClosed,
         };
         var second = new TaxiRouteSegment
         {
@@ -280,6 +281,7 @@ public static class TaxiwayHoldPlacement
             PlacedHoldLabel = segment.PlacedHoldLabel,
             IsUncharted = segment.IsUncharted,
             IsOffChartTurn = segment.IsOffChartTurn,
+            MarkedClosed = segment.MarkedClosed,
         };
         second.ClearedRunways.AddRange(segment.ClearedRunways);
         return (first, second);

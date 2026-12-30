@@ -144,7 +144,7 @@ public class LandingExitPlanner
         // returns false when it isn't in LandingRollout or the runway differs,
         // and the normal arming below then runs unchanged.
         if (!currentlyAirborne &&
-            _guidanceManager.TryRetargetActiveRolloutExit(exit, runway.RunwayID, lahso))
+            _guidanceManager.TryRetargetActiveRolloutExit(exit, runway.RunwayID, lahso, graph))
         {
             DiagLog($"SetExit routed to active rollout: exit='{exit.TaxiwayName}' runway={runway.RunwayID}");
             return;
@@ -367,33 +367,22 @@ public class LandingExitPlanner
         // same screen the planner dialog shows the pilot. These exits were built for a runway the
         // pilot never selected, so nothing had asked, and every one arrived flagged as fine.
         LandingExitVacateScreen.Mark(graph, exits, actual);
-        var choice = LandingExitReplan.ChooseExit(exits, reciprocalPlanned,
-            plannedExit.DistanceFromThresholdFeet, aircraftFromThresholdFt, groundSpeedKnots,
-            LandingExitLeadTier.Comfortable);
-
         bool rescued = false;
         List<LandingExit>? rescue = null;
-        if (choice.Exit == null)
-        {
-            // GetLandingExits is lossy by design; ask the graph directly before giving up, as the
-            // rollout's missed-exit handler does.
-            rescue = graph.FindDownfieldExits(actual,
-                aircraftFromThresholdFt + RolloutExitGate.ExitLeadFeet(groundSpeedKnots));
-            if (rescue.Count > 0)
+        var choice = LandingExitReplan.ChooseInOrder(exits, reciprocalPlanned,
+            plannedExit.DistanceFromThresholdFeet, aircraftFromThresholdFt, groundSpeedKnots,
+            openFirst: !plannedExit.MarkedClosed, rescan: () =>
             {
+                // GetLandingExits is lossy by design; ask the graph directly before giving up, as the
+                // rollout's missed-exit handler does.
+                rescue = graph.FindDownfieldExits(actual,
+                    aircraftFromThresholdFt + RolloutExitGate.ExitLeadFeet(groundSpeedKnots));
+                if (rescue.Count == 0) return null;
                 rescued = true;
                 exits = RolloutExitGate.MergeRescueExits(exits, rescue);
                 LandingExitVacateScreen.Mark(graph, exits, actual);
-                choice = LandingExitReplan.ChooseExit(exits, reciprocalPlanned,
-                    plannedExit.DistanceFromThresholdFeet, aircraftFromThresholdFt, groundSpeedKnots,
-                    LandingExitLeadTier.Comfortable);
-            }
-        }
-
-        if (choice.Exit == null)
-            choice = LandingExitReplan.ChooseExit(exits, reciprocalPlanned,
-                plannedExit.DistanceFromThresholdFeet, aircraftFromThresholdFt, groundSpeedKnots,
-                LandingExitLeadTier.Floor);
+                return exits;
+            });
 
         DiagLog($"Re-plan on {actual.RunwayID} ({match.Verdict}): aircraftFromThr={aircraftFromThresholdFt:F0}ft " +
                 $"floorLead={RolloutExitGate.ExitLeadFeet(groundSpeedKnots):F0}ft " +

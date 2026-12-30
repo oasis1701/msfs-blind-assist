@@ -46,6 +46,23 @@ public static class RouteTaxiwaySequence
     }
 
     /// <summary>
+    /// The sentence that warns of closing crosses painted on the way ([AUG-6]), "" when there are none. A sighted
+    /// pilot sees the cross; the route still goes there, as the scenery or the clearance may leave no other way.
+    /// </summary>
+    public static string ClosedClause(TaxiRoute route)
+    {
+        var closed = route.Segments.Where(s => s.MarkedClosed).Select(s => s.TaxiwayName).Concat(route.ClosedBeyondHold).ToList();
+        if (closed.Count == 0) return "";
+        var names = closed.Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return names.Count switch
+        {
+            0 => "Warning: an unnamed taxiway is marked closed by a painted cross.",
+            1 => $"Warning: taxiway {names[0]} is marked closed by a painted cross.",
+            _ => $"Warning: taxiways {string.Join(", ", names)} are marked closed by painted crosses.",
+        };
+    }
+
+    /// <summary>
     /// The taxiways a route goes on to use AFTER the ones the pilot entered, in order.
     ///
     /// <para>The router follows the entered taxiways and then finds its own way to the

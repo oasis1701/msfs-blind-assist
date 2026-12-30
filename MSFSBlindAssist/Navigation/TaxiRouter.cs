@@ -2305,6 +2305,15 @@ public class TaxiRouter
         return dist;
     }
 
+    /// <summary>How much further a route may go to stay off a taxiway a painted cross marks closed ([AUG-6]). A cost,
+    /// never a block: all but one of the entries to runway 20L at Cloudsurf's Singapore have a cross. A taxiway the pilot
+    /// was cleared along (<see cref="AStarSearchStrict"/>) is taken as cleared.</summary>
+    private const double MARKED_CLOSED_COST_M = 2000.0;
+
+    /// <summary>Crosses this near each other along the way are one closed stretch, paid for once: a closed taxiway
+    /// has one at either end, and a point may have cut its piece in two.</summary>
+    private const double ONE_CLOSED_STRETCH_M = 300.0;
+
     /// <summary>
     /// A* search with optional taxiway preference (soft constraint).
     /// When preferredTaxiway is set, non-preferred edges cost 10x more.
@@ -2320,6 +2329,7 @@ public class TaxiRouter
         var cameFrom = new Dictionary<int, int>();
         var gScore = new Dictionary<int, double>();
         var closedSet = new HashSet<int>();
+        var sinceClosed = new Dictionary<int, double>();        // metres from the last closed piece on the way to a node
 
         gScore[startId] = 0;
         openSet.Enqueue(startId, Heuristic(startId, goalNode));
@@ -2343,6 +2353,7 @@ public class TaxiRouter
                 continue;
 
             double currentG = gScore.GetValueOrDefault(current, double.MaxValue);
+            double closedBehind = sinceClosed.GetValueOrDefault(current, double.MaxValue);
 
             foreach (var edge in edges)
             {
@@ -2359,11 +2370,15 @@ public class TaxiRouter
                 {
                     cost *= 10.0;
                 }
+                if (edge.MarkedClosed && closedBehind > ONE_CLOSED_STRETCH_M) cost += MARKED_CLOSED_COST_M;
 
                 double tentativeG = currentG + cost;
 
                 if (tentativeG < gScore.GetValueOrDefault(edge.ToNodeId, double.MaxValue))
                 {
+                    if (edge.MarkedClosed) sinceClosed[edge.ToNodeId] = 0;
+                    else if (closedBehind < double.MaxValue) sinceClosed[edge.ToNodeId] = closedBehind + edge.DistanceMeters;
+                    else sinceClosed.Remove(edge.ToNodeId);
                     cameFrom[edge.ToNodeId] = current;
                     gScore[edge.ToNodeId] = tentativeG;
                     double h = Heuristic(edge.ToNodeId, goalNode);
@@ -2423,6 +2438,7 @@ public class TaxiRouter
         BearingDegrees = edge.BearingDegrees,
         PathWidth = edge.WidthFeet,
         HoldShortRunway = toNode.HoldShortName,
+        MarkedClosed = edge.MarkedClosed,
     };
 
     /// <summary>Appends a segment, with its turn from the one before it (the first stays straight).</summary>

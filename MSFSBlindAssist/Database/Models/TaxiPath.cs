@@ -44,6 +44,15 @@ public class TaxiPath
     /// </summary>
     public bool NameFromOnlineSource { get; set; }
 
+    /// <summary>
+    /// The installed scenery paints a closing cross on this segment. Set only on the taxiways
+    /// SceneryTaxiwayCompleter adds ([AUG-6]); in-memory only, like <see cref="Aliases"/>.
+    /// </summary>
+    public bool MarkedClosed { get; set; }
+
+    /// <summary>SceneryTaxiwayCompleter added this segment; navdata does not have it ([AUG-5]). In-memory only.</summary>
+    public bool FromScenery { get; set; }
+
     // Start point
     public string StartType { get; set; } = "";
     public string StartDir { get; set; } = "";

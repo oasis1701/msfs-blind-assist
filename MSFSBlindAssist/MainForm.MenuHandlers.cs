@@ -276,6 +276,9 @@ public partial class MainForm
             surroundingsCache.Clear();
             if (_appliedTaxiAugmentEnabled != settings.TaxiAugmentEnabled) onlineFeatures?.Clear();
         }
+        // … and the taxiways the scenery added to the airports used so far come or go with it.
+        if (_appliedSceneryIndexEnabled != settings.SceneryIndexEnabled)
+            _ = _augmentingProvider?.ReapplySceneryAsync();
         _appliedSceneryIndexEnabled = settings.SceneryIndexEnabled;
         _appliedTaxiAugmentEnabled = settings.TaxiAugmentEnabled;
 

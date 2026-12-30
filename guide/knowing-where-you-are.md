@@ -241,7 +241,7 @@ With **Online taxiway, gate and airport building names (OpenStreetMap + X-Plane)
 - alternative names for stands, so a gate a controller calls "A24" can be matched to the stand your scenery calls "A 24A";
 - airport buildings such as terminals, concourses, hangars, the tower and fuel.
 
-Online data only ever fills gaps. A name your navigation database already has is never replaced, and online data never moves a taxiway, a stand or a hold line. The steering always follows your simulator's own scenery.
+Online data only ever fills gaps. A name your navigation database already has is never replaced, and online data never moves a taxiway, a stand or a hold line. The steering always follows your simulator's own scenery. It can also help BA find taxiways that your scenery has but its data leaves out; see [Your installed scenery](#where-names-scenery).
 
 BA fetches this data in the background, before you need it: for the airport you are at when you connect or load a flight, for your destination when you choose it, and for both ends of a SimBrief plan when you load one. It is kept for the whole session, even if you switch navigation databases.
 
@@ -263,6 +263,10 @@ At add-on airports, BA can also read the scenery package installed on your compu
 
 It is controlled by **Read installed scenery for airport buildings (offline)**, which is on by default. On MSFS 2024 BA looks in both the Community and Community2024 folders. The first time, it does a one-time scan to find which package belongs to which airport.
 
+**Taxiways your scenery has but its data leaves out.** Some add-on airports draw taxiways and runway holding points on the ground without putting them in the scenery's own taxiway map. Your navigation database is built from that map, so they would be missing from routes, landing exits and Where Am I. Singapore is an example: the whole east side was missing in one add-on. When this setting and the online names are both on, BA looks up such taxiways online, and then checks your installed scenery's own painted lines and pavement. Only a taxiway the scenery really has is added, exactly where it is painted. A runway holding point is added the same way where the data has none: at some airports, such as Baghdad and Rome Ciampino in the add-ons tested, it has not a single one, and BA now stops you at the painted line. If the scenery has grass or sand there, or if BA cannot read its ground, nothing is added. This happens in the background after you arrive at an airport or choose it, and only where an installed add-on contains the airport's ground. The very first scan of your add-on folders can take a minute or two. If the new taxiways arrive while the taxi planner is open, BA says *"Taxiways updated for WSSS."* and keeps the destination and the clearance you had entered; a route calculated before that should be calculated again.
+
+If the scenery has painted a closing cross on such a taxiway, BA tells you. A route that uses it ends with *"Warning: taxiway A2 is marked closed by a painted cross."*, and a landing exit on it has "(marked closed)" at the end of its name. BA takes another way when there is one that is not much longer, but it does not refuse: at the Singapore add-on every way from the terminals to runway 20L has a cross.
+
 Under the checkbox there is a read-only **Scenery index status** box you can Tab to. It says *"Scenery index is off."*, *"No airport scanned yet this session."*, or a short report on the last airport read, starting with its code and the number of features found in which package.
 
 ## Settings for This Chapter {#where-settings}
@@ -271,7 +275,7 @@ Every setting named in this chapter is on the **Taxi Guidance** tab of the Setti
 
 ## If Something Goes Wrong {#where-troubleshooting}
 
-- **Where Am I says "Not on a known taxiway or ramp".** You may be on an apron or a piece of pavement the airport data does not map. Try Look Around (Output Alt+L), which can still tell you which apron you are on and what is around you.
+- **Where Am I says "Not on a known taxiway or ramp".** You may be on an apron or a piece of pavement the airport data does not map. At an add-on airport, check that online names and **Read installed scenery for airport buildings (offline)** are both on, so that BA can add missing taxiways. Try Look Around (Output Alt+L), which can still tell you which apron you are on and what is around you.
 - **A taxiway is named in the clearance but BA never says it.** The navigation database may not name it. Make sure online names are switched on, then press Refresh Taxiway Names on the Taxi Guidance tab.
 - **Look Around says "No surroundings data".** The airport has no buildings in the navigation database, OpenStreetMap or your scenery. At add-on airports, check that **Read installed scenery for airport buildings (offline)** is on and look at the Scenery index status box.
 - **No passing callouts.** They are off by default, and have the limits listed in [Buildings you pass](#where-passing-callouts).

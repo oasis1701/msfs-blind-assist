@@ -25,8 +25,9 @@ public sealed class SceneryPackageCensus
     public const double BoxMarginMetres = 300.0, CellDegrees = 0.005;
 
     // Bump when a document means something different from an older build's. 2: schema-1 rows could
-    // hold a short count scanned mid-install and frozen under the final layout.json stamp.
-    internal const int CurrentSchemaVersion = 2;
+    // hold a short count scanned mid-install and frozen under the final layout.json stamp. 3: PR #404's
+    // (a world-wide pack's row holds no cells). 4: rows also say which files hold an airport record.
+    internal const int CurrentSchemaVersion = 4;
     private const string CacheFileName = "census.json";
 
     private readonly string _cacheDir;
@@ -59,6 +60,16 @@ public sealed class SceneryPackageCensus
         public long LayoutTicks { get; set; }
         /// <summary>[latCell, lonCell, count] per occupied cell. Empty is a real answer; missing is not.</summary>
         public List<int[]>? Cells { get; set; }
+        /// <summary>Each airport record in the package. Empty is a real answer; missing is not.</summary>
+        public List<AirportFile>? Airports { get; set; }
+    }
+
+    /// <summary>One airport record: the file it is in (package-relative, '/'), and its reference point.</summary>
+    private sealed class AirportFile
+    {
+        public string File { get; set; } = "";
+        public double Lat { get; set; }
+        public double Lon { get; set; }
     }
 
     public SceneryPackageCensus(string cacheDir) { _cacheDir = cacheDir; }
@@ -81,18 +92,36 @@ public sealed class SceneryPackageCensus
     /// is, so the caller ORs this into the build's degraded bit.
     /// </summary>
     public IReadOnlyList<string> Locate(IReadOnlyList<string> communityDirs, AirportFacilities box, out bool incomplete)
+        => Score(Packages(communityDirs, out incomplete), box.Grown(BoxMarginMetres));
+
+    /// <summary>
+    /// Every installed file holding an airport record whose reference point lies within
+    /// <paramref name="withinMetres"/> of this one, as full paths in a fixed order: the files whose painted
+    /// lines <see cref="BglAirportPaintReader"/> can read. One airport can have several (a base package and
+    /// a layer over it), one package several airports. <paramref name="incomplete"/> as for
+    /// <see cref="Locate(IReadOnlyList{string}, AirportFacilities, out bool)"/>.
+    /// </summary>
+    public IReadOnlyList<string> AirportFiles(IReadOnlyList<string> communityDirs, double lat, double lon, double withinMetres, out bool incomplete)
+        => Packages(communityDirs, out incomplete)
+            .SelectMany(p => p.Airports!
+                .Where(a => a is { File.Length: > 0 } && TaxiAugment.TaxiGeo.HaversineMeters(lat, lon, a.Lat, a.Lon) <= withinMetres)
+                .Select(a => Path.Combine(p.Path, a.File.Replace('/', Path.DirectorySeparatorChar))))
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>Every scenery package in the folders, scanned or from the cache.</summary>
+    private List<PackageCells> Packages(IReadOnlyList<string> communityDirs, out bool incomplete)
     {
         incomplete = false;
+        var seen = new List<PackageCells>();
         lock (_lock)
         {
             var dirs = communityDirs.Where(d => !string.IsNullOrWhiteSpace(d) && Directory.Exists(d)).ToList();
-            if (dirs.Count == 0) return Array.Empty<string>();
+            if (dirs.Count == 0) return seen;
 
             var cache = _cache ??= Load();
             var known = new Dictionary<string, PackageCells>(StringComparer.OrdinalIgnoreCase);
             foreach (var p in cache.Packages!) known[p.Path] = p;
 
-            var seen = new List<PackageCells>();
             int rescanned = 0;
             bool changed = false;
             var clock = Stopwatch.StartNew();
@@ -110,14 +139,14 @@ public sealed class SceneryPackageCensus
             foreach (var (dir, stamp) in packages)
             {
                 long len = stamp.Length, ticks = stamp.Ticks;
-                if (known.TryGetValue(dir, out var hit) && hit.Cells != null && hit.LayoutLength == len && hit.LayoutTicks == ticks)
+                if (known.TryGetValue(dir, out var hit) && hit.Cells != null && hit.Airports != null && hit.LayoutLength == len && hit.LayoutTicks == ticks)
                 {
                     seen.Add(hit);
                     continue;
                 }
-                var (cells, complete) = Scan(dir);
+                var (cells, airports, complete) = Scan(dir);
                 incomplete |= !complete;
-                var fresh = new PackageCells { Path = dir, LayoutLength = len, LayoutTicks = ticks, Cells = cells };
+                var fresh = new PackageCells { Path = dir, LayoutLength = len, LayoutTicks = ticks, Cells = cells, Airports = airports };
                 seen.Add(fresh);                                // what WAS read still counts for this call
                 rescanned++;
                 // Keep only a complete scan (a lock is a moment, not a property of the package), and
@@ -142,9 +171,8 @@ public sealed class SceneryPackageCensus
             }
             if (rescanned > 0)
                 Log.Info("SceneryIndex", $"census: {seen.Count} packages, {rescanned} rescanned, {clock.ElapsedMilliseconds} ms");
-
-            return Score(seen, box.Grown(BoxMarginMetres));
         }
+        return seen;
     }
 
     /// <summary>
@@ -190,13 +218,14 @@ public sealed class SceneryPackageCensus
     }
 
     /// <summary>
-    /// Placements per 0.005° cell, and whether the scan saw the package whole: every file read to the
-    /// end (a lock or an I/O error cut short counts; a malformed file does not) and nothing layout.json
-    /// lists missing. Only a complete scan is cached.
+    /// Placements per 0.005° cell and the airport records, and whether the scan saw the package whole:
+    /// every file read to the end (a lock or an I/O error cut short counts; a malformed file does not) and
+    /// nothing layout.json lists missing. Only a complete scan is cached.
     /// </summary>
-    private static (List<int[]> Cells, bool Complete) Scan(string dir)
+    private static (List<int[]> Cells, List<AirportFile> Airports, bool Complete) Scan(string dir)
     {
         var cells = new Dictionary<(int Lat, int Lon), int>();
+        var airports = new List<AirportFile>();
         string leaf = Path.GetFileName(dir.TrimEnd('\\', '/'));
         bool complete;
         try
@@ -209,7 +238,10 @@ public sealed class SceneryPackageCensus
                     var key = ((int)Math.Floor(p.Lat / CellDegrees), (int)Math.Floor(p.Lon / CellDegrees));
                     cells[key] = cells.GetValueOrDefault(key) + 1;
                 }
-                return readToTheEnd;
+                var records = BglAirportPaintReader.ReadPositions(stream, out bool airportsRead);
+                foreach (var (lat, lon) in records)
+                    airports.Add(new AirportFile { File = SceneryPackageDisk.RelativeKey(dir, ((FileStream)stream).Name), Lat = lat, Lon = lon });
+                return readToTheEnd && airportsRead;
             });
             // Every file found is not every file the package has.
             int unfinished = SceneryPackageDisk.UnfinishedLayoutFiles(dir, walk);
@@ -226,7 +258,7 @@ public sealed class SceneryPackageCensus
 
         var result = new List<int[]>(cells.Count);
         foreach (var ((lat, lon), count) in cells) result.Add(new[] { lat, lon, count });
-        return (result, complete);
+        return (result, airports, complete);
     }
 
     /// <summary>Packages with at least <see cref="MinPlacementsInBox"/> placements reaching the box,

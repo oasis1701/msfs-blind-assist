@@ -328,6 +328,7 @@ public partial class TaxiGuidanceManager
             _rolloutRunwayHeadingTrue = runwayHeadingTrue;
             _rolloutRunway = runway;
             _rolloutAllExits = allExits;
+            Navigation.LandingExitVacateScreen.MarkClosed(_graph, allExits, runway);
             // A turn-pad exit whose only way off is back up the runway: plan the guided
             // backtrack now, while the exit list is still here (TaxiGuidanceManager.Backtrack).
             var backtrackVia = PlanBacktrack(exit, runway, allExits);
@@ -540,6 +541,7 @@ public partial class TaxiGuidanceManager
             _rolloutRunwayHeadingTrue = runwayHeadingTrue;
             _rolloutRunway = runway;
             _rolloutAllExits = allExits;
+            Navigation.LandingExitVacateScreen.MarkClosed(_graph, allExits, runway);
             // A turn-pad exit whose only way off is back up the runway: plan the guided
             // backtrack now, while the exit list is still here (TaxiGuidanceManager.Backtrack).
             var backtrackVia = PlanBacktrack(exit, runway, allExits);
@@ -1692,6 +1694,10 @@ public partial class TaxiGuidanceManager
 
                     // Skip exits requiring a turn greater than 90° — physically unsuitable.
                     if (e.ExitAngleDegrees > 0.0 && e.ExitAngleDegrees > 90.0)
+                        continue;
+
+                    // The planned exit is ahead and open: never leave it for one with a closing cross ([AUG-6]).
+                    if (e.MarkedClosed && !_rolloutExit.MarkedClosed)
                         continue;
 
                     // Skip an exit this rollout already failed to route to: offered again it fails again,
@@ -3039,9 +3045,12 @@ public partial class TaxiGuidanceManager
     /// clears it: the planner window is rebuilt on every open with LAHSO unticked, so "none" means
     /// "not touched", and clearing on it silently dropped the planned hold (PR #324 re-review). A new
     /// hold re-arms its countdown and is named once, whichever exit the retarget ends on.
+    ///
+    /// <paramref name="graph"/> is the graph the pick was made on. When taxiways were added to the airport since
+    /// touchdown it is not the one this rollout runs on, and its node numbers name other places here.
     /// </summary>
     public bool TryRetargetActiveRolloutExit(
-        Navigation.LandingExit exit, string runwayId, Navigation.LahsoHold? lahso = null)
+        Navigation.LandingExit exit, string runwayId, Navigation.LahsoHold? lahso = null, TaxiGraph? graph = null)
     {
         lock (_stateLock)
         {
@@ -3061,6 +3070,17 @@ public partial class TaxiGuidanceManager
             {
                 SpeakNow($"That exit list is for runway {runwayId}. Rolling out on runway {_rolloutRunway.RunwayID}. Keeping {keptName}.");
                 return true;
+            }
+
+            if (graph != null && !ReferenceEquals(graph, _graph))
+            {
+                var own = OwnRolloutExit(_graph, _rolloutAllExits, _rolloutRunway, exit);
+                if (own == null)
+                {
+                    SpeakNow($"{pickedName} was not mapped yet at touchdown. Keeping {keptName}.");
+                    return true;
+                }
+                exit = own;
             }
 
             // An exit already behind the aircraft cannot be taken — say so and
@@ -3112,6 +3132,19 @@ public partial class TaxiGuidanceManager
                 AnnounceQueuedInstruction(lahsoNote);
             return true;
         }
+    }
+
+    /// <summary>
+    /// The rollout's own exit for one picked on another graph of the airport, or null. The list touchdown measured
+    /// carries no marks, and the hand-off reads them ("sharp turn back" above all), so it is marked here first.
+    /// </summary>
+    internal static Navigation.LandingExit? OwnRolloutExit(
+        TaxiGraph? graph, IReadOnlyList<Navigation.LandingExit> measuredAtTouchdown, Runway? runway, Navigation.LandingExit pick)
+    {
+        int here = Navigation.LandingExitDefault.IndexInOlderList(measuredAtTouchdown, pick);
+        if (here < 0) return null;
+        Navigation.LandingExitVacateScreen.Mark(graph, measuredAtTouchdown, runway);
+        return measuredAtTouchdown[here];
     }
 
     /// <summary>
@@ -3380,16 +3413,17 @@ public partial class TaxiGuidanceManager
         double downfieldCutoffFt = Navigation.RolloutExitGate.DownfieldCutoffFeet(
             _rolloutExit!.DistanceFromThresholdFeet, signedAlongPastFt, ROLLOUT_OVERSHOOT_FT);
 
-        var nextExit = Navigation.RolloutExitGate.FirstSuitableDownfieldExit(ExitsBeforeLahsoHold(), downfieldCutoffFt);
-        if (nextExit == null && _graph != null && _rolloutRunway != null)
+        var nextExit = FirstDownfieldExit(_rolloutExit, downfieldCutoffFt);
+        if (NoOpenAnswer(nextExit) && _graph != null && _rolloutRunway != null)
         {
             var rescued = _graph.FindDownfieldExits(_rolloutRunway, downfieldCutoffFt);
             if (rescued.Count > 0)
             {
                 RolloutDiag($"{site} planned list exhausted \u2014 graph rescan found " +
                     $"{rescued.Count}: {DescribeExits(rescued)}");
+                Navigation.LandingExitVacateScreen.MarkClosed(_graph, rescued, _rolloutRunway);
                 _rolloutAllExits = Navigation.RolloutExitGate.MergeRescueExits(_rolloutAllExits, rescued);
-                nextExit = Navigation.RolloutExitGate.FirstSuitableDownfieldExit(ExitsBeforeLahsoHold(), downfieldCutoffFt);
+                nextExit = FirstDownfieldExit(_rolloutExit, downfieldCutoffFt);
             }
         }
 
@@ -3435,10 +3469,18 @@ public partial class TaxiGuidanceManager
     /// suitability rule as the overshoot next-exit scan.
     /// </summary>
     private Navigation.LandingExit? NextDownfieldExit(Navigation.LandingExit afterExit)
-        => Navigation.RolloutExitGate.FirstSuitableDownfieldExit(
-            ExitsBeforeLahsoHold(),
-            afterExit.DistanceFromThresholdFeet + ROLLOUT_OVERSHOOT_FT);
+        => FirstDownfieldExit(afterExit, afterExit.DistanceFromThresholdFeet + ROLLOUT_OVERSHOOT_FT);
 
+    /// <summary>Whether the graph is still to be asked for exits the list leaves out: nothing found, or only one with a
+    /// closing cross for a pilot whose exit had none (EXIT-20).</summary>
+    private bool NoOpenAnswer(Navigation.LandingExit? next)
+        => next == null || (next.MarkedClosed && !_rolloutExit!.MarkedClosed);
+
+    /// <summary>The first suitable exit past <paramref name="cutoffFt"/> to go on to from <paramref name="from"/>, one with a
+    /// closing cross last.</summary>
+    private Navigation.LandingExit? FirstDownfieldExit(Navigation.LandingExit from, double cutoffFt)
+        => Navigation.LandingExitVacateScreen.OpenFirst(from, ExitsBeforeLahsoHold(),
+            exits => Navigation.RolloutExitGate.FirstSuitableDownfieldExit(exits, cutoffFt));
 
     /// <summary>
     /// The exit a too-fast pilot is told to continue to: the first suitable exit downfield of the one just
@@ -3466,7 +3508,7 @@ public partial class TaxiGuidanceManager
         Navigation.LandingExitVacateScreen.Mark(_graph, _rolloutAllExits, _rolloutRunway);
         var next = PickTooFastAlternative(pastDeclinedFt, aircraftFromThresholdFt, cutoffFt, groundSpeedKts);
         int rescuedCount = 0;
-        if (next == null && _graph != null && _rolloutRunway != null)
+        if (NoOpenAnswer(next) && _graph != null && _rolloutRunway != null)
         {
             var rescued = _graph.FindDownfieldExits(_rolloutRunway, cutoffFt);
             rescuedCount = rescued.Count;
@@ -3491,9 +3533,10 @@ public partial class TaxiGuidanceManager
     /// else the first beyond the ExitLeadFeet cutoff.</summary>
     private Navigation.LandingExit? PickTooFastAlternative(
         double pastDeclinedFt, double aircraftFromThresholdFt, double cutoffFt, double groundSpeedKts)
-        => Navigation.RolloutExitGate.FirstComfortableDownfieldExit(
-               ExitsBeforeLahsoHold(), pastDeclinedFt, aircraftFromThresholdFt, groundSpeedKts)
-           ?? Navigation.RolloutExitGate.FirstSuitableDownfieldExit(ExitsBeforeLahsoHold(), cutoffFt);
+        => Navigation.LandingExitVacateScreen.OpenFirst(_rolloutExit, ExitsBeforeLahsoHold(),
+            exits => Navigation.RolloutExitGate.FirstComfortableDownfieldExit(
+                         exits, pastDeclinedFt, aircraftFromThresholdFt, groundSpeedKts)
+                     ?? Navigation.RolloutExitGate.FirstSuitableDownfieldExit(exits, cutoffFt));
 
     /// <summary>
     /// Ends landing-exit guidance with the aircraft OFF the runway, and picks the closure

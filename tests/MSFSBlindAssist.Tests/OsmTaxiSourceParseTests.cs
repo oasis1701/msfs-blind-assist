@@ -51,6 +51,21 @@ public class OsmTaxiSourceParseTests
     }
 
     [Fact]
+    public void Parse_keeps_nameless_taxiways_and_hold_lines_apart_from_the_named_ones()
+    {
+        // For SceneryTaxiwayCompleter only; the named lists other readers use stay as they were.
+        var data = OsmTaxiSource.Parse(Element(
+            "{\"type\":\"way\",\"tags\":{\"aeroway\":\"taxiway\",\"ref\":\" A \"},\"geometry\":[{\"lat\":51.0,\"lon\":-0.4},{\"lat\":51.001,\"lon\":-0.4}]}," +
+            "{\"type\":\"way\",\"tags\":{\"aeroway\":\"taxiway\"},\"geometry\":[{\"lat\":51.0,\"lon\":-0.5},{\"lat\":51.001,\"lon\":-0.5},{\"lat\":51.002,\"lon\":-0.5}]}," +
+            "{\"type\":\"node\",\"lat\":51.0,\"lon\":-0.4,\"tags\":{\"aeroway\":\"holding_position\",\"holding_position:type\":\"runway\"}}"));
+
+        Assert.Equal(new[] { ("A", 2), ("", 3) }, data.Ways.Select(w => (w.Name, w.Points.Count)));
+        Assert.Equal((51.0, -0.4, "runway"), Assert.Single(data.HoldLines));
+        Assert.Equal("A", Assert.Single(data.Taxiways).Name);
+        Assert.Empty(data.HoldingPoints);
+    }
+
+    [Fact]
     public void Parse_holding_positions_do_not_leak_into_taxiways_or_parking()
     {
         var data = OsmTaxiSource.Parse(Element(

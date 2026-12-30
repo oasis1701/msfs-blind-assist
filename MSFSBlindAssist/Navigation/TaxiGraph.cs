@@ -14,6 +14,10 @@ public class TaxiEdge
     public double BearingDegrees { get; set; }
     public double WidthFeet { get; set; }
     public string PathType { get; set; } = "";
+    /// <summary><see cref="TaxiPath.MarkedClosed"/> of the path this edge comes from.</summary>
+    public bool MarkedClosed { get; set; }
+    /// <summary><see cref="TaxiPath.FromScenery"/> of the path this edge comes from.</summary>
+    public bool FromScenery { get; set; }
 }
 
 /// <summary>
@@ -575,7 +579,9 @@ public partial class TaxiGraph
                 TaxiwayName = name,
                 BearingDegrees = bearing,
                 WidthFeet = path.Width,
-                PathType = path.Type
+                PathType = path.Type,
+                MarkedClosed = path.MarkedClosed,
+                FromScenery = path.FromScenery
             };
             var revEdge = new TaxiEdge
             {
@@ -585,7 +591,9 @@ public partial class TaxiGraph
                 TaxiwayName = name,
                 BearingDegrees = (bearing + 180.0) % 360.0,
                 WidthFeet = path.Width,
-                PathType = path.Type
+                PathType = path.Type,
+                MarkedClosed = path.MarkedClosed,
+                FromScenery = path.FromScenery
             };
 
             graph.AddEdge(fwdEdge);
@@ -1601,6 +1609,8 @@ public partial class TaxiGraph
             BearingDegrees = bearing,
             WidthFeet = src.WidthFeet,
             PathType = src.PathType,
+            MarkedClosed = src.MarkedClosed,
+            FromScenery = src.FromScenery,
         };
     }
 
@@ -6558,9 +6568,20 @@ public partial class TaxiGraph
 
         var deduped = DedupWithinWindow(exits);
 
+        // A taxiway only the scenery's paint shows never takes the place of navdata's exit of its name to the other side
+        // ([AUG-5]): at KMSY, 11 lost G8 to the left to the G8 added on the right, and 29 its G6, 2 m apart. Every pass
+        // below that keeps one exit of a name asks this.
+        bool Added(LandingExit x) => Adjacency.TryGetValue(x.NodeId, out var edges)
+            && edges.Any(d => d.TaxiwayName.Equals(x.TaxiwayName, StringComparison.OrdinalIgnoreCase))
+            && edges.All(d => d.FromScenery || !d.TaxiwayName.Equals(x.TaxiwayName, StringComparison.OrdinalIgnoreCase));
+        static bool ToOtherSides(LandingExit a, LandingExit b) => a.ExitSide.Length > 0 && b.ExitSide.Length > 0 && a.ExitSide != b.ExitSide;
+        bool LostToAdded(LandingExit x, HashSet<LandingExit> kept) => !string.IsNullOrEmpty(x.TaxiwayName) && !FillsAGapOnly(x)
+            && kept.Where(k => k.TaxiwayName.Equals(x.TaxiwayName, StringComparison.OrdinalIgnoreCase)).All(k => ToOtherSides(k, x) && Added(k))
+            && !Added(x);
+
         // The 50 ft window over a distance-sorted list - one rule for the main pass, the hsOnlyEnds merge and the
         // turnoffs hold-short mode adds (EXIT-19).
-        static List<LandingExit> DedupWithinWindow(List<LandingExit> sorted)
+        List<LandingExit> DedupWithinWindow(List<LandingExit> sorted)
         {
             var kept = new List<LandingExit>(sorted.Count);
             foreach (var e in sorted)
@@ -6571,7 +6592,8 @@ public partial class TaxiGraph
                     var d = kept[i];
                     if (Math.Abs(d.DistanceFromThresholdFeet - e.DistanceFromThresholdFeet) > DEDUP_WINDOW_FT)
                         break; // list is sorted; no further candidates within DEDUP_WINDOW_FT
-                    if (string.Equals(d.TaxiwayName, e.TaxiwayName, StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(d.TaxiwayName, e.TaxiwayName, StringComparison.OrdinalIgnoreCase)
+                        && !(e.TaxiwayName.Length > 0 && ToOtherSides(d, e) && Added(d) != Added(e)))
                     {
                         // Keep the one with smaller exit angle.
                         if (ReplacesInDedupWindow(e, d))
@@ -6609,7 +6631,7 @@ public partial class TaxiGraph
                 {
                     if (e.ExitType != "High-speed" || string.IsNullOrEmpty(e.TaxiwayName)) continue;
                     if (e.ForwardOnlyFromItsNode != gapFillers) continue;
-                    if (hsSeenNames.Add(e.TaxiwayName)) hsKept.Add(e);
+                    if (hsSeenNames.Add(e.TaxiwayName) || LostToAdded(e, hsKept)) hsKept.Add(e);
                 }
             var hsDedupedList = new List<LandingExit>(deduped.Count);
             foreach (var e in deduped)
@@ -6848,7 +6870,8 @@ public partial class TaxiGraph
                     !string.IsNullOrEmpty(e.TaxiwayName)
                     && string.Equals(d.TaxiwayName, e.TaxiwayName, StringComparison.OrdinalIgnoreCase)
                     && Math.Abs(d.DistanceFromThresholdFeet - e.DistanceFromThresholdFeet) <= EXIT_COVERAGE_GAP_FT
-                    && !(FillsAGapOnly(d) && !FillsAGapOnly(e))));
+                    && !(FillsAGapOnly(d) && !FillsAGapOnly(e))
+                    && !(ToOtherSides(d, e) && Added(d) && !Added(e))));
                 var unmarkedKept = KeepOnePerNameForwardFirst(unmarked);
                 if (unmarkedKept.Count > 0)
                 {
@@ -6936,7 +6959,7 @@ public partial class TaxiGraph
         static bool FillsAGapOnly(LandingExit x) => IsTurnaroundExit(x) || x.ForwardOnlyFromItsNode;
         // One exit per name, a name's forward exits considered before its gap fillers; unnamed exits all stay. The
         // strict pass here and the turnoffs hold-short mode adds (EXIT-19) share it.
-        static HashSet<LandingExit> KeepOnePerNameForwardFirst(List<LandingExit> list)
+        HashSet<LandingExit> KeepOnePerNameForwardFirst(List<LandingExit> list)
         {
             var keptByName = new HashSet<LandingExit>(ReferenceEqualityComparer.Instance);
             var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -6945,7 +6968,7 @@ public partial class TaxiGraph
                 foreach (var e in list)
                 {
                     if (FillsAGapOnly(e) != gapFillers) continue;
-                    if (string.IsNullOrEmpty(e.TaxiwayName) || seenNames.Add(e.TaxiwayName)) keptByName.Add(e);
+                    if (string.IsNullOrEmpty(e.TaxiwayName) || seenNames.Add(e.TaxiwayName) || LostToAdded(e, keptByName)) keptByName.Add(e);
                 }
             }
             return keptByName;

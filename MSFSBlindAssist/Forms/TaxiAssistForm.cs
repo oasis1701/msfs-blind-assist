@@ -2086,7 +2086,9 @@ public class TaxiAssistForm : Form
     /// ICAO, aircraft moved), and dropping it would leave the form on the wrong one.
     /// Three callers reach here — SetAircraftPosition, the airport textbox's Leave
     /// handler, and LoadAirportForExternalRouteAsync.</summary>
-    private async Task LoadAirportDataAsync(string icao)
+    private Task LoadAirportDataAsync(string icao) => RunAirportLoadAsync(() => LoadAirportDataCoreAsync(icao));
+
+    private async Task RunAirportLoadAsync(Func<Task> load)
     {
         Task? previous = _airportLoadInFlight;
         var mine = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -2100,12 +2102,132 @@ public class TaxiAssistForm : Form
                 try { await previous.ConfigureAwait(true); } catch { /* not ours to report */ }
             }
 
-            await LoadAirportDataCoreAsync(icao).ConfigureAwait(true);
+            await load().ConfigureAwait(true);
         }
         finally
         {
             mine.SetResult();
             if (ReferenceEquals(_airportLoadInFlight, mine.Task)) _airportLoadInFlight = null;
+        }
+    }
+
+    // The online-data version a refresh of _graph was last tried for: a refresh that failed is not tried again every second.
+    private long _graphRefreshTriedVersion = -1;
+
+    /// <summary>
+    /// True when the airport's online data moved after <see cref="_graph"/> was built (the names came late, or the
+    /// taxiways only the scenery's paint shows: the first scan of all add-on packages takes half a minute) and nothing
+    /// on the form hangs on the old graph's node numbers. A step with a holding point carries one
+    /// (<see cref="StepsHoldNodes"/>), and added taxiways move them: such a list keeps its graph. So does a list whose
+    /// route is being taxied: guidance tells what is left of it in the numbers of the graph it was calculated on. A route
+    /// calculated without steps has nothing to tell and lets the graph go: it may be the very route that did not reach
+    /// its runway because the taxiways were still missing.
+    /// </summary>
+    private bool GraphRefreshDue()
+        => _graph != null && !string.IsNullOrEmpty(_currentIcao)
+           && _guidanceManager.HoldingPointDataVersion(_currentIcao) is long version
+           && version != _graphHoldingPointDataVersion && version != _graphRefreshTriedVersion
+           && MayReplaceGraph();
+
+    private bool MayReplaceGraph()
+        => _changingStepIndex < 0 && !_placesLoading && !_placesSettling
+           && !StepListDroppedDown && !cmbDestination.DroppedDown && !cmbRunwayEntry.DroppedDown
+           && StepsLetGraphGo(_steps, _calculatedSteps, _guidanceManager.HasLiveRoute);
+
+    internal static bool StepsLetGraphGo(IEnumerable<ClearanceStep> steps, IEnumerable<ClearanceStep>? calculated, bool routeLive)
+        => !StepsHoldNodes(steps) && (calculated == null || !calculated.Any() || (!routeLive && !StepsHoldNodes(calculated)));
+
+    internal static bool StepsHoldNodes(IEnumerable<ClearanceStep> steps) => steps.Any(s => s.NodeId != 0 || s.AtNodeId != 0);
+
+    /// <summary>
+    /// Builds the graph again from the airport's current data and swaps it in: the steps, the destination, the runway
+    /// entry and the name box stay as the pilot left them. The old graph serves until the new one is there.
+    /// </summary>
+    private async Task RefreshGraphIfDueAsync()
+    {
+        if (!GraphRefreshDue() || _graph is not { } old) return;
+        string icao = _currentIcao;
+        // Before the paths, as in the load.
+        long version = _guidanceManager.HoldingPointDataVersion(icao);
+        _graphRefreshTriedVersion = version;
+        string graphToken = _gateSource?.GetGateListVersion(icao) ?? "none";
+        var runways = _dataProvider.GetRunways(icao);
+        var rebuilt = await Task.Run(() =>
+        {
+            var paths = _dataProvider.GetTaxiPaths(icao);
+            return paths.Count == 0 ? null
+                : TaxiGraph.Build(paths, Services.ParkingSpotSource.GetNamedSpots(_dataProvider, _gateSource, icao), _dataProvider.GetRunwayStarts(icao), runways);
+        }).ConfigureAwait(true);
+        if (rebuilt == null || IsDisposed || Disposing || !ReferenceEquals(_graph, old)) return;
+        if (!MayReplaceGraph())
+        {
+            _graphRefreshTriedVersion = -1;     // the pilot began something meanwhile: later
+            return;
+        }
+
+        bool taxiwaysChanged = !old.GetAllTaxiwayNames().SequenceEqual(rebuilt.GetAllTaxiwayNames());
+        string? previous = cmbDestination.SelectedItem?.ToString();
+        // Read now: filling the destinations below selects runways, and each one starts the entries at Full length.
+        var (entries, entryIndex) = (_runwayEntries, cmbRunwayEntry.SelectedIndex);
+        _graph = rebuilt;
+        _graphSourceToken = graphToken;
+        _graphHoldingPointDataVersion = version;
+        // All of these hold node numbers of the old graph.
+        _cachedGateSpots = null;
+        _cachedNavdataOnlyStands = null;
+        _gateTaxiDistances = null;
+        _crossAtHoldPoints.Clear();
+        _namedHoldingPointsResolved = false;
+        ResolveNamedHoldingPoints();
+
+        int index;
+        bool priorSuppress = _suppressHoldingPointAnnounce;
+        _suppressHoldingPointAnnounce = true;
+        try
+        {
+            PopulateDestinations();
+            index = IndexAfterRefresh(cmbDestination.Items.Cast<object>().Select(o => o.ToString() ?? "").ToList(), previous);
+            cmbDestination.SelectedIndex = index;
+            // A Place list loading anew puts the label back itself, or says it is gone.
+            if (index < 0 && _placesLoading && cmbDestination.Items.Count == 0) (_placeToReselect, previous) = (previous, null);
+        }
+        finally { _suppressHoldingPointAnnounce = priorSuppress; }
+        PopulateRunwayEntries(keepSelection: false);
+        // The pilot's entry again, by what it is; said when the runway has lost it, unless the runway itself is gone.
+        var entry = RunwayEntryList.Refill(entries, entryIndex, _runwayEntries, keepSelection: index >= 0);
+        if (entry.SelectIndex >= 0 && cmbRunwayEntry.SelectedIndex != entry.SelectIndex) cmbRunwayEntry.SelectedIndex = entry.SelectIndex;
+        RefreshStepNameList(keepSelection: true, preselect: false);
+
+        if (entry.Speech != null) _announcer.Announce(entry.Speech);
+        if (DescribeTaxiwayRefresh(Visible, taxiwaysChanged, pickLost: index < 0 && !string.IsNullOrEmpty(previous), icao) is { } words)
+            _announcer.Announce(words);
+    }
+
+    /// <summary>Where the pilot's destination stands in the list built anew, or -1: never another one in its place. A
+    /// runway may lose or gain "(backtrack required)" with the taxiways found.</summary>
+    internal static int IndexAfterRefresh(IReadOnlyList<string> labels, string? previous)
+    {
+        if (string.IsNullOrEmpty(previous)) return -1;
+        for (int i = 0; i < labels.Count; i++)
+            if (string.Equals(StripBacktrackSuffix(labels[i]), StripBacktrackSuffix(previous), StringComparison.Ordinal)) return i;
+        return -1;
+    }
+
+    /// <summary>What a refresh in the background says: a lost destination always, new taxiways only into a window that is open.</summary>
+    internal static string? DescribeTaxiwayRefresh(bool visible, bool taxiwaysChanged, bool pickLost, string icao)
+        => pickLost ? $"Taxiways updated for {icao}. Please choose the destination again."
+            : visible && taxiwaysChanged ? $"Taxiways updated for {icao}." : null;
+
+    /// <summary>The follow timer's half: data that lands while the window is open.</summary>
+    private async void RefreshGraphWhenDue()
+    {
+        try
+        {
+            if (_airportLoadInFlight == null && GraphRefreshDue()) await RunAirportLoadAsync(RefreshGraphIfDueAsync);
+        }
+        catch (Exception ex)
+        {
+            _taxiFormLog.Error($"Taxiway refresh for {_currentIcao} failed: {ex}");
         }
     }
 
@@ -2141,7 +2263,11 @@ public class TaxiAssistForm : Form
         // throw away a good graph, exactly as the dropdown cache treats the same token.
         string graphToken = _gateSource?.GetGateListVersion(icao) ?? "none";
         if (icao.Equals(_currentIcao, StringComparison.OrdinalIgnoreCase) && _graph != null
-            && !Services.GateDataSource.ShouldRebuildGateList(_graphSourceToken, graphToken)) return;
+            && !Services.GateDataSource.ShouldRebuildGateList(_graphSourceToken, graphToken))
+        {
+            await RefreshGraphIfDueAsync();
+            return;
+        }
 
         // DROP THE OLD AIRPORT'S GRAPH BEFORE ANYTHING ELSE, and do not claim the new
         // ICAO until one is actually built (below, right after BuildAsync).
@@ -2217,8 +2343,8 @@ public class TaxiAssistForm : Form
 
         // Fetch online taxiway-name augmentation BEFORE building the graph, so the taxiway list
         // includes the augmented names on first open. Without this, a cache-miss here returns
-        // navdata-only and the graph (which never rebuilds for the same airport — see the early
-        // return above) would never pick up the names even after the background fetch lands. A cache
+        // navdata-only and the graph would pick up the names only with a later refresh
+        // (RefreshGraphIfDueAsync), after the background fetch lands. A cache
         // hit (departure/destination already prefetched) returns instantly; only a never-fetched
         // airport actually waits, and the status line shows why.
         if (_dataProvider is MSFSBlindAssist.Services.TaxiAugment.AugmentingAirportDataProvider augProvider
@@ -2230,8 +2356,8 @@ public class TaxiAssistForm : Form
             // would otherwise block the form open on a network round-trip up to the HttpClient's
             // 60 s timeout if an Overpass mirror is slow. Wait at most a few seconds; if the fetch
             // hasn't landed, build from navdata NOW. The fetch keeps running in the background
-            // (shared in-flight task) and populates the cache, so augmented names appear the next
-            // time this airport's taxi form is opened.
+            // (shared in-flight task) and populates the cache, so augmented names appear when
+            // they land (RefreshGraphIfDueAsync: the follow timer, or the next opening).
             const int prefetchWaitMs = 8000;
             try
             {
@@ -4373,6 +4499,7 @@ public class TaxiAssistForm : Form
     private void OnFollowTimerTick(object? sender, EventArgs e)
     {
         if (Form.ActiveForm == this) FollowGuidanceSafely(activation: false);
+        RefreshGraphWhenDue();
     }
 
     // The last failure of the follow logged (its type and message), and how long one follow may take before it is logged.

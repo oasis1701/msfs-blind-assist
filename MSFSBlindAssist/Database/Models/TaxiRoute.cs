@@ -56,6 +56,13 @@ public class TaxiRoute
     /// </summary>
     public List<string> RunwayEntryStubAlsoOn { get; set; } = new();
 
+    /// <summary>
+    /// Taxiways a painted cross marks closed between the destination hold and the runway, "" for an unnamed one.
+    /// They are cut off <see cref="Segments"/> with the entry stub, and that is where the crosses are: at Cloudsurf's
+    /// Singapore, 20 to 40 m past the hold line of every entry to runway 20L.
+    /// </summary>
+    public List<string> ClosedBeyondHold { get; set; } = new();
+
     /// <summary>The Turn picks the planner applied to this route, in row order.</summary>
     public List<AppliedTurnPick> TurnPicks { get; set; } = new();
 }
@@ -103,6 +110,8 @@ public class TaxiRouteSegment
     /// apron crossing's.
     /// </summary>
     public bool IsOffChartTurn { get; set; }
+    /// <summary>A painted cross on this stretch says it is closed (<see cref="TaxiPath.MarkedClosed"/>).</summary>
+    public bool MarkedClosed { get; set; }
 }
 
 /// <summary>Which way the pilot picked to turn onto a taxiway.</summary>

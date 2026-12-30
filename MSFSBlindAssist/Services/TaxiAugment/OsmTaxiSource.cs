@@ -91,7 +91,6 @@ public sealed class OsmTaxiSource : ITaxiDataSource
                 if (string.IsNullOrWhiteSpace(name)
                     && tags.ValueKind == JsonValueKind.Object && tags.TryGetProperty("name", out var nm))
                     name = nm.GetString() ?? "";
-                if (string.IsNullOrWhiteSpace(name)) continue;
                 name = name.Trim();
 
                 if (!el.TryGetProperty("geometry", out var geom)) continue;
@@ -99,6 +98,9 @@ public sealed class OsmTaxiSource : ITaxiDataSource
                 var pts = geom.EnumerateArray()
                     .Select(g => (g.GetProperty("lat").GetDouble(), g.GetProperty("lon").GetDouble()))
                     .ToList();
+
+                if (pts.Count >= 2) data.Ways.Add(new OnlineTaxiway(name, pts));
+                if (name.Length == 0) continue;
 
                 // Decompose consecutive node pairs into segments
                 for (int i = 0; i + 1 < pts.Count; i++)
@@ -122,6 +124,11 @@ public sealed class OsmTaxiSource : ITaxiDataSource
             }
             else if (aeroway == "holding_position")
             {
+                string kind = tags.ValueKind == JsonValueKind.Object && tags.TryGetProperty("holding_position:type", out var hk)
+                    ? (hk.GetString() ?? "") : "";
+                if (!el.TryGetProperty("lat", out var hla) || !el.TryGetProperty("lon", out var hlo)) continue;
+                data.HoldLines.Add((hla.GetDouble(), hlo.GetDouble(), kind));
+
                 // Painted holding-point designator (LSZH "A2"). ref first, name as a
                 // fallback (same convention as taxiway ways). Unnamed hold lines carry
                 // no information for entry selection — skip them.
@@ -130,10 +137,7 @@ public sealed class OsmTaxiSource : ITaxiDataSource
                 if (string.IsNullOrWhiteSpace(hn)
                     && tags.ValueKind == JsonValueKind.Object && tags.TryGetProperty("name", out var hm))
                     hn = hm.GetString() ?? "";
-                if (string.IsNullOrWhiteSpace(hn)) continue;
-                string kind = tags.ValueKind == JsonValueKind.Object && tags.TryGetProperty("holding_position:type", out var hk)
-                    ? (hk.GetString() ?? "") : "";
-                if (el.TryGetProperty("lat", out var hla) && el.TryGetProperty("lon", out var hlo))
+                if (!string.IsNullOrWhiteSpace(hn))
                     data.HoldingPoints.Add((hn.Trim(), hla.GetDouble(), hlo.GetDouble(), kind));
             }
         }

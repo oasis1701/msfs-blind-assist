@@ -153,7 +153,9 @@ public class CurrentAirportTests
         public string DatabaseType => "Fake";
         public string DatabasePath => string.Empty;
         public Airport? GetAirport(string icao) => null;
-        public List<Runway> GetRunways(string icao) => new();
+        public Dictionary<string, List<Runway>> Runways { get; } = new();
+        public Dictionary<string, List<TaxiPath>> Paths { get; } = new();
+        public List<Runway> GetRunways(string icao) => Runways.GetValueOrDefault(icao) ?? new();
         public ILSData? GetILSForRunway(string icao, string runwayName) => null;
         public List<ParkingSpot> GetParkingSpots(string icao) => new();
         public bool AirportExists(string icao) => true;
@@ -161,7 +163,7 @@ public class CurrentAirportTests
         public int GetRunwayCount() => 0;
         public int GetParkingSpotCount() => 0;
         public HashSet<string> GetAllAirportICAOs() => new();
-        public List<TaxiPath> GetTaxiPaths(string icao) => new();
+        public List<TaxiPath> GetTaxiPaths(string icao) => Paths.GetValueOrDefault(icao) ?? new();
         public List<StartPosition> GetRunwayStarts(string icao) => new();
     }
 
@@ -189,4 +191,45 @@ public class CurrentAirportTests
         Assert.Equal("KZZZ", CurrentAirport.Resolve(provider, 0.0, 0.0));
         Assert.Equal(1, provider.NearbyIcaoCalls);
     }
+
+    // ── One field in the database twice (WSSS and the simulator's own WSAC on one runway) ──
+
+    /// <summary>A big field and a small one, both round the aircraft at (0, 0), the small one's reference point
+    /// nearer. Each has a north-south runway 1 km east; <paramref name="apart"/> moves the small one's.</summary>
+    private static FakeAirportDataProvider Overlapping(double apart = 0.0005)
+    {
+        var big = new AirportCandidate("BIGG", 0.0, -0.02, -0.05, 0.05, 0.05, -0.05, 4962);
+        var small = new AirportCandidate("SMAL", 0.0, 0.005, -0.02, 0.02, 0.02, -0.02, 484);
+        var provider = new FakeAirportDataProvider(new[] { small, big }, new List<string>());
+        provider.Runways["BIGG"] = new() { new Runway { StartLat = -0.015, StartLon = 0.01, EndLat = 0.015, EndLon = 0.01 } };
+        provider.Runways["SMAL"] = new() { new Runway { StartLat = 0.015, StartLon = 0.01 + apart, EndLat = -0.015, EndLon = 0.01 + apart } };
+        return provider;
+    }
+
+    /// <summary>A taxi path running north-south, this many degrees east of the aircraft.</summary>
+    private static List<TaxiPath> PathAt(double lon) => new() { new TaxiPath { StartLat = -0.002, StartLon = lon, EndLat = 0.002, EndLon = lon } };
+
+    [Fact]
+    public void Of_two_records_of_one_field_the_one_with_more_taxi_paths_answers()
+    {
+        var provider = Overlapping();
+        Assert.Equal("SMAL", CurrentAirportResolver.Pick(provider.GetNearbyAirportCandidates(0, 0, 5), 0, 0));   // what it answered before
+        Assert.Equal("BIGG", CurrentAirport.Resolve(provider, 0, 0));
+        provider.Paths["SMAL"] = PathAt(0);
+        provider.Paths["BIGG"] = PathAt(0.0001);                                                                  // on both: still the fuller one
+        Assert.Equal("BIGG", CurrentAirport.Resolve(provider, 0, 0));
+    }
+
+    [Fact]
+    public void On_ground_only_the_smaller_record_has_the_smaller_one_answers()
+    {
+        var provider = Overlapping();
+        provider.Paths["SMAL"] = PathAt(0);
+        provider.Paths["BIGG"] = PathAt(0.001);      // 111 m away
+        Assert.Equal("SMAL", CurrentAirport.Resolve(provider, 0, 0));
+    }
+
+    [Fact]
+    public void Two_neighbours_without_a_common_runway_are_two_airports()
+        => Assert.Equal("SMAL", CurrentAirport.Resolve(Overlapping(apart: -0.006), 0, 0));   // 670 m between the runways
 }

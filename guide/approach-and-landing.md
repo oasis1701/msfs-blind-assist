@@ -368,6 +368,7 @@ Each exit reads like this:
 - **"(sharp turn back)"** at the end means the exit's path turns back hard soon after it leaves the runway, so you must be at walking pace by the turn. BA pre-selects an exit without this mark when there is one.
 - **"(backtrack required)"** at the end means the exit is a turn pad at the runway end: you roll to the end, turn around and backtrack along the runway to a taxiway. BA guides that backtrack for you.
 - **"— WARNING: no taxiway mapped clear of the runway"** at the end means your database has nothing past the junction. BA could guide you to the turn but not off the runway. Choose another exit if you can.
+- **"(marked closed)"** at the end means your scenery has painted a closing cross on that taxiway. BA can still guide you along it. If the exit you planned has no cross, BA does not move you to one that has, unless no other exit is left. See [Your installed scenery](knowing-where-you-are.md#where-names-scenery).
 
 Where the database has several entries for what is really one turn-off, the list shows it once.
 

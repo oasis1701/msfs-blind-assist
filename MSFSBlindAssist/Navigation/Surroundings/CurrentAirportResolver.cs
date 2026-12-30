@@ -38,6 +38,34 @@ public static class CurrentAirportResolver
         return null;
     }
 
+    /// <summary>How far apart two records may put the ends of one runway.</summary>
+    internal const double SameRunwayMetres = 400.0;
+    /// <summary>An aircraft this near an airport's taxi path or stand is on it.</summary>
+    internal const double OnItsGroundMetres = 40.0;
+
+    /// <summary>
+    /// The airports that may be the SAME field as <paramref name="picked"/> under a second ident, with more
+    /// taxi paths, whose box contains the aircraft too; the fullest first. The caller checks the runways.
+    /// </summary>
+    internal static IEnumerable<AirportCandidate> FullerRecords(IReadOnlyList<AirportCandidate> candidates, string picked, double lat, double lon)
+    {
+        int own = candidates.Where(c => c.Ident == picked).Select(c => c.NumTaxiPaths).DefaultIfEmpty(0).Max();
+        return candidates.Where(c => !string.IsNullOrWhiteSpace(c.Ident) && c.Ident != picked && c.NumTaxiPaths > own && Contains(c, lat, lon))
+            .OrderByDescending(c => c.NumTaxiPaths);
+    }
+
+    internal static bool ShareARunway(IReadOnlyList<Runway> a, IReadOnlyList<Runway> b)
+    {
+        static bool Near(double lat1, double lon1, double lat2, double lon2) => TaxiGeo.HaversineMeters(lat1, lon1, lat2, lon2) <= SameRunwayMetres;
+        return a.Any(x => b.Any(y =>
+            (Near(x.StartLat, x.StartLon, y.StartLat, y.StartLon) && Near(x.EndLat, x.EndLon, y.EndLat, y.EndLon)) ||
+            (Near(x.StartLat, x.StartLon, y.EndLat, y.EndLon) && Near(x.EndLat, x.EndLon, y.StartLat, y.StartLon))));
+    }
+
+    internal static bool OnItsGround(IEnumerable<TaxiPath> paths, IEnumerable<ParkingSpot> stands, double lat, double lon)
+        => paths.Any(p => TaxiGeo.PointToSegmentMeters(lat, lon, p.StartLat, p.StartLon, p.EndLat, p.EndLon) <= OnItsGroundMetres)
+           || stands.Any(s => TaxiGeo.HaversineMeters(lat, lon, s.Latitude, s.Longitude) <= OnItsGroundMetres);
+
     /// <summary>Assumes LeftLon &lt;= RightLon, as the box SQL always has; a box spanning ±180°
     /// degrades to the distance passes.</summary>
     private static bool Contains(AirportCandidate c, double lat, double lon)

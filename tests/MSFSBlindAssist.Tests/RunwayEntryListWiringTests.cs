@@ -90,6 +90,22 @@ public class RunwayEntryListWiringTests
         Assert.Contains("PopulateRunwayEntries(keepSelection: false);", Member(form, "private async Task LoadAirportDataCoreAsync("));
     }
 
+    // RTE-53: the background refresh of the taxiways fills the destinations anew, and each runway selected on the way
+    // puts this list back at Full length. The pilot's choice is read before that and put back after it.
+    [Fact]
+    public void A_refresh_of_the_taxiways_reads_the_choice_before_it_fills_the_destinations()
+    {
+        string refresh = Member(FormSource(), "private async Task RefreshGraphIfDueAsync(");
+        int read = refresh.IndexOf("var (entries, entryIndex) = (_runwayEntries, cmbRunwayEntry.SelectedIndex);", StringComparison.Ordinal);
+        int destinations = refresh.IndexOf("PopulateDestinations();", StringComparison.Ordinal);
+        int filled = refresh.IndexOf("PopulateRunwayEntries(keepSelection: false);", StringComparison.Ordinal);
+        int decided = refresh.IndexOf("RunwayEntryList.Refill(entries, entryIndex, _runwayEntries, keepSelection: index >= 0)", StringComparison.Ordinal);
+        int put = refresh.IndexOf("cmbRunwayEntry.SelectedIndex = entry.SelectIndex;", StringComparison.Ordinal);
+        Assert.True(read >= 0 && destinations > read && filled > destinations && decided > filled && put > decided,
+            "read, the destinations, the new entries, the decision, the choice put back");
+        Assert.Contains("_announcer.Announce(entry.Speech)", refresh);
+    }
+
     // D13: Calculate maps the choice to today's two branches, with today's LoadRoute arguments and sentences;
     // backtrack keeps its precedence.
     [Fact]
