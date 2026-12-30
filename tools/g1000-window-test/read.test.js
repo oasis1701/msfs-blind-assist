@@ -328,6 +328,27 @@ test('radios are radioactive or radiostandby on the PFD, and text with state "ra
     ['NAV 1 active 110.30, standby 109.50', 'text'], ['COM 1 active 127.850, standby 124.850, tuning, transmitting', 'text']]);
 });
 
+test('a NAV radio\'s active frequency carries the station it receives, and nothing without one', () => {
+  const NAVS = [['NAV', '111.90', '110.50', { ident: 'ISPT', tuning: true }], ['NAV', '113.20', '117.80', { ident: 'ABQ', noSignal: true }]];
+  let g = F.start('PFD');
+  F.radios(NAVS.concat([['COM', '118.300', '121.900', { transmit: true }]]));
+  g.doc.body.appendChild(F.el('div.com-info-box', 'KABQ TOWER'));
+  let r = g.read();
+  assert.deepStrictEqual(r.extra.filter(l => /^radio/.test(l.kind)).map(l => [l.text, l.state]), [['NAV 1 active 111.90 ISPT', ''], ['NAV 1 standby 110.50', 'tuning'],
+    ['NAV 2 active 113.20', ''], ['NAV 2 standby 117.80', ''], ['COM 1 active 118.300, transmitting', ''], ['COM 1 standby 121.900', '']]);
+  assert.ok(r.extra.some(l => l.text === 'COM station: KABQ TOWER'));
+  // A station coming in is a changed row, which is what makes the window read itself again.
+  assert.ok(g.rows().rows.includes('Radio: NAV 1, active 111.90 ISPT, standby 110.50, TUNING'));
+  assert.ok(g.rows().rows.includes('Radio: NAV 2, active 113.20, standby 117.80'));
+  g = setup();
+  F.radios(NAVS);
+  assert.deepStrictEqual(g.read().extra.filter(l => l.state === 'radio').map(l => l.text),
+    ['NAV 1 active 111.90 ISPT, standby 110.50, tuning', 'NAV 2 active 113.20, standby 117.80']);
+  g = F.start('PFD');
+  F.radios([['NAV', '111.90', '110.50', { ident: 'ISPT', failed: true }]]);
+  assert.equal(g.read().extra[0].text, 'NAV 1 active 111.90, failed');
+});
+
 test('the PFD at rest lists its messages, modes and instruments; a window sends them to the second list', () => {
   const g = F.start('PFD');
   g.doc.body.appendChild(F.el('div.cas-display', F.el('div.annunciation.caution', 'PITOT HT OFF')));

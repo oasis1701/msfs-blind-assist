@@ -793,6 +793,21 @@ public class G1000WindowActionTests
         Assert.Equal(typed, rig.Window.Scratchpad.Text);
     }
 
+    /// <summary>The station a NAV radio receives is on its line, does not get in the way of a swap, and says nothing as it comes in.</summary>
+    [Fact]
+    public void AReceivedStationIsReadAndSwapsLikeAnyOther()
+    {
+        G1000Screen Nav(string active) => Pfd with { Extra = new[] { L(0, G1000Kind.RadioActive, "NAV 1 active " + active) } };
+        using var rig = Rig(Nav("111.90"), "NAV 1 active");
+        rig.Screen = Nav("111.90 ISPT");
+        rig.Drew("b");
+        Assert.Equal("NAV 1 active 111.90 ISPT, swap, button", rig.Window.ExtraList.SelectedItem);
+        Assert.Empty(rig.Speech.All);
+        rig.Owner.Clear();
+        rig.Enter();
+        Assert.Equal(new[] { "swap NAV 1" }, rig.Owner);
+    }
+
     [Fact]
     public void ASquawkIsReadBackFromTheDisplay()
     {

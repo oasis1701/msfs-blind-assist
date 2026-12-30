@@ -530,7 +530,7 @@
         if (name) rows.push("COM station: " + name);
     };
 
-    /// Every radio drawn, as fields: {kind, n, active, standby, tuning, transmit, failed}.
+    /// Every radio drawn, as fields: {kind, n, active, ident, standby, tuning, transmit, failed}.
     ///
     /// Which radio the tuning knob will act on, and which COM would actually TRANSMIT, are
     /// display state: the aeroplane marks them with a `select` class on the frequency
@@ -580,6 +580,11 @@
                 // can report is scanned for - so the row has to carry it.
                 radio.failed = hasClassContaining(rows[i], "failed-instr");
 
+                // The station a NAV radio receives, as drawn beside its active frequency: "ISPT". The G1000 empties or
+                // hides it with no signal, and a COM radio has none (NavComFrequencyElement in the source).
+                var ident = rows[i].querySelector(".navcom-ident");
+                radio.ident = ident && visible(ident) && !radio.failed ? text(ident) : "";
+
                 out.push(radio);
             }
         }
@@ -590,7 +595,8 @@
     A.radios = function () {
         return A.radioList().map(function (r) {
             var bits = [r.kind + " " + r.n];
-            if (r.active !== null) bits.push("active " + r.active);
+            // With the ident, so that a station coming in counts as a changed row and the window reads itself again.
+            if (r.active !== null) bits.push("active " + r.active + (r.ident ? " " + r.ident : ""));
             if (r.standby !== null) bits.push("standby " + r.standby);
             if (r.tuning) bits.push("TUNING");
             if (r.transmit) bits.push("TRANSMIT");
@@ -5088,11 +5094,13 @@
         var out = [];
         A.radioList().forEach(function (r) {
             var name = r.kind + " " + r.n, tail = (r.transmit ? ", transmitting" : "") + (r.failed ? ", failed" : "");
+            // ⚠️ The ident follows the active frequency with a space, "active 111.90 ISPT": G1000Changes.First leaves it out by that.
+            var active = r.active === null ? "" : " active " + r.active + (r.ident ? " " + r.ident : "");
             if (A.side() === "PFD") {
-                if (r.active !== null) out.push(A.W.line(0, "radioactive", name + " active " + r.active + tail));
+                if (r.active !== null) out.push(A.W.line(0, "radioactive", name + active + tail));
                 if (r.standby !== null) out.push(A.W.line(0, "radiostandby", name + " standby " + r.standby, { state: r.tuning ? "tuning" : "" }));
             } else {
-                out.push(A.W.line(0, "text", name + (r.active !== null ? " active " + r.active : "") +
+                out.push(A.W.line(0, "text", name + active +
                     (r.standby !== null ? ", standby " + r.standby : "") + (r.tuning ? ", tuning" : "") + tail, { state: "radio" }));
             }
         });

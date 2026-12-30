@@ -68,6 +68,28 @@ public class G1000ChangesTests
         Assert.Equal("COM 1 standby 118.700", G1000Changes.First(before, before with { Extra = new[] { T("COM 1 standby 118.700", "", G1000Kind.RadioStandby) } }));
     }
 
+    /// <summary>A station comes in and goes out with the signal, so it answers no key; a new active frequency still does.</summary>
+    [Theory]
+    [InlineData(G1000Kind.RadioActive, "", "NAV 1 active 111.90", "NAV 1 active 111.90 ISPT", "")]
+    [InlineData(G1000Kind.RadioActive, "", "NAV 1 active 111.90 ISPT", "NAV 1 active 111.90", "")]
+    [InlineData(G1000Kind.Text, "radio", "NAV 1 active 111.90, standby 110.50", "NAV 1 active 111.90 ISPT, standby 110.50", "")]
+    [InlineData(G1000Kind.RadioActive, "", "NAV 1 active 111.90 ISPT", "NAV 1 active 110.50", "NAV 1 active 110.50")]
+    [InlineData(G1000Kind.Text, "radio", "NAV 1 active 111.90 ISPT, standby 110.50", "NAV 1 active 111.90 ISPT, standby 109.10", "NAV 1 active 111.90 ISPT, standby 109.10")]
+    public void AStationComingInIsNeverTheAnswer(G1000Kind kind, string state, string before, string after, string said)
+    {
+        G1000Screen Nav(string text) => Pfd() with { Extra = new[] { T(text, state, kind) } };
+        Assert.Equal(said, G1000Changes.First(Nav(before), Nav(after)));
+        Assert.Equal(G1000Screen.NameOf(T(before, state, kind)), G1000Screen.NameOf(T(after, state, kind)));
+    }
+
+    [Fact]
+    public void ATunedStandbyIsReadPastTheStation()
+    {
+        G1000Screen Mfd(string text) => Pfd() with { Extra = new[] { T(text, "radio") } };
+        Assert.Equal(("NAV 1 standby 109.10", "DA40_RADIO_NAV1_SET"), G1000Changes.Standby(
+            Mfd("NAV 1 active 111.90 ISPT, standby 110.50, tuning"), Mfd("NAV 1 active 111.90 ISPT, standby 109.10, tuning")));
+    }
+
     [Theory]
     [InlineData(G1000Kind.Leg, "", "MTL, 127°, 91.7 NM", "MTL")]
     [InlineData(G1000Kind.Combo, "", "Display Units, Temperature: Celsius", "Display Units, Temperature")]

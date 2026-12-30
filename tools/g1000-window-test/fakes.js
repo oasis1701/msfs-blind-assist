@@ -558,12 +558,19 @@ function menu(items, key) {
   return v;
 }
 
-/** Radios as the NavCom boxes draw them: [side, active, standby, {tuning, transmit}] */
+/** Radios as the NavCom boxes draw them: [side, active, standby, {tuning, transmit, failed, ident, noSignal}]. Only a NAV radio has an ident. */
 function radios(rows) {
   const box = { left: el('div.navcom-frequencies.left'), right: el('div.navcom-frequencies.right') };
-  rows.forEach(([kind, active, standby, o]) => box[kind === 'NAV' ? 'left' : 'right'].appendChild(
-    el('div.navcom-frequencyelement-container' + (o && o.tuning ? '.selected' : ''),
-      [el('div.navcom-freqactive' + (o && o.transmit ? '.transmit-selected' : ''), active), el('div.navcom-freqstandby', standby)])));
+  rows.forEach(([kind, active, standby, o]) => {
+    const parts = [el('div.navcom-freqactive' + (o && o.transmit ? '.transmit-selected' : ''), active), el('div.navcom-freqstandby', standby)];
+    if (kind === 'NAV') {
+      const ident = el('div.navcom-ident', o && o.ident || '');
+      if (o && o.noSignal) ident.style.display = 'none';
+      parts.push(ident);
+    }
+    box[kind === 'NAV' ? 'left' : 'right'].appendChild(
+      el('div.navcom-frequencyelement-container' + (o && o.tuning ? '.selected' : '') + (o && o.failed ? '.failed-instr' : ''), parts));
+  });
   doc.body.appendChild(box.left); doc.body.appendChild(box.right);
 }
 

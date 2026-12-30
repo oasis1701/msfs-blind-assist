@@ -13,9 +13,13 @@ public static class G1000Changes
     {
         var old = Named(before).ToDictionary(p => p.Key, p => p.Line.Text);
         foreach (var (key, line) in Named(after))
-            if (!MovesByItself(line) && old.TryGetValue(key, out string? was) && was != line.Text) return line.Text;
+            if (!MovesByItself(line) && old.TryGetValue(key, out string? was) && WithoutStation(was) != WithoutStation(line.Text)) return line.Text;
         return "";
     }
+
+    /// <summary>A radio's line without the station beside its active frequency ("NAV 1 active 111.90 ISPT"): one comes in and goes out
+    /// with the signal, so it is no key's doing.</summary>
+    private static string WithoutStation(string line) => Regex.Replace(line, @"^(NAV [12] active [\d.]+) [^,]+", "$1");
 
     /// <summary>The radio whose standby frequency changed, as a page's frequency loaded with ENT does, and the key the aircraft knows
     /// it by (<see cref="IG1000DisplayOwner.MarkRadioTunedByWindow"/>); "" when none did.</summary>

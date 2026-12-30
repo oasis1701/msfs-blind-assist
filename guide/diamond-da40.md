@@ -138,6 +138,8 @@ The CAS messages (warnings, cautions and advisories) are spoken as they appear, 
 
 The G1000 tunes on the PFD, so these lines work in the PFD window. The radios are in its Radios and gauges list. The altimeter and the transponder are in the main list.
 
+When a NAV radio receives a station, its ident follows the active frequency: *"NAV 1 active 111.90 ISPT"*. No ident means no station is received. The MFD's Radios and gauges list shows it too. It is not announced when it comes in, so read the line to check an ILS or VOR.
+
 - **To tune a radio**, go to its standby line, type the frequency in the scratchpad and press Enter. Tuning changes only the standby frequency, so you are still on the old one until you swap.
 - **To swap**, press Enter on the radio's active line.
 - **To choose the radio a page tunes**, press Enter on a standby line with nothing typed. The G1000's tuning box moves to that radio, and a frequency you load from a page such as Nearest Airports goes there.
