@@ -1060,3 +1060,38 @@ test('no procedure is no name, and an airport that cannot be loaded is unknown, 
   g.inst.planner.hasActiveFlightPlan = () => false;
   assert.equal(g.A.M.activeLeg(), '||');
 });
+
+// ------------------------------------------------------------------ what waits to be acknowledged
+
+/** The CAS window as the source draws it: the new messages' list, a divider, the acknowledged ones' list. */
+function casWindow(fresh, acked) {
+  const g = F.start('PFD');
+  const list = rows => F.el('div.cas-display', rows.map(([cls, t]) => F.el('div.annunciation.' + cls, t)));
+  g.doc.body.appendChild(F.el('div.annunciations', [list(fresh), F.el('div.annunciations-divider'), list(acked)]));
+  g.waits = () => g.rows().rows.filter(r => r.startsWith('CAS to acknowledge'));
+  return g;
+}
+
+test('the most urgent message not acknowledged is a row of its own, whatever menu the softkeys show', () => {
+  let g = casWindow([['caution.new', 'L FUEL LOW'], ['advisory', 'FUEL XFER']], [['warning.acked', 'OIL PRES LO']]);
+  assert.deepStrictEqual(g.waits(), ['CAS to acknowledge: Caution']);
+  g = casWindow([['caution.new', 'L FUEL LOW'], ['warning.new', 'OIL PRES LO']], []);
+  assert.deepStrictEqual(g.waits(), ['CAS to acknowledge: Warning']);
+  // The source marks only a caution or a warning "new": an advisory is known by the list it is in.
+  g = casWindow([['advisory', 'FUEL XFER']], [['caution.acked', 'L FUEL LOW']]);
+  assert.deepStrictEqual(g.waits(), ['CAS to acknowledge: Advisory']);
+  // The G1000 does not count a safe-op message, so neither does the key.
+  g = casWindow([['safe-op', 'GLOW ON']], [['caution.acked', 'L FUEL LOW'], ['advisory', 'FUEL XFER']]);
+  assert.deepStrictEqual(g.waits(), []);
+});
+
+test('acknowledging sends the Alerts key\'s own event, and only while something waits', () => {
+  const g = casWindow([['caution.new', 'L FUEL LOW']], []), sent = [];
+  assert.equal(g.A.acknowledge(), 'not available');
+  g.doc.querySelector('wtg1000-pfd').g1000ControlPublisher = { publishEvent: (e, v) => sent.push([e, v]) };
+  assert.equal(g.A.acknowledge(), 'ok');
+  assert.deepStrictEqual(sent, [['pfd_alert_push', true]]);
+  g.doc.querySelector('.annunciation').className = 'annunciation caution acked';
+  assert.equal(g.A.acknowledge(), 'nothing');
+  assert.equal(sent.length, 1);
+});

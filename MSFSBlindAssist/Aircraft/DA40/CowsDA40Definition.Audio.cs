@@ -280,11 +280,15 @@ public partial class CowsDA40Definition
             case Com2Mic:
                 simConnect.ExecuteCalculatorCodeUnique(
                     varKey == Com2Mic ? "1 (>K:COM2_TRANSMIT_SELECT)" : "1 (>K:COM1_TRANSMIT_SELECT)");
+                // The MIC moves the receive keys itself (DA40F-13), so a press of theirs still on its way is not judged.
+                ForgetKeyPress("DA40_AUDIO_COM1_RECEIVE");
+                ForgetKeyPress("DA40_AUDIO_COM2_RECEIVE");
                 // A lit MIC key stays lit, as on the bezel. Its name does not change, so nothing
-                // would be read: say it (CORE-7).
-                if (MicKeyState(varKey, _transmitRadio) == "On")
-                    announcer.AnnounceImmediate($"{GetVariables()[varKey].DisplayName}: On");
-                else
+                // would be read: say it (CORE-7). With the other MIC's press still on its way, this one
+                // takes its place, or that one would be called "no change".
+                bool lit = MicKeyState(varKey, _transmitRadio) == "On";
+                if (lit) announcer.AnnounceImmediate($"{GetVariables()[varKey].DisplayName}: On");
+                if (!lit || AwaitedKeyPress(row) != null)
                     NoteKeyPress(varKey, row, varKey == Com2Mic ? 1 : 0, simConnect, announcer);
                 return true;
 

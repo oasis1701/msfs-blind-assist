@@ -21,7 +21,8 @@ public sealed class DA40FuelTransfer
 
     public readonly record struct Sample(bool OnGround, double Agl, bool EngineRunning, double Main, double Aux, double Switch);
 
-    public enum Act { None, On, Off }
+    /// <summary><see cref="Failed"/>: the switch it moved never read on, so what was said of it is taken back.</summary>
+    public enum Act { None, On, Off, Failed }
 
     internal static string OnWords(double main, double aux) =>
         FormattableString.Invariant($"Auxiliary tank {aux - main:0} gallons over the main. Fuel transfer on.");
@@ -29,7 +30,9 @@ public sealed class DA40FuelTransfer
     internal static string OffWords(double main, double aux) =>
         aux - main < 0.5 ? "Tanks even. Fuel transfer off." : "Fuel transfer off.";
 
-    private bool _ours;      // the transfer running now was started here
+    internal const string FailedWords = "Fuel transfer did not come on.";
+
+    private bool _ours;    // the transfer running now was started here
     private bool _seenOn;    // the switch has read On since: the cache is up to a second behind the write
     private int _waited;
     private bool _refused;   // the pilot switched it off: wait for the tanks to come back
@@ -46,8 +49,10 @@ public sealed class DA40FuelTransfer
         bool on = s.Switch > 0.5;
 
         if (_ours && on) _seenOn = true;
-        // Read off again: by the pilot or a flow, not by this. Never read on: the write did not take, and is not repeated.
-        else if (_ours && (_seenOn || ++_waited >= SwitchReadSamples)) { _ours = false; _refused = true; }
+        // Read off again: by the pilot or a flow, not by this.
+        else if (_ours && _seenOn) { _ours = false; _refused = true; }
+        // Never read on: the write did not take, and is not repeated.
+        else if (_ours && ++_waited >= SwitchReadSamples) { _ours = false; _refused = true; return Act.Failed; }
         if (difference < StartDifferenceGal) _refused = false;
 
         if (_ours)

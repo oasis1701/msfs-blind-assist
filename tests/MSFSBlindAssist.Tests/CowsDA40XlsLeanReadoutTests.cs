@@ -72,6 +72,33 @@ public class CowsDA40XlsLeanReadoutTests
         Assert.StartsWith("Cylinder 1 peaked at 1484", _said.All[^1]);
     }
 
+    /// <summary>Several past their peak at the first read arrive in cylinder order, which says nothing of which was first.</summary>
+    [Fact]
+    public void WhichPeakedFirstBeforeMsfsbaReadThemIsNotGuessed()
+    {
+        Assist(true);
+        for (int n = 1; n <= 3; n++) Cylinder(n, 1484, 40);
+        Assert.StartsWith("First peak not known, hottest exhaust 1290", ShiftP());
+        Cylinder(4, 1450, 0);
+        Cylinder(4, 1450, 12);                    // peaks now: certainly not the first
+        Assert.StartsWith("First peak not known, ", ShiftP());
+
+        Assist(false); Assist(true);              // a new session is MSFSBA's to follow
+        Assert.StartsWith("No peak yet, ", ShiftP());
+        Cylinder(3, 1484, 12);
+        Assert.StartsWith("Cylinder 3, 12 degrees", ShiftP());
+    }
+
+    /// <summary>One alone past its peak at the first read is the first, whatever peaks after it.</summary>
+    [Fact]
+    public void OneAlonePastItsPeakAtTheFirstReadIsTheFirst()
+    {
+        Assist(true);
+        Cylinder(1, 1440, 0); Cylinder(2, 1440, 30); Cylinder(3, 1440, 0); Cylinder(4, 1440, 2);
+        Cylinder(1, 1450, 15);
+        Assert.StartsWith("Cylinder 2, 30 degrees", ShiftP());
+    }
+
     /// <summary>Its highest so far is where a climbing cylinder is, so "at its peak" would be said at full rich.</summary>
     [Fact]
     public void ACylinderStillClimbingIsNotAtItsPeak()

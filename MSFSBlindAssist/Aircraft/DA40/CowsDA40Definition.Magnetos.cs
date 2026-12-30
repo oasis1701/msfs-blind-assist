@@ -169,12 +169,16 @@ public partial class CowsDA40Definition
                 {
                     simConnect.ExecuteCalculatorCodeUnique("1 (>L:STARTER_SPAD:1)");
                     _starterHeld = true;
+                    _starterHeldAtMs = Environment.TickCount64;
                     announcer.AnnounceImmediate("Cranking");
                     return true;
                 }
                 if (position < DA40MagnetoCheck.PositionOff || position > DA40MagnetoCheck.PositionBoth)
                     return true;
                 simConnect.ExecuteCalculatorCodeUnique(MagnetoKeyWrite(position));
+                if (_starterHeld && StarterLetGoElsewhere(simConnect.GetCachedVariableValue("DA40_MAG_STARTER"),
+                        _magLastPosition, Environment.TickCount64 - _starterHeldAtMs))
+                    _starterHeld = false;
                 if (_starterHeld)
                     // Not "engine running" with the key turned to OFF: it is about to stop.
                     AnnounceStarterReleased(announcer, sayRunning: position != DA40MagnetoCheck.PositionOff);
@@ -191,6 +195,17 @@ public partial class CowsDA40Definition
 
     /// <summary>MSFSBA is holding the key in START: set by the combo's START, cleared by whatever lets go.</summary>
     private bool _starterHeld;
+    private long _starterHeldAtMs;
+
+    /// <summary>How long after START the starter's row, on the 1 s batch, may still show it off.</summary>
+    private const long StarterRowSettleMs = 3000;
+
+    /// <summary>
+    /// Whether a crank started here has already ended in the cockpit, on BOTH. The key cannot tell: a crank bounces it
+    /// through BOTH every second (DA40X-11). The starter itself can, once its row has had time to follow the press.
+    /// </summary>
+    internal static bool StarterLetGoElsewhere(double? starter, int keyPosition, long msSinceStart)
+        => starter is < 0.5 && keyPosition == DA40MagnetoCheck.PositionBoth && msSinceStart >= StarterRowSettleMs;
 
     /// <summary>
     /// The key turned to OFF, R, L or BOTH, letting go of START first.

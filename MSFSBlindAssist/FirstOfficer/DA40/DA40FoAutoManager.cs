@@ -73,6 +73,9 @@ public sealed class DA40FoAutoManager : IFoAutoManager
                 _ = _executor.Set(TransferKey, 0);
                 _announcer.Announce(DA40FuelTransfer.OffWords(_state.GetValue(MainKey), _state.GetValue(AuxKey)));
                 break;
+            case DA40FuelTransfer.Act.Failed:
+                _announcer.Announce(DA40FuelTransfer.FailedWords);
+                break;
         }
     }
 

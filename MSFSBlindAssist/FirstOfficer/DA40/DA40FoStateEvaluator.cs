@@ -155,10 +155,15 @@ public sealed class DA40FoStateEvaluator : LVarStateEvaluator
     /// <summary>XLS: the mixture for the start and for full power here (<see cref="DA40XlsMixture"/>).</summary>
     public int FullPowerMixture() => DA40XlsMixture.Percent(DensityAltitudeFt());
 
-    /// <summary>"Mixture: full rich", or above 5,000 ft "Mixture: 73 percent, leaned for the altitude".</summary>
-    public string FullPowerMixtureText() => DA40XlsMixture.IsLeaned(DensityAltitudeFt())
-        ? FormattableString.Invariant($"Mixture: {FullPowerMixture()} percent, leaned for the altitude")
-        : "Mixture: full rich";
+    /// <summary>"Mixture: full rich", or above 5,000 ft "Mixture: 73 percent, leaned for the altitude". ⚠️ A lever that suits
+    /// the altitude is left where it is, so then it is the lever's own percentage, never the one it would have been set to.</summary>
+    public string FullPowerMixtureText()
+    {
+        double altitude = DensityAltitudeFt(), lever = GetValue("DA40_XLS_MIXTURE_SET");
+        if (!DA40XlsMixture.IsLeaned(altitude)) return "Mixture: full rich";
+        double percent = DA40XlsMixture.Suits(lever, altitude) ? lever : FullPowerMixture();
+        return FormattableString.Invariant($"Mixture: {percent:0} percent, leaned for the altitude");
+    }
 
     /// <summary>XLS: the tank with less fuel, 0 = LEFT, 1 = RIGHT (the selector's own values), or
     /// null while either tank is unread. Equal tanks answer LEFT.</summary>

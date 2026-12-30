@@ -58,6 +58,17 @@ public partial class CowsDA40Definition
         timer.Start();
     }
 
+    /// <summary>The state a press still on its way should leave the row at; null with none.</summary>
+    internal double? AwaitedKeyPress(string rowKey)
+        => _keyPresses.TryGetValue(rowKey, out var last) ? last.Target : null;
+
+    /// <summary>Another press has overtaken this row's, so what became of it is no longer judged.</summary>
+    private void ForgetKeyPress(string rowKey)
+    {
+        _keyPresses.Remove(rowKey);
+        if (_keyPressTimers.Remove(rowKey, out var timer)) { timer.Stop(); timer.Dispose(); }
+    }
+
     private void StopKeyPressWatch()
     {
         foreach (var t in _keyPressTimers.Values)

@@ -216,19 +216,32 @@ internal sealed class G1000CasWatcher
     /// <summary>
     /// The most urgent message not acknowledged yet, as the last read showed it: "Warning", "Caution" or "Advisory",
     /// "" for none. It is what the PFD's softkey 12 says in place of "Alerts" (RootMenu in the G1000's pfd.js, from
-    /// <c>cas_unacknowledged_alerts_level</c>).
+    /// <c>cas_unacknowledged_alerts_level</c>), or the CAS window itself while another softkey menu is up.
     /// </summary>
     public string Unacknowledged { get; private set; } = "";
+    private bool _softkeyAcknowledges;
 
-    /// <summary>The softkey's row, a CONTRACT with <c>A.rows</c> in coherent-da40-g1000-agent.js.</summary>
+    /// <summary>Both rows are a CONTRACT with <c>A.rows</c> in coherent-da40-g1000-agent.js.</summary>
     private const string AlertsKeyRow = "Softkey 12: ";
     private const string AlertsKeyAtRest = "Alerts";
+    private const string ToAcknowledgeRow = "CAS to acknowledge: ";
+
+    /// <summary>
+    /// What waits to be acknowledged, "" for nothing. ⚠️ Never from the softkey alone: in PFD Opt, XPDR and Map/HSI
+    /// key 12 reads "Alerts" whatever waits. Pure so the suite can pin it.
+    /// </summary>
+    internal static string UnacknowledgedOf(IReadOnlyCollection<string> rows)
+    {
+        if (SoftkeyAsks(rows) is { Length: > 0 } asked) return asked;
+        string? row = rows.FirstOrDefault(r => r.StartsWith(ToAcknowledgeRow, StringComparison.Ordinal));
+        return row == null ? "" : row[ToAcknowledgeRow.Length..].Trim();
+    }
 
     /// <summary>
     /// What softkey 12 asks to be acknowledged, "" when it asks nothing. ⚠️ Only then does the key acknowledge: at rest
-    /// it opens the Alerts window. Pure so the suite can pin it.
+    /// it opens the Alerts window, and in another menu it does nothing.
     /// </summary>
-    internal static string UnacknowledgedOf(IEnumerable<string> rows)
+    private static string SoftkeyAsks(IEnumerable<string> rows)
     {
         string? row = rows.FirstOrDefault(r => r.StartsWith(AlertsKeyRow, StringComparison.Ordinal));
         if (row == null) return "";
@@ -238,7 +251,8 @@ internal sealed class G1000CasWatcher
 
     /// <summary>
     /// Acknowledges the CAS messages the way the pilot does it on the PFD: softkey 12, one press for all of them
-    /// (<c>acknowledgeMessages</c> in pfd.js). Read again first, as the last read can be 1.5 s old, and read back after.
+    /// (<c>acknowledgeMessages</c> in pfd.js). In another softkey menu, where that key does nothing, the page sends the
+    /// key's event itself and the menu stays up. Read again first, as the last read can be 1.5 s old, and read back after.
     /// Returns what to say, as the press has no other answer. Call it on the UI thread.
     /// </summary>
     public async Task<string> AcknowledgeAsync(Action pressSoftkey12)
@@ -246,7 +260,8 @@ internal sealed class G1000CasWatcher
         if (!await ReadNowAsync()) return "The PFD does not answer";
         if (_currentDark) return "The PFD is off";
         if (Unacknowledged.Length == 0) return "Nothing to acknowledge";
-        pressSoftkey12();
+        if (_softkeyAcknowledges) pressSoftkey12();
+        else await InvokeAsync("window.__MSFSBA_DA40G1000 && window.__MSFSBA_DA40G1000.acknowledge()");
         for (int i = 0; i < 6; i++)
         {
             await Task.Delay(250);
@@ -423,7 +438,9 @@ internal sealed class G1000CasWatcher
     private void ReadRows(List<string> rows, ScreenReaderAnnouncer announcer)
     {
         LastRowsAt = Now();
-        Unacknowledged = UnacknowledgedOf(rows);   // a dark screen has no softkeys, so it asks nothing
+        bool dark = IsDisplayDark(rows);
+        Unacknowledged = dark ? "" : UnacknowledgedOf(rows);
+        _softkeyAcknowledges = !dark && SoftkeyAsks(rows).Length > 0;
 
         if (!_sawRows)
         {
@@ -433,7 +450,7 @@ internal sealed class G1000CasWatcher
 
         // A dark screen: forget, say nothing, and stay baselined, so that what the G1000
         // raises when it powers up is spoken (see the class note).
-        if (IsDisplayDark(rows))
+        if (dark)
         {
             _baselined = true;
             _debounce.Baseline(Array.Empty<string>());

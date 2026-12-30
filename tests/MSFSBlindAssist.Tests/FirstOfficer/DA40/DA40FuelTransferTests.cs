@@ -80,7 +80,15 @@ public class DA40FuelTransferTests
     {
         var t = new DA40FuelTransfer();
         Assert.Equal(Act.On, t.Feed(S(8, 14, false), true));
-        for (int i = 0; i < 30; i++) Assert.Equal(Act.None, t.Feed(S(8, 14, false), true));
+        var after = Enumerable.Range(0, 30).Select(_ => t.Feed(S(8, 14, false), true)).ToList();
+        Assert.Equal(Act.Failed, Assert.Single(after, a => a != Act.None));      // "Fuel transfer on" was said: taken back, once
+    }
+
+    [Fact]
+    public void Switched_off_by_the_pilot_is_no_failure()
+    {
+        var t = Running();
+        for (int i = 0; i < 10; i++) Assert.Equal(Act.None, t.Feed(S(8, 14, false), true));
     }
 
     [Fact]

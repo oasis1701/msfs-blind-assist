@@ -708,6 +708,7 @@ public partial class CowsDA40Definition
             case HotkeyAction.ReadSpeedVS: return SaySpeeds(action, simConnect, announcer);
 
             case HotkeyAction.ReadSpeedVFE:
+                _speedKeyPresses++;   // an earlier speed key still waiting for the PFD stays quiet
                 announcer.AnnounceImmediate(speeds.FlapLimitWords(ReadNow(simConnect, "DA40_FLAPS_POSITION")));
                 return true;
         }

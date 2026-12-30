@@ -247,6 +247,42 @@
         return out;
     };
 
+    // The most urgent message not acknowledged yet, in the Alerts key's own words ("Warning", "Caution", "Advisory"), "" for
+    // none. ⚠️ Read from the CAS window, not the key: only the root menu's key 12 says it. In PFD Opt, XPDR and Map/HSI
+    // that key reads "Alerts" whatever waits, and does nothing (PFDOptMenu.ts, XPDRMenu.ts, MapHSIMenu.ts).
+    //
+    // CAS.tsx draws the new messages in one list and the acknowledged ones in a second. Only a caution or a warning is
+    // marked "new", so an advisory is known by its list. The key does not count a safe-op message, so this does not either.
+    A.toAcknowledge = function () {
+        var hosts = document.querySelectorAll(".cas-display"), level = 0;
+        for (var h = 0; h < hosts.length; h++) {
+            if (!visible(hosts[h])) continue;
+            var box = hosts[h].parentNode, lists = box.querySelectorAll(".cas-display");
+            var fresh = lists.length > 1 && lists[0] === hosts[h];
+            var rows = hosts[h].querySelectorAll(".annunciation");
+            for (var i = 0; i < rows.length; i++) {
+                if (!visible(rows[i]) || !text(rows[i])) continue;
+                var cls = classList(rows[i]), isNew = cls.indexOf("new") >= 0;
+                if (isNew && cls.indexOf("warning") >= 0) level = Math.max(level, 3);
+                else if (isNew && cls.indexOf("caution") >= 0) level = Math.max(level, 2);
+                else if (fresh && cls.indexOf("advisory") >= 0) level = Math.max(level, 1);
+            }
+        }
+        return ["", "Advisory", "Caution", "Warning"][level];
+    };
+
+    /// What the root menu's Alerts key does (RootMenu.ts), from whatever menu is up, which stays up. Nothing is sent with
+    /// nothing waiting: the same event opens the Alerts window.
+    A.acknowledge = function () {
+        try {
+            if (!A.toAcknowledge()) return "nothing";
+            var instrument = document.querySelector("wtg1000-pfd"), bus = instrument && instrument.g1000ControlPublisher;
+            if (!bus || typeof bus.publishEvent !== "function") return "not available";
+            bus.publishEvent("pfd_alert_push", true);
+            return "ok";
+        } catch (e) { return "error " + e; }
+    };
+
     // The panel.xml <ShortText> alerts, from their own conditions (see A.cas). A Timer
     // condition holds for its seconds before the alert shows; the start of each hold is kept
     // on A, so a hold restarts if the agent is reinstalled, as the instrument's own would.
@@ -4203,6 +4239,9 @@
             var modes = [f.autopilot, f.yawDamper, f.lateral, f.vertical]
                 .filter(function (x) { return x; });
             rows.push("Autopilot: " + (modes.length ? modes.join(", ") : "off"));
+            // ⚠️ A CONTRACT with G1000CasWatcher.UnacknowledgedOf.
+            var waits = A.toAcknowledge();
+            if (waits) rows.push("CAS to acknowledge: " + waits);
         }
 
         var n = A.nav();

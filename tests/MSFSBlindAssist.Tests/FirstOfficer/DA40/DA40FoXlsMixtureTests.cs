@@ -59,6 +59,21 @@ public class DA40FoXlsMixtureTests
         });
     }
 
+    /// <summary>A mixture left alone is said as it stands: "Already set: Mixture: 73 percent" was said with the lever at 60.</summary>
+    [Theory]
+    [InlineData(60, "Mixture: 60 percent, leaned for the altitude")]
+    [InlineData(75.4, "Mixture: 75 percent, leaned for the altitude")]
+    [InlineData(45, "Mixture: 73 percent, leaned for the altitude")]      // too lean, so this is what it sets
+    public void A_mixture_left_alone_is_said_where_the_lever_is(double lever, string said)
+    {
+        FbwA380StateEvaluatorTests.InCulture("de-DE", () =>
+        {
+            var step = Step("BT_MIXTURE");
+            step.SkipCondition!(Eval(Ksaf, lever));
+            Assert.Equal(said, step.AnnounceText);
+        });
+    }
+
     /// <summary>An engine that died running has its mixture in: cut off before the pump goes on, prime or no prime.</summary>
     [Theory]
     [InlineData("ENGINE_START", "ES_MIXTURE", "ES_PUMP_ON")]

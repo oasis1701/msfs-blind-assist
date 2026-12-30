@@ -1,5 +1,6 @@
 using System.Globalization;
 using MSFSBlindAssist.Aircraft.DA40;
+using MSFSBlindAssist.SimConnect;
 using Xunit;
 
 namespace MSFSBlindAssist.Tests;
@@ -154,4 +155,58 @@ public class CowsDA40AudioPanelTests
     public void OnlyTheComReceiveKeysNameARadio(string key, int radio)
         // The transmitting radio is always heard; only these two can be refused for it.
         => Assert.Equal(radio, CowsDA40Definition.ReceiveKeyRadio(key));
+
+    // ---------- A press overtaken before its answer is back ----------
+
+    private static readonly SimConnectManager Sim = new(IntPtr.Zero);
+
+    /// <summary>COM1 lit, COM2 MIC and then COM1 MIC within one batch: "COM2 MIC: no change" was said of a press already undone.</summary>
+    [Fact]
+    public void AMicPressTakenBackIsNoLongerWaitedFor()
+    {
+        var def = new CowsDA40Definition(DA40Variant.NG);
+        var said = new SpeechCapture();
+        def.ProcessSimVarUpdate("DA40_AUDIO_TRANSMIT", 0, said);
+        try
+        {
+            Press(def, "DA40_AUDIO_COM2_MIC", said);
+            Assert.Equal(1, def.AwaitedKeyPress("DA40_AUDIO_TRANSMIT"));
+            Press(def, "DA40_AUDIO_COM1_MIC", said);
+            Assert.Equal(0, def.AwaitedKeyPress("DA40_AUDIO_TRANSMIT"));
+            Assert.Equal(new[] { "COM1 MIC: On" }, said.All);
+        }
+        finally { def.StopBackgroundWork(); }
+    }
+
+    /// <summary>With nothing under way a lit MIC pressed again is not waited for: nothing is to change.</summary>
+    [Fact]
+    public void ALitMicPressedAgainWaitsForNothing()
+    {
+        var def = new CowsDA40Definition(DA40Variant.NG);
+        var said = new SpeechCapture();
+        def.ProcessSimVarUpdate("DA40_AUDIO_TRANSMIT", 0, said);
+        Press(def, "DA40_AUDIO_COM1_MIC", said);
+        Assert.Null(def.AwaitedKeyPress("DA40_AUDIO_TRANSMIT"));
+        Assert.Equal(new[] { "COM1 MIC: On" }, said.All);
+    }
+
+    /// <summary>A MIC moves the receive keys itself, so an earlier press of theirs can no longer be judged.</summary>
+    [Fact]
+    public void AMicPressEndsTheWaitForAReceiveKey()
+    {
+        var def = new CowsDA40Definition(DA40Variant.NG);
+        var said = new SpeechCapture();
+        def.ProcessSimVarUpdate("DA40_AUDIO_TRANSMIT", 0, said);
+        try
+        {
+            Press(def, "DA40_AUDIO_COM2_RECEIVE", said);
+            Assert.Equal(1, def.AwaitedKeyPress("DA40_AUDIO_COM2_RECEIVE"));
+            Press(def, "DA40_AUDIO_COM2_MIC", said);
+            Assert.Null(def.AwaitedKeyPress("DA40_AUDIO_COM2_RECEIVE"));
+        }
+        finally { def.StopBackgroundWork(); }
+    }
+
+    private static void Press(CowsDA40Definition def, string key, SpeechCapture said)
+        => def.HandleUIVariableSet(key, 1, def.GetVariables()[key], Sim, said);
 }

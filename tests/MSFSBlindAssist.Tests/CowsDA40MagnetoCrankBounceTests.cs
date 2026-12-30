@@ -128,4 +128,14 @@ public class CowsDA40MagnetoCrankBounceTests
         Press(def, said, Both);
         Assert.Equal(new[] { "Cranking" }, said.All);
     }
+
+    /// <summary>START here, then BOTH with the cockpit's own key: at the magneto check minutes later the starter is long off.</summary>
+    [Theory]
+    [InlineData(0d, Both, 60000, true)]
+    [InlineData(0d, Both, 1000, false)]           // the starter's row is up to a second behind the press
+    [InlineData(1d, Both, 60000, false)]          // still cranking, on the bounce
+    [InlineData(0d, Start, 60000, false)]         // held with a dead starter: letting go is still news
+    [InlineData(null, Both, 60000, false)]
+    public void A_starter_let_go_in_the_cockpit_is_not_released_again(double? starter, int key, long msSinceStart, bool gone)
+        => Assert.Equal(gone, CowsDA40Definition.StarterLetGoElsewhere(starter, key, msSinceStart));
 }
