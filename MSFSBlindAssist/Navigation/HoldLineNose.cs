@@ -78,15 +78,16 @@ public static class HoldLineNose
             double behind = BehindLine(runway, line, before.Latitude, before.Longitude);
             // A line drawn on the runway itself (VABB B to 09) is come to over its pavement every time.
             if (Math.Abs(behind) > LevelMetres)
-                return behind < 0.0 || (!runway.Contains(line.Latitude, line.Longitude, 0.0) && HasJustCrossed(segments, i, runway));
+                return behind < 0.0 || (!runway.Contains(line.Latitude, line.Longitude, 0.0) && HasJustCrossed(segments, stopIndex, runway));
         }
         return true;
     }
 
-    private static bool HasJustCrossed(IReadOnlyList<TaxiRouteSegment> segments, int lastIndex, RunwayShape runway)
+    // Counted from the line itself: 600 m of taxiway level with it may lie between it and the point that told the side (KPVD A to 34).
+    private static bool HasJustCrossed(IReadOnlyList<TaxiRouteSegment> segments, int stopIndex, RunwayShape runway)
     {
         double back = 0.0;
-        for (int i = lastIndex; i >= 0 && back < JustCrossedMetres; back += segments[i].DistanceMeters, i--)
+        for (int i = stopIndex; i >= 0 && back < JustCrossedMetres; back += segments[i].DistanceMeters, i--)
             if (segments[i] is { FromNode: { } a, ToNode: { } b } && runway.IsRunOntoBy(a.Latitude, a.Longitude, b.Latitude, b.Longitude)) return true;
         return false;
     }

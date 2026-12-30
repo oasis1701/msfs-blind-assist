@@ -45,6 +45,7 @@ public class HoldLineNoseTests
     [InlineData(-3.0, true, 300.0, 100.0)]                            // the route does not say: where the aircraft is
     [InlineData(-60.0, true, 0.0, -200.0, 0.0, 130.0, 10.0, 130.0)]   // across, a little beyond the line and back to it (KMIA K2)
     [InlineData(-3.0, false, 900.0, -200.0, 900.0, 300.0, 0.0, 300.0)] // across it elsewhere, a kilometre before
+    [InlineData(-1.0, false, 700.0, -100.0, 700.0, 104.0, 600.0, 102.0)] // the same, then 600 m level with the line (KPVD A to 34)
     public void Coming_off_the_lines_runway_is_the_routes_to_say(double aircraftBehindLine, bool comesOffIt, params double[] eastNorth)
     {
         var points = Enumerable.Range(0, eastNorth.Length / 2).Select(i => (eastNorth[2 * i], eastNorth[2 * i + 1])).Append((0.0, 100.0)).ToArray();

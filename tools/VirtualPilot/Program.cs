@@ -3137,12 +3137,12 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
             if (newStop != null) newStop.Text = lastHoldSpeech;
 #if !OLDAPP
             // Held with the nose over the line (VP_NOSE), measured along the piece that ends at the line; not at a line come to from its
-            // own runway, which is the position's.
+            // own runway, which is the position's: more than a metre or two nearer the runway than it (KPVD A to 34).
             if (newStop != null && t > 0.3 && FlownNose.AheadM > 0 && mgr.RouteForHarness is { } heldRoute
                 && new[] { mgr.SegmentIndexForHarness, mgr.SegmentIndexForHarness - 1 }.Where(i => i >= 0 && i < heldRoute.Segments.Count)
                     .Select(i => heldRoute.Segments[i]).Where(sg => sg.IsHoldShortPoint)
                     .MinBy(sg => Geo.Dist(lat, lon, sg.ToNode.Latitude, sg.ToNode.Longitude)) is { } heldSeg
-                && !(MetresBehindHoldLine(w, lat, lon, heldSeg.ToNode) < 0))
+                && !(MetresBehindHoldLine(w, lat, lon, heldSeg.ToNode) < -3))
             {
                 var (noseLat, noseLon) = HoldLineNose.At(lat, lon, hdg, FlownNose.AheadM);
                 double over = -Geo.Dist(noseLat, noseLon, heldSeg.ToNode.Latitude, heldSeg.ToNode.Longitude)
