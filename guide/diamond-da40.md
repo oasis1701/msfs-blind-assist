@@ -229,6 +229,8 @@ Press Shift+P as often as you like while the lever moves; each press cuts off th
 
 Output **Shift+C** opens the DA40's [First Officer](first-officer.md), named for your model, "DA40-NG First Officer" or "DA40-XLS First Officer". Its flows follow the aircraft's own COWS checklist pages, in their order: Before Engine Start, Engine Start, After Engine Start, Taxi, Before Take-off, Line Up, Climb, Cruise, Descent, Approach, Final, After Landing and Shutdown. The XLS has two more starts, the page's other procedures: Flooded or Hot Engine Start, and Engine Start, Reprime.
 
+You do not have to choose between them. **Engine Start** works for a cold, a warm and a flooded XLS: it primes only when the engine is short of fuel, and otherwise says *"Not priming: the engine has fuel enough already"*. If the engine does not catch, run **Engine Start, Reprime**.
+
 Its checklists are those same COWS pages, read from the installed aircraft in COWS's own words, beside each flow's own list. The Weights/Speeds and Tips and help pages are there too, to read: Tips and help is where COWS writes down its operating advice (warm-up times, power settings for the circuit, how to reset failures). The pages follow the aircraft through COWS updates.
 
 ### What the First Officer does {#da40-fo-does}
@@ -236,6 +238,8 @@ Its checklists are those same COWS pages, read from the installed aircraft in CO
 It sets the switches each page lists and runs the tests the pages spell out: the flap travel test before engine start, the start itself (the key held until 500 RPM, and on the XLS the priming and the mixture run in as the engine fires), the pitot heat test, the standby altimeter set to match the G1000's, the standby horizon caged, the NG's ECU voter check and ECU test, and the XLS's propeller cycle and magneto check at 2000 RPM, during which you hear each magneto's drop. It closes a door only when it reads open.
 
 It does not move the power lever or throttle, except to the positions the XLS start gives, and it never sets the transponder code, the QNH on the G1000, a frequency, the autopilot or the flight plan. When a page asks for a lever at a position ("Throttle: 2000RPM"), the First Officer says it and waits for you. The ground lean, power settings and anything "as required" are yours.
+
+**The XLS's mixture at a high airfield.** Full rich is too rich in thin air: above a density altitude of 5,000 feet the engine loses power, and pushing the throttle forward quickly from idle can stop it. There the First Officer leans the mixture for the altitude, as the engine fires, before take-off and on final, and says how far: *"Mixture: 73 percent, leaned for the altitude"*. Below 5,000 feet it is full rich. If you have set best power yourself, before take-off or on final, it leaves the mixture alone. Move the throttle smoothly, over two or three seconds.
 
 Before Engine Start stops at once unless the engine reads stopped and you are on the ground, the engine starts unless the engine reads stopped, and Shutdown unless you are on the ground. A tick that switches the engine master, the mixture or the ignition off before the start, or the electric master off, is done only on the ground with the engine stopped; otherwise it is refused and the First Officer says why. The fuel pump's off lines are not refused: it is the boost pump you switch off in the climb.
 

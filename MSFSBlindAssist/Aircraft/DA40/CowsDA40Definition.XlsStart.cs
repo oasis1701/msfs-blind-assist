@@ -233,7 +233,10 @@ public partial class CowsDA40Definition
         PumpOn: _startPumpOn,
         FuelPressureBar: _startPressure,
         BoilFactor: _startBoil,
-        Prime: _primeEvap <= 0 ? null : DA40Priming.Classify(_primeCyl, _primeAtom, _primeEvap));
+        Prime: XlsPrimeState);
+
+    /// <summary>How the XLS engine is primed now, for the First Officer's prime; null until the model has run.</summary>
+    internal PrimeState? XlsPrimeState => _primeEvap <= 0 ? null : DA40Priming.Classify(_primeCyl, _primeAtom, _primeEvap);
 
     /// <summary>
     /// Captures the readiness inputs from the shared keys that carry them, and speaks the two

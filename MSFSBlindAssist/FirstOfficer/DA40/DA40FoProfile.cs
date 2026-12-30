@@ -47,6 +47,7 @@ public sealed class DA40FoProfile : IFoProfile<DA40FoActionExecutor, DA40FoState
         if (_state != null) return _state;
         _state = new DA40FoStateEvaluator { Variant = _def.Variant };
         _state.SetBreakerKeys(_def.BreakerKeys);
+        _state.SetPrimeState(() => _def.XlsPrimeState);
         return _state;
     }
 

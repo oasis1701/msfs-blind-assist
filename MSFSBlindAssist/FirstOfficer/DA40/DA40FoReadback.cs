@@ -225,7 +225,7 @@ internal static class DA40FoReadback
         new(BeforeTakeoffPage, null, "Voter switch", "A, Auto, B, Auto", BtcVoter, "DA40_ECU_VOTER", Is(1)),
         new(BeforeTakeoffPage, null, "ECU test", "Test", BtcEcuTest),
         new(BeforeTakeoffPage, null, "Fuel pump", "On", BtcFuelPump, E.FuelPumpOnField, On),
-        new(BeforeTakeoffPage, null, "Mixture", "Full rich", BtcMixtureRich, "DA40_XLS_MIXTURE_SET", Full),
+        new(BeforeTakeoffPage, null, "Mixture", "Full rich", BtcMixtureRich, E.FullPowerMixtureField, On),   // its clue: "At high altitude, some leaning may be required"
         new(BeforeTakeoffPage, null, "Throttle", "2000RPM", BtcThrottle2000),
         new(BeforeTakeoffPage, null, "Propeller", "Cycle 3 times", BtcPropCycle),
         new(BeforeTakeoffPage, null, "Magnetos", "L, Both, R, Both", BtcMagnetos, "DA40_MAG_KEY", Is(3)),
@@ -247,7 +247,7 @@ internal static class DA40FoReadback
         new(ApproachPage, null, "Fuel selector", "Fullest tank", ApcSelectorFullest, E.SelectorOnFullerTankField, On),
         new(FinalPage, null, "Flaps", "LDG", LdcFlapsLdg, "DA40_FLAPS_POSITION", Is(2)),
         new(FinalPage, null, "Rpm", "High rpm", LdcPropHigh, "DA40_XLS_PROP_SET", Full),
-        new(FinalPage, null, "Mixture", "Full rich", LdcMixtureRich, "DA40_XLS_MIXTURE_SET", Full),
+        new(FinalPage, null, "Mixture", "Full rich", LdcMixtureRich, E.FullPowerMixtureField, On),
 
         // ---- After landing ----
         new(AfterLandingPage, null, "Flaps", "Up", AlcFlapsUp, "DA40_FLAPS_POSITION", Is(0)),

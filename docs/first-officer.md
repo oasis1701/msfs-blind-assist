@@ -1028,15 +1028,15 @@ what it can read:
   fuel selector to the lower tank.
 - Engine Start: the doors closed (only a door that reads open, FOD-3), the strobe, the engine master
   (and its guard) on the NG with the glow wait; on the XLS the cold start's priming mark, pump,
-  four-second prime and starting position, the ignition at BOTH. Then the start key held until
-  500 RPM (FOD-7), the XLS's mixture run in as it fires, oil pressure, the alternator, the volts and
-  the breakers.
+  four-second prime (only an engine short of fuel) and starting position, the ignition at BOTH. Then
+  the start key held until 500 RPM (FOD-7), the XLS's mixture run in as it fires, leaned above 5,000 ft
+  (FOD-10), oil pressure, the alternator, the volts and the breakers.
 - After Engine Start: oil pressure and idle RPM (NG), the pitot heat test, avionics on, the standby
   altimeter set to the G1000's, the standby horizon caged, the GFC 700 pre-flight test waited for,
   flaps T/O.
 - Before Take-off: NG the ECU voter A, AUTO, B, AUTO, each held three seconds, then the ECU test
-  through the definition (held until Complete, DA40-13) and its result; XLS the mixture full rich,
-  the propeller cycled three times and the magnetos L, BOTH, R, BOTH at 2000 RPM (the definition's
+  through the definition (held until Complete, DA40-13) and its result; XLS the mixture full rich
+  or leaned for the altitude (FOD-10), the propeller cycled three times and the magnetos L, BOTH, R, BOTH at 2000 RPM (the definition's
   magneto check speaks each drop); the fuel pump on.
 - Line Up: landing, taxi, position and strobe lights; the transponder to ALT.
 - Climb, Approach, Final, After Landing, Shutdown: flaps (LDG left alone above the flaps-LDG limit),

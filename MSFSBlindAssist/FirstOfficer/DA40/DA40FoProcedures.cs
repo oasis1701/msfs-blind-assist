@@ -312,20 +312,30 @@ internal static class DA40FoProcedures
     private static DA40FoPhase XlsColdStart()
     {
         var p = new DA40FoPhase("ENGINE_START", "Engine Start",
-            "Cold start: doors, strobe, prime, the start, oil and fuel pressure, alternator on.");
+            "Doors, strobe, prime if the engine needs it, the start, oil and fuel pressure, alternator on.");
         EngineStoppedGuard(p, "ES_ENGINE_STOPPED");
         DoorsAndStrobe(p, R.EscDoors, R.EscStrobe);
         p.Set("ES_THROTTLE_PRIME", "Throttle: priming position", "DA40_XLS_THROTTLE_SET", XlsThrottlePrimingPercent,
             "DA40_XLS_THROTTLE_SET", v => Math.Abs(v - XlsThrottlePrimingPercent) <= 3, R.EscColdThrottlePrime);
+        XlsMixtureCutOff(p, "ES_MIXTURE");
         p.Set("ES_PUMP_ON", "Fuel pump: on", "DA40_XLS_FUEL_PUMP", 1, "DA40_XLS_FUEL_PUMP", On, R.EscColdPumpOn);
         p.Run("ES_PRIME", $"Mixture: full rich for {ColdPrimeSeconds} seconds, then cut-off", X.PrimeKey, ColdPrimeSeconds,
             cl: new[] { R.EscColdPrimeRich, R.EscColdPrimeCutOff })
-         .LeaveAlone(NotStopped, "Not priming: the engine is not read as stopped.");
+         // Primed or flooded, more fuel only drowns it: COWS's own auto-start skips the prime too, so this one start
+         // serves an engine just shut down as well.
+         .LeaveAlone(s => NotStopped(s) || s.Prime() is PrimeState.Primed or PrimeState.Flooded,
+                "Not priming: the engine has fuel enough already, or is not read as stopped.");
         XlsCrank(p, XlsThrottleStartingPercent, "Throttle: starting position",
             R.EscColdThrottleStart, R.EscColdPropClear, R.EscColdIgnition, R.EscColdFires);
         XlsStartTail(p);
         return p;
     }
+
+    // Before the pump: an engine that died running has its mixture still in, and the prime that would end at cut-off may
+    // not be needed.
+    private static void XlsMixtureCutOff(DA40FoPhase p, string id, params string[] cl) =>
+        p.Set(id, "Mixture: cut-off", "DA40_XLS_MIXTURE_SET", 0, "DA40_XLS_MIXTURE_SET", v => v <= E.LeverStopPercent, cl)
+         .LeaveAlone(NotStopped, "Mixture stays where it is: the engine is not read as stopped.");
 
     private static DA40FoPhase XlsHotStart()
     {
@@ -337,9 +347,7 @@ internal static class DA40FoProcedures
         EngineStoppedGuard(p, "EH_ENGINE_STOPPED");
         DoorsAndStrobe(p, R.EscDoors, R.EscStrobe);
         p.Set("EH_START_PUMP_OFF", "Fuel pump: off", "DA40_XLS_FUEL_PUMP", 0, "DA40_XLS_FUEL_PUMP", Off, R.EscHotPumpOff);
-        p.Set("EH_MIXTURE", "Mixture: cut-off", "DA40_XLS_MIXTURE_SET", 0, "DA40_XLS_MIXTURE_SET",
-            v => v <= E.LeverStopPercent, R.EscHotMixture)
-         .LeaveAlone(NotStopped, "Mixture stays where it is: the engine is not read as stopped.");
+        XlsMixtureCutOff(p, "EH_MIXTURE", R.EscHotMixture);
         XlsCrank(p, XlsThrottleHalfPercent, "Throttle: half",
             R.EscHotThrottle, R.EscHotPropClear, R.EscHotIgnition, R.EscHotFires, idPrefix: "EH");
         XlsStartTail(p, idPrefix: "EH");
@@ -355,12 +363,14 @@ internal static class DA40FoProcedures
         };
         EngineStoppedGuard(p, "ER_ENGINE_STOPPED");
         DoorsAndStrobe(p, R.EscDoors, R.EscStrobe);
+        XlsMixtureCutOff(p, "ER_MIXTURE");
         p.Set("ER_PUMP_ON", "Fuel pump: on", "DA40_XLS_FUEL_PUMP", 1, "DA40_XLS_FUEL_PUMP", On, R.EscReprimePumpOn);
         p.Set("ER_THROTTLE", "Throttle: starting position", "DA40_XLS_THROTTLE_SET", XlsThrottleStartingPercent,
             "DA40_XLS_THROTTLE_SET", v => Math.Abs(v - XlsThrottleStartingPercent) <= 3, R.EscReprimeThrottle);
         p.Run("ER_PRIME", $"Mixture: full rich for {ReprimeSeconds} seconds, then cut-off", X.PrimeKey, ReprimeSeconds,
             cl: new[] { R.EscReprimeRich, R.EscReprimeCutOff })
-         .LeaveAlone(NotStopped, "Not priming: the engine is not read as stopped.");
+         .LeaveAlone(s => NotStopped(s) || s.Prime() is PrimeState.Flooded,
+                "Not priming: the engine is flooded, or is not read as stopped.");
         XlsCrank(p, null, null, null, R.EscReprimePropClear, R.EscReprimeIgnition, R.EscReprimeFires, idPrefix: "ER");
         XlsStartTail(p, idPrefix: "ER");
         return p;
@@ -388,14 +398,13 @@ internal static class DA40FoProcedures
     private static DA40FoPhase XlsBeforeTakeoff()
     {
         var p = new DA40FoPhase("BEFORE_TAKEOFF", "Before Take-off",
-            "Parking brake, temperatures, mixture rich, the propeller cycle and the magneto check at 2000 RPM, fuel pump on.");
+            "Parking brake, temperatures, mixture rich, leaned above 5000 feet, the propeller cycle and the magneto check at 2000 RPM, fuel pump on.");
         p.Captain("BT_WIND", "Aircraft orientation: into wind if possible");
         p.Set("BT_PARKBRK", "Parking brake: set", "DA40_BRAKE_PARK", 1, "DA40_BRAKE_PARK", On, R.BtcParkBrake);
         p.Check("BT_TEMPS", "Engine temperatures: in the green, oil above 100 F", E.EngineTempsField, On, 10, R.BtcTemps);
         p.Check("BT_BREAKERS", "Circuit breakers: all in", E.BreakersInField, On, 5, R.BtcBreakers);
         p.Check("BT_DOORS", "Doors: closed and latched", E.DoorsClosedField, On, 5, R.BtcDoors);
-        p.Set("BT_MIXTURE", "Mixture: full rich", "DA40_XLS_MIXTURE_SET", 100, "DA40_XLS_MIXTURE_SET",
-            v => v >= E.PropHighRpmPercent, R.BtcMixtureRich);
+        FullPowerMixture(p, "BT_MIXTURE", R.BtcMixtureRich);
         p.Captain("BT_THROTTLE", "Throttle: 2000 RPM",
             s => AtOrAbove(s.GetValue(s.RpmKey), XlsRunUpRpmLow) && s.GetValue(s.RpmKey) <= XlsRunUpRpmHigh);
         p.Check("BT_RPM", "RPM: 2000", "DA40_XLS_RPM", v => v >= XlsRunUpRpmLow && v <= XlsRunUpRpmHigh,
@@ -555,7 +564,7 @@ internal static class DA40FoProcedures
     {
         var p = new DA40FoPhase("LANDING", "Final", variant == DA40Variant.NG
             ? "Flaps LDG."
-            : "Flaps LDG, propeller high RPM, mixture full rich.");
+            : "Flaps LDG, propeller high RPM, mixture rich, leaned above 5000 feet.");
         p.Set("LD_FLAPS", "Flaps: LDG", "DA40_FLAPS_POSITION", 2, "DA40_FLAPS_POSITION", Is(2), R.LdcFlapsLdg)
          .LeaveAlone(s => s.IsPosition(E.BelowVfeLandingField, 0),
                 "Flaps stay where they are: the airspeed is above the flaps LDG limit.");
@@ -563,11 +572,16 @@ internal static class DA40FoProcedures
         {
             p.Set("LD_PROP", "Propeller: high RPM", "DA40_XLS_PROP_SET", 100, "DA40_XLS_PROP_SET",
                 v => v >= E.PropHighRpmPercent, R.LdcPropHigh);
-            p.Set("LD_MIXTURE", "Mixture: full rich", "DA40_XLS_MIXTURE_SET", 100, "DA40_XLS_MIXTURE_SET",
-                v => v >= E.PropHighRpmPercent, R.LdcMixtureRich);
+            // For a go-around: at a high airfield a full rich engine dies as the throttle goes forward.
+            FullPowerMixture(p, "LD_MIXTURE", R.LdcMixtureRich);
         }
         return p;
     }
+
+    // Full rich, or above 5,000 ft leaned for the altitude; a leaner one the pilot set stands (DA40XlsMixture.Suits).
+    private static void FullPowerMixture(DA40FoPhase p, string id, string cl) =>
+        p.SetByState(id, "Mixture: full rich, leaned above 5000 feet", "DA40_XLS_MIXTURE_SET", s => s.FullPowerMixture(),
+            s => s.FullPowerMixtureText(), E.FullPowerMixtureField, On, cl);
 
     // FO-25: a flow that cuts the engine or its fuel checks first, read-only and Stop, unread failing.
     private static void EngineStoppedGuard(DA40FoPhase p, string id) =>
@@ -642,7 +656,7 @@ internal static class DA40FoProcedures
         p.Captain(idPrefix + "_PROP_CLEAR", "Propeller area: clear front and back", cl: propClearCl);
         p.Set(idPrefix + "_MAGS_BOTH", "Ignition: both", "DA40_MAG_KEY", DA40MagnetoCheck.PositionBoth, "DA40_MAG_KEY",
             Is(DA40MagnetoCheck.PositionBoth));
-        p.Run(idPrefix + "_CRANK", "Ignition key: start, mixture full rich when the engine fires", X.CrankKey, 1,
+        p.Run(idPrefix + "_CRANK", "Ignition key: start, mixture in when the engine fires", X.CrankKey, 1,
             E.EngineRunningField, On, FlowStepFailurePolicy.Stop, ignitionCl, firesCl)
          .LeaveAlone(NotStopped, "Not starting: the engine is not read as stopped.");
     }

@@ -71,6 +71,30 @@ internal sealed class DA40FoPhase
         return this;
     }
 
+    /// <summary>A setting whose value and words both follow the aircraft's state (the XLS mixture by the altitude). The
+    /// words are taken as the step comes up, in the one thing the engine always asks first; the line keeps
+    /// <paramref name="label"/>.</summary>
+    public DA40FoPhase SetByState(string id, string label, string key, Func<DA40FoStateEvaluator, int> value,
+        Func<DA40FoStateEvaluator, string> spoken, string field, Func<double, bool> isSet, params string[] cl)
+    {
+        var step = new Step
+        {
+            Id = id, Label = label,
+            ActionType = FlowStepActionType.SetSwitch,
+            EventName = key,
+            TargetValueProvider = s => value(s),
+            FailurePolicy = FlowStepFailurePolicy.Skip,
+        };
+        step.SkipCondition = s =>
+        {
+            step.SpokenLabel = spoken(s);
+            return isSet(s.GetValue(field));
+        };
+        Steps.Add(Link(step, id, cl));
+        Items.Add(Auto(id, label, field, isSet, (e, s) => e.Set(key, value(s))));
+        return this;
+    }
+
     /// <summary>Several switches set by one step (all lights off), detected on one field.</summary>
     public DA40FoPhase Multi(string id, string label, (string Key, int Value)[] writes, string field,
         Func<double, bool> isSet, params string[] cl)

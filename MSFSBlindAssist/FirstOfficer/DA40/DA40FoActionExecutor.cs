@@ -271,7 +271,7 @@ public sealed class DA40FoActionExecutor : IFoActionExecutor
     /// <summary>
     /// The start key held until the engine turns <see cref="StarterReleaseRpm"/>, at most
     /// <see cref="MaxCrankSeconds"/>, then released whatever happened (the flow's Stop and the
-    /// window's close release it at once). The XLS runs its mixture to full rich the moment the
+    /// window's close release it at once). The XLS runs its mixture in (full rich, or leaned for the altitude) the moment the
     /// engine fires and before the key is let go: "When engine fires: Mixture full rich", and keeps
     /// the key in START until the engine holds the release speed (<see cref="XlsCatchMs"/>). True
     /// when the engine reached the release speed.
@@ -298,7 +298,11 @@ public sealed class DA40FoActionExecutor : IFoActionExecutor
             }
             if (fired && !ng)
             {
-                Apply(sc, "DA40_XLS_MIXTURE_SET", MixtureRich);
+                // The flooded start cranks at half throttle, where the idle jet alone drowns the engine once the mixture
+                // is in: back to the starting position first, then the mixture for the altitude (DA40XlsMixture).
+                if (state.GetValue("DA40_XLS_THROTTLE_SET") > DA40FoProcedures.XlsThrottleStartingPercent + 3)
+                    Apply(sc, "DA40_XLS_THROTTLE_SET", DA40FoProcedures.XlsThrottleStartingPercent);
+                Apply(sc, "DA40_XLS_MIXTURE_SET", state.FullPowerMixture());
                 // Still cranking until it runs on the mixture it was just given (see XlsCatchMs).
                 long start = Environment.TickCount64, above = start;
                 while (!stop.IsCancellationRequested && sc.IsConnected)

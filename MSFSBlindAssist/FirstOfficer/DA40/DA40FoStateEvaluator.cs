@@ -76,6 +76,8 @@ public sealed class DA40FoStateEvaluator : LVarStateEvaluator
     public const string SelectorOnFullerTankField = "FO_SELECTOR_FULLER_TANK";
     /// <summary>XLS: throttle idle, propeller high RPM, mixture cut-off (Before engine start).</summary>
     public const string XlsLeversSetField = "FO_XLS_LEVERS_SET";
+    /// <summary>XLS: the mixture right for full power at this altitude (<see cref="DA40XlsMixture.Suits"/>).</summary>
+    public const string FullPowerMixtureField = "FO_XLS_FULL_POWER_MIXTURE";
     /// <summary>The flaps at the setting below their limit speed: 1 when the indicated airspeed is
     /// within the limit for flaps LDG, 0 when it is above it.</summary>
     public const string BelowVfeLandingField = "FO_BELOW_VFE_LDG";
@@ -133,6 +135,30 @@ public sealed class DA40FoStateEvaluator : LVarStateEvaluator
 
     /// <summary>The electric pump key: the NG's fuel pumps, the XLS's electric fuel pump.</summary>
     public string FuelPumpKey => IsNg ? "DA40_FUEL_PUMPS" : "DA40_XLS_FUEL_PUMP";
+
+    private Func<PrimeState?> _primeState = () => null;
+
+    /// <summary>Where the XLS's priming is read (the definition's own capture). Set once by the profile.</summary>
+    public void SetPrimeState(Func<PrimeState?> read) => _primeState = read;
+
+    /// <summary>XLS: how the engine is primed, null while not known.</summary>
+    public PrimeState? Prime() => _primeState();
+
+    /// <summary>XLS: density altitude in feet, NaN while the altitude or the temperature is unread.</summary>
+    public double DensityAltitudeFt()
+    {
+        double indicated = GetValue("INDICATED_ALTITUDE"), oat = GetValue("DA40_PERF_OAT"), baro = GetValue("DA40_G1000_BARO");
+        double pressure = indicated + (double.IsNaN(baro) ? 0 : (29.92 - baro) * 1000);
+        return DA40XlsMixture.DensityAltitudeFt(pressure, oat);
+    }
+
+    /// <summary>XLS: the mixture for the start and for full power here (<see cref="DA40XlsMixture"/>).</summary>
+    public int FullPowerMixture() => DA40XlsMixture.Percent(DensityAltitudeFt());
+
+    /// <summary>"Mixture: full rich", or above 5,000 ft "Mixture: 73 percent, leaned for the altitude".</summary>
+    public string FullPowerMixtureText() => DA40XlsMixture.IsLeaned(DensityAltitudeFt())
+        ? FormattableString.Invariant($"Mixture: {FullPowerMixture()} percent, leaned for the altitude")
+        : "Mixture: full rich";
 
     /// <summary>XLS: the tank with less fuel, 0 = LEFT, 1 = RIGHT (the selector's own values), or
     /// null while either tank is unread. Equal tanks answer LEFT.</summary>
@@ -266,6 +292,9 @@ public sealed class DA40FoStateEvaluator : LVarStateEvaluator
             case XlsLeversSetField:
                 value = AllOf(new[] { "DA40_XLS_THROTTLE_SET", "DA40_XLS_PROP_SET", "DA40_XLS_MIXTURE_SET" },
                     (key, v) => key == "DA40_XLS_PROP_SET" ? v >= PropHighRpmPercent : v <= LeverStopPercent);
+                return true;
+            case FullPowerMixtureField:
+                value = One(GetValue("DA40_XLS_MIXTURE_SET"), v => DA40XlsMixture.Suits(v, DensityAltitudeFt()));
                 return true;
             case BelowVfeLandingField:
                 value = One(GetValue("DA40_AIRSPEED"),

@@ -55,3 +55,17 @@ Added 2026-12-30 at the owner's request. The engine burns from the MAIN tank, so
 The quantities are the true ones (`DA40_FUEL_MAIN_ACTUAL`, `DA40_FUEL_AUX_ACTUAL`), not the indicated: the gauges stop at 14 gallons and move in a sideslip. Only a transfer it started is stopped; one the pilot started is left alone. The switch reading off again while its own transfer runs means the pilot or a flow did it, and it waits until the difference has been back under 6 before it starts another. The cached switch is up to a second behind the write, so it must have read on once before reading off counts. The XLS has a selector instead and is not touched.
 
 Pinned by `DA40FuelTransferTests`.
+
+## FOD-10
+
+Added 2026-12-30, after the engine died on the owner twice at KSAF (6,322 ft, 7 degrees, density altitude 6,700 ft): on the flooded start, and as the throttle went forward for take-off. The fuel servo does not correct for thin air, and its idle jet follows the throttle LEVER, not the airflow (`TB_FF_JET_THROTTLE_KG/HR`), so a throttle moved faster than the RPM follows drowns the engine; under about 7 parts air to 1 of fuel nothing burns. Measured there:
+
+- Idle at full rich, throttle closed: runs (10 to 1). It is the push that kills it, not the idle.
+- Throttle 0 to 60 at once: dies at mixture 100 and 85, lives at 70, 60 and 50. 0 to 100 at once dies at 73 too; in 1.5 seconds it lives at 73 and 60. At full rich, 3 seconds is enough and leaves less power (2,156 RPM and 23.0 inches after three seconds more, against 2,640 and 26.3 at 73).
+- Flooded start at half throttle: dies as the mixture goes in at 100 and 70, lives at 60; with the throttle put back to the starting position as it fires, lives at 73.
+
+The percentage is COWS's own: its auto-start runs the mixture in to 100 less 4 per 1,000 ft of density altitude (`AUTOSTART_MIX`), and it skips the prime on a flooded engine and cranks at the starting position. Below 5,000 ft the checklist and the flight manual (4A: "RICH (below 5000 ft)") have full rich, and the formula is not used. Not measured at a low airfield. A mixture the pilot set between the altitude's setting and best power (15 under it) counts as set (`Suits`); a ground lean below that does not.
+
+The mixture goes to cut-off before the pump: an engine that died running has its lever still in, and without the prime nothing else would close it.
+
+Pinned by `DA40FoXlsMixtureTests`.
