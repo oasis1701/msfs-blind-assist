@@ -177,7 +177,7 @@ The table lists the DA40's own output keys and what each reads.
 | Alt+I | The standby instruments: airspeed, altitude, compass and attitude, with a warning if the gyro is caged or has toppled. |
 | P | RPM (the NG also says what the governor is targeting when it differs). |
 | E | Power: NG load, fuel flow and power lever; XLS manifold pressure, RPM, fuel flow, throttle and mixture. |
-| Shift+P | Engine temperatures: NG oil, coolant and gearbox; XLS oil, hottest cylinder head and hottest exhaust. |
+| Shift+P | Engine temperatures: NG oil, coolant and gearbox; XLS oil, hottest cylinder head and hottest exhaust. With the XLS's Lean Assist on, [the cylinder you lean by](#da40-leaning) comes first. |
 | F | Fuel in each tank and the total, in the units set on the MFD's Aux System Setup page; while that is gallons, litres are given too. |
 | Shift+F | Fuel flow, endurance at that flow, and the difference between the tanks against the AFM limit: 9 gallons on the NG, 10 on the XLS. |
 | B | Both altimeter settings. |
@@ -203,11 +203,23 @@ Shift+F does not match the MFD's fuel totalizer, and is not meant to: the totali
 ## The DA40-XLS {#da40-xls}
 
 - **Power and Levers**: throttle with its go-around button, propeller and mixture. When you move the mixture or the propeller lever with the simulator's keys or your own hardware, BA says where it ended up as soon as it stops, for example *"Mixture 60 percent"*, *"Mixture full rich"* or *"Mixture idle cut-off"*. Untick **Mixture** or **Propeller** in the Monitor Manager to silence it. The throttle does not speak when you move it. The Status Display has all three positions; Output E reads the throttle and mixture, and Output P the propeller.
-- **Mixture and Propeller**: **Set Best Mixture**, which runs the aircraft's lean assist and says where the mixture settled, and **Cycle Propeller** for the run-up. You can also lean by ear: type a mixture value and listen to Output Shift+P and E.
+- **Mixture and Propeller**: **Set Best Mixture**, which lets the aircraft set the mixture and says where it settled, and **Cycle Propeller** for the run-up. To lean by hand, see [Leaning with Lean Assist](#da40-leaning).
 - **Magnetos**: the ignition key (OFF, R, L, BOTH, START). START cranks until you let go: when the engine fires, choose BOTH, as you would turn the real key back, or press **Release Starter**. You hear *"Starter released, engine running"*. During a magneto check BA says the RPM drop on each side.
 - **Priming**: how far the engine is primed and whether it is flooded, with Clear Flooding.
 - **Fuel System**: the fuel selector (LEFT, RIGHT, OFF) and refuelling. The electric fuel pump is on **Fuel Pumps**.
 - **Engine Start**: the aircraft's own auto-start and auto-shutdown, narrated step by step if you use them.
+
+### Leaning with Lean Assist {#da40-leaning}
+
+These are the steps from COWS's own checklist, for the cruise.
+
+1. Set the manifold pressure, RPM and fuel flow from the power table.
+2. Turn Lean Assist on: press Output **Alt+S** for the MFD's Engine page, then **Alt+K**, and Enter on the Assist softkey, number 10.
+3. Pull the mixture back slowly. Output **Shift+P** says *"No peak yet"* and the hottest exhaust, which climbs.
+4. When you hear, for example, *"Cylinder 3 peaked at 1484 degrees fahrenheit"*, stop. From now on Shift+P starts with that cylinder. The call comes once it is 10 °F (6 °C) past its peak, so a touch forward brings you back to *"Cylinder 3 at its peak"*. That is **best economy**, for power settings below 75 percent.
+5. For **best power**, push the mixture forward until Shift+P says that cylinder is about 100 °F (55 °C) below its peak: *"Cylinder 3, 100 degrees fahrenheit below its peak"*.
+
+Press Shift+P as often as you like while the lever moves; each press cuts off the one before. It follows the cylinder that peaked first, also when others peak after it. The **Lean Assist** line on the Mixture and Propeller panel has all four. Turn Assist off and on again to start over, for example after a power change. With it off, Shift+P reads the temperatures alone.
 
 ## The First Officer and checklists {#da40-checklists}
 

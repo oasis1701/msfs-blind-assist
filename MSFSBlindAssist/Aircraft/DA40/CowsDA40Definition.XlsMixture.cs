@@ -562,7 +562,7 @@ public partial class CowsDA40Definition
         {
             case "DA40_XLS_LEAN_ASSIST":
                 bool on = value > 0.5;
-                if (on != _leanAssistOn) { _leanAssistOn = on; Array.Clear(_leanPeakSpoken); }
+                if (on != _leanAssistOn) { _leanAssistOn = on; Array.Clear(_leanPeakSpoken); _leanFirst = null; }
                 return false;
             case "DA40_XLS_CHT_HOT_CYL": _chtHotCyl = (int)Math.Round(value); return false;
             case "DA40_XLS_RED_BOX": _afr[0] = value; NoteRedBox(0, announcer); return false;
@@ -611,8 +611,31 @@ public partial class CowsDA40Definition
     {
         if (!_leanAssistOn || _leanPeakSpoken[n] || _leanDelta[n] < PeakedAtF) return;
         _leanPeakSpoken[n] = true;
+        _leanFirst ??= n;
         if (Muted("DA40_XLS_LEAN_ASSIST")) return;
         announcer.Announce($"Cylinder {n + 1} peaked at {Fahrenheit(_leanPeak[n])}");
+    }
+
+    /// <summary>The cylinder the first "peaked" call-out of this assist session named; null until one has.</summary>
+    private int? _leanFirst;
+
+    /// <summary>
+    /// What Output Shift+P says of the Lean Assist (DA40X-15); null with it off.
+    ///
+    /// It follows the cylinder that peaked FIRST and stays on it, because COWS's method does: lean "until one EGT peaks",
+    /// then for best power enrich "until that EGT drops". The G1000's page marks the same one "1st" and shows its drop
+    /// beside "Peak". (Once all four have peaked, the page moves to the last one; the checklist has no use for that.)
+    ///
+    /// ⚠️ Before any has peaked, no cylinder is said to be "at its peak": its highest so far is where it is now, all the
+    /// way up, so that would be said at full rich too.
+    /// </summary>
+    internal string? LeanReadout()
+    {
+        if (!_leanAssistOn) return null;
+        if (_leanFirst is not int n) return "No peak yet";
+        return _leanDelta[n] < PeakedAtF
+            ? $"Cylinder {n + 1} at its peak"
+            : $"Cylinder {n + 1}, {FahrenheitDifferenceText(_leanDelta[n])} below its peak";
     }
 
     private void NoteRedBox(int input, ScreenReaderAnnouncer announcer)
@@ -760,6 +783,7 @@ public partial class CowsDA40Definition
         EndBestMixtureWalk();
         _bestMixtureTachUp = _bestMixtureFiring = false;
         _leanAssistOn = false;
+        _leanFirst = null;
         Array.Clear(_leanPeak); Array.Clear(_leanDelta); Array.Clear(_leanPeakSpoken);
         Array.Clear(_egt); Array.Clear(_cht); _chtHotCyl = 0;
         Array.Clear(_afr); Array.Clear(_heatKw); Array.Clear(_cooling); Array.Clear(_damage); Array.Clear(_plugs);

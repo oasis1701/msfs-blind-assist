@@ -85,7 +85,8 @@ Engine:
   E          Power. NG: load, fuel flow, power lever. XLS: manifold pressure, RPM,
              fuel flow, throttle, mixture
   Shift+P    Engine temperatures. NG: oil, coolant, gearbox. XLS: oil, hottest
-             cylinder head, hottest exhaust
+             cylinder head, hottest exhaust; with Lean Assist on, first how far the
+             first cylinder to peak is below its peak
 
 Fuel:
   F          Fuel in each tank and total

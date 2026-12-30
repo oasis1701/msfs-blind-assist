@@ -335,6 +335,36 @@ public partial class CowsDA40Definition
         bits.Add(label.Length > 0 ? label + " " + text : text);
     }
 
+    /// <summary>
+    /// Output Shift+P, from what the cache holds.
+    ///
+    /// With the XLS's Lean Assist on, what the pilot leans by comes first (<see cref="LeanReadout"/>, then the exhaust,
+    /// which is what climbs until a cylinder peaks): the key is pressed again and again while the lever moves, and each
+    /// press cuts off the one before it.
+    /// </summary>
+    internal string EngineTempsReadout(Func<string, double?> read)
+    {
+        var bits = new List<string>();
+        if (LeanReadout() is { } lean)
+        {
+            bits.Add(lean);
+            AddValue(bits, "DA40_XLS_EGT_HOT", read("DA40_XLS_EGT_HOT"), "hottest exhaust");
+            AddValue(bits, "DA40_XLS_CHT_HOT", read("DA40_XLS_CHT_HOT"), "hottest cylinder head");
+            AddValue(bits, "DA40_XLS_OIL_TEMP", read("DA40_XLS_OIL_TEMP"), "oil");
+            return string.Join(", ", bits) + ".";
+        }
+
+        AddValue(bits, "DA40_START_OIL_TEMP", read("DA40_START_OIL_TEMP"), "Oil");
+        AddValue(bits, "DA40_XLS_OIL_TEMP", read("DA40_XLS_OIL_TEMP"), "Oil");
+        AddValue(bits, "DA40_START_COOLANT_TEMP", read("DA40_START_COOLANT_TEMP"), "coolant");
+        AddValue(bits, "DA40_START_GEARBOX_TEMP", read("DA40_START_GEARBOX_TEMP"), "gearbox");
+        // The XLS's air-cooled Lycoming: the hottest cylinder head and exhaust,
+        // the two temperatures leaning is judged by.
+        AddValue(bits, "DA40_XLS_CHT_HOT", read("DA40_XLS_CHT_HOT"), "hottest cylinder head");
+        AddValue(bits, "DA40_XLS_EGT_HOT", read("DA40_XLS_EGT_HOT"), "hottest exhaust");
+        return bits.Count == 0 ? "Engine temperatures not available yet" : string.Join(", ", bits) + ".";
+    }
+
     private bool HandleDA40Readout(HotkeyAction action, SimConnectManager simConnect,
         ScreenReaderAnnouncer announcer)
     {
@@ -594,22 +624,8 @@ public partial class CowsDA40Definition
             // air-cooled Lycoming has - and on a diesel the coolant temperature is the one
             // that limits climb power on a hot day.
             case HotkeyAction.ReadEngineTemps:
-            {
-                var bits = new List<string>();
-                Add(bits, simConnect, "DA40_START_OIL_TEMP", "Oil");
-                Add(bits, simConnect, "DA40_XLS_OIL_TEMP", "Oil");
-                Add(bits, simConnect, "DA40_START_COOLANT_TEMP", "coolant");
-                Add(bits, simConnect, "DA40_START_GEARBOX_TEMP", "gearbox");
-                // The XLS's air-cooled Lycoming: the hottest cylinder head and exhaust,
-                // the two temperatures leaning is judged by.
-                Add(bits, simConnect, "DA40_XLS_CHT_HOT", "hottest cylinder head");
-                Add(bits, simConnect, "DA40_XLS_EGT_HOT", "hottest exhaust");
-
-                announcer.AnnounceImmediate(bits.Count == 0
-                    ? "Engine temperatures not available yet"
-                    : string.Join(", ", bits) + ".");
+                announcer.AnnounceImmediate(EngineTempsReadout(key => ReadNow(simConnect, key)));
                 return true;
-            }
 
             // ---------- Alt+E: the CAS messages and the engine ----------
             //

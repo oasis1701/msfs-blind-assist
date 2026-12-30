@@ -733,7 +733,7 @@ Full explanations: [COWS Diamond DA40](diamond-da40.md). The keys are the same o
 - **Output Alt+E** — The CAS and engine window: the messages showing now, then every engine gauge with its arc. **Alt+A** there acknowledges the messages.
 - **Output Alt+S** — Open the G1000 MFD window on its Engine page.
 - **Output Alt+I** — The standby instruments, with a caged or toppled gyro warning.
-- **Output P** — RPM. **Output E** — Power. **Output Shift+P** — Engine temperatures.
+- **Output P** — RPM. **Output E** — Power. **Output Shift+P** — Engine temperatures; on the XLS with Lean Assist on, first how far the first cylinder to peak is below its peak.
 - **Output Shift+A**, **Shift+S**, **Shift+H**, **Shift+V** — The autopilot's selected altitude, airspeed, heading bug and vertical speed.
 - **Output Shift+1** to **Shift+6** — The AFM's speeds: Shift+1 best glide, Shift+5 the take-off set, Shift+4 the landing set, Shift+6 the limit for the flaps you have, Shift+3 both flap limits, Shift+2 manoeuvring and never-exceed.
 - **Output Ctrl+W** — The waypoint you are flying to.

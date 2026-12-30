@@ -78,3 +78,13 @@ It is queued, as the trim call-out is, never immediate: a lever at cut-off must 
 When MSFSBA was holding START, the pick also says "Starter released, engine running" or "Starter released", the Release Starter button's own words: the reader says "Both", which does not say that the crank has ended (CORE-7). With OFF it is never "engine running", as the engine is about to stop. It is said once, whichever of the two lets go. Release Starter stays: it leaves the key alone, and the First Officer's crank uses it.
 
 The NG has no such pick. Its two buttons, Start Key and Release Start Key, are the whole control and write the same variable, and `STARTER_SWITCH` is a mirror there (DA40E-12).
+
+## DA40X-15
+
+**Leaning needs one cylinder's drop, again and again while the lever moves** (asked for 2026-12-30). The Lean Assist row has all four cylinders and is on a panel; Output Shift+P had only the hottest exhaust. With the aircraft's Lean Assist on (`DISP_LEAN_ASSIST`), Shift+P now starts with `LeanReadout`: "Cylinder 3, 40 degrees fahrenheit below its peak", "Cylinder 3 at its peak" or "No peak yet", then the hottest exhaust, cylinder head and oil. That is the usual answer turned round, because each press cuts off the one before it. With the assist off the key is exactly as it was.
+
+**The cylinder is the one that peaked first, and stays that one.** COWS's checklist (`DA40_XLS_Checklist.xml`, Leaning): best economy is "Decrease the mixture slowly until one EGT peaks", best power "Increase the mixture until that EGT drops ~100F". The hottest cylinder is not necessarily that one. The G1000's page does the same: before any peak it marks the hottest, then the first to fall 5 °F below its peak is marked "1st" and its drop stands beside "△ Peak". Once all four have peaked it moves to the "Last" one, which the checklist has no use for, so MSFSBA does not follow it there. "First" is the first "peaked" call-out of the session (`NotePeak`), also with that call-out muted, so the key and the call always mean the same cylinder. Switching the assist off and on starts again.
+
+**Before any has peaked it says "No peak yet", never "at its peak".** `DISP_LEAN_PEAK:n` is the highest so far, so a cylinder still climbing is always at it, at full rich too. "At its peak" uses the row's own limit (`PeakedAtF`).
+
+It says where the exhaust is, not what to do with the lever (DA40-8), and nothing of the air/fuel ratio, which no cockpit instrument shows. Pinned by `CowsDA40XlsLeanReadoutTests`.
