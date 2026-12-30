@@ -500,10 +500,10 @@ public partial class CowsDA40Definition
         foreach (string key in ApPressKeys) relabel(key);
     }
 
-    /// <summary>The panel's mode buttons are labelled the same way as the autopilot window's.</summary>
+    /// <summary>The panel's mode buttons are labelled the same way as the autopilot window's; a MIC key shows its light.</summary>
     public override bool TryDescribeControlState(string varKey, out string stateText)
     {
-        stateText = ApModeIsPress(varKey) ? ModeLabelState(varKey) : "";
+        stateText = ApModeIsPress(varKey) ? ModeLabelState(varKey) : MicKeyState(varKey, _transmitRadio);
         return stateText.Length > 0;
     }
 

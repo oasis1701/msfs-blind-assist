@@ -14,7 +14,7 @@ public class CowsDA40AudioPanelTests
     [Theory]
     [InlineData(DA40Variant.NG)]
     [InlineData(DA40Variant.XLS)]
-    public void EveryKeyIsAnAnnouncedSwitchOnTheAudioPanel(DA40Variant variant)
+    public void EveryKeyIsAButtonOnTheAudioPanelThatShowsItsLight(DA40Variant variant)
     {
         var def = new CowsDA40Definition(variant);
         var vars = def.GetVariables();
@@ -26,9 +26,48 @@ public class CowsDA40AudioPanelTests
             var v = vars[key.VarKey];
             Assert.Equal(key.Placard, v.DisplayName);
             Assert.True(v.IsAnnounced, key.VarKey);
+            Assert.True(v.RenderAsButton && !v.SuppressRestingButtonState, key.VarKey);
             Assert.Equal(new[] { "Off", "On" }, v.ValueDescriptions.OrderBy(p => p.Key).Select(p => p.Value));
             Assert.StartsWith("AS1000_MID_", key.InputEvent);
         }
+
+        // The red Display Backup push under the same panel latches too.
+        Assert.True(vars["DA40_STBY_DISPLAY_BACKUP"].RenderAsButton);
+    }
+
+    [Theory]
+    [InlineData("DA40_AUDIO_COM1_MIC", 1, "On")]
+    [InlineData("DA40_AUDIO_COM2_MIC", 1, "Off")]
+    [InlineData("DA40_AUDIO_COM2_MIC", 2, "On")]
+    [InlineData("DA40_AUDIO_COM1_MIC", 0, "")]   // not read yet
+    [InlineData("DA40_AUDIO_NAV1_IDENT", 1, "")]
+    public void TheMicKeysShowWhichRadioTransmits(string key, int transmitRadio, string shown)
+        => Assert.Equal(shown, CowsDA40Definition.MicKeyState(key, transmitRadio));
+
+    [Fact]
+    public void TheMicKeysFollowTheTransmitRowWhichIsOnNoPanel()
+    {
+        var def = new CowsDA40Definition(DA40Variant.NG);
+        var vars = def.GetVariables();
+        foreach (string mic in new[] { "DA40_AUDIO_COM1_MIC", "DA40_AUDIO_COM2_MIC" })
+            Assert.Equal(new[] { "DA40_AUDIO_TRANSMIT" }, vars[mic].StateVariables);
+        Assert.True(vars["DA40_AUDIO_TRANSMIT"].IsAnnounced);
+        Assert.DoesNotContain(def.GetPanelControls(), p => p.Value.Contains("DA40_AUDIO_TRANSMIT"));
+    }
+
+    [Theory]
+    [InlineData(0, null, 0, 1)]
+    [InlineData(1, null, 0, 0)]
+    [InlineData(null, null, 0, 1)]
+    // The first press's On is not back yet: the second asks for Off.
+    [InlineData(0, 1, 400, 0)]
+    // Long answered: the row is what counts.
+    [InlineData(0, 1, 4000, 1)]
+    public void APressAsksForTheOtherState(int? row, int? lastTarget, int msSince, int target)
+    {
+        var now = new DateTime(2026, 12, 30, 12, 0, 0, DateTimeKind.Utc);
+        (double, DateTime)? last = lastTarget is int l ? (l, now.AddMilliseconds(-msSince)) : null;
+        Assert.Equal(target, CowsDA40Definition.KeyPressTarget(row, last, now));
     }
 
     [Theory]
@@ -59,22 +98,22 @@ public class CowsDA40AudioPanelTests
     }
 
     [Theory]
-    // MSFSBA set COM2; COM RECEIVE ALL moved with it (measured) - not news.
-    [InlineData("DA40_AUDIO_MONITOR_BOTH", "DA40_AUDIO_COM2_RECEIVE", 900, true)]
-    [InlineData("DA40_AUDIO_COM2_RECEIVE", "DA40_AUDIO_MONITOR_BOTH", 1800, true)]
-    // The control MSFSBA set is MainForm's own echo, not this one's.
+    // MSFSBA pressed a MIC key; the receive flags moved with it - not news.
+    [InlineData("DA40_AUDIO_COM1_RECEIVE", "DA40_AUDIO_TRANSMIT", 900, true)]
+    [InlineData("DA40_AUDIO_COM2_RECEIVE", "DA40_AUDIO_TRANSMIT", 1800, true)]
+    // The key MSFSBA pressed is MainForm's own echo, not this one's.
     [InlineData("DA40_AUDIO_COM2_RECEIVE", "DA40_AUDIO_COM2_RECEIVE", 500, false)]
     // After the grace, or with no write of ours, a change is somebody else's and speaks.
-    [InlineData("DA40_AUDIO_MONITOR_BOTH", "DA40_AUDIO_COM2_RECEIVE", 3000, false)]
-    [InlineData("DA40_AUDIO_MONITOR_BOTH", "", 100, false)]
-    // Only the four COM audio controls are coupled.
+    [InlineData("DA40_AUDIO_COM2_RECEIVE", "DA40_AUDIO_TRANSMIT", 3000, false)]
+    [InlineData("DA40_AUDIO_COM2_RECEIVE", "", 100, false)]
+    // Only the COM audio keys are coupled.
     [InlineData("DA40_AUDIO_NAV1_IDENT", "DA40_AUDIO_COM2_RECEIVE", 100, false)]
     public void AKnockOnChangeFromOurOwnWriteIsSilent(string changed, string ownKey, int msSince, bool silent)
         => Assert.Equal(silent,
             CowsDA40Definition.IsComAudioSideEffect(changed, ownKey, TimeSpan.FromMilliseconds(msSince)));
 
     [Fact]
-    public void AKnockOnChangeStillMovesItsCombo()
+    public void AKnockOnChangeStillRenamesItsButton()
     {
         var vars = new CowsDA40Definition(DA40Variant.NG).GetVariables();
         foreach (var key in CowsDA40Definition.ComAudioKeys)

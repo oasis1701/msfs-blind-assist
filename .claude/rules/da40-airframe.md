@@ -17,6 +17,7 @@ paths:
   - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.Annunciators.cs"
   - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.PowerUpAnnounce.cs"
   - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.Audio.cs"
+  - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.KeyPress.cs"
   - "MSFSBlindAssist/Aircraft/DA40/DA40BreakerPlacards.cs"
   - "tests/MSFSBlindAssist.Tests/**/CowsDA40Breaker*.cs"
   - "tests/MSFSBlindAssist.Tests/**/CowsDA40AudioPanelTests.cs"
@@ -40,8 +41,8 @@ Loaded with the DA40 airframe partials. Full text of each rule: docs/invariants/
 - [DA40F-9] Refuelling is a ground-only, engine-off transaction (gallons per tank, fill both), refused otherwise; gate on `SIM_ON_GROUND`, never the OnRequest `DA40_ECU_PRE_ON_GROUND`. Full: docs/invariants/da40-airframe.md#da40f-9
 - [DA40F-10] The model sets `L:GSX_PARK` (on ground, brake set, <=1 kt, both pedals >=25%); which GSX services a light single gets is GSX's decision, answered with GSX running. Full: docs/invariants/da40-airframe.md#da40f-10
 - [DA40F-11] The COWS options list is variant-specific (the XLS adds Engage Starter w/ Mixture and Priming Assist); both settings sets (COWS options, WT G1000 settings) are written through the display window. Full: docs/invariants/da40-airframe.md#da40f-11
-- [DA40F-12] The GMA 1347 keys are on neither display, so they are Audio panel controls; each is written through its `AS1000_MID_*` input event BY VALUE (1 on, 0 off; a second 1 does nothing), K events only as the fallback. MKR/MUTE is `MARKER BEACON TEST MUTE`, and a key with no push node in the model is not offered. Full: docs/invariants/da40-airframe.md#da40f-12
-- [DA40F-13] The four COM audio controls (Transmit Radio, Monitor Both Radios, COM1, COM2) move each other in the sim: after MSFSBA sets one, the others' knock-on changes stay silent for `ComAudioGraceMs` (`IsComAudioSideEffect`) and still refresh their combos; a change with no write of ours behind it speaks. Full: docs/invariants/da40-airframe.md#da40f-13
+- [DA40F-12] The GMA 1347 keys are on neither display, so they are Audio panel buttons named with their light ("NAV1: On"); each is written through its `AS1000_MID_*` input event BY VALUE (`KeyPressTarget`), K events only as the fallback. MKR/MUTE is `MARKER BEACON TEST MUTE`, and a key with no push node in the model is not offered. Full: docs/invariants/da40-airframe.md#da40f-12
+- [DA40F-13] The COM audio keys (the MIC pair's Transmit Radio row, COM1, COM2) move each other in the sim: after MSFSBA presses one, the others' knock-on changes stay silent for `ComAudioGraceMs` (`IsComAudioSideEffect`) and still rename their buttons; a change with no write of ours behind it speaks. Full: docs/invariants/da40-airframe.md#da40f-13
 - [DA40F-14] A dark lamp is a fault only with the battery master on (`LampFaulted`): every lamp is dark without power, so the master off says nothing, while a dead bus with the master on still speaks. Full: docs/invariants/da40-airframe.md#da40f-14
 - [DA40F-15] The autopilot's trimming is silent, including its last batch after a disconnect: the AP-off edge starts `ApDisconnectTrimQuietMs` of the own-write quiet (`TrimQuietAfterApChange`), never shortening one running. Full: docs/invariants/da40-airframe.md#da40f-15
 - [DA40F-16] With the master on, a main or essential bus dying (from 10 V to under 5) or coming back speaks the bus state once, on the master's own settle (`BusCollapsedOrRestored`); a crank's dip is not a collapse, and a master switch move keeps its own read-back. Full: docs/invariants/da40-airframe.md#da40f-16

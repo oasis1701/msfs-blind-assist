@@ -14,8 +14,10 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// HI SENS and DISPLAY BACKUP (the last on Standby Instruments). There is no SPKR, PA, AUX or
 /// MAN SQ node, and PILOT has its lamp but no push node, so none of those is offered.
 ///
-/// The two MIC keys are the Transmit Radio row (COM1_TRANSMIT_SELECT moved COM TRANSMIT:1
-/// from 0 to 1); COM_RECEIVE_ALL_SET moves COM RECEIVE ALL and COM RECEIVE:2 together.
+/// Every one is a push with a light (AS1000_MID_Push_*_Active_1), so every one is a button whose
+/// name shows it: "NAV1: On". The two MIC keys show the Transmit Radio row, which is the one
+/// that speaks and is on no panel. There is no "monitor both" key: with COM1 MIC lit, COM2
+/// does it, and COM RECEIVE ALL moves with it.
 ///
 /// ⚠️ EACH KEY IS WRITTEN THROUGH ITS OWN INPUT EVENT, BY VALUE. AS1000_MID_NAV_1 = 1 lights
 /// the key and turns the NAV 1 ident audio on, = 0 turns it off; a second 1 changes nothing
@@ -58,20 +60,17 @@ public partial class CowsDA40Definition
             }
         };
 
-        v["DA40_AUDIO_MONITOR_BOTH"] = new SimVarDefinition
-        {
-            Name = "COM RECEIVE ALL",
-            DisplayName = "Monitor Both Radios",
-            Type = SimVarType.SimVar,
-            Units = "bool",
-            UpdateFrequency = UpdateFrequency.Continuous,
-            IsAnnounced = true,
-            ValueDescriptions = new Dictionary<double, string>
+        foreach (string mic in new[] { Com1Mic, Com2Mic })
+            v[mic] = new SimVarDefinition
             {
-                [0] = "Transmit radio only",
-                [1] = "Both"
-            }
-        };
+                Name = mic,
+                DisplayName = mic == Com1Mic ? "COM1 MIC" : "COM2 MIC",
+                Type = SimVarType.LVar,
+                UpdateFrequency = UpdateFrequency.Never,
+                RenderAsButton = true,
+                StateVariables = new[] { "DA40_AUDIO_TRANSMIT" },
+                IsAnnounced = false
+            };
 
         v["DA40_AUDIO_HEADSET"] = new SimVarDefinition
         {
@@ -104,25 +103,36 @@ public partial class CowsDA40Definition
         AddVolume(v, "DA40_AUDIO_NAV1_VOL_SET", "NAV VOLUME:1", "NAV1 VOL");
         AddVolume(v, "DA40_AUDIO_NAV2_VOL_SET", "NAV VOLUME:2", "NAV2 VOL");
 
-        // The COM audio four move together (see ComAudioKeys), and a knock-on change MSFSBA
-        // keeps quiet must still move the combo showing it.
+        // The COM audio rows move together (see ComAudioKeys), and a knock-on change MSFSBA
+        // keeps quiet must still rename the button showing it.
         foreach (var key in ComAudioKeys)
             v[key].RefreshControlWhenDefHandled = _ => true;
 
         return v;
     }
 
+    private const string Com1Mic = "DA40_AUDIO_COM1_MIC", Com2Mic = "DA40_AUDIO_COM2_MIC";
+
+    /// <summary>1 or 2, the radio whose MIC key is lit; 0 until the sim has said.</summary>
+    private int _transmitRadio;
+
+    /// <summary>"On" or "Off" for a MIC key, "" for any other control and before the first reading.</summary>
+    internal static string MicKeyState(string varKey, int transmitRadio)
+    {
+        int radio = varKey == Com1Mic ? 1 : varKey == Com2Mic ? 2 : 0;
+        return radio == 0 || transmitRadio == 0 ? "" : radio == transmitRadio ? "On" : "Off";
+    }
+
     /// <summary>
-    /// The four COM audio controls are one system in the sim. Setting COM2 receive on also sets
-    /// COM RECEIVE ALL (measured, AS1000_MID_COM_2 = 1, NG, 2026-10-06), choosing Monitor Both
-    /// moves COM RECEIVE:2, and a MIC selection moves the receive flags. After MSFSBA writes
+    /// The COM audio keys are one system in the sim: a MIC selection moves the receive flags,
+    /// and the radio transmitted on is always received. After MSFSBA writes
     /// one, the others' changes are kept quiet for <see cref="ComAudioGraceMs"/>, or the pilot
     /// would hear a direct interaction as somebody else's change (CORE-7); a change from the
     /// cockpit or hardware, with no write of ours behind it, still speaks.
     /// </summary>
     internal static readonly string[] ComAudioKeys =
     {
-        "DA40_AUDIO_TRANSMIT", "DA40_AUDIO_MONITOR_BOTH", "DA40_AUDIO_COM1_RECEIVE", "DA40_AUDIO_COM2_RECEIVE"
+        "DA40_AUDIO_TRANSMIT", "DA40_AUDIO_COM1_RECEIVE", "DA40_AUDIO_COM2_RECEIVE"
     };
 
     /// <summary>Outlasts the 1 s batch that delivers the knock-on change (DA40S-2).</summary>
@@ -134,7 +144,7 @@ public partial class CowsDA40Definition
     private bool IsComAudioSideEffect(string varName)
         => IsComAudioSideEffect(varName, _comAudioOwnKey, DateTime.UtcNow - _comAudioOwnWriteAt);
 
-    /// <summary>Whether <paramref name="varName"/> moved because MSFSBA just set another of the four.</summary>
+    /// <summary>Whether <paramref name="varName"/> moved because MSFSBA just set another of them.</summary>
     internal static bool IsComAudioSideEffect(string varName, string ownKey, TimeSpan sinceOwnWrite)
         => ownKey.Length > 0 && varName != ownKey &&
            Array.IndexOf(ComAudioKeys, varName) >= 0 &&
@@ -160,8 +170,8 @@ public partial class CowsDA40Definition
     private static void AddGmaKey(Dictionary<string, SimVarDefinition> v, string key,
         string simvar, string placard)
     {
-        // A switch: settable, so Continuous and announced (DA40-9) - a key pressed in the
-        // cockpit speaks, and MSFSBA's own set is covered by the global combo echo.
+        // Settable, so Continuous and announced (DA40-9): a key pressed in the cockpit speaks,
+        // and a press here marks the row as its own (NoteKeyPress).
         v[key] = new SimVarDefinition
         {
             Name = simvar,
@@ -170,6 +180,7 @@ public partial class CowsDA40Definition
             Units = "bool",
             UpdateFrequency = UpdateFrequency.Continuous,
             IsAnnounced = true,
+            RenderAsButton = true,
             ValueDescriptions = new Dictionary<double, string>
             {
                 [0] = "Off",
@@ -211,8 +222,8 @@ public partial class CowsDA40Definition
 
     private static readonly List<string> AudioControls = new()
     {
-        "DA40_AUDIO_TRANSMIT",
-        "DA40_AUDIO_MONITOR_BOTH",
+        Com1Mic,
+        Com2Mic,
         "DA40_AUDIO_COM1_RECEIVE",
         "DA40_AUDIO_COM2_RECEIVE",
         "DA40_AUDIO_NAV1_IDENT",
@@ -237,22 +248,25 @@ public partial class CowsDA40Definition
     private bool HandleAudioSet(string varKey, double value, SimConnectManager simConnect,
         ScreenReaderAnnouncer announcer)
     {
-        if (Array.IndexOf(ComAudioKeys, varKey) >= 0)
+        string row = varKey is Com1Mic or Com2Mic ? "DA40_AUDIO_TRANSMIT" : varKey;
+        if (Array.IndexOf(ComAudioKeys, row) >= 0)
         {
             _comAudioOwnWriteAt = DateTime.UtcNow;
-            _comAudioOwnKey = varKey;
+            _comAudioOwnKey = row;
         }
 
         switch (varKey)
         {
-            case "DA40_AUDIO_TRANSMIT":
+            case Com1Mic:
+            case Com2Mic:
                 simConnect.ExecuteCalculatorCodeUnique(
-                    value >= 0.5 ? "1 (>K:COM2_TRANSMIT_SELECT)" : "1 (>K:COM1_TRANSMIT_SELECT)");
-                return true;
-
-            case "DA40_AUDIO_MONITOR_BOTH":
-                simConnect.ExecuteCalculatorCodeUnique(
-                    FormattableString.Invariant($"{(value >= 0.5 ? 1 : 0)} (>K:COM_RECEIVE_ALL_SET)"));
+                    varKey == Com2Mic ? "1 (>K:COM2_TRANSMIT_SELECT)" : "1 (>K:COM1_TRANSMIT_SELECT)");
+                // A lit MIC key stays lit, as on the bezel. Its name does not change, so nothing
+                // would be read: say it (CORE-7).
+                if (MicKeyState(varKey, _transmitRadio) == "On")
+                    announcer.AnnounceImmediate($"{GetVariables()[varKey].DisplayName}: On");
+                else
+                    NoteKeyPress(varKey, row, varKey == Com2Mic ? 1 : 0, simConnect, announcer);
                 return true;
 
             case "DA40_AUDIO_HEADSET":
@@ -270,20 +284,17 @@ public partial class CowsDA40Definition
         foreach (var key in GmaKeys)
         {
             if (key.VarKey != varKey) continue;
-            int on = value >= 0.5 ? 1 : 0;
+            int on = (int)KeyPressTarget(varKey, simConnect);
 
             // The radio you transmit on is always heard. Turning COM1 off while COM1 MIC is
             // selected leaves COM RECEIVE:1 at 1 (measured on the XLS, 2026-10-06; COM2 the same
             // way round), as on a real GMA 1347, and choosing a MIC turns the other radio's
             // receive off. The write still goes out - the aeroplane decides - and the reason is
             // spoken, or the key reads as broken.
-            if (on == 0 && TransmitRadioOf(simConnect) is int tx && ReceiveKeyRadio(varKey) == tx)
-            {
-                announcer.AnnounceImmediate($"COM{tx} is the transmitting radio and is always heard.");
-                // The value never changes, so nothing would move the combo back to On; a forced
-                // read delivers it again on the next batch (SIM-4).
-                simConnect.RequestVariable(varKey, forceUpdate: true);
-            }
+            if (on == 0 && _transmitRadio != 0 && ReceiveKeyRadio(varKey) == _transmitRadio)
+                announcer.AnnounceImmediate($"COM{_transmitRadio} is the transmitting radio and is always heard.");
+            else
+                NoteKeyPress(varKey, varKey, on, simConnect, announcer);
 
             // The cockpit's own key, by value (see the class note).
             if (simConnect.HasInputEvent(key.InputEvent) && simConnect.TrySetInputEvent(key.InputEvent, on))
@@ -295,10 +306,6 @@ public partial class CowsDA40Definition
 
         return false;
     }
-
-    /// <summary>1 or 2: the radio COM TRANSMIT names, from the cache; null when not yet read.</summary>
-    private static int? TransmitRadioOf(SimConnectManager simConnect)
-        => simConnect.GetCachedVariableValue("DA40_AUDIO_TRANSMIT") is double t ? (t >= 0.5 ? 2 : 1) : null;
 
     /// <summary>1 or 2 for the COM1/COM2 receive keys, otherwise 0.</summary>
     internal static int ReceiveKeyRadio(string varKey) => varKey switch

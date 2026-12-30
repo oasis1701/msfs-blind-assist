@@ -113,6 +113,7 @@ public partial class CowsDA40Definition
             DisplayName = "Display Backup",
             Type = SimVarType.LVar,
             UpdateFrequency = UpdateFrequency.Continuous,
+            RenderAsButton = true,   // the red push under the GMA 1347 (AS1000_MID_Push_Display_Backup_1)
             IsAnnounced = true,
             ValueDescriptions = new Dictionary<double, string>
             {
@@ -351,8 +352,12 @@ public partial class CowsDA40Definition
                 return true;
 
             case "DA40_STBY_DISPLAY_BACKUP":
-                simConnect.SetLVar("G1000_REV_FORCE", value >= 0.5 ? 1 : 0);
+            {
+                double target = KeyPressTarget(varKey, simConnect);
+                simConnect.SetLVar("G1000_REV_FORCE", target);
+                NoteKeyPress(varKey, varKey, target, simConnect, announcer);
                 return true;
+            }
         }
 
         return false;

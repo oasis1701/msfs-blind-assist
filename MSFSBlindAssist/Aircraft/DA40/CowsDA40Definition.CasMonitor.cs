@@ -43,6 +43,7 @@ public partial class CowsDA40Definition : IG1000DisplayOwner
         ResetPerfTableState();
         StopRadioAnnounce();
         StopApPressWatch();
+        StopKeyPressWatch();
         try { _afcsSettle?.Stop(); _afcsSettle?.Dispose(); } catch { }
         _afcsSettle = null;
         _afcsPending.Clear();
