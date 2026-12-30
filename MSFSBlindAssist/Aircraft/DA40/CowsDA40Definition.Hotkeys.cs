@@ -705,7 +705,8 @@ public partial class CowsDA40Definition
             case HotkeyAction.ReadSpeedVS:
                 announcer.AnnounceImmediate(
                     $"Rotate {speeds.Vr:0} knots. Best rate of climb {speeds.VyFlapsTakeoff:0} " +
-                    $"with take-off flap, {speeds.VyFlapsUp:0} clean.");
+                    $"with take-off flap, {speeds.VyFlapsUp:0} clean. " +
+                    $"Stall {speeds.VsLanding:0} with landing flap, {speeds.VsClean:0} clean.");
                 return true;
 
             case HotkeyAction.ReadSpeedVLS:

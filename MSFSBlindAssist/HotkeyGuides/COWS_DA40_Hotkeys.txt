@@ -77,7 +77,7 @@ Speeds:
   Shift+2    Manoeuvring, never-exceed and maximum structural cruise
   Shift+3    Take-off and landing flap limits
   Shift+4    Approach, short-field approach and best glide
-  Shift+5    Rotate, and best rate of climb with take-off flap and clean
+  Shift+5    Rotate, best rate of climb, and stall
   Shift+6    Flap limit for the current flap setting
 
 Engine:

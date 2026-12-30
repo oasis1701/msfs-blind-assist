@@ -184,7 +184,7 @@ The table lists the DA40's own output keys and what each reads.
 | L | Flaps: UP, T/O or LDG. |
 | Shift+G | "Fixed gear". |
 | W, Shift+W | Gross weight and centre of gravity, with the maximum: W in pounds, Shift+W in kilograms. |
-| Shift+1 to Shift+6 | The AFM's speeds: Shift+1 best glide, Shift+2 manoeuvring and never-exceed, Shift+3 both flap limits, Shift+4 approach and glide, Shift+5 rotate and climb, Shift+6 the limit for the flaps you have set. |
+| Shift+1 to Shift+6 | The AFM's speeds: Shift+1 best glide, Shift+2 manoeuvring and never-exceed, Shift+3 both flap limits, Shift+4 approach and glide, Shift+5 rotate, climb and stall, Shift+6 the limit for the flaps you have set. |
 | Ctrl+W | The waypoint you are flying to: ident, distance, bearing and time, and the approach, airway, SID or STAR it is on. |
 | D, Shift+D | Distance and time to the destination, and distance and time to the top of descent. D needs the aircraft moving and says "not computed" when it is stopped; Shift+D leaves the time out then, and says "no vertical path computed" when no descent is programmed. |
 

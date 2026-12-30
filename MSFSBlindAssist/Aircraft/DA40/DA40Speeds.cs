@@ -26,6 +26,11 @@ public sealed record DA40Speeds
     public double Vno { get; init; }
     public double Vne { get; init; }
 
+    /// <summary>The stall with landing flap and with the flaps up: where the airspeed tape's white and green bands begin
+    /// (DESIGN SPEED VS0 and VS1, from each airframe's flight_model.cfg). Wings level at maximum mass; a turn raises both.</summary>
+    public double VsLanding { get; init; }
+    public double VsClean { get; init; }
+
     /// <summary>DA40-NG, 2888 lb. AFM section 2 "Limitations".</summary>
     private static readonly DA40Speeds Ng = new()
     {
@@ -39,7 +44,9 @@ public sealed record DA40Speeds
         VfeTakeoff = 110,
         VfeLanding = 98,
         Vno = 130,
-        Vne = 172
+        Vne = 172,
+        VsLanding = 60,
+        VsClean = 66
     };
 
     /// <summary>DA40-XLS, 2646 lb. POH sections 2, 4 and 5 of the AFM.</summary>
@@ -55,7 +62,9 @@ public sealed record DA40Speeds
         VfeTakeoff = 108,
         VfeLanding = 91,
         Vno = 129,
-        Vne = 178
+        Vne = 178,
+        VsLanding = 49,
+        VsClean = 52
     };
 
     public static DA40Speeds For(DA40Variant variant)
