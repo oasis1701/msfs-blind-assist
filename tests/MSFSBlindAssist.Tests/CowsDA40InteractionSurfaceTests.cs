@@ -42,7 +42,7 @@ public class CowsDA40InteractionSurfaceTests
         // One component ID, two aeroplanes. On the NG it is the start key; on the XLS the
         // same component is the five-position ignition key whose START detent cranks.
         ["STARTER"] = "Engine Start: start key (NG). Magnetos: ignition key and starter (XLS)",
-        ["FUEL"] = "Fuel System: fuel pumps (NG); electric fuel pump (XLS)",
+        ["FUEL"] = "Fuel Pumps: fuel pumps and transfer pump (NG); electric fuel pump (XLS)",
         ["FUEL_SELECTOR"] = "Fuel System: fuel valve (NG); left/right/off tank selector (XLS)",
         ["FUEL_WIRE"] = "Fuel System: break the safety wire",
         ["ALTAIR"] = "Ice and Pitot: alternate air",
@@ -60,7 +60,7 @@ public class CowsDA40InteractionSurfaceTests
         ["LIGHT_POS"] = "Lighting Switches: position lights",
         ["LIGHT_STROBE"] = "Lighting Switches: strobes",
         ["LIGHTING"] = "Lighting Switches: the group",
-        ["LIGHTING_Switches_Overhead"] = "Lighting Switches: cabin lights",
+        ["LIGHTING_Switches_Overhead"] = "Cabin Lights: the three switches on the ceiling",
         ["Checklist_Lights"] = "Lighting Switches: instrument and flood brightness",
         ["light_flaps_1"] = "Annunciators: flap position lamps",
         ["light_flaps_2"] = "Annunciators: flap position lamps",
@@ -78,7 +78,7 @@ public class CowsDA40InteractionSurfaceTests
         ["HANDLING_Yokes"] = "Flight Controls: surface positions",
         ["HANDLING_RudderPedals"] = "Flight Controls and Brakes: rudder and toe brakes",
         ["LANDING_GEAR_Switch_ParkingBrake"] = "Brakes: parking brake",
-        ["AP_DISC"] = "Elevator Trim: autopilot disconnect",
+        ["AP_DISC"] = "Stick: autopilot disconnect",
 
         // ---------------- instruments ----------------
         ["Altimeter"] = "Standby Instruments and Ctrl+B: both subscales",
@@ -86,7 +86,7 @@ public class CowsDA40InteractionSurfaceTests
         ["Gyro"] = "Standby Instruments: the standby horizon",
         ["INSTRUMENT_AttitudeIndicator_Knob_1"] = "Standby Instruments: cage the gyro",
         ["INSTRUMENTS"] = "Standby Instruments: the magnetic compass",
-        ["Backup_fix"] = "Standby Instruments: G1000 reversion",
+        ["Backup_fix"] = "Audio: Display Backup, the G1000 reversion",
         ["ALT_STATIC"] = "Ice and Pitot: alternate static valve",
         ["DEICE"] = "Ice and Pitot: pitot heat",
         ["SAFETY"] = "ELT",
@@ -99,7 +99,7 @@ public class CowsDA40InteractionSurfaceTests
         // The GMA 1347 audio panel: its keys, not the brightness knobs alone.
         ["AS1000_MID"] =
             "Audio: COM1 MIC and COM2 MIC (Transmit Radio), COM1, COM2, NAV1, NAV2, DME, ADF, " +
-            "MKR/MUTE, HI SENS; DISPLAY BACKUP on Standby Instruments. Left out: the two " +
+            "MKR/MUTE, HI SENS, DISPLAY BACKUP. Left out: the two " +
             "display BRIGHTNESS knobs (no operational effect for a pilot who cannot see the " +
             "screen), and SPKR, PA, AUX, MAN SQ and PILOT, which the model gives no push node.",
 
