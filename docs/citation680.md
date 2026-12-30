@@ -165,7 +165,7 @@ combo takes its value from the setting through `TryGetLocalControlValue`, and a 
 
 Touchscreen conveniences: a page's own buttons come first and the two bars every page carries
 (radios on top, XPDR / Back / Home / the message slot at the bottom) follow under "Radio bar:" and "Bottom
-bar:" markers — Ctrl+R hides them. A press that relabels its own button ("Nav Source FMS" →
+bar:" markers in their own stop, the Bars list (after the Display and Top strip stops; Enter presses its row). A press that relabels its own button ("Nav Source FMS" →
 "Nav Source LOC1", "Bearing 1 OFF" → "Bearing 1 NAV1") speaks the new label. On MFD Home,
 Map / Traffic / Weather are pane selectors: the first press shows that display in the
 touchscreen's half of the MFD, the second opens its settings. Nav Source on PFD Home CYCLES the
@@ -721,8 +721,8 @@ each from data the definition already holds:
     as the menu opens, so selecting it at once (or one message later) opened the menu silently;
     20 to 100 ms later NVDA reads it every time (NVDA's input/output log, 2026-12-03).
   - The bottom bar's Enter (WT's `enter-button`, relabelled by some pages) is listed with the
-    page's own buttons, never in the bottom bar, so Ctrl+R's hidden bars keep it: with it hidden, a
-    lookup could not be confirmed (2026-12-03).
+    page's own buttons, never in the bottom bar, so a lookup is confirmed in the
+    list it was typed in, not in the Bars stop (2026-12-03).
   - The row under the cursor is spoken whenever it changes, also within a moment of a press,
     unless it reads exactly as the press's read-back (`C680GtcRows.CursorRowChange`). A 1.5 s
     silence after every press hid an ACARS request's "Ready for Import" (2026-12-03). Backspace

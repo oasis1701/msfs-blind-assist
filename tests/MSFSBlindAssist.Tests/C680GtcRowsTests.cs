@@ -117,13 +117,20 @@ public class C680GtcRowsTests
     }
 
     [Fact]
-    public void BarsCanBeHiddenWithoutMovingButtonIndices()
+    public void TheBarsAreSplitFromThePageWithoutMovingButtonIndices()
     {
         var rows = C680GtcRows.Parse(new[] { "Page: Services", "[Music] (disabled)", "[ACARS]", "Radio bar:", "[Audio & Radios]", "[COM1 124.850]", "Bottom bar:", "[Back]", "[Home]", "Knob: center-knob|b" });
         var kept = C680GtcRows.WithoutBars(rows);
         Assert.Equal(new[] { "Page: Services", "[Music] (disabled)", "[ACARS]", "Knob: center-knob|b" }, kept.Select(r => r.Raw).ToArray());
         Assert.Equal(1, kept.Single(r => r.Label == "ACARS").ButtonIndex);
         Assert.Equal(4, rows.Single(r => r.Label == "Back").ButtonIndex);
+
+        // The Bars stop: the two bars with their markers, and nothing of the page or the knobs.
+        var bars = C680GtcRows.Bars(rows);
+        Assert.Equal(new[] { "Radio bar:", "[Audio & Radios]", "[COM1 124.850]", "Bottom bar:", "[Back]", "[Home]" }, bars.Select(r => r.Raw).ToArray());
+        Assert.Equal(4, bars.Single(r => r.Label == "Back").ButtonIndex);
+        Assert.Equal(rows.Count, kept.Count + bars.Count);   // every row is in exactly one of the two
+        Assert.Empty(C680GtcRows.Bars(C680GtcRows.Parse(new[] { "Page: Remove LARGA?", "[OK]", "[Cancel]" })));
     }
 
     [Fact]

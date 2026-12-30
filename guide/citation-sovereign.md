@@ -105,11 +105,10 @@ The Sovereign+ has four touchscreen controllers: an MFD touchscreen and a PFD to
 - Input **Alt+P** (or Ctrl+Shift+R) opens your PFD touchscreen.
 - Input **Alt+Shift+M** (or Ctrl+Shift+M) and **Alt+Shift+P** (or Alt+Shift+R) open the other seat's.
 
-Inside a window, the **Window options** list (Shift+Tab from the touchscreen list) has three lines. Press Enter or Space on one:
+Inside a window, the **Window options** list (Shift+Tab from the touchscreen list) has two lines. Press Enter or Space on one:
 
 - **Switch to the copilot's touchscreen** (or the pilot's) moves the window to the other seat's unit. You hear the new window title.
 - **Freeze screen updates (Ctrl+Space)** holds the list and the Display, as Ctrl+Space does. The line ends "on" while frozen.
-- **Hide radio and bottom bars (Ctrl+R)** hides those two bars, as Ctrl+R does. The line ends "on" while they are hidden.
 
 ### How to use them {#c680-gtc-how}
 
@@ -123,7 +122,7 @@ Inside a window, the **Window options** list (Shift+Tab from the touchscreen lis
 - **Ctrl+F** finds text in the list; **F3** and **Shift+F3** go to the next and previous match.
 - **F2** speaks the page title and its text without the buttons. **F5** re-reads; **Escape** closes.
 - **Ctrl+Space** freezes the list and the Display, so you can review a page that changes every second or so, such as Traffic or a Nearest list. You hear *"Frozen"*: nothing changes or is spoken by itself, **F5** reads once, and your own presses still read their result. **Ctrl+Space** again goes live, and you hear *"Live"*.
-- **Ctrl+R** hides or shows the two bars every page carries: the radio bar at the top, and XPDR, Back, Home and the message button (MSG, CPDLC or ACARS) at the bottom. They are listed after the page's own buttons. INIT, which shows in the bottom bar while the preflight Initialization is not accepted, stays listed with the page's buttons. Your choice is kept for every touchscreen window, also after a restart.
+- **Tab** goes from the touchscreen list to the Display, on an MFD touchscreen the Top strip, and then the **Bars** list: the two bars every page carries, the radio bar at the top, and XPDR, Back, Home and the message button (MSG, CPDLC or ACARS) at the bottom. **Enter** presses the row you are on, and the knob and page keys above work there too. INIT, which shows in the bottom bar while the preflight Initialization is not accepted, is listed with the page's buttons instead.
 
 ### What the rows say {#c680-gtc-rows}
 
@@ -131,7 +130,7 @@ Inside a window, the **Window options** list (Shift+Tab from the touchscreen lis
 - A button starts with the heading it sits under, and on a table page with its column: *"Ignition, L: Normal, selected"* on Propulsion, *"Cockpit: Minus"* on Temperature, *"Lights: Overhead, off"* on Cabin Management. A value beside a named setting says the setting: *"Track Vector: 60 seconds"*, *"COM1: MIC, on"*. A button that is only a picture is named by it, for example *"Direct To"* on Active Flight Plan.
 - A button that steps a value says the new value, for example *"Cockpit slider: 30%. Selected: 22 ° C"* after *"Cockpit: Plus"* on Temperature. At its stop it says the button's name again.
 - A caption reads with its value: *"BRG: 182 °"*, *"Status: Ready To Execute"*. A list under column headings reads each value with its heading, for example on Nearest Airport *"BRG 182°, DIS 0.6 NM, APPR/RWY ILS 11129 FT, MYNN Lynden Pindling Intl"*. A slider reads where it sits, for example *"Cabin Rate slider: 17%, at Normal"*. A NOTAM message reads one NOTAM per row.
-- While a popup is open, such as Audio and Radios or a keypad, only the popup and the two bars are listed, and the page title is the popup's.
+- While a popup is open, such as Audio and Radios or a keypad, only the popup is listed, with the two bars in the Bars list, and the page title is the popup's.
 - When the row you are on changes by itself, its new text is spoken.
 - On **Active Flight Plan**, each leg is one row, for example *"ABEGI, at or below 4000 feet, angle -3.00 degrees, at 220 knots"*. *"Predicted"* is VNAV's own estimate, not a constraint, and *"not designated"* is a constraint VNAV will not fly. A leg's row ends *"(menu)"*: press the Applications key, or Shift+F10, to choose its Altitude or its Speed and angle box. Enter on a leg opens its waypoint options.
 - From Utilities, Initialization, the Weight and Fuel and Takeoff Data pages show Next instead of Home in the bottom bar. Use Back, Ctrl+Backspace, to leave them.

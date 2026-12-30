@@ -757,12 +757,11 @@ Full explanations: [Skyward Citation Sovereign+](citation-sovereign.md). "Your s
 - **Up/Down** — Read; **Enter** presses. Letters and digits press the on-screen keys; **Ctrl+V** types the clipboard.
 - **Ctrl+Left/Right** — Choose a knob. **Ctrl+Up/Down** — Turn it; with **Shift**, the outer ring. **Ctrl+Enter** — Push; **Ctrl+Shift+Enter** — Push and hold.
 - **Ctrl+Home** Home, **Ctrl+Backspace** Back, **Ctrl+G** the message button (MSG, CPDLC or ACARS). **Alt+arrows** — Pan the map.
-- **Ctrl+R** — Hide or show the radio and bottom bars.
 - **Ctrl+Space** — Freeze the list and the Display, or go live again.
-- **Shift+Tab** from the list — The Window options list: switch side, freeze, hide bars.
+- **Shift+Tab** from the list — The Window options list: switch side, freeze.
 - **Applications key** or **Shift+F10** — A flight plan leg's Altitude and Speed and angle boxes.
 - **Ctrl+F**, **F3**, **Shift+F3** — Find. **F2** — Page title and text. **F5** — Re-read. **Escape** — Close.
-- **Tab** — To the Display list (then, on an MFD touchscreen, the Top strip, then Window options). In Display, **Page Up/Down** scroll the Flight Plan Text inset and **Enter** expands an airway.
+- **Tab** — To the Display list, then (on an MFD touchscreen) the Top strip, then the Bars list (the radio bar and the bottom bar; **Enter** presses a row), then Window options. In Display, **Page Up/Down** scroll the Flight Plan Text inset and **Enter** expands an airway.
 
 ### Other windows {#other-windows-c680}
 

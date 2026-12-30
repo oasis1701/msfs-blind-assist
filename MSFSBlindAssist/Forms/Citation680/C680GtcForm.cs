@@ -16,11 +16,11 @@ namespace MSFSBlindAssist.Forms.Citation680;
 /// on-screen keys; Ctrl+Left/Right walk the knobs the label bar names and Ctrl+Up/Down turn the
 /// selected one (Shift: the outer ring), Ctrl+Enter / Ctrl+Shift+Enter push / hold it, each turn
 /// speaking what it changed; Alt+arrows pan the map; Ctrl+Home / Ctrl+Backspace / Ctrl+G
-/// press Home / Back / MSG; Ctrl+R hides or shows the two persistent bars (radios, XPDR / Back /
-/// Home / MSG) every page carries; Ctrl+Space freezes the list and Display; F2 speaks the page title and its text; F5
+/// press Home / Back / MSG; the two persistent bars every page carries (radios, XPDR / Back / Home / MSG) are
+/// their own stop, the Bars list, where Enter presses the row; Ctrl+Space freezes the list and Display; F2 speaks the page title and its text; F5
 /// re-reads; Escape closes. The Window options list (one stop, Enter or Space does the selected line) holds the window's
 /// switches: the side line swaps the window to the other seat's unit (PFD GTC 1 or 4, MFD GTC 2 or 3), and the
-/// freeze and bars lines do what Ctrl+Space and Ctrl+R do.
+/// freeze line does what Ctrl+Space does.
 /// The Display stop reads, live, the display this touchscreen drives: the MFD half it controls (the pane the
 /// touchscreen itself names, <see cref="C680DisplayText.MfdSide"/>) or its seat's PFD; on an MFD touchscreen the Top
 /// strip stop reads the MFD's navigation data bar. In Display, Page Up / Page Down scroll what the display shows
@@ -62,7 +62,11 @@ public sealed class C680GtcForm : Form
     private readonly IntPtr _previousWindow;
     private readonly DisplayListBox _list;
     private readonly ListBox _options;
-    private const int SideOption = 0, FreezeOption = 1, BarsOption = 2;
+    private const int SideOption = 0, FreezeOption = 1;
+    // The two bars every page carries, as their own stop after the displays (the user's decision, 2026-12-30:
+    // a stop, not a Ctrl+R switch that hid them).
+    private readonly DisplayListBox _bars;
+    private IReadOnlyList<C680GtcRows.GtcRow> _barRows = Array.Empty<C680GtcRows.GtcRow>();
     private CoherentDisplayClient? _client;
     private IReadOnlyList<C680GtcRows.GtcRow> _rows = Array.Empty<C680GtcRows.GtcRow>();   // the listed rows: no knobs
     private IReadOnlyList<C680GtcRows.GtcRow> _knobs = Array.Empty<C680GtcRows.GtcRow>();
@@ -97,8 +101,6 @@ public sealed class C680GtcForm : Form
     // Nearest lists change every second or so). Nothing updates or speaks by itself; F5 reads once, and a press, turn or
     // typed key still reads its own result. The same key goes live again.
     private bool _frozen;
-    // Ctrl+R's choice, saved: a window opened later starts with it (the user's ask, 2026-12-07).
-    private bool _hideBars = MSFSBlindAssist.Settings.SettingsManager.Current.C680TouchscreenBarsHidden;
 
     /// <summary>The touchscreen this window holds now (GTC 1 to 4): the First Officer's touchscreen tests run over this
     /// window's own socket when it holds theirs ([C680-4], DBG-9).</summary>
@@ -122,16 +124,21 @@ public sealed class C680GtcForm : Form
         _options = new ListBox
         {
             Location = new Point(12, 4), Size = new Size(520, 38), IntegralHeight = false,
-            AccessibleName = "Window options", TabIndex = 3,
+            AccessibleName = "Window options", TabIndex = 4,
         };
-        _options.Items.AddRange(new object[] { "", "", "" });
+        _options.Items.AddRange(new object[] { "", "" });
         _options.SelectedIndex = 0;
         SyncOptions();
 
         _list = new DisplayListBox
         {
-            Location = new Point(12, 44), Size = new Size(520, 520), Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left,
+            Location = new Point(12, 44), Size = new Size(520, 380), Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left,
             AccessibleName = "Touchscreen", SuppressTypeAhead = true, TabIndex = 0
+        };
+        _bars = new DisplayListBox
+        {
+            Location = new Point(12, 436), Size = new Size(520, 128), Anchor = AnchorStyles.Bottom | AnchorStyles.Left,
+            AccessibleName = "Bars", Name = "Bars", SuppressTypeAhead = true, TabIndex = 3
         };
         _display = new DisplayListBox
         {
@@ -140,7 +147,7 @@ public sealed class C680GtcForm : Form
             AccessibleName = "Display", Name = "Display", TabIndex = 1, SelectFirstOnPopulate = true
         };
         _display.SetText($"Reading the {(isMfd ? "MFD" : "PFD")}…");
-        Controls.Add(_options); Controls.Add(_list); Controls.Add(_display);
+        Controls.Add(_options); Controls.Add(_list); Controls.Add(_bars); Controls.Add(_display);
         if (isMfd && feed.TopStrip != null)
         {
             _topStrip = new DisplayListBox
@@ -373,6 +380,15 @@ public sealed class C680GtcForm : Form
     {
         _list.SetText($"{(_isMfd ? "MFD" : "PFD")} touchscreen, {state}");
         if (_list.Items.Count > 0) _list.SelectedIndex = 0;
+        _barRows = Array.Empty<C680GtcRows.GtcRow>();
+        ShowNoBars(state);
+    }
+
+    /// <summary>The Bars stop with nothing to list: one selected line saying why, as the touchscreen list does.</summary>
+    private void ShowNoBars(string state)
+    {
+        _bars.SetText($"Bars, {state}");
+        if (_bars.Items.Count > 0) _bars.SelectedIndex = 0;
     }
 
     private string WindowTitle() => $"{(_isMfd ? "MFD" : "PFD")} Touchscreen, {_seat} side";
@@ -391,6 +407,8 @@ public sealed class C680GtcForm : Form
             bool wasOff = _screenOff;
             int selBefore = _list.SelectedIndex;
             var rowBefore = RowAt(selBefore);
+            int barBefore = _bars.SelectedIndex;
+            var barRowBefore = BarAt(barBefore);
             string titleBefore = C680GtcRows.TitleOf(_rows);
             string layerBefore = C680GtcRows.LayerOf(_page);
             ApplyRows(rows);
@@ -403,6 +421,12 @@ public sealed class C680GtcForm : Form
             // "Ready for Import"): speak its new text once, unless it is the press read-back just
             // spoken. A time window after every press silenced this change, which came within 1.5 s
             // of the request (live, 2026-12-03).
+            // In the Bars stop it is the bar row under the cursor (a COM frequency tuned from elsewhere).
+            else if (_everConnected && !_screenOff && _bars.Focused)
+            {
+                string said = _bars.SelectedIndex == barBefore ? C680GtcRows.CursorRowChange(barRowBefore, BarAt(barBefore), JustSpoken()) : "";
+                if (said.Length > 0 && speaks) _announcer.Announce(said);
+            }
             else if (_everConnected && !_screenOff && C680GtcRows.TitleOf(_rows) == titleBefore && _list.SelectedIndex == selBefore)
             {
                 string said = C680GtcRows.CursorRowChange(rowBefore, RowAt(selBefore), JustSpoken());
@@ -421,6 +445,8 @@ public sealed class C680GtcForm : Form
     }
 
     private C680GtcRows.GtcRow? RowAt(int i) => i >= 0 && i < _rows.Count ? _rows[i] : null;
+
+    private C680GtcRows.GtcRow? BarAt(int i) => i >= 0 && i < _barRows.Count ? _barRows[i] : null;
 
     private string JustSpoken() => DateTime.UtcNow - _justSpokenAt <= OwnChangeWindow ? _justSpoken : "";
 
@@ -506,7 +532,16 @@ public sealed class C680GtcForm : Form
         string oldLayer = C680GtcRows.LayerOf(_page), newLayer = C680GtcRows.LayerOf(parsed);
         _knobs = C680GtcRows.Knobs(parsed);
         _page = parsed;
-        _rows = C680GtcRows.Listed(_hideBars ? C680GtcRows.WithoutBars(parsed) : parsed, parsed);
+        _rows = C680GtcRows.Listed(C680GtcRows.WithoutBars(parsed), parsed);
+        // The bars are on every page: the Bars cursor stays on its row number through a page change.
+        _barRows = C680GtcRows.Bars(parsed);
+        int keepBar = _bars.SelectedIndex;
+        if (_barRows.Count == 0) ShowNoBars("none on this page");
+        else
+        {
+            _bars.SetLines(_barRows.Select(r => r.Display).ToList());
+            if (_bars.SelectedIndex < 0) _bars.SelectedIndex = Math.Clamp(keepBar, 0, _bars.Items.Count - 1);
+        }
         string newTitle = C680GtcRows.TitleOf(_rows);
         int keep = _list.SelectedIndex;
         _list.SetLines(_rows.Select(r => r.Display).ToList());
@@ -591,7 +626,6 @@ public sealed class C680GtcForm : Form
             if (!Gone(client)) _announcer.AnnounceImmediate(C680GtcRows.PageSummary(_rows));
             return;
         }
-        if (e.KeyData == (Keys.Control | Keys.R)) { e.Handled = true; await ToggleBars(); return; }
         if (e.KeyData == (Keys.Control | Keys.F)) { e.Handled = true; e.SuppressKeyPress = true; AskFind(); return; }
         if (e.KeyData == Keys.Apps || e.KeyData == (Keys.Shift | Keys.F10)) { e.Handled = true; e.SuppressKeyPress = true; await ShowRowMenu(); return; }
         if (e.KeyCode == Keys.F3 && !e.Control && !e.Alt) { e.Handled = true; FindNext(forward: !e.Shift); return; }
@@ -614,13 +648,15 @@ public sealed class C680GtcForm : Form
         // row, and Enter on Find used to press it instead (the user's choice, 2026-12-03).
         if (e.KeyData == Keys.Enter)
         {
-            int i = _list.SelectedIndex;
-            if (i >= 0 && i < _rows.Count && _rows[i].Kind == C680GtcRows.Kind.Button)
+            bool inBars = _bars.Focused;
+            var from = inBars ? _barRows : _rows;
+            int i = inBars ? _bars.SelectedIndex : _list.SelectedIndex;
+            if (i >= 0 && i < from.Count && from[i].Kind == C680GtcRows.Kind.Button)
             {
                 e.Handled = true; e.SuppressKeyPress = true;
-                var b = _rows[i];
+                var b = from[i];
                 if (!b.Enabled) { _announcer.AnnounceImmediate(b.Label + " is disabled"); return; }
-                await Act(FormattableString.Invariant($"__MSFSBA_GTC.click({b.ButtonIndex}, {Js(b.Label)})"), b.Label, pressedIndex: i);
+                await Act(FormattableString.Invariant($"__MSFSBA_GTC.click({b.ButtonIndex}, {Js(b.Label)})"), b.Label, pressedIndex: i, inBars: inBars);
                 return;
             }
         }
@@ -681,13 +717,14 @@ public sealed class C680GtcForm : Form
         _announcer.AnnounceImmediate("The touchscreen did not answer");
     }
 
-    private async Task<bool> Act(string expr, string spoken, bool speak = true, bool speakTitleChange = true, int pressedIndex = -1, int settleMs = PressSettleMs)
+    private async Task<bool> Act(string expr, string spoken, bool speak = true, bool speakTitleChange = true, int pressedIndex = -1, int settleMs = PressSettleMs, bool inBars = false)
     {
         var client = _client;
         if (client == null) return false;
         _actingCount++;
-        int countBefore = _rows.Count;
-        var rowsBefore = _rows;
+        // A press in the Bars stop is read back against the bars' own rows (COM1's MIC, MON), and leaves the touchscreen cursor alone.
+        var rowsBefore = inBars ? _barRows : _rows;
+        int countBefore = rowsBefore.Count;
         string layerBefore = C680GtcRows.LayerOf(_page);
         try
         {
@@ -718,7 +755,7 @@ public sealed class C680GtcForm : Form
             string layer = C680GtcRows.LayerOf(_page);
             // The pressed button still on the same layer (a tab, a toggle): the cursor stays on it, wherever its page
             // moved it (C680GtcRows.PressedRowAfter). A popup that opened or closed starts at its top, as before.
-            if (layer == layerBefore)
+            if (layer == layerBefore && !inBars)
             {
                 int stay = C680GtcRows.PressedRowAfter(rowsBefore, pressedIndex, _rows);
                 if (stay >= 0 && stay < _list.Items.Count) _list.SelectedIndex = stay;
@@ -728,7 +765,7 @@ public sealed class C680GtcForm : Form
             if (titleChanged && speakTitleChange) SayResult(title);
             else if (!speakTitleChange) { /* typed key: the screen reader already spoke the keystroke */ }
             else if (popupText.Length > 0) SayResult(popupText);
-            else SayResult(C680GtcRows.SpokenAfterPress(_rows, pressedIndex, spoken, countBefore, layer == layerBefore ? rowsBefore : null));
+            else SayResult(C680GtcRows.SpokenAfterPress(inBars ? _barRows : _rows, pressedIndex, spoken, countBefore, layer == layerBefore ? rowsBefore : null));
             return true;
         }
         finally { _actingCount--; }
@@ -748,15 +785,14 @@ public sealed class C680GtcForm : Form
 
     private static C680Seat.Side Other(C680Seat.Side s) => s == C680Seat.Side.Copilot ? C680Seat.Side.Pilot : C680Seat.Side.Copilot;
 
-    /// <summary>The Window options as the window stands: the side option names the side it switches to, the two
-    /// switches say on or off.</summary>
+    /// <summary>The Window options as the window stands: the side option names the side it switches to, the
+    /// freeze switch says on or off.</summary>
     private void SyncOptions()
     {
         int selected = _options.SelectedIndex;
         _options.BeginUpdate();
         _options.Items[SideOption] = Other(_seat) == C680Seat.Side.Copilot ? "Switch to the copilot's touchscreen" : "Switch to the pilot's touchscreen";
         _options.Items[FreezeOption] = $"Freeze screen updates (Ctrl+Space): {(_frozen ? "on" : "off")}";
-        _options.Items[BarsOption] = $"Hide radio and bottom bars (Ctrl+R): {(_hideBars ? "on" : "off")}";
         _options.SelectedIndex = selected;
         _options.EndUpdate();
     }
@@ -768,7 +804,6 @@ public sealed class C680GtcForm : Form
         {
             case SideOption: SwitchSeat(); return Task.CompletedTask;
             case FreezeOption: return ToggleFrozen();
-            case BarsOption: return ToggleBars();
             default: return Task.CompletedTask;
         }
     }
@@ -788,18 +823,6 @@ public sealed class C680GtcForm : Form
         Connect();
         _ = RefreshDisplayAsync();
         _announcer.AnnounceImmediate(WindowTitle());
-    }
-
-    /// <summary>Ctrl+R or the bars button: hide or show the radio and bottom bars, saved for later windows.</summary>
-    private async Task ToggleBars()
-    {
-        _hideBars = !_hideBars;
-        SyncOptions();
-        MSFSBlindAssist.Settings.SettingsManager.Current.C680TouchscreenBarsHidden = _hideBars;
-        MSFSBlindAssist.Settings.SettingsManager.Save();
-        if (_client is { } client) await Reread(client);
-        if (IsDisposed) return;
-        _announcer.AnnounceImmediate(_hideBars ? "Radio and bottom bars hidden" : "Radio and bottom bars shown");
     }
 
     /// <summary>
@@ -921,8 +944,8 @@ public sealed class C680GtcForm : Form
         }
         var selected = _knobs[at];
         _knobKind = selected.KnobKind;
-        // Compared on the whole page, the bars included: with Ctrl+R's bars hidden the radio's STBY row is in no list
-        // row, and a COM knob turn fell back to the knob's name (2026-12-07).
+        // Compared on the whole page, the bars included: the radio's STBY row is in the Bars list, never
+        // the touchscreen list, and a COM knob turn fell back to the knob's name (2026-12-07).
         var before = _page;
         if (command is "push" or "hold")
         {
@@ -965,8 +988,8 @@ public sealed class C680GtcForm : Form
         }
         var selected = _knobs[at];
         _knobKind = selected.KnobKind;
-        // Compared on the whole page, the bars included: with Ctrl+R's bars hidden the radio's STBY row is in no list
-        // row, and a COM knob turn fell back to the knob's name (2026-12-07).
+        // Compared on the whole page, the bars included: the radio's STBY row is in the Bars list, never
+        // the touchscreen list, and a COM knob turn fell back to the knob's name (2026-12-07).
         var before = _page;
         // A map knob turn changes the display's range, not the touchscreen page: the range before it, to say the new one.
         bool mapKnob = selected.KnobKind == "map-knob";

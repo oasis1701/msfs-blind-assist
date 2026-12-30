@@ -404,8 +404,6 @@ public class UserSettings
         /// <summary>Sovereign+ crew seat: 1 = Pilot, 2 = Copilot. Which touchscreens the windows open on and which PFD the altimeter reads.</summary>
         public int C680CrewSeat { get; set; } = 1;
 
-        /// <summary>Sovereign+ touchscreen windows: the radio and bottom bars hidden (Ctrl+R), kept for every window opened after.</summary>
-        public bool C680TouchscreenBarsHidden { get; set; }
 
         // FlyByWire A32NX Monitor Manager — variable keys the user has un-checked in
         // FlyByWireA320MonitorManagerForm. Consulted (and ECAM-memo sentinel honoured)

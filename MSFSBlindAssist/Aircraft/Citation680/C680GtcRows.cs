@@ -203,6 +203,23 @@ public static class C680GtcRows
     }
 
     /// <summary>
+    /// The two persistent bars alone, as the window's Bars stop lists them: each marker row ("Radio bar:", "Bottom
+    /// bar:") and the rows under it, up to the knob rows; what <see cref="WithoutBars"/> leaves out. Button indices
+    /// are the agent's, so a row here presses the right button. Empty on a page that shows no bar.
+    /// </summary>
+    public static IReadOnlyList<GtcRow> Bars(IReadOnlyList<GtcRow> rows)
+    {
+        var list = new List<GtcRow>(); bool inBar = false;
+        foreach (var r in rows)
+        {
+            if (r.Kind == Kind.Text && (r.Raw == "Radio bar:" || r.Raw == "Bottom bar:")) inBar = true;
+            if (r.Kind == Kind.Knob) inBar = false;
+            if (inBar) list.Add(r);
+        }
+        return list;
+    }
+
+    /// <summary>
     /// After a press that left the page title unchanged, what to speak: the button's NEW label when
     /// the row at the pressed index is a button whose label moved ("Nav Source FMS" → "Nav Source
     /// LOC1", "Bearing 1 OFF" → "Bearing 1 NAV1"), else the label that was pressed.

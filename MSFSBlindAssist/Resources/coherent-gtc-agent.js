@@ -553,10 +553,10 @@
   // XPDR, squawk, Back, Home, MSG, Full/Half). They are listed AFTER the page's own buttons, each
   // under its own marker row, so the page content comes first (measured 2026-09-10).
   // The bar's Enter (WT's `enter-button`, labelled by the page through enterButtonLabel) belongs to
-  // the page that shows it, so it is listed with the page's buttons and Ctrl+R's hidden bars never
-  // take it away: a lookup could not be confirmed with the bars hidden (live, 2026-12-03).
-  // So is INIT (WT's `init-button`, in Home's slot while the preflight Initialization is not accepted): with the bars
-  // hidden an Initialization left open showed nowhere (the user, 2026-12-14). Both are WT's own class names for the
+  // the page that shows it, so it is listed with the page's buttons, never in the window's Bars
+  // stop: a lookup is confirmed where it was typed (live, 2026-12-03).
+  // So is INIT (WT's `init-button`, in Home's slot while the preflight Initialization is not accepted): an
+  // Initialization left open shows on the page it belongs to (the user, 2026-12-14). Both are WT's own class names for the
   // page's buttons in the bar, never labels.
   function barOf(e) {
     if (ancestorWith(e, "enter-button") || ancestorWith(e, "init-button")) return "";
