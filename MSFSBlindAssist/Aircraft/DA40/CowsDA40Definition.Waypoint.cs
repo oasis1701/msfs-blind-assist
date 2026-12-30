@@ -54,8 +54,6 @@ public partial class CowsDA40Definition
 
     private void StopWaypointSequencer() => _waypoints?.Stop();
 
-    private string ComposeWaypointReadout() => Waypoints.ComposeWaypointReadout();
-
     private string ComposeDestinationReadout() => Waypoints.ComposeDestinationReadout();
 
     private string ComposeTopOfDescentReadout(SimConnectManager simConnect) =>

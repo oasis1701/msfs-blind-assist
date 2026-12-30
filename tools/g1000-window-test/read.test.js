@@ -942,3 +942,69 @@ test('the checklist page\'s boxes and its next button are named though the model
   assert.deepStrictEqual(r.lines.map(l => [l.text, l.kind]), [['Checklist group: NORMAL', 'combo'], ['Checklist: BEFORE START', 'combo'],
     ['Fuel pumps ... ON', 'check'], ['Go to Next Checklist?', 'button']]);
 });
+
+// ---- the segment of the leg being flown (A.M.activeLeg), for the passing call and Ctrl+W
+
+/** The plan of KSAF to KABQ on V263 and the ILS 08. FmsUtils here gives a name's parts as garminsdk's does. */
+function route(o) {
+  const g = F.start('PFD'), asked = g.asked = [];
+  const icao = ident => ({ type: 'A', region: '', airport: '', ident });
+  const airports = {
+    KSAF: { departures: [{ name: 'POAKE3' }] }, KABQ: { arrivals: [{ name: 'LZZRD4' }],
+      approaches: [{ type: 'ILS', runway: '08' }, { type: 'RNAV', subtype: 'GPS', suffix: 'Y', runway: '08', flags: 'LPV' }] }
+  };
+  const segments = [['Departure', undefined, ['RW33', 'SAF']], ['Enroute', undefined, ['HEGMI']], ['Enroute', 'V263.ABQ', ['ZIASE', 'ABQ']],
+    ['Arrival', undefined, ['LZZRD']], ['Approach', undefined, ['CMSTR', 'RW08', 'MISSD']], ['Destination', undefined, ['KABQ']], ['RandomDirectTo', undefined, ['PNM']]];
+  const legs = segments.flatMap(([, , names], i) => names.map(name => ({ name, i })));
+  const plan = g.plan = { activeLateralLeg: 0, length: legs.length, getLeg: n => legs[n], getSegmentIndex: n => legs[n].i,
+    getSegment: i => ({ segmentType: segments[i][0], airway: segments[i][1] }), originAirportIcao: icao('KSAF'), destinationAirportIcao: icao('KABQ'),
+    procedureDetails: Object.assign({ departureIndex: 0, arrivalIndex: 0, arrivalFacilityIcaoStruct: icao('KABQ'), approachIndex: 0, approachTransitionIndex: 0 }, o) };
+  g.inst = g.doc.querySelector('wtg1000-pfd');
+  g.inst.planner = { hasActiveFlightPlan: () => true, getActiveFlightPlan: () => plan };
+  g.inst.fms = { facLoader: { getFacility: (type, i) => { asked.push(type + ' ' + i.ident); return g.fails ? Promise.reject(new Error('no')) : Promise.resolve(airports[i.ident]); } } };
+  g.window.msfssdk = { FacilityType: { Airport: 'APT' } };
+  g.window.garminsdk = { FmsUtils: { getApproachFromPlan: (p, a) => a.approaches[p.procedureDetails.approachIndex], getApproachNameAsParts: a => a,
+    isVtfApproachLoaded: p => p.procedureDetails.approachTransitionIndex === -1 } };
+  g.fly = name => { plan.activeLateralLeg = legs.findIndex(l => l.name === name); return g.A.M.activeLeg(); };
+  g.loaded = async () => { g.A.M.activeLeg(); await new Promise(r => setImmediate(r)); };
+  return g;
+}
+
+test('a leg comes with the leg before it and the short name of its own segment, from one read', async () => {
+  const g = route();
+  assert.equal(g.fly('HEGMI'), 'SAF|HEGMI|', 'plain Enroute is no name');
+  assert.equal(g.fly('CMSTR'), 'LZZRD|CMSTR|?', 'the airport is still being loaded');
+  await g.loaded();
+  assert.equal(g.fly('SAF'), 'RW33|SAF|POAKE3');
+  assert.equal(g.fly('ZIASE'), 'HEGMI|ZIASE|V263');
+  assert.equal(g.fly('LZZRD'), 'ABQ|LZZRD|LZZRD4');
+  assert.equal(g.fly('CMSTR'), 'LZZRD|CMSTR|ILS 08');
+  assert.equal(g.fly('MISSD'), 'RW08|MISSD|ILS 08', 'a missed approach leg is in the approach');
+  assert.equal(g.fly('KABQ'), 'MISSD|KABQ|');
+  assert.equal(g.fly('PNM'), 'KABQ|PNM|', 'an off-route Direct-To');
+  assert.deepStrictEqual(g.asked, ['APT KSAF', 'APT KABQ'], 'each airport is loaded once');
+});
+
+test('the approach\'s name is spaced, without the minimums, and says vectors to final', async () => {
+  const g = route({ approachIndex: 1, approachTransitionIndex: -1 });
+  await g.loaded();
+  assert.equal(g.fly('CMSTR'), 'LZZRD|CMSTR|VTF RNAV GPS Y 08');
+  g.plan.procedureDetails.approachTransitionIndex = 0;
+  assert.equal(g.fly('CMSTR'), 'LZZRD|CMSTR|RNAV GPS Y 08');
+});
+
+test('no procedure is no name, and an airport that cannot be loaded is unknown, not none', async () => {
+  let g = route({ departureIndex: -1, approachIndex: -1 });
+  await g.loaded();
+  assert.equal(g.fly('SAF'), 'RW33|SAF|', 'Origin - KSAF');
+  assert.equal(g.fly('CMSTR'), 'LZZRD|CMSTR|');
+  g = route();
+  g.fails = true;
+  await g.loaded();
+  assert.equal(g.fly('CMSTR'), 'LZZRD|CMSTR|?');
+  delete g.inst.fms;
+  g.installAgain();
+  assert.equal(g.fly('CMSTR'), 'LZZRD|CMSTR|?', 'the names still come');
+  g.inst.planner.hasActiveFlightPlan = () => false;
+  assert.equal(g.A.M.activeLeg(), '||');
+});

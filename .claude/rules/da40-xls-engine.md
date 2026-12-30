@@ -37,4 +37,4 @@ Loaded with the XLS Lycoming code. Background: docs/da40-xls-variables.md. Full 
 - [DA40X-12] The mag-check drop is read when the needle settles (`DA40MagnetoSettle`: no move over 10 RPM for 1.5 s, at least 2 s, at most 8 s), never at a fixed time, against the BOTH sample from before the key's own batch (`BaselineRpm`): live, 90 was spoken for 120. Full: docs/invariants/da40-xls-engine.md#da40x-12
 
 Mirrored from da40-avionics.md (it governs `FahrenheitDifferenceText` in CowsDA40Definition.Units.cs, called from the Xls mixture rows; change it there and here together):
-- [DA40A-23] A temperature DIFFERENCE (the lean-assist drop below a peak, the EGT spread) renders through `FahrenheitDifferenceText`, scaled by 5/9 and never offset by 32; `TryUnitText` converts absolute readings only. Full: docs/invariants/da40-avionics.md#da40a-23
+- [DA40A-23] A temperature DIFFERENCE renders through `FahrenheitDifferenceText`, scaled by 5/9 and never offset by 32; `TryUnitText` converts absolute readings only. Full: docs/invariants/da40-avionics.md#da40a-23

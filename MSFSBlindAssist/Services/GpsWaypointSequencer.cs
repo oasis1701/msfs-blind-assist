@@ -63,7 +63,13 @@ public static class GpsWaypointSequencer
         public bool HasGeometry { get; init; }
         /// <summary>The waypoint just passed, empty unless this frame IS a passing.</summary>
         public string PassedId { get; init; }
+        /// <summary>What to say of the part of the flight plan the waypoint is in ("ILS 08", "V263"), after everything
+        /// else; null or empty for nothing. <see cref="Read"/> never sets it: the stock G1000's composer does
+        /// (G1000Waypoints), and an aircraft that does not keeps its wording.</summary>
+        public string? Segment { get; init; }
     }
+
+    private static string SegmentText(Reading r) => string.IsNullOrEmpty(r.Segment) ? "" : ", " + r.Segment;
 
     /// <summary>
     /// Reads one frame against the previous TO-waypoint. <paramref name="previousNextId"/> is
@@ -128,8 +134,8 @@ public static class GpsWaypointSequencer
         string next = r.NextId.Length == 0
             ? string.Empty
             : r.HasGeometry
-                ? $" Next {Spell(r.NextId)}, {(distance ?? DefaultDistance)(r.DistanceNm)}."
-                : $" Next {Spell(r.NextId)}.";
+                ? $" Next {Spell(r.NextId)}, {(distance ?? DefaultDistance)(r.DistanceNm)}{SegmentText(r)}."
+                : $" Next {Spell(r.NextId)}{SegmentText(r)}.";
         return $"Passing {Spell(r.PassedId)}.{next}";
     }
 
@@ -152,13 +158,13 @@ public static class GpsWaypointSequencer
         if (r.NextId.Length == 0)
         {
             return r.HasGeometry
-                ? $"Unnamed leg, {(distance ?? DefaultDistance)(r.DistanceNm)}, bearing {r.BearingDeg:000}."
+                ? $"Unnamed leg, {(distance ?? DefaultDistance)(r.DistanceNm)}, bearing {r.BearingDeg:000}{SegmentText(r)}."
                 : "No active waypoint.";
         }
 
         // The fix is known, the geometry is not. Naming it is still worth saying - it answers
         // "what am I going to next" - but the numbers must not be invented from the zeros.
-        if (!r.HasGeometry) return $"{Spell(r.NextId)}, distance not computed.";
+        if (!r.HasGeometry) return $"{Spell(r.NextId)}, distance not computed{SegmentText(r)}.";
 
         string text = $"{Spell(r.NextId)}, {(distance ?? DefaultDistance)(r.DistanceNm)}, bearing {r.BearingDeg:000}";
         if (r.EteSeconds >= 1)
@@ -168,7 +174,7 @@ public static class GpsWaypointSequencer
                 ? $", {minutes} minute{(minutes == 1 ? "" : "s")}"
                 : ", less than a minute";
         }
-        return text + ".";
+        return text + SegmentText(r) + ".";
     }
 
     /// <summary>

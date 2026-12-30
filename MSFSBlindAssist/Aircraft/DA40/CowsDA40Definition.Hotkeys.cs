@@ -668,7 +668,7 @@ public partial class CowsDA40Definition
                 return true;
 
             case HotkeyAction.ReadNDWaypoint:
-                announcer.AnnounceImmediate(ComposeWaypointReadout());
+                _ = Waypoints.SayWaypointAsync(announcer);   // reads the plan first, some 12 ms
                 return true;
 
             // W in pounds and Shift+W in kilograms, each with the centre of gravity: the

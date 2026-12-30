@@ -150,11 +150,20 @@ internal sealed class G1000Waypoints
     /// them - a momentarily stale ident is worth far more than a passing call that vanishes
     /// whenever the pilot opens a display.
     /// </summary>
-    private string _legNext = "";
-    private string _legPrev = "";
+    /// <param name="Segment">The part of the flight plan the active leg is in, "ILS 08" or "V263"
+    /// (<c>A.M.segmentName</c>): "" for one the G1000 gives no name, null while it cannot be told.</param>
+    /// <remarks>One object per read, so that a waypoint is never given the segment of another moment.</remarks>
+    private sealed record Legs(string Prev, string Next, string? Segment, DateTime ReadAt);
+
+    private volatile Legs? _legs;
     private DateTime _legAskedAt = DateTime.MinValue;
-    private DateTime _legReadAt = DateTime.MinValue;
-    private int _legBusy;
+
+    /// <summary>The leg read running, or the last one.</summary>
+    internal Task LegRead { get; private set; } = Task.CompletedTask;
+    private int _attached;
+
+    internal Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
+    internal Func<int, Task> Wait { get; set; } = Task.Delay;
 
     /// <summary>How often to ask the display for the leg names. They change on sequencing only.</summary>
     private const int LegPollMs = 1500;
@@ -176,20 +185,20 @@ internal sealed class G1000Waypoints
     private const int LegFreshMs = LegPollMs * 3;
 
     /// <summary>
-    /// False once the plan-sourced names are too old to outrank the live SimVar. They are then
-    /// passed as null, which <see cref="GpsWaypointSequencer.Read"/> takes as "fall back".
+    /// Null once the plan-sourced names are too old to outrank the live SimVar, which
+    /// <see cref="GpsWaypointSequencer.Read"/> takes as "fall back".
     /// </summary>
-    private bool LegNamesAreFresh =>
-        _legReadAt != DateTime.MinValue &&
-        (DateTime.UtcNow - _legReadAt).TotalMilliseconds <= LegFreshMs;
+    private Legs? FreshLegs => _legs is { } legs && (Now() - legs.ReadAt).TotalMilliseconds <= LegFreshMs ? legs : null;
 
+    /// <summary>On the UI thread, as the GPS frames and the keys are.</summary>
     private void RequestActiveLegNames(bool force = false)
     {
-        if (!force && (DateTime.UtcNow - _legAskedAt).TotalMilliseconds < LegPollMs) return;
-        if (Interlocked.Exchange(ref _legBusy, 1) == 1) return;
-        _legAskedAt = DateTime.UtcNow;
+        if (!force && (Now() - _legAskedAt).TotalMilliseconds < LegPollMs) return;
+        if (!LegRead.IsCompleted) return;
+        _legAskedAt = Now();
+        int attached = _attached;
 
-        _ = Task.Run(async () =>
+        LegRead = Task.Run(async () =>
         {
             try
             {
@@ -199,21 +208,36 @@ internal sealed class G1000Waypoints
                     // ReferenceError that a catch swallows: the leg names never arrive and
                     // every readout on a procedure says "Unnamed leg".
                     "window.__MSFSBA_DA40G1000 && window.__MSFSBA_DA40G1000.M.activeLeg()");
-                if (!string.IsNullOrEmpty(r) && r.IndexOf('|') >= 0)
+                if (!string.IsNullOrEmpty(r) && r.IndexOf('|') >= 0 && attached == Volatile.Read(ref _attached))
                 {
                     var parts = r.Split('|');
-                    _legPrev = parts[0].Trim();
-                    _legNext = parts.Length > 1 ? parts[1].Trim() : "";
+                    string? segment = parts.Length > 2 && parts[2].Trim() is var s && s != "?" ? s : null;
                     // ⚠️ Stamped only here, on a read that actually answered. A stamp moved
                     // when the request was ISSUED would call a permanently failing socket
                     // fresh and freeze the ident (see LegFreshMs).
-                    _legReadAt = DateTime.UtcNow;
+                    _legs = new Legs(parts[0].Trim(), parts[1].Trim(), segment, Now());
                 }
             }
             catch (Exception ex) { Utils.Logging.Log.Debug(_logCategory, $"Active leg read: {ex.Message}"); }
-            finally { Volatile.Write(ref _legBusy, 0); }
         });
     }
+
+    /// <summary>One frame with the plan's names, and the segment of the waypoint it names. The segment is null when it is not
+    /// known, and when the name is the SimVar's: that one may be from before the leg changed.</summary>
+    private (GpsWaypointSequencer.Reading Reading, string? Segment) ReadFrame(SimConnectManager.GpsWaypointData data)
+    {
+        var legs = FreshLegs;
+        var reading = GpsWaypointSequencer.Read(data, _lastNextId, legs?.Next, legs?.Prev);
+        return (reading, legs != null && (legs.Next.Length > 0 || reading.NextId.Length == 0) ? legs.Segment : null);
+    }
+
+    /// <summary>
+    /// The segment the aeroplane is in, and whether a passing call has said it. ⚠️ Any change starts it unsaid, not only one
+    /// at a passing: a Direct-To or an activated approach moves the flight into another segment with nothing passed and nothing
+    /// said, and the next passing call then says where it is, once.
+    /// </summary>
+    private string _segment = "";
+    private bool _segmentSaid;
 
     private ScreenReaderAnnouncer? _announcer;
     private SimConnectManager? _simConnect;
@@ -233,20 +257,29 @@ internal sealed class G1000Waypoints
         _simConnect = null;
         _announcer = null;
         _lastNextId = null;
-        // An aircraft switch or a reconnect must leave no old name to outrank the SimVar.
-        _legNext = "";
-        _legPrev = "";
-        _legReadAt = DateTime.MinValue;
+        // An aircraft switch or a reconnect must leave no old name to outrank the SimVar, nor a read
+        // still on its way to bring one.
+        Interlocked.Increment(ref _attached);
+        _legs = null;
+        _legAskedAt = DateTime.MinValue;
+        _segment = "";
+        _segmentSaid = false;
+        _nextFrame.TrySetResult();
     }
 
-    private void OnGpsWaypoint(object? sender, SimConnectManager.GpsWaypointData data)
+    // Completed by the next frame, for a key that waits for one.
+    private TaskCompletionSource _nextFrame = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _passings;
+
+    internal void OnGpsWaypoint(object? sender, SimConnectManager.GpsWaypointData data)
     {
         try
         {
             RequestActiveLegNames();
 
-            var reading = GpsWaypointSequencer.Read(data, _lastNextId, FreshLegNext, FreshLegPrev);
+            var (reading, segment) = ReadFrame(data);
             _lastNextId = reading.NextId;
+            if (segment != null && segment != _segment) (_segment, _segmentSaid) = (segment, false);
 
             if (reading.PassedId.Length == 0) return;
 
@@ -258,34 +291,60 @@ internal sealed class G1000Waypoints
             // Immediate, not queued: a controller expects the report within seconds, and a
             // passing that arrives behind a queue of scan chatter is a passing the pilot
             // reports late. Same reasoning as the settled altimeter value.
-            _announcer?.AnnounceImmediate(GpsWaypointSequencer.ComposePassing(reading, _distanceText));
+            bool say = segment is { Length: > 0 } && !_segmentSaid;
+            _segmentSaid |= say;
+            _passings++;
+            _announcer?.AnnounceImmediate(GpsWaypointSequencer.ComposePassing(
+                reading with { Segment = say ? segment : null }, _distanceText));
         }
         catch (Exception ex)
         {
             Utils.Logging.Log.Debug(_logCategory, $"Waypoint sequencer: {ex.Message}");
         }
+        finally
+        {
+            var waiting = _nextFrame;
+            _nextFrame = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            waiting.TrySetResult();
+        }
     }
 
-    private string FreshLegNext => LegNamesAreFresh ? _legNext : null!;
-    private string FreshLegPrev => LegNamesAreFresh ? _legPrev : null!;
+    /// <summary>How long Ctrl+W waits for the leg to be read (about 12 ms with the display there), and then, only when it
+    /// is another leg than the last one read, for the once-a-second frame that has its distance.</summary>
+    private const int LegWaitMs = 400, FrameWaitMs = 1500;
 
     /// <summary>
-    /// Answers Ctrl+W from the LAST DELIVERED frame, never a fresh request — the frame is a
-    /// standing once-a-second subscription and re-issuing its id as a one-shot would cancel it
-    /// outright.
+    /// Answers Ctrl+W: the leg read now, so a Direct-To or an approach just activated is named by
+    /// this press, with the last DELIVERED frame's distance, bearing and time. Never a fresh
+    /// request for the frame: it is a standing once-a-second subscription, and re-issuing its id
+    /// as a one-shot would cancel it outright.
     /// </summary>
-    public string ComposeWaypointReadout()
+    public async Task SayWaypointAsync(ScreenReaderAnnouncer announcer)
     {
-        // Ask before answering, forced past the poll interval because the pilot pressing the
-        // key IS the reason to go and look. The answer lands for the next press; this press
-        // falls back to the live SimVar if the cache has gone stale.
-        RequestActiveLegNames(force: true);
+        try
+        {
+            int attached = _attached, passings = _passings;
+            var before = _legs;
+            RequestActiveLegNames(force: true);
+            await Task.WhenAny(LegRead, Wait(LegWaitMs));
+            // ⚠️ The last frame's distance is still the old leg's.
+            if (_legs is { } now && before != null && (now.Next, now.Prev) != (before.Next, before.Prev))
+                await Task.WhenAny(_nextFrame.Task, Wait(FrameWaitMs));
+            if (attached != _attached) return;     // another aircraft
 
-        var last = _simConnect?.LastGpsWaypoint;
-        if (last == null) return "Waypoint information not available yet.";
-        return GpsWaypointSequencer.ComposeReadout(
-            GpsWaypointSequencer.Read(last.Value, _lastNextId, FreshLegNext, FreshLegPrev),
-            _distanceText);
+            string said = ComposeWaypointReadout();
+            // A passing called while this waited is not cut off.
+            if (passings != _passings) announcer.Announce(said);
+            else announcer.AnnounceImmediate(said);
+        }
+        catch (Exception ex) { Utils.Logging.Log.Debug(_logCategory, $"Waypoint readout: {ex.Message}"); }
+    }
+
+    private string ComposeWaypointReadout()
+    {
+        if (_simConnect?.LastGpsWaypoint is not { } last) return "Waypoint information not available yet.";
+        var (reading, segment) = ReadFrame(last);
+        return GpsWaypointSequencer.ComposeReadout(reading with { Segment = segment }, _distanceText);
     }
 
     /// <summary>Answers D — distance and time to the destination, from the standing GPS frame.</summary>

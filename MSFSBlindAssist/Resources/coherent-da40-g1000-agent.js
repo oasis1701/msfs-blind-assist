@@ -3571,18 +3571,19 @@
     /// EMPTY STRINGS while the flight plan's own `getLeg(5).name` returned "BI583". Distance
     /// and bearing stay correct, because those ride continuous LNAV events.
     ///
-    /// Read from the planner instead. Returns "prev|next", either half possibly empty -
+    /// Read from the planner instead. Returns "prev|next|segment", either name possibly empty -
     /// a fix-less path/terminator leg genuinely has no name and must stay empty rather
-    /// than be invented.
+    /// than be invented. The segment is A.M.segmentName's: all three from one read, so a leg is
+    /// never given another leg's segment.
     A.M.activeLeg = function () {
         try {
             var e = A.M.el();
             var p = e && e.planner;
-            if (!p || !p.hasActiveFlightPlan()) return "|";
+            if (!p || !p.hasActiveFlightPlan()) return "||";
 
             var fp = p.getActiveFlightPlan();
             var a = fp.activeLateralLeg;
-            if (!(a >= 0) || a >= fp.length) return "|";
+            if (!(a >= 0) || a >= fp.length) return "||";
 
             // ⚠️ A leg can carry a fix and no name. A Direct-To leg is built by the FMS rather
             // than lifted out of a procedure, so `name` can be empty where an enroute leg's is
@@ -3604,8 +3605,61 @@
                 }
                 catch (e) { return ""; }
             }
-            return nameAt(a - 1) + "|" + nameAt(a);
-        } catch (e) { return "|"; }
+            return nameAt(a - 1) + "|" + nameAt(a) + "|" + A.M.segmentName(fp, a);
+        } catch (e) { return "||?"; }
+    };
+
+    /// The part of the flight plan a leg is in, by the name its heading has on the flight plan page, cut to what is worth
+    /// hearing: "ILS 08" of "KABQ – ILS 08", "V263" of "Airway - V263.ABQ", the SID or STAR alone. A missed approach leg is
+    /// in the approach's segment. "" where the heading names nothing ("Enroute", "Origin", "Destination", an off-route
+    /// Direct-To), "?" while it cannot be told.
+    ///
+    /// ⚠️ The heading itself is no source: it exists only while a flight plan page is up. This asks what it asks (FPLHeader*.tsx
+    /// in msfs-avionics-mirror): the plan's segment and procedure indexes, the airport's own procedures, and FmsUtils.
+    A.M.segmentName = function (fp, legIndex) {
+        try {
+            var details = fp.procedureDetails || {};
+            // Asked for as soon as the plan has them, so that the name is there when the leg comes.
+            var origin = details.departureIndex >= 0 ? A.M.airport(fp.originAirportIcao || fp.originAirport) : undefined;
+            var arrival = details.arrivalIndex >= 0 ? A.M.airport(details.arrivalFacilityIcaoStruct || details.arrivalFacilityIcao) : undefined;
+            var destination = A.M.airport(fp.destinationAirportIcao || fp.destinationAirport);
+
+            function nameOf(airport, list, index) {
+                if (airport === undefined) return "";              // no procedure loaded
+                if (!airport) return "?";
+                var procedure = airport[list][index];
+                return procedure ? String(procedure.name || "") : "";
+            }
+
+            var segment = fp.getSegment(fp.getSegmentIndex(legIndex));
+            switch (String(segment.segmentType)) {
+                case "Enroute": return segment.airway ? String(segment.airway).split(".")[0] : "";
+                case "Departure": return nameOf(origin, "departures", details.departureIndex);
+                case "Arrival": return nameOf(arrival, "arrivals", details.arrivalIndex);
+                case "Approach":
+                case "MissedApproach":
+                    if (!destination) return destination === undefined ? "" : "?";
+                    var utils = window.garminsdk.FmsUtils, approach = utils.getApproachFromPlan(fp, destination);
+                    if (!approach) return "";
+                    var parts = utils.getApproachNameAsParts(approach);
+                    return [utils.isVtfApproachLoaded(fp) ? "VTF" : "", parts.type, parts.subtype, parts.suffix, parts.runway]
+                        .filter(function (s) { return s; }).join(" ");
+            }
+            return "";
+        } catch (e) { return "?"; }
+    };
+
+    /// An airport's facility from the G1000's own loader: undefined with no airport, null until it is there. Loading takes a
+    /// moment, so the first ask starts it and a later one has it. One that failed is asked for again after half a minute.
+    A.M.airport = function (icao) {
+        var key = !icao ? "" : typeof icao === "string" ? icao.trim() : [icao.type, icao.region, icao.airport, icao.ident].join("|");
+        if (!key || !/\w/.test(typeof icao === "string" ? key : String(icao.ident || ""))) return undefined;
+        var held = A._airports || (A._airports = {}), one = held[key];
+        if (one && (one.facility || Date.now() - one.at < 30000)) return one.facility;
+        one = held[key] = { facility: null, at: Date.now() };
+        A.M.el().fms.facLoader.getFacility(window.msfssdk.FacilityType.Airport, icao)
+            .then(function (f) { one.facility = f || null; }, function () { });
+        return null;
     };
 
     /// The active flight plan out of the instrument's planner; null with none.
