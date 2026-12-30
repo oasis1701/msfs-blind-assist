@@ -56,7 +56,7 @@ public class CowsDA40HotkeyCoverageTests
     [Theory]
     [InlineData("ReadFuelQuantity")]
     [InlineData("ReadFuelInfo")]
-    [InlineData("ReadDisplayLowerECAM")]
+    [InlineData("ReadDisplayUpperECAM")]
     [InlineData("ReadDisplayISIS")]
     [InlineData("ReadEngineRpm")]
     [InlineData("ReadEnginePower")]
@@ -67,6 +67,13 @@ public class CowsDA40HotkeyCoverageTests
         // and nothing else — so an action the DA40 does not name here simply does nothing.
         Assert.Contains("case HotkeyAction." + action + ":", Hotkeys(), StringComparison.Ordinal);
     }
+
+    /// <summary>Alt+S finds the Engine page by the name the agent's page list gives it, on both airframes.</summary>
+    [Fact]
+    public void TheAgentNamesThePageAltSOpens()
+        => Assert.Contains("name: \"" + MSFSBlindAssist.Aircraft.DA40.CowsDA40Definition.MfdPageFor(
+                MSFSBlindAssist.Hotkeys.HotkeyAction.ReadDisplayLowerECAM) + "\", key: engineKey",
+            Source(Path.Combine("MSFSBlindAssist", "Resources", "coherent-da40-g1000-agent.js")), StringComparison.Ordinal);
 
     [Fact]
     public void TheFuelKeysAnswerDifferentQuestions()
@@ -92,9 +99,10 @@ public class CowsDA40HotkeyCoverageTests
     {
         string guide = Guide();
 
-        // Alt+S and Alt+I do another job here than on an Airbus (DA40A-19); a key that exists and
-        // is not in the guide is a key nobody will ever press.
-        Assert.Contains("Alt+S", guide, StringComparison.Ordinal);
+        // Alt+E, Alt+S and Alt+I do another job here than on an Airbus (DA40A-19); a key that exists
+        // and is not in the guide is a key nobody will ever press.
+        Assert.Contains("  Alt+E      CAS messages and engine window", guide, StringComparison.Ordinal);
+        Assert.Contains("  Alt+S      Open the G1000 MFD window on its Engine page", guide, StringComparison.Ordinal);
         Assert.Contains("Alt+I", guide, StringComparison.Ordinal);
         Assert.Contains("Alt+M", guide, StringComparison.Ordinal);
     }

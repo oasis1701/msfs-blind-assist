@@ -181,6 +181,21 @@ public class CowsDA40ApproachButtonTests
     public void VnvSaysWhatTheFmaShowsForIt(bool? on, string fma, bool fresh, string expected)
         => Assert.Equal(expected, CowsDA40Definition.DescribeVnvState(on, fma, fresh));
 
+    // Parked with no modes, turning VNAV on or off moves nothing on the FMA, and BA said nothing (heard
+    // live, 2026-12-30). Said once, and never beside the FMA's own words.
+    [Theory]
+    [InlineData(true, false, "", true, "Vertical Navigation (VNV): On, nothing armed")]
+    [InlineData(false, false, "", true, "Vertical Navigation (VNV): Off")]
+    [InlineData(true, false, "AP, GPS, ALT", true, "Vertical Navigation (VNV): On, nothing armed")]
+    [InlineData(true, true, "AP, GPS, ALT, VPTH armed", true, null)]      // the FMA says "VPTH armed"
+    [InlineData(false, true, "AP, GPS, ALT", true, null)]                 // "VPTH disarmed"
+    [InlineData(false, true, "AP, GPS, GP", true, null)]                  // a glidepath capture turned it off
+    [InlineData(true, false, "AP, GPS, ALT, VPTH armed", true, null)]     // said before the state reached BA
+    [InlineData(true, false, "", false, "Vertical Navigation (VNV): On")] // no read: what is armed is not known
+    [InlineData(false, false, "", false, "Vertical Navigation (VNV): Off")]
+    public void TheVnavStateIsSaidWhenTheFmaDoesNotShowIt(bool on, bool fmaChanged, string fma, bool rowsFresh, string? expected)
+        => Assert.Equal(expected, CowsDA40Definition.VnvStateNews(on, fmaChanged, fma, rowsFresh));
+
     // As Approach: the state moves within a frame of the press, the FMA only when it is next read.
     [Fact]
     public void AnFmaOlderThanTheVnavStateKeepsTheLabelItHad()

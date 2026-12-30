@@ -426,7 +426,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     /// </summary>
     private static readonly string[] HotkeyCachedReadouts =
     {
-        // Alt+S, the engine at a glance.
+        // Alt+E, the engine at a glance.
         "DA40_POWER_LOAD",
         "DA40_POWER_RPM",
         "DA40_START_OIL_PRESSURE",
@@ -653,7 +653,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         => new Dictionary<string, string>();
 
     /// <summary>
-    /// The keys that open the G1000 MFD window: output mode Alt+M and input mode Shift+M. Never
+    /// The keys that open the G1000 MFD window: output mode Alt+M and Alt+S, and input mode Shift+M. Never
     /// Alt+N, the navigation display's key: the aeroplane has no ND (the owner, 2026-12-29).
     ///
     /// Shift+M is the MCDU key on every airliner (<see cref="Hotkeys.HotkeyAction.ShowFenixMCDU"/>,
@@ -662,7 +662,15 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     /// that, the same remapping Alt+S, Alt+I and Alt+E make for this aeroplane.
     /// </summary>
     public static bool OpensMfdWindow(Hotkeys.HotkeyAction action) =>
-        action is Hotkeys.HotkeyAction.ReadDisplayMFD or Hotkeys.HotkeyAction.ShowFenixMCDU;
+        action is Hotkeys.HotkeyAction.ReadDisplayMFD or Hotkeys.HotkeyAction.ShowFenixMCDU || MfdPageFor(action).Length > 0;
+
+    /// <summary>
+    /// The page an MFD key opens the window on, by the name the G1000's own page list gives it, ""
+    /// for the page that is up. Alt+S is the system display's key, and the Engine page is what a
+    /// G1000 has for one (the owner, 2026-12-30).
+    /// </summary>
+    internal static string MfdPageFor(Hotkeys.HotkeyAction action) =>
+        action == Hotkeys.HotkeyAction.ReadDisplayLowerECAM ? "Engine" : "";
 
     /// <summary>
     /// Ctrl+M opens this aircraft's Monitor Manager, where the pilot ticks and un-ticks
@@ -681,7 +689,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
             return true;
         }
 
-        if (HandleDA40Readout(action, simConnect, announcer, parentForm)) return true;
+        if (HandleDA40Readout(action, simConnect, announcer)) return true;
 
         // Output mode Alt+P, the PFD's key on every aircraft that has a window for one.
         if (action == Hotkeys.HotkeyAction.ReadDisplayPFD)
@@ -695,7 +703,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
             return true;
         }
 
-        // Output mode Alt+M, and input mode Shift+M, the MCDU key on every airliner: see
+        // Output mode Alt+M and Alt+S, and input mode Shift+M, the MCDU key on every airliner: see
         // OpensMfdWindow.
         if (OpensMfdWindow(action))
         {
@@ -706,7 +714,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
             ShowTrackedWindow("DA40_MFD",
                 () => new Forms.G1000.G1000Window(
                     "G1000 MFD", "AS1000_MFD", "MFD", simConnect, announcer, this),
-                w => w.ShowForm());
+                w => w.ShowForm(MfdPageFor(action)));
             return true;
         }
 

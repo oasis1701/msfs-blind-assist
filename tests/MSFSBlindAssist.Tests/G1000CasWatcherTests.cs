@@ -173,20 +173,19 @@ public class G1000CasWatcherTests
     public void Alt_E_lists_the_messages_on_the_screen_now()
     {
         var (watcher, _) = Armed();
-        Assert.Equal("CAS messages not read yet.", watcher.DescribeCurrentMessages());
+        Assert.Equal(new[] { "CAS messages not read yet" }, watcher.CurrentLines());
 
         watcher.ProcessRows(Powered("WARNING: LOW VOLTS", "WARNING: OIL PRESSURE", "Caution: LOW VACUUM"));   // the baseline
-        Assert.Equal("3 CAS messages. WARNING: LOW VOLTS. WARNING: OIL PRESSURE. Caution: LOW VACUUM.",
-            watcher.DescribeCurrentMessages());
+        Assert.Equal(new[] { "WARNING: LOW VOLTS", "WARNING: OIL PRESSURE", "Caution: LOW VACUUM" }, watcher.CurrentLines());
 
         watcher.ProcessRows(Powered("Caution: LOW VACUUM"));
-        Assert.Equal("1 CAS message. Caution: LOW VACUUM.", watcher.DescribeCurrentMessages());
+        Assert.Equal(new[] { "Caution: LOW VACUUM" }, watcher.CurrentLines());
 
         watcher.ProcessRows(Powered());
-        Assert.Equal("No CAS messages.", watcher.DescribeCurrentMessages());
+        Assert.Equal(new[] { "No CAS messages" }, watcher.CurrentLines());
 
         watcher.ProcessRows(Dark);
-        Assert.Equal("The PFD is off.", watcher.DescribeCurrentMessages());
+        Assert.Equal(new[] { "The PFD is off" }, watcher.CurrentLines());
     }
 
     [Fact]
@@ -199,7 +198,7 @@ public class G1000CasWatcherTests
         watcher.ProcessRows(Powered("WARNING: LOW VOLTS"));
 
         Assert.Empty(said.All);
-        Assert.Equal("1 CAS message. WARNING: LOW VOLTS.", watcher.DescribeCurrentMessages());
+        Assert.Equal(new[] { "WARNING: LOW VOLTS" }, watcher.CurrentLines());
     }
 
     private static List<string> Nav(string source, string modes) => new()

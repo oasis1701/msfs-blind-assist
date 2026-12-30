@@ -55,7 +55,7 @@ public sealed partial class G1000Window : Form
     /// <summary>What the lists show; null before the first read.</summary>
     private G1000Screen? _screen;
     private readonly G1000Place _place = new(), _extraPlace = new();
-    private List<(string Key, string Label)> _pages = new();
+    private List<(string Key, string Name, string Label)> _pages = new();
     private IntPtr _previousWindow;
     private bool _gotRows, _disposed, _reading, _readAgain, _readFailureLogged;
 
@@ -198,7 +198,8 @@ public sealed partial class G1000Window : Form
     }
 
     /// <summary>Opens the window, or brings the open one to the front, with focus on the page list.</summary>
-    public void ShowForm()
+    /// <param name="page">The page to open it on, by its name in the page list; "" for the page that is up.</param>
+    public void ShowForm(string page = "")
     {
         IntPtr foreground = GetForegroundWindow();
         if (!IsHandleCreated || foreground != Handle) _previousWindow = foreground;
@@ -208,7 +209,40 @@ public sealed partial class G1000Window : Form
         TopMost = true;   // the key opens it while the sim has the foreground
         TopMost = false;
         MoveFocus(_list);
+        OpenOn(page);
     }
+
+    /// <summary>The page a key asked for, by its name in the page list, while the window has yet to read the display.</summary>
+    private string _wanted = "";
+
+    /// <summary>Goes to the page a key asked for, in a window that is already up. One still connecting does it on its first read
+    /// (<see cref="OpenedOnAsync"/>), and a display that is off or starting up has no page to go to.</summary>
+    internal void OpenOn(string page)
+    {
+        _wanted = "";
+        if (page.Length == 0 || _screen is { Dark: true } or { Startup: true }) return;
+        if (_screen == null || _pages.Count == 0) { _wanted = page; return; }
+        string key = PageKey(page);
+        if (key.Length > 0 && key == _screen.Page && !_screen.Over) return;
+        if (key.Length > 0) _ = GoToAsync(key);
+        else Say(PageDidNotOpen);
+    }
+
+    /// <summary>The read a window opens with, on the page a key asked for: the display is taken there before anything is shown, so
+    /// the page that was up is neither said nor read.</summary>
+    private async Task<G1000Screen> OpenedOnAsync(G1000Screen now)
+    {
+        string wanted = _wanted;
+        _wanted = "";
+        if (now.Dark || now.Startup) return now;
+        await LoadPagesAsync(now);
+        string key = PageKey(wanted);
+        if (_disposed || key.Length > 0 && key == now.Page && !now.Over) return now;
+        if (key.Length == 0 || await Invoke(GoPageCall(key)) != "ok") { if (!_disposed) Say(PageDidNotOpen); return now; }
+        return (await ReadUntilAsync(s => s.Page == key && !s.Over)).Now ?? now;
+    }
+
+    private string PageKey(string name) => _pages.FirstOrDefault(p => p.Name == name).Key ?? "";
 
     private void MoveFocus(Control control)
     {
@@ -260,6 +294,13 @@ public sealed partial class G1000Window : Form
             var now = await ReadAsync();
             if (_disposed || Busy) return;
             if (now == null) { if (asked) Say(NoAnswer); return; }
+            if (_wanted.Length > 0)
+            {
+                _running = true;   // a press meanwhile is refused aloud, never sent to the page being left
+                try { now = await OpenedOnAsync(now); }
+                finally { _running = false; }
+                if (_disposed) return;
+            }
             if (!asked && _screen != null && !MustRedrawNow(_screen, now) && Hold(now)) return;
             Show(now);
             await LoadPagesAsync(now);
@@ -384,7 +425,7 @@ public sealed partial class G1000Window : Form
         string raw = await Invoke(PagesCall);
         if (_disposed || _pages.Count > 0) return;
         _pages = raw.Split('\n').Select(l => l.Split('|')).Where(p => p.Length > 2 && p[2].Trim().Length > 0)
-            .Select(p => (p[2].Trim(), _side == "PFD" ? p[1].Trim() : $"{p[1].Trim()}, {p[0].Trim()}")).ToList();
+            .Select(p => (p[2].Trim(), p[1].Trim(), _side == "PFD" ? p[1].Trim() : $"{p[1].Trim()}, {p[0].Trim()}")).ToList();
         if (_pages.Count == 0) return;
         foreach (var page in _pages) _goTo.Items.Add(page.Label);
         _goTo.SelectedIndex = _pages.FindIndex(p => p.Key == (_side == "PFD" ? now.View : now.Page));

@@ -197,13 +197,17 @@ public static class GpsWaypointSequencer
         if (ete < 1 || gs <= 1) return "Distance to destination not computed.";
 
         double nm = ete * gs / 3600.0;
-        int minutes = (int)Math.Round(ete / 60.0);
-        string time = minutes >= 60
+        return $"Destination {(distance ?? DefaultDistance)(nm)}, {TimeText(ete)}.";
+    }
+
+    /// <summary>A time to go: "1 hour 5 minutes", "4 minutes", "less than a minute".</summary>
+    private static string TimeText(double seconds)
+    {
+        int minutes = (int)Math.Round(seconds / 60.0);
+        return minutes >= 60
             ? $"{minutes / 60} hour{(minutes / 60 == 1 ? "" : "s")} {minutes % 60} minutes"
             : minutes >= 1 ? $"{minutes} minute{(minutes == 1 ? "" : "s")}"
                            : "less than a minute";
-
-        return $"Destination {(distance ?? DefaultDistance)(nm)}, {time}.";
     }
 
     /// <summary>
@@ -216,13 +220,18 @@ public static class GpsWaypointSequencer
     /// path there is no top of descent at all, and the distance alone would read 0 in both cases:
     /// the leg index (-1 for none) is what tells them apart, and the caller passes it as
     /// <paramref name="pathAvailable"/>.
+    ///
+    /// The time is the distance over the ground speed, as "D" has it from the navigator; at a
+    /// knot or less, or with no ground speed read (null), the distance stands alone.
     /// </summary>
     public static string ComposeTopOfDescent(bool pathAvailable, double todMetres,
-                                             Func<double, string>? distance = null)
+                                             Func<double, string>? distance = null, double? groundSpeedKnots = null)
     {
         if (!pathAvailable) return "No vertical path computed.";
         if (todMetres <= 0) return "Already past top of descent.";
-        return $"Top of descent in {(distance ?? DefaultDistance)(todMetres / MetresPerNauticalMile)}.";
+        double nm = todMetres / MetresPerNauticalMile;
+        string time = groundSpeedKnots is > 1 and double gs ? ", " + TimeText(nm / gs * 3600.0) : "";
+        return $"Top of descent in {(distance ?? DefaultDistance)(nm)}{time}.";
     }
 
     private static string DefaultDistance(double nm) =>

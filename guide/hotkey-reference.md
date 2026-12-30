@@ -730,8 +730,8 @@ Full explanations: [COWS Diamond DA40](diamond-da40.md). The keys are the same o
 
 - **Output Alt+P** — Open the G1000 PFD window.
 - **Output Alt+M** — Open the G1000 MFD window.
-- **Output Alt+E** — Read the CAS messages showing now.
-- **Output Alt+S** — Open the engine window, every gauge with its arc.
+- **Output Alt+E** — The CAS and engine window: the messages showing now, then every engine gauge with its arc.
+- **Output Alt+S** — Open the G1000 MFD window on its Engine page.
 - **Output Alt+I** — The standby instruments, with a caged or toppled gyro warning.
 - **Output P** — RPM. **Output E** — Power. **Output Shift+P** — Engine temperatures.
 - **Output Shift+A**, **Shift+S**, **Shift+H**, **Shift+V** — The autopilot's selected altitude, airspeed, heading bug and vertical speed.

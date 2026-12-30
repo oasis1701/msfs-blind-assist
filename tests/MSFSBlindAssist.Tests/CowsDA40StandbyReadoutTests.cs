@@ -26,7 +26,8 @@ public class CowsDA40StandbyReadoutTests
     [Theory]
     [InlineData(20, "20 degrees bank left")]
     [InlineData(-20, "20 degrees bank right")]
-    [InlineData(0, "0 degrees bank level")]
+    [InlineData(1.2, "1 degree bank left")]
+    [InlineData(-1.2, "1 degree bank right")]
     public void TheStandbyBankIsNamedOnItsOwnSide(double bankDiff, string expected)
         => Assert.Contains(expected, Read(("DA40_STBY_GYRO_PITCH", PitchIndicator(-3)),
             ("DA40_STBY_GYRO_BANK", RollIndicator(bankDiff))));
@@ -34,9 +35,22 @@ public class CowsDA40StandbyReadoutTests
     [Theory]
     [InlineData(-3, "attitude 3 degrees nose up")]
     [InlineData(5, "attitude 5 degrees nose down")]
+    [InlineData(-1.2, "attitude 1 degree nose up,")]
+    [InlineData(1.2, "attitude 1 degree nose down,")]
     public void TheStandbyPitchIsNamedTheRightWay(double pitchDiff, string expected)
         => Assert.Contains(expected, Read(("DA40_STBY_GYRO_PITCH", PitchIndicator(pitchDiff)),
             ("DA40_STBY_GYRO_BANK", RollIndicator(0))));
+
+    /// <summary>Level is a word, never a number beside it: "2 degrees nose up, 1 degrees bank level" was
+    /// said parked, with the bank at 0.6 (2026-12-30).</summary>
+    [Theory]
+    [InlineData(-2.04, 0.6, "attitude 2 degrees nose up, wings level.")]
+    [InlineData(-2.04, -0.6, "attitude 2 degrees nose up, wings level.")]
+    [InlineData(0.6, 20, "attitude nose level, 20 degrees bank left.")]
+    [InlineData(0, 0, "attitude nose level, wings level.")]
+    public void LevelIsSaidWithoutANumber(double pitchDiff, double bankDiff, string expected)
+        => Assert.Equal(expected, Read(("DA40_STBY_GYRO_PITCH", PitchIndicator(pitchDiff)),
+            ("DA40_STBY_GYRO_BANK", RollIndicator(bankDiff))));
 
     /// <summary>
     /// The panel rows read what the horizon draws. Seen live on the NG (2026-12-30): PITCH_DIFF -2.04

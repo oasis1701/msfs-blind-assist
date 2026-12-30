@@ -284,7 +284,73 @@ public class G1000WindowTests
         Assert.Equal(new[] { "goPage FPLPage", "goPage SystemSetupPage" }, rig.Acts);
     }
 
-    private const string TwoPages = "MAP|Navigation Map|NavMapPage\nAUX|System Setup|SystemSetupPage\nFPL|Active Flight Plan|FPLPage";
+    // ---- a key that opens the window on a page (the DA40's Alt+S: Engine)
+
+    private const string WithEngine = "AUX|System Setup|SystemSetupPage\nFPL|Active Flight Plan|FPLPage\nEIS|Engine|Da40EnginePage";
+    private static readonly G1000Screen Engine = Page("Da40EnginePage", "EIS - Engine", L(0, G1000Kind.Text, "Load: 42 percent"));
+
+    private static G1000WindowRig EngineRig(G1000Screen? up)
+    {
+        var rig = new G1000WindowRig(up) { Pages = WithEngine };
+        rig.OnAct = (_, verb, key) => { if (verb == "goPage") rig.Screen = key == "Da40EnginePage" ? Engine : Setup; return ""; };
+        return rig;
+    }
+
+    /// <summary>The page that was up is never said: the display is on the Engine page before anything is shown.</summary>
+    [Fact]
+    public void AWindowOpenedOnAPageSaysThatPageAlone()
+    {
+        using var rig = EngineRig(Setup);
+        rig.Window.OpenOn("Engine");
+        Assert.Empty(rig.Acts);          // nothing read yet
+        rig.Drew("a");
+        Assert.Equal(new[] { "goPage Da40EnginePage" }, rig.Acts);
+        Assert.Equal(new[] { "EIS - Engine" }, rig.Speech.All);
+        Assert.StartsWith("Load: 42 percent", rig.Row);
+        rig.Drew("b");                   // once: the pilot may go to another page
+        Assert.Single(rig.Acts);
+    }
+
+    [Fact]
+    public void AnOpenWindowGoesToThePageAndOneAlreadyThereStays()
+    {
+        using var rig = EngineRig(Setup);
+        rig.Drew("a");
+        rig.Speech.All.Clear();
+        rig.Window.OpenOn("Engine");
+        Assert.Equal(new[] { "goPage Da40EnginePage" }, rig.Acts);
+        Assert.Equal(new[] { "EIS - Engine" }, rig.Speech.All);
+        rig.Window.OpenOn("Engine");
+        Assert.Single(rig.Acts);
+        Assert.Single(rig.Speech.All);
+    }
+
+    /// <summary>With the avionics off the key does what the MFD key does, and the page is not opened later by surprise.</summary>
+    [Fact]
+    public void ADarkDisplayIsNotTakenAnywhere()
+    {
+        using var rig = EngineRig(Setup with { Dark = true, View = "", Page = "", Title = "", Lines = Array.Empty<G1000Line>() });
+        rig.Window.OpenOn("Engine");
+        rig.Drew("a");
+        Assert.Equal(new[] { "The MFD is off." }, rig.Speech.All);
+        rig.Window.OpenOn("Engine");
+        rig.Screen = Setup;
+        rig.Drew("b");
+        Assert.Empty(rig.Acts);
+        Assert.Equal("Aux - System Setup 1", rig.Speech.All.Last());
+    }
+
+    [Fact]
+    public void APageTheDisplayDoesNotHaveSaysSo()
+    {
+        using var rig = new G1000WindowRig(Setup) { Pages = TwoPages };
+        rig.Window.OpenOn("Engine");
+        rig.Drew("a");
+        Assert.Empty(rig.Acts);
+        Assert.Equal(new[] { "The page did not open", "Aux - System Setup 1" }, rig.Speech.All);
+    }
+
+    private const string TwoPages ="MAP|Navigation Map|NavMapPage\nAUX|System Setup|SystemSetupPage\nFPL|Active Flight Plan|FPLPage";
 
     /// <summary>On the PFD the box names the window that is open, and none is once it has closed, so the same one can be chosen again.</summary>
     [Fact]

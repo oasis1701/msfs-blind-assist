@@ -76,6 +76,14 @@ public class McduWindowRoutingTests
         // before MainForm's routing is ever asked.
         Assert.True(CowsDA40Definition.OpensMfdWindow(HotkeyAction.ShowFenixMCDU));
         Assert.True(CowsDA40Definition.OpensMfdWindow(HotkeyAction.ReadDisplayMFD));
+        // Alt+S, the system display's key, opens the same window on its Engine page; the others
+        // leave the page that is up.
+        Assert.True(CowsDA40Definition.OpensMfdWindow(HotkeyAction.ReadDisplayLowerECAM));
+        Assert.Equal("Engine", CowsDA40Definition.MfdPageFor(HotkeyAction.ReadDisplayLowerECAM));
+        Assert.Equal("", CowsDA40Definition.MfdPageFor(HotkeyAction.ReadDisplayMFD));
+        Assert.Equal("", CowsDA40Definition.MfdPageFor(HotkeyAction.ShowFenixMCDU));
+        // Alt+E is its own window (CowsDA40CasForm).
+        Assert.False(CowsDA40Definition.OpensMfdWindow(HotkeyAction.ReadDisplayUpperECAM));
         // Alt+N is the navigation display on the airliners, and the DA40 has none.
         Assert.False(CowsDA40Definition.OpensMfdWindow(HotkeyAction.ReadDisplayND));
         Assert.False(CowsDA40Definition.OpensMfdWindow(HotkeyAction.ReadDisplayPFD));

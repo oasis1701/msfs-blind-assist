@@ -5,7 +5,7 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// Every DA40 window that reads through the definition must close with it, or the Alt+S engine
+/// Every DA40 window that reads through the definition must close with it, or the Alt+E
 /// window keeps refreshing against an aircraft that has been switched away.
 /// </summary>
 public class CowsDA40TeardownTests
@@ -18,7 +18,7 @@ public class CowsDA40TeardownTests
     }
 
     [Fact]
-    public void TheEngineGlanceWindowClosesWhenTheAircraftIsSwitchedAway()
+    public void TheCasWindowClosesWhenTheAircraftIsSwitchedAway()
     {
         string src = File.ReadAllText(Path.Combine(RepoRoot(),
             "MSFSBlindAssist", "Aircraft", "DA40", "CowsDA40Definition.CasMonitor.cs"));
@@ -28,6 +28,6 @@ public class CowsDA40TeardownTests
         // started cannot skip it.
         int end = src.IndexOf("_casWatcher?.Stop();", stop, StringComparison.Ordinal);
         Assert.True(end > stop);
-        Assert.Contains("CloseEngineGlance();", src.Substring(stop, end - stop));
+        Assert.Contains("CloseCasWindow();", src.Substring(stop, end - stop));
     }
 }

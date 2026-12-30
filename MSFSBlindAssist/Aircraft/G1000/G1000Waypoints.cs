@@ -90,9 +90,8 @@ internal sealed class G1000Waypoints
     /// -1 when there is no top of descent and the index of the leg carrying it otherwise (measured
     /// live: -1 with no descent planned, on the DA40 and on the C172).
     ///
-    /// ⚠️ The distance unit is metres by the Working Title convention and is NOT YET VERIFIED in
-    /// flight. If it is nautical miles the readout is wrong by a factor of 1852; do not treat it
-    /// as confirmed until a real descent has been flown against it.
+    /// The distance is in metres: read in flight on 2026-12-30, 88,310 is 47.7 NM, against the 48 of
+    /// the flight plan.
     ///
     /// Registered `Units = "number"` because they are L:VARS: a converting unit makes SimConnect
     /// convert from a base unit the variable does not have. Announced only to reach the batch
@@ -290,13 +289,15 @@ internal sealed class G1000Waypoints
             : GpsWaypointSequencer.ComposeDestination(last.Value, _distanceText);
     }
 
-    /// <summary>Answers Shift+D — top of descent, from the G1000's own VNAV.</summary>
+    /// <summary>Answers Shift+D — top of descent, from the G1000's own VNAV, with the time at the
+    /// ground speed of the standing GPS frame.</summary>
     public string ComposeTopOfDescentReadout(SimConnectManager simConnect)
     {
         // A leg index of -1 means the navigator has no top of descent; anything from 0 up is
         // the leg that carries it. See AddVnavReadouts for why this is not a flag.
         double leg = simConnect.GetCachedVariableValue(_todLegKey) ?? -1;
         double tod = simConnect.GetCachedVariableValue(_todDistanceKey) ?? 0;
-        return GpsWaypointSequencer.ComposeTopOfDescent(leg >= 0, tod, _distanceText);
+        return GpsWaypointSequencer.ComposeTopOfDescent(leg >= 0, tod, _distanceText,
+            _simConnect?.LastGpsWaypoint?.GroundSpeedKnots);
     }
 }

@@ -50,7 +50,7 @@ public class CowsDA40HotkeyCacheTests
         // through ReadNow itself, and the read("KEY") a composed readout is handed.
         var keys = Regex.Matches(src, @"ReadNow\(simConnect,\s*""([A-Z0-9_]+)""\)|\bread\(""([A-Z0-9_]+)""\)")
             .Select(m => m.Groups[1].Value + m.Groups[2].Value)
-            .Concat(Regex.Matches(src, @"Add\(bits,\s*simConnect,\s*""([A-Z0-9_]+)""")
+            .Concat(Regex.Matches(src, @"Add\((?:bits|rows),\s*simConnect,\s*""([A-Z0-9_]+)""")
                 .Select(m => m.Groups[1].Value))
             .Distinct()
             .OrderBy(k => k, StringComparer.Ordinal)

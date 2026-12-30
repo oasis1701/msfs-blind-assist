@@ -60,7 +60,7 @@ internal sealed class G1000CasWatcher
     /// </summary>
     internal const int SoftkeyQuietMs = 3000;
 
-    // What the last scrape showed, for Alt+E (DescribeCurrentMessages): in the display's order,
+    // What the last scrape showed, for Alt+E (CurrentLines): in the display's order,
     // which the known SET does not keep, and replaced whole so the UI thread reads a finished list.
     private volatile IReadOnlyList<string> _current = Array.Empty<string>();
     private volatile bool _currentRead;
@@ -188,23 +188,22 @@ internal sealed class G1000CasWatcher
     }
 
     /// <summary>
-    /// Output Alt+E: the CAS messages on the screen now, as the last scrape (the watcher's own, or
-    /// the PFD window's) showed them. The G1000's CAS window is these aircraft's E/WD.
+    /// Output Alt+E's window: the CAS messages on the screen now, as the last scrape (the watcher's
+    /// own, or the PFD window's) showed them, a line each. Never empty. The G1000's CAS window is
+    /// these aircraft's E/WD.
     /// </summary>
-    public string DescribeCurrentMessages() => DescribeCasList(_current, _currentDark, _currentRead);
+    public IReadOnlyList<string> CurrentLines() => CasLines(_current, _currentDark, _currentRead);
 
     /// <summary>
-    /// What Alt+E says: how many, then each message as the G1000 words it and in its order
-    /// (warnings on top), the way a new one is spoken; nothing appended (DA40-8). A dark screen and
-    /// a screen not read yet say so, never "No CAS messages". Pure so the suite can pin it.
+    /// Each message as the G1000 words it, with its severity, and in its order (warnings on top), the
+    /// way a new one is spoken; nothing appended (DA40-8). A dark screen and a screen not read yet
+    /// say so, never "No CAS messages". Pure so the suite can pin it.
     /// </summary>
-    internal static string DescribeCasList(IReadOnlyList<string> cas, bool dark, bool read)
+    internal static IReadOnlyList<string> CasLines(IReadOnlyList<string> cas, bool dark, bool read)
     {
-        if (dark) return "The PFD is off.";
-        if (!read) return "CAS messages not read yet.";
-        if (cas.Count == 0) return "No CAS messages.";
-        string count = cas.Count == 1 ? "1 CAS message" : $"{cas.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)} CAS messages";
-        return count + ". " + string.Join(". ", cas.Select(c => c.TrimEnd('.'))) + ".";
+        if (dark) return new[] { "The PFD is off" };
+        if (!read) return new[] { "CAS messages not read yet" };
+        return cas.Count > 0 ? cas : new[] { "No CAS messages" };
     }
 
     public void Stop()

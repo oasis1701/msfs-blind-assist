@@ -13,7 +13,8 @@ namespace MSFSBlindAssist.Forms.G1000;
 public sealed partial class G1000Window
 {
     internal const string StillBusy = "The G1000 is still busy; press it again", NoAnswer = "The display did not answer",
-        DidNotGo = "The G1000 did not go to that line", NoChange = "no change", NotConnected = "Not connected to simulator.";
+        DidNotGo = "The G1000 did not go to that line", NoChange = "no change", NotConnected = "Not connected to simulator.",
+        PageDidNotOpen = "The page did not open";
 
     /// <summary>How often the display is read after a press, for how long, and how long after the last softkey of a burst.</summary>
     private const int AnswerPaceMs = 150, AnswerWithinMs = 1200, BurstSettleMs = 300;
@@ -421,9 +422,9 @@ public sealed partial class G1000Window
     /// <summary>Backspace on the page a waypoint opened: back to the flight plan, on that waypoint. The G1000 has no key for it.</summary>
     private Task BackToPlanAsync(string page, G1000Line line) => Exclusive(async () =>
     {
-        string answer = await Invoke($"window.__MSFSBA_DA40G1000 && window.__MSFSBA_DA40G1000.goPage({JsonSerializer.Serialize(page)})");
+        string answer = await Invoke(GoPageCall(page));
         if (_disposed) return;
-        if (answer != "ok") { await FailedAsync(answer.Length > 0 ? "The page did not open" : NoAnswer); return; }
+        if (answer != "ok") { await FailedAsync(answer.Length > 0 ? PageDidNotOpen : NoAnswer); return; }
         var (now, there) = await ReadUntilAsync(s => s.Page == page && Same(s, line) != null);
         if (_disposed) return;
         if (now == null) { Say(NoAnswer); return; }
@@ -434,15 +435,18 @@ public sealed partial class G1000Window
     private Task GoToAsync(string page) => Exclusive(async () =>
     {
         if (_screen == null) { Say(NoAnswer); return; }
-        string answer = await Invoke($"window.__MSFSBA_DA40G1000 && window.__MSFSBA_DA40G1000.goPage({JsonSerializer.Serialize(page)})");
+        string answer = await Invoke(GoPageCall(page));
         if (_disposed) return;
         if (answer == "ok")
         {
             _place.WindowReplaced();
             await AfterAsync(null);
         }
-        else await FailedAsync(answer.Length > 0 ? "The page did not open" : NoAnswer);
+        else await FailedAsync(answer.Length > 0 ? PageDidNotOpen : NoAnswer);
     });
+
+    private static string GoPageCall(string key) =>
+        $"window.__MSFSBA_DA40G1000 && window.__MSFSBA_DA40G1000.goPage({JsonSerializer.Serialize(key)})";
 
     /// <summary>One press of a key that comes in bursts (a squawk typed on the softkeys, the range). Each is sent at once and in
     /// order; the display is read once, after the last, and what it changed is said, else the key's own name: never silent (DA40G-2).</summary>

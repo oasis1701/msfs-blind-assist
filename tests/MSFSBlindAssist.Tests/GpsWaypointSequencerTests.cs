@@ -254,6 +254,21 @@ public class GpsWaypointSequencerTests
                      GpsWaypointSequencer.ComposeTopOfDescent(pathAvailable: true, todMetres: 46300));
     }
 
+    // The time is the distance over the ground speed. A decimal-comma Windows says the same.
+    [Theory]
+    [InlineData(14816, 120.0, "Top of descent in 8.0 miles, 4 minutes.")]
+    [InlineData(88310, 120.0, "Top of descent in 48 miles, 24 minutes.")]
+    [InlineData(1852, 60.0, "Top of descent in 1.0 miles, 1 minute.")]
+    [InlineData(400, 120.0, "Top of descent in 0.2 miles, less than a minute.")]
+    [InlineData(240760, 120.0, "Top of descent in 130 miles, 1 hour 5 minutes.")]
+    // No ground speed: the distance alone, never a time of nothing.
+    [InlineData(14816, 0.0, "Top of descent in 8.0 miles.")]
+    [InlineData(14816, 1.0, "Top of descent in 8.0 miles.")]
+    [InlineData(14816, null, "Top of descent in 8.0 miles.")]
+    public void ATopOfDescentAheadHasTheTimeToIt(double metres, double? groundSpeed, string expected)
+        => Assert.All(new[] { "en-US", "de-DE", "sv-SE" }, culture => Assert.Equal(expected, TestCulture.Run(culture,
+            () => GpsWaypointSequencer.ComposeTopOfDescent(pathAvailable: true, metres, groundSpeedKnots: groundSpeed))));
+
     [Fact]
     public void PastTheTopOfDescentSaysThatRatherThanZero()
     {

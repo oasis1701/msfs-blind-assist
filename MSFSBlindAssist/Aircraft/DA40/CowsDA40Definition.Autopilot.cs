@@ -77,7 +77,7 @@ public partial class CowsDA40Definition
         // The VNV key, beside ALT on the bezel. ⚠️ Its state is the G1000's own VNAV state, never
         // L:XMLVAR_VNAVButtonValue, the only thing the key itself flips (DA40A-30): 2 is on, 1 is
         // enabled and off, 0 is disabled (VNavState).
-        AddApMode(v, VnvKey, "WTAP_VNav_State", "Vertical Navigation (VNV)",
+        AddApMode(v, VnvKey, "WTAP_VNav_State", VnvName,
             SimVarType.LVar, "number");
         v[VnvKey].ValueDescriptions = new Dictionary<double, string> { [0] = "Off", [1] = "Off", [2] = "On" };
         AddApMode(v, "DA40_AP_VS", "AUTOPILOT VERTICAL HOLD", "Vertical Speed Mode");
@@ -272,7 +272,7 @@ public partial class CowsDA40Definition
     /// </summary>
     internal static bool ApSwitchIsPress(string key) => key is "DA40_AP_MASTER" or "DA40_AP_FD";
 
-    private const string VnvKey = "DA40_AP_VNV";
+    private const string VnvKey = "DA40_AP_VNV", VnvName = "Vertical Navigation (VNV)";
 
     private static readonly string[] ApPressKeys =
     {
@@ -405,6 +405,18 @@ public partial class CowsDA40Definition
         => rowsFresh && approachBefore != approachNow ? null : "Approach Mode: " + (on ? "On" : "Off");
 
     /// <summary>
+    /// What the G1000's VNAV state moving says, or null for nothing (DA40A-30): "On, nothing armed"
+    /// or "Off", whoever pressed VNV. Silent whenever the FMA has changed since or shows VNV's own
+    /// modes, since the FMA is then what is said: arming and disarming the path, and a glidepath
+    /// capture, which turns VNAV off by itself. Pure so the suite can pin it.
+    /// </summary>
+    internal static string? VnvStateNews(bool on, bool fmaChanged, string fma, bool rowsFresh)
+    {
+        string state = DescribeVnvState(on, fma, rowsFresh);
+        return fmaChanged || state is not ("Off" or "On" or OnNothingArmed) ? null : VnvName + ": " + state;
+    }
+
+    /// <summary>
     /// The approach modes on an FMA string ("ROL, LOC armed, PIT, ALTS armed, GS armed" gives
     /// "LOC armed, GS armed"): LOC, BC, VAPP, GS and GP, and GPS only beside GP, since GPS
     /// alone is the ordinary lateral mode. Pure so the suite can pin it.
@@ -467,8 +479,10 @@ public partial class CowsDA40Definition
         if (!o) return "Off";
         if (!fmaFresh) return "On";
         if (fmaPredatesFlag) return string.IsNullOrEmpty(shownBefore) ? "On" : shownBefore;
-        return modes.Length > 0 ? modes : "On, nothing armed";
+        return modes.Length > 0 ? modes : OnNothingArmed;
     }
+
+    private const string OnNothingArmed = "On, nothing armed";
 
     /// <summary>
     /// A mode key's state as the FMA shows it ("GPS armed", "GPS", "Off"), for its button label.
@@ -566,30 +580,33 @@ public partial class CowsDA40Definition
         {
             _apRowMoves[varKey] = _apRowMoves.GetValueOrDefault(varKey) + 1;
             _apRowMovedAt[varKey] = Cas.Now();
-            if (varKey == "DA40_AP_APR") WatchApproachFlag(on, announcer);
+            if (varKey is "DA40_AP_APR" or VnvKey) WatchFlag(varKey, on, announcer);
         }
         _apRowState[varKey] = on;
     }
 
-    // The approach flag's check in progress: the flag moving again supersedes it.
-    private System.Windows.Forms.Timer? _apFlagTimer;
+    // Approach's and VNV's check in progress: the flag moving again supersedes it.
+    private readonly Dictionary<string, System.Windows.Forms.Timer> _apFlagTimers = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The approach flag moved, whoever pressed APR: BA's buttons, or a hardware panel BA never
-    /// sees. Read the PFD at <see cref="ApPressCheckMs"/> and say the flag if the FMA does not
-    /// show it (<see cref="ApproachFlagNews"/>), read again at <see cref="ApPressRecheckMs"/>
-    /// first, as a press is. Clearing a stuck flag moves nothing on the FMA, so without this a
-    /// hardware press that clears it is silent.
+    /// The approach flag or the VNAV state moved, whoever pressed the key: BA's buttons, or a
+    /// hardware panel BA never sees. Read the PFD at <see cref="ApPressCheckMs"/> and say the flag if
+    /// the FMA does not show it (<see cref="ApproachFlagNews"/>, <see cref="VnvStateNews"/>), read
+    /// again at <see cref="ApPressRecheckMs"/> first, as a press is. Clearing a stuck approach flag,
+    /// or turning VNAV on or off with no path to arm, moves nothing on the FMA, so without this
+    /// the press is silent.
     /// </summary>
-    private void WatchApproachFlag(bool on, ScreenReaderAnnouncer announcer)
+    private void WatchFlag(string key, bool on, ScreenReaderAnnouncer announcer)
     {
         DateTime movedAt = Cas.Now();
         string approachBefore = ApproachModesOnFma(Cas.CurrentFma);
-        try { _apFlagTimer?.Stop(); _apFlagTimer?.Dispose(); } catch { }
+        int fmaBefore = Cas.FmaChanges;
+        if (_apFlagTimers.Remove(key, out var old)) { old.Stop(); old.Dispose(); }
         var timer = new System.Windows.Forms.Timer { Interval = ApPressCheckMs };
-        _apFlagTimer = timer;
+        _apFlagTimers[key] = timer;
         int generation = _apPressGeneration;
-        bool Current() => _apPressGeneration == generation && ReferenceEquals(_apFlagTimer, timer);
+        bool Current() => _apPressGeneration == generation
+            && _apFlagTimers.TryGetValue(key, out var mine) && ReferenceEquals(mine, timer);
         timer.Tick += async (_, _) =>
         {
             timer.Stop();
@@ -609,8 +626,13 @@ public partial class CowsDA40Definition
             // A flight load re-sets the flag with everything else: recorded, never spoken (DA40-14).
             if (say != null) UnderLoadSettle(announcer, () => announcer.AnnounceImmediate(say));
 
-            string? News() => ApproachFlagNews(on, approachBefore, ApproachModesOnFma(Cas.CurrentFma),
-                RowsReadSince(Cas.LastRowsAt, movedAt));
+            string? News()
+            {
+                bool rowsFresh = RowsReadSince(Cas.LastRowsAt, movedAt);
+                return key == VnvKey
+                    ? VnvStateNews(on, Cas.FmaChanges != fmaBefore, Cas.CurrentFma, rowsFresh)
+                    : ApproachFlagNews(on, approachBefore, ApproachModesOnFma(Cas.CurrentFma), rowsFresh);
+            }
         };
         timer.Start();
     }
@@ -688,8 +710,9 @@ public partial class CowsDA40Definition
         foreach (var t in _apPressTimers.Values)
             try { t.Stop(); t.Dispose(); } catch { }
         _apPressTimers.Clear();
-        try { _apFlagTimer?.Stop(); _apFlagTimer?.Dispose(); } catch { }
-        _apFlagTimer = null;
+        foreach (var t in _apFlagTimers.Values)
+            try { t.Stop(); t.Dispose(); } catch { }
+        _apFlagTimers.Clear();
     }
 
     /// <summary>

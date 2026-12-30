@@ -336,7 +336,7 @@ public partial class CowsDA40Definition
     }
 
     private bool HandleDA40Readout(HotkeyAction action, SimConnectManager simConnect,
-        ScreenReaderAnnouncer announcer, Form? parentForm)
+        ScreenReaderAnnouncer announcer)
     {
         var speeds = DA40Speeds.For(_variant);
 
@@ -611,62 +611,13 @@ public partial class CowsDA40Definition
                 return true;
             }
 
-            // ---------- Alt+S: the engine, at a glance ----------
+            // ---------- Alt+E: the CAS messages and the engine ----------
             //
-            // The DA40 has no lower ECAM, and this is what that key is FOR on an aeroplane
-            // that does: one press, the whole engine picture. On a single-engine aeroplane
-            // it is the most valuable key on the keyboard - a sighted pilot takes the EIS
-            // strip in with one look, and a blind pilot otherwise has to open a panel and
-            // arrow down it.
-            //
-            // Every gauge with a published arc reports its arc, because the arc IS the
-            // reading a sighted pilot takes: "85 degrees celsius, green" is the answer,
-            // "85" is a number.
-            case HotkeyAction.ReadDisplayLowerECAM:
-            {
-                var bits = new List<string>();
-
-                Add(bits, simConnect, "DA40_POWER_LOAD", "Load");
-                Add(bits, simConnect, "DA40_XLS_MAP", "Manifold pressure");
-                Add(bits, simConnect, "DA40_POWER_RPM", "");
-                Add(bits, simConnect, "DA40_XLS_RPM", "");
-                Add(bits, simConnect, "DA40_START_OIL_PRESSURE", "Oil pressure");
-                Add(bits, simConnect, "DA40_XLS_OIL_PRESSURE", "Oil pressure");
-                Add(bits, simConnect, "DA40_START_OIL_TEMP", "Oil");
-                Add(bits, simConnect, "DA40_XLS_OIL_TEMP", "Oil");
-                Add(bits, simConnect, "DA40_START_COOLANT_TEMP", "Coolant");
-                Add(bits, simConnect, "DA40_START_GEARBOX_TEMP", "Gearbox");
-                Add(bits, simConnect, "DA40_POWER_FUEL_FLOW", "Fuel flow");
-                Add(bits, simConnect, "DA40_XLS_FUEL_FLOW", "Fuel flow");
-                Add(bits, simConnect, "DA40_ELEC_BUS_MAIN_VOLT", "Bus");
-                Add(bits, simConnect, "DA40_ELEC_DISP_AMPS", "Amps");
-
-                // A window, not one utterance: no part of fourteen readings spoken end to end can
-                // be re-heard. The rows use the same keys and display overrides, so a value here
-                // can never disagree with the panel showing it.
-                //
-                // The reading is rebuilt on each tick from the live cache, so the window
-                // keeps up with the engine rather than freezing what it said on opening.
-                if (parentForm != null)
-                {
-                    ShowEngineGlance(simConnect);
-                    return true;
-                }
-
-                // No parent to own a window (a headless or early-startup path): fall back to
-                // the sentence, which is always better than nothing happening.
-                announcer.AnnounceImmediate(bits.Count == 0
-                    ? "Engine readings not available yet"
-                    : string.Join(". ", bits) + ".");
-                return true;
-            }
-
-            // ---------- Alt+E: the CAS messages ----------
-            //
-            // The E/WD key, and the G1000's CAS window is what this aeroplane has instead: what
-            // stands now, read from the CAS watcher's last scrape.
+            // The E/WD key, and an E/WD is the engine gauges and the messages on one screen: here
+            // the G1000's CAS window, from the CAS watcher's last scrape, and the EIS strip. Alt+S,
+            // the system display's key, opens the MFD on its Engine page (MfdPageFor).
             case HotkeyAction.ReadDisplayUpperECAM:
-                announcer.AnnounceImmediate(Cas.DescribeCurrentMessages());
+                ShowCasWindow(simConnect);
                 return true;
 
             // ---------- Alt+I: the standby instruments ----------
@@ -798,8 +749,11 @@ public partial class CowsDA40Definition
             // ⚠️ Pitch is nose-up positive, bank LEFT-positive, like PLANE BANK DEGREES.
             double pitch = StandbyHorizonDegrees("DA40_STBY_GYRO_PITCH", pitchIndicator);
             double bank = StandbyHorizonDegrees("DA40_STBY_GYRO_BANK", bankIndicator);
-            bits.Add($"attitude {Math.Abs(pitch):0} degrees nose {(pitch >= 0 ? "up" : "down")}, " +
-                     $"{Math.Abs(bank):0} degrees bank {(Math.Abs(bank) < 1 ? "level" : bank > 0 ? "left" : "right")}");
+            // Under a degree is level, and level has no number beside it ("1 degrees bank level" was
+            // said at 0.6, 2026-12-30).
+            static string Degrees(double d) => Math.Round(Math.Abs(d)) == 1 ? "1 degree" : $"{Math.Abs(d):0} degrees";
+            bits.Add("attitude " + (Math.Abs(pitch) < 1 ? "nose level" : $"{Degrees(pitch)} nose {(pitch > 0 ? "up" : "down")}")
+                     + ", " + (Math.Abs(bank) < 1 ? "wings level" : $"{Degrees(bank)} bank {(bank > 0 ? "left" : "right")}"));
         }
 
         // Caged or toppled, the horizon is not showing the aeroplane's attitude.
@@ -870,39 +824,39 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// The Alt+S window, opened once and re-shown thereafter, so a pilot pressing the key
+    /// The Alt+E window, opened once and re-shown thereafter, so a pilot pressing the key
     /// twice gets the window they already have rather than a stack of them.
     /// </summary>
-    private CowsDA40EngineGlanceForm? _engineGlance;
+    private CowsDA40CasForm? _casWindow;
 
-    private void ShowEngineGlance(SimConnectManager simConnect)
+    private void ShowCasWindow(SimConnectManager simConnect)
     {
-        if (_engineGlance == null || _engineGlance.IsDisposed)
+        if (_casWindow == null || _casWindow.IsDisposed)
         {
-            _engineGlance = new CowsDA40EngineGlanceForm(() => EngineGlanceRows(simConnect));
-            _engineGlance.FormClosed += (_, _) => _engineGlance = null;
+            _casWindow = new CowsDA40CasForm(Cas.CurrentLines, () => EngineGlanceRows(simConnect));
+            _casWindow.FormClosed += (_, _) => _casWindow = null;
         }
 
         // Not owned by BA's main window: owned, it comes up over BA rather than over the sim.
-        _engineGlance.ShowForm();
+        _casWindow.ShowForm();
     }
 
     /// <summary>
-    /// Closes the Alt+S window. Called when the aircraft is switched away: the window reads
+    /// Closes the Alt+E window. Called when the aircraft is switched away: the window reads
     /// through THIS definition, so left open it would keep refreshing against an aircraft that
     /// is no longer loaded and show nothing, or the other DA40 variant's empty keys.
     /// </summary>
-    private void CloseEngineGlance()
+    private void CloseCasWindow()
     {
-        var f = _engineGlance;
-        _engineGlance = null;
+        var f = _casWindow;
+        _casWindow = null;
         try { if (f != null && !f.IsDisposed) f.Close(); } catch { /* teardown must not throw */ }
     }
 
     /// <summary>
-    /// One row per reading, from the SAME keys and the SAME display overrides the spoken
-    /// form used - so the window and the panels can never disagree, and every gauge with a
-    /// published arc still reports its arc, because the arc IS the reading a sighted pilot
+    /// The engine at a glance, one row per reading, from the SAME keys and the SAME display
+    /// overrides as the panels, so the two can never disagree, and every gauge with a
+    /// published arc reports its arc, because the arc IS the reading a sighted pilot
     /// takes.
     ///
     /// Both variants' keys are listed and the missing ones simply do not add a row, so one list
