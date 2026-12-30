@@ -769,6 +769,7 @@ public partial class SimConnectManager
         public double HeadingMagnetic;
         public double MagneticVariation;
         public double GroundSpeedKnots;
+        /// <summary>VELOCITY WORLD Y in feet per minute, positive up: the true vertical velocity (VG-27).</summary>
         public double VerticalSpeedFPM;
         public double AGL;
         public double GroundTrack;
