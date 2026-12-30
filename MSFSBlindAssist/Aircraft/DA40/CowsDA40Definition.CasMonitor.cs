@@ -40,6 +40,7 @@ public partial class CowsDA40Definition : IG1000DisplayOwner
         ResetPrimingState();
         ResetXlsStartState();
         ResetXlsMixtureState();
+        StopLeverAnnounce();
         ResetPerfTableState();
         StopRadioAnnounce();
         StopApPressWatch();

@@ -43,6 +43,18 @@ public class CowsDA40StandbyBaroKnobTests
     }
 
     [Theory]
+    [InlineData(DA40Variant.NG, 29.92, "29.92")]
+    [InlineData(DA40Variant.XLS, 30.05, "30.05")]
+    public void TheAltimeterBoxIsFilledWithTheSettingToTheHundredth(DA40Variant variant, double inHg, string expected)
+    {
+        // Enter on the untouched box sends its text back, so "30" would set 30.00.
+        var vars = new CowsDA40Definition(variant).GetVariables();
+        var box = vars["DA40_G1000_BARO_SET"];
+        Assert.Equal(expected, TestCulture.Run("de-DE",
+            () => box.CurrentValueText(vars[box.CurrentValueSourceKey], inHg)));
+    }
+
+    [Theory]
     [InlineData(DA40Variant.NG)]
     [InlineData(DA40Variant.XLS)]
     public void NeitherAltimeterCarriesStepButtonsOnThePanel(DA40Variant variant)

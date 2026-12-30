@@ -92,6 +92,13 @@ public partial class CowsDA40Definition
         "DA40_POWER_LEVER_B"
     };
 
+    /// <summary>The lever in whole percent for E, as the XLS's levers read (LeverPositionText).</summary>
+    private static bool TryGetPowerLeverDisplayOverride(string varKey, double value, out string displayText)
+    {
+        displayText = varKey == "DA40_POWER_LEVER_SET" ? LeverPositionText(value) : string.Empty;
+        return displayText.Length > 0;
+    }
+
     /// <summary>
     /// The lever is written through the standard throttle axis event, which takes 0 to
     /// 16383 rather than a percentage. Confirmed live: 3277 gave exactly 20 percent.

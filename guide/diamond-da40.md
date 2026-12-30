@@ -202,7 +202,7 @@ Shift+F does not match the MFD's fuel totalizer, and is not meant to: the totali
 
 ## The DA40-XLS {#da40-xls}
 
-- **Power and Levers**: throttle with its go-around button, propeller and mixture.
+- **Power and Levers**: throttle with its go-around button, propeller and mixture. When you move the mixture or the propeller lever with the simulator's keys or your own hardware, BA says where it ended up a second or two after it stops, for example *"Mixture 60 percent"*, *"Mixture full rich"* or *"Mixture idle cut-off"*. Untick **Mixture** or **Propeller** in the Monitor Manager to silence it. The throttle does not speak when you move it. The Status Display has all three positions; Output E reads the throttle and mixture, and Output P the propeller.
 - **Mixture and Propeller**: **Set Best Mixture**, which runs the aircraft's lean assist and says where the mixture settled, and **Cycle Propeller** for the run-up. You can also lean by ear: type a mixture value and listen to Output Shift+P and E.
 - **Magnetos**: the ignition key (OFF, R, L, BOTH, START). During a magneto check BA says the RPM drop on each side.
 - **Priming**: how far the engine is primed and whether it is flooded, with Clear Flooding.

@@ -40,10 +40,10 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///    aims with. ⚠️ Never <c>EGT_MIXTURE</c>: that is the scratch input of the model's EGT and
 ///    power tables, rewritten for each cylinder in turn, so it reads cylinder 4 alone.
 ///
-/// The three levers are NUMBERS and do not announce themselves: under hardware they would
-/// speak a new percentage several times a second. They are cached silently so the
-/// readout hotkeys can answer, and a typed entry confirms once. Switches announce; values
-/// are read.
+/// The three levers are NUMBERS, cached so the readout hotkeys can answer, and a typed entry
+/// confirms once. None speaks as it moves: under hardware that would be a new percentage several
+/// times a second. The propeller and mixture say where they come to rest
+/// (CowsDA40Definition.XlsLevers.cs, DA40X-13); the throttle is read, never spoken.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -71,8 +71,7 @@ public partial class CowsDA40Definition
             DisplayName = "Propeller",
             Type = SimVarType.LVar,
             UpdateFrequency = UpdateFrequency.Continuous,
-            IsAnnounced = true,
-            ExcludeFromMonitorManager = true,
+            IsAnnounced = true,   // its Ctrl+M row mutes the settled call (DA40X-13), as the mixture's does
             Format = "F0"
         };
 
@@ -83,11 +82,27 @@ public partial class CowsDA40Definition
             Type = SimVarType.LVar,
             UpdateFrequency = UpdateFrequency.Continuous,
             IsAnnounced = true,
-            ExcludeFromMonitorManager = true,
             Format = "F0"
         };
 
         // ---------- Status ----------
+
+        // Where the three levers are, beside the NG's Lever Position. Keys of their own because a
+        // control is never repeated on a scan, and OnRequest because the controls above hold these
+        // names in the batch (VAR-7).
+        v["DA40_XLS_THROTTLE_POS"] = new SimVarDefinition
+        {
+            Name = "GENERAL ENG THROTTLE LEVER POSITION:1",
+            DisplayName = "Throttle Position",
+            Type = SimVarType.SimVar,
+            Units = "percent",
+            UpdateFrequency = UpdateFrequency.OnRequest,
+            IsAnnounced = false,
+            RenderAsReadOnlyStatus = true,
+            Format = "F0"
+        };
+        AddReadout(v, "DA40_XLS_PROP_POS", "INPUT_PROPELLER", "Propeller Position", "number", "F0");
+        AddReadout(v, "DA40_XLS_MIXTURE_POS", "INPUT_MIXTURE", "Mixture Position", "number", "F0");
 
         // The one batched tachometer on the XLS. Shared with the Magnetos panel, which reads
         // the drop from it; never spoken on its own.
@@ -217,10 +232,13 @@ public partial class CowsDA40Definition
         "DA40_XLS_MIXTURE_SET"
     };
 
-    // The run-up scan, in the order the Diamond checklist reads the EIS: what it is
-    // making, what it is turning, what it is asking for, what it is burning, oil, mixture.
+    // The levers, then the run-up scan in the order the Diamond checklist reads the EIS: what it
+    // is making, what it is turning, what it is asking for, what it is burning, oil, mixture.
     private static readonly List<string> XlsPowerDisplay = new()
     {
+        "DA40_XLS_THROTTLE_POS",
+        "DA40_XLS_PROP_POS",
+        "DA40_XLS_MIXTURE_POS",
         "DA40_XLS_MAP",
         "DA40_XLS_RPM",
         "DA40_XLS_TARGET_RPM",
@@ -242,6 +260,13 @@ public partial class CowsDA40Definition
     {
         switch (varKey)
         {
+            // The status rows, and the control keys E reads.
+            case "DA40_XLS_THROTTLE_SET" or "DA40_XLS_THROTTLE_POS":
+            case PropLeverKey or "DA40_XLS_PROP_POS":
+            case MixtureLeverKey or "DA40_XLS_MIXTURE_POS":
+                displayText = LeverPositionText(value);
+                return true;
+
             // ⚠️ Never converted from bar: DISP_MAP is the drawn value, already inHg.
             case "DA40_XLS_MAP":
                 // "inches", as both altimeters say it: a screen reader spells "inHg" out.
@@ -307,15 +332,16 @@ public partial class CowsDA40Definition
                 return true;
 
             case "DA40_XLS_PROP_SET":
-                simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{pct:0} (>L:INPUT_PROPELLER)"));
-                announcer.AnnounceImmediate($"Propeller {pct:0} percent");
+                simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{LeverPercent(pct)} (>L:INPUT_PROPELLER)"));
+                NoteLeverSetByUs(varKey, LeverPercent(pct), DateTime.UtcNow);
+                announcer.AnnounceImmediate(PropellerWords(pct));
                 return true;
 
             case "DA40_XLS_MIXTURE_SET":
-                simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{pct:0} (>L:INPUT_MIXTURE)"));
-                announcer.AnnounceImmediate(pct <= 0 ? "Mixture idle cut-off"
-                    : pct >= 100 ? "Mixture full rich"
-                    : $"Mixture {pct:0} percent");
+                EndBestMixtureWalk();
+                simConnect.ExecuteCalculatorCodeUnique(MixtureWrite(LeverPercent(pct)));
+                NoteLeverSetByUs(varKey, LeverPercent(pct), DateTime.UtcNow);
+                announcer.AnnounceImmediate(MixtureWords(pct));
                 return true;
         }
 

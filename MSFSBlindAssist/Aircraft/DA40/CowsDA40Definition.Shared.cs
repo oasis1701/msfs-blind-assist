@@ -34,6 +34,9 @@ public partial class CowsDA40Definition
             DisplayName = "Altimeter Setting",
             Type = SimVarType.SimVar,
             Units = "inHg",
+            // ⚠️ The Altimeter Setting box is filled in this format, and Enter sends the text back: on
+            // the default F0 it read "30" for 29.92 and set 30.00.
+            Format = "F2",
             UpdateFrequency = UpdateFrequency.Continuous,
             IsAnnounced = true,
             // SIM_FRAME, not the 1 Hz batch: a subscale the pilot is turning moves faster than
@@ -245,11 +248,12 @@ public partial class CowsDA40Definition
         "DA40_VNAV_TOD_DIST",
         "DA40_VNAV_TOD_LEG",
 
-        // The XLS's three levers. Cached so the readout hotkeys can say where they are;
-        // never spoken on their own - under hardware each would talk several times a second.
+        // The XLS's three levers. Cached so the readout hotkeys can say where they are; never
+        // spoken as they move - under hardware each would talk several times a second. NoteLever
+        // speaks the propeller and mixture where they come to rest (SilentKeysSpokenByOwnTracker).
         "DA40_XLS_THROTTLE_SET",
-        "DA40_XLS_PROP_SET",
-        "DA40_XLS_MIXTURE_SET"
+        PropLeverKey,
+        MixtureLeverKey
     };
 
     /// <summary>
@@ -362,6 +366,8 @@ public partial class CowsDA40Definition
         // The XLS mixture states: lean-assist peaks, the red box, fouling, shock cooling
         // and cylinder damage, each spoken on its crossing from the captured inputs.
         NoteXlsMixtureChange(varName, value, announcer);
+        // The XLS's propeller and mixture levers, spoken where they come to rest.
+        NoteLever(varName, value, announcer);
         // The XLS's mixture REGIME. Returns true so the generic announcer never reads the
         // ramp; it speaks the settled edge itself. Above the silence gate because it is a
         // state, not one of the captured numbers.
