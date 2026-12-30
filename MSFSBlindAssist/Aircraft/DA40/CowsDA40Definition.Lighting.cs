@@ -20,7 +20,7 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// lit. The potentiometer is the real control and the bool only a companion:
 /// GLARESHIELD_LIGHTS_SET alone does not move STATE_LIGHT_FLD.
 ///
-/// The three cabin lights are individually switched overhead (right, left, baggage) as
+/// The three cabin lights are individually switched overhead (left, right, baggage) as
 /// A:LIGHT CABIN:1/2/3, and that is exactly how they appear here. COWS also puts a
 /// convenience clickspot on the standby airspeed needle that toggles all three at once,
 /// but that is a MOUSE SHORTCUT, not a control on the aeroplane's panel — so it is not
@@ -61,9 +61,11 @@ public partial class CowsDA40Definition
         AddBrightness(v, "DA40_LIGHT_INSTRUMENT_SET", "LIGHT POTENTIOMETER:3", "Instrument Lights");
         AddBrightness(v, "DA40_LIGHT_FLOOD_SET", "LIGHT POTENTIOMETER:5", "Flood Light");
 
-        // Overhead cabin lights — individually switched, as on the aeroplane.
-        AddLightSwitch(v, "DA40_LIGHT_CABIN_RIGHT", "LIGHT CABIN:1", "Cabin Light Right");
-        AddLightSwitch(v, "DA40_LIGHT_CABIN_LEFT", "LIGHT CABIN:2", "Cabin Light Left");
+        // Overhead cabin lights — individually switched, as on the aeroplane. ⚠️ 1 is the PILOT's,
+        // on the left, though its model node is CABLIGHTR: systems.cfg names the circuits "Cabin
+        // Light pilot" and "Copilot", and 1 lights the left side of the cockpit (seen, 2026-12-30).
+        AddLightSwitch(v, "DA40_LIGHT_CABIN_LEFT", "LIGHT CABIN:1", "Cabin Light Left");
+        AddLightSwitch(v, "DA40_LIGHT_CABIN_RIGHT", "LIGHT CABIN:2", "Cabin Light Right");
         AddLightSwitch(v, "DA40_LIGHT_CABIN_BAGGAGE", "LIGHT CABIN:3", "Cabin Light Baggage");
 
         // ---------- Status ----------
@@ -75,8 +77,8 @@ public partial class CowsDA40Definition
         AddFlag(v, "DA40_LIGHT_TXI_STATE", "STATE_LIGHT_TXI", "Taxi Light State", "Off", "On");
         AddFlag(v, "DA40_LIGHT_POS_STATE", "STATE_LIGHT_POS", "Position Light State", "Off", "On");
         AddFlag(v, "DA40_LIGHT_STB_STATE", "STATE_LIGHT_STB", "Strobe Light State", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_CBN1_STATE", "STATE_LIGHT_CBN1", "Cabin Right State", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_CBN2_STATE", "STATE_LIGHT_CBN2", "Cabin Left State", "Off", "On");
+        AddFlag(v, "DA40_LIGHT_CBN1_STATE", "STATE_LIGHT_CBN1", "Cabin Left State", "Off", "On");
+        AddFlag(v, "DA40_LIGHT_CBN2_STATE", "STATE_LIGHT_CBN2", "Cabin Right State", "Off", "On");
         AddFlag(v, "DA40_LIGHT_CBN3_STATE", "STATE_LIGHT_CBN3", "Cabin Baggage State", "Off", "On");
 
         return v;
@@ -129,8 +131,8 @@ public partial class CowsDA40Definition
 
     private static readonly List<string> CabinLightControls = new()
     {
-        "DA40_LIGHT_CABIN_RIGHT",
         "DA40_LIGHT_CABIN_LEFT",
+        "DA40_LIGHT_CABIN_RIGHT",
         "DA40_LIGHT_CABIN_BAGGAGE"
     };
 
@@ -196,11 +198,11 @@ public partial class CowsDA40Definition
                 return true;
 
             // Indexed cabin lights: the event takes index then value.
-            case "DA40_LIGHT_CABIN_RIGHT":
+            case "DA40_LIGHT_CABIN_LEFT":
                 simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"1 {on} (>K:2:CABIN_LIGHTS_SET)"));
                 return true;
 
-            case "DA40_LIGHT_CABIN_LEFT":
+            case "DA40_LIGHT_CABIN_RIGHT":
                 simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"2 {on} (>K:2:CABIN_LIGHTS_SET)"));
                 return true;
 

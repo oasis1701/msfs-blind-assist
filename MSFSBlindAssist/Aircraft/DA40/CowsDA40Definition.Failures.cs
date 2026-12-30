@@ -173,9 +173,9 @@ public partial class CowsDA40Definition
             new Dictionary<double, string> { [0] = "Normal", [1] = "Burnt out", [2] = "Breaker" });
         AddFailureModes(v, "DA40_FAIL_L_ACL", "FAILURES_LIGHT_ACL", "Anti-Collision Lights",
             new Dictionary<double, string> { [0] = "Normal", [1] = "Burnt out", [2] = "Breaker" });
-        AddFailureModes(v, "DA40_FAIL_L_CAB_1", "FAILURES_LIGHT_CAB:1", "Cabin Light Right",
+        AddFailureModes(v, "DA40_FAIL_L_CAB_1", "FAILURES_LIGHT_CAB:1", "Cabin Light Left",
             new Dictionary<double, string> { [0] = "Normal", [1] = "Burnt out", [2] = "Breaker" });
-        AddFailureModes(v, "DA40_FAIL_L_CAB_2", "FAILURES_LIGHT_CAB:2", "Cabin Light Left",
+        AddFailureModes(v, "DA40_FAIL_L_CAB_2", "FAILURES_LIGHT_CAB:2", "Cabin Light Right",
             new Dictionary<double, string> { [0] = "Normal", [1] = "Burnt out", [2] = "Breaker" });
         AddFailureModes(v, "DA40_FAIL_L_CAB_3", "FAILURES_LIGHT_CAB:3", "Cabin Light Baggage",
             new Dictionary<double, string> { [0] = "Normal", [1] = "Burnt out", [2] = "Breaker" });

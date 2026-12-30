@@ -113,7 +113,7 @@ public class CowsDA40PanelStructureTests
         Assert.Contains("Cabin Lights", structure["Cabin"]);
 
         Assert.Equal(new[] { "DA40_TRIM_NOSE_UP", "DA40_TRIM_NOSE_DOWN", "DA40_TRIM_AP_DISC" }, controls["Stick"]);
-        Assert.Equal(new[] { "DA40_LIGHT_CABIN_RIGHT", "DA40_LIGHT_CABIN_LEFT", "DA40_LIGHT_CABIN_BAGGAGE" }, controls["Cabin Lights"]);
+        Assert.Equal(new[] { "DA40_LIGHT_CABIN_LEFT", "DA40_LIGHT_CABIN_RIGHT", "DA40_LIGHT_CABIN_BAGGAGE" }, controls["Cabin Lights"]);
         Assert.Equal(variant == DA40Variant.NG ? new[] { "DA40_FUEL_PUMPS", "DA40_FUEL_TRANSFER" } : new[] { "DA40_XLS_FUEL_PUMP" },
             controls["Fuel Pumps"]);
     }
@@ -547,6 +547,9 @@ public class CowsDA40PanelStructureTests
         Assert.Contains("DA40_LIGHT_CABIN_RIGHT", controls);
         Assert.Contains("DA40_LIGHT_CABIN_LEFT", controls);
         Assert.Contains("DA40_LIGHT_CABIN_BAGGAGE", controls);
+        // systems.cfg: circuit 1 is the pilot's light, on the left, and 2 the copilot's.
+        Assert.Equal("LIGHT CABIN:1", Ng().GetVariables()["DA40_LIGHT_CABIN_LEFT"].Name);
+        Assert.Equal("LIGHT CABIN:2", Ng().GetVariables()["DA40_LIGHT_CABIN_RIGHT"].Name);
         // The COWS all-at-once clickspot is a mouse shortcut, not a panel control, and
         // the three switches already do everything it does.
         Assert.DoesNotContain("DA40_LIGHT_CABIN_ALL", controls);
