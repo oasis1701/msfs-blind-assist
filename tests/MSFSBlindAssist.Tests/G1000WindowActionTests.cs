@@ -506,6 +506,18 @@ public class G1000WindowActionTests
         Assert.Equal("Back, softkey 1", rig.Window.SoftkeyList.Items[0]);
     }
 
+    /// <summary>Activate on the Flight Plan Catalog: the G1000 asks, and blanks its softkeys while it does.</summary>
+    [Fact]
+    public void AQuestionASoftkeyOpensIsSaidAloneWithoutTheBlankedRow()
+    {
+        using var rig = Rig(Pfd, "");
+        rig.Window.Calculate = _ => rig.Screen = Over(Pfd, "MessageDialog", "", L(20, G1000Kind.Button, "OK"))
+            with { Question = "Activate SimBrief flight plan?", Softkeys = Soft("", "", "") };
+        Soften(rig, 2);
+        Assert.Equal(new[] { "Activate SimBrief flight plan?" }, rig.Speech.All);
+        Assert.Equal("Activate SimBrief flight plan?", rig.List.Items[0]);
+    }
+
     [Fact]
     public void ALightThatChangedIsSaidAloneNotTheWholeRow()
     {

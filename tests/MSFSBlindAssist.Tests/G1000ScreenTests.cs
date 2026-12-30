@@ -75,15 +75,16 @@ public class G1000ScreenTests
         var s = G1000Screen.Parse(Mfd)!;
         Assert.Equal(("MFD", "ContextMenuDialog", "SystemSetupPage", "Aux - System Setup 1", "Remove MTL?"), (s.Side, s.View, s.Page, s.Title, s.Question));
         Assert.Equal((true, false, false, true), (s.Over, s.Dark, s.Startup, s.Cursor));
-        Assert.Equal(new G1000Line(12, G1000Kind.Number, "Minimum Length: 3000FT", true, false, ""), s.Lines[0]);
-        Assert.Equal(new G1000Line(13, G1000Kind.Item, "Fahrenheit", false, true, "pick"), s.Lines[1]);
+        Assert.Equal(new G1000Line(12, G1000Kind.Number, "Minimum Length: 3000FT", true, false, ""), s.Lines[1]);
+        Assert.Equal(new G1000Line(0, G1000Kind.Text, "Remove MTL?", false, false, ""), s.Lines[0]);   // the question is a line too
+        Assert.Equal(new G1000Line(13, G1000Kind.Item, "Fahrenheit", false, true, "pick"), s.Lines[2]);
         Assert.Equal(new[] { new G1000Softkey(1, "Engine", false), new G1000Softkey(2, "", false) }, s.Softkeys);
         Assert.Equal(new G1000Line(0, G1000Kind.Text, "NAV 1 active 110.30", false, false, "radio"), Assert.Single(s.Extra));
     }
 
     [Fact]
     public void AKindNobodyKnowsReadsAsAButtonNeverAsPlainText() =>
-        Assert.Equal("New thing, button", G1000Screen.Shown(G1000Screen.Parse(Mfd)!.Lines[2]));
+        Assert.Equal("New thing, button", G1000Screen.Shown(G1000Screen.Parse(Mfd)!.Lines[^1]));
 
     [Theory]
     [InlineData("")]

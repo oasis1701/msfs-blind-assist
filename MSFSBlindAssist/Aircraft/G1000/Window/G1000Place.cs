@@ -57,10 +57,12 @@ public sealed class G1000Place
         return before.View == now.View && Choices(before).Any() && Choices(now).Any() && !Choices(before).Intersect(Choices(now)).Any();
     }
 
+    /// <summary>A question's own line was spoken as it opened, so the pilot starts on its first answer, with the question above.</summary>
     private static int Landing(G1000Screen screen)
     {
         for (int i = 0; i < screen.Lines.Count; i++)
             if (screen.Lines[i] is { Kind: G1000Kind.Item, State: "pick", Current: true }) return i;
+        if (screen.Question.Length > 0 && screen.Lines.Count > 1 && screen.Lines[0].Text == screen.Question) return 1;
         return screen.Lines.Count > 0 ? 0 : -1;
     }
 

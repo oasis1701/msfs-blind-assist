@@ -451,7 +451,8 @@ public sealed partial class G1000Window
 
             string news = Show(now, speak: false);
             string changed = news.Length > 0 ? "" : G1000Changes.First(before, now);
-            string keys = G1000Screen.SoftkeyNews(before.Softkeys, now.Softkeys);
+            // A question blanks the softkeys: it is what has to be heard, not the row that waits behind it.
+            string keys = now.Question.Length > 0 ? "" : G1000Screen.SoftkeyNews(before.Softkeys, now.Softkeys);
             if (news.Length == 0 && changed.Length == 0 && Moved(before, now)) changed = ClosedSaid(before);
             string said = string.Join(". ", new[] { news, changed, keys }.Where(s => s.Length > 0));
             Say(said.Length > 0 ? said : label);

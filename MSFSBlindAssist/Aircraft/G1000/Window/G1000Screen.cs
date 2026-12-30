@@ -23,7 +23,8 @@ public sealed record G1000Softkey(int Number, string Label, bool Dim, bool? Lit 
 
 /// <summary>
 /// The PFD or MFD as the agent's <c>A.winRead()</c> gives it. <paramref name="Lines"/> is the page, or
-/// the window, list or question open over it (<paramref name="Over"/>) alone; <paramref name="Extra"/>
+/// the window, list or question open over it (<paramref name="Over"/>) alone, a question's own words first,
+/// so it can be read again after it was spoken; <paramref name="Extra"/>
 /// is the radios and gauges list. <paramref name="Cursor"/> is whether the G1000's own cursor is on.
 /// </summary>
 public sealed record G1000Screen(string Side, string View, string Page, string Title, bool Over, bool Dark, bool Startup, string Question,
@@ -38,8 +39,11 @@ public sealed record G1000Screen(string Side, string View, string Page, string T
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !Flag(root, "ok") || !root.TryGetProperty("lines", out var lines)) return null;
+            var shown = ReadLines(lines);
+            string question = Str(root, "question");
+            if (question.Length > 0) shown.Insert(0, new G1000Line(0, G1000Kind.Text, question, false, false, ""));
             return new G1000Screen(Str(root, "side"), Str(root, "view"), Str(root, "page"), Str(root, "title"), Flag(root, "over"),
-                Flag(root, "dark"), Flag(root, "startup"), Str(root, "question"), ReadLines(lines),
+                Flag(root, "dark"), Flag(root, "startup"), question, shown,
                 root.TryGetProperty("softkeys", out var keys)
                     ? keys.EnumerateArray().Select(k => new G1000Softkey(k.GetProperty("n").GetInt32(), Str(k, "label"), Flag(k, "dim"),
                         k.TryGetProperty("lit", out _) ? Flag(k, "lit") : null)).ToList()

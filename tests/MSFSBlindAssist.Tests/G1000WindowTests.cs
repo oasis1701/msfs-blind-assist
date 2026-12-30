@@ -93,7 +93,9 @@ public class G1000WindowTests
         rig.Drew("c");
         rig.Drew("d");
         Assert.Equal(new[] { "Remove AHN?" }, rig.Speech.All);
+        // The question stays in the list above its answers, to be read again.
         Assert.Equal("OK, button", rig.Row);
+        Assert.Equal(new[] { "Remove AHN?", "OK, button", "CANCEL, button" }, rig.List.Items.Cast<string>());
         rig.Screen = Plan;
         rig.Drew("e");
         Assert.Single(rig.Speech.All);

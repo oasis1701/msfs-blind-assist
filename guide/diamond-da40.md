@@ -113,7 +113,7 @@ You never work the G1000's own cursor. Arrow to a line and press Enter, and BA p
 
 ### What you will hear {#da40-g1000-hear}
 
-After you press something you hear once what changed, or *"no change"*. A small window says so when it opens and closes, for example *"Nearest Airports page open"* and *"Nearest Airports page closed"*, and a question is read out as it opens.
+After you press something you hear once what changed, or *"no change"*. A small window says so when it opens and closes, for example *"Nearest Airports page open"* and *"Nearest Airports page closed"*, and a question is read out as it opens. To hear a question again, press Up Arrow from its first button.
 
 The PFD's list says where the navigation needles are, in dots, by the side the pointer is on: *"Localizer: pointer 0.4 dots right"* means the localizer is to your right, and *"Glideslope: pointer 1.3 dots above"* means the glideslope is above you. On a VOR or GPS the first line is *"Course"*, and on a GPS approach the second is *"Glidepath"*. These lines are for reading; BA does not speak them as they move.
 
