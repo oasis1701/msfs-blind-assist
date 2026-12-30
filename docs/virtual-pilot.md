@@ -2230,6 +2230,24 @@ Three builds, the six modes above, 10 shards each: the PR as authored, the same 
 
 All three builds give the same 8,835 finding lines, line for line, over 20,614 `CODES` lines and 10,115 routes, none changed. `HOLD_FOR_RUNWAY_END` is 34 on each (the 32 above and the two KABQ Turn-pick flights), so the stricter check takes every end crossing flown. No flight of the sweep has a recalculated route that starts at a near line, or an entry of the runway from a far line: those two fixes are pinned by unit tests alone (`RunwayEndCrossingHoldTests`). The KBOS trace above is the same 715 lines on the PR as authored and on the fixed app.
 
+## Sixteenth round — an entry stub that ended short of the runway (2026-12-26, 56 fs2024 airports, plain navdata)
+
+The pilot's OTHH lineup on 34R from taxiway A: after Continue the tone turned 50° left at the hold line and led across the grass ([STR-19](invariants/taxi-steering.md#str-19)). `--trace "OTHH:pick:25.2650,51.6095,338:34R:W1,W4,J,S,C,A"` replays it. Before: "Entering Runway 34R, heading 336. Turn left.", `LINEUP_LEAVES_MAPPED_PAVEMENT` 37 m, "Lined up" 86 s after Continue. After: "Entering Runway 34R, heading 336. Continue onto the runway, then turn left.", no finding, "Lined up" after 64 s.
+
+`taxi departures`, 2,808 scenarios at the 45 airports with the most taxi paths and KVPS, KBOS, KSTL, KCOS, KDEN, LSZH, EHAM, EIDW, ENGM, KSEA and KDCA, none on one side only, no route changed of 2,436. Of 1,489 lineups 35 changed, all of them with a stub they did not have; 1,485 lined up on both builds, and none was lost.
+
+| finding | before | after |
+|---|---|---|
+| `LINEUP_LEAVES_MAPPED_PAVEMENT` | 88 | 57 |
+| `LINEUP_WRONG_PLACE` | 132 | 118 |
+| `HOLD_NAMED_OTHER_RUNWAY` | 7 | 6 |
+| `RUNWAY_CROSSED_UNANNOUNCED` | 572 | 573 |
+
+Every other code has the same count. The one that came is KSTL 12R from taxiway D: the lineup now follows D over the corner of 06/24 onto 12R, where before it cut across the grass beside it, and the hold line now names both ("Stop. Hold short of Runway 12R and runway 06."). The check wants a "Crossing" call, which a destination hold never gives.
+
+Of the 57 that are left, 41 had a stub before as well and are unchanged. Three got one now and are unchanged too (EHAM 06, KABQ 21 and LEMD 18L, entered for a backtrack, where the tone leads to the backtrack and not along the stub). The other 13 have no way on from the hold line that the rule allows.
+
+`VP_STUBSTATS=1` now prints with each stub how far along the runway from the takeoff end it stops ("at") and, for an intersection, how far the exit itself lies ("want"). None of the full-length stubs that came ends more than 84 m from the end. A review then added four limits: the farther of two curves, a way on far down the runway, another runway on the cut-off tail, and an end at least 10 m inside the edge. The same sweep again gave the same codes in every scenario; 12 of the 1,499 stubs changed, the added end point making them 1 to 10 m longer.
 ## Fifteenth round — straight on, not round (2026-12-24, 100 busiest fs2024 airports, plain navdata)
 
 An A350 stopped on L9 at OTHH, heading 349°, cleared "L9, K, L11, J, L10, K, G, W1", was told to turn round ([RTE-49](invariants/route-runway-start.md#rte-49)). `taxi wrongturn missedexit departures` on one build, `VP_LEGACY_TURNROUND=1` against the committed router: 1,000 wrong turns, 1,932 taxis, 1,656 missed exits, 2,838 departures. Of 5,593 routes compared 68 changed, at 42 airports: 67 of the missed exits, one of the taxis, no departure. 64 got longer and 4 shorter, from −471 to +1,171 m. The taxi: OMDB from the 12L exit at M12A 3,413 → 3,722 m, there with a new 19 m of `TAXI_OFF_PAVEMENT`.
@@ -2251,22 +2269,26 @@ An A350 stopped on L9 at OTHH, heading 349°, cleared "L9, K, L11, J, L10, K, G,
 A few flights gained a `RUNWAY_CROSSED_UNANNOUNCED` line. Two were traced (KMSP 22, KFLL 10L): both routes cross the same runway, the new one after a stop at its hold line.
 
 The first A/B showed two faults of the change itself: a way on whose lead-in the length guard refused fell back to a straight line over the grass, and a gate that counted runway nodes refused a longer stretch of the same crossing. Both are in the rule. The figures are those after the reviews: a way on that ends short of where the turning route ends is refused (73 routes changed before it), and the taxiways to leave out are counted again when the turning route is taken after all, and an aircraft on runway pavement is never sent on along it (71 routes before that; `taxi` and `missedexit` flown again for it, both sides, the other two modes having no changed route). Only the fs2024 navdata was flown.
+## "Slow for sharp turn." ten seconds out (2026-12-24, 100 busiest fs2024 airports, plain navdata)
 
-## Sixteenth round — an entry stub that ended short of the runway (2026-12-26, 56 fs2024 airports, plain navdata)
+`taxi wrongturn missedexit departures` on one build that also held the straight-on route, a change of its own that this change does not need, the advice before a sharp turn at 6 s against 10 s ([RTE-41](invariants/taxi-position.md#rte-41)). No route changed. The harness's pilot obeys the advice, so flights differ in time: `CROSSING_CALLED_NO_RUNWAY` 87 → 86, `HOLD_FAR_BEFORE_RUNWAY` 54 → 52, `HOLD_LINE_CALL_REPEATED` 188 → 192, `HOLD_STOP_ON_RUNWAY_PAVEMENT` 30 → 29, `OFF_ROUTE_WARNING_ON_ROUTE` 46 → 47, `RUNWAY_CROSSED_UNANNOUNCED` 1,127 → 1,125, `TAXI_NOT_ARRIVED` 5 → 4, `TAXI_OFF_PAVEMENT` 1,343 → 1,342, `TAXI_RECALC_WHILE_FOLLOWING` 212 → 204, `TURN_ADVANCE_OTHER_WAY` 337 → 345, `WRONG_TURN_REROUTED_HELD` 4 → 3, `WRONG_TURN_REROUTED_NO_RUNWAY` 7 → 6, `WRONG_TURN_SILENT` 14 → 15, `WRONG_TURN_WARNED` 377 → 378.
 
-The pilot's OTHH lineup on 34R from taxiway A: after Continue the tone turned 50° left at the hold line and led across the grass ([STR-19](invariants/taxi-steering.md#str-19)). `--trace "OTHH:pick:25.2650,51.6095,338:34R:W1,W4,J,S,C,A"` replays it. Before: "Entering Runway 34R, heading 336. Turn left.", `LINEUP_LEAVES_MAPPED_PAVEMENT` 37 m, "Lined up" 86 s after Continue. After: "Entering Runway 34R, heading 336. Continue onto the runway, then turn left.", no finding, "Lined up" after 64 s.
+At OTHH (the flight behind the change, an A350 at 17 kt; the harness's pilot, who brakes as told) the advice came 3.5 s before "Sharp right now" with the 6 s and 7.8 s before it with the 10 s. At a steady speed the 10 s are 4.8 s before it.
 
-`taxi departures`, 2,808 scenarios at the 45 airports with the most taxi paths and KVPS, KBOS, KSTL, KCOS, KDEN, LSZH, EHAM, EIDW, ENGM, KSEA and KDCA, none on one side only, no route changed of 2,436. Of 1,489 lineups 35 changed, all of them with a stub they did not have; 1,485 lined up on both builds, and none was lost.
+### Said once for a turn (2026-12-24, review)
 
-| finding | before | after |
-|---|---|---|
-| `LINEUP_LEAVES_MAPPED_PAVEMENT` | 88 | 57 |
-| `LINEUP_WRONG_PLACE` | 132 | 118 |
-| `HOLD_NAMED_OTHER_RUNWAY` | 7 | 6 |
-| `RUNWAY_CROSSED_UNANNOUNCED` | 572 | 573 |
+The advice came again after its 8 s cooldown while the aircraft was still above 8 kt. Worked out for a pilot who answers half a second after the call and brakes to 7 kt (`RouteAheadTests`, seconds before the "… now"):
 
-Every other code has the same count. The one that came is KSTL 12R from taxiway D: the lineup now follows D over the corner of 06/24 onto 12R, where before it cut across the grass beside it, and the hold line now names both ("Stop. Hold short of Runway 12R and runway 06."). The check wants a "Crossing" call, which a destination hold never gives.
+| speed | 0.7 m/s² | 0.8 m/s² | 0.9 m/s² |
+|---|---|---|---|
+| 15 kt | 10.2 | 10.6 | 10.9 |
+| 17 kt | 11.2 | 11.9 | 12.4 |
+| 20 kt | 11.2 and **3.2** | 12.3 and **4.3** | 13.2 |
+| 25 kt | 9.3 and **1.2** | 12.0 and **3.9** | 13.7 and **5.6** |
+| 28 kt | 8.0 | 9.8 and **1.7** | 13.0 and **4.9** |
 
-Of the 57 that are left, 41 had a stub before as well and are unchanged. Three got one now and are unchanged too (EHAM 06, KABQ 21 and LEMD 18L, entered for a backtrack, where the tone leads to the backtrack and not along the stub). The other 13 have no way on from the hold line that the rule allows.
+The bold ones are the repeats now left out: it is said again only above 12 kt with more than 3 s to go to the "… now", or once the aircraft has been below 5 kt ([RTE-41](invariants/taxi-position.md#rte-41); this second case, and the first advice for a junction no longer waiting out the cooldown, came after the runs below and were not flown).
 
-`VP_STUBSTATS=1` now prints with each stub how far along the runway from the takeoff end it stops ("at") and, for an intersection, how far the exit itself lies ("want"). None of the full-length stubs that came ends more than 84 m from the end. A review then added four limits: the farther of two curves, a way on far down the runway, another runway on the cut-off tail, and an end at least 10 m inside the edge. The same sweep again gave the same codes in every scenario; 12 of the 1,499 stubs changed, the added end point making them 1 to 10 m longer.
+Heard in the harness too, in 24 flights traced at KATL, KDFW, EHAM and OTHH. KDFW to Parking 27 (`KDFW:taxi:7`): the repeat 1.2 s before "Slight left now, taxiway C.", which without it is "Sharp left now, taxiway C.". KATL to A 29 (`KATL:taxi:3`): the repeat 1.2 s before "Sharp left now.". Both are gone. A third flight (KDFW to B 33) now hears "Slow for turn." for its next turn, which the repeat's cooldown had kept back; the other 21 speak the same.
+
+The four modes above flown again, this branch before and after: 7,352 flights, no route changed. `RUNWAY_CROSSED_UNANNOUNCED` 1,135 → 1,137, `TAXI_OFF_PAVEMENT` 1,395 → 1,394, `TAXI_RECALC_WHILE_FOLLOWING` 220 → 219, `TURN_ADVANCE_OTHER_WAY` 347 → 351, `WRONG_TURN_WARNED` 381 → 376, `WRONG_TURN_SILENT` 15 → 16. The one new silent wrong turn (YPDN, Parking 215) is not new to the app: the harness turns off only within 4 m of the junction, and before, that flight passed it further out and never made the wrong turn.

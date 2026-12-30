@@ -114,7 +114,7 @@ public class TaxiAssistForm : Form
     // fallbacks exist to stop. Latched (not restored on success) so a later list
     // rebuild cannot drop the stand the pilot is being taxied to; cleared when the
     // pilot toggles the checkbox themselves and on every airport load. The occupancy
-    // WARNING still reaches them at Calculate (CheckGateOccupancy).
+    // WARNING still reaches them at Calculate (OccupiedGateWarning).
     private bool _suppressOccupiedFilter;
     // Same shape, same lifetime, for the wingspan "show fitting only" filter — and for
     // a stronger reason. The occupancy filter reads a live traffic feed; this one reads
@@ -2694,7 +2694,7 @@ public class TaxiAssistForm : Form
             // Occupied-stand filter: a stand with an aircraft parked on it is not a
             // destination, so drop it rather than let the pilot taxi to it and hear the
             // "someone is at your gate" warning only at Calculate. Same rule as
-            // CheckGateOccupancy (SpotIsOccupied) so the list and that warning can never
+            // OccupiedGateWarning (SpotIsOccupied) so the list and that warning can never
             // disagree. Applied PER PASS, never baked into _cachedGateSpots — traffic
             // moves. Silently inert when there is no traffic feed.
             // NOT gated on chkHideOccupied.Visible: that is EFFECTIVE visibility, false
@@ -3263,7 +3263,7 @@ public class TaxiAssistForm : Form
     /// <summary>
     /// The aircraft parked on the stand at these coordinates, or null. ONE rule, shared
     /// by the destination-list filter and the Calculate-time warning
-    /// (<see cref="CheckGateOccupancy"/>) so the list and the warning can never disagree.
+    /// (<see cref="OccupiedGateWarning"/>) so the list and the warning can never disagree.
     /// Reads TcasService's existing snapshot — never polls; callers that need freshness
     /// request the sweep themselves.
     /// </summary>
@@ -5411,11 +5411,12 @@ public class TaxiAssistForm : Form
             ApplyGsxStopOffset(destSpot);
         }
 
-        CheckGateOccupancy(isRunwayDest, thresholdLat, thresholdLon);
+        string? gateWarning = OccupiedGateWarning(isRunwayDest, thresholdLat, thresholdLon);
 
         // Recorded just before guidance starts, so a leg that ends as it starts is never ignored (RecordCalculatedSteps).
+        // An imported route's summary carries warnings of its own (what could not be applied, a hold short that was set).
         RecordCalculatedSteps(hasDestination: true);
-        _guidanceManager.StartGuidance(settings);
+        _guidanceManager.StartGuidance(settings, warningToFollow: gateWarning != null || _importSummary != null);
 
         // The departure this runway route lines up for, said in the one Calculate utterance below.
         string rwyLabel = destName.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase)
@@ -5440,7 +5441,7 @@ public class TaxiAssistForm : Form
             ? "This runway has no full length taxiway. For the full length, " +
               "recalculate with the full length departure with backtrack option."
             : null;
-        SpeakCalculateUtterance(plan, backtrackFallbackNote, intersectionLine, holdingPointLine, backtrackAdvisory);
+        SpeakCalculateUtterance(plan, backtrackFallbackNote, intersectionLine, holdingPointLine, backtrackAdvisory, gateWarning);
 
         // GSX gate auto-select: fire-and-forget when the destination is one GSX can prepare
         // (ShouldSendGateSelect — which destination types ask, and for a Place which stands)
@@ -5792,15 +5793,16 @@ public class TaxiAssistForm : Form
     /// callout would otherwise stomp it: the reach warning was showing in the box but never heard at Calculate,
     /// in-sim 2026-06-13, when spoken before StartGuidance), and it must be a SINGLE AnnounceImmediate: consecutive
     /// calls stomp each other. In order: an imported route's summary, a ticked backtrack the airport could not
-    /// honour, the route's own warnings (<c>LastRouteStartWarning</c>, #355's Turn pick notes among them), the
-    /// clearance's checks (<c>CheckClearance</c>: a Cross taxiway step the route never meets), each crossing the route
-    /// clears (<c>DescribeClearedCrossings</c>: "Cleared across runway 24L at P."), this departure's
-    /// intersection or holding point, the unmapped-start warning, the reach warning or else the route-start turn
-    /// cue, the backtrack advisory, and last the start-hold sentence, the instruction to act on. (The Calculate
-    /// sentence itself, the route summary, is queued by LoadRoute.)
+    /// honour, the route's own warnings (<c>LastRouteStartWarning</c>, #355's Turn pick notes among them), an aircraft
+    /// on the destination stand (<c>OccupiedGateWarning</c>), the clearance's checks
+    /// (<c>CheckClearance</c>: a Cross taxiway step the route never meets), each crossing the route clears
+    /// (<c>DescribeClearedCrossings</c>: "Cleared across runway 24L at P."), this departure's intersection
+    /// or holding point, the unmapped-start warning, the reach warning or else the route-start turn cue, the
+    /// backtrack advisory, and last the start-hold sentence, the instruction to act on. (The Calculate sentence itself, the route summary, is queued by LoadRoute.)
     /// </summary>
     private void SpeakCalculateUtterance(ClearancePlan plan, string? backtrackFallbackNote = null,
-        string? intersectionLine = null, string? holdingPointLine = null, string? backtrackAdvisory = null)
+        string? intersectionLine = null, string? holdingPointLine = null, string? backtrackAdvisory = null,
+        string? gateWarning = null)
     {
         var parts = new List<string>();
         // An imported (SayIntentions) route's summary rides at the FRONT of this same utterance —
@@ -5817,6 +5819,7 @@ public class TaxiAssistForm : Form
         // lesson as the reach warning below.
         if (!string.IsNullOrEmpty(_guidanceManager.LastRouteStartWarning))
             parts.Add(_guidanceManager.LastRouteStartWarning);
+        if (gateWarning != null) parts.Add(gateWarning);
         // What the clearance asked that the route does not do: "The route does not cross taxiway B."
         parts.AddRange(_guidanceManager.CheckClearance(plan));
         // Each crossing a Cross step cleared, after the warnings: "Cleared across runway 24L at P." The summary names it
@@ -5947,9 +5950,14 @@ public class TaxiAssistForm : Form
         }
     }
 
-    private void CheckGateOccupancy(bool isRunwayDest, double? gateLat, double? gateLon)
+    /// <summary>
+    /// "Warning: BAW123 is at the destination gate." for a stand that has an aircraft on it, else null. A part of the one
+    /// Calculate utterance (<see cref="SpeakCalculateUtterance"/>), never a call of its own: spoken before StartGuidance it
+    /// was cut by that one's first callout 14 ms later, and never heard (OMDB, 2026-12-26).
+    /// </summary>
+    private string? OccupiedGateWarning(bool isRunwayDest, double? gateLat, double? gateLon)
     {
-        if (isRunwayDest || _tcasService == null || gateLat == null || gateLon == null) return;
+        if (isRunwayDest || _tcasService == null || gateLat == null || gateLon == null) return null;
 
         // Force a fresh SimConnect traffic request before reading the snapshot.
         // TcasService's own 3-second poll timer may have just ticked; without
@@ -5962,15 +5970,12 @@ public class TaxiAssistForm : Form
 
         var occupying = SpotIsOccupied(gateLat.Value, gateLon.Value);
 
-        if (occupying == null) return;
+        if (occupying == null) return null;
 
         string who = string.IsNullOrWhiteSpace(occupying.Callsign)
             ? "an aircraft"
             : occupying.Callsign;
-        // AnnounceImmediate — the very next line in OnCalculateClicked is
-        // StartGuidance, which announces the (long) route summary. A queued
-        // gate warning would be drowned out behind it.
-        _announcer.AnnounceImmediate($"Warning: {who} is at the destination gate.");
+        return $"Warning: {who} is at the destination gate.";
     }
 
     /// <summary>

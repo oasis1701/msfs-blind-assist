@@ -357,6 +357,37 @@ public class ClearanceWiringTests
         Assert.DoesNotContain("standstillParts", form);
     }
 
+    // OMDB F19, 2026-12-26: "Warning: an aircraft is at the destination gate." was an utterance of its own, cut 14 ms later
+    // by StartGuidance's first callout, so it was never heard. It rides in the one utterance, with the warnings.
+    [Fact]
+    public void The_occupied_gate_warning_is_a_part_of_the_one_calculate_utterance()
+    {
+        string form = FormSource();
+
+        string check = Member(form, "private string? OccupiedGateWarning(");
+        Assert.DoesNotContain("_announcer.", check);
+        Assert.Contains("return $\"Warning: {who} is at the destination gate.\";", check);
+
+        string calculate = Member(form, "private void OnCalculateClicked(");
+        Assert.Contains("OccupiedGateWarning(isRunwayDest, thresholdLat, thresholdLon)", calculate);
+        Assert.Contains("SpeakCalculateUtterance(plan, backtrackFallbackNote, intersectionLine, holdingPointLine, backtrackAdvisory, gateWarning);", calculate);
+
+        string speak = Member(form, "private void SpeakCalculateUtterance(");
+        int route = speak.IndexOf("parts.Add(_guidanceManager.LastRouteStartWarning);", StringComparison.Ordinal);
+        int gate = speak.IndexOf("if (gateWarning != null) parts.Add(gateWarning);", StringComparison.Ordinal);
+        int checks = speak.IndexOf("parts.AddRange(_guidanceManager.CheckClearance(plan));", StringComparison.Ordinal);
+        Assert.True(route >= 0 && gate > route && checks > gate, "the gate warning follows the route's own warnings");
+
+        // And it opens the grace window the route's own warnings open, or the first frame's turn notice cuts it ([RTE-27]).
+        // So does an imported route's summary: OMDB, 2026-12-26, "In 65 metres, left bend, 80 degrees." cut "SayIntentions
+        // route to Runway 30R. ... Hold short of runway 30L after K7." after a tenth of a second.
+        Assert.Contains("_guidanceManager.StartGuidance(settings, warningToFollow: gateWarning != null || _importSummary != null);", calculate);
+        string manager = File.ReadAllText(Path.Combine(RepoRoot(), "MSFSBlindAssist", "Services", "TaxiGuidanceManager.cs"));
+        string start = Member(manager, "public void StartGuidance(");
+        string window = start.Substring(start.IndexOf("_startChatterSuppressUntil = ", StringComparison.Ordinal));
+        Assert.Contains("|| warningToFollow)", window.Substring(0, window.IndexOf('?')));
+    }
+
     // Task 7: the window empties its step list when a leg is over and, while a route is live, shows only what is still
     // ahead (trimmed from the list as last calculated, never an already-trimmed one), and the list follows the Hold
     // short key. Spec 8.2 and 8.8; Review Focus 2, 7 and 8.
