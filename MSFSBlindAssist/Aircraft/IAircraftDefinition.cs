@@ -110,13 +110,15 @@ public sealed class VisualGuidanceProfile
     /// short round-out near the ground instead (see <see cref="FlareHoldsEntrySink"/>).</summary>
     public double FlareSinkTauSec { get; init; } = 6.0;
 
-    /// <summary>Sink rate (fpm) the manual landing assist's flare law asks for at touchdown.</summary>
+    /// <summary>Sink rate (fpm) the manual landing assist's flare law asks for at touchdown. Visual
+    /// guidance's flare ends at it too where <see cref="FlareHoldsEntrySink"/> is true, elsewhere at 150.</summary>
     public double FlareTouchdownSinkFpm { get; init; } = 120.0;
 
     /// <summary>When true the flare law never asks for MORE sink than the aircraft had when the
     /// assist engaged at 50 ft: the target holds the approach sink until the exponential
     /// falls below it, so a short τ starts the round-out low instead of telling a slow
-    /// approach it is floating. False (default) keeps the plain exponential the jets fly.</summary>
+    /// approach it is floating. False (default) keeps the plain exponential the jets fly.
+    /// True marks a light aircraft's flare, so visual guidance's ends at <see cref="FlareTouchdownSinkFpm"/> ([VG-27]).</summary>
     public bool FlareHoldsEntrySink { get; init; }
 
     /// <summary>Ground speed (kt) below which the manual landing assist ends its rollout tone

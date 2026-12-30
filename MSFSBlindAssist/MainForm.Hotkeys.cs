@@ -840,7 +840,7 @@ public partial class MainForm
                 bool wasFocused = dispBox.Focused;
                 // Bring the rows up to the cache BEFORE focus, so the first row the screen
                 // reader speaks is current rather than whatever the list held when the pilot
-                // last left it (SIM-23).
+                // last left it (SIM-29).
                 if (dispBox.Items.Count > 0 && !wasFocused)
                 {
                     UpdateDisplayText(dispBox);

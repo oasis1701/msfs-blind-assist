@@ -534,7 +534,7 @@ public partial class MainForm : Form
 
     private Dictionary<string, double> displayValues = new Dictionary<string, double>();  // Store display values
 
-    // The status list's GotFocus repaints from the cache and refreshes (SIM-23). This tells it
+    // The status list's GotFocus repaints from the cache and refreshes (SIM-29). This tells it
     // the repaint was just done: Ctrl+3 repaints BEFORE focusing, so NVDA's first read is current.
     private bool _displayListPaintedForFocus;
 

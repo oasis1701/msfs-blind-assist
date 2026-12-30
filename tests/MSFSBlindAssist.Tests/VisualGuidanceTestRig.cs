@@ -28,8 +28,9 @@ internal sealed class VisualGuidanceTestRig
     /// <param name="glideslopeAngleDeg">The ILS glideslope's angle the navdata gives (0: no ILS).</param>
     /// <param name="papiAngleDeg">The PAPI's angle the navdata gives (0: none).</param>
     /// <param name="pathDeg">The glide path <see cref="Place"/> puts the aircraft on, by default 3°.</param>
+    /// <param name="profile">The aircraft's profile, by default the A320's; <see cref="Place"/> knows only its glideslope bias.</param>
     public VisualGuidanceTestRig(Action<string>? record = null, double thresholdOffsetFt = 0.0,
-        double glideslopeAngleDeg = 3.0, double papiAngleDeg = 0.0, double pathDeg = 3.0)
+        double glideslopeAngleDeg = 3.0, double papiAngleDeg = 0.0, double pathDeg = 3.0, VisualGuidanceProfile? profile = null)
     {
         _pathDeg = pathDeg;
         double startLat = ThrLat, startLon = ThrLon;
@@ -52,7 +53,7 @@ internal sealed class VisualGuidanceTestRig
             HeadlessForHarness = true, ClockForHarness = () => _clock, FlightRecordForHarness = record ?? (_ => { }),
         };
         _vg.Toggle();
-        _vg.Initialize(runway, airport, HandFlyWaveType.Triangle, 0.0, HandFlyWaveType.Sine, 0.0, false, new VisualGuidanceProfile(),
+        _vg.Initialize(runway, airport, HandFlyWaveType.Triangle, 0.0, HandFlyWaveType.Sine, 0.0, false, profile ?? new VisualGuidanceProfile(),
             aircraftName: "Test Aircraft 1", simulator: "FS2024");
     }
 

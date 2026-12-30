@@ -895,7 +895,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         // Flown on the law at LOWG 16C (flaps LDG, 70 KIAS, -380 fpm): "Flare" at 16.9 ft gear
         // height, the sink followed the target down to a ~120 fpm touchdown at 63 kt, 720 ft past
         // the threshold, the attitude rising from -2 to +2.5 degrees. (Visual guidance has no flare
-        // pitch to set: its cue eases the sink from the aircraft's own, VG-27.)
+        // pitch to set: its cue eases the sink from the aircraft's own to the same 80 fpm, VG-27.)
         FlareAltitudeBiasFt       = 2.7,
         FlareTriggerWheelHeightFt = 15.0,
         FlareSinkTauSec           = 3.0,

@@ -351,6 +351,15 @@ public class VisualGuidanceManager : IDisposable
     /// </summary>
     internal VisualGuidanceVerticalTuning VerticalTuningForHarness { get; init; } = VisualGuidanceVerticalTuning.Default;
 
+    /// <summary>
+    /// The flare's tuning: a light aircraft (<see cref="VisualGuidanceProfile.FlareHoldsEntrySink"/>) ends it at its own
+    /// touchdown sink, every other at the tuning's 150 fpm ([VG-27]). A sink the harness sweeps holds for both.
+    /// </summary>
+    private VisualGuidanceVerticalTuning FlareTuning => visualGuidanceProfile.FlareHoldsEntrySink
+            && VerticalTuningForHarness.TouchdownSinkFpm == VisualGuidanceVerticalTuning.Default.TouchdownSinkFpm
+        ? VerticalTuningForHarness with { TouchdownSinkFpm = visualGuidanceProfile.FlareTouchdownSinkFpm }
+        : VerticalTuningForHarness;
+
     /// <summary>VirtualPilot hook (VP-1): the vertical cue's mode on the last update (Follow, Hold, Plan, Path, Flare).</summary>
     internal string VerticalModeForHarness => verticalMode.ToString();
 
@@ -1190,7 +1199,7 @@ public class VisualGuidanceManager : IDisposable
             return;
         }
 
-        var tuning = VerticalTuningForHarness;
+        var tuning = FlareTuning;
         // The smoothed descent rate, never the raw vertical speed (VG-25), so a gust starts nothing early.
         double sinkFpm = VisualGuidanceFlare.SinkFpm(trimLearner.PathAngleDeg, currentGroundSpeedKnots);
         // A go-around arms the flare's calls again: climbing above the flare's band, not merely above it, since
@@ -1750,12 +1759,12 @@ public class VisualGuidanceManager : IDisposable
         if (currentPhase == GuidancePhase.Flare)
         {
             // The flare (VG-27): the target sink rate eases from the aircraft's own at the flare's start to
-            // 150 fpm at touchdown, always a descent. The cue is the held level attitude minus the target's
+            // 150 fpm at touchdown (a light aircraft's own), always a descent. The cue is the held level attitude minus the target's
             // descent angle, plus the gain times how much steeper the aircraft still descends, only that way (its smoothed
             // descent), so it leads the aircraft's lag; at the profile's pitch rate (VG-20).
             verticalMode = VisualGuidanceVerticalMode.Flare;
             double wheelFt = altMSL - thresholdElevationMSL - flareAltitudeBiasFt;
-            double targetSinkFpm = VisualGuidanceFlare.TargetSinkFpm(wheelFt, flareTauS, tuning.TouchdownSinkFpm);
+            double targetSinkFpm = VisualGuidanceFlare.TargetSinkFpm(wheelFt, flareTauS, FlareTuning.TouchdownSinkFpm);
             lastTargetDescentDeg = VisualGuidanceFlare.DescentDeg(targetSinkFpm, currentGroundSpeedKnots);
             double actualDescentDeg = VisualGuidanceFlare.DescentDeg(
                 VisualGuidanceFlare.SinkFpm(trimLearner.PathAngleDeg, currentGroundSpeedKnots), currentGroundSpeedKnots);

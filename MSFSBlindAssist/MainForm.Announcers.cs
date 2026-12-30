@@ -248,7 +248,7 @@ public partial class MainForm
         UpdateTakeoffCalloutFeed(e.VarName);
 
         // Step 3 (both branches): a status-display row moved, so repaint the list if one is up
-        // (SIM-23). It sits above the split for the same reason as the completion above: below it,
+        // (SIM-29). It sits above the split for the same reason as the completion above: below it,
         // a def-handled row (every silent DA40 readout, every DA40 var during the load settle)
         // would change only on the auto-refresh tick and read seconds old on Ctrl+3.
         // The repaint reads the cache (SIM-15) and is COALESCED: during the auto-refresh tick the

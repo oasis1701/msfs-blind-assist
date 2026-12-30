@@ -1510,7 +1510,7 @@ public partial class MainForm
             {
                 // Repaint from the cache at once (Tab arrives here without Ctrl+3's pre-focus
                 // repaint), then rebuild the snapshot and force-read the rows the cache does not
-                // stream, so they follow within one round trip instead of the next tick (SIM-23).
+                // stream, so they follow within one round trip instead of the next tick (SIM-29).
                 if (_displayListPaintedForFocus) _displayListPaintedForFocus = false;
                 else if (displayList.Items.Count > 0) UpdateDisplayText(displayList);
                 RefreshDisplayNow(displayList, "GotFocus");
@@ -1614,7 +1614,7 @@ public partial class MainForm
     /// SDK-fed rows) the stored value is the only one there is. Focus never moves. Returns false,
     /// doing nothing, while <paramref name="displayList"/> is not the shown panel's list yet.
     /// <paramref name="skipVarKey"/> is a focused combo's own var, which the tick must not
-    /// re-read under it ([SIM-23]). On the UI thread.
+    /// re-read under it ([SIM-29]). On the UI thread.
     /// </summary>
     private bool RefreshDisplayNow(ListBox displayList, string reason, bool rebuildSnapshot = true,
         string? skipVarKey = null)
@@ -1711,7 +1711,7 @@ public partial class MainForm
             // force-read the panel's display vars, all silent: the list updates its changed rows
             // in place within ~one read round-trip. With a combo focused (only reached when the
             // aircraft does not pause the whole refresh) the snapshot waits and the combo's own
-            // var is not re-read; every other row moves (SIM-23).
+            // var is not re-read; every other row moves (SIM-29).
             RefreshDisplayNow(displayList, "auto-refresh",
                 rebuildSnapshot: focusedComboKey == null, skipVarKey: focusedComboKey);
         }
