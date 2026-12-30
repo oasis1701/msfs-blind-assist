@@ -31,7 +31,8 @@ internal sealed class G1000TurnAlert
 
     /// <summary>A change of track up to this many degrees is no turn. Both figures are rounded and each is worked out at
     /// its own place on the earth, so two legs in line can show 2 apart, and 3 degrees is one second of a standard-rate
-    /// turn. Seen in flight: 082 to 083 and 079 to 082 on one approach, and 191 to 186 at FRIHO, which is a turn.</summary>
+    /// turn. Seen in flight: 082 to 083 and 079 to 082 on one approach. The plan page's published course is no
+    /// guide: it goes from 191 to 186 at FRIHO, where the track flown changes by half a degree and the alert says 191.</summary>
     internal const int SameTrackDegrees = 3;
 
     /// <summary>After this long without one, an alert is another turn whatever it says: the next lap of a hold.</summary>
