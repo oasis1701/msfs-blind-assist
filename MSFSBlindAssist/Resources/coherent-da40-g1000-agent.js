@@ -784,6 +784,7 @@
                 value: value,
                 lit: bar.indexOf("shown") < 0 ? null
                     : bar.indexOf("indicating") >= 0 || bar.indexOf("indicating-dim") >= 0,
+                // The whole key glows: only Alerts does, while it has messages (RootMenu.ts).
                 active: cls.indexOf("highlighted") >= 0,
                 // The G1000 disables a softkey it cannot honour on the current page and marks
                 // it `text-disabled` (grey, rgb(70,70,70)) — 22 labelled keys across 8 pages,
@@ -4009,7 +4010,7 @@
             rows.push("Softkey " + key.index + ": "
                 + (key.label || "blank")
                 + (key.value ? " " + key.value : "")
-                + (key.active ? ", selected" : "")
+                + (key.active ? ", lit" : "")
                 + (key.label && key.lit !== null ? (key.lit ? ", on" : ", off") : "")
                 // A blank slot reads "blank" and never ", dimmed": no label means nothing is
                 // greyed out, it means the key does nothing here at all.
@@ -4624,7 +4625,7 @@
 
     A.W.softkeys = function () {
         return A.softkeys().map(function (k) {
-            var key = { n: k.index, label: A.tidy((k.label || "") + (k.label && k.value ? " " + k.value : "") + (k.label && k.active ? ", selected" : "")),
+            var key = { n: k.index, label: A.tidy((k.label || "") + (k.label && k.value ? " " + k.value : "") + (k.label && k.active ? ", lit" : "")),
                         dim: !!(k.disabled && k.label) };
             if (k.label && k.lit !== null) key.lit = k.lit;
             return key;

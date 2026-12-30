@@ -391,6 +391,13 @@ test('a softkey with a light says whether it is lit, and one without says nothin
     { n: 3, label: 'Terrain', dim: true, lit: true }, { n: 4, label: 'Back', dim: false }]);
 });
 
+test('the Alerts key glows while it has messages, and reads lit', () => {
+  const g = setup();
+  F.softkeys(['Nearest', 'Alerts']);
+  g.doc.querySelectorAll('.softkey-tab')[1].classList.add('highlighted');
+  assert.deepStrictEqual(g.read().softkeys.map(k => k.label), ['Nearest', 'Alerts, lit']);
+});
+
 test('a dark screen reads dark with no lines', () => {
   const g = setup();
   F.softkeys(['Engine']);
