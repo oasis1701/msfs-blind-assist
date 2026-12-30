@@ -45,10 +45,13 @@ public sealed class HoldLineNoseFrameTests : IDisposable
     };
 
     /// <summary>Runway 09 along the equator of the field; L comes down to it from the north, its line at 121 m, and goes on across it.
-    /// The piece before the line is <paramref name="lastPiece"/> metres long, as navdata cuts them.</summary>
-    private static TaxiGraph Field(double lastPiece = 200) => TaxiGraph.Build(new List<TaxiPath>
+    /// The piece before the line is <paramref name="lastPiece"/> metres long, as navdata cuts them. With <paramref name="aside"/> L comes
+    /// from the north-east instead, 45 degrees off that piece, from that far aside.</summary>
+    private static TaxiGraph Field(double lastPiece = 200, double aside = 0) => TaxiGraph.Build(new List<TaxiPath>
     {
-        T("L", East, 900, East, 490), T("L", East, 490, East, LineNorth + lastPiece), T("L", East, LineNorth + lastPiece, East, LineNorth, endType: "HSND"),
+        aside > 0 ? T("L", East + 2 * aside, LineNorth + lastPiece + 2 * aside, East + aside, LineNorth + lastPiece + aside) : T("L", East, 900, East, 490),
+        aside > 0 ? T("L", East + aside, LineNorth + lastPiece + aside, East, LineNorth + lastPiece) : T("L", East, 490, East, LineNorth + lastPiece),
+        T("L", East, LineNorth + lastPiece, East, LineNorth, endType: "HSND"),
         T("L", East, LineNorth, East, 0, startType: "HSND"), T("L", East, 0, East, -LineNorth, endType: "HSND"),
         T("L", East, -LineNorth, East, -400, startType: "HSND"), T("M", East, -400, 400, -400),
     }, new List<ParkingSpot>(), new List<StartPosition>
@@ -64,16 +67,18 @@ public sealed class HoldLineNoseFrameTests : IDisposable
         },
     });
 
-    private void Start(bool toTheRunway, double? nosewheel, double lastPiece = 200)
+    private void Start(bool toTheRunway, double? nosewheel, double lastPiece = 200, double aside = 0)
     {
-        var graph = Field(lastPiece);
+        var graph = Field(lastPiece, aside);
+        double lat = RunwayFixture.Lat(aside > 0 ? LineNorth + lastPiece + aside : 500), lon = RunwayFixture.Lon(East + aside);
+        double heading = aside > 0 ? 225 : 180;
         _manager.SetNosewheelDistance(nosewheel);
         Assert.Null(toTheRunway
-            ? _manager.LoadRoute(new RouteStartAtHoldTests.NoAirport(), "TEST", RunwayFixture.Lat(500), RunwayFixture.Lon(East), 180,
+            ? _manager.LoadRoute(new RouteStartAtHoldTests.NoAirport(), "TEST", lat, lon, heading,
                 graph.FindNearestNode(RunwayFixture.Lat(0), RunwayFixture.Lon(East))!.NodeId, "Runway 09", new List<string> { "L" },
                 destinationHeading: 90, destinationThresholdLat: RunwayFixture.Lat(0), destinationThresholdLon: RunwayFixture.Lon(60),
                 destinationHeadingTrue: 90, isRunwayDestination: true, prebuiltGraph: graph)
-            : _manager.LoadRoute(new RouteStartAtHoldTests.NoAirport(), "TEST", RunwayFixture.Lat(500), RunwayFixture.Lon(East), 180,
+            : _manager.LoadRoute(new RouteStartAtHoldTests.NoAirport(), "TEST", lat, lon, heading,
                 graph.FindNearestNode(RunwayFixture.Lat(-400), RunwayFixture.Lon(400))!.NodeId, "Stand 1", new List<string> { "L", "M" },
                 prebuiltGraph: graph));
         _manager.StartGuidance(new UserSettings(), announceStart: false);
@@ -90,10 +95,72 @@ public sealed class HoldLineNoseFrameTests : IDisposable
         return at - LineNorth;
     }
 
-    private void Frame(double north, double knots, double heading = 180)
+    private void Frame(double north, double knots, double heading = 180, double east = East)
     {
         _now = _now.AddSeconds(FrameSec);
-        _manager.UpdatePosition(RunwayFixture.Lat(north), RunwayFixture.Lon(East), heading, 0, knots);
+        _manager.UpdatePosition(RunwayFixture.Lat(north), RunwayFixture.Lon(east), heading, 0, knots);
+    }
+
+    /// <summary>Down the 45 degree piece of <c>Field(30, 300)</c> to 80 m aside of its end, then straight at the line, 36 degrees off the
+    /// last piece, until <paramref name="until"/>; where the datum is then.</summary>
+    private (double East, double North) CutTheBend(double knots, Func<bool> until)
+    {
+        double step = knots * StartWarningChatterGate.MetersPerSecondPerKnot * FrameSec, e = East + 300, n = LineNorth + 330;
+        for (; e > East + 80 && !until(); e -= step * Math.Sqrt(0.5), n -= step * Math.Sqrt(0.5)) Frame(n, knots, 225, e);
+        double length = Math.Sqrt(80 * 80 + 110 * 110);
+        for (; n > LineNorth && !until(); e -= step * 80 / length, n -= step * 110 / length) Frame(n, knots, 180 + Math.Atan2(80, 110) * 180 / Math.PI, e);
+        Assert.True(until(), Heard);
+        return (e, n);
+    }
+
+    // KPDX A2 to 10L, an A350-1000 cutting the bend before the line: "Stop." came, and the pilot who stopped there stood too far off
+    // the last piece's direction to be held. Continue then did nothing.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Stopping_where_stop_is_said_in_a_bend_holds(bool toTheRunway)
+    {
+        Start(toTheRunway, A350Nosewheel, lastPiece: 30, aside: 300);
+        var (east, north) = CutTheBend(5, () => Heard.Contains(" Stop.", StringComparison.Ordinal));
+        for (int i = 0; i < 30; i++) Frame(north, 0, 216, east);
+
+        Assert.Equal(TaxiGuidanceState.HoldShort, _manager.State);
+    }
+
+    // The one who rolls on is held with the nose short of the line, not over it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Rolling_round_a_bend_the_nose_stops_before_the_line(bool toTheRunway)
+    {
+        Start(toTheRunway, A350Nosewheel, lastPiece: 30, aside: 300);
+        var (east, north) = CutTheBend(8, () => _manager.State == TaxiGuidanceState.HoldShort);
+        double toTheLine = Math.Sqrt((east - East) * (east - East) + (north - LineNorth) * (north - LineNorth));
+        Assert.InRange(toTheLine - HoldLineNose.AheadMetres(A350Nosewheel), 4.0, 10.0);
+    }
+
+    // Let go there, the line straight ahead, the tone leads on to it, never back to the corner cut past (EGCC BD to 23R).
+    [Fact]
+    public void Lining_up_never_leads_back_to_a_corner_cut_past()
+    {
+        Start(toTheRunway: true, A350Nosewheel, lastPiece: 30, aside: 300);
+        var (east, north) = CutTheBend(8, () => _manager.State == TaxiGuidanceState.HoldShort);
+        _manager.ContinuePastHoldShort();
+        double length = Math.Sqrt(80 * 80 + 110 * 110), step = 5 * StartWarningChatterGate.MetersPerSecondPerKnot * FrameSec;
+        for (; north > LineNorth; east -= step * 80 / length, north -= step * 110 / length)
+        {
+            Frame(north, 5, 216, east);
+            Assert.InRange(_manager.LineupDesiredHeadingForHarness!.Value, 175, 220);
+        }
+    }
+
+    // The way to the runway in the status is the countdown's too, from the nose.
+    [Fact]
+    public void The_status_readout_to_the_runway_counts_from_the_nose()
+    {
+        Start(toTheRunway: true, A350Nosewheel);
+        for (double at = 340; at > LineNorth + 132.7; at -= 0.2) Frame(at, 10);
+        Assert.EndsWith("100 metres to Runway 09.", _manager.GetStatusAnnouncement(), StringComparison.Ordinal);
     }
 
     private string Heard => string.Join(" | ", _speech.All);

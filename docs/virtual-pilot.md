@@ -170,7 +170,8 @@ Three environment variables set up the A/B:
 `VP_NOSE=<metres>` gives the flight's manager the nosewheel's distance ahead of the position (11.6 an A320, 27.7 an A350-1000), so
 holds are taken by the nose ([HLD-30](invariants/hold-abeam.md#hld-30)). Unset, no distance is known, as every earlier run flew. The
 checks that measure a stop from the aircraft (`HP_HELD_AWAY_FROM_POINT`, `HOLD_FAR_BEFORE_RUNWAY`, `HOLD_FOR_RUNWAY_END`,
-`DEST_RUNWAY_ENTERED_UNHELD`, `RUNWAY_CROSSED_UNANNOUNCED`) allow that much more.
+`DEST_RUNWAY_ENTERED_UNHELD`, `RUNWAY_CROSSED_UNANNOUNCED`) allow that much more. `VP_STOP_AT_STOP=1` flies a pilot who stops wherever
+the countdown says "Stop." and waits there: `STOP_NOT_HELD` when guidance does not take that as the hold.
 
 `VP_LINEUPTRACE=1` adds to a `--trace` the runway lineup five times a second: heading, the heading
 the tone steers to, the error, the pan and the position in the runway frame.
@@ -215,6 +216,8 @@ Fenix swings).
 | `HOLD_LINE_CALLED_BEHIND` | "Passing the X hold line." about a line every node of which within 45 m is behind the pilot, or "Crossing X." about one with no runway named X entered in the next 150 m | high for "Passing"; "Crossing" over-reports a route that turns round and crosses through the line, the U-turn taking more than 150 m (KORD 10L P4) |
 | `CROSSING_CALLED_NO_RUNWAY` | "Crossing X." and no runway pavement in the next 200 m of travel | medium: any runway clears it, so a call naming the wrong runway (LTFM "17R at B9B" before 17L) is not caught |
 | `HOLD_LINE_CALL_REPEATED` | the same hold-line call twice within 150 m with no hold stop between | medium: a route through the same line twice by design repeats it (OTHH "P6, P7, P6") |
+| `NOSE_PAST_HOLD_LINE` | with `VP_NOSE`: held with the nose more than 2 m past the line, not at a line come to from its own runway ([HLD-30](invariants/hold-abeam.md#hld-30)) | high |
+| `STOP_NOT_HELD` | with `VP_STOP_AT_STOP=1`: stopped at the countdown's "Stop." for 14 s and guidance still taxiing, so Continue does nothing | high |
 | `RUNWAY_CROSSED_UNANNOUNCED` | a runway entered on the way (not the destination) with no "Crossing" naming it from 150 m before the entry to 100 m after | information: hundreds on every build, from routes along a runway with no stop and calls spoken earlier; read the A/B difference |
 | `WRONG_TURN_SILENT` | a deliberate wrong turn reached a runway hold line with no warning | high |
 | `MISSED_TURN_STOPPED_BEHIND_LINE` | `missturn`: stopped for the hold short more than 26 m from its node while more than 10 m farther from the hold's runway than the node is (the harness's own sum against `RunwayIncursionWatch.GuardedRunway`): a stop on the taxiway the pilot never left | high |
@@ -2311,7 +2314,9 @@ The four modes above flown again, this branch before and after: 7,352 flights, n
 
 `RUNWAY_CROSSED_UNANNOUNCED` loses 22 lines without a nose and 27 with it: the tick the incursion guard had put on a line in silence is cleared at Continue. One `HOLD_LINE_CALL_REPEATED` came with that (KPDX E, named again at the far line).
 
-With 27.7 the departures also lose 14 `HP_HELD_AWAY_FROM_POINT`, 5 `OFF_ROUTE_WARNING_ON_ROUTE` and 4 `HOLD_FAR_BEFORE_RUNWAY`. Ten `HP_HOLD_NOT_NAMED` came for flights that had `HP_HELD_AWAY_FROM_POINT` before: held at another line than the point picked, now inside the check's distance. The other new lines, each traced, are flights a few metres either side of a check's bound (LFPG V9 12 m off the pavement in the lineup, LROP spot 211 held 287 m before the runway, WSSS D5 13 m off in a hairpin, EDDB CAT3 and KPDX E 13A, which have the like on the old app). With 11.6 (`departures`) one line came, WSSS D5.
+With 27.7 the departures also lose 20 `HP_HELD_AWAY_FROM_POINT`, 5 `OFF_ROUTE_WARNING_ON_ROUTE` and 4 `HOLD_FAR_BEFORE_RUNWAY`. Sixteen `HP_HOLD_NOT_NAMED` came for flights that had `HP_HELD_AWAY_FROM_POINT` before: held at another line than the point picked, now inside the check's distance. Nine `LINEUP_LEAVES_MAPPED_PAVEMENT` came where the aircraft is held in the middle of a turn back it is cutting (EGCC VD2, LICC E to 08, KPDX 6B) or on a take-off from the wrong end the harness picked (LFPG Z1). The other new lines are flights a few metres either side of a check's bound (WSSS D5 13 m off in a hairpin, EDDB CAT3, KPDX E 13A), a runway in the data twice (KLBB S) and LROP spot 211, whose backtrack wanders on the old app too.
+
+A pilot who stops at every "Stop." (`VP_STOP_AT_STOP=1`) is held in every `taxi` and in all but three `departures`, and `NOSE_PAST_HOLD_LINE` stays at a few flights. All but two are at KPDX holding points 0E and 6B, where the way goes past the line and turns back to it, and the three are not held without a nose either; EGCC V5 is 2 m over, and at FACT D the route starts past the line. Before the nose had a measure of its own along the route, 32 of 141 departures at ten airports were not held and 22 of 116 were held with the nose past the line (0 and 2 now).
 
 `missturn` flies the same without a nose. With 27.7 one of its places goes: at KPDX C to E the turn lies nearer runway 10R's line than an A350-1000's nose is held before it.
 

@@ -958,6 +958,9 @@ public partial class TaxiGuidanceManager
             // Plus all remaining segments after current
             for (int i = _currentSegmentIndex + 1; i < _route.Segments.Count; i++)
                 remaining += _route.Segments[i].DistanceMeters;
+            // To the departure runway's line from the nose, as the countdown says it [HLD-30].
+            if (_isRunwayLineup && !_routeEndsFarFromRunway)
+                remaining = NoseWayTo(_route.Segments.Count - 1, remaining).Metres;
         }
         else
         {
@@ -1019,10 +1022,7 @@ public partial class TaxiGuidanceManager
         // The next stop of any kind (the Hold short key's finder), the route's last segment left out: the sentence's end
         // already names it. A cleared crossing is named as one, so the pilot hears BA will not stop there.
         string stopClause = "";
-        var aircraftNow = _positionInitialized
-            ? new ClearedCrossingHolds.HoldShortKeyAircraft(_lastLat, _lastLon, _lastGroundSpeedKts, _noseAheadM)
-            : (ClearedCrossingHolds.HoldShortKeyAircraft?)null;
-        if (ClearedCrossingHolds.FindNextStop(_route, _currentSegmentIndex, aircraftNow, _graph?.RunwayCenterlines,
+        if (ClearedCrossingHolds.FindNextStop(_route, _currentSegmentIndex, AircraftNow(), _graph?.RunwayCenterlines,
                 _destinationName, leaveOutLast: true, includeCleared: true, skipStart: false) is { } nextStop)
             stopClause = ClearedCrossingCallouts.StatusClause(nextStop.Label, FormatDistance(nextStop.Metres), nextStop.Cleared);
 

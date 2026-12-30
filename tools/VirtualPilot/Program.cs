@@ -3017,6 +3017,7 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
         var divert = plan.DivertPath; int divertIdx = 0; double divertStartOdo = -1; bool diverting = false, diverted = false, excursionPastEnd = false;
         if (keys != null) keys.Flown = true;
 #endif
+        double toldToStopAt = -1;   // VP_STOP_AT_STOP: when the countdown said "Stop.", while the pilot stands there
         // When the hold-short countdown and the turn notices come (CountdownTiming, TurnTiming): measured
         // along the route, from the route's own segments, never from the app's countdown.
         var cdTiming = new CountdownTiming();
@@ -3135,6 +3136,30 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
             }
             if (newStop != null) newStop.Text = lastHoldSpeech;
 #if !OLDAPP
+            // Held with the nose over the line (VP_NOSE), measured along the piece that ends at the line; not at a line come to from its
+            // own runway, which is the position's.
+            if (newStop != null && t > 0.3 && FlownNose.AheadM > 0 && mgr.RouteForHarness is { } heldRoute
+                && new[] { mgr.SegmentIndexForHarness, mgr.SegmentIndexForHarness - 1 }.Where(i => i >= 0 && i < heldRoute.Segments.Count)
+                    .Select(i => heldRoute.Segments[i]).Where(sg => sg.IsHoldShortPoint)
+                    .MinBy(sg => Geo.Dist(lat, lon, sg.ToNode.Latitude, sg.ToNode.Longitude)) is { } heldSeg
+                && !(MetresBehindHoldLine(w, lat, lon, heldSeg.ToNode) < 0))
+            {
+                var (noseLat, noseLon) = HoldLineNose.At(lat, lon, hdg, FlownNose.AheadM);
+                double over = -Geo.Dist(noseLat, noseLon, heldSeg.ToNode.Latitude, heldSeg.ToNode.Longitude)
+                              * Math.Cos((TaxiPlanBearing(noseLat, noseLon, heldSeg.ToNode) - heldSeg.BearingDegrees) * Math.PI / 180);
+                if (over > 2)
+                    found.Add(new Finding(w.Icao, "NOSE_PAST_HOLD_LINE", where,
+                        string.Create(CultureInfo.InvariantCulture, $"{over:F0} m past n{heldSeg.ToNode.NodeId}, t={t:F0}s ({lat:F6},{lon:F6}) hdg {hdg:F0}: {newStop.Text}")));
+            }
+            // VP_STOP_AT_STOP: the pilot stops where the countdown says "Stop." and is held there.
+            if (FlownNose.StopAtStop && st == TaxiGuidanceState.Taxiing && saidNow.Any(a => a.Contains(" Stop.", StringComparison.Ordinal))) toldToStopAt = t;
+            if (toldToStopAt >= 0 && st != TaxiGuidanceState.Taxiing) toldToStopAt = -1;
+            if (toldToStopAt >= 0 && t - toldToStopAt > 14)
+            {
+                found.Add(new Finding(w.Icao, "STOP_NOT_HELD", where,
+                    string.Create(CultureInfo.InvariantCulture, $"stopped at t={toldToStopAt:F0}s ({lat:F6},{lon:F6}) hdg {hdg:F0} and not held: {string.Join(" ", saidNow.DefaultIfEmpty(lastHoldSpeech))}")));
+                toldToStopAt = -1;
+            }
             // --crossing-keys: the key, pressed once while taxiing, in the frame of what triggers it, right after it was
             // said. Its answer is heard on the next frame like any other line (put back into the capture).
             if (keys is { Pressed: false } && st == TaxiGuidanceState.Taxiing && mgr.RouteForHarness is { } keyRoute
@@ -3206,7 +3231,7 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
                 // so two runs differ in the tone alone (a pilot who never swings past would otherwise keep
                 // the faster speed to the end, and "Lined up" would move down the runway with it).
                 TaxiGuidanceState.LiningUp => linedUp ? 0 : delayedLineup ? PilotModel.DelayedLineupKt : 6,
-                _ => pilot.TaxiTarget(pan, cap),
+                _ => toldToStopAt >= 0 ? 0 : pilot.TaxiTarget(pan, cap),
             };
             pilot.Precision = st == TaxiGuidanceState.LiningUp;
 #if !OLDAPP
@@ -4211,6 +4236,7 @@ static class FlownNose
 #else
     public static readonly double AheadM = HoldLineNose.AheadMetres(WheelM);
 #endif
+    public static readonly bool StopAtStop = Environment.GetEnvironmentVariable("VP_STOP_AT_STOP") == "1";
 }
 
 static class Geo

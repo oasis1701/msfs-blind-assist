@@ -4136,9 +4136,11 @@ public partial class TaxiGuidanceManager
     private IReadOnlyList<(double Lat, double Lon)>? _lineupPath;
 
     /// <summary>
-    /// The way onto the runway from where the aircraft holds: the entry stub from the line on, led by the route's last pieces up to
-    /// the line for an aircraft held with its nose short of it ([HLD-30], up to a nose and 20 m before). Measured from the line alone
-    /// it was more than <see cref="LINEUP_STUB_MAX_OFF_M"/> off the stub, and the tone turned it onto the runway heading there.
+    /// The way onto the runway from where the aircraft holds: the entry stub from the line on, and for an aircraft held with its nose
+    /// short of the line ([HLD-30], up to a nose and 20 m before) first from where it stands up to the line, by the route's nodes
+    /// still ahead of its nose. Measured from the line alone it was more than <see cref="LINEUP_STUB_MAX_OFF_M"/> off the stub, and
+    /// the tone turned it onto the runway heading there; by the whole of the route's last pieces the tone led an aircraft with the line
+    /// straight ahead back to a piece it had cut past (EGCC BD to 23R).
     /// </summary>
     private IReadOnlyList<(double Lat, double Lon)>? LineupPath()
     {
@@ -4150,10 +4152,9 @@ public partial class TaxiGuidanceManager
         if (Math.Abs(NormalizeAngle(NavigationCalculator.CalculateBearing(stub[0].Lat, stub[0].Lon, stub[1].Lat, stub[1].Lon)
                 - NavigationCalculator.CalculateBearing(last.FromNode.Latitude, last.FromNode.Longitude, last.ToNode.Latitude, last.ToNode.Longitude))) > 90.0)
             return stub;
-        var path = new List<(double Lat, double Lon)>();
-        double back = 0.0, reachM = _noseAheadM + HoldLineNose.StandstillMetres;
-        for (int i = _route.Segments.Count - 1; i >= 0 && back < reachM; back += _route.Segments[i].DistanceMeters, i--)
-            path.Insert(0, (_route.Segments[i].FromNode.Latitude, _route.Segments[i].FromNode.Longitude));
+        var path = new List<(double Lat, double Lon)> { (_lastLat, _lastLon) };
+        for (int i = NoseWayTo(_route.Segments.Count - 1, _noseAheadM + HoldLineNose.StandstillMetres).Segment; i < _route.Segments.Count - 1; i++)
+            path.Add((_route.Segments[i].ToNode.Latitude, _route.Segments[i].ToNode.Longitude));
         path.AddRange(stub);
         return path;
     }
