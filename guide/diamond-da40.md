@@ -82,21 +82,17 @@ Each window has these parts, in Tab order:
 5. **Radios and gauges**, with the radios, the data bar and the engine strip.
 6. Buttons for Flight plan, Direct-To, Procedures, Menu, Clear and the map range.
 
-You never work the G1000's own cursor. Arrow to a line and press Enter, and BA puts the cursor there for you. To type something in, go to the line, press **Alt+S**, type it and press Enter. The end of each line tells you what Enter does there, and a line that ends with none of these words is only for reading.
+You never work the G1000's own cursor. Arrow to a line and press Enter, and BA puts the cursor there for you. To type something in, go to the line, press **Alt+S**, type it and press Enter. The end of each line tells you what Enter does there, and a line that ends with none of the words below is only for reading.
 
-<div class="table-wrap" markdown="1">
+- **Button**: Enter presses it.
+- **Combo box, collapsed**: Enter opens its list of choices, and Enter again picks one. If you typed the name of a choice first, Enter picks that.
+- **Edit**: Enter puts in what you typed.
+- **Spin button**: Enter does nothing. Press **=** or **Minus** to change the value, or plus and minus on the number pad.
+- **List item**: Enter selects it, or picks it in a list of choices.
+- **Check box**: Enter ticks or unticks it.
+- **Dimmed**: Enter does nothing, because the G1000 does not offer it now. You hear *"Unavailable"*.
 
-| The line ends with | What Enter does |
-| --- | --- |
-| button | Presses it. |
-| combo box, collapsed | Opens its list of choices, and Enter picks one. If you typed the name of a choice first, Enter picks that. |
-| edit | Enters what you typed. |
-| spin button | Nothing. Press **=** or **Minus** to change the value, or plus and minus on the number pad. |
-| list item | Selects it, or picks it in a list of choices. |
-| check box | Ticks or unticks it. |
-| dimmed | Nothing, because the G1000 does not offer it now. You hear *"Unavailable"*. |
-
-</div>
+These other keys work in the G1000 windows:
 
 - **Delete** on a flight plan waypoint removes it. On a heading it removes the whole departure, arrival, approach or airway under it. The G1000 asks first.
 - **Backspace** empties the scratchpad if you typed something. Otherwise it closes the small window or list that is open, and on the page Enter opened for a waypoint it takes you back to that waypoint in the flight plan. It never removes anything from your flight plan.
@@ -193,7 +189,7 @@ Within 50 feet of the course you hear *"On course"*. The course follows the CDI,
 
 ### Flying an RNAV approach or an ILS {#da40-approach}
 
-The autopilot flies both down to the last few hundred feet. From there you land by hand.
+The autopilot flies both down to the last few hundred feet. It cannot land the aeroplane, so you disconnect it and [land by hand with Visual Guidance](#da40-landing).
 
 **Load the approach** at any time, even before take-off.
 
@@ -215,36 +211,49 @@ If you hear *"Approach Mode: no change"*, the approach is loaded and not yet act
 
 **When it captures** you hear *"Autopilot GP"*, or *"Autopilot GS"* on an ILS. Reduce power, since the aeroplane now descends and nothing holds the speed for you. Then set the missed approach altitude with Input **Ctrl+A**. The autopilot does not go back to it until you go around. Do not press Approach again, because that cancels the approach.
 
-**Disconnect** by 200 feet above the ground, with the flaps and the speed settled before that. The autopilot has trimmed the aeroplane for them, so it carries on down while you take over.
+### Landing by hand with Visual Guidance {#da40-landing}
+
+The DA40 has no automatic landing. The GFC 700 does not flare, whatever the approach, so every landing ends with you flying it. [Visual Guidance](approach-and-landing.md#visual-guidance) gives you the tones to follow down to the runway and through the flare, so turn it on before you disconnect.
+
+1. Set the destination runway with Input **Shift+D**, any time before the approach.
+2. Once the autopilot is following the glidepath or glideslope, press Output **Ctrl+V**. You hear *"Visual guidance active"* with the runway, and then *"On final"*. The autopilot keeps flying, which gives you time to get used to the two tones.
+3. Settle the flaps and the speed. There is no autothrottle, and the pitch tone only works well at a steady speed.
+4. Disconnect the autopilot on short final, high enough to settle on the tones before *"Prepare to flare"*. It has trimmed the aeroplane for that speed and those flaps, so it carries on down while you take over. Match the tones from here.
+5. At *"Prepare to flare"* get ready, and at *"Flare"* raise the nose smoothly with the guidance tone and bring the power back to idle. Keep matching the tone until the wheels touch.
+
+Visual Guidance switches itself off at touchdown. If you go around, switch it off yourself with Output **Ctrl+V**, because it would keep asking you back down.
 
 ## Reading the engine and the aeroplane {#da40-readouts}
 
 These output keys answer at once, in this aeroplane's own terms.
 
-<div class="table-wrap" markdown="1">
+- **Alt+E** opens the CAS and engine window. It has the CAS messages showing now, or "No CAS messages", then every engine gauge with its arc, plus volts and amps. It keeps itself up to date and leaves you on your line. Alt+A acknowledges the messages, F5 refreshes, Escape closes.
+- **Alt+S** opens the G1000 MFD window on its Engine page.
+- **Alt+I** reads the standby instruments, which are airspeed, altitude, compass and attitude, with a warning if the gyro is caged or has toppled.
+- **P** reads the RPM. The NG also says what the governor is targeting when it differs.
+- **E** reads the power. On the NG that is the load and the power lever, and on the XLS the manifold pressure, RPM, throttle and mixture.
+- **Shift+P** reads the engine temperatures. On the NG they are oil, coolant and gearbox, and on the XLS oil, hottest cylinder head and hottest exhaust. With the XLS's Lean Assist on, [the cylinder you lean by](#da40-leaning) comes first.
+- **F** reads the fuel in each tank and the total, in the units set on the MFD's Aux System Setup page. While that is gallons, litres are given too.
+- **Shift+F** reads the fuel flow, the endurance at that flow, and the difference between the tanks against the AFM limit, which is 9 gallons on the NG and 10 on the XLS.
+- **B** reads both altimeter settings.
+- **L** reads the flaps, as UP, T/O or LDG.
+- **Shift+G** says "Fixed gear".
+- **W** reads the gross weight and centre of gravity, with the maximum, in pounds. **Shift+W** reads them in kilograms.
+- **Ctrl+N** reads [where you are against your path](#da40-path), left or right of course, then above or below the VNV path, glidepath or glideslope.
+- **Ctrl+W** reads the waypoint you are flying to, with its ident, distance, bearing and time, and the approach, airway, SID or STAR it is on.
+- **D** reads the distance and time to the destination. It needs the aircraft moving and says "not computed" when it is stopped.
+- **Shift+D** reads the distance and time to the top of descent. It leaves the time out when the aircraft is stopped, and says "no vertical path computed" when no descent is programmed.
 
-The table lists the DA40's own output keys and what each reads.
+The speeds are on six more keys:
 
-| Key | What it reads |
-|---|---|
-| Alt+E | Opens the CAS and engine window: the CAS messages showing now, or "No CAS messages", then every engine gauge with its arc, plus volts and amps. It keeps itself up to date and leaves you on your line. Alt+A acknowledges the messages, F5 refreshes, Escape closes. |
-| Alt+S | Opens the G1000 MFD window on its Engine page. |
-| Alt+I | The standby instruments: airspeed, altitude, compass and attitude, with a warning if the gyro is caged or has toppled. |
-| P | RPM (the NG also says what the governor is targeting when it differs). |
-| E | Power: NG load and power lever; XLS manifold pressure, RPM, throttle and mixture. |
-| Shift+P | Engine temperatures: NG oil, coolant and gearbox; XLS oil, hottest cylinder head and hottest exhaust. With the XLS's Lean Assist on, [the cylinder you lean by](#da40-leaning) comes first. |
-| F | Fuel in each tank and the total, in the units set on the MFD's Aux System Setup page; while that is gallons, litres are given too. |
-| Shift+F | Fuel flow, endurance at that flow, and the difference between the tanks against the AFM limit: 9 gallons on the NG, 10 on the XLS. |
-| B | Both altimeter settings. |
-| L | Flaps: UP, T/O or LDG. |
-| Shift+G | "Fixed gear". |
-| W, Shift+W | Gross weight and centre of gravity, with the maximum: W in pounds, Shift+W in kilograms. |
-| Shift+1 to Shift+6 | Speeds: Shift+1 stall, Shift+2 manoeuvring, never-exceed and maximum cruise, Shift+3 best glide, Shift+4 approach and short field, Shift+5 rotate and climb, Shift+6 the flaps you have set with their limit, and the next setting with its own. The speeds the G1000's speed tape shows are read from it, and like the tape they do not change with your weight. Manoeuvring, approach and, on the XLS, the climb with the flaps up are not on the tape: they come from the flight manual, for the weight you have now. Above the maximum weight they stay at the manual's last figure. If the tape cannot be read, the key says *"Speed tape not read"* and gives the manual's speeds. |
-| Ctrl+N | [Where you are against your path](#da40-path): left or right of course, then above or below the VNV path, glidepath or glideslope. |
-| Ctrl+W | The waypoint you are flying to: ident, distance, bearing and time, and the approach, airway, SID or STAR it is on. |
-| D, Shift+D | Distance and time to the destination, and distance and time to the top of descent. D needs the aircraft moving and says "not computed" when it is stopped; Shift+D leaves the time out then, and says "no vertical path computed" when no descent is programmed. |
+- **Shift+1** reads the stall speeds, with landing flap and clean.
+- **Shift+2** reads manoeuvring, never-exceed and maximum cruise.
+- **Shift+3** reads best glide.
+- **Shift+4** reads approach and short field.
+- **Shift+5** reads rotate and climb.
+- **Shift+6** reads the flaps you have set with their limit, and the next setting with its own.
 
-</div>
+The speeds the G1000's speed tape shows are read from it, and like the tape they do not change with your weight. Manoeuvring, approach and, on the XLS, the climb with the flaps up are not on the tape. They come from the flight manual, for the weight you have now, and above the maximum weight they stay at the manual's last figure. If the tape cannot be read, the key says *"Speed tape not read"* and gives the manual's speeds.
 
 Shift+F does not match the MFD's fuel totalizer, and is not meant to: the totalizer is a figure you set yourself on the Engine page, which then counts down by fuel used. F and Shift+F read the tanks.
 
