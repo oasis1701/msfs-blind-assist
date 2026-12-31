@@ -166,6 +166,15 @@ There is no autothrottle. The autopilot's pre-flight test runs when the avionics
 
 **Flight Level Change and Vertical Speed** start from what the aeroplane is doing when you press them. Flight Level Change holds the airspeed you have at that moment, and Vertical Speed the rate you have, so press the mode first and set the number after it.
 
+**Which vertical mode to use** depends on what could go wrong with your speed.
+
+- **To climb, use Flight Level Change.** The power is already high, so the danger is getting too slow, and this mode lowers the nose to keep your speed. Vertical Speed keeps raising the nose to hold its rate, even while the speed falls.
+- **To descend with altitudes in the flight plan, use VNV.** It works out where to start down and follows those altitudes.
+- **To descend without them,** for example to an altitude ATC gives you, use Vertical Speed. You choose the rate and hold the speed with power. Flight Level Change works too, but then the power sets how fast you go down.
+- **On final,** the glidepath or glideslope takes over once [the approach is armed](#da40-approach).
+
+Every one of them stops at the selected altitude, except the glidepath and glideslope. Flight Level Change and Vertical Speed do not look at the altitudes in your flight plan, so with those set each step yourself.
+
 **Vertical Navigation (VNV)** flies the descent the G1000 worked out from the altitudes in your flight plan. In cruise, set the selected altitude to where the descent may end, then press it; the button is in the selected altitude window (Input **Ctrl+A**) and the autopilot window (Input **Ctrl+P**). You hear *"Autopilot VPTH armed"*, and *"Autopilot VPTH"* with the armed altitude when the descent starts. If you press it before the selected altitude is below you, you hear *"Vertical Navigation (VNV): On, nothing armed"*, and it arms by itself once you lower the altitude; pressed again, *"Vertical Navigation (VNV): Off"*. If you hear *"no change"*, press it once more: capturing a GPS glidepath switches VNV off and leaves the key one press behind. It also stays off while the leg you are flying is a climb or a missed approach. In the descent the autopilot follows the path and nothing else, so reduce power as it starts down and add it again as it levels off. The selected airspeed has no effect there.
 
 ### Course and vertical path on one key {#da40-path}
