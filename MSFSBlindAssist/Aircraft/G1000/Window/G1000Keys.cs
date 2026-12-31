@@ -25,7 +25,7 @@ public static class G1000Keys
     public const string NothingToGoBackFrom = "Nothing to go back from";
     public const string UsePlusAndMinus = "Use plus and minus";
     public const string TunedOnPfd = "The radios are tuned on the PFD";
-    public const string NothingToSelect = "Nothing to select on this line";
+    public const string NothingToHighlight = "Nothing to highlight on this line";
 
     private static G1000Action Say(string text, bool keeps = true) => new(G1000Do.Say, "", text, keeps);
     private static G1000Action Act(string verb, string text = "", bool keeps = false) => new(G1000Do.Act, verb, text, keeps);
@@ -97,7 +97,7 @@ public static class G1000Keys
         : line.Kind == G1000Kind.Spin ? Act(up ? "inc" : "dec", keeps: true)
         : Say("Plus and minus do nothing on this line");
 
-    /// <summary>Whether Space selects the line with the G1000's own cursor: a waypoint of the flight plan or one of its headings.</summary>
+    /// <summary>Whether Space highlights the line with the G1000's own cursor: a waypoint of the flight plan or one of its headings.</summary>
     public static bool Selects(G1000Line line) => line is { Kind: G1000Kind.Leg or G1000Kind.Text, Id: > 0, Dim: false };
 
     /// <summary>It never sends CLR to a page, because CLR on a flight plan leg removes it.</summary>

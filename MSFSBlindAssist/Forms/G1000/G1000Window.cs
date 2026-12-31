@@ -107,7 +107,7 @@ public sealed partial class G1000Window : Form
         _list.SuppressTypeAhead = true;
         _list.AccessibleDescription = "Enter acts on the line; an edit line takes the scratchpad. Delete removes a waypoint or empties a box. "
             + "Plus and Minus step a spin button. Backspace goes back. "
-            + (side == "PFD" ? "" : "Space selects a waypoint and reads its weather. Page Up and Page Down change the page. ")
+            + (side == "PFD" ? "" : "Space highlights a waypoint and reads its weather. Page Up and Page Down change the page. ")
             + "Alt plus S is the scratchpad, Alt plus K the softkeys, F5 refreshes.";
         _scratchpad = new TextBox
         {
@@ -549,7 +549,7 @@ public sealed partial class G1000Window : Form
                 case Keys.Space when on == _list:
                     if (SelectedLine(on) is not { } chosen) Say(NothingThere);
                     else if (G1000Keys.Selects(chosen)) SelectWaypoint(chosen);
-                    else Say(chosen.Dim ? G1000Keys.Unavailable : G1000Keys.NothingToSelect);
+                    else Say(chosen.Dim ? G1000Keys.Unavailable : G1000Keys.NothingToHighlight);
                     return true;
                 case Keys.Back:
                     if (_screen == null) Say(NoAnswer);

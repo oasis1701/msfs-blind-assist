@@ -576,15 +576,15 @@ public class G1000WindowActionTests
 
     /// <summary>The METAR comes a moment after the cursor: it is waited for, read once, and queued behind the waypoint's name.</summary>
     [Fact]
-    public async Task SpaceSelectsTheWaypointAndReadsItsMetarOnce()
+    public async Task SpaceHighlightsTheWaypointAndReadsItsMetarOnce()
     {
         using var rig = Rig(Plan, "MTL");
         rig.OnWeather = () => rig.WeatherReads < 3 ? Weather("MTL") : Weather("MTL", Metar);
         Assert.True(rig.Press(Keys.Space));
         await rig.Window.WeatherRead;
         Assert.Equal(new[] { "10 focus" }, rig.Acts);
-        Assert.Equal(new[] { "MTL, selected", Metar }, rig.Speech.All);
-        Assert.Equal(new[] { "MTL, selected" }, rig.Speech.Interrupts);
+        Assert.Equal(new[] { "MTL, highlighted", Metar }, rig.Speech.All);
+        Assert.Equal(new[] { "MTL, highlighted" }, rig.Speech.Interrupts);
         Assert.Equal(3, rig.WeatherReads);
         Assert.StartsWith("MTL", rig.Row);
     }
@@ -600,12 +600,12 @@ public class G1000WindowActionTests
         rig.OnWeather = () => answer;
         rig.Press(Keys.Space);
         await rig.Window.WeatherRead;
-        Assert.Equal(said == null ? new[] { "MTL, selected" } : new[] { "MTL, selected", said }, rig.Speech.All);
+        Assert.Equal(said == null ? new[] { "MTL, highlighted" } : new[] { "MTL, highlighted", said }, rig.Speech.All);
         Assert.Equal(reads, rig.WeatherReads);
     }
 
     [Fact]
-    public async Task TheOriginHeadingIsSelectedAndIsOtherwisePlainText()
+    public async Task TheOriginHeadingIsHighlightedAndIsOtherwisePlainText()
     {
         using var rig = Rig(Plan with { Lines = Plan.Lines.Prepend(L(8, G1000Kind.Text, "Origin - KPDK")).ToArray() }, "Origin");
         rig.OnWeather = () => Weather("KPDK", "KPDK 301453Z CLR");
@@ -615,16 +615,16 @@ public class G1000WindowActionTests
         rig.Press(Keys.Delete);
         rig.Press(Keys.Alt | Keys.D);
         Assert.Equal(new[] { "8 focus", "0 key DIRECTTO" }, rig.Acts);
-        Assert.Equal(new[] { "Origin - KPDK, selected", "KPDK 301453Z CLR", "Nothing to press on this line", "Cannot be cleared", "no change" }, rig.Speech.All);
+        Assert.Equal(new[] { "Origin - KPDK, highlighted", "KPDK 301453Z CLR", "Nothing to press on this line", "Cannot be cleared", "no change" }, rig.Speech.All);
     }
 
     [Fact]
-    public void SpaceOnALineWithNothingToSelectSendsNothing()
+    public void SpaceOnALineWithNothingToHighlightSendsNothing()
     {
         using var rig = Rig(Plan, "Enroute, blank row");
         rig.Press(Keys.Space);
         Assert.Empty(rig.Acts);
-        Assert.Equal(new[] { "Nothing to select on this line" }, rig.Speech.All);
+        Assert.Equal(new[] { "Nothing to highlight on this line" }, rig.Speech.All);
     }
 
     /// <summary>Enter straight after Space waits for the cursor to get there and is then done; the METAR it overtook is not read.</summary>
@@ -643,7 +643,7 @@ public class G1000WindowActionTests
         await rig.Window.WeatherRead;
         await rig.Window.Running;
         Assert.Equal(new[] { "10 focus", "10 ent" }, rig.Acts);
-        Assert.Equal(new[] { "MTL, selected", "Waypoint Information page open" }, rig.Speech.All);
+        Assert.Equal(new[] { "MTL, highlighted", "Waypoint Information page open" }, rig.Speech.All);
     }
 
     [Fact]
@@ -655,6 +655,13 @@ public class G1000WindowActionTests
         await rig.Window.WeatherRead;
         Assert.Equal(0, rig.WeatherReads);
         Assert.Equal(new[] { DidNotGo }, rig.Speech.All);
+    }
+
+    [Fact]
+    public void TheListSaysWhatSpaceDoesInTheWordsItSpeaks()
+    {
+        using var rig = Rig(Plan, "MTL");
+        Assert.Contains("Space highlights a waypoint and reads its weather.", rig.List.AccessibleDescription);
     }
 
     // ---- softkeys

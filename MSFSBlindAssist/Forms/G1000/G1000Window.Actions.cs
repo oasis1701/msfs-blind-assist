@@ -130,7 +130,7 @@ public sealed partial class G1000Window
                 var now = await ReadAsync();
                 if (_disposed) return;
                 if (now != null) Show(now);
-                Say((G1000Screen.NameOf(line) ?? line.Text) + ", selected");
+                Say((G1000Screen.NameOf(line) ?? line.Text) + ", highlighted");   // not Enter's "selected"
                 asked = _weatherAsked;
             }
             finally { _moving = null; }
