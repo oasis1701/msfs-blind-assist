@@ -5,18 +5,21 @@ namespace MSFSBlindAssist.Aircraft.G1000;
 
 /// <summary>
 /// Ctrl+N in output mode: where the aeroplane is against the paths the stock G1000 is giving it, sideways and then
-/// vertically, for every aircraft on it. "On course. Glidepath, 2 feet low."
+/// vertically, for every aircraft on it. "On course. 2 feet below glidepath."
+///
+/// Every sentence is the aeroplane's place against the path, as a controller's talk-down says it: on, above or below, right or
+/// left of it. Never where the path is, and never "high" or "low", which sound like a fault while the descent is still ahead
+/// (the owner, 2026-12-31).
 ///
 /// An aircraft needs one line: <see cref="SayAsync"/> from its <c>HotkeyAction.ReadNavPath</c> case, with how it speaks a
 /// distance. Nothing is registered per aircraft and nothing runs between presses: one press is one read
 /// (<see cref="SimConnectManager.ReadG1000PathAsync"/>), so every figure is of the same instant.
 ///
-/// ⚠️ THE SIGNS DISAGREE WITH EACH OTHER, and this is the one place that turns them into words. The words are always about
-/// the AEROPLANE: "right" means it is right of course, "high" that it is above the path.
+/// ⚠️ THE SIGNS DISAGREE WITH EACH OTHER, and this is the one place that turns them into words.
 ///   - GPS WP CROSS TRK is negative to the RIGHT (the G1000's GpsSynchronizer writes its cross track times -1).
 ///   - NAV CDI is positive to the LEFT of the front course (APNavDirector, APBackCourseDirector).
 ///   - NAV GLIDE SLOPE ERROR is positive ABOVE the glideslope.
-///   - WTAP_VNav_Vertical_Deviation and WTAP_GP_Vertical_Deviation are the path minus the aeroplane: positive is LOW.
+///   - WTAP_VNav_Vertical_Deviation and WTAP_GP_Vertical_Deviation are the path minus the aeroplane: positive is BELOW it.
 ///     The MFD's V DEV shows the first one times -1.
 /// </summary>
 internal static class G1000PathReadout
@@ -30,8 +33,9 @@ internal static class G1000PathReadout
     /// <summary>Within this of the course is on it. Tight, since on short final it decides between runway and grass.</summary>
     private const double OnCourseFt = 50;
 
-    /// <summary>The G1000 holds the glidepath's figure at this, so from here on it is "more than".</summary>
-    private const double FarFt = 1000;
+    /// <summary>The G1000 holds the glidepath's figure at this, so from here on it is "more than". The VNV path's has no such
+    /// limit and is said as it is.</summary>
+    private const double GlidepathLimitFt = 1000;
 
     /// <summary>The path deviation with no path: the G1000 writes 2^53 feet, and its own MFD shows none past 10,000.</summary>
     private const double NoPathFt = 10_000;
@@ -95,11 +99,11 @@ internal static class G1000PathReadout
     {
         if (r.HasSignal < 0.5) return $"No NAV {nav} signal.";
         double left = r.Cdi / FullCdi;
-        if (!reversed) return Needle(r.HasLocalizer >= 0.5 ? "localizer" : "course", left, "left", "right");
+        if (!reversed) return Needle(r.HasLocalizer >= 0.5 ? "localizer" : "course", left, "left of", "right of");
 
         // Off the scale this may be a downwind, where the front course's side is not the pilot's: no side, and no back course.
         // Within it, the back course is being flown, and the front course's left is the pilot's right.
-        return Dots(left) >= FullDots ? "Localizer, full scale." : Needle("back course", -left, "left", "right");
+        return Dots(left) >= FullDots ? "Full scale off localizer." : Needle("back course", -left, "left of", "right of");
     }
 
     // ---- vertically
@@ -110,50 +114,49 @@ internal static class G1000PathReadout
         // Flying a NAV radio, the G1000 shows the path only while the autopilot is on it. The figure goes on, and beside a
         // glideslope flown by hand it would contradict it.
         if (!gps && !active) return null;
-        double low = d.VnavDeviationMetres * FeetPerMetre;
+        double below = d.VnavDeviationMetres * FeetPerMetre;
         // The last figure stays when there is no descent left to fly (18 feet, parked after the landing). The G1000's own
         // pages count it only with the path active or a bottom of descent still ahead.
-        bool known = Math.Abs(low) <= NoPathFt && (active || d.BottomOfDescentMetres > 0);
-        return known || armed || active ? PathText("VNV path", low, known, armed) : null;
+        if (Math.Abs(below) <= NoPathFt && (active || d.BottomOfDescentMetres > 0)) return InFeet("VNV path", below, armed);
+        return armed ? "VNV path armed." : active ? "VNV path active." : null;
     }
 
     private static string? Glidepath(in G1000PathData d, int approach)
     {
         // As the PFD has it: a distance of 0 or less is past the runway, where the figure stays but means nothing.
         if (d.GlidepathServiceLevel < 0.5 || d.GlidepathDistanceMetres <= 0) return null;
-        return PathText("Glidepath", d.GlidepathDeviationMetres * FeetPerMetre, known: true, armed: approach == GlidepathArmed);
+        return InFeet("glidepath", d.GlidepathDeviationMetres * FeetPerMetre, approach == GlidepathArmed, GlidepathLimitFt);
     }
 
     private static string? Glideslope(in G1000PathRadio r, int approach)
     {
         if (r.HasGlideslope < 0.5) return null;
-        return Needle(approach == GlideslopeArmed ? "glideslope armed" : "glideslope",
-            r.GlideslopeErrorDeg / FullGlideslopeDeg, "high", "low");
+        return Needle("glideslope", r.GlideslopeErrorDeg / FullGlideslopeDeg, "above", "below", approach == GlideslopeArmed);
     }
 
-    /// <summary>A path in feet. "High" and "low" are for one being followed; one still waited for, or far off, is said by where
-    /// it is: "more than 1000 feet low" in the cruise would sound like a fault.</summary>
-    private static string PathText(string name, double low, bool known, bool armed)
+    // ---- the sentence: how far, which side, of what
+
+    /// <summary>A path in feet, <paramref name="below"/> being how far the aeroplane is below it.</summary>
+    private static string InFeet(string path, double below, bool armed, double limitFt = double.PositiveInfinity)
     {
-        string label = armed ? name + " armed" : name;
-        if (!known) return label + ".";
-        double feet = Math.Abs(low);
-        bool far = feet >= FarFt - 0.5;
-        if (feet < 0.5) return $"{label}, on path.";
-        string much = far ? "more than 1000 feet" : feet < 1.5 ? "1 foot" : $"{Rounded(feet, feet < 100 ? 1 : 10)} feet";
-        string where = armed || far ? (low > 0 ? "above you" : "below you") : (low > 0 ? "low" : "high");
-        return $"{label}, {much} {where}.";
+        double feet = Math.Abs(below);
+        string much = feet < 0.5 ? ""
+            : feet >= limitFt - 0.5 ? $"More than {Rounded(limitFt, 1)} feet"
+            : feet < 1.5 ? "1 foot"
+            : $"{Rounded(feet, feet < 100 ? 1 : feet < 1000 ? 10 : 100)} feet";
+        return Sentence(much, below > 0 ? "below" : "above", path, armed);
     }
 
     /// <summary>A needle, <paramref name="deflection"/> from -1 to 1 of its full scale.</summary>
-    private static string Needle(string name, double deflection, string positive, string negative)
+    private static string Needle(string path, double deflection, string positive, string negative, bool armed = false)
     {
         double dots = Dots(deflection);
-        string label = char.ToUpperInvariant(name[0]) + name[1..];
-        if (dots < 0.1) return name.EndsWith("armed", StringComparison.Ordinal) ? $"{label}, centred." : $"On {name}.";
-        string much = dots >= FullDots ? "full scale" : FormattableString.Invariant($"{dots:0.0} dots");
-        return $"{label}, {much} {(deflection > 0 ? positive : negative)}.";
+        string much = dots < 0.1 ? "" : dots >= FullDots ? "Full scale" : FormattableString.Invariant($"{dots:0.0} dots");
+        return Sentence(much, deflection > 0 ? positive : negative, path, armed);
     }
+
+    private static string Sentence(string much, string side, string path, bool armed) =>
+        (much.Length == 0 ? $"On {path}" : $"{much} {side} {path}") + (armed ? ", armed." : ".");
 
     private static double Dots(double deflection) => Math.Round(Math.Abs(deflection) * FullDots, 1, MidpointRounding.AwayFromZero);
 

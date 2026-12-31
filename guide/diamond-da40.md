@@ -168,12 +168,13 @@ There is no autothrottle. The autopilot's pre-flight test runs when the avionics
 
 Output **Ctrl+N** says where you are against the path the G1000 is giving you, sideways first and then vertically. It works with every G1000 window closed.
 
-- *"On course. Glidepath, 2 feet low."* on an RNAV approach.
-- *"0.1 miles right of course. VNV path, 17 feet high. Glidepath armed, more than 1000 feet above you."* in a VNV descent. The path you are flying comes first.
-- *"Localizer, 0.2 dots right. Glideslope, 0.3 dots high."* on an ILS, in dots because that is how the G1000 has it. Full scale is 2.5 dots. Flying a back course, you hear *"Back course"*, and left and right are still yours.
+- *"On course. 9400 feet below VNV path."* in cruise, with a descent in the flight plan. Once you have pressed VNV and it is waiting, *"armed"* follows.
+- *"0.1 miles right of course. 17 feet above VNV path. More than 1000 feet below glidepath, armed."* in a VNV descent to an RNAV approach. The G1000 stops counting the glidepath at 1000 feet.
+- *"On course. 2 feet below glidepath."* on an RNAV approach, and *"On glidepath"* when you are on it.
+- *"0.2 dots right of localizer. 0.3 dots above glideslope."* on an ILS, in dots because that is how the G1000 has it. Full scale is 2.5 dots. Flying a back course, you hear *"back course"* in place of *"localizer"*, and left and right are still yours.
 - *"No course."* when the G1000 has none, as on a leg flown on a heading, and *"No vertical path."* when there is no descent to follow.
 
-Right, left, high and low always say where **you** are. The PFD window's needle lines say where the pointer is, which is the other way round, and on the MFD's *"Vertical deviation"* line a minus means you are low. While a path is only armed, or is more than 1000 feet away, the key says whether it is above or below you.
+Right, left, above and below always say where **you** are, so *"below glidepath"* means you are under it. In cruise you are below the VNV path until the descent starts, and that is where you should be. The PFD window's needle lines say where the pointer is, which is the other way round, and on the MFD's *"Vertical deviation"* line a minus means you are below the path.
 
 Within 50 feet of the course you hear *"On course"*. The course follows the CDI, so it is the GPS, NAV 1 or NAV 2, whichever the PFD shows. Output **Ctrl+I** is a different reading. It measures you against the destination runway you chose in BA.
 
@@ -200,7 +201,7 @@ The table lists the DA40's own output keys and what each reads.
 | Shift+G | "Fixed gear". |
 | W, Shift+W | Gross weight and centre of gravity, with the maximum: W in pounds, Shift+W in kilograms. |
 | Shift+1 to Shift+6 | Speeds: Shift+1 stall, Shift+2 manoeuvring, never-exceed and maximum cruise, Shift+3 best glide, Shift+4 approach and short field, Shift+5 rotate and climb, Shift+6 the flaps you have set with their limit, and the next setting with its own. The speeds the G1000's speed tape shows are read from it, and like the tape they do not change with your weight. Manoeuvring, approach and, on the XLS, the climb with the flaps up are not on the tape: they come from the flight manual, for the weight you have now. Above the maximum weight they stay at the manual's last figure. If the tape cannot be read, the key says *"Speed tape not read"* and gives the manual's speeds. |
-| Ctrl+N | [Where you are against your path](#da40-path): left or right of course, then high or low. |
+| Ctrl+N | [Where you are against your path](#da40-path): left or right of course, then above or below the VNV path, glidepath or glideslope. |
 | Ctrl+W | The waypoint you are flying to: ident, distance, bearing and time, and the approach, airway, SID or STAR it is on. |
 | D, Shift+D | Distance and time to the destination, and distance and time to the top of descent. D needs the aircraft moving and says "not computed" when it is stopped; Shift+D leaves the time out then, and says "no vertical path computed" when no descent is programmed. |
 

@@ -19,7 +19,7 @@ public struct G1000PathRadio
 /// Where the aeroplane is against the paths of a stock G1000, in one frame (<see cref="SimConnectManager.ReadG1000PathAsync"/>):
 /// the CDI's source, the cross track, both NAV radios' needles, and the G1000's own vertical path and glidepath.
 /// <see cref="CrossTrackMetres"/> is negative to the RIGHT of course; the two deviations are the path minus the aeroplane, so
-/// positive is LOW.
+/// positive is BELOW the path.
 /// </summary>
 /// <remarks>Its own file, outside <see cref="SimConnectManager"/>, whose static fields need the simulator's library: the tests
 /// check <see cref="Fields"/> against the struct without it.</remarks>

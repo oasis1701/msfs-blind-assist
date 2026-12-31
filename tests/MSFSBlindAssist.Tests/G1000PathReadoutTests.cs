@@ -80,24 +80,24 @@ public class G1000PathReadoutTests
     }
 
     [Theory]
-    [InlineData(10.16, "Localizer, 0.2 dots left.")]     // positive: the aeroplane is left of the front course
-    [InlineData(-10.16, "Localizer, 0.2 dots right.")]
+    [InlineData(10.16, "0.2 dots left of localizer.")]     // positive: the aeroplane is left of the front course
+    [InlineData(-10.16, "0.2 dots right of localizer.")]
     [InlineData(1, "On localizer.")]
-    [InlineData(127, "Localizer, full scale left.")]
+    [InlineData(127, "Full scale left of localizer.")]
     public void TheCdiIsPositiveToTheLeft(double cdi, string said) => Assert.StartsWith(said, Say(Ils(cdi, 0)));
 
     [Fact]
     public void OnTheBackCourseTheSidesAreThePilots()
     {
         // No glideslope either, whatever the radio says: there is none on a back course.
-        Assert.Equal("Back course, 0.2 dots right. No vertical path.", Say(Ils(10.16, -0.9, heading: 202, approachMode: 0)));
-        Assert.Equal("Back course, 0.2 dots left. No vertical path.", Say(Ils(-10.16, -0.9, heading: 202, approachMode: 0)));
-        Assert.StartsWith("Localizer, 0.2 dots left.", Say(Ils(10.16, 0, heading: 350)));   // an intercept, across north
+        Assert.Equal("0.2 dots right of back course. No vertical path.", Say(Ils(10.16, -0.9, heading: 202, approachMode: 0)));
+        Assert.Equal("0.2 dots left of back course. No vertical path.", Say(Ils(-10.16, -0.9, heading: 202, approachMode: 0)));
+        Assert.StartsWith("0.2 dots left of localizer.",Say(Ils(10.16, 0, heading: 350)));   // an intercept, across north
     }
 
     [Fact]
     public void ADownwindIsNoBackCourseAndNamesNoSide() =>
-        Assert.Equal("Localizer, full scale. No vertical path.", Say(Ils(127, -0.9, heading: 202, approachMode: 0)));
+        Assert.Equal("Full scale off localizer. No vertical path.", Say(Ils(127, -0.9, heading: 202, approachMode: 0)));
 
     [Fact]
     public void ALocalizerWithNoSignalIsNotCentred()
@@ -115,7 +115,7 @@ public class G1000PathReadoutTests
         d.Nav2.HasLocalizer = 0;
         d.Nav2.HasGlideslope = 0;
         d.ApproachMode = 0;
-        Assert.Equal("Course, 1.0 dots left. No vertical path.", Say(d));
+        Assert.Equal("1.0 dots left of course. No vertical path.", Say(d));
         d.Nav2.HasSignal = 0;
         Assert.Equal("No NAV 2 signal. No vertical path.", Say(d));
     }
@@ -123,12 +123,13 @@ public class G1000PathReadoutTests
     // ---- vertically
 
     [Theory]
-    [InlineData(2, "Glidepath, 2 feet low.")]
-    [InlineData(-2, "Glidepath, 2 feet high.")]
-    [InlineData(1, "Glidepath, 1 foot low.")]
-    [InlineData(1.4, "Glidepath, 1 foot low.")]
-    [InlineData(0.3, "Glidepath, on path.")]
-    [InlineData(-347, "Glidepath, 350 feet high.")]
+    [InlineData(2, "2 feet below glidepath.")]
+    [InlineData(-2, "2 feet above glidepath.")]
+    [InlineData(1, "1 foot below glidepath.")]
+    [InlineData(1.4, "1 foot below glidepath.")]
+    [InlineData(0.3, "On glidepath.")]
+    [InlineData(-347, "350 feet above glidepath.")]
+    [InlineData(-1000, "More than 1000 feet above glidepath.")]     // where the G1000 stops counting
     public void TheGlidepathIsThePathMinusTheAircraft(double ft, string said) => Assert.Equal("On course. " + said, Say(WithGlidepath(ft)));
 
     /// <summary>Read from the sim, parked at KCHA after the landing: both vertical figures are still there and mean nothing.</summary>
@@ -150,17 +151,19 @@ public class G1000PathReadoutTests
         d.VnavPathMode = 2;
         d.VnavDeviationMetres = -17 * Metre;
         d.CrossTrackMetres = -185.3;
-        Assert.Equal("0.1 miles right of course. VNV path, 17 feet high. Glidepath armed, more than 1000 feet above you.", Say(d));
+        Assert.Equal("0.1 miles right of course. 17 feet above VNV path. More than 1000 feet below glidepath, armed.", Say(d));
     }
 
     [Theory]
-    [InlineData(9359, 1, "VNV path armed, more than 1000 feet above you.")]
-    [InlineData(300, 1, "VNV path armed, 300 feet above you.")]
-    [InlineData(17, 2, "VNV path, 17 feet low.")]
-    [InlineData(17, 0, "VNV path, 17 feet low.")]                          // followed by hand
-    [InlineData(5000, 0, "VNV path, more than 1000 feet above you.")]     // in the cruise, not armed
-    [InlineData(0, 2, "VNV path, on path.")]
-    public void TheVnvPathSaysWhereItIsUntilItIsFollowed(double ft, double mode, string said) =>
+    [InlineData(9359, 0, "9400 feet below VNV path.")]            // in the cruise, measured 41 miles from FIDGO
+    [InlineData(9359, 1, "9400 feet below VNV path, armed.")]
+    [InlineData(604, 0, "600 feet below VNV path.")]
+    [InlineData(604, 1, "600 feet below VNV path, armed.")]
+    [InlineData(-400, 0, "400 feet above VNV path.")]             // level past the top of descent
+    [InlineData(-17, 2, "17 feet above VNV path.")]
+    [InlineData(17, 2, "17 feet below VNV path.")]
+    [InlineData(0, 2, "On VNV path.")]
+    public void TheVnvPathIsSaidTheSameWayFlownArmedOrNeither(double ft, double mode, string said) =>
         Assert.Equal("On course. " + said, Say(WithVnv(ft, mode)));
 
     [Fact]
@@ -183,10 +186,10 @@ public class G1000PathReadoutTests
     }
 
     [Theory]
-    [InlineData(0.084, 2, "Glideslope, 0.3 dots high.")]    // positive: above the glideslope
-    [InlineData(-0.084, 2, "Glideslope, 0.3 dots low.")]
-    [InlineData(-0.9, 1, "Glideslope armed, full scale low.")]
-    [InlineData(0, 1, "Glideslope armed, centred.")]
+    [InlineData(0.084, 2, "0.3 dots above glideslope.")]    // positive: above the glideslope
+    [InlineData(-0.084, 2, "0.3 dots below glideslope.")]
+    [InlineData(-0.9, 1, "Full scale below glideslope, armed.")]
+    [InlineData(0, 1, "On glideslope, armed.")]
     [InlineData(0.005, 2, "On glideslope.")]
     public void TheGlideslopeErrorIsPositiveAbove(double deg, double mode, string said) =>
         Assert.Equal("On localizer. " + said, Say(Ils(0, deg, approachMode: mode)));
@@ -195,7 +198,7 @@ public class G1000PathReadoutTests
     [Theory]
     [InlineData(0, "On localizer. On glideslope.")]
     [InlineData(1, "On localizer. On glideslope.")]
-    [InlineData(2, "On localizer. VNV path, 300 feet low. On glideslope.")]     // the autopilot is still on it
+    [InlineData(2, "On localizer. 300 feet below VNV path. On glideslope.")]     // the autopilot is still on it
     public void OnARadioTheVnvPathIsSaidOnlyWhileItIsFlown(double pathMode, string said)
     {
         var d = Ils(0, 0, approachMode: 0);
@@ -211,7 +214,7 @@ public class G1000PathReadoutTests
         var d = Ils(0, 0, approachMode: 0);
         d.GlidepathServiceLevel = 8;
         d.GlidepathDistanceMetres = 9000;
-        Assert.DoesNotContain("Glidepath", Say(d));
+        Assert.DoesNotContain("glidepath", Say(d));
     }
 
     // ---- the key
@@ -225,7 +228,7 @@ public class G1000PathReadoutTests
         try
         {
             CultureInfo.CurrentCulture = new CultureInfo(culture);
-            Assert.Equal("Localizer, 0.2 dots left. Glideslope, 0.3 dots high.", Say(Ils(10.16, 0.084)));
+            Assert.Equal("0.2 dots left of localizer. 0.3 dots above glideslope.", Say(Ils(10.16, 0.084)));
             var d = Gps();
             d.CrossTrackMetres = -185.3;
             Assert.StartsWith("0.1 miles right", Say(d));
@@ -240,7 +243,7 @@ public class G1000PathReadoutTests
         await G1000PathReadout.SayAsync(_ => Task.FromResult<G1000PathData?>(WithGlidepath(2)), speech, G1000Waypoints.NauticalMilesText);
         await G1000PathReadout.SayAsync(_ => Task.FromResult<G1000PathData?>(null), speech, G1000Waypoints.NauticalMilesText);
         await G1000PathReadout.SayAsync(_ => throw new InvalidOperationException("closed"), speech, G1000Waypoints.NauticalMilesText);
-        Assert.Equal(new[] { "On course. Glidepath, 2 feet low.", G1000PathReadout.NoAnswer }, speech.All);
+        Assert.Equal(new[] { "On course. 2 feet below glidepath.", G1000PathReadout.NoAnswer }, speech.All);
     }
 
     /// <summary>SimConnect fills the struct by position, so a field with no name in the list, or one out of place, shifts all
