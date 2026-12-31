@@ -101,9 +101,22 @@ public class CowsDA40AutopilotHotkeyTests
     {
         string code = DefinitionCode();
         int alt = code.IndexOf("ModeToggle(\"Hold current a&ltitude\"", StringComparison.Ordinal);
-        int vnv = code.IndexOf("ModeToggle(\"V&ertical navigation (VNV)\", VnvKey", StringComparison.Ordinal);
-        Assert.True(alt >= 0 && alt < vnv, "Ctrl+P should list VNV after altitude");
+        Assert.True(alt >= 0, "Ctrl+P should list altitude");
+        int vnv = code.IndexOf("ModeToggle(\"V&ertical navigation (VNV)\", VnvKey", alt, StringComparison.Ordinal);
+        Assert.True(vnv > alt, "Ctrl+P should list VNV after altitude");
         Assert.True(code.IndexOf("ModeToggle(\"&Vertical speed mode\"", vnv, StringComparison.Ordinal) > vnv,
             "Ctrl+P should list VNV before vertical speed");
+    }
+
+    /// <summary>VNV arms only with the selected altitude below the aircraft, so its button is where that altitude is set, as VNAV
+    /// is on the PMDG 737, iFly 737 and HS787.</summary>
+    [Fact]
+    public void TheSelectedAltitudeWindowHasTheVnvKey()
+    {
+        string code = DefinitionCode();
+        int start = code.IndexOf("title = \"Selected Altitude\"", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        int end = code.IndexOf("break;", start, StringComparison.Ordinal);
+        Assert.Contains("VnvKey", code[start..end]);
     }
 }

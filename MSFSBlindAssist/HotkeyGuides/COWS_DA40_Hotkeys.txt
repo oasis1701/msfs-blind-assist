@@ -195,7 +195,7 @@ Displays:
 
 Autopilot (GFC 700):
   Ctrl+P     Autopilot window: Autopilot, Flight Director, every mode button and Go around
-  Ctrl+A     Set Selected Altitude (nearest 100 ft), with ALT, FLC and VS buttons
+  Ctrl+A     Set Selected Altitude (nearest 100 ft), with ALT, VNV, FLC and VS buttons
   Ctrl+S     Set Selected Airspeed, with the FLC button
   Ctrl+H     Set Heading Bug, with HDG and NAV buttons
   Ctrl+V     Set Selected Vertical Speed (nearest 100 ft/min), with VS and ALT buttons

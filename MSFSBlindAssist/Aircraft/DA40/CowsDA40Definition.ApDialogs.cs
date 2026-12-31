@@ -81,6 +81,8 @@ public partial class CowsDA40Definition
                     // not the one in the box - measured in flight, where engaging it at
                     // 300 ft held 300 with 2000 selected.
                     ModeToggle("Hold &current altitude", "DA40_AP_ALT", sc, ann),
+                    // VNV arms only with the selected altitude below the aircraft, which is set here.
+                    ModeToggle("V&ertical navigation (VNV)", VnvKey, sc, ann),
                     ModeToggle("&Flight level change", "DA40_AP_FLC", sc, ann),
                     ModeToggle("&Vertical speed", "DA40_AP_VS", sc, ann)
                 };
