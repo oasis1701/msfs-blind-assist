@@ -552,6 +552,8 @@ public partial class SimConnectManager
         // ids past visual guidance's 352-356.
         REQUEST_GPS_WAYPOINT = 357,
         REQUEST_FLIGHT_ATTITUDE = 358,
+        // Where the aeroplane is against the G1000's paths, one-shot (ReadG1000PathAsync).
+        REQUEST_G1000_PATH = 359,
         // FO background data requests — NOT announced by HandleSpecialAnnouncements
         REQUEST_FO_ALTITUDE_AGL  = 380,
         REQUEST_FO_AIRSPEED_IAS  = 381,
@@ -658,6 +660,7 @@ public partial class SimConnectManager
         DEF_VISUAL_GUIDANCE_STATE = 356,
         DEF_GPS_WAYPOINT = 357,      // see REQUEST_GPS_WAYPOINT
         DEF_FLIGHT_ATTITUDE = 358,
+        DEF_G1000_PATH = 359,        // see REQUEST_G1000_PATH
         // FO background data definitions — paired with REQUEST_FO_* IDs, NOT announced
         DEF_FO_ALTITUDE_AGL = 380,
         DEF_FO_AIRSPEED_IAS = 381,

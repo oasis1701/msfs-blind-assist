@@ -174,6 +174,10 @@ public partial class SimConnectManager
                 Com1RadioReceived?.Invoke(this, (Com1RadioData)data.dwData[0]);
                 break;
 
+            case DATA_REQUESTS.REQUEST_G1000_PATH:
+                G1000PathReceived?.Invoke(this, (G1000PathData)data.dwData[0]);
+                break;
+
             case DATA_REQUESTS.REQUEST_HEADING:
                 SingleValue headingData = (SingleValue)data.dwData[0];
                 SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs

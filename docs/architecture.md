@@ -47,6 +47,9 @@ search for a named enum member. From low to high:
   read and paid for exactly that bug.
 - **349** — `REQUEST_COM1_RADIO` (`DEF_COM1_RADIO`): COM 1's active and standby frequencies in
   one one-shot (`ReadCom1RadioAsync`), the first id past the camera's rotating range.
+- **350–359** — named in the enum: slew and simulation rate, visual guidance's recording (352–356), the
+  GPS waypoint and attitude frames (357, 358), and `REQUEST_G1000_PATH` = 359, the one-shot behind
+  the G1000's path readout (`ReadG1000PathAsync`).
 - **370–372** — hand-numbered too, ABOVE the 300–340 band and with no reserving comment in the
   enum at all: the dispatcher matches 370 (waypoint info) and 371/372 (hand fly's heading and
   vertical speed, issued in `SimConnectManager.Monitoring.cs`) by raw `(DATA_REQUESTS)` casts in

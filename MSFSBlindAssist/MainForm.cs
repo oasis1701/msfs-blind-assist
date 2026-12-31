@@ -1467,7 +1467,7 @@ public partial class MainForm : Form
     }
 
     /// <summary>
-    /// True for the quick-access readout hotkeys (the H/V/Q/S/D/B/P/A/F set)
+    /// True for the quick-access readout hotkeys (the H/V/Q/S/D/B/P/A/F set) and output Ctrl+N
     /// — single keypresses whose whole purpose is to speak a value. When
     /// one of these fires during an active visual-guidance session, VG opens a grace window
     /// so its bank callouts don't talk over the readout.
@@ -1482,6 +1482,7 @@ public partial class MainForm : Form
             or HotkeyAction.ReadAltitudeMSL
             or HotkeyAction.ReadAirspeedIndicated
             or HotkeyAction.ReadDestinationRunwayDistance
+            or HotkeyAction.ReadNavPath
             or HotkeyAction.ReadHeadingMagnetic => true,
         _ => false
     };

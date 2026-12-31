@@ -505,6 +505,8 @@ public partial class SimConnectManager
 
         RegisterFlightAttitudeDefinition();
 
+        RegisterG1000PathDefinition();
+
         // IS SLEW ACTIVE and SIMULATION RATE for the sim-state announcements: two fixed defs, here
         // ahead of the bulk registration. Their requests go out in SetupEvents, once the handler
         // is attached (SimConnectManager.SimState.cs).

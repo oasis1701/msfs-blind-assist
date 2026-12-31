@@ -87,16 +87,14 @@ internal sealed class G1000Waypoints
     /// <summary>
     /// The G1000's own VNAV output, for the top-of-descent readout.
     ///
-    /// The Working Title autopilot publishes exactly two VNAV variables (its `vNavPublisher` table,
-    /// and a grep of the whole installed DA40 package, binary files included):
-    ///
     ///     WTAP_VNav_Distance_To_TOD
     ///     WTAP_VNav_TOD_Leg_Index
     ///
-    /// ⚠️ There is no WTAP_VNav_Path_Available. A missing L:var reads as zero, so a readout gated
-    /// on it would say "No vertical path computed." every time. The leg index IS the flag: it is
-    /// -1 when there is no top of descent and the index of the leg carrying it otherwise (measured
-    /// live: -1 with no descent planned, on the DA40 and on the C172).
+    /// ⚠️ The leg index IS the flag: it is -1 when there is no top of descent and the index of the leg
+    /// carrying it otherwise (measured live: -1 with no descent planned, on the DA40 and on the C172).
+    ///
+    /// The G1000 publishes more of its VNAV and its glidepath than these two (`VNavVars` in
+    /// msfs-avionics-mirror's VNavEvents.ts); <see cref="G1000PathReadout"/> reads those, once per press.
     ///
     /// The distance is in metres: read in flight on 2026-12-30, 88,310 is 47.7 NM, against the 48 of
     /// the flight plan.

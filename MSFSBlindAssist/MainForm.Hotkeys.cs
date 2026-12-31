@@ -207,6 +207,9 @@ public partial class MainForm
             case HotkeyAction.ReadNavRadioInfo:
                 RequestNavRadioInfo();
                 break;
+            case HotkeyAction.ReadNavPath:   // an aircraft that has it answered above
+                announcer.AnnounceImmediate("Navigation path not available on this aircraft.");
+                break;
             case HotkeyAction.ShowMETARReport:
                 ShowMETARReportDialog();
                 break;

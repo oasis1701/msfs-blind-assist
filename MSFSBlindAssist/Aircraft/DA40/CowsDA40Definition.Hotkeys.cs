@@ -686,6 +686,10 @@ public partial class CowsDA40Definition
                 _ = Waypoints.SayWaypointAsync(announcer);   // reads the plan first, some 12 ms
                 return true;
 
+            case HotkeyAction.ReadNavPath:
+                _ = G1000PathReadout.SayAsync(simConnect.ReadG1000PathAsync, announcer, DistanceText);
+                return true;
+
             // W in pounds and Shift+W in kilograms, each with the centre of gravity: the
             // convention every other aircraft keeps on these two keys.
             case HotkeyAction.ReadWaypointInfo:

@@ -153,7 +153,7 @@ Each area's rules load automatically when Claude reads its code; their full text
 | [hs787.md](docs/hs787.md) | HorizonSim 787-9: CDU, IRS, EICAS over the Coherent debugger | hs787 |
 | [md11.md](docs/md11.md) | TFDi MD-11: CEVENT transport, control state, layout, the control-map generator | md11, md11-controls |
 | [b757.md](docs/b757.md) | BlueBird 757-200: generated control map, calculator writes, CDU over the Comm Bus, the tablet and displays read from WASM memory | b757, b757-controls, b757-radios, b757-readouts, b757-cdu, b757-first-officer, b757-ehsi, b757-adi |
-| [da40.md](docs/da40.md) | COWS DA40 NG/XLS | da40, da40-airframe, da40-ng-engine, da40-xls-engine, da40-g1000, da40-g1000-map, da40-avionics, da40-shared-code |
+| [da40.md](docs/da40.md) | COWS DA40 NG/XLS | da40, da40-airframe, da40-ng-engine, da40-xls-engine, da40-g1000, da40-g1000-map, g1000-path, da40-avionics, da40-shared-code |
 | [inibuilds-a350.md](docs/inibuilds-a350.md) | iniBuilds A350: the display component and units, MFD and ND clicks, the ECAM, the OIS, the tablet | inibuilds-a350, inibuilds-a350-presentation, inibuilds-a350-mailbox, inibuilds-a350-lamps, inibuilds-a350-panels, inibuilds-a350-btv |
 | [first-officer.md](docs/first-officer.md) | The screen-reader First Officer: flows, checklists, auto managers, per-aircraft profiles; package checklists: [checklists.md](docs/checklists.md) | first-officer, first-officer-automation, first-officer-boeing, first-officer-airbus, first-officer-da40, checklists |
 | [gemini.md](docs/gemini.md) | AI providers (Gemini or Claude): display reads, scene and route description, route briefing | ai-display, route-briefing |

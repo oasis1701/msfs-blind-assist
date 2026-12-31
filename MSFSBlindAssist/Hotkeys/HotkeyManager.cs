@@ -92,6 +92,7 @@ public class HotkeyManager : IDisposable
         private const int HOTKEY_DISTANCE_TO_TOD = 9102;
         private const int HOTKEY_NAV_RADIO_INFO = 9103;
         private const int HOTKEY_NAV_RADIOS_SET = 9212;   // Input mode: Ctrl+N (Set NAV radios)
+        private const int HOTKEY_NAV_PATH = 9279;         // Ctrl+N (where the aircraft is against its navigation path) — output mode
         private const int HOTKEY_TAKEOFF_ASSIST = 9058;
         private const int HOTKEY_TOGGLE_ECAM_MONITORING = 9059;
         private const int HOTKEY_HAND_FLY_MODE = 9110;
@@ -413,6 +414,9 @@ public class HotkeyManager : IDisposable
                             break;
                         case HOTKEY_NAV_RADIO_INFO:
                             TriggerHotkey(HotkeyAction.ReadNavRadioInfo);
+                            break;
+                        case HOTKEY_NAV_PATH:
+                            TriggerHotkey(HotkeyAction.ReadNavPath);
                             break;
                         case HOTKEY_APPROACH_CAPABILITY:
                             TriggerHotkey(HotkeyAction.ReadApproachCapability);
@@ -798,6 +802,7 @@ public class HotkeyManager : IDisposable
             RegisterHotKey(windowHandle, HOTKEY_LOCATION_INFO, MOD_SHIFT, 0x4C);   // Shift+L (Location Info)
             RegisterHotKey(windowHandle, HOTKEY_WIND_INFO, MOD_NONE, 0x49); // I (Wind Info)
             RegisterHotKey(windowHandle, HOTKEY_NAV_RADIO_INFO, MOD_NONE, 0x4E); // N (NAV Radio Info)
+            RegisterHotKey(windowHandle, HOTKEY_NAV_PATH, MOD_CONTROL, 0x4E);    // Ctrl+N (Navigation path: course and vertical path)
             RegisterHotKey(windowHandle, HOTKEY_METAR_REPORT, MOD_SHIFT, 0x4D); // Shift+M (METAR Report)
             RegisterHotKey(windowHandle, HOTKEY_COLD_TEMP_CORRECTION, MOD_CONTROL | MOD_SHIFT, 0x54); // Ctrl+Shift+T (Cold Temperature Altitude Correction)
             RegisterHotKey(windowHandle, HOTKEY_SIMBRIEF_BRIEFING, MOD_SHIFT, 0x42); // Shift+B (SimBrief Briefing)
@@ -925,6 +930,7 @@ public class HotkeyManager : IDisposable
             UnregisterHotKey(windowHandle, HOTKEY_DISTANCE_TO_DEST);
             UnregisterHotKey(windowHandle, HOTKEY_DISTANCE_TO_TOD);
             UnregisterHotKey(windowHandle, HOTKEY_NAV_RADIO_INFO);
+            UnregisterHotKey(windowHandle, HOTKEY_NAV_PATH);
             UnregisterHotKey(windowHandle, HOTKEY_APPROACH_CAPABILITY);
             UnregisterHotKey(windowHandle, HOTKEY_LANDING_RATE);
             UnregisterHotKey(windowHandle, HOTKEY_LANDING_PEAK_G);
@@ -1474,6 +1480,7 @@ public class HotkeyManager : IDisposable
         ReadDistanceToDest,
         ToggleTrimAnnouncements,
         ReadNavRadioInfo,
+        ReadNavPath,   // Ctrl+N (output) — sideways and vertically against the navigation path (the G1000 aircraft)
         AnnounceTcasTraffic,
         ShowTcasWindow,
         ShowWeatherRadar,

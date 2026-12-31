@@ -736,6 +736,7 @@ Full explanations: [COWS Diamond DA40](diamond-da40.md). The keys are the same o
 - **Output P** — RPM. **Output E** — Power. **Output Shift+P** — Engine temperatures; on the XLS with Lean Assist on, first how far the first cylinder to peak is below its peak.
 - **Output Shift+A**, **Shift+S**, **Shift+H**, **Shift+V** — The autopilot's selected altitude, airspeed, heading bug and vertical speed.
 - **Output Shift+1** to **Shift+6** — The AFM's speeds: Shift+1 best glide, Shift+5 the take-off set, Shift+4 the landing set, Shift+6 the limit for the flaps you have, Shift+3 both flap limits, Shift+2 manoeuvring and never-exceed.
+- **Output Ctrl+N** — [Where you are against your path](diamond-da40.md#da40-path): left or right of course, then high or low on the VNV path, glidepath or glideslope. Other aircraft say it is not available.
 - **Output Ctrl+W** — The waypoint you are flying to.
 
 B reads both altimeters, L reads UP, T/O or LDG, Shift+G says "Fixed gear", F and Shift+F read the tanks, the flow and the endurance.
