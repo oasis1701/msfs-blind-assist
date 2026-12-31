@@ -14,7 +14,7 @@
 (function () {
     var A = {};
 
-    A.VERSION = 40;
+    A.VERSION = 41;
 
     function visible(el) {
         if (!el) return false;
@@ -2196,7 +2196,11 @@
     /// welds both into a single .gauge-text ("Volts28.2"), which has to be split on the
     /// numeric tail because the DOM offers no boundary. The fuel calculator uses its own
     /// .fuel-calculator-field, label and value already separate.
-    A.enginePageLines = function (p) {
+    ///
+    /// <paramref name="live"/>, when given, collects the lines that change on their own, by the element
+    /// they came from (DA40G-2): every gauge, and every calculator field but the first. That one, Gallons
+    /// Remain on both variants, is the value DEC, INC and RST Fuel set.
+    A.enginePageLines = function (p, live) {
         var boxes = [
             [".fluids-container", ".fluids-container-label"],
             [".electrical-container", ".electrical-container-label"],
@@ -2205,6 +2209,10 @@
         ];
 
         var lines = [];
+        function add(line, settable) {
+            lines.push(line);
+            if (live && !settable) live.push(line);
+        }
 
         for (var b = 0; b < boxes.length; b++) {
             var box = p.querySelector(boxes[b][0]);
@@ -2220,10 +2228,10 @@
                     var kids = fields[f].children;
                     if (kids.length >= 2) {
                         var fl = text(kids[0]), fv = text(kids[1]);
-                        if (fl || fv) lines.push("  " + fl + ": " + fv);
+                        if (fl || fv) add("  " + fl + ": " + fv, f === 0);
                     } else {
                         var ft = text(fields[f]);
-                        if (ft) lines.push("  " + ft);
+                        if (ft) add("  " + ft, f === 0);
                     }
                 }
                 continue;
@@ -2233,7 +2241,7 @@
             for (var i = 0; i < gauges.length; i++) {
                 if (!visible(gauges[i])) continue;
                 var line = A.engineGaugeLine(gauges[i]);
-                if (line) lines.push("  " + line);
+                if (line) add("  " + line);
             }
         }
 
@@ -2246,9 +2254,14 @@
     // bar charts, which carry NO digits at all - the bars are drawn from L:DISP_EGT:n /
     // L:DISP_CHT:n and those are read back, which is exactly the number each bar's height
     // encodes - then the electrical block, the fuel calculator and the Hobbs-style total time.
-    A.xlsEnginePageLines = function (p) {
+    // `live` as in A.enginePageLines; the lean assist's state is a softkey's too, so it is not in it.
+    A.xlsEnginePageLines = function (p, live) {
         if (classList(p).indexOf("da40-engine-page") < 0) return [];
         var lines = [];
+        function add(line, settable) {
+            lines.push(line);
+            if (live && !settable) live.push(line);
+        }
 
         // The dials, in screen order. A centre dial carries its own label; a double dial
         // carries units, and its NAME is the .oil-label / .fuel-label sibling - the first
@@ -2272,11 +2285,11 @@
                 }
                 var name = groupNames[Math.min(doubles, groupNames.length - 1)];
                 doubles++;
-                if (parts.length) lines.push(name + ": " + parts.join(", "));
+                if (parts.length) add(name + ": " + parts.join(", "));
             } else if (classList(kid).indexOf("dial-gauge-parent") >= 0) {
                 var dl = text(kid.querySelector(".dial-gauge-label-center"));
                 var dv = text(kid.querySelector(".dial-gauge-value-center"));
-                if (dl || dv) lines.push((dl ? dl + ": " : "") + (dv || "no reading"));
+                if (dl || dv) add((dl ? dl + ": " : "") + (dv || "no reading"));
             }
         }
 
@@ -2291,8 +2304,8 @@
             }
             var egtLabel = text(temps.querySelector(".egt-bar-chart .bar-chart-label")) || "EGT °F";
             var chtLabel = text(temps.querySelector(".cht-bar-chart .bar-chart-label")) || "CHT °F";
-            lines.push("  " + egtLabel + " - cylinder " + egt.join(", "));
-            lines.push("  " + chtLabel + " - cylinder " + cht.join(", "));
+            add("  " + egtLabel + " - cylinder " + egt.join(", "));
+            add("  " + chtLabel + " - cylinder " + cht.join(", "));
             // ⚠️ Each chart has its own delta-from-peak, and the first one in the DOM is the
             // hidden one: the EGT chart's block is display:none outside lean assist while the
             // CHT chart's is on screen. Walk both, name which chart each belongs to, and emit
@@ -2302,9 +2315,9 @@
                 var host = temps.querySelector(charts[ch][0]);
                 var peak = host && host.querySelector(".bar-chart-delta-peak");
                 if (!peak || !visible(peak)) continue;
-                lines.push("  " + charts[ch][1] + " " +
-                           (text(peak.querySelector(".delta-peak-label")) || "Delta peak:") + " " +
-                           (text(peak.querySelector(".delta-peak-value")) || ""));
+                add("  " + charts[ch][1] + " " +
+                    (text(peak.querySelector(".delta-peak-label")) || "Delta peak:") + " " +
+                    (text(peak.querySelector(".delta-peak-value")) || ""));
             }
             lines.push("  Lean assist: " + (A.lvar("L:DISP_LEAN_ASSIST", 0) > 0.5 ? "on" : "off"));
         }
@@ -2323,13 +2336,13 @@
             for (var f = 0; f < fields.length; f++) {
                 if (!visible(fields[f])) continue;
                 var fk = fields[f].children;
-                if (fk.length >= 2) lines.push("  " + text(fk[0]) + ": " + text(fk[1]));
+                if (fk.length >= 2) add("  " + text(fk[0]) + ": " + text(fk[1]), f === 0);
             }
             var gauges = box.querySelectorAll(".engine-page-gauge");
             for (var i = 0; i < gauges.length; i++) {
                 if (!visible(gauges[i])) continue;
                 var line = A.engineGaugeLine(gauges[i]);
-                if (line) lines.push("  " + line);
+                if (line) add("  " + line);
             }
         }
         var total = p.querySelector(".total-time-container");
@@ -2337,8 +2350,8 @@
             var spans = total.querySelectorAll("span");
             var tl = spans.length ? text(spans[0]) : "Total Time";
             var tv = text(total.querySelector(".total-time-value"));
-            lines.push((text(total.querySelector(".total-time-container-label")) || "Total Time") +
-                       (tl && tv ? " - " + tl + ": " + tv : ""));
+            add((text(total.querySelector(".total-time-container-label")) || "Total Time") +
+                (tl && tv ? " - " + tl + ": " + tv : ""));
         }
         return lines;
     };
@@ -2352,7 +2365,9 @@
         } catch (e) { return fallback; }
     };
 
-    A.page = function () {
+    /// The open page's text. <paramref name="live"/>, when given, collects the lines of an engine page that
+    /// change on their own (A.enginePageLines); it stays empty on any other page.
+    A.page = function (live) {
         var p = document.querySelector(".mfd-page.open");
         if (!p || !visible(p)) return [];
 
@@ -2361,7 +2376,7 @@
         var checklist = A.checklistPage(p);
         if (checklist.length) return checklist;
 
-        var xls = A.xlsEnginePageLines(p);
+        var xls = A.xlsEnginePageLines(p, live);
         if (xls.length) return xls;
 
         // The NG's full engine page draws DIALS, and prints the numbers the strip does not:
@@ -2379,6 +2394,7 @@
                          text(dials[g].querySelector(".eis-dial-gauge-value"));
                 if (!dl && !dv) continue;
                 lines.push(dl ? (dl + ": " + (dv || "no reading")) : dv);
+                if (live) live.push(lines[lines.length - 1]);
             }
 
             // The rest of the page - the labelled blocks the dials sit among - read one
@@ -2398,15 +2414,16 @@
                 if (kid.matches(engineBoxes) || kid.querySelector(engineBoxes)) continue;
                 var kl = spacedText(kid);
                 if (kl) lines.push(kl);
+                if (kl && live) live.push(kl);
             }
-            var boxesBesideDials = A.enginePageLines(p);
+            var boxesBesideDials = A.enginePageLines(p, live);
             for (var eb = 0; eb < boxesBesideDials.length; eb++) lines.push(boxesBesideDials[eb]);
             if (lines.length) return A.dedupeAdjacent(lines);
         }
 
         // The engine page before the grouped pages: its four boxes are gauges, not
         // group-boxes, so the grouped reader below renders each box as one welded line.
-        var engine = A.enginePageLines(p);
+        var engine = A.enginePageLines(p, live);
         if (engine.length) return A.dedupeAdjacent(engine);
 
         // The setup, status and utility pages are built as boxes of labelled rows, and the
@@ -5192,7 +5209,7 @@
             for (var n = 0; n < w.length; n++) words[w[n]] = true;
         }
 
-        var body = [];
+        var body = [], live = [], moves = {};
         if (over && /MenuDialog$/.test(A.W.viewKey())) return out;              // its entries are all it holds
         if (over) {
             var root = A.M.inst(view.viewContainerRef);
@@ -5204,7 +5221,7 @@
                 if (auth) body.push(auth);
             }
         } else {
-            body = A.page().map(function (p) { return p.replace(/^\s+empty$/, ""); });
+            body = A.page(live).map(function (p) { return p.replace(/^\s+empty$/, ""); });
         }
         if (over && A.W.viewKey() === "ADFDME") {
             // The row reader runs the active frequency into the standby one: "890.01400.0".
@@ -5242,7 +5259,14 @@
             return false;
         });
         var kept = A.unsaid(body, already);
-        for (i = 0; i < kept.length; i++) out.push(A.W.line(0, "text", kept[i]));
+        // An engine page's gauges are "moving", like the engine strip's in A.W.asLines (DA40G-2).
+        function lineOf(t) { return A.W.line(0, "text", t); }
+        live.forEach(function (t) { moves[lineOf(unfilled(A.tidy(t))).text] = true; });
+        for (i = 0; i < kept.length; i++) {
+            var kl = lineOf(kept[i]);
+            if (moves[kl.text]) kl.state = "moving";
+            out.push(kl);
+        }
         return out;
     };
 

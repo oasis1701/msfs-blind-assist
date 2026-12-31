@@ -708,6 +708,29 @@ public class G1000WindowActionTests
         Assert.Equal(new[] { "softkey", "softkey" }, rig.Owner);
     }
 
+    /// <summary>The Engine page as the agent reads it: the live gauges come before the fuel calculator, whose set value alone is not "moving".</summary>
+    private static G1000Screen Engine(string fuel, int tick) => Page("Da40NgEnginePage", "EIS - Engine",
+        L(0, G1000Kind.Text, FormattableString.Invariant($"Oil bar: {5 + tick / 10.0}"), "moving"), L(0, G1000Kind.Text, FormattableString.Invariant($"Amps: +{20 + tick}"), "moving"),
+        L(0, G1000Kind.Text, "Fuel Calculator"), L(0, G1000Kind.Text, "Gallons Remain: " + fuel), L(0, G1000Kind.Text, FormattableString.Invariant($"Gallons Used: {tick}"), "moving"))
+        with { Softkeys = Soft("DEC Fuel", "INC Fuel", "RST Fuel") };
+
+    /// <summary>The fuel keys answer with the fuel from any line of the page; one that leaves it as it was says its own name.</summary>
+    [Theory]
+    [InlineData("Oil bar")]
+    [InlineData("Amps")]
+    [InlineData("Gallons Remain")]
+    public void AFuelSoftkeyAnswersWithTheFuelNeverWithAGauge(string line)
+    {
+        using var rig = Rig(Engine("30.8", 0), line);
+        int tick = 0;
+        foreach (var (key, fuel) in new[] { (1, "29.8"), (2, "30.8"), (3, "39.0"), (3, "39.0") })
+        {
+            rig.Window.Calculate = _ => rig.Screen = Engine(fuel, ++tick);
+            Soften(rig, key);
+        }
+        Assert.Equal(new[] { "Gallons Remain: 29.8", "Gallons Remain: 30.8", "Gallons Remain: 39.0", "RST Fuel" }, rig.Speech.All);
+    }
+
     [Fact]
     public void NewSoftkeysAreNamedAfterWhatChanged()
     {

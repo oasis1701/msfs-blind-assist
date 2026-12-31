@@ -23,6 +23,17 @@ public class G1000ChangesTests
             Pfd(T("CAS messages: 1"), T("Caution: PITOT HT OFF", "moving"), T("RPM: 710", "moving"), T("Navigation source: GPS")),
             Pfd(T("CAS messages: 2"), T("Caution: FUEL LOW", "moving"), T("Caution: PITOT HT OFF", "moving"), T("RPM: 720", "moving"), T("Navigation source: LOC1"))));
 
+    /// <summary>The Engine page's gauges and the calculator's own counting move by themselves; what DEC, INC and RST Fuel set does not.</summary>
+    [Theory]
+    [InlineData("30.8", "31.8", "Gallons Remain: 31.8")]
+    [InlineData("39.0", "39.0", "")]
+    public void AFuelKeyIsAnsweredWithTheFuelNeverWithAnEngineGauge(string before, string after, string said)
+    {
+        G1000Screen Engine(string coolant, string fuel, string used) => Pfd(T("Coolant °C: " + coolant, "moving"), T("Gallons Remain: " + fuel),
+            T("Gallons Used: " + used, "moving"));
+        Assert.Equal(said, G1000Changes.First(Engine("5", before, "7.8"), Engine("6", after, "7.9")));
+    }
+
     /// <summary>The needles move with the aeroplane, so a softkey is never answered with one.</summary>
     [Theory]
     [InlineData("Localizer: pointer 0.4 dots right", "Localizer: pointer 0.3 dots right")]

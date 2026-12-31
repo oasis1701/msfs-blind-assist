@@ -16,7 +16,7 @@ public enum G1000Kind
 /// Runway, "pick" on a list item that Enter chooses instead of selecting, "heading" on a
 /// flight plan heading, which Delete can clear with all that is under it, and on a checklist's own
 /// heading, which stands for no control and cannot be cleared, and "moving" on a CAS message,
-/// an alert or an engine gauge, which changes on its own.
+/// an alert, an engine gauge or an Engine page value no key sets, which changes on its own.
 /// </summary>
 public sealed record G1000Line(int Id, G1000Kind Kind, string Text, bool Dim, bool Current, string State);
 

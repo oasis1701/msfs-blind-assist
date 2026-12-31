@@ -1095,3 +1095,60 @@ test('acknowledging sends the Alerts key\'s own event, and only while something 
   assert.equal(g.A.acknowledge(), 'nothing');
   assert.equal(sent.length, 1);
 });
+
+// ---- the Engine page: what changes on its own there, told by the element a line came from (DA40G-2)
+
+/** The calculator, the same on both variants: a field each with label and value, the one the keys set first. */
+const calculator = v => F.el('div.fuel-calculator-container', [F.el('div.fuel-calculator-label', 'Fuel Calculator'),
+  ...[['Gallons Remain', v.remain], ['Gallons Used', v.used], ['Endurance', v.endurance], ['Range NM', v.range]]
+    .map(([label, value]) => F.el('div.fuel-calculator-field', [F.el('div.field-label', label), F.el('div.field-value', value)]))]);
+const dial = (label, value) => F.el('div.dial-gauge-parent', [F.el('div.dial-gauge-label-center', label), F.el('div.dial-gauge-value-center', value)]);
+const gauge = (label, value) => F.el('div.engine-page-gauge', [F.el('div.gauge-label', label), F.el('div.gauge-value', value)]);
+const gaugeBox = (name, title, kids) => F.el('div.' + name + '-container', [F.el('div.' + name + '-container-label', title), ...kids]);
+
+const NG = { key: 'Da40NgEnginePage', cls: 'da40ng-engine-page', kids: v => [
+  F.el('div.dials', [dial('Load %', v.load), dial('Oil bar', v.oil)]), F.el('div.total-service-container', 'Total Service: ' + v.hours),
+  gaugeBox('fluids', 'Fluids', [gauge('Coolant °C', v.coolant)]), gaugeBox('electrical', 'Electrical', [gauge('Amps', v.amps)]),
+  gaugeBox('fuel-system', 'Fuel System', [gauge('FFlow GPH', v.flow)]), calculator(v)] };
+const NG_NO_DIALS = { ...NG, kids: v => NG.kids(v).slice(2) };
+const XLS = { key: 'Da40EnginePage', cls: 'da40-engine-page', kids: v => [
+  F.el('div.gauge-container', [dial('RPM', v.load), F.el('div.double-gauge-page',
+    [F.el('div.dial-gauge-parent', [F.el('div.dial-gauge-label-left', 'PSI'), F.el('div.dial-gauge-value-left', v.oil)])])]),
+  gaugeBox('temperature', 'Temperature', [F.el('div.egt-bar-chart', [F.el('div.bar-chart-delta-peak',
+    [F.el('span.delta-peak-label', 'Peak:'), F.el('span.delta-peak-value', v.coolant)])])]),
+  gaugeBox('electrical', 'Electrical', [gauge('Amps', v.amps)]), calculator(v),
+  F.el('div.total-time-container', [F.el('div.total-time-container-label', 'Total Time'), F.el('span', 'Hours'), F.el('span.total-time-value', v.hours)])] };
+
+const FIRST = { load: '3', oil: '5.3', hours: '100.1', coolant: '80', amps: '+22', flow: '5.0', remain: '30.8', used: '7.8', endurance: '5+10', range: '700' };
+const LATER = { load: '4', oil: '5.2', hours: '100.2', coolant: '81', amps: '+21', flow: '5.1', remain: '31.8', used: '7.9', endurance: '5+20', range: '720' };
+
+function enginePage(kind, v, lean) {
+  const g = F.start('MFD');
+  g.window.SimVar = { GetSimVarValue: n => n === 'L:DISP_LEAN_ASSIST' ? (lean ? 1 : 0) : /EGT|CHT/.test(n) ? Number(v.coolant) : 0 };
+  g.service.setPage(new F.View(kind.key, F.el('div.mfd-page.open.' + kind.cls, kind.kids(v))));
+  return g;
+}
+
+for (const [name, kind] of [['NG', NG], ['NG without dials', NG_NO_DIALS], ['XLS', XLS]]) {
+  test('of the ' + name + ' engine page only the fuel its keys set can answer them', () => {
+    const before = enginePage(kind, FIRST).read().lines, now = enginePage(kind, LATER).read().lines;
+    assert.equal(before.length, now.length);
+    const changed = now.filter((l, i) => l.text !== before[i].text);
+    assert.ok(changed.length > 5, JSON.stringify(changed));
+    assert.deepStrictEqual(changed.filter(l => l.state !== 'moving').map(l => l.text), ['Gallons Remain: 31.8']);
+    assert.ok(now.filter(l => l.state === 'moving').every(l => changed.includes(l)), 'a heading is not marked');
+  });
+
+  test('the ' + name + ' engine page lists every line of the page, marked or not', () => {
+    const g = enginePage(kind, FIRST);
+    assert.deepStrictEqual(texts(g.read()), Array.from(g.A.page(), t => t.trim()));
+  });
+}
+
+test('the XLS\'s lean assist is switched by a softkey, so it can answer one', () => {
+  assert.equal(find(enginePage(XLS, FIRST, true).read(), 'Lean assist: on').state, '');
+});
+
+test('a page with no engine gauges has nothing moving', () => {
+  assert.ok(setup().read().lines.every(l => l.state !== 'moving'));
+});
