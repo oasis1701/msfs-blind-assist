@@ -100,6 +100,9 @@ public class LandingExitForm : Form
     // AirportDataUpdated more than once (one per source) and each refresh awaits a
     // graph build, so two pushes could otherwise interleave two builds onto _graph.
     private bool _refreshingAfterAugment;
+    // An update that came while a graph was being built from the data before it: built again right after. The
+    // scenery's taxiways can land seconds after the names, and nothing else would ask for them again.
+    private bool _refreshAgain;
 
     // The airport load in flight and the ICAO it is loading (see LoadAirportAsync).
     private System.Threading.Tasks.Task? _loadTask;
@@ -434,6 +437,7 @@ public class LandingExitForm : Form
             // TaxiGraph.Build off-thread, while a screen-reader user was arrowing the exit combo.
             // Safe to move because GateDataSource's per-ICAO caches are now concurrent — that was
             // the prerequisite this finding named, and the reason the work sat here.
+            _refreshAgain = false;                       // everything told so far is read below
             var built = await System.Threading.Tasks.Task.Run(() =>
             {
                 var paths = _dataProvider.GetTaxiPaths(icao);
@@ -490,6 +494,7 @@ public class LandingExitForm : Form
         lblStatus.Text = $"{icao}: {_runways.Count} runway directions loaded.";
 
         SelectPresetRunway(icao);
+        if (_refreshAgain) RefreshAfterAugmentation(icao);
     }
 
     /// <summary>
@@ -653,8 +658,12 @@ public class LandingExitForm : Form
         {
             if (IsDisposed || Disposing) return;
             if (!icao.Equals(_currentIcao, StringComparison.OrdinalIgnoreCase)) return;
-            if (_graph == null) return;               // nothing built yet; the load path will do it
-            if (_refreshingAfterAugment) return;
+            if (_graph == null || _refreshingAfterAugment)
+            {
+                _refreshAgain = true;                 // the load, or the refresh under way, comes back to it
+                return;
+            }
+            _refreshAgain = false;
             _refreshingAfterAugment = true;
             try
             {
@@ -691,18 +700,24 @@ public class LandingExitForm : Form
                 RepopulateExits(announce: false);
 
                 // Restore the pilot's pick when it is still offered - by identity, not index, because the
-                // merge can insert exits ahead of it (Navigation.LandingExitDefault.RestoreIndex).
+                // merge can insert exits ahead of it (Navigation.LandingExitDefault.RestoreIndex). When it is
+                // not, the planner stands on another exit, and says so.
                 int idx = Navigation.LandingExitDefault.RestoreIndex(_shownExits, selected);
                 if (idx >= 0) cmbExit.SelectedIndex = idx;
+                string moved = Navigation.LandingExitDefault.DescribeMovedPick(selected, cmbExit.SelectedItem as LandingExit);
 
-                if (_shownExits.Count != before && cmbRunway.SelectedItem is RunwayChoice choice)
-                    _announcer.Announce(
-                        $"Taxiway names updated for {icao}. Now {_shownExits.Count} exit" +
-                        $"{(_shownExits.Count == 1 ? "" : "s")} for runway {choice.Runway.RunwayID}.");
+                string updated = _shownExits.Count != before && cmbRunway.SelectedItem is RunwayChoice choice
+                    ? $"Taxiway names updated for {icao}. Now {_shownExits.Count} exit" +
+                      $"{(_shownExits.Count == 1 ? "" : "s")} for runway {choice.Runway.RunwayID}."
+                    : "";
+                if (updated.Length + moved.Length > 0) _announcer.Announce($"{updated} {moved}".Trim());
             }
             finally
             {
                 _refreshingAfterAugment = false;
+                // The airport shown NOW: the pilot may have typed another one, and its load comes back to it itself
+                // as long as its graph is not there.
+                if (_refreshAgain && _graph != null && !IsDisposed && !Disposing) RefreshAfterAugmentation(_currentIcao);
             }
         }
         catch (Exception ex)

@@ -133,6 +133,10 @@ public class LandingExit
     /// </summary>
     public bool RequiresTurnBack { get; set; }
 
+    /// <summary>A painted cross on this exit's taxiway beside the runway says it is closed ([AUG-6]). Shown in the
+    /// label only: at Cloudsurf's Singapore every exit of runway 02R/20L to the west has one.</summary>
+    public bool MarkedClosed { get; set; }
+
     /// <summary>
     /// True when the exit's branch is a turnaround as read from its junction and forward only as met at the
     /// exit's own node (<see cref="ExitBranch.FromExitNode"/>): the junction the inward walk reached lies past
@@ -156,6 +160,7 @@ public class LandingExit
         string warn = VacatesRunway ? (RequiresTurnBack ? " (sharp turn back)" : "")
             : NeedsBacktrack ? " (backtrack required)"
             : " — WARNING: no taxiway mapped clear of the runway";
+        if (MarkedClosed) warn += " (marked closed)";
         return $"{nameLabel} — {dist} from threshold ({ExitType}{sideLabel}, {angle}°){warn}";
     }
 }

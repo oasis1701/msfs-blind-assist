@@ -956,7 +956,10 @@ public partial class TaxiGuidanceManager
             ? RouteTaxiwaySequence.LinkClause(route.TaxiwaySequence, route.Segments)
             : "";
 
-        return $"Route to {route.DestinationName}{taxiwayStr}.{leadInStr}{linkStr} {distStr}{holdStr}.{fallbackStr}";
+        string closedStr = RouteTaxiwaySequence.ClosedClause(route);
+        if (closedStr.Length > 0) closedStr = " " + closedStr;
+
+        return $"Route to {route.DestinationName}{taxiwayStr}.{leadInStr}{linkStr} {distStr}{holdStr}.{closedStr}{fallbackStr}";
     }
 
 }

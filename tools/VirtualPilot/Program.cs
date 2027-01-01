@@ -75,7 +75,13 @@ var baseProvider = new LittleNavMapProvider(db, nav.Sim);
 // the code, not OSM churn. VP_NOOSM=1 flies plain navdata.
 var osmCache = new MSFSBlindAssist.Services.TaxiAugment.TaxiDataCache(ttlDays: 3650);
 var augProvider = new MSFSBlindAssist.Services.TaxiAugment.AugmentingAirportDataProvider(baseProvider, osmCache,
-    Array.Empty<MSFSBlindAssist.Services.TaxiAugment.ITaxiDataSource>(), new MSFSBlindAssist.Services.TaxiAugment.MergeOptions());
+    Array.Empty<MSFSBlindAssist.Services.TaxiAugment.ITaxiDataSource>(), new MSFSBlindAssist.Services.TaxiAugment.MergeOptions())
+{
+    // VP_SCENERY=1: also the taxiways the add-on sceneries installed on this PC have and navdata leaves out ([AUG-5]).
+    SceneryGround = Environment.GetEnvironmentVariable("VP_SCENERY") != "1" ? null
+        : new MSFSBlindAssist.Services.SceneryIndex.AirportGroundSource(
+            new MSFSBlindAssist.Services.SceneryIndex.SceneryPackageCensus(Path.Combine(Path.GetTempPath(), "vp-scenery")), () => true, () => nav.Sim).Read,
+};
 string osmDir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "runs", "_osm");
 osmDir = Path.GetFullPath(Environment.GetEnvironmentVariable("VP_OSMDIR") ?? osmDir);
 bool useOsm = Environment.GetEnvironmentVariable("VP_NOOSM") != "1";
@@ -2394,6 +2400,7 @@ void PrimeOsm(string icao)
         try { sources.Add(MSFSBlindAssist.Services.TaxiAugment.AptDatParser.Parse(File.ReadAllText(a))); }
         catch (Exception ex) { Console.WriteLine($"  apt.dat parse failed {icao}: {ex.Message}"); }
     if (sources.Count > 0) osmCache.Save(icao, sources);
+    if (sources.Count > 0 && augProvider.SceneryGround != null) augProvider.CompleteForHarness(icao);
 }
 
 // The X-Plane Gateway's apt.dat text for an airport, fetched as XplaneAptDatSource fetches it; null when

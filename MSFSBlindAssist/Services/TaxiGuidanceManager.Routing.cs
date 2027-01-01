@@ -2772,6 +2772,8 @@ public partial class TaxiGuidanceManager
             callout = callout + " " + recalcHoldWarning;
         if (turnPickRecalcNote.Count > 0)
             callout = callout + " " + string.Join(" ", turnPickRecalcNote);
+        if (RouteTaxiwaySequence.ClosedClause(newRoute) is { Length: > 0 } closed)
+            callout = callout + " " + closed;
         AnnounceInstruction(callout);
 
         _lastAnnouncedTaxiway = firstTaxiway;
@@ -3309,8 +3311,11 @@ public partial class TaxiGuidanceManager
             ? new List<(double Lat, double Lon)>(carriedStub) : null;
         route.RunwayEntryStubAlsoOn = carriedEntryStub != null
             ? new List<string>(carriedEntryStub.RunwayEntryStubAlsoOn) : new List<string>();
+        route.ClosedBeyondHold = carriedEntryStub != null
+            ? new List<string>(carriedEntryStub.ClosedBeyondHold) : new List<string>();
         if (truncateAt >= 0 && truncateAt < route.Segments.Count - 1)
         {
+            route.ClosedBeyondHold = route.Segments.Skip(truncateAt + 1).Where(s => s.MarkedClosed).Select(s => s.TaxiwayName).ToList();
             // Keep what is cut: the entry stub the lineup tone follows onto the runway.
             var stub = new List<(double Lat, double Lon)>();
             for (int i = truncateAt; i < route.Segments.Count; i++)

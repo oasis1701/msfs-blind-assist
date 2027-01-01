@@ -1,5 +1,6 @@
 using MSFSBlindAssist.Database;
 using MSFSBlindAssist.Database.Models;
+using MSFSBlindAssist.Services.SceneryIndex;
 using MSFSBlindAssist.Utils.Logging;
 
 namespace MSFSBlindAssist.Services.TaxiAugment;
@@ -31,6 +32,8 @@ public sealed class AugmentingAirportDataProvider : IAirportDataProvider, IAirpo
 {
     // ── Construction ────────────────────────────────────────────────────────
     private readonly IAirportDataProvider _base;
+    /// <summary>The navdata below, as it is: reading it asks nothing online and scans no scenery.</summary>
+    internal IAirportDataProvider Navdata => _base;
     private readonly TaxiDataCache _cache;
     private readonly IReadOnlyList<ITaxiDataSource> _sources;
     private readonly MergeOptions _opt;
@@ -228,7 +231,8 @@ public sealed class AugmentingAirportDataProvider : IAirportDataProvider, IAirpo
     // ── The enriching member ────────────────────────────────────────────────
     /// <summary>
     /// Returns taxi paths for the given airport, enriching unnamed segments with
-    /// names from the online taxi-data cache/sources when available.
+    /// names from the online taxi-data cache/sources when available, and adding the taxiways the
+    /// installed scenery has and navdata leaves out (<see cref="SceneryTaxiwayCompleter"/>).
     /// </summary>
     public List<TaxiPath> GetTaxiPaths(string icao)
     {
@@ -242,7 +246,7 @@ public sealed class AugmentingAirportDataProvider : IAirportDataProvider, IAirpo
         if (_mergedCache.TryGetValue(icao, out var cachedMerged))
         {
             ApplyMergedNames(nav, cachedMerged);
-            return nav;
+            return WithSceneryTaxiways(icao, nav);
         }
 
         // Source data is cached but the merged result isn't yet (rare — e.g. first call before
@@ -252,8 +256,15 @@ public sealed class AugmentingAirportDataProvider : IAirportDataProvider, IAirpo
             var merged = BuildMergedNames(nav, cached, icao);
             _mergedCache[icao] = merged;
             _lastCoverage[icao] = merged.Coverage;
+            // After a database switch: the online data is still here, what it proved about the old rows is not.
+            if (SceneryGround != null && nav.Count > 0)
+                _ = Task.Run(() =>
+                {
+                    if (_base.GetAirport(icao) is { } airport && CompleteFromScenery(icao, airport, _base.GetTaxiPaths(icao), cached))
+                        AirportDataUpdated?.Invoke(icao);
+                });
             ApplyMergedNames(nav, merged);
-            return nav;
+            return WithSceneryTaxiways(icao, nav);
         }
 
         // Cache miss → return navdata now and enrich in background.
@@ -361,6 +372,104 @@ public sealed class AugmentingAirportDataProvider : IAirportDataProvider, IAirpo
         }
     }
 
+    // ── Taxiways the installed scenery has and navdata leaves out (AUG-5) ────
+    /// <summary>
+    /// Reads what the installed scenery has on the ground at an airport (identifier, latitude, longitude), or
+    /// null when none is installed. Null itself (the default) leaves navdata's taxiways as they are.
+    /// </summary>
+    public Func<string, double, double, AirportGround?>? SceneryGround { get; init; }
+
+    private static readonly TimeSpan CompletionWait = TimeSpan.FromSeconds(5);
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, TaxiCompletion?> _completions
+        = new(StringComparer.OrdinalIgnoreCase);
+
+    // This session's last online answer per airport that held taxiways: a later one may hold none (server busy).
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<AirportTaxiData>> _lastWithWays
+        = new(StringComparer.OrdinalIgnoreCase);
+
+    // Counts the switches of the setting: a scan that began before one (the first takes half a minute) is not kept.
+    private int _sceneryAsked;
+
+    /// <summary>
+    /// Works out once what is missing at this airport; <see cref="GetTaxiPaths"/> adds it from then on. Off the
+    /// UI thread. True when the answer changed what GetTaxiPaths returns. Never throws.
+    /// </summary>
+    private bool CompleteFromScenery(string icao, Airport airport, IReadOnlyList<TaxiPath> nav, IReadOnlyList<AirportTaxiData> sources)
+    {
+        try
+        {
+            if (SceneryGround == null || nav.Count == 0) return false;
+            var ways = sources.SelectMany(s => s.Ways).ToList();
+            int asked = Volatile.Read(ref _sceneryAsked);
+            var ground = SceneryGround(icao, airport.Latitude, airport.Longitude);
+            if (ground is { Partial: true } && _completions.GetValueOrDefault(icao) != null)
+            {
+                _log.Info($"{icao}  from the scenery: a file could not be read now, what was found before stays");
+                return false;
+            }
+            if (ways.Count > 0) _lastWithWays[icao] = sources;
+            else if (ground != null)                                // the online map did not answer: keep what an earlier fetch found,
+            {                                                       // and after the setting was off and on work it out again from that one
+                if (_completions.GetValueOrDefault(icao) != null || !_lastWithWays.TryGetValue(icao, out var last)) return false;
+                sources = last;
+                ways = sources.SelectMany(s => s.Ways).ToList();
+            }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var found = ground == null ? null
+                : SceneryTaxiwayCompleter.Complete(nav, _base.GetRunways(icao), ways, sources.SelectMany(s => s.HoldLines).ToList(), ground);
+            TaxiCompletion? before;
+            lock (_completions)
+            {
+                if (asked != _sceneryAsked) return false;            // the setting was switched meanwhile: ReapplySceneryAsync answers
+                _completions.TryGetValue(icao, out before);
+                _completions[icao] = found;
+            }
+            _log.Info(found != null
+                ? FormattableString.Invariant($"{icao}  from the scenery: +{found.AddedMetres:F0} m of taxiway in {found.Added.Count} segments, +{found.AddedHolds} hold lines, {found.Cuts.Count} joins, {clock.ElapsedMilliseconds} ms")
+                : $"{icao}  from the scenery: " + (ground == null ? "no readable ground in the installed packages, or reading them is switched off" : "nothing missing that it proves"));
+            return found != null || before != null;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("TaxiAugment", $"{icao}: could not complete the taxiways from the scenery: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// After the pilot switched "Read installed scenery" on or off: asks again for every airport used in this
+    /// session, from the online data at hand, and tells of each one whose taxiways changed. Never throws.
+    /// </summary>
+    public Task ReapplySceneryAsync()
+    {
+        lock (_completions) _sceneryAsked++;
+        return Task.Run(() =>
+        {
+            foreach (string icao in _mergedCache.Keys)
+            {
+                try
+                {
+                    if (_base.GetAirport(icao) is { } airport && _cache.TryLoad(icao, out var cached) && cached != null
+                        && CompleteFromScenery(icao, airport, _base.GetTaxiPaths(icao), cached))
+                        AirportDataUpdated?.Invoke(icao);
+                }
+                catch (Exception ex) { Log.Warn("TaxiAugment", $"{icao}: could not read the scenery again: {ex.Message}"); }
+            }
+        });
+    }
+
+    /// <summary>For tools/VirtualPilot, which fills the cache itself: the same step, waited for.</summary>
+    internal void CompleteForHarness(string icao)
+    {
+        if (_base.GetAirport(icao) is { } airport && _cache.TryLoad(icao, out var cached) && cached != null)
+            CompleteFromScenery(icao, airport, _base.GetTaxiPaths(icao), cached);
+    }
+
+    /// <summary>The rows with the scenery's missing taxiways in, once those are known.</summary>
+    private List<TaxiPath> WithSceneryTaxiways(string icao, List<TaxiPath> nav)
+        => _completions.TryGetValue(icao, out var found) && found != null && found.Cuts.Keys.All(i => i < nav.Count) ? found.ApplyTo(nav) : nav;
+
     // ── Background fetch (fire-and-forget) ──────────────────────────────────
     /// <summary>
     /// Starts a background fetch if one is not already in-flight for this ICAO.
@@ -459,6 +568,13 @@ public sealed class AugmentingAirportDataProvider : IAirportDataProvider, IAirpo
                     _lastCoverage[icao] = merged.Coverage;   // feeds the manual-refresh "N added" feedback
                     WriteTelemetryLog(icao, merged.Coverage);
                 }
+
+                // The scenery's own ground (AUG-5). Awaited briefly, so one update tells of both; the first
+                // scan of all add-on packages may take longer, and then tells of itself.
+                var completing = Task.Run(() => CompleteFromScenery(icao, airport, navPaths ?? new(), valid));
+                bool inTime = await Task.WhenAny(completing, Task.Delay(CompletionWait)).ConfigureAwait(false) == completing;
+                if (!inTime)
+                    _ = completing.ContinueWith(t => { if (t.Result) AirportDataUpdated?.Invoke(icao); }, TaskContinuationOptions.OnlyOnRanToCompletion);
 
                 AirportDataUpdated?.Invoke(icao);
             }

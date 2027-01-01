@@ -45,16 +45,59 @@ public static class LandingExitReplan
 {
     private const double FeetPerMetre = 1.0 / 0.3048;
 
+    /// <summary>
+    /// The whole order the re-plan asks in: an exit the aircraft can slow down for comfortably, then the same with
+    /// what the graph itself finds (<paramref name="rescan"/>: the list with those merged in, or null when it finds
+    /// none; asked once at most), then the reachability floor. With <paramref name="openFirst"/> (the pilot's exit had
+    /// no closing cross) all of that runs over the exits without a cross first, so one with a cross is taken only when
+    /// no other is usable at all, even when it could be reached more comfortably ([EXIT-20]).
+    /// </summary>
+    public static LandingExitReplanChoice ChooseInOrder(
+        IReadOnlyList<LandingExit> exits,
+        LandingExit? reciprocalPlannedExit,
+        double plannedExitDistanceFromThresholdFeet,
+        double aircraftDistanceFromThresholdFeet,
+        double groundSpeedKts,
+        bool openFirst,
+        Func<IReadOnlyList<LandingExit>?> rescan)
+    {
+        bool rescanned = false;
+        for (bool openOnly = openFirst; ; openOnly = false)
+        {
+            LandingExitReplanChoice Choose(LandingExitLeadTier tier) => ChooseExit(exits, reciprocalPlannedExit,
+                plannedExitDistanceFromThresholdFeet, aircraftDistanceFromThresholdFeet, groundSpeedKts, tier, openOnly);
+
+            var choice = Choose(LandingExitLeadTier.Comfortable);
+            if (choice.Exit == null && !rescanned)
+            {
+                rescanned = true;
+                if (rescan() is { } merged)
+                {
+                    exits = merged;
+                    choice = Choose(LandingExitLeadTier.Comfortable);
+                }
+            }
+            if (choice.Exit == null) choice = Choose(LandingExitLeadTier.Floor);
+            if (choice.Exit != null || !openOnly) return choice;
+        }
+    }
+
     /// <param name="reciprocalPlannedExit">The pilot's planned exit when the aircraft landed on the other
     /// end of the same runway; null for a different runway, where a namesake is a different junction.</param>
+    /// <param name="openOnly">Leaves out the exits with a closing cross, but never the pilot's own taxiway read from
+    /// the other end ([AUG-6]).</param>
     public static LandingExitReplanChoice ChooseExit(
         IReadOnlyList<LandingExit>? exits,
         LandingExit? reciprocalPlannedExit,
         double plannedExitDistanceFromThresholdFeet,
         double aircraftDistanceFromThresholdFeet,
         double groundSpeedKts,
-        LandingExitLeadTier tier)
+        LandingExitLeadTier tier,
+        bool openOnly = false)
     {
+        if (openOnly)
+            exits = exits?.Where(e => e != null
+                && (!e.MarkedClosed || (reciprocalPlannedExit != null && IsSameTurnoffFromOtherEnd(reciprocalPlannedExit, e)))).ToList();
         if (exits == null || exits.Count == 0)
             return new LandingExitReplanChoice(null, LandingExitReplanRule.None, tier);
 

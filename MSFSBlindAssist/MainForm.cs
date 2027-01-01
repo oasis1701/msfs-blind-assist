@@ -1266,6 +1266,9 @@ public partial class MainForm : Form
             navdata, _taxiAugmentCache, _taxiAugmentSources, _taxiAugmentMergeOptions)
         {
             Enabled = MSFSBlindAssist.Settings.SettingsManager.Current.TaxiAugmentEnabled,
+            SceneryGround = new MSFSBlindAssist.Services.SceneryIndex.AirportGroundSource(sceneryCensus,
+                () => MSFSBlindAssist.Settings.SettingsManager.Current.SceneryIndexEnabled,
+                () => MSFSBlindAssist.Settings.SettingsManager.Current.SimulatorVersion ?? "FS2020").Read,
         };
         decorator.AirportDataUpdated += icao =>
         {

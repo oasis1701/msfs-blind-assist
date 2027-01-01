@@ -453,7 +453,8 @@ public class TaxiGuidancePanel : UserControl, ISettingsPanel
             AccessibleName = "Read installed scenery for airport buildings (offline)",
             AccessibleDescription = "When enabled, reads the add-on airport package on disk for named "
                 + "hangars, concourses, the tower and other modeled buildings and includes them in the "
-                + "surroundings readout. No network use. With an MSFS 2024 database the package is found "
+                + "surroundings readout. With online names on as well, it also adds taxiways the scenery "
+                + "has on the ground but leaves out of its data. No network use. With an MSFS 2024 database the package is found "
                 + "by a one-time scan of the scenery headers in the simulator's add-on folders, Community "
                 + "and Community2024. Applies immediately."
         };

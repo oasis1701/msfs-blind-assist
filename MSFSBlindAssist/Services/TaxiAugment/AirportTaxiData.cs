@@ -9,10 +9,26 @@ public sealed class NamedTaxiSegment
     public double Lon2 { get; init; }
 }
 
+/// <summary>One online taxiway in drawing order; <paramref name="Name"/> is "" when it has none.</summary>
+public sealed record OnlineTaxiway(string Name, IReadOnlyList<(double Lat, double Lon)> Points);
+
 public sealed class AirportTaxiData
 {
     public string Source { get; init; } = "";
     public List<NamedTaxiSegment> Taxiways { get; } = new();
+
+    /// <summary>
+    /// Every online taxiway as drawn, the nameless ones included (OSM only). Read by ONE consumer,
+    /// <see cref="SceneryTaxiwayCompleter"/>, which adds such a line to navdata only where the installed
+    /// scenery's own paint proves it ([AUG-5]).
+    /// </summary>
+    public List<OnlineTaxiway> Ways { get; } = new();
+
+    /// <summary>
+    /// Every online holding position, named or not, with its <c>holding_position:type</c> or "" (OSM only).
+    /// For <see cref="SceneryTaxiwayCompleter"/> alone, which places none without a painted line there.
+    /// </summary>
+    public List<(double Lat, double Lon, string Kind)> HoldLines { get; } = new();
 
     /// <summary>
     /// Online stand/gate designators with one representative coordinate each. From OSM that is

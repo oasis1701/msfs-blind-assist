@@ -25,6 +25,12 @@ Split out on 2026-10-09: SUR-14 (the give-up and `Prefetch` never arming `Featur
 
 Split out on 2026-10-09: SUR-16 (the Settings refresh's fresh position) and SUR-17 (lookup lines timed from the press). This text keeps them as written; each has its own section below.
 
+Added 2026-12-29: SUR-26, what `Resolve` does after `Pick` when one field is in the database twice (SUR-25 is PR #404's).
+
+## SUR-26
+
+- One field can be in the database twice: an add-on airport under its own code, and the simulator's under another. `CurrentAirportResolver.Pick` takes the nearer reference point, so on the whole east side of Singapore the aircraft was "at" WSAC (484 taxi paths) and not at the installed WSSS (4,962), and Where Am I answered "Not on a known taxiway or ramp at WSAC." `CurrentAirport.Resolve` therefore looks, after `Pick`, for a candidate whose box contains the aircraft too, which SHARES A RUNWAY (both ends within 400 m, either way round) and has more taxi paths, and takes that one, unless the aircraft is on the smaller one's taxi path or stand (40 m) and not on the fuller one's. 41 pairs in the fs2024 database share a runway and both have taxi paths (KEND/OK50, RCSQ/RCDC, LBIA/LB44, EVTA/EVJA and others). Neighbours without a common runway are two airports and stay so: never widen this to "boxes overlap". → [taxi-guidance.md](../taxi-guidance.md)
+
 ## SUR-5
 
 - An airport's online taxiway names and surroundings catalog are readied BEFORE the pilot asks (`Services/AirportWarmUp`): the airport the aircraft is at, ON THE GROUND only, on connect and 10 s after every `AircraftLoaded`; the Shift+D destination on the ground or in the air. Names are claimed in the one `_augmentPrefetched` set every name prefetch shares, and only while online taxi data is ON — `AugmentingAirportDataProvider.PrefetchAsync` now returns at once when that switch is off (it once fetched regardless, from every prefetch site: Shift+D, ILS and visual guidance, the taxi form, the landing-exit planner, the flight plan), and Settings' Refresh Taxiway Names SAYS the switch is off rather than reporting "No new names found"; the surroundings build is asked every time, the catalog cache deciding whether it is owed. → [taxi-guidance.md](../taxi-guidance.md)
