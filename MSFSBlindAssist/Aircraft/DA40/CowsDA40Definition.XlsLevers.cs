@@ -12,9 +12,9 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// they may speak: on the 1 Hz batch a tap was answered one to two seconds late. A signal left on the
 /// batch arrives up to a second after a lever it explains, and the lever has spoken by then.
 ///
-/// ⚠️ THE THROTTLE STAYS SILENT, as the NG's power lever does (DA40-9). It is worked all the way down an
-/// approach, the engine note answers it, and E reads it; the airliners that speak a thrust lever speak
-/// its detents, which are states, and this throttle has none.
+/// ⚠️ THE THROTTLE'S POSITION STAYS SILENT, as the NG's power lever's does (DA40-9): what the pilot sets
+/// with either is the power, and the power call-out speaks that (DA40-25). E reads the position; the
+/// airliners that speak a thrust lever speak its detents, which are states, and this throttle has none.
 ///
 /// Never a second voice (CORE-7). What MSFSBA sets is taken as heard when it is written
 /// (<see cref="NoteLeverSetByUs"/>, from the panel's own write, so the First Officer's steps are covered

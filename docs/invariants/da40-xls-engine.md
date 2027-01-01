@@ -69,7 +69,7 @@ It is queued, as the trim call-out is, never immediate: a lever at cut-off must 
 
 **One movement, one voice (CORE-7).** Everything MSFSBA itself writes to these levers, the panel's typed value and every First Officer step, goes through `HandleXlsPowerSet`, which marks the value as heard (`NoteLeverSetByUs`): its arrival is silent, and a movement of the pilot's after it still speaks. Three routines move a lever and speak for it themselves, so the lever is silent while they run (`LeverSpokenElsewhere`): Set Best Mixture (DA40X-10), Cycle Propeller, and COWS's auto-start, whose steps are narrated and whose last movement can arrive after its flag has dropped (`AutoStartLeverQuietMs`). COWS's auto-shutdown is not narrated, so its cut-off is spoken.
 
-**The throttle stays silent, as the NG's power lever does.** Compared across the app: the A380 and the Fenix speak a thrust lever's DETENTS, which are states; the FBW A320 and the C680 show their levers and never speak them. The DA40's throttle has no detents and is worked all the way down an approach, where the engine note answers it. It is on Output E and the status. Pinned by `CowsDA40XlsLeverTests`.
+**The throttle's position stays silent, as the NG's power lever's does.** Compared across the app: the A380 and the Fenix speak a thrust lever's DETENTS, which are states; the FBW A320 and the C680 show their levers and never speak them. The DA40's throttle has no detents. What it sets, the manifold pressure, is spoken while it moves (DA40-25). The position is on Output E and the status. Pinned by `CowsDA40XlsLeverTests`.
 
 ## DA40X-14
 

@@ -19,6 +19,7 @@ Chapter 3 of 3 in [Part 8: Aircraft Guides](index.md#part-7-aircraft-guides) of 
 - [Radios, transponder and altimeters](#da40-radios)
 - [The GFC 700 autopilot](#da40-autopilot)
 - [Reading the engine and the aeroplane](#da40-readouts)
+- [Setting power by ear](#da40-power-calls)
 - [The DA40-NG](#da40-ng)
 - [The DA40-XLS](#da40-xls)
 - [The First Officer and checklists](#da40-checklists)
@@ -61,7 +62,7 @@ Press Ctrl+3 to move to the Status Display of the panel you are on, and read it 
 
 ### What you will hear {#da40-status-hear}
 
-Switches and selectors speak when they change outside BA (moved in the cockpit, by hardware or by a failure). Numbers such as volts, temperatures and RPM do not speak, because they change all the time; read them from the Status Display. Use the [Monitor Manager](core-concepts.md#monitor-manager), Output Ctrl+M, to silence anything you would rather not hear.
+Switches and selectors speak when they change outside BA (moved in the cockpit, by hardware or by a failure). Numbers such as volts, temperatures and RPM do not speak, because they change all the time; read them from the Status Display. The exception is [the engine's power](#da40-power-calls), which speaks after you move the power lever or throttle. Use the [Monitor Manager](core-concepts.md#monitor-manager), Output Ctrl+M, to silence anything you would rather not hear.
 
 ## The G1000 windows {#da40-g1000}
 
@@ -257,6 +258,19 @@ The speeds the G1000's speed tape shows are read from it, and like the tape they
 
 Shift+F does not match the MFD's fuel totalizer, and is not meant to: the totalizer is a figure you set yourself on the Engine page, which then counts down by fuel used. F and Shift+F read the tanks.
 
+## Setting power by ear {#da40-power-calls}
+
+BA tells you the engine's power when you have set it, because in the air the engine sounds nearly the same at most settings.
+
+- **After you move the power lever or throttle**, you hear the power once, when the lever has stopped and the engine has caught up. On the NG it is the load, for example *"Engine load 63 percent"*, and on the XLS the manifold pressure, for example *"Manifold pressure 23.4 inches"*. While the lever is moving BA says nothing.
+- **When the power changes by itself**, with the lever still, you hear it each time it has moved 5 percent on the NG or 2 inches on the XLS from the figure you last heard. This happens in a long climb, and it can also be the first sign of an engine problem.
+
+The engine takes a moment to follow the lever, so wait for the figure before you adjust again. If the move changed nothing, BA says nothing.
+
+The colours are those of the gauge on the G1000. The NG's load is green up to 92 percent, the most you may use continuously, and yellow above that for take-off. You hear *"Engine load yellow, 95 percent"* there and *"Engine load green, 90 percent"* when you are back. The XLS's manifold pressure is green from 15 to 30 inches and red from 31.
+
+Press Output **E** to hear the power at any time. These calls wait for other speech to finish. To silence them, untick **Engine Load** (NG) or **Manifold Pressure** (XLS) in the Monitor Manager.
+
 ## The DA40-NG {#da40-ng}
 
 - **Power and Levers**: the single power lever, as a percentage of travel, and the go-around button on it. Output E and P say the load and the RPM the FADEC commands.
@@ -267,7 +281,7 @@ Shift+F does not match the MFD's fuel totalizer, and is not meant to: the totali
 
 ## The DA40-XLS {#da40-xls}
 
-- **Power and Levers**: throttle with its go-around button, propeller and mixture. When you move the mixture or the propeller lever with the simulator's keys or your own hardware, BA says where it ended up as soon as it stops, for example *"Mixture 60 percent"*, *"Mixture full rich"* or *"Mixture idle cut-off"*. Untick **Mixture** or **Propeller** in the Monitor Manager to silence it. The throttle does not speak when you move it. The Status Display has all three positions; Output E reads the throttle and mixture, and Output P the propeller.
+- **Power and Levers**: throttle with its go-around button, propeller and mixture. When you move the mixture or the propeller lever with the simulator's keys or your own hardware, BA says where it ended up as soon as it stops, for example *"Mixture 60 percent"*, *"Mixture full rich"* or *"Mixture idle cut-off"*. Untick **Mixture** or **Propeller** in the Monitor Manager to silence it. When you move the throttle you hear [the manifold pressure](#da40-power-calls). The Status Display has all three positions; Output E reads the throttle and mixture, and Output P the propeller.
 - **Mixture and Propeller**: **Set Best Mixture**, which lets the aircraft set the mixture and says where it settled, and **Cycle Propeller** for the run-up. To lean by hand, see [Leaning with Lean Assist](#da40-leaning).
 - **Magnetos**: the ignition key (OFF, R, L, BOTH, START). START cranks until you let go: when the engine fires, choose BOTH, as you would turn the real key back, or press **Release Starter**. You hear *"Starter released, engine running"*. During a magneto check BA says the RPM drop on each side.
 - **Priming**: how far the engine is primed and whether it is flooded, with Clear Flooding.

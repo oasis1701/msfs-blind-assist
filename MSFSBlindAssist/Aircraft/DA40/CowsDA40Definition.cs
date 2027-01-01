@@ -329,6 +329,7 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         Merge(BuildOptionVariables(IsNG));
         Merge(BuildCows120Variables(IsNG));
         Merge(BuildFailureVariables(IsNG));
+        Merge(BuildPowerCallVariables(IsNG));
 
         if (IsNG)
         {
@@ -388,11 +389,11 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
     /// <summary>
     /// The silent keys that are nevertheless SPOKEN, by a tracker of their own that checks
     /// the key's Ctrl+M mute itself (the ECU test stages, the waypoint-passing call, the turn alert, the XLS
-    /// priming, start, mixture and lever call-outs). Their row is the only way to mute that speech.
+    /// priming, start, mixture and lever call-outs, the power call-out). Their row is the only way to mute that speech.
     /// </summary>
     internal static readonly HashSet<string> SilentKeysSpokenByOwnTracker = new(StringComparer.Ordinal)
     {
-        PropLeverKey, MixtureLeverKey,
+        PropLeverKey, MixtureLeverKey, PowerCallKey,
         "DA40_ECU_TEST_STEP", "DA40_WAYPOINT_PASSING", TurnAlertKey, "DA40_PRIME_CYL_1",
         "DA40_XLS_START_READY", "DA40_XLS_AUTO_STEP", "DA40_XLS_LEAN_ASSIST", "DA40_XLS_RED_BOX",
         "DA40_XLS_FOULING", "DA40_XLS_SHOCK_COOLING", "DA40_XLS_CYL_HEALTH"

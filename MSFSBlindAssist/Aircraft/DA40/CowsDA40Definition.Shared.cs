@@ -256,7 +256,10 @@ public partial class CowsDA40Definition
         MixtureLeverKey,
         // Whether the aircraft is moving a lever itself, for that call-out.
         MixtureWalkKey,
-        AutoStartLeversKey
+        AutoStartLeversKey,
+        // The power gauge and the lever again, read per frame for the power call-out, which speaks them.
+        PowerCallKey,
+        PowerCallLeverKey
     };
 
     /// <summary>
@@ -371,6 +374,8 @@ public partial class CowsDA40Definition
         NoteXlsMixtureChange(varName, value, announcer);
         // The XLS's propeller and mixture levers, spoken where they come to rest.
         NoteLever(varName, value, announcer);
+        // The load or the manifold pressure, spoken where it settles and when it drifts.
+        NotePowerCall(varName, value, announcer);
         // The XLS's mixture REGIME. Returns true so the generic announcer never reads the
         // ramp; it speaks the settled edge itself. Above the silence gate because it is a
         // state, not one of the captured numbers.

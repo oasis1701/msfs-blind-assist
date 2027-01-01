@@ -197,6 +197,7 @@ These guides do not teach you to fly the aircraft itself. For engine starts, flo
    - [Radios, transponder and altimeters](diamond-da40.md#da40-radios)
    - [The GFC 700 autopilot](diamond-da40.md#da40-autopilot)
    - [Reading the engine and the aeroplane](diamond-da40.md#da40-readouts)
+   - [Setting power by ear](diamond-da40.md#da40-power-calls)
    - [The DA40-NG](diamond-da40.md#da40-ng)
    - [The DA40-XLS](diamond-da40.md#da40-xls)
    - [The First Officer and checklists](diamond-da40.md#da40-checklists)

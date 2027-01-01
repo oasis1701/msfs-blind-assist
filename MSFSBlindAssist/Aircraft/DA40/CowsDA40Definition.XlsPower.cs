@@ -43,7 +43,7 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// The three levers are NUMBERS, cached so the readout hotkeys can answer, and a typed entry
 /// confirms once. None speaks as it moves: under hardware that would be a new percentage several
 /// times a second. The propeller and mixture say where they come to rest
-/// (CowsDA40Definition.XlsLevers.cs, DA40X-13); the throttle is read, never spoken.
+/// (CowsDA40Definition.XlsLevers.cs, DA40X-13); the throttle's answer is the manifold pressure (DA40-25).
 /// </summary>
 public partial class CowsDA40Definition
 {
