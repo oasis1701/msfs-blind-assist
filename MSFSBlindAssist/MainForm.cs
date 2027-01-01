@@ -224,14 +224,20 @@ public partial class MainForm : Form
     // MSFS 2024's own tablet (Extras, In-Sim Tablet, for every aircraft): the same shared form and
     // client, pointed at the sim's "Electronic Flight Bag" view. simTabletImportBusy keeps the
     // SimBrief import to one run at a time; exit cancels a running one through simTabletImportCts.
+    // Whether MSFSBA showed the sim's tablet panel (STAB-16) is remembered by the page alone
+    // (SimTabletPanel), which the window's closing and exit ask. simTabletPanelBusy keeps its
+    // presses to one at a time.
     private CoherentPmdgEfbClient? coherentSimTablet;
     private Forms.FBWA380.FbwEfbForm? simTabletForm;
     private bool simTabletImportBusy;
+    private bool simTabletPanelBusy;
     private CancellationTokenSource? simTabletImportCts;
 
     // MSFS 2024's own toolbar panels (Extras, In-Sim Toolbar): the same shared form, over its own
     // client. Both stay across an aircraft switch; exit disposes the window, then the client.
     private CoherentSimToolbarClient? coherentSimToolbar;
+    // The toolbar page's one caller, for this window and the tablet's Show / Hide (STAB-16, TBAR-4).
+    private readonly CoherentSimToolbar simToolbarPage = new();
     private Forms.FBWA380.FbwEfbForm? simToolbarForm;
 
     // MD-11 monitor manager (Ctrl+M) — the aircraft announces 532 annunciator lamps, so muting
@@ -1592,6 +1598,8 @@ public partial class MainForm : Form
         // sim's), so exit is their one teardown. The window first, then the client, as above.
         // A SimBrief import still running is cancelled first, so it stops and says nothing.
         simTabletImportCts?.Cancel();
+        // A tablet panel MSFSBA showed is then hidden, while the client can still read the view.
+        HideSimTabletPanelOnExit();
         if (simTabletForm != null && !simTabletForm.IsDisposed) simTabletForm.Dispose();
         coherentSimTablet?.Dispose();
         // The in-sim toolbar's client closes the panel it opened in the sim (TBAR-5), so its Dispose
@@ -1684,6 +1692,10 @@ public partial class MainForm : Form
             Services.AudioOutputRouter.Shared.Dispose();
         }
         catch { }
+
+        // Last: the debugger sockets the clients above let go of finish closing, all within one limit, so the
+        // sim frees their pages for the next start.
+        CoherentPmdgEfbClient.FinishCloses();
 
         base.OnFormClosing(e);
     }

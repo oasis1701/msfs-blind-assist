@@ -405,7 +405,7 @@ Lists the eleven supported aircraft, with the current one checked. See [Choosing
 Holds tools that work alongside the simulator:
 
 - **Volanta…** opens a text view of Volanta's live map: Volanta users and network pilots around you, your friends, and online ATC. You can also open it with Output Shift+O. It is described in [Volanta](networks-and-integrations.md#volanta).
-- **In-Sim Tablet (FS2024 Native)…** opens Microsoft Flight Simulator 2024's own tablet, meant for its default aircraft, with a one-press SimBrief import into its Flight Planner. Aircraft with a tablet of their own keep using it. It is described in [The In-Sim Tablet (MSFS 2024)](planning-your-flight.md#in-sim-tablet).
+- **In-Sim Tablet (FS2024 Native)…** opens Microsoft Flight Simulator 2024's own tablet, with any aircraft: the apps your add-ons install into it, such as GSX or AtmosphereMod, and for the default aircraft its Flight Planner, with a one-press SimBrief import. Aircraft with a tablet of their own keep using that one for their flight plan. It is described in [The In-Sim Tablet (MSFS 2024)](planning-your-flight.md#in-sim-tablet).
 - **In-Sim Toolbar (FS2024 Native)…** opens four of Microsoft Flight Simulator 2024's own toolbar panels, for every aircraft: Weather (with the time and date), Camera, Communication and Custom Toolbar. Choosing a panel opens it in the simulator; leaving it closes it. It is described in [The In-Sim Toolbar (MSFS 2024)](planning-your-flight.md#in-sim-toolbar).
 
 ### The Help menu {#the-help-menu}

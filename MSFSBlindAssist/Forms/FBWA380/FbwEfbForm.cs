@@ -392,6 +392,13 @@ public class FbwEfbForm : Form
             SafeBeginInvoke(() => _announcer.Announce(said));
             return;
         }
+        // The reader's answer to a set (only from a client that gives them: SetAnswers).
+        if (e.Type == CoherentPmdgEfbClient.SetAnswerType)
+        {
+            var answer = e.Data;
+            SafeBeginInvoke(() => TakeSetAnswer(answer));
+            return;
+        }
         if (e.Type != StateTypeElements) return;
 
         _bridgeConnected = true;
@@ -648,11 +655,12 @@ public class FbwEfbForm : Form
 
     // ---- browser-mode rendering ------------------------------------------
 
-    private string BuildRenderJson() => RenderJson(_shownPage, _shown, FocusFollowsPress, _shownGated, RefusesStalePress);
+    private string BuildRenderJson() => RenderJson(_shownPage, _shown, FocusFollowsPress, _shownGated, RefusesStalePress, SetAnswers);
 
-    // checkKey (RefusesStalePress): the page sends each press's and each set's item key back with it. Each flag is there only when on.
+    // checkKey (RefusesStalePress): the page sends each press's and each set's item key back with it. answers (SetAnswers): the page
+    // sends a ticket and a label with each set. Each flag is there only when on.
     internal static string RenderJson(string? currentPage, IEnumerable<EFBElement> elements, bool focusFollowsPress, bool gated = false,
-        bool checkKey = false)
+        bool checkKey = false, bool answers = false)
     {
         var items = elements.Select(e => new
         {
@@ -686,6 +694,7 @@ public class FbwEfbForm : Form
         if (focusFollowsPress) payload["focus"] = true;
         if (gated) payload["gate"] = true;
         if (checkKey) payload["checkKey"] = true;
+        if (answers) payload["answers"] = true;
         return JsonSerializer.Serialize(payload);
     }
 
@@ -727,6 +736,86 @@ public class FbwEfbForm : Form
     /// never a label or a value, as the set may be a secret box's. Internal for the tests.</summary>
     internal static string StaleSaid(IReadOnlyDictionary<string, string> refused) =>
         refused.TryGetValue("command", out string? command) && command == "set_element_value" ? StaleSetSaid : StalePressSaid;
+
+    // ---- a set's answer (the sim tablet: its reader says of each set whether the tablet took it) ----------------------------
+
+    // Whether this window's client answers its sets. Every other client's agent answers in its own way or not at all, so those
+    // windows send and say what they always did.
+    private bool SetAnswers => _bridgeServer is CoherentPmdgEfbClient { AnswersSets: true };
+
+    // A set sent and not yet answered. Typed: what list mode's confirmation says was typed, null where none is due.
+    private sealed record WaitingSet(string Name, string ControlType, string? Typed, bool Quiet, RenderedControl? Row);
+    private readonly Dictionary<string, WaitingSet> _waitingSets = new();
+    private int _listTickets;
+
+    private void TakeSetAnswer(IReadOnlyDictionary<string, string> data)
+    {
+        if (!data.TryGetValue("ticket", out string? ticket) || !_waitingSets.Remove(ticket, out var set)) return;
+        string outcome = data.GetValueOrDefault("outcome") ?? "";
+        string? landed = data.GetValueOrDefault("landed");
+        bool taken = outcome == CoherentPmdgEfbClient.SetTaken;
+        if (set.Row != null) ShowSetAnswer(set.Row, ticket, taken, landed);
+        else RunSetAnswerInPage(ticket, taken, landed);
+        string? said = SetAnswerSaid(_deviceNoun, set.Name, set.ControlType, outcome, set.Typed, landed, set.Quiet);
+        if (said != null) _announcer.Announce(said);
+    }
+
+    /// <summary>What the pilot hears of a set's answer, null for nothing. Taken: list mode's confirmation, with the value the tablet
+    /// landed on where the reader tells it (a slider stops at its end or its nearest step); in the browser view that value alone, for a
+    /// typed one, as the screen reader says every other change itself. Not taken, or not answered: always, by name and never with a
+    /// value. Internal for the tests.</summary>
+    internal static string? SetAnswerSaid(string device, string name, string controlType, string outcome, string? typed, string? landed, bool quiet)
+    {
+        string label = quiet ? SecretLabel(name) : string.IsNullOrWhiteSpace(name) ? "Field" : name;
+        if (outcome == CoherentPmdgEfbClient.SetTaken)
+        {
+            if (typed != null) return FieldSetSpoken(name, string.IsNullOrEmpty(landed) || quiet ? typed : landed, quiet);
+            return controlType == "text" && !quiet && !string.IsNullOrEmpty(landed) ? label + ": " + landed : null;
+        }
+        return outcome == CoherentPmdgEfbClient.SetRefused
+            ? label + " was not changed."
+            : $"The {char.ToLowerInvariant(device[0]) + device[1..]} did not answer. {label} may not have changed.";
+    }
+
+    private async void RunSetAnswerInPage(string ticket, bool taken, string? landed)
+    {
+        if (IsDisposed || Disposing || _webView == null || _webView.IsDisposed || !_webViewReady || _webView.CoreWebView2 == null) return;
+        try
+        {
+            await _webView.CoreWebView2.ExecuteScriptAsync(
+                $"window.__setAnswer({JsonSerializer.Serialize(ticket)}, {(taken ? "true" : "false")}, {JsonSerializer.Serialize(landed)})");
+        }
+        catch (Exception ex) { Log.Debug("Forms", $"set answer push failed: {ex.Message}"); }
+    }
+
+    // The page script's __setAnswer, for a list row: the tablet's own value back after a refusal, the value it landed on after a set, and
+    // the row then follows the tablet until the pilot types.
+    private void ShowSetAnswer(RenderedControl r, string ticket, bool taken, string? landed)
+    {
+        if (r.Ticket != ticket || r.Control.IsDisposed) return;
+        r.Ticket = null;
+        _suppressControlEvents = true;
+        try
+        {
+            if (r.Control is CheckBox cb) { if (!taken) cb.Checked = r.Value == "true"; return; }
+            r.Follow = true;
+            string? show = taken ? landed : r.Value;
+            if (string.IsNullOrEmpty(show) && taken) return;
+            var tb = r.Control.Controls.OfType<TextBox>().FirstOrDefault();
+            if (tb != null) tb.Text = show ?? "";
+        }
+        finally { _suppressControlEvents = false; }
+    }
+
+    // A list row's set: with its ticket where the client answers, which is then where its confirmation waits.
+    private string? WaitForAnswer(RenderedControl r, string name, string controlType, string? typed, bool quiet)
+    {
+        if (!SetAnswers) return null;
+        r.Follow = false;
+        r.Ticket = "l" + ++_listTickets;
+        _waitingSets[r.Ticket] = new WaitingSet(name, controlType, typed, quiet, r);
+        return r.Ticket;
+    }
 
     /// <summary>A press's payload for the client: its item's number, and its key where the window sends one. Internal for the
     /// tests.</summary>
@@ -997,7 +1086,10 @@ public class FbwEfbForm : Form
                 int.TryParse(idx, out int setIdx);
                 string? refusal = SetRefusal(secret, _elements, setIdx, label, key);
                 if (refusal != null) { _announcer.Announce(refusal); return; }
-                _bridgeServer.EnqueueCommand("set_element_value", SetPayload(idx, value, ctype, secret, key));
+                // A page that is answered (RenderJson's answers) sends a ticket with each set.
+                string? ticket = SetAnswers && root.TryGetProperty("ticket", out var tk) ? tk.GetString() : null;
+                if (ticket != null) _waitingSets[ticket] = new WaitingSet(label, ctype, null, secret, null);
+                _bridgeServer.EnqueueCommand("set_element_value", SetPayload(idx, value, ctype, secret, key, ticket));
             }
             else if (type == "refresh")
             {
@@ -1084,11 +1176,12 @@ public class FbwEfbForm : Form
     /// <summary>A set's payload for the client. A value typed into a secret box carries "secret" (decided by the box it was typed
     /// into), which the client passes to the agent so no notice of it ever quotes it (M1); a window that checks its presses adds its
     /// item's key; any other set is the payload it always was. Internal for the tests.</summary>
-    internal static Dictionary<string, string> SetPayload(string agentIdx, string value, string controlType, bool secret, string? itemKey = null)
+    internal static Dictionary<string, string> SetPayload(string agentIdx, string value, string controlType, bool secret, string? itemKey = null, string? ticket = null)
     {
         var payload = new Dictionary<string, string> { ["index"] = agentIdx, ["value"] = value, ["controlType"] = controlType };
         if (secret) payload["secret"] = "true";
         if (!string.IsNullOrEmpty(itemKey)) payload["key"] = itemKey;
+        if (ticket != null) payload["ticket"] = ticket;
         return payload;
     }
 
@@ -1101,7 +1194,26 @@ public class FbwEfbForm : Form
         (string.IsNullOrEmpty(el.Text) ? "(unnamed field)" : el.Text) + (string.IsNullOrEmpty(el.ValueNote) ? "" : ", " + el.ValueNote);
     // An available box's accessible name: the element's own text as it always was (empty for an unnamed one), with a list's note.
     private static string FieldName(EFBElement el) => string.IsNullOrEmpty(el.ValueNote) ? el.Text : FieldLabel(el);
-    private static string FieldCaption(EFBElement el) => FieldLabel(el) + (el.ControlType == "select" ? " (choice — type a value)" : "");
+    private static string FieldCaption(EFBElement el) => FieldLabel(el) + (el.ControlType switch
+    {
+        "select" => " (choice — type a value)",
+        // A slider, in the list fallback, is typed as a number between its bounds.
+        "range" => SliderCaption(el.Min, el.Max),
+        _ => ""
+    });
+    // The bounds in the invariant culture, as every decimal the pilot reads (CORE-21); internal for SimTabletSliderEntryTests.
+    internal static string SliderCaption(double? min, double? max) =>
+        $" (slider, {FormatBound(min, 0)} to {FormatBound(max, 100)})";
+    private static string FormatBound(double? v, double fallback) =>
+        (v ?? fallback).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    // A slider takes a number in the page's own form ("0.5"): the pilot types it in theirs ("0,5"
+    // under sv-SE), read as typed input (CORE-17). False when it is no number; `sent` is then as typed.
+    internal static bool TrySliderValue(string typed, out string sent)
+    {
+        bool ok = MSFSBlindAssist.Utils.NumberParsing.TryParseTyped(typed, out double v);
+        sent = ok ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) : typed;
+        return ok;
+    }
     private static string ButtonLabel(EFBElement el) => string.IsNullOrEmpty(el.Text) ? "(unnamed button)" : el.Text;
 
     private int InnerWidth()
@@ -1173,6 +1285,7 @@ public class FbwEfbForm : Form
                 // browser shell's patchEl keeps its data-idx current.
                 r.AgentIdx = el.AgentIdx;
                 r.ItemKey = el.Key;
+                r.Value = el.Value;
                 ApplyDisabledInPlace(el, r);
                 if (r.Control is CheckBox cb)
                 {
@@ -1181,7 +1294,7 @@ public class FbwEfbForm : Form
                 }
                 else if (r.Control is TextBox tb)
                 {
-                    if (!tb.Focused && tb.Text != el.Value) tb.Text = el.Value;
+                    if ((!tb.Focused || r.Follow) && tb.Text != el.Value) tb.Text = el.Value;
                 }
                 else if (r.Control is Panel panel)
                 {
@@ -1192,7 +1305,7 @@ public class FbwEfbForm : Form
                     {
                         if (child is TextBox inner)
                         {
-                            if (!inner.Focused && inner.Text != el.Value) inner.Text = el.Value;
+                            if ((!inner.Focused || r.Follow) && inner.Text != el.Value) inner.Text = el.Value;
                             break;
                         }
                     }
@@ -1228,7 +1341,7 @@ public class FbwEfbForm : Form
             // read r.Disabled LIVE — ApplyDisabledInPlace flips that flag without recreating the
             // control, and a handler that captured the build-time bool would keep answering for a
             // state the control left polls ago.
-            var r = new RenderedControl { Disabled = el.Disabled, AgentIdx = el.AgentIdx, ItemKey = el.Key };
+            var r = new RenderedControl { Disabled = el.Disabled, AgentIdx = el.AgentIdx, ItemKey = el.Key, Value = el.Value };
             Control c = CreateControlFor(el, innerWidth, r);
             r.Control = c;
             string id = (string.IsNullOrEmpty(el.Key) ? "t:" + el.Text : "k:" + el.Key) + "|" + el.ControlType + "|" + el.Clickable;
@@ -1330,12 +1443,13 @@ public class FbwEfbForm : Form
                 if (_suppressControlEvents || r.Disabled || ReadGate() != null) return;
                 if (!SetTargetPresent(r.AgentIdx, r.ItemKey)) return;
                 _bridgeServer.EnqueueCommand("set_element_value",
-                    SetPayload(r.AgentIdx.ToString(), cb.Checked ? "true" : "false", "checkbox", secret: false, KeyToSend(r.ItemKey)));
+                    SetPayload(r.AgentIdx.ToString(), cb.Checked ? "true" : "false", "checkbox", secret: false, KeyToSend(r.ItemKey),
+                        WaitForAnswer(r, el.Text, "checkbox", null, quiet: false)));
             };
             return cb;
         }
 
-        if (el.ControlType is "text" or "select")
+        if (el.ControlType is "text" or "select" or "range")
         {
             var container = new Panel { Size = new Size(width, 46), AccessibleRole = AccessibleRole.Grouping };
             string fieldText = FieldLabel(el);
@@ -1369,7 +1483,7 @@ public class FbwEfbForm : Form
             bool quiet = ValueFree(el);
             bool typedSinceFocus = false;
             tb.Enter += (_, _) => typedSinceFocus = false;
-            tb.TextChanged += (_, _) => { if (!_suppressControlEvents) typedSinceFocus = true; };
+            tb.TextChanged += (_, _) => { if (!_suppressControlEvents) { typedSinceFocus = true; r.Ticket = null; r.Follow = false; } };
             tb.KeyDown += (s, e) =>
             {
                 if (e.KeyCode == Keys.Return)
@@ -1397,9 +1511,18 @@ public class FbwEfbForm : Form
                         e.Handled = true; e.SuppressKeyPress = true;
                         return;
                     }
+                    string sent = tb.Text;
+                    if (controlType == "range" && !TrySliderValue(tb.Text, out sent))
+                    {
+                        _announcer.Announce("Type a number");   // a validation error always speaks (CORE-7)
+                        e.Handled = true; e.SuppressKeyPress = true;
+                        return;
+                    }
                     _bridgeServer.EnqueueCommand("set_element_value",
-                        SetPayload(r.AgentIdx.ToString(), tb.Text, controlType, quiet, KeyToSend(r.ItemKey)));
-                    _announcer.Announce(FieldSetSpoken(fieldName, tb.Text, quiet));
+                        SetPayload(r.AgentIdx.ToString(), sent, controlType, quiet, KeyToSend(r.ItemKey),
+                            WaitForAnswer(r, fieldName, controlType, tb.Text, quiet)));
+                    // Where the client answers, "Set ... to ..." waits for the answer (TakeSetAnswer): it may be a refusal.
+                    if (!SetAnswers) _announcer.Announce(FieldSetSpoken(fieldName, tb.Text, quiet));
                     e.Handled = true; e.SuppressKeyPress = true;
                 }
             };
@@ -1508,6 +1631,11 @@ public class FbwEfbForm : Form
         public int AgentIdx;
         // The item's own key ("" for none), which a window that checks its presses sends beside that idx.
         public string ItemKey = "";
+        // The tablet's own value, as last pushed; the set waiting for its answer; and, once answered, whether the box shows the tablet's
+        // value while the pilot is in it, until they type (TakeSetAnswer; only where the client answers its sets).
+        public string Value = "";
+        public string? Ticket;
+        public bool Follow;
     }
 
     internal class EFBElement
@@ -1593,7 +1721,7 @@ public class FbwEfbForm : Form
 </style>
 </head>
 <body>
-<div id=""live"" aria-live=""polite""></div>
+<div id=""live"" aria-live=""polite"" aria-atomic=""true""></div>
 <main id=""content"">
   <h1 id=""pgttl"" tabindex=""-1"">{{NOUN}}</h1>
   <div id=""list""><p class=""txt"">Waiting for the {{NOUN}}…</p></div>
@@ -1609,6 +1737,36 @@ public class FbwEfbForm : Form
   // number meanwhile. Every other window posts what it always did.
   var checkKey = false;
   function postFor(c, obj) { if (checkKey && c._itemKey) obj.key = c._itemKey; post(obj); }
+  // A set. In a window whose reader answers each one (payload.answers: the sim tablet's) it carries a ticket and the control's name;
+  // the answer comes back by that ticket (__setAnswer). Every other window posts what it always did.
+  var answers = false, tickets = 0;
+  function postSet(c, obj) {
+    c._follow = false;
+    if (answers) {
+      c._ticket = obj.ticket = 'p' + (++tickets);
+      if (obj.label === undefined) obj.label = (c._item && c._item.text) || '';
+    }
+    postFor(c, obj);
+  }
+  // What the pilot types since a set was sent is theirs: no answer and no render writes over it.
+  function typedSince(c) { c._ticket = null; c._follow = false; }
+  // The reader's answer. Refused (ok false): the control shows the tablet's own value again, though the pilot is on it and though the
+  // page, unchanged, brings no new payload. Taken: a text box shows where the value landed, never a '+5' that a later Enter adds again.
+  // Either way it then follows the tablet's value until the pilot changes it.
+  window.__setAnswer = function (ticket, ok, landed) {
+    var all = document.querySelectorAll('#list [data-idx]'), c = null;
+    for (var i = 0; i < all.length && !c; i++) if (all[i]._ticket === ticket) c = all[i];
+    if (!c) return;
+    c._ticket = null;
+    var text = c.tagName === 'INPUT' && c.type !== 'checkbox' && c.type !== 'range';
+    if (ok && !text) return;
+    c._follow = true;
+    if (ok) { if (landed) c.value = landed; return; }
+    var v = (c._item && c._item.value) || '';
+    if (c.type === 'checkbox') c.checked = v === 'true'; else c.value = v;
+  };
+  // Whether a render leaves a control's value alone: the pilot is on it, and it is not following the tablet's (above).
+  function pilotsOwn(c) { return document.activeElement === c && !c._follow; }
   function announce(msg) {
     var l = document.getElementById('live');
     l.textContent = '';
@@ -1742,7 +1900,7 @@ public class FbwEfbForm : Form
     function apply() {
       if (sel.value === sel.getAttribute('data-applied')) return;
       sel.setAttribute('data-applied', sel.value);
-      postFor(sel, { type: 'set', idx: sel.getAttribute('data-idx'), value: sel.value, controlType: 'select' });
+      postSet(sel, { type: 'set', idx: sel.getAttribute('data-idx'), value: sel.value, controlType: 'select' });
     }
     sel.addEventListener('keydown', function (ev) { keyAt = Date.now(); if (ev.key === 'Enter') { ev.preventDefault(); apply(); } });
     sel.addEventListener('change', function () { if (Date.now() - keyAt > 300) apply(); });
@@ -1757,7 +1915,7 @@ public class FbwEfbForm : Form
       var cb = document.createElement('input'); cb.type = 'checkbox';
       cb.checked = it.value === 'true'; if (it.disabled) cb.disabled = true;
       cb.setAttribute('data-idx', String(it.idx));
-      cb.addEventListener('change', function () { postFor(this, { type: 'set', idx: this.getAttribute('data-idx'), value: String(this.checked), controlType: 'checkbox' }); });
+      cb.addEventListener('change', function () { postSet(this, { type: 'set', idx: this.getAttribute('data-idx'), value: String(this.checked), controlType: 'checkbox' }); });
       lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + (text || '(checkbox)')));
       return lab;
     }
@@ -1770,7 +1928,7 @@ public class FbwEfbForm : Form
       if (it.disabled) sel.disabled = true;
       fillChoice(sel, it.options || [], it.value || '', it.valueNote);
       if (byEnter) armEnterChoice(sel, it.value || '');
-      else sel.addEventListener('change', function () { postFor(this, { type: 'set', idx: this.getAttribute('data-idx'), value: this.value, controlType: 'select' }); });
+      else sel.addEventListener('change', function () { postSet(this, { type: 'set', idx: this.getAttribute('data-idx'), value: this.value, controlType: 'select' }); });
       sl.appendChild(sel); return sl;
     }
     if (type === 'rng') {
@@ -1783,7 +1941,8 @@ public class FbwEfbForm : Form
       rg.value = it.value || (it.min != null ? it.min : 0);
       rg.setAttribute('data-idx', String(it.idx)); rg.setAttribute('aria-label', text || 'Slider');
       if (it.disabled) rg.disabled = true;
-      rg.addEventListener('change', function () { postFor(this, { type: 'set', idx: this.getAttribute('data-idx'), value: this.value, controlType: 'range' }); });
+      rg.addEventListener('input', function () { typedSince(this); });
+      rg.addEventListener('change', function () { postSet(this, { type: 'set', idx: this.getAttribute('data-idx'), value: this.value, controlType: 'range' }); });
       rl.appendChild(rg); return rl;
     }
     if (type === 'in') {
@@ -1794,7 +1953,7 @@ public class FbwEfbForm : Form
       if (it.secret || it.sensitive) inp.setAttribute('autocomplete', 'off');
       inp.value = it.value || ''; if (it.disabled) inp.disabled = true;
       inp.setAttribute('data-idx', String(it.idx)); inp.setAttribute('aria-label', text || 'Field');
-      // A secret box (only the A350's OIS and tablet agents flag one) sends only text typed since it took the focus, never an empty
+      // A secret box (the A350's OIS and tablet agents and the sim tablet's flag one) sends only text typed since it took the focus, never an empty
       // one: Enter on it untouched keeps the stored credential (FbwEfbForm.SetGoes is the list view's same rule). Text typed while the
       // box was secret stays secret through a re-render (_typedSecret) and its set says so (secret: true), so the agent never quotes
       // it. Every other box posts exactly what it did.
@@ -1809,6 +1968,7 @@ public class FbwEfbForm : Form
       inp.addEventListener('focus', function () { inp._typed = false; inp._typedSecret = false; inp._typedSensitive = false; inp._typedLabel = ''; });
       inp.addEventListener('input', function () {
         inp._typed = true;
+        inp._entered = false; typedSince(inp);
         if (inp._secret && !inp._typedSecret) { inp._typedSecret = true; inp._typedLabel = secretLabel(inp.getAttribute('aria-label')); }
         if (inp._sensitive && !inp._typedSensitive) { inp._typedSensitive = true; if (!inp._typedLabel) inp._typedLabel = inp.getAttribute('aria-label') || ''; }
       });
@@ -1824,7 +1984,7 @@ public class FbwEfbForm : Form
         if (secretHeld()) return;
         var m = { type: 'set', idx: inp.getAttribute('data-idx'), value: inp.value, controlType: 'text' };
         if (isSecretSet()) { m.secret = true; m.label = secretName(); }
-        postFor(inp, m);
+        postSet(inp, m);
       }
       if (it.commit === 'enter') {
         // Opt-in Enter-only box (the BlueBird 757 tablet's fields, which TYPE on the tablet's own
@@ -1861,8 +2021,10 @@ public class FbwEfbForm : Form
           if (unsent) { if (isSecretSet()) notChanged(); else announce((text || 'Field') + ' not changed'); }
         });
       } else {
-        inp.addEventListener('change', commit);
-        inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); if (secretHeld()) notChanged(); else commit(); } });
+        // One entry is one set: Enter sends it, and the 'change' the browser fires as the box is left afterwards sends nothing more
+        // (_entered, until the next keystroke); '+5' on a slider moved it twice. Enter pressed again is the pilot's own word, and sends.
+        inp.addEventListener('change', function () { if (!inp._entered) commit(); });
+        inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); if (secretHeld()) notChanged(); else { inp._entered = true; commit(); } } });
       }
       fl.appendChild(inp); return fl;
     }
@@ -1919,7 +2081,7 @@ public class FbwEfbForm : Form
     if (type.charAt(0) === 'h' && type.length === 2) { setText(c, text); return; }
     if (type === 'cb') {
       var want = it.value === 'true';
-      if (document.activeElement !== c && c.checked !== want) c.checked = want;
+      if (!pilotsOwn(c) && c.checked !== want) c.checked = want;
       c.disabled = !!it.disabled;
       var tn = c.nextSibling; if (tn && tn.nodeType === 3) tn.nodeValue = ' ' + (text || '(checkbox)');
       return;
@@ -1932,14 +2094,14 @@ public class FbwEfbForm : Form
       if (same) { for (var k = 0; k < vals.length; k++) { if (c.options[k].value !== vals[k]) { same = false; break; } } }
       if (!same) {
         // New options: rebuilt, keeping the pilot's own pick while they are on the choice.
-        var keep = document.activeElement === c && opts.indexOf(c.value) >= 0 ? c.value : null;
+        var keep = pilotsOwn(c) && opts.indexOf(c.value) >= 0 ? c.value : null;
         fillChoice(c, opts, cv, it.valueNote);
         if (keep !== null) c.value = keep;
       }
       // The same options: each shows its text again, so a note (valueNote) follows the value, comes and goes. Written only where
       // it differs: a choice without a note is never touched.
       else for (var ot = 0; ot < vals.length; ot++) setText(c.options[ot], choiceText(vals, ot, opts, cv, it.valueNote));
-      if (document.activeElement !== c && c.value !== cv) c.value = cv;
+      if (!pilotsOwn(c) && c.value !== cv) c.value = cv;
       if (c.hasAttribute('data-applied')) c.setAttribute('data-applied', cv);   // what the aircraft shows applied
       var sp = node.querySelector('span'); if (sp) setText(sp, (text || 'Choice') + ': ');
       setName(c, (text || 'Choice') + (c.hasAttribute('data-applied') ? ', Enter applies' : ''));
@@ -1950,7 +2112,7 @@ public class FbwEfbForm : Form
       if (it.min != null) c.min = it.min;
       if (it.max != null) c.max = it.max;
       if (it.step != null) c.step = it.step;
-      if (document.activeElement !== c) { var rv = it.value || ''; if (c.value !== rv) c.value = rv; }
+      if (!pilotsOwn(c)) { var rv = it.value || ''; if (c.value !== rv) c.value = rv; }
       var rsp2 = node.querySelector('span'); if (rsp2) setText(rsp2, (text || 'Slider') + ': ');
       setName(c, text || 'Slider');
       return;
@@ -1968,7 +2130,7 @@ public class FbwEfbForm : Form
         c._val = ev2;
         if ((document.activeElement !== c || !c._dirty) && c.value !== ev2) c.value = ev2;
       }
-      else if (document.activeElement !== c) { var nv = it.value || ''; if (c.value !== nv) c.value = nv; }
+      else if (!pilotsOwn(c)) { var nv = it.value || ''; if (c.value !== nv) c.value = nv; }
       var sp2 = node.querySelector('span'); if (sp2) setText(sp2, (text || 'Field') + ': ');
       setName(c, text || 'Field');
       return;
@@ -2017,6 +2179,7 @@ public class FbwEfbForm : Form
     if (sig === window.__lastRenderSig) return;        // identical payload — nothing to do
     window.__lastRenderSig = sig;
     checkKey = payload.checkKey === true;
+    answers = payload.answers === true;
 
     var page = payload.page || '';
     var list = document.getElementById('list');
@@ -2081,7 +2244,7 @@ public class FbwEfbForm : Form
       var node = existing[key];
       if (node) { patchEl(node, it); }
       else { node = buildEl(it); if (!node) continue; node.setAttribute('data-key', key); if (it.kind === 'alert') node.setAttribute('data-alert', '1'); }
-      var keyed = ctrlOf(node); if (keyed) keyed._itemKey = it.key || '';   // postFor sends it with a press or a set
+      var keyed = ctrlOf(node); if (keyed) { keyed._itemKey = it.key || ''; keyed._item = it; }   // postFor sends the key with a press or a set; __setAnswer puts the item's value back
       var ref = prev ? prev.nextSibling : list.firstChild;
       if (node !== ref) list.insertBefore(node, ref);    // move only if out of place
       prev = node;

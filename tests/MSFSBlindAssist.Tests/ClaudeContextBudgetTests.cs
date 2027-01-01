@@ -774,7 +774,7 @@ public class ClaudeContextBudgetTests
             "DCK-19 UpdateHeadingErrorWithThresholds", "RTE-32 StartGuidance", "EXG-8 RefineForPlanner",
             "FOA-1 FlyByWireA320Definition.ApplyUIVariable", "B757-38 HotkeyAction.ReadNDWaypoint",
             "FOA-8 ChecklistItem.LiveValue", "FOA-9 LiveValue", "FOB-1 IsReady", "FOB-2 PmdgSpeedBrakeLever.B777",
-            "FOB-6 MOUSE_FLAG_LEFTSINGLE", "FOB-17 IFly737MAXDefinition.ApplyUIVariable",
+            "FOB-6 MOUSE_FLAG_LEFTSINGLE", "FOB-17 IFly737MAXDefinition.ApplyUIVariable", "STAB-16 CoherentSimToolbar",
         },
         ["named as what never to use: the rule guards the code that must avoid it"] = new[]
         {

@@ -92,7 +92,7 @@ test('route.enter opens ENTER ROUTE STRING by its position in the Import menu an
   assert.deepStrictEqual(window.__presses, ['click:ENTER ROUTE STRING']);
   assert.equal(ta.value, 'KFFC DCT SOONE DCT NOKIE DCT KSAV');
   assert.equal(inputs, 1);
-  assert.notEqual(document.activeElement, ta);
+  assert.ok(document.activeElement !== ta);
 });
 
 test('route.enter on a box already holding the route closes it and says unchanged (SAVE would never enable)', () => {

@@ -10,7 +10,7 @@ Not offered: Basic controls (`PANEL_CONTROLS`), the EFB (the In-Sim Tablet has i
 
 Two kinds of connection, both over the Coherent debugger, one socket per page (DBG-9):
 
-- **The toolbar page, one-shot** (`SimConnect/CoherentSimToolbar.cs`, TBAR-4): each call reads the page list, evaluates `coherent-sim-toolbar-agent.js` afresh with one method call after it and closes the socket. Calls run one at a time under one lock. No call evaluates on the page a panel link holds (`heldPageId`).
+- **The toolbar page, one-shot** (`SimConnect/CoherentSimToolbar.cs`, TBAR-4): each call reads the page list, evaluates `coherent-sim-toolbar-agent.js` afresh with one method call after it and closes the socket. Calls run one at a time under one lock. MainForm holds the one instance, and the In-Sim Tablet's Show and Hide press `PANEL_EFB` through it too (STAB-16). No call evaluates on the page a panel link holds (`heldPageId`).
 - **The open panel's page, held** (`CoherentPmdgEfbClient.ForSimPanel(pageId)`, the same client as the PMDG, MD-11 and sim tablets): it installs `coherent-sim-panel-agent.js` into that one page by its page id and polls its `scrape()`, as for any tablet. A new link is made for every opening, since the sim gives a panel a new page id each time it opens ("A panel page" under Measured).
 
 `SimConnect/CoherentSimToolbarClient.cs` sits between the window and both: it is the window's `IMcduBridge`, runs the panel lifecycle on one loop (one step a second, or at once when woken by a command, the window's visibility or a link's push), and merges the row and the link's items into one payload.

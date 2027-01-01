@@ -149,15 +149,19 @@ public class A350EfbAccountBoxTests
     [Fact]
     public void The_list_view_boxs_source_passes_ValueFree_to_its_refusal_its_set_and_its_confirmation()
     {
-        string box = Between(Source("Forms", "FBWA380", "FbwEfbForm.cs"), "if (el.ControlType is \"text\" or \"select\")", "if (el.ControlType == \"status\")");
+        string box = Between(Source("Forms", "FBWA380", "FbwEfbForm.cs"), "if (el.ControlType is \"text\" or \"select\" or \"range\")", "if (el.ControlType == \"status\")");
         Assert.Contains("UseSystemPasswordChar = el.Secret", box);
         Assert.Contains("bool quiet = ValueFree(el);", box);
         Assert.Contains("SetGoes(secret, typedSinceFocus, tb.Text)", box);
         Assert.Contains("SetRefusal(quiet, _elements, r.AgentIdx, fieldName, KeyToSend(r.ItemKey))", box);
-        Assert.Contains("SetPayload(r.AgentIdx.ToString(), tb.Text, controlType, quiet, KeyToSend(r.ItemKey))", box);
+        Assert.Contains("SetPayload(r.AgentIdx.ToString(), sent, controlType, quiet, KeyToSend(r.ItemKey),", box);
+        Assert.Contains("WaitForAnswer(r, fieldName, controlType, tb.Text, quiet)", box);   // the sim tablet's, said on its answer
         Assert.Contains("_announcer.Announce(FieldSetSpoken(fieldName, tb.Text, quiet));", box);
-        // Its three announcements are those, the refusal and "Unavailable": no other line of the handler speaks.
-        Assert.Equal(2, Regex.Matches(box, @"_announcer\.").Count);
+        // Its four announcements are those, the refusal, "Unavailable" and a slider's "Type a number" (fixed words): no other
+        // line of the handler speaks. What is sent is the box's own text, but for a slider's number.
+        Assert.Contains("string sent = tb.Text;", box);
+        Assert.Contains("_announcer.Announce(\"Type a number\");", box);
+        Assert.Equal(3, Regex.Matches(box, @"_announcer\.").Count);
         Assert.Single(Regex.Matches(box, @"AnnounceUnavailable\(\)"));
         Assert.DoesNotContain("Log.", box);
     }

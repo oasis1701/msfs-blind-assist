@@ -1324,3 +1324,111 @@ test('a window that checks its presses gets the key of the item pressed or set, 
   s.render('P', items(0));
   assert.deepStrictEqual(act(), keys.map((k, i) => [String(i + 1), undefined]));
 });
+
+// ---- one entry, one set ----
+
+// The pilot types and presses Enter, then leaves the box: the browser fires 'change' as it is left, since the text differs from the one
+// it had. "+5" on the sim tablet's slider moved it twice (review 2026-12-24).
+test('An_entry_sent_by_Enter_is_not_sent_again_as_the_box_is_left', (t) => {
+  const s = loadShell(t);
+  s.render('Haze', [fld(3, 'Haze strength (slider)', '100 %')]);
+  const box = s.window.document.querySelector('input.in');
+  const leave = () => box.dispatchEvent(new s.window.Event('change', { bubbles: true }));
+  box.focus();
+  typeIn(s.window, box, '+5');
+  keydown(s.window, box, 'Enter');
+  leave();
+  assert.deepStrictEqual(sets(s).map((m) => m.value), ['+5']);
+  typeIn(s.window, box, '+5');                              // typed again: another entry
+  leave();
+  assert.deepStrictEqual(sets(s).map((m) => m.value), ['+5', '+5']);
+  keydown(s.window, box, 'Enter');                          // Enter is always the pilot's own word
+  keydown(s.window, box, 'Enter');
+  assert.strictEqual(sets(s).length, 4);
+  typeIn(s.window, box, '+6');                              // changed after Enter, then left: that is sent
+  leave();
+  assert.strictEqual(sets(s).pop().value, '+6');
+});
+
+// ---- a window whose reader answers each set (payload.answers: the sim tablet's) ----
+const renderAnswering = (s, items) => s.window.__render({ page: 'Haze', items, answers: true });
+const lastSet = (s) => sets(s).pop();
+
+test('A_set_carries_a_ticket_and_its_label_only_in_a_window_that_is_answered', (t) => {
+  const s = loadShell(t);
+  s.render('Haze', [fld(3, 'Haze', '100 %')]);
+  let box = s.window.document.querySelector('input.in');
+  keydown(s.window, box, 'Enter');
+  assert.deepStrictEqual(lastSet(s), { type: 'set', idx: '3', value: '100 %', controlType: 'text' });
+  renderAnswering(s, [fld(3, 'Haze', '100 %')]);
+  keydown(s.window, box, 'Enter');
+  const m = lastSet(s);
+  assert.ok(m.ticket);
+  assert.strictEqual(m.label, 'Haze');
+  keydown(s.window, box, 'Enter');
+  assert.notStrictEqual(lastSet(s).ticket, m.ticket);
+});
+
+// The page did not change, so the push that follows is the same payload, which __render does not draw again: the answer itself puts the
+// tablet's own value back, in the control the pilot is still on too.
+test('A_refused_set_puts_the_tablets_own_value_back_in_the_control_the_pilot_is_on', (t) => {
+  const s = loadShell(t), list = { kind: 'field', clickable: false, level: 0, live: '', disabled: false };
+  const items = [fld(1, 'Haze', '100 %'),
+    Object.assign({ idx: 2, controlType: 'checkbox', text: 'METAR', value: 'false' }, list),
+    Object.assign({ idx: 3, controlType: 'select', text: 'Units', value: 'KG', options: ['KG', 'LBS'] }, list),
+    Object.assign({ idx: 4, controlType: 'range', text: 'Exposure', value: '40', min: 0, max: 100, step: 1 }, list)];
+  renderAnswering(s, items);
+  const [box, cb, rng] = s.window.document.querySelectorAll('input'), sel = s.window.document.querySelector('select');
+  const tryOne = (c, change, read, back) => {
+    c.focus();
+    change();
+    if (c !== box) c.dispatchEvent(new s.window.Event('change', { bubbles: true }));
+    s.window.__setAnswer(lastSet(s).ticket, false, null);
+    renderAnswering(s, items);
+    assert.strictEqual(read(), back);
+    assert.ok(s.window.document.activeElement === c);   // compared alone: a failed strictEqual would print the whole page
+  };
+  tryOne(box, () => { typeIn(s.window, box, '130'); keydown(s.window, box, 'Enter'); }, () => box.value, '100 %');
+  tryOne(cb, () => { cb.checked = true; }, () => cb.checked, false);
+  tryOne(sel, () => { sel.value = 'LBS'; }, () => sel.value, 'KG');
+  tryOne(rng, () => { rng.value = '80'; }, () => rng.value, '40');
+});
+
+test('An_answer_never_writes_over_what_the_pilot_typed_since', (t) => {
+  const s = loadShell(t);
+  renderAnswering(s, [fld(1, 'Haze', '100 %')]);
+  const box = s.window.document.querySelector('input.in');
+  box.focus();
+  typeIn(s.window, box, '130');
+  keydown(s.window, box, 'Enter');
+  const first = lastSet(s).ticket;
+  typeIn(s.window, box, '14');
+  s.window.__setAnswer(first, false, null);
+  assert.strictEqual(box.value, '14');
+  renderAnswering(s, [fld(1, 'Haze', '110 %')]);
+  assert.strictEqual(box.value, '14');
+});
+
+// "+5" taken: the box shows where the slider stands, never "+5", which a later Enter would add again.
+test('A_set_that_was_taken_leaves_the_box_showing_the_tablets_value', (t) => {
+  const s = loadShell(t);
+  renderAnswering(s, [fld(1, 'Haze', '100 %')]);
+  const box = s.window.document.querySelector('input.in');
+  box.focus();
+  typeIn(s.window, box, '+5');
+  keydown(s.window, box, 'Enter');
+  s.window.__setAnswer(lastSet(s).ticket, true, '105 %');
+  assert.strictEqual(box.value, '105 %');
+  renderAnswering(s, [fld(1, 'Haze', '106 %')]);
+  assert.strictEqual(box.value, '106 %', 'and follows it until the pilot types');
+  typeIn(s.window, box, '9');
+  renderAnswering(s, [fld(1, 'Haze', '107 %')]);
+  assert.strictEqual(box.value, '9');
+});
+
+// A browser reports a live text's change as its differing part alone: "Activating TechLog" followed by "EFB page: TechLog" was heard as
+// "EFB page:" (live 2026-12-25), and "More (145 %)" after "More (140 %)" as "145". An atomic region is said whole.
+test('the spoken line is said whole, whatever it shares with the line before', () => {
+  const { document } = new JSDOM(shippingShellHtml()).window;
+  assert.strictEqual(document.getElementById('live').getAttribute('aria-atomic'), 'true');
+});

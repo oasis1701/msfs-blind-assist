@@ -72,7 +72,30 @@ namespace MSFSBlindAssist.SimConnect
         /// "page:" + id, so it never meets a client's title needle.
         /// </summary>
         public static Task<string> EvalByPageIdAsync(int pageId, string js, CancellationToken ct = default) =>
-            EvalCoreAsync("page:" + pageId, list => ContainsPageId(list, pageId) ? pageId : -1, js, emptyOnThrown: true, ct);
+            EvalByPageIdAsync(DebuggerBase, pageId, js, PageTakenWaitMs, ct);
+
+        /// <summary>
+        /// How long <see cref="EvalByPageIdAsync(int, string, CancellationToken)"/> waits for a page another program is
+        /// asking. Measured 2026-12-25: a traffic sound program held the toolbar page for up to 5 s at a time, half of
+        /// all the time, and the sim resets a second connection to a page at once.
+        /// </summary>
+        internal const int PageTakenWaitMs = 8000;
+
+        // The script goes out only after the page answered a harmless question on the same socket, so a try that found the
+        // page taken has sent nothing and may be made again: a toolbar press must never reach the sim twice.
+        internal static async Task<string> EvalByPageIdAsync(string debuggerBase, int pageId, string js, int takenWaitMs, CancellationToken ct)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
+            {
+                bool taken = false;
+                string answer = await EvalCoreAsync("page:" + pageId, list => ContainsPageId(list, pageId) ? pageId : -1, js,
+                    emptyOnThrown: true, ct, onTaken: () => taken = true, debuggerBase: debuggerBase);
+                if (!taken || ct.IsCancellationRequested || clock.ElapsedMilliseconds >= takenWaitMs) return answer;
+                try { await Task.Delay(250, ct); }
+                catch (OperationCanceledException) { return ""; }
+            }
+        }
 
         /// <summary>Whether the page list holds a page with this id (a number or a string); false for an unreadable list.</summary>
         internal static bool ContainsPageId(string pagelistJson, int pageId)
@@ -96,7 +119,7 @@ namespace MSFSBlindAssist.SimConnect
 
         private static async Task<string> EvalCoreAsync(
             string ownershipKey, Func<string, int> resolvePageId, string js, bool emptyOnThrown, CancellationToken ct,
-            Action? onSent = null)
+            Action? onSent = null, Action? onTaken = null, string debuggerBase = DebuggerBase)
         {
             // Never a second socket on a view a persistent client owns; while this one runs, the
             // owner-to-be waits for it instead of connecting on top of it.
@@ -106,7 +129,7 @@ namespace MSFSBlindAssist.SimConnect
             int pageId;
             try
             {
-                string list = await Http.GetStringAsync($"{DebuggerBase}/pagelist.json", ct);
+                string list = await Http.GetStringAsync($"{debuggerBase}/pagelist.json", ct);
                 pageId = resolvePageId(list);
             }
             catch { return ""; }
@@ -118,12 +141,25 @@ namespace MSFSBlindAssist.SimConnect
                 using (var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
                 {
                     connectCts.CancelAfter(4000);
-                    await ws.ConnectAsync(new Uri($"ws://127.0.0.1:19999/devtools/inspector/{pageId}"), connectCts.Token);
+                    await ws.ConnectAsync(new Uri($"{debuggerBase.Replace("http:", "ws:")}/devtools/inspector/{pageId}"), connectCts.Token);
                 }
 
+                if (onTaken != null && await AskAsync(ws, 0, "1", null, ct) == null) { onTaken(); return ""; }
+                return await AskAsync(ws, 1, js, onSent, ct) is JsonElement reply ? ExtractValue(reply, emptyOnThrown) : "";
+            }
+            catch (WebSocketException) { onTaken?.Invoke(); return ""; }   // only the connect, or the question before the script
+            catch { return ""; }
+            finally { await CloseBoundedAsync(ws); }
+        }
+
+        // One expression and its answer, the whole message; null when the socket ended without one.
+        private static async Task<JsonElement?> AskAsync(ClientWebSocket ws, int id, string js, Action? onSent, CancellationToken ct)
+        {
+            try
+            {
                 string msg = JsonSerializer.Serialize(new
                 {
-                    id = 1,
+                    id,
                     method = "Runtime.evaluate",
                     @params = new { expression = js, returnByValue = true, awaitPromise = true }
                 });
@@ -145,7 +181,7 @@ namespace MSFSBlindAssist.SimConnect
                     do
                     {
                         res = await ws.ReceiveAsync(new ArraySegment<byte>(buf), readCts.Token);
-                        if (res.MessageType == WebSocketMessageType.Close) return "";
+                        if (res.MessageType == WebSocketMessageType.Close) return null;
                         ms.Write(buf, 0, res.Count);
                     } while (!res.EndOfMessage);
 
@@ -153,15 +189,14 @@ namespace MSFSBlindAssist.SimConnect
                     {
                         using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length));
                         if (doc.RootElement.TryGetProperty("id", out var idEl)
-                            && idEl.ValueKind == JsonValueKind.Number && idEl.GetInt32() == 1)
-                            return ExtractValue(doc.RootElement, emptyOnThrown);
+                            && idEl.ValueKind == JsonValueKind.Number && idEl.GetInt32() == id)
+                            return doc.RootElement.Clone();
                     }
                     catch { /* not a JSON message we care about */ }
                 }
-                return "";
+                return null;
             }
-            catch { return ""; }
-            finally { await CloseBoundedAsync(ws); }
+            catch (WebSocketException) { return null; }
         }
 
         /// <summary>How long a one-shot waits for the sim to answer its socket's close.</summary>

@@ -69,6 +69,13 @@ test('toggle presses that ID once through _toggleVisible', () => {
   assert.deepEqual(window.__focused, []);
 });
 
+// The in-sim tablet's Show / Hide the tablet in the sim (SimTabletPanel, STAB-16).
+test('toggle presses the tablet button by its panel ID', () => {
+  const { window, agent: T } = load('toolbar', AGENT);
+  assert.deepEqual(JSON.parse(T.toggle('PANEL_EFB')), { ok: true, before: 'Invisible' });
+  assert.deepEqual(window.__presses, ['toggle:PANEL_EFB']);
+});
+
 test('toggle of an unknown ID presses nothing', () => {
   const { window, agent: T } = load('toolbar', AGENT);
   assert.deepEqual(JSON.parse(T.toggle('PANEL_NOT_THERE')), { ok: false, why: 'missing' });

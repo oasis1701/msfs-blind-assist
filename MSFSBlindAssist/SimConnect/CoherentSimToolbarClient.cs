@@ -201,8 +201,12 @@ namespace MSFSBlindAssist.SimConnect
         /// <summary>The panel whose page a link holds.</summary>
         internal string? ShownPanelId => _shownId;
 
-        public CoherentSimToolbarClient()
-            : this(new CoherentSimToolbar(), id => CoherentPmdgEfbClient.ForSimPanel(id), new SimToolbarTimings())
+        /// <summary>The page a link holds, for another caller of the shared <see cref="CoherentSimToolbar"/> (TBAR-4).</summary>
+        internal int? HeldPageId => _heldPageId;
+
+        /// <param name="toolbar">The toolbar page's one caller, shared with the in-sim tablet's Show button (STAB-16).</param>
+        internal CoherentSimToolbarClient(CoherentSimToolbar toolbar)
+            : this(toolbar, id => CoherentPmdgEfbClient.ForSimPanel(id), new SimToolbarTimings())
         {
         }
 

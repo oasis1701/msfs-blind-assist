@@ -1,4 +1,6 @@
 'use strict';
+// Two page elements are compared with assert.ok(a === b), never assert.equal: a failed one prints and lines up both, and
+// Node 26 took 140 GB of memory over a whole page (2026-12-24).
 const { test } = require('node:test');
 const assert = require('node:assert');
 const { load } = require('./run');
@@ -38,7 +40,7 @@ test('typing sets the value and fires input, and NEVER focuses the box (that tak
   assert.equal(inp.value, '160');
   assert.equal(inputs, 1);
   assert.equal(focuses, 0);
-  assert.notEqual(document.activeElement, inp);
+  assert.ok(document.activeElement !== inp);
   assert.deepStrictEqual(window.__presses, []);
 });
 
@@ -48,9 +50,9 @@ test('a focus the tablet takes by itself after a press is handed back', async ()
   let outs = 0;
   inp.addEventListener('focusout', () => outs++);
   inp.focus();
-  assert.equal(document.activeElement, inp);
+  assert.ok(document.activeElement === inp);
   A.releaseKeyboard();
-  assert.notEqual(document.activeElement, inp);
+  assert.ok(document.activeElement !== inp);
   assert.ok(outs >= 1, 'the box\'s own focus-out path ran (it tells the sim to stop sending keys)');
 });
 

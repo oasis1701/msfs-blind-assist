@@ -194,7 +194,7 @@ public class A350NoOwnQuestionTests
         string source = File.ReadAllText(Path.Combine(ClaudeContextBudgetTests.RepoRoot(), "MSFSBlindAssist", "Forms", "FBWA380", "FbwEfbForm.cs"));
         var sends = Regex.Matches(source, "EnqueueCommand\\(\"(click_display_element|set_element_value)\",[^;]*;", RegexOptions.Singleline);
         Assert.Equal(4, sends.Count);   // the one send of a press (both views), and the browser view's and the list view's sets
-        Assert.All(sends, (Match m) => Assert.Matches(@"KeyToSend\(|, key\)", m.Value));
+        Assert.All(sends, (Match m) => Assert.Matches(@"KeyToSend\(|, key[,)]", m.Value));
         Assert.Contains("if (PressTargetPresent(clickIdx, key)) SendClick(idx, key);", source);
         Assert.Contains("SendClick(pressIdx.ToString(), r.ItemKey);", source);
     }
