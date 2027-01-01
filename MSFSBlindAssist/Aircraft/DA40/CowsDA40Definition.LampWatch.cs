@@ -127,6 +127,21 @@ public partial class CowsDA40Definition
     internal static bool LampFaulted(double sw, double circuit, bool masterOn)
         => masterOn && sw >= 0.5 && !LampReadsLit(circuit);
 
+    /// <summary>How many settles in a row a dead main bus puts the verdict off: about ten seconds.</summary>
+    internal const int LampDeadBusLooks = 8;
+    private int _lampDeadBusLooks;
+
+    /// <summary>
+    /// Whether the verdict waits because the main bus is dead. ⚠️ A FLIGHT LOAD LOOKS LIKE A DEAD
+    /// BUS: the sim publishes the new aircraft with its light switches on and every bus at 0 two to
+    /// six seconds BEFORE it says the aircraft is loaded, so the load's quiet period
+    /// (<see cref="DA40LoadSettle"/>) had not begun and the watch said "Strobe lights not lit" on
+    /// every load (measured 2026-12-31). A bus that is still dead after the wait is a real symptom
+    /// and speaks (DA40F-14). Inside the quiet period nothing waits: the verdict is only recorded.
+    /// </summary>
+    internal static bool LampVerdictWaitsForBus(bool settling, double? mainBusVolts, int looks)
+        => !settling && mainBusVolts < BusDeadVolts && looks < LampDeadBusLooks;
+
     /// <summary>
     /// Notes that a switch or a circuit moved and arms the settle. Returns true for a
     /// CIRCUIT, which is how the circuit readouts stay out of the generic announcer.
@@ -191,6 +206,14 @@ public partial class CowsDA40Definition
             return;
         }
 
+        if (LampVerdictWaitsForBus(_loadSettle.Settling, _lastMainBusVolts, _lampDeadBusLooks))
+        {
+            _lampDeadBusLooks++;
+            _lampTimer?.Start();
+            return;
+        }
+        _lampDeadBusLooks = 0;
+
         bool masterOn = (_lampSimConnect.GetCachedVariableValue("DA40_ELEC_MASTER_BATTERY") ?? 1) >= 0.5;
 
         foreach (var pair in LampPairs)
@@ -217,13 +240,24 @@ public partial class CowsDA40Definition
         }
     }
 
-    /// <summary>Handed the connection so the settle can read both halves of a pair.</summary>
-    public void AttachLampWatch(SimConnectManager simConnect) => _lampSimConnect = simConnect;
+    /// <summary>
+    /// Handed the connection so the settle can read both halves of a pair. ⚠️ It also starts the
+    /// quiet period (DA40-14): MainForm calls this at start-up and on every switch to the DA40, the
+    /// two times this definition meets the sim with no flight load or lost connection before it. In
+    /// the main menu the sim already holds a DA40 with its switches on and its lamps dark, and the
+    /// watch called all four lights "not lit" there (2027-01-01).
+    /// </summary>
+    public void AttachLampWatch(SimConnectManager simConnect)
+    {
+        _lampSimConnect = simConnect;
+        _loadSettle.Begin();
+    }
 
     private void StopLampWatch()
     {
         try { _lampTimer?.Stop(); _lampTimer?.Dispose(); } catch { }
         _lampTimer = null;
+        _lampDeadBusLooks = 0;
         _lampFaulted.Clear();
         _lampLit.Clear();
     }

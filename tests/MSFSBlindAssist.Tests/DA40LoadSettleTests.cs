@@ -92,4 +92,32 @@ public class CowsDA40LoadSettleWiringTests
         def.ProcessSimVarUpdate("DA40_ICE_FILTER", 65, speech);
         Assert.Equal(new[] { "Induction filter icing worsening, 65 percent" }, speech.All);
     }
+
+    // Start-up and a switch to the DA40 have no flight load behind them: in the main menu the lamps
+    // of the DA40 the sim keeps there were called "not lit" (DA40-14).
+    [Fact]
+    public void MeetingTheSimForTheFirstTimeIsRecordedNotNarrated()
+    {
+        var def = new CowsDA40Definition(DA40Variant.NG);
+        var speech = new Capture();
+        def.AttachLampWatch(null!);
+
+        Assert.True(def.ProcessSimVarUpdate("DA40_ICE_FILTER", 35, speech));
+        Assert.Empty(speech.All);
+
+        for (int i = 0; i <= DA40LoadSettle.QuietDeliveries; i++) def.OnContinuousBatchDelivered(1);
+
+        def.ProcessSimVarUpdate("DA40_ICE_FILTER", 65, speech);
+        Assert.Equal(new[] { "Induction filter icing worsening, 65 percent" }, speech.All);
+    }
+
+    // A flight load shows a dead main bus seconds before the sim says it is a load (DA40F-14).
+    [Theory]
+    [InlineData(false, 0.0, 0, true)]
+    [InlineData(false, 0.0, CowsDA40Definition.LampDeadBusLooks, false)]
+    [InlineData(false, 24.0, 0, false)]
+    [InlineData(false, null, 0, false)]
+    [InlineData(true, 0.0, 0, false)]
+    public void ALampOnADeadMainBusIsJudgedLateAndOnlyOnce(bool settling, double? volts, int looks, bool waits)
+        => Assert.Equal(waits, CowsDA40Definition.LampVerdictWaitsForBus(settling, volts, looks));
 }
