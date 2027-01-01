@@ -457,6 +457,13 @@ public partial class MainForm
         volantaLiveMapForm.ShowForm();
     }
 
+    // Extras > In-Sim Tablet (FS2024 Native): MSFS 2024's own tablet, for every aircraft and beside
+    // its own tablet, never in place of it (Input Shift+T stays the aircraft's own).
+    private void SimTabletMenuItem_Click(object? sender, EventArgs e) => ShowSimTabletDialog();
+
+    // Extras > In-Sim Toolbar (FS2024 Native): MSFS 2024's own toolbar panels, for every aircraft.
+    private void SimToolbarMenuItem_Click(object? sender, EventArgs e) => ShowSimToolbarDialog();
+
     private void FMCSettingsMenuItem_Click(object? sender, EventArgs e)
     {
         var s = SettingsManager.Current;
@@ -534,6 +541,11 @@ public partial class MainForm
     private void HeadwindA330MenuItem_Click(object? sender, EventArgs e)
     {
         SwitchAircraft(new HeadwindA330Definition());
+    }
+
+    private void IniBuildsA350MenuItem_Click(object? sender, EventArgs e)
+    {
+        SwitchAircraft(new IniBuildsA350Definition());
     }
 
     /// <summary>

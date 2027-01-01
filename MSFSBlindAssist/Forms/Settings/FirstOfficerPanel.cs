@@ -68,11 +68,11 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
 
         autoFlapsCheck = new CheckBox
         {
-            Text = "Auto-manage flaps (FBW A380, A32NX, Headwind A330)",
+            Text = "Auto-manage flaps (FBW A380, A32NX, Headwind A330, iniBuilds A350)",
             Location = new Point(20, 125),
             AutoSize = true,
             AccessibleName = "Auto-manage flaps",
-            AccessibleDescription = "Automatically extend and retract flaps on the FlyByWire A380 and A32NX and the Headwind A330 using the published speed-tape values. Has no effect on other aircraft."
+            AccessibleDescription = "Automatically extend and retract flaps on the FlyByWire A380 and A32NX, the Headwind A330 and the iniBuilds A350 using the speed-tape values. Has no effect on other aircraft."
         };
 
         autoApCheck = new CheckBox
@@ -161,11 +161,11 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
 
         autoCenterPumpsCheck = new CheckBox
         {
-            Text = "Auto-manage center fuel pumps (PMDG 737/777 and iFly MAX8)",
+            Text = "Auto-manage center fuel pumps (PMDG 737/777, iFly MAX8 and BlueBird 757)",
             Location = new Point(20, 370),
             AutoSize = true,
             AccessibleName = "Automatic center fuel pump management",
-            AccessibleDescription = "On the PMDG 737 and 777 and the iFly MAX8, turn the center tank fuel pumps on during ground setup when center fuel is loaded, and off when the center tank runs dry."
+            AccessibleDescription = "On the PMDG 737 and 777, the iFly MAX8 and the BlueBird 757, turn the center tank fuel pumps on during ground setup when center fuel is loaded, and off when the center tank runs dry."
         };
 
         speakFlowProgressCheck = new CheckBox

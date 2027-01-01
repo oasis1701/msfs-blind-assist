@@ -457,7 +457,6 @@ public class LandingExitPlanner
             exit.NodeId,
             $"Taxiway {(exit.TaxiwayName.Length > 0 ? exit.TaxiwayName : "exit")}",
             taxiwaySequence: null,
-            userHoldShortIndices: null,
             destinationHeading: null,
             destinationThresholdLat: exit.Latitude,
             destinationThresholdLon: exit.Longitude,

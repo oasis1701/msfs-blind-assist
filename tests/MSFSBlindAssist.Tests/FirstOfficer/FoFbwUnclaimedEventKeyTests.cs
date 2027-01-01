@@ -542,7 +542,7 @@ public class FoFbwUnclaimedEventKeyTests
     /// assertion here looks for a literal key name). Without this, a comment naming a key
     /// inside a reverted branch would read as a branch that claims it.
     /// </summary>
-    private static string StripCommentsKeepingLiterals(string src)
+    internal static string StripCommentsKeepingLiterals(string src)
     {
         var sb = new StringBuilder(src.Length);
         for (int i = 0; i < src.Length; i++)

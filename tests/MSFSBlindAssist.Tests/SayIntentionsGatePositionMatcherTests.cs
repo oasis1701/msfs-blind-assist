@@ -352,4 +352,64 @@ public class SayIntentionsGatePositionMatcherTests
         Assert.Null(SayIntentionsGatePositionMatcher.Match(
             new[] { KdtwA28A }, KdtwPointLat, KdtwPointLon));
     }
+
+    // --- NearestNamesake: the point choosing among stands the NAME matched --------------
+    //
+    // Live KMEM arrival, 2026-12-04. The assigned gate was "Terminal 1 Gate 7"; this scenery
+    // has a terminal Gate 7 and a general aviation ramp "Spot 7", and both compare as "7".
+    // The ramp spot stood first in the list (nearer by taxi distance) and was seated, 1,288 m
+    // from the assigned gate. The centres are the fs2024 navdata's, the point is
+    // assigned_gate_lat/lon as published: 30 m from the gate.
+
+    private const double KmemPointLat = 35.0423913324082;
+    private const double KmemPointLon = -89.9821806558074;
+
+    private static readonly GatePositionCandidate KmemSpot7 =
+        new("Spot 7", 35.030880, -89.983574, RadiusMetres: 0);
+    private static readonly GatePositionCandidate KmemGate7 =
+        new("Gate 7", 35.042496, -89.982483, RadiusMetres: 0);
+
+    [Fact]
+    public void The_live_KMEM_point_takes_the_gate_over_the_ramp_spot_listed_first()
+    {
+        Assert.Equal("Gate 7", SayIntentionsGatePositionMatcher.NearestNamesake(
+            new[] { KmemSpot7, KmemGate7 }, KmemPointLat, KmemPointLon));
+    }
+
+    [Fact]
+    public void A_namesake_is_chosen_however_far_the_point_is_and_whatever_its_radius()
+    {
+        // No admission test here: the NAME has already said these are the stands meant,
+        // so the point only chooses among them. Match() would refuse both (radius 0, and
+        // 400 m is past its 150 m backstop).
+        Assert.Equal("nearer", SayIntentionsGatePositionMatcher.NearestNamesake(
+            new[]
+            {
+                Stand("farther", metresAway: 900, radiusMetres: 0),
+                Stand("nearer", metresAway: 400, radiusMetres: 0),
+            },
+            PointLat, PointLon));
+    }
+
+    [Fact]
+    public void An_exact_tie_between_namesakes_keeps_the_one_listed_first()
+    {
+        Assert.Equal("first", SayIntentionsGatePositionMatcher.NearestNamesake(
+            new[]
+            {
+                Stand("first", metresAway: 50, radiusMetres: 20),
+                Stand("second", metresAway: 50, radiusMetres: 20),
+            },
+            PointLat, PointLon));
+    }
+
+    [Fact]
+    public void No_namesake_with_a_usable_centre_gives_no_answer()
+    {
+        Assert.Null(SayIntentionsGatePositionMatcher.NearestNamesake(
+            Array.Empty<GatePositionCandidate>(), PointLat, PointLon));
+        Assert.Null(SayIntentionsGatePositionMatcher.NearestNamesake(
+            new[] { new GatePositionCandidate("no centre", double.NaN, PointLon, 20) },
+            PointLat, PointLon));
+    }
 }

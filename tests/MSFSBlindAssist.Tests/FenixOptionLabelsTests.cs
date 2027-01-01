@@ -1,5 +1,5 @@
 // The Fenix options window shows the Fenix EFB's own words for each option, so a pilot reads what a
-// sighted pilot reads in the EFB. These pin the snapshot of those words (EFB bundle 3.0.0.7426): the
+// sighted pilot reads in the EFB. These pin the snapshot of those words (EFB bundle 3.0.0.8462): the
 // right count, labels scoped to their own option, descriptions whole and unescaped, and the control hints.
 using MSFSBlindAssist.Services;
 
@@ -10,11 +10,26 @@ public class FenixOptionLabelsTests
     [Fact]
     public void Table_holds_every_option_the_EFB_labels()
     {
-        Assert.Equal(125, FenixOptionLabels.All.Count);
-        Assert.Equal(34, FenixOptionLabels.All.Values.Sum(t => t.ValueLabels.Count));
+        Assert.Equal(128, FenixOptionLabels.All.Count);
+        Assert.Equal(35, FenixOptionLabels.All.Values.Sum(t => t.ValueLabels.Count));
     }
 
     [Theory]
+    [InlineData(null, false)]             // unknown: nothing to compare
+    [InlineData("", false)]
+    [InlineData(FenixOptionLabels.SourceVersion, false)]
+    [InlineData("3.0.0.8339", true)]      // a checked build the table was not taken from
+    [InlineData("3.0.0.8462 ", true)]     // exact, as the build check is
+    public void The_table_knows_when_the_running_Fenix_is_another_build(string? running, bool another)
+        => Assert.Equal(another, FenixOptionLabels.IsFromAnotherBuild(running));
+
+    [Theory]
+    [InlineData("anc_in_flight_deck_only", "ANC in Flight Deck Only")]    // new in 3.0.0.7852
+    [InlineData("window_dirt_enabled", "Window Dirt")]                    // new in 3.0.0.7852
+    [InlineData("pushover_application_key", "Pushover: API Token")]       // renamed in 3.0.0.7852
+    [InlineData("pushover_token", "Pushover: User Key")]                  // renamed in 3.0.0.7852
+    [InlineData("takeoff_shift_unit", "Length Units")]                    // renamed in 3.0.0.8283
+    [InlineData("virtual_purser_auto_safety_check_height", "Virtual Purser: Auto Safety Check Height")] // new in 3.0.0.8462
     [InlineData("encoder_acceleration_enabled", "Encoder Acceleration")]
     [InlineData("efis_baro_linking_type", "EFIS Linking: Baro")]
     [InlineData("fd_ls_sync_enabled", "EFIS Linking: FD/LS")]

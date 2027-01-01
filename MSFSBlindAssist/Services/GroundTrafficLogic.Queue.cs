@@ -23,8 +23,12 @@ internal static partial class GroundTrafficLogic
     /// <summary>Within this of the route line an aircraft is on the route.</summary>
     public const double QueueLateralMaxM = 30.0;
     public const double QueueMinAheadM = 10.0;
-    /// <summary>How far along the route the queue looks (not where one queue ends — that is the gap).</summary>
-    public const double QueueScanM = 1500.0;
+    /// <summary>
+    /// How far along the route the queue looks (not where one queue ends — that is the gap). The route the
+    /// monitor is given must reach as far (<c>GroundTrafficRouteContext.RouteAheadMaxMetres</c>): an aircraft
+    /// beyond its cut end is on no leg of it.
+    /// </summary>
+    public const double QueueScanM = 3000.0;
     /// <summary>Faster than this an aircraft is taxiing, not queued.</summary>
     public const double QueueTrafficMaxGs = 6.0;
     /// <summary>A queued aircraft points along the route, within this of the route's direction (R12).</summary>
@@ -46,8 +50,8 @@ internal static partial class GroundTrafficLogic
     public const double FastPollRangeFt = 1500.0;
     /// <summary>"Directly ahead" for the queue: within ±this of the nose.</summary>
     public const double QueueAheadConeDeg = 30.0;
-    /// <summary>The queue-moving watch looks this far ahead.</summary>
-    public const double QueueAheadRangeFt = 600.0;
+    /// <summary>The queue-moving watch looks this far ahead: feet of GAP (600 ft centre to centre for the reference widebodies it was tuned on, [TRF-12]).</summary>
+    public const double QueueAheadRangeFt = 400.0;
 
     /// <summary>One aircraft on or near the route ahead, as the queue sees it.</summary>
     /// <param name="AheadM">Along-route metres ahead of the pilot (NaN when not projected).</param>
@@ -55,8 +59,9 @@ internal static partial class GroundTrafficLogic
     /// <param name="GsKts">Its ground speed.</param>
     /// <param name="DirectionTrue">The way it points/moves (the motion model's effective direction).</param>
     /// <param name="RouteBearingDeg">True bearing of the route segment it projects onto, in route order.</param>
+    /// <param name="WasQueued">It qualified at the previous evaluation: a queued aircraft moving up is still queued.</param>
     public readonly record struct QueueCandidate(
-        double AheadM, double LateralM, double GsKts, double DirectionTrue, double RouteBearingDeg);
+        double AheadM, double LateralM, double GsKts, double DirectionTrue, double RouteBearingDeg, bool WasQueued = false);
 
     /// <summary>The pilot's own queue, whether anything holds beyond it, and how far ahead its head is.</summary>
     /// <param name="Count">Aircraft in the contiguous line the pilot is in.</param>
@@ -75,15 +80,20 @@ internal static partial class GroundTrafficLogic
     }
 
     /// <summary>
-    /// Is this aircraft queued on the route ahead? On the route (≤ 30 m), 10–1,500 m ahead, stopped
+    /// Is this aircraft queued on the route ahead? On the route (≤ 30 m), 10–3,000 m ahead, stopped
     /// or creeping (≤ 6 kt), and pointing along the route (±35°) — which leaves out crossing traffic,
     /// head-on creepers, pushbacks moving tail-first, and aircraft parked nose-in beside the route.
+    /// <para>An aircraft that WAS queued stays queued while it moves up the line at any taxi speed
+    /// (<paramref name="c"/>.WasQueued): it is still ahead of the pilot for the runway. Counted only while
+    /// at ≤ 6 kt, a line of five moving up one place at 8 kt read "Number 5, 4, 3, 2, 1" in ninety seconds
+    /// with four aircraft still ahead (OMDB, 2026-11-26). An aircraft never seen stopped on the route is
+    /// traffic taxiing ahead, not a queue.</para>
     /// </summary>
     public static bool QualifiesForQueue(QueueCandidate c)
         => !double.IsNaN(c.AheadM)
            && c.LateralM <= QueueLateralMaxM
            && c.AheadM >= QueueMinAheadM && c.AheadM <= QueueScanM
-           && c.GsKts <= QueueTrafficMaxGs
+           && (c.GsKts <= QueueTrafficMaxGs || (c.WasQueued && c.GsKts <= MaxTaxiGsKts))
            && Math.Abs(AngleDiff(c.DirectionTrue, c.RouteBearingDeg)) <= QueueAlignMaxDeg;
 
     /// <summary>
@@ -113,10 +123,20 @@ internal static partial class GroundTrafficLogic
     /// queue" only when the route ends at the takeoff runway AND the head of the pilot's own line is
     /// within <see cref="QueueAtRunwayHoldM"/> of that end (R10/R13).
     /// </summary>
+    /// <param name="inDepartureQueue">
+    /// The pilot's line has already stood at the runway hold on this route. Every queued aircraft ahead
+    /// then departs before the pilot, however far the line has moved up while the pilot sat: the 250 m
+    /// link from the pilot to its tail no longer decides who is ahead (it read "Number 1" to a pilot
+    /// 300 m behind four aircraft), and the line stays the departure queue while its head is between the
+    /// hold and the next aircraft reaching it.
+    /// </param>
     public static QueueReading ReadQueue(IEnumerable<QueueCandidate> candidates,
-        double? routeEndAheadM, bool routeEndsAtTakeoffRunway)
+        double? routeEndAheadM, bool routeEndsAtTakeoffRunway, bool inDepartureQueue = false)
     {
-        var cluster = QueueAheadOf(candidates.Where(QualifiesForQueue).Select(c => c.AheadM));
+        var ahead = candidates.Where(QualifiesForQueue).Select(c => c.AheadM).Where(d => d >= 0).ToList();
+        if (inDepartureQueue && routeEndsAtTakeoffRunway)
+            return new QueueReading(ahead.Count + 1, AtRunwayHold: true, MoreBeyond: false);
+        var cluster = QueueAheadOf(ahead);
         bool atHold = routeEndsAtTakeoffRunway
                       && routeEndAheadM is double end
                       && end - cluster.HeadAheadM <= QueueAtRunwayHoldM;
@@ -181,12 +201,12 @@ internal static partial class GroundTrafficLogic
     /// traffic in the queue cone ahead, or a pilot ROLLING (<paramref name="ownGsKts"/> at least
     /// <see cref="FastPollOwnRollingKts"/>) with any ground aircraft — parked included — directly ahead
     /// (±<see cref="QueueAheadConeDeg"/> of the nose) and within <paramref name="cautionDistFt"/>, the
-    /// monitor's own speed-scaled Caution distance (<c>CAUTION_FT</c> plus the speed lead). Parked
+    /// monitor's own speed-scaled Caution gap (<c>CAUTION_GAP_FT</c> plus the speed lead). Parked
     /// aircraft beside or behind the pilot, or further ahead, never keep it fast (L7); the slow 3 s
     /// cadence is what <c>ZONE_LEAD_SEC</c> was sized for.
     /// <para>The rolling case is PR #247 integration review Q4: a PARKED aircraft off the route is no route
     /// threat (<see cref="IsRouteThreat"/>), so it earns no "Slow down" — only "Stop", inside the fixed
-    /// 250 ft — and with only parked traffic around the sweeps stayed on the 3 s cadence: a pilot who
+    /// Warning distance (250 ft between centres then, a 50 ft gap since [TRF-12]) — and with only parked traffic around the sweeps stayed on the 3 s cadence: a pilot who
     /// missed a bend and rolled at one at 12 kt heard "Stop" at about 200 ft. At 1 s it comes within a
     /// second's travel of the line.</para>
     /// </summary>

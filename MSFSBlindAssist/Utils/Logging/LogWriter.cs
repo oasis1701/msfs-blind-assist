@@ -18,6 +18,8 @@ internal sealed class LogWriter
     private readonly Thread _thread;
     private readonly HashSet<string> _truncateOnLaunch = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _freshThisSession = new(StringComparer.OrdinalIgnoreCase);
+    // Files that keep another number of older parts than _retention. Guarded by _ioLock, like the two above.
+    private readonly Dictionary<string, int> _retentionByFile = new(StringComparer.OrdinalIgnoreCase);
     // Serializes the actual file-I/O/rotation path so the normal background RunLoop drain and the rare
     // synchronous crash/exit DrainSynchronously (called from AppDomain hooks while the writer thread may
     // still be alive after a Join timeout) can NEVER interleave a file write. Only ever held on the write
@@ -37,6 +39,8 @@ internal sealed class LogWriter
     }
 
     public void RegisterTruncateOnLaunch(string fileName) { lock (_ioLock) _truncateOnLaunch.Add(fileName); }
+    /// <summary>Keeps <paramref name="olderParts"/> rotated parts of this one file instead of the default.</summary>
+    public void RegisterRetention(string fileName, int olderParts) { lock (_ioLock) _retentionByFile[fileName] = olderParts; }
     public void Start() => _thread.Start();
     public void Enqueue(in LogEntry e)
     {
@@ -125,6 +129,7 @@ internal sealed class LogWriter
         try
         {
             string path = _resolvePath(fileName);
+            int retention = _retentionByFile.TryGetValue(fileName, out int own) ? own : _retention;
             int start = 0;
             if (_truncateOnLaunch.Contains(fileName) && _freshThisSession.Add(fileName))
             {
@@ -137,26 +142,26 @@ internal sealed class LogWriter
             {
                 sb.Append(lines[i]).Append(Environment.NewLine);
                 if (sb.Length >= _capBytes)
-                    FlushChunk(path, sb);
+                    FlushChunk(path, sb, retention);
             }
-            if (sb.Length > 0) FlushChunk(path, sb);
+            if (sb.Length > 0) FlushChunk(path, sb, retention);
         }
         catch { /* disk full / locked — drop this file's batch, never throw */ }
     }
 
-    private void FlushChunk(string path, StringBuilder sb)
+    private void FlushChunk(string path, StringBuilder sb, int retention)
     {
-        RotateIfNeeded(path);
+        RotateIfNeeded(path, retention);
         File.AppendAllText(path, sb.ToString());
         sb.Clear();
     }
 
-    private void RotateIfNeeded(string path)
+    private void RotateIfNeeded(string path, int retention)
     {
         try
         {
             if (!File.Exists(path) || !LogRotator.ShouldRotate(new FileInfo(path).Length, _capBytes)) return;
-            var plan = LogRotator.Plan(path, _retention);
+            var plan = LogRotator.Plan(path, retention);
             if (File.Exists(plan.DeleteFirst)) File.Delete(plan.DeleteFirst);
             foreach (var (from, to) in plan.Moves)
                 if (File.Exists(from)) File.Move(from, to, overwrite: true);

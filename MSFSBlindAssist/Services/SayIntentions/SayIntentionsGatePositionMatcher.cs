@@ -146,4 +146,45 @@ public static class SayIntentionsGatePositionMatcher
 
         return best;
     }
+
+    /// <summary>Of several stands the published NAME matched, the label of the one nearest
+    /// the published point, or null when none of them has a usable centre.
+    ///
+    /// The name comparison drops the word in front of a stand id, so a terminal "Gate 7"
+    /// and a general aviation "Spot 7" are one name, and a scenery may carry both. Live
+    /// KMEM, 2026-12-04: the assigned gate was "Terminal 1 Gate 7", the ramp spot stood
+    /// first in the list, and the import seated it, 1,288 m from the gate, while the
+    /// published point lay 30 m from the right stand ([SI-32]).
+    ///
+    /// NO ADMISSION TEST, unlike <see cref="Match(IReadOnlyList{GatePositionCandidate}, double, double)"/>.
+    /// There the point has to FIND a stand no name found, so a stand must reach it. Here
+    /// the name has already said which stands are meant and the point only chooses among
+    /// them, so the radius is not read and no distance is too far: the nearest namesake is
+    /// still a better answer than the first one listed.
+    ///
+    /// Strict &lt;, so an exact tie keeps the EARLIER namesake and one keypress always
+    /// yields the same stand.</summary>
+    public static string? NearestNamesake(
+        IReadOnlyList<GatePositionCandidate> namesakes, double latitude, double longitude)
+    {
+        if (namesakes == null) return null;
+
+        string? best = null;
+        double bestMetres = double.MaxValue;
+
+        foreach (var namesake in namesakes)
+        {
+            double metres = TaxiGeo.HaversineMeters(
+                namesake.Latitude, namesake.Longitude, latitude, longitude);
+            if (double.IsNaN(metres)) continue;
+
+            if (metres < bestMetres)
+            {
+                bestMetres = metres;
+                best = namesake.Label;
+            }
+        }
+
+        return best;
+    }
 }

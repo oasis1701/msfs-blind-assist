@@ -1,0 +1,18 @@
+tab|Live
+tab|Custom (selected)
+heading|Time
+/checkbox|Real time=true [dim]
+static|3:04 AM UTC+2
+static|1:04 AM UTC
+/text|Local time, hours and minutes=03:04
+button|Time 3:04 AM, less
+button|Time 3:04 AM, more
+button|Month December, previous
+button|Month December, next
+button|Day 10, previous
+button|Day 10, next
+button|Year 2026, previous
+button|Year 2026, next
+heading|Weather
+/checkbox|Live Weather=false
+/select|Weather preset=Clear skies
