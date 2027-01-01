@@ -1299,6 +1299,9 @@ public partial class TaxiGuidanceManager : IDisposable
     // Exits RetargetLandingExit could not route to this rollout. The undershoot scan skips them, or it would
     // offer the same earlier exit again after every cooldown. Cleared at both rollout entries.
     private readonly HashSet<int> _rolloutUnroutableExitNodes = new();
+    // The exit the pilot picked on the roll (TryRetargetActiveRolloutExit): while it is the target, the undershoot
+    // scan offers no earlier one. Cleared at both rollout entries.
+    private int? _rolloutPilotPickNodeId;
     // Timestamp of the last handoff declined because the re-routed path re-crossed
     // the landing runway (RolloutRunwayReCrossing). DateTime.MinValue = no decline
     // yet this rollout. See ROLLOUT_CROSSING_RETRY_FLOOR_SEC for why this exists.

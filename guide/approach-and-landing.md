@@ -442,7 +442,7 @@ When BA has to switch to another exit, it only ever picks one short of the hold 
 
 ### Changing your exit on the rollout {#land-callouts-repick}
 
-If ATC changes your exit while you are rolling out ("turn right at Hotel"), open the Landing Exit Planner (Input Shift+X), pick the new exit and choose Plan Exit. BA switches guidance to it: *"New exit, taxiway H, 600 metres ahead."* You can tick a LAHSO here too, and BA adds *"Land and hold short of runway 27."* A LAHSO you planned before landing stays in force; it cannot be cancelled on the roll.
+If ATC changes your exit while you are rolling out ("turn right at Hotel"), open the Landing Exit Planner (Input Shift+X), pick the new exit and choose Plan Exit. BA switches guidance to it: *"New exit, taxiway H, 600 metres ahead."* BA then stays with the exit you picked and does not take an earlier one by itself. You can tick a LAHSO here too, and BA adds *"Land and hold short of runway 27."* A LAHSO you planned before landing stays in force; it cannot be cancelled on the roll.
 
 BA refuses a change it cannot safely follow, says why, and keeps your current exit:
 
@@ -459,7 +459,7 @@ During the middle of the rollout, the tone keeps you on runway heading and quiet
 - *"Too fast for taxiway B7. Continue to taxiway B9, 500 metres."*: at the turn point you were too fast to take B7. Do not turn. BA has switched to the next exit you can reach and restarted the countdown. The sentence may end with *"Slow down."*.
 - *"Taxiway B7, too fast to turn. Slow down."*: you are too fast for the exit and there is no other exit ahead. Brake. Do not try the turn at that speed.
 - *"Missed taxiway B7. Retargeting taxiway B9, 500 metres ahead."*: you rolled past the exit. BA is now guiding you to the next one ahead. It never sends you to an exit behind you, and never back across the runway you just landed on. If you had started to turn, the sentence includes *"Straighten."*: straighten up along the runway first.
-- *"Taking earlier exit, taxiway B5, 300 metres ahead."*: you slowed down sooner than expected and there is a reachable exit before the one you planned. BA has switched to it. If you prefer the planned exit, you will need to stop guidance and taxi there yourself.
+- *"Taking earlier exit, taxiway B5, 300 metres ahead."*: you slowed down sooner than expected and there is a reachable exit before the one you planned. BA has switched to it. If you prefer the planned exit, pick it again in the Landing Exit Planner (Input Shift+X) and choose Plan Exit; BA then stays with it.
 - *"Missed taxiway B7. No reachable exit remaining."* or *"Too fast for taxiway B7. No reachable exit remaining."*: there is no exit ahead that BA can route you to. The runway-end countdown starts.
 - *"Missed last exit on runway 27L."*: you passed the last exit. The runway-end countdown starts.
 - *"Continue rolling to taxiway B7, 400 metres ahead."*: you slowed or stopped well short of your exit. Keep rolling to it at taxi speed.
