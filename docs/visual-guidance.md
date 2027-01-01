@@ -321,7 +321,8 @@ Desired pitch = the learned trim − the target descent angle, rate limited at t
 `MaxPitchRateDegPerSec`, within ±12°.
 
 - The learned trim (`VisualGuidanceTrimLearner`) is the aircraft's pitch minus its flight path angle
-  (atan(vertical speed / ground speed), smoothed over 1 s), smoothed over 6 s, so a push or a pull
+  (atan(vertical speed / ground speed), the true vertical speed, `VELOCITY WORLD Y`, never the
+  indicated one, smoothed over 1 s), smoothed over 6 s, so a push or a pull
   barely moves it. The first update at 40 kt or more sets it; before that one fixed value stands
   in (`STARTING_LEVEL_ATTITUDE_DEG`, 6°, no aircraft's own). The live angle of attack is not used, nor the vertical speed's
   rate of change (VG-25): the old law built on them moved the command away from a pilot who
