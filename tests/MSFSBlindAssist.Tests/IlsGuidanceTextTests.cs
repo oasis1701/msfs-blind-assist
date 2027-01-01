@@ -1,9 +1,8 @@
 // IlsGuidanceText: the wording of output Ctrl+I. One course per report, the chart's (the
-// runway's ILSCourseMag); a localizer, LDA or IGS ends with its course, not "Runway
-// heading", with no glideslope words when it has none (only an IGS says "No glideslope.");
-// the far side of the threshold gives
-// distance, range and fitting advice; every number reads with a dot under a comma-decimal
-// Windows format.
+// runway's ILSCourseMag); a localizer, LDA or IGS says its own course, on and off the
+// centerline, never "Runway heading", with no glideslope words when it has none (only an IGS
+// says "No glideslope."); the far side of the threshold gives distance, range and fitting
+// advice; every number reads with a dot under a comma-decimal Windows format.
 
 using System.Globalization;
 using MSFSBlindAssist.Database.Models;
@@ -86,7 +85,7 @@ public class IlsGuidanceTextTests
     // ---- Localizer, LDA, IGS ------------------------------------------------------------
 
     [Fact]
-    public void A_localizer_says_no_glideslope_and_its_course_once()
+    public void A_localizer_ends_with_its_course_and_has_no_glideslope_part()
     {
         // The same shape as an ILS report: the course where the runway heading would be, said
         // once; "Localizer" already means no glideslope, so nothing says so again.
@@ -96,12 +95,33 @@ public class IlsGuidanceTextTests
     }
 
     [Fact]
-    public void A_localizer_off_centerline_says_no_glideslope_before_the_intercepts()
+    public void A_localizer_off_centerline_says_its_course_before_the_intercepts()
     {
-        string text = IlsGuidanceText.OffCenterline(Localizer(), 152, 12.5, 1.5, 4, left: true, null, 100, 115, 130);
+        string text = IlsGuidanceText.OffCenterline(Localizer(), 152, 12.5, 1.5, 4, left: true, 140, 100, 115, 130);
 
         Assert.Equal("12.5 nautical miles from threshold, 1.5 nautical miles left of centerline, 4 degrees left of centerline. " +
+                     "Localizer course 152. " +
                      "Fly heading 100 for 60 degree intercept, 115 for 45 degree intercept, or 130 for 30 degree intercept.", text);
+    }
+
+    [Fact]
+    public void An_igs_off_centerline_says_its_glideslope_then_its_course()
+    {
+        string text = IlsGuidanceText.OffCenterline(Igs(), 89, 8.0, 1.5, 11, left: false, 60, 30, 45, 60);
+
+        Assert.Equal("8.0 nautical miles from threshold, 1.5 nautical miles right of centerline, 11 degrees right of centerline. " +
+                     "60 feet above glideslope. IGS course 89. " +
+                     "Fly heading 030 for 60 degree intercept, 045 for 45 degree intercept, or 060 for 30 degree intercept.", text);
+    }
+
+    [Fact]
+    public void An_ils_off_centerline_says_no_runway_heading()
+    {
+        string text = IlsGuidanceText.OffCenterline(Ils(), 172, 12.5, 1.5, 4, left: true, -120, 112, 127, 142);
+
+        Assert.Equal("12.5 nautical miles from threshold, 1.5 nautical miles left of centerline, 4 degrees left of centerline. " +
+                     "120 feet below glideslope. " +
+                     "Fly heading 112 for 60 degree intercept, 127 for 45 degree intercept, or 142 for 30 degree intercept.", text);
     }
 
     [Fact]

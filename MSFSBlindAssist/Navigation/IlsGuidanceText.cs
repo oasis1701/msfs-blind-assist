@@ -15,17 +15,19 @@ namespace MSFSBlindAssist.Navigation;
 /// heading" an ILS report ends with and the extension heading are that course too; before
 /// 2026-11-02 they came from the sim's live variation and could differ from it.</para>
 ///
-/// <para>Every report has the same shape. Where an ILS ends "Runway heading 171.", a
-/// localizer, LDA or IGS ends "Localizer course 152.", named by
-/// <see cref="LandingAidText.Name"/> as the EFB names it (EFB-13): an LDA or IGS course is not
-/// the runway's. An aid without a glideslope gets no deviation (ESST 16 used to get one off a
-/// default 3 degree slope) and no "no glideslope" either, by the EFB's no-redundancy rule:
+/// <para>On the centerline an ILS ends "Runway heading 171.", where a localizer, LDA or IGS
+/// ends "Localizer course 152.", named by <see cref="LandingAidText.Name"/> as the EFB names it
+/// (EFB-13): an LDA or IGS course is not the runway's. Off the centerline those three say their
+/// course before the intercept headings, so the pilot hears why there is no glideslope part; an
+/// ILS says no runway heading there. An aid without a glideslope gets no deviation (ESST 16
+/// used to get one off a default 3 degree slope) and no "no glideslope" either, by the EFB's
+/// no-redundancy rule:
 /// "Localizer" already means none, and an LDA normally has none. Only an IGS, which normally
 /// has one, says "No glideslope." when it hasn't, as <see cref="LandingAidText.Describe"/>
-/// does. The course is said once. Tried and dropped on 2026-11-02 at the owner's word: an
-/// opening "Localizer 108.70, course 152." line (broke the shape, said the course twice) and
-/// "No glideslope." on every localizer ("we sorta know that"). The frequency is Output N's
-/// and the EFB's to give.</para>
+/// does. The course is said once. Tried and dropped while writing #338: an opening
+/// "Localizer 108.70, course 152." line (broke the shape, said the course twice) and
+/// "No glideslope." on every localizer. The frequency is Output N's and the EFB's to
+/// give.</para>
 ///
 /// <para>On the far side of the threshold the report gives the distance and the range
 /// warning too. Inside the aid's published range it says the heading to extend outbound;
@@ -100,17 +102,19 @@ public static class IlsGuidanceText
            $"{Nm(distanceToThresholdNm)} nautical miles from threshold, on centerline." +
            $"{Glideslope(ils, glideslopeDeviationFeet)} {Closing(ils, courseMag)}";
 
-    /// <summary>Off centerline, with the three intercept headings.</summary>
+    /// <summary>Off centerline, with the three intercept headings. A localizer, LDA or IGS says
+    /// its course before them ("Localizer course 152."); an ILS does not.</summary>
     public static string OffCenterline(ILSData ils, int courseMag, double distanceToThresholdNm,
         double distanceToCenterlineNm, double angularDeviationDeg, bool left, double? glideslopeDeviationFeet,
         double heading60, double heading45, double heading30)
     {
         string side = left ? "left" : "right";
+        string course = NamesItsCourse(ils) ? $" {AidCourse(ils, courseMag)}" : "";
         return $"{RangeWarning(ils, distanceToThresholdNm)}" +
                $"{Nm(distanceToThresholdNm)} nautical miles from threshold, " +
                $"{Nm(distanceToCenterlineNm)} nautical miles {side} of centerline, " +
                $"{angularDeviationDeg.ToString("F0", Inv)} degrees {side} of centerline." +
-               $"{Glideslope(ils, glideslopeDeviationFeet)} " +
+               $"{Glideslope(ils, glideslopeDeviationFeet)}{course} " +
                $"Fly heading {Heading(heading60)} for 60 degree intercept, " +
                $"{Heading(heading45)} for 45 degree intercept, " +
                $"or {Heading(heading30)} for 30 degree intercept.";
@@ -118,8 +122,11 @@ public static class IlsGuidanceText
 
     private static string Closing(ILSData ils, int courseMag)
         => NamesItsCourse(ils)
-            ? $"{PlainName(ils)} course {courseMag.ToString(Inv)}."
+            ? AidCourse(ils, courseMag)
             : $"Runway heading {Heading(courseMag)}.";
+
+    private static string AidCourse(ILSData ils, int courseMag)
+        => $"{PlainName(ils)} course {courseMag.ToString(Inv)}.";
 
     private static string PlainName(ILSData ils)
         => LandingAidText.Name(ils.HasGlideslope, ils.Type, withCategory: false);
