@@ -211,6 +211,21 @@ public class RunwayWatchScopeTests
         => Assert.Equal(RunwayWatchMode.Vacating, RunwayWatchScopes.Resolve(Inputs(TaxiGuidanceState.Taxiing,
             under: new[] { "09" }, landingExit: true, landingRunway: "27", gs: 12)).Mode);
 
+    // Landed on 30L at OMDB and turning off far down it, the pilot heard "Runway 12R: no traffic seen on the runway or on
+    // final." (2026-12-27): the pavement names a runway by its nearer end, and that is never the end landed on by then.
+    [Theory]
+    [InlineData(TaxiGuidanceState.Taxiing, true, 12.0)]           // turning off
+    [InlineData(TaxiGuidanceState.Taxiing, true, 0.0)]            // stopped on it on the exit route
+    [InlineData(TaxiGuidanceState.LandingRollout, false, 0.0)]    // stopped on it in the rollout
+    public void The_runway_landed_on_keeps_the_name_it_was_landed_on_by(TaxiGuidanceState state, bool landingExit, double gs)
+        => Assert.Equal("27", Assert.Single(RunwayWatchScopes.Resolve(Inputs(state,
+            under: new[] { "09" }, landingExit: landingExit, landingRunway: "27", gs: gs)).Runways).Designator);
+
+    [Fact]
+    public void Another_runway_is_named_by_its_nearer_end()
+        => Assert.Equal("22", Assert.Single(RunwayWatchScopes.Resolve(Inputs(TaxiGuidanceState.Taxiing,
+            under: new[] { "22" }, landingExit: true, landingRunway: "27", gs: 12)).Runways).Designator);
+
     [Fact]
     public void A_different_runway_on_the_landing_exit_route_is_on_the_runway()
     {
@@ -280,8 +295,8 @@ public class RunwayWatchScopeTests
 
     // ── The first status re-armed on entering the runway (PR #247 final review H2) ────────────
     // A status queued at a hold or while vacating can be cut off by the very instruction that moved
-    // the pilot ("Continuing.", "Entering Runway 27L…", the backtrack instruction, "Lined up.
-    // Activating takeoff assist.", or stopping after a landing exit), and its latches already marked
+    // the pilot ("Continuing.", "Entering Runway 27L…", the backtrack instruction, "Lined up,
+    // Runway 27L. Hold position.", or stopping after a landing exit), and its latches already marked
     // every occupant and final known — so the SAME watch changing from a queuing mode into an
     // interrupting one re-arms it once, spoken only if something is on the runway or on short final.
 

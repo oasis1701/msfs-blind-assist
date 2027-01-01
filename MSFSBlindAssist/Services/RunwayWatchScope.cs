@@ -60,7 +60,8 @@ public sealed record RunwayWatch(IReadOnlyList<WatchedRunway> Runways, RunwayWat
 /// ground speed, null when not known) tell turning off the runway just landed on
 /// (<see cref="RunwayWatchMode.Vacating"/>) from stopping on it; <see cref="LandingRunway"/> — the
 /// designator of that runway (the landing rollout's runway), null when there is none — is the ONLY
-/// runway that can be Vacating, so a parallel the exit route crosses is on the runway and interrupts;
+/// runway that can be Vacating, so a parallel the exit route crosses is on the runway and interrupts, and
+/// it is spoken by this name, not by the end the aircraft is nearer to;
 /// <see cref="VacatingRunwayKey"/> — the key (<see cref="RunwayWatchScopes.RunwayKey"/>) of the runway
 /// that was Vacating on the previous evaluation, or null — gives that mode hysteresis, scoped to that
 /// one runway only, so an ordinary deceleration through the turn does not flip it tick by tick, and a
@@ -203,7 +204,9 @@ public static class RunwayWatchScopes
                 && input.OwnGroundSpeedKts is double gs
                 && (gs >= VacatingMinGsKts
                     || (gs >= VacatingHoldGsKts && key == input.VacatingRunwayKey));
-            Watch(new[] { d }, vacating ? RunwayWatchMode.Vacating : RunwayWatchMode.OnRunway, intent: false);
+            // The pavement gives the nearer end's name; the runway landed on keeps the one the pilot landed on.
+            Watch(new[] { landingKey != null && key == landingKey ? RouteRunwayCrossings.NormalizeDesignator(input.LandingRunway!) : d },
+                vacating ? RunwayWatchMode.Vacating : RunwayWatchMode.OnRunway, intent: false);
         }
 
         string? identity = intentKeys.Count > 0 ? string.Join(",", intentKeys) : null;

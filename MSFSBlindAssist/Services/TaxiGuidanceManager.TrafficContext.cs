@@ -40,9 +40,9 @@ public sealed class GroundTrafficRouteContext
     public bool IsLandingExit { get; init; }
 
     /// <summary>
-    /// While <see cref="IsLandingExit"/>: the designator of the runway being vacated — the runway the
-    /// landing rollout was flown on (<c>Runway.RunwayID</c>). Null otherwise, and null when that runway
-    /// carries no designator. The runway watch lets ONLY this runway be Vacating (PR #247 final review H4).
+    /// In the landing rollout and while <see cref="IsLandingExit"/>: the designator of the runway landed
+    /// on (<c>Runway.RunwayID</c>). Null otherwise, and null when that runway carries no designator. The
+    /// runway watch lets ONLY this runway be Vacating (PR #247 final review H4), and calls it by this name.
     /// </summary>
     public string? LandingRunway { get; init; }
 
@@ -103,7 +103,9 @@ public partial class TaxiGuidanceManager
             // landed on, after any re-plan) and cleared only by StopGuidance; LoadRoute, which clears
             // _isLandingExitRoute at every hand-off re-route before the rollout re-sets it, never touches
             // it — so for the whole landing-exit route it names the runway being vacated.
-            string? landingRunway = landingExit && !string.IsNullOrWhiteSpace(_rolloutRunway?.RunwayID)
+            // In the rollout itself it only names the runway (stopped on it): Vacating needs the exit route.
+            string? landingRunway = (landingExit || _state == TaxiGuidanceState.LandingRollout)
+                                    && !string.IsNullOrWhiteSpace(_rolloutRunway?.RunwayID)
                 ? _rolloutRunway!.RunwayID
                 : null;
 

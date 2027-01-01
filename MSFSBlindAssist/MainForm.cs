@@ -917,6 +917,9 @@ public partial class MainForm : Form
         // While the landing assist's rollout centerline cue runs, exit guidance pauses its own tone on the runway.
         taxiGuidanceManager.CenterlineCueEngagedProvider = () => flareAssistManager?.IsRolloutEngaged ?? false;
 
+        // GSX speaks its own pushback, so taxi guidance does not say "Moving backwards." over it.
+        taxiGuidanceManager.GsxPushbackProvider = () => BackwardsMovement.IsGsxPushback(_gsxService?.Services);
+
         // Same token as the Where-Am-I graph, so a GSX publish re-letters the inferred concourses
         // too. Asked on every monitor sample, so it must stay as cheap as GateListVersion.
         surroundingsCache.VersionSupplier = GateListVersion;

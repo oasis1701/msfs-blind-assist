@@ -2228,3 +2228,27 @@ A harness lesson: isolate a new check before reading an A/B with it. The same ha
 Three builds, the six modes above, 10 shards each: the PR as authored, the same app under the new harness, and the fixed app under the new harness. The harness now takes an end pass only where the graph has a hold line of that runway on each side of it, within 200 m of where the track changes side (`DepartureRig.HoldLineOnEachSide`): before, any change of side up to 150 m beyond an end answered a stop or a "Crossing" call naming that runway. The app holds an end crossing at its near line or not at all, keeps an entry of the runway from the far line as a passage of its own, and the briefing runs its hold pass without end crossings ([HLD-27](invariants/runway-end-crossings.md#hld-27), [HLD-28](invariants/runway-end-crossings.md#hld-28)).
 
 All three builds give the same 8,835 finding lines, line for line, over 20,614 `CODES` lines and 10,115 routes, none changed. `HOLD_FOR_RUNWAY_END` is 34 on each (the 32 above and the two KABQ Turn-pick flights), so the stricter check takes every end crossing flown. No flight of the sweep has a recalculated route that starts at a near line, or an entry of the runway from a far line: those two fixes are pinned by unit tests alone (`RunwayEndCrossingHoldTests`). The KBOS trace above is the same 715 lines on the PR as authored and on the fixed app.
+
+## "Slow for sharp turn." ten seconds out (2026-12-24, 100 busiest fs2024 airports, plain navdata)
+
+`taxi wrongturn missedexit departures` on one build that also held the straight-on route, a change of its own that this change does not need, the advice before a sharp turn at 6 s against 10 s ([RTE-41](invariants/taxi-position.md#rte-41)). No route changed. The harness's pilot obeys the advice, so flights differ in time: `CROSSING_CALLED_NO_RUNWAY` 87 → 86, `HOLD_FAR_BEFORE_RUNWAY` 54 → 52, `HOLD_LINE_CALL_REPEATED` 188 → 192, `HOLD_STOP_ON_RUNWAY_PAVEMENT` 30 → 29, `OFF_ROUTE_WARNING_ON_ROUTE` 46 → 47, `RUNWAY_CROSSED_UNANNOUNCED` 1,127 → 1,125, `TAXI_NOT_ARRIVED` 5 → 4, `TAXI_OFF_PAVEMENT` 1,343 → 1,342, `TAXI_RECALC_WHILE_FOLLOWING` 212 → 204, `TURN_ADVANCE_OTHER_WAY` 337 → 345, `WRONG_TURN_REROUTED_HELD` 4 → 3, `WRONG_TURN_REROUTED_NO_RUNWAY` 7 → 6, `WRONG_TURN_SILENT` 14 → 15, `WRONG_TURN_WARNED` 377 → 378.
+
+At OTHH (the flight behind the change, an A350 at 17 kt; the harness's pilot, who brakes as told) the advice came 3.5 s before "Sharp right now" with the 6 s and 7.8 s before it with the 10 s. At a steady speed the 10 s are 4.8 s before it.
+
+### Said once for a turn (2026-12-24, review)
+
+The advice came again after its 8 s cooldown while the aircraft was still above 8 kt. Worked out for a pilot who answers half a second after the call and brakes to 7 kt (`RouteAheadTests`, seconds before the "… now"):
+
+| speed | 0.7 m/s² | 0.8 m/s² | 0.9 m/s² |
+|---|---|---|---|
+| 15 kt | 10.2 | 10.6 | 10.9 |
+| 17 kt | 11.2 | 11.9 | 12.4 |
+| 20 kt | 11.2 and **3.2** | 12.3 and **4.3** | 13.2 |
+| 25 kt | 9.3 and **1.2** | 12.0 and **3.9** | 13.7 and **5.6** |
+| 28 kt | 8.0 | 9.8 and **1.7** | 13.0 and **4.9** |
+
+The bold ones are the repeats now left out: it is said again only above 12 kt with more than 3 s to go to the "… now", or once the aircraft has been below 5 kt ([RTE-41](invariants/taxi-position.md#rte-41); this second case, and the first advice for a junction no longer waiting out the cooldown, came after the runs below and were not flown).
+
+Heard in the harness too, in 24 flights traced at KATL, KDFW, EHAM and OTHH. KDFW to Parking 27 (`KDFW:taxi:7`): the repeat 1.2 s before "Slight left now, taxiway C.", which without it is "Sharp left now, taxiway C.". KATL to A 29 (`KATL:taxi:3`): the repeat 1.2 s before "Sharp left now.". Both are gone. A third flight (KDFW to B 33) now hears "Slow for turn." for its next turn, which the repeat's cooldown had kept back; the other 21 speak the same.
+
+The four modes above flown again, this branch before and after: 7,352 flights, no route changed. `RUNWAY_CROSSED_UNANNOUNCED` 1,135 → 1,137, `TAXI_OFF_PAVEMENT` 1,395 → 1,394, `TAXI_RECALC_WHILE_FOLLOWING` 220 → 219, `TURN_ADVANCE_OTHER_WAY` 347 → 351, `WRONG_TURN_WARNED` 381 → 376, `WRONG_TURN_SILENT` 15 → 16. The one new silent wrong turn (YPDN, Parking 215) is not new to the app: the harness turns off only within 4 m of the junction, and before, that flight passed it further out and never made the wrong turn.

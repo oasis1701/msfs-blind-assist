@@ -660,7 +660,7 @@ static double TaxiPlanBearing(double la1, double lo1, TaxiNode n)
 static double TaxiPlanBearingN(TaxiNode a, TaxiNode b) => TaxiPlanBearing(a.Latitude, a.Longitude, b);
 
 // The hold-short nodes an incursion-guard call can be about — "Crossing <name>." or "Passing the <name> hold line.",
-// <name> being a node's HoldShortName ("runway" when it has none) — every such node within the guard's 40 m (45 m
+// <name> being a node's HoldShortName ("runway" when it has none), its runway called by either end — every such node within the guard's 40 m (45 m
 // here: the guard measures with its own fast distance), nearest first. Navdata often draws one line as two nodes a
 // few metres apart, so the call is about one of them, not necessarily the nearest. Null for anything else
 // ("Crossing taxiway Y6." names no hold). Every sentence of the frame's one utterance is tried, so a hold-line
@@ -677,6 +677,12 @@ static (List<TaxiNode> nodes, string call, bool crossing)? HoldLineCall(TaxiGrap
         {
             if (n.Type != TaxiNodeType.HoldShort && n.Type != TaxiNodeType.ILSHoldShort) continue;
             string spoken = string.IsNullOrEmpty(n.HoldShortName) ? "runway" : n.HoldShortName;
+#if !OLDAPP
+            // The guard calls a runway by the end the route used (RouteRunwayCrossings.AsTheRouteNames), the
+            // node by the end nearer to it: the same line under either.
+            foreach (string end in RouteRunwayCrossings.ExtractRunwayDesignators(name))
+                spoken = RouteRunwayCrossings.AsTheRouteNames(null, "Runway " + end, spoken);
+#endif
             if (!string.Equals(spoken, name, StringComparison.Ordinal)) continue;
             double d = TaxiGraph.CalculateDistanceMeters(lat, lon, n.Latitude, n.Longitude);
             if (d < 45) nodes.Add((n, d));
@@ -3963,13 +3969,14 @@ sealed class CountdownTiming
 /// in the same frame as its "… now" is dropped by the app, so it was never heard and does not count.
 /// An advance notice whose side (left, right or "continue") is not the side of the "… now" that follows
 /// it is TURN_ADVANCE_OTHER_WAY ("In 120 metres, continue onto taxiway L." then "Sharp left now").
+/// "In 80 metres, turn back onto taxiway C." names no side.
 /// </summary>
 sealed class TurnTiming
 {
     private const double RoomM = 150;
     private static readonly System.Text.RegularExpressions.Regex Now = new(@"^(?:Turn )?(?:Sharp |Slight )?(left|right) now\b",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-    private static readonly System.Text.RegularExpressions.Regex Advance = new(@"^In [^,]+, (?:sharp |slight )?(left|right|continue)\b",
+    private static readonly System.Text.RegularExpressions.Regex Advance = new(@"^In [^,]+, (?:sharp |slight )?(left|right|continue|turn back)\b",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     // "Taxiway M." on joining a taxiway: a "continue onto taxiway M" notice has no "… now" of its own, and is done.
     private static readonly System.Text.RegularExpressions.Regex Joined = new(@"^Taxiway \S+\.$",
@@ -3987,6 +3994,7 @@ sealed class TurnTiming
                 {
                     _advanceSide = am.Groups[1].Value.ToLowerInvariant(); _advanceText = s;
                     if (_advanceSide != "continue") _advance = true;
+                    if (_advanceSide == "turn back") _advanceSide = null;
                 }
                 else if (Joined.IsMatch(s) && _advanceSide == "continue") _advanceSide = null;
                 else if (Now.Match(s) is { Success: true } nm)

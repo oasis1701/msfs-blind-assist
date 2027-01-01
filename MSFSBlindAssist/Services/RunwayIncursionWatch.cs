@@ -356,6 +356,18 @@ public static class RunwayIncursionWatch
     public static bool IsPlannedLineLeftBehind(bool behind, bool calledACrossing, bool guardedRunwayStillAhead)
         => behind && !(calledACrossing && guardedRunwayStillAhead);
 
+    /// <summary>How far apart two hold lines of one name may lie and still be one place to the pilot.</summary>
+    public const double TwinLineMetres = 100.0;
+
+    /// <summary>
+    /// Whether a planned hold line is the second of two painted one behind the other under one name (a CAT I and a
+    /// CAT II/III line), the first of them already said as passed. OTHH 16R at L7, 2026-12-25: "Passing the runway
+    /// 16R at L7 hold line." came twice, the second as the guard's 10 s cooldown ran out. Only the passing sentence
+    /// asks this: a crossing and a warning are always said.
+    /// </summary>
+    public static bool IsTwinOfPassedLine(string name, string passedName, double metresApart)
+        => metresApart <= TwinLineMetres && string.Equals(name, passedName, StringComparison.Ordinal);
+
     /// <summary>
     /// Whether the crossing a planned hold line guards is still to come: the aircraft is on
     /// <paramref name="guardedRunway"/>'s pavement now, or the route from the segment being flown runs onto
