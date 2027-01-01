@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MSFSBlindAssist.Utils.Logging;
 
 namespace MSFSBlindAssist.Database;
@@ -66,5 +67,35 @@ public static class NavdataReaderConfig
             Log.Warn("Database", $"Could not read the navdatareader config at {path}: {ex.Message}");
             return false;
         }
+    }
+
+    private static readonly Regex FilterLine =
+        new(@"^IncludeAirportIcaoFilter=.*$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The config text with <c>IncludeAirportIcaoFilter</c> set to <paramref name="idents"/>,
+    /// for the airport update (<see cref="PartialAirportUpdater"/>). Pure:
+    /// <c>AirportUpdateRequestTests</c>.
+    /// Throws when the line is missing or appears more than once: a config that cannot be
+    /// filtered must not be run, because the build would read every airport in the sim and
+    /// the "quick" update would take as long as a full one while claiming otherwise.
+    /// Every other line is left exactly as shipped (the World of Jetways exclusion
+    /// included), so a filtered build makes the same choices for an airport as a full one.
+    /// </summary>
+    public static string WithAirportFilter(string configText, IReadOnlyCollection<string> idents)
+    {
+        if (idents.Count == 0)
+            throw new ArgumentException("No airports to filter on.", nameof(idents));
+
+        var matches = FilterLine.Matches(configText);
+        if (matches.Count != 1)
+            throw new InvalidOperationException(
+                $"navdatareader.cfg has {matches.Count} IncludeAirportIcaoFilter lines, expected exactly one.");
+
+        // Keep the line's own ending (the shipped file may be CRLF): the multiline $ stops
+        // before \n, so a trailing \r is part of the match.
+        string original = matches[0].Value;
+        string ending = original.EndsWith('\r') ? "\r" : "";
+        return FilterLine.Replace(configText, "IncludeAirportIcaoFilter=" + string.Join(",", idents) + ending, 1);
     }
 }
