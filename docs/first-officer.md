@@ -1,6 +1,6 @@
 # First Officer Automation
 
-Screen-reader First Officer (flows + checklists) for the PMDG 777, PMDG 737 NG3, Fenix A320, FlyByWire A380, FlyByWire A32NX, iFly 737 MAX8, HeadwindSim A330-900neo, TFDi MD-11, BlueBird 757-200 and iniBuilds A350. This is the detailed reference (the 757's profile is described in [docs/b757.md](b757.md#first-officer), and the 757's own rules load with its code). Its rules load with the code from `.claude/rules/first-officer.md` (shared: flows, checklists, the window), `first-officer-automation.md` (auto-flaps, the auto-autopilot, the 10,000 ft lights, the transition altimeters; split out 2026-10-18), `first-officer-boeing.md` (PMDG 777/737, iFly 737 MAX8, centre fuel pumps) and `first-officer-airbus.md` (Fenix, FBW A32NX/A380, Headwind A330, iniBuilds A350); their full texts are in `docs/invariants/` under the same names. The per-aircraft in-sim test plans (`docs/*-first-officer-test-plan.md`) were removed before merge, once the owner had passed every check in them (2026-10-20); a test plan or one of its Parts named in an older comment, design note or commit message is in those files, last present at commit `411f157cf`.
+Screen-reader First Officer (flows + checklists) for the PMDG 777, PMDG 737 NG3, Fenix A320, FlyByWire A380, FlyByWire A32NX, iFly 737 MAX8, HeadwindSim A330-900neo, TFDi MD-11, BlueBird 757-200, iniBuilds A300-600 and iniBuilds A350. This is the detailed reference (the 757's profile is described in [docs/b757.md](b757.md#first-officer), and the 757's own rules load with its code). Its rules load with the code from `.claude/rules/first-officer.md` (shared: flows, checklists, the window), `first-officer-automation.md` (auto-flaps, the auto-autopilot, the 10,000 ft lights, the transition altimeters; split out 2026-10-18), `first-officer-boeing.md` (PMDG 777/737, iFly 737 MAX8, centre fuel pumps), `first-officer-airbus.md` (Fenix, FBW A32NX/A380, Headwind A330, iniBuilds A350) and `first-officer-a300.md` (iniBuilds A300); their full texts are in `docs/invariants/` under the same names. The per-aircraft in-sim test plans (`docs/*-first-officer-test-plan.md`) were removed before merge, once the owner had passed every check in them (2026-10-20); a test plan or one of its Parts named in an older comment, design note or commit message is in those files, last present at commit `411f157cf`.
 
 ## Overview
 
@@ -610,6 +610,34 @@ pressure ([B757-61]); the center-pump ON gate sits at `Bbs757FoActionExecutor.Di
 ([B757-62]); the 400 ft push says only what a press did ([B757-63]). Every mechanism, spoken
 string and measurement: [docs/b757.md](b757.md#first-officer).
 
+**iniBuilds A300-600 First Officer (PR #300):** a profile of its own, `FirstOfficer/A300/`, built from
+iniBuilds' Simplified Procedures (A300 MSFS Manual, pages 29 to 46); every position is the target
+iniBuilds' own MSFS checklist (`Airbus_A300_Checklist.xml`) tests. Fourteen flows: Power Up,
+Preflight, Before Start, Engine Start (engine 2 then 1, each fuel lever at 20 % N2; a light-up
+timeout turns the starter off and stops), After Start, Before Takeoff and Line Up (the card's
+below-the-line), After Takeoff, Descent, Approach (ignition CONT RELIGHT, as the card says),
+Landing, After Landing, Parking and Securing. Writes go only through the A300's own panel rows
+(`IniA300Definition.FoApply`, [FO300-1]); as on the MD-11, a write quiets only its own switch's
+lights and call-out for 5 s, so the First Officer is the one voice for what it did while every
+other light, and the master warning and caution, still speak; only a system test quiets every
+light for its run ([FO300-2]). Flows and action groups are built from one list of lines
+(`A300FoLine`), so they cannot drift. The read-backs are the cockpit's Normal Checklist card,
+every line, with live values where it leaves a blank, and the fleet's "Start ACARS" last in the
+Before Start Checklist. Every system test reports pass or fail from the lights it lights: the fire
+handles and squibs, the cargo smoke lights, the master warning for the gear warning and takeoff
+warning tests, the master warning staying dark for the takeoff config test, and the light power
+for the annunciator test; a light already lit before its press never counts. The takeoff flaps
+and the landing autobrake are the Captain's; the First Officer raises the flaps after landing, on
+the ground only. Power Up and Securing open with the ground and engines-stopped guards, Parking
+with the ground guard; Parking stops before the fuel levers unless the APU or external power can
+take the electrics and turns the pumps off only once both engines read stopped; Securing waits
+for the APU to wind down (its ECAM speed below 10 %, up to 150 s) before the batteries; the ticks
+that cut the fuel levers, pumps, IRS or batteries carry the same guards ([FO-25]). The two starter
+lines latch on the engine running, and a stopped Engine Start puts back a starter the flow switched
+on over a fuel lever read off ([FO300-3]). The universal automation engages the autopilot by
+pressing AP 1 from a known off, 3 s apart, and confirms it on the AP lights. Diagnostics: debug.log
+category `A300 FO` (each write and its read-back, each test's result).
+
 **Architecture — everything aircraft-specific is injected via `IFoProfile<TExec,TState>`.** The form is identical across aircraft; the profile (`FirstOfficer/Pmdg777FoProfile.cs`, `FirstOfficer/PMDG737/Pmdg737FoProfile.cs`) supplies the executor, state evaluator, checklist + flow data, auto/phase managers, window title, and the data-manager binding. Generic engine pieces: `ChecklistManager` (toggle / auto-detect / revert), `FlowManager` (step runner + events), `FlightPhaseMonitor`, `FOAutoManager`; per-aircraft: `AircraftActionExecutor` (PMDG switch dispatch), `AircraftStateEvaluator` (reads PMDG data fields), `PMDG7x7ChecklistDefinitions`, `PMDG7x7FlowDefinitions`. Interfaces live in `FirstOfficer/IFo*.cs`; models in `FirstOfficer/Models/` (`ChecklistItem`, `ChecklistGroup`, `FlowDefinition`, `FlowStep`).
 
 **Two-layer checklist model (per aircraft):**
@@ -965,7 +993,7 @@ latched ids explicitly so a third cannot appear silently.
 
 When MSFSBA or the First Officer window starts with the aircraft already flying, or a flight is
 loaded in the air, every checklist from power-up through After Takeoff (action lists and
-read-backs, on all ten profiles) is marked complete and latched, as a finished flow latches it,
+read-backs, on all eleven profiles) is marked complete and latched, as a finished flow latches it,
 and the First Officer says "In flight: checklists through After Takeoff marked complete." once,
 queued. Descent onwards stay open (owner: "Through After Takeoff"). A takeoff the window watched
 changes nothing; Reset Section / Reset All still work. `InFlightStartDetector` decides (flying at

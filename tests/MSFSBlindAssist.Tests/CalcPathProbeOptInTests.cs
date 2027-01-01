@@ -28,6 +28,7 @@ public class CalcPathProbeOptInTests
         yield return new object[] { new FlyByWireA380Definition() };
         yield return new object[] { new HeadwindA330Definition() };   // inherits the A320's set via base.BuildVariables()
         yield return new object[] { new TFDiMD11Definition() };       // every control write is a calculator-path CEVENT
+        yield return new object[] { new IniA300Definition() };        // every control write is a calculator-path B: event
         yield return new object[] { new BBS757Definition() };         // every control write replays its click RPN through the calculator
         // Every knob and push/pull step is a calculator write ([FNX-5]). Outside the probe, a pilot with
         // no module typed an altitude and heard "Altitude set to 100, not 25000." (2026-11-19).

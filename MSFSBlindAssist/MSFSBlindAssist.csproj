@@ -103,6 +103,8 @@
     <!-- TFDi MD-11 control map. EmbeddedResource, not a copied file: the aircraft has zero
          controls without it, so it must not be able to go missing from the output folder. -->
     <EmbeddedResource Include="Resources\md11_control_map.json" />
+    <!-- iniBuilds A300 control map, embedded for the same reason. -->
+    <EmbeddedResource Include="Resources\a300_control_map.json" />
     <!-- iniBuilds A350 control map (tools/a350-gen): embedded, like the MD-11's, so a missing file cannot leave the aircraft with no controls. -->
     <EmbeddedResource Include="Resources\a350_control_map.json" />
   </ItemGroup>
@@ -167,6 +169,9 @@
     <None Update="HotkeyGuides\TFDi_MD11_Hotkeys.txt">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
+    <None Update="HotkeyGuides\iniBuilds_A300_Hotkeys.txt">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
     <None Update="HotkeyGuides\iniBuilds_A350_Hotkeys.txt">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
@@ -215,6 +220,9 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="Resources\coherent-md11-efb-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-a300-efb-agent.js">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="Resources\coherent-a350-ois-agent.js">

@@ -214,7 +214,7 @@ Added 2026-11-26.
 - [A319](https://mediaassets.airbus.com/pm_38_916_916263-0hxcf0237y.pdf?fileName=aca31901-jul-2026-2.pdf) (Jul 2026): 33.84 m; 34.10 m with fences, 35.80 m with sharklets; the A319neo 33.84 by 35.80.
 - [A320](https://mediaassets.airbus.com/pm_38_916_916266-iujedqawwy.pdf?fileName=aca32001-jul-2026-2.pdf) (Jul 2026): 37.57 m; 34.10 and 35.80 m; the A320neo 37.57 by 35.80.
 - [A321](https://mediaassets.airbus.com/pm_38_916_916230-7u6neg4lfg.pdf?fileName=aca32101-jul-2026.pdf) (Revision 35, Jul 01/26): 44.51 m; 34.10 and 35.80 m; the A321neo, ACF and XLR 44.51 by 35.80.
-- [A300-600](https://www.aircraft.airbus.com/sites/default/files/2023-02/Airbus-Commercial-Aircraft-AC-A300-600-Dec-2009.pdf) (Revision 13, Dec 01/09): 54.08 m from the side, 53.85 from above; 44.84 m.
+- [Airbus A300-600](https://www.aircraft.airbus.com/sites/default/files/2023-02/Airbus-Commercial-Aircraft-AC-A300-600-Dec-2009.pdf) (Revision 13, Dec 01/09): 54.08 m from the side, 53.85 from above; 44.84 m.
 - [A310](https://www.aircraft.airbus.com/sites/default/files/2023-02/Airbus-Commercial-Aircraft-AC-A310-Dec-2009.pdf) (Revision 21, Dec 01/09): 46.66 m from above, 45.89 from the side; 43.90 m.
 - [A330](https://www.aircraft.airbus.com/sites/default/files/2025-12/AC_A330_20251201.pdf) (Revision 34, Dec 01/25): -200 and -200F 58.82 m from the side (58.37 and 58.36 from above) by 60.3; -300 63.67 from the side, 63.70 from above, by 60.3; -800 58.82 (58.36 from above) by 64.00; -900 63.66 from the side, 63.69 from above, by 64.00.
 - [A330-700L, BelugaXL](https://www.aircraft.airbus.com/sites/default/files/2025-12/AC_A330-700L_20251201.pdf) (Dec 2025): 63.1 by 60.3 m.

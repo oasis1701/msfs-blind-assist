@@ -155,9 +155,10 @@ Each area's rules load automatically when Claude reads its code; their full text
 | [ifly-737.md](docs/ifly-737.md) | iFly 737 MAX8: SDK shared memory + WM_COPYDATA, no MobiFlight, no L:var writes except named clickspot replays | ifly-737 |
 | [hs787.md](docs/hs787.md) | HorizonSim 787-9: CDU, IRS, EICAS over the Coherent debugger | hs787 |
 | [md11.md](docs/md11.md) | TFDi MD-11: CEVENT transport, control state, layout, the control-map generator | md11, md11-controls |
+| [a300.md](docs/a300.md) | iniBuilds A300-600 | a300, a300-displays |
 | [b757.md](docs/b757.md) | BlueBird 757-200: generated control map, calculator writes, CDU over the Comm Bus, the tablet and displays read from WASM memory | b757, b757-controls, b757-radios, b757-readouts, b757-cdu, b757-first-officer, b757-ehsi, b757-adi |
 | [inibuilds-a350.md](docs/inibuilds-a350.md) | iniBuilds A350: the display component and units, MFD and ND clicks, the ECAM, the OIS, the tablet | inibuilds-a350, inibuilds-a350-presentation, inibuilds-a350-mailbox, inibuilds-a350-lamps, inibuilds-a350-panels, inibuilds-a350-btv |
-| [first-officer.md](docs/first-officer.md) | The screen-reader First Officer: flows, checklists, auto managers, per-aircraft profiles (PMDG 777/737, iFly 737, Fenix, FBW A32NX/A380, Headwind A330, MD-11, BlueBird 757, iniBuilds A350) | first-officer, first-officer-automation, first-officer-boeing, first-officer-airbus |
+| [first-officer.md](docs/first-officer.md) | The First Officer: flows, checklists, auto managers, per-aircraft profiles | first-officer, first-officer-automation, first-officer-boeing, first-officer-airbus, first-officer-a300 |
 | [gemini.md](docs/gemini.md) | AI providers (Gemini or Claude): display reads, scene and route description, route briefing | ai-display, route-briefing |
 | [location-data.md](docs/location-data.md) | Output C and Location Info (Shift+L): the offline GeoNames + Natural Earth download, its database and lookups | location-data |
 | [user-guide.md](docs/user-guide.md) | The pilot's user guide in `guide/`: writing it, how the website and the Help menu publish it, the one-page build, the PR line (CORE-19) | user-guide |
