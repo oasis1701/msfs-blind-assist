@@ -84,6 +84,8 @@ public sealed class UniversalAutomationService
     private readonly Func<long> _nowMs;
     // The gear handle: true = down, false = up, null = not read (or not reported by the aircraft).
     private readonly Func<bool?>? _isGearHandleDown;
+    // The aircraft's own gear-down speed limit (kt), null = GearDownMaxIasKts. Asked only once everything else says down.
+    private readonly Func<double?>? _gearDownMaxIasKts;
 
     /// <summary>Lowest AGL (ft) at which the gear comes up after liftoff.</summary>
     public const double GearUpMinAglFt = 50;
@@ -97,8 +99,9 @@ public sealed class UniversalAutomationService
     /// ground: ground rising 300 ft under a level departure segment once read as that descent, and
     /// one VS dip then lowered the gear on the climb-out.</summary>
     public const double GearDownDescentFt = 300;
-    /// <summary>The gear does not come down above this indicated airspeed (kt): the lowest gear
-    /// extension limit (VLO) of the aircraft MSFSBA flies, the A320 family's and the A380's. A descent
+    /// <summary>The gear does not come down above this indicated airspeed (kt) unless the aircraft gives a
+    /// limit of its own (<c>IAircraftDefinition.GearDownMaxIasKts</c>, the C680's 210): the gear
+    /// extension limit (VLO) of the A320 family and the A380, the lowest of the airliners. A descent
     /// over high ground reads under 2,000 ft AGL far from any runway, at descent speed (an Alpine
     /// arrival at 280 kt over a 9,500 ft ridge). The gear comes down once the aircraft has slowed in
     /// the band. An unread airspeed blocks nothing.</summary>
@@ -198,8 +201,9 @@ public sealed class UniversalAutomationService
     public UniversalAutomationService(Action<string> sendStockEvent, Action<string> announce,
         Action? engageAutopilot = null, Func<bool?>? isAutopilotEngaged = null,
         Func<long>? nowMs = null, Action<string>? announceConfirmation = null,
-        Func<bool?>? isGearHandleDown = null)
+        Func<bool?>? isGearHandleDown = null, Func<double?>? gearDownMaxIasKts = null)
     {
+        _gearDownMaxIasKts = gearDownMaxIasKts;
         _sendStockEvent = sendStockEvent;
         _announce = announce;
         _announceConfirmation = announceConfirmation ?? announce;
@@ -297,7 +301,7 @@ public sealed class UniversalAutomationService
         if (AutoGearDownEnabled && !_gearLoweredThisLeg && descending
             && altitudeAgl < GearDownBandTopFt && altitudeAgl > GearDownBandBottomFt
             && altitudeMsl <= _peakMslFt - GearDownDescentFt
-            && !(airspeedKts > GearDownMaxIasKts))
+            && !(airspeedKts > (_gearDownMaxIasKts?.Invoke() ?? GearDownMaxIasKts)))
         {
             // Already down (the pilot lowered it): nothing to do, nothing to say. The call says only
             // what was done: "Two thousand feet" was spoken wherever in the band it fired.

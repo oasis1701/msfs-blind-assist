@@ -379,6 +379,13 @@ public partial class MainForm
                     return; // Skip announcement for disabled variable
                 }
 
+                // Check if disabled in the Sovereign+ Monitor Manager (switches and selectors on the generic path).
+                if (currentAircraft.AircraftCode == "SKYWARD_C680" &&
+                    Settings.SettingsManager.Current.C680DisabledMonitorVariablesSet.Contains(e.VarName))
+                {
+                    return; // Skip announcement for disabled variable
+                }
+
                 // Check if disabled in the HS787 Monitor Manager.
                 if (currentAircraft.AircraftCode == "HS_787" &&
                     Settings.SettingsManager.Current.HS787DisabledMonitorVariablesSet.Contains(e.VarName))
@@ -2125,6 +2132,7 @@ public partial class MainForm
             // Refused before it takes a ticket: a refused press sends nothing, so a tune still running keeps its read-back.
             if (currentAircraft?.OwnComTuningRefusal(sim) is { } ownRefusal) { announcer.AnnounceImmediate(ownRefusal); return; }
             int ticket = ++_com1TuneSeq;
+            currentAircraft?.NoteCom1TunedByApp();   // the read-back below is the one line (CORE-7)
             double? read = null;
             if (currentAircraft?.TuneCom1Own(sim, frequencyHz, active) is { } own)
                 read = await own;
@@ -2152,6 +2160,7 @@ public partial class MainForm
             if (ticket != _com1TuneSeq || IsDisposed) return;
             string line = MSFSBlindAssist.Services.Com1Tuning.Describe(active, frequencyHz, read);
             Log.Info("Surroundings", $"COM 1 {(active ? "active" : "standby")} tune {frequencyHz} Hz, read {read?.ToString("F0") ?? "none"}: {line}");
+            currentAircraft?.NoteCom1TunedByApp();
             announcer.AnnounceImmediate(line);
         }
         catch (Exception ex)

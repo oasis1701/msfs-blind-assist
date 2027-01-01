@@ -149,7 +149,7 @@ public class A350EfbAccountBoxTests
     [Fact]
     public void The_list_view_boxs_source_passes_ValueFree_to_its_refusal_its_set_and_its_confirmation()
     {
-        string box = Between(Source("Forms", "FBWA380", "FbwEfbForm.cs"), "if (el.ControlType is \"text\" or \"select\")", "if (el.ControlType == \"status\")");
+        string box = Between(Source("Forms", "FBWA380", "FbwEfbForm.cs"), "if (el.ControlType is \"text\" or \"select\" or \"radiogroup\")", "if (el.ControlType == \"status\")");
         Assert.Contains("UseSystemPasswordChar = el.Secret", box);
         Assert.Contains("bool quiet = ValueFree(el);", box);
         Assert.Contains("SetGoes(secret, typedSinceFocus, tb.Text)", box);

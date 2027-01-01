@@ -108,6 +108,12 @@ jobs:
           npm ci --no-audit --no-fund
           npm test
 
+      - name: C680 EFB reader
+        working-directory: tools/c680-efb-test
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+
       - name: flyPad shell reconcile
         working-directory: tools/flypad-shell-test
         run: |

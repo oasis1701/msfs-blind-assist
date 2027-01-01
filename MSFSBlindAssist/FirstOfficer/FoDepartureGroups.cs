@@ -18,6 +18,8 @@ public static class FoDepartureGroups
         "AFTER_START", "AFTER_START_CL", "BEFORE_TAXI", "BEFORE_TAXI_CL", "TAXI", "TAXI_CL",
         "BEFORE_TAKEOFF", "BEFORE_TAKEOFF_CL", "BEFORE_TKOF_CL", "LINEUP", "LINEUP_CL",
         "AFTER_TAKEOFF", "AFTER_TAKEOFF_CL", "AFTER_TKOF_CL",
+        // The Citation Sovereign+: its flows under its short card's titles, and its Line Up read-back.
+        "PREPARATION", "APU_START", "BEFORE_ENGINE_START", "LINE_UP", "LINE_UP_CL",
     };
 
     public static readonly IReadOnlySet<string> Arrival = new HashSet<string>(StringComparer.Ordinal)
@@ -25,6 +27,8 @@ public static class FoDepartureGroups
         "DESCENT", "DESCENT_CL", "APPROACH", "APPROACH_CL", "BEFORE_LANDING", "BEFORE_LANDING_CL",
         "LANDING", "LANDING_CL", "AFTER_LANDING", "AFTER_LANDING_CL", "PARKING", "PARKING_CL",
         "SHUTDOWN", "SHUTDOWN_CL", "SECURE", "SECURE_CL", "SECURING_CL", "ELEC_POWER_DOWN",
+        // The Citation Sovereign+'s climb flow: past After Takeoff, so never marked by an in-flight start.
+        "CLIMB",
     };
 
     public static bool IsDeparture(string groupId) => Departure.Contains(groupId);

@@ -287,6 +287,16 @@ public interface IAircraftDefinition
     /// </summary>
     bool TryDescribeControlState(string varKey, out string stateText);
 
+    /// <summary>
+    /// Lets an aircraft answer a panel combo's value itself, for a control that is an MSFSBA
+    /// setting rather than a simulator variable (the C680's Crew Seat). Return true and set
+    /// <paramref name="value"/> to a key of the control's ValueDescriptions; MainForm selects it
+    /// when it builds the panel, in place of the last value read from the simulator. Such a
+    /// control's variable is <see cref="SimConnect.UpdateFrequency.Never"/>, so no read ever
+    /// arrives to move the combo. UI thread; must not request.
+    /// </summary>
+    bool TryGetLocalControlValue(string varKey, out double value);
+
     // Variable Update Processing
 
     /// <summary>
@@ -369,6 +379,12 @@ public interface IAircraftDefinition
     /// default was silently rejected by the aircraft (the 2026-08 "AP never engages" bug).
     /// </summary>
     int MinimumAutopilotEngageAltitudeAgl { get; }
+
+    /// <summary>
+    /// The highest indicated airspeed (kt) at which this aircraft's gear may be lowered, for the universal auto gear
+    /// down. Null = no limit of its own given: the service's shared 250 kt applies.
+    /// </summary>
+    double? GearDownMaxIasKts { get; }
 
     /// <summary>
     /// Whether the autopilot is currently engaged: <c>true</c>/<c>false</c> when the aircraft
@@ -604,6 +620,13 @@ public interface IAircraftDefinition
     /// (live-verified: its radios tune only through the RMP).
     /// </summary>
     string? StockComTuningRefusal { get; }
+
+    /// <summary>
+    /// The app is tuning COM 1 itself (the surroundings window) and speaks its own read-back: an aircraft that speaks its
+    /// COM rows when they change leaves this change unsaid (CORE-7). Called before the tune and again as the read-back is
+    /// spoken. The default does nothing.
+    /// </summary>
+    void NoteCom1TunedByApp();
 
     /// <summary>
     /// Null when this aircraft has no way of its own to tune COM 1; otherwise tunes it in place of the stock events and

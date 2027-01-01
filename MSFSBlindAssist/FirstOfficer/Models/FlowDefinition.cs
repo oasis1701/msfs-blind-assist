@@ -27,19 +27,30 @@ public class FlowDefinition<TState>
     public IReadOnlyList<string> RelatedChecklistGroupIds { get; set; } = Array.Empty<string>();
 
     /// <summary>
+    /// Whether a finished run latches read-back (<c>*_CL</c>) groups too. True on every aircraft but the
+    /// Citation Sovereign+, whose read-backs are challenge and response lists read AFTER the flow: each line
+    /// mirrors the aircraft's live state or is answered by the pilot, so a flow never ticks or freezes them
+    /// ([FOC-8]).
+    /// </summary>
+    public bool LatchesReadbacks { get; set; } = true;
+
+    /// <summary>
     /// Every checklist group a finished run of this flow marks complete (FirstOfficerForm's
     /// flow-completion latch): <see cref="RelatedChecklistGroupIds"/>, plus the action group named
     /// after the flow (Id) and its read-back checklist (Id + "_CL") when
-    /// <paramref name="groupExists"/> says the aircraft has them. A step's checklist links must
+    /// <paramref name="groupExists"/> says the aircraft has them; no read-back at all when
+    /// <see cref="LatchesReadbacks"/> is off. A step's checklist links must
     /// cover the lines it sets in ALL of these, or a failed write is latched complete.
     /// </summary>
     public IEnumerable<string> CompletionGroupIds(Func<string, bool> groupExists)
     {
         var ids = new List<string>();
         foreach (var id in RelatedChecklistGroupIds)
-            if (!ids.Contains(id)) ids.Add(id);
+            if (!ids.Contains(id) && (LatchesReadbacks || !IsReadback(id))) ids.Add(id);
         foreach (var id in new[] { Id, Id + "_CL" })
-            if (!ids.Contains(id) && groupExists(id)) ids.Add(id);
+            if (!ids.Contains(id) && groupExists(id) && (LatchesReadbacks || !IsReadback(id))) ids.Add(id);
         return ids;
     }
+
+    private static bool IsReadback(string groupId) => groupId.EndsWith("_CL", StringComparison.Ordinal);
 }

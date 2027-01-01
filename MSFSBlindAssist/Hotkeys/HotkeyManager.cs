@@ -54,6 +54,12 @@ public class HotkeyManager : IDisposable
         private const int HOTKEY_LANDING_RATE = 9240;     // Ctrl+Shift+R (last landing rate)  — output mode
         private const int HOTKEY_LANDING_PEAK_G = 9241;   // Ctrl+Shift+G (last landing g-force) — output mode
         private const int HOTKEY_SHOW_RMP = 9242;         // Ctrl+Shift+R (A380 Radio Management Panel) — input mode
+        private const int HOTKEY_C680_OTHER_MFD_GTC = 9270; // Ctrl+Shift+M (Citation Sovereign+: the other seat's MFD touchscreen) — input mode
+        private const int HOTKEY_C680_OTHER_PFD_GTC = 9271; // Alt+Shift+R (Citation Sovereign+: the other seat's PFD touchscreen) — input mode
+        private const int HOTKEY_C680_MFD_GTC_ALT = 9272;   // Alt+M (Citation Sovereign+: the crew seat's MFD touchscreen) — input mode
+        private const int HOTKEY_C680_PFD_GTC_ALT = 9273;   // Alt+P (Citation Sovereign+: the crew seat's PFD touchscreen) — input mode
+        private const int HOTKEY_C680_OTHER_MFD_GTC_ALT = 9274; // Alt+Shift+M (Citation Sovereign+: the other seat's MFD touchscreen) — input mode
+        private const int HOTKEY_C680_OTHER_PFD_GTC_ALT = 9275; // Alt+Shift+P (Citation Sovereign+: the other seat's PFD touchscreen) — input mode
         private const int HOTKEY_SHOW_DCDU = 9251;        // Ctrl+Shift+D (A32NX DCDU / CPDLC window) — input mode
         private const int HOTKEY_VATSIM_MUTE = 9252;      // Alt+V (Toggle VATSIM announcements) — output mode
         private const int HOTKEY_VOLANTA = 9253;          // Shift+O (Volanta live map window) — output mode
@@ -117,6 +123,12 @@ public class HotkeyManager : IDisposable
         private const int HOTKEY_READ_DISPLAY_UPPER_ECAM = 9071;
         private const int HOTKEY_READ_DISPLAY_ND = 9072;
         private const int HOTKEY_READ_DISPLAY_ISIS = 9073;
+
+        // ENGINE READOUTS. Deliberately NOT named for one aeroplane: the action says WHAT is being
+        // asked, and each aircraft definition says what that means on its own engine - the
+        // same shape as the V-speed keys. 9261 is left for the engine power key of #242.
+        private const int HOTKEY_READ_ENGINE_RPM = 9260;
+        private const int HOTKEY_READ_ENGINE_TEMPS = 9262;
         private const int HOTKEY_DESCRIBE_SCENE = 9074;
         private const int HOTKEY_SHOW_OANS = 9099; // A380 ND OANS / BTV control panel
         private const int HOTKEY_SHOW_STANDBY_NAV_DISPLAY = 9276; // (9255 is another open PR's Read MFD) Alt+Shift+N: the A350's standby navigation display window
@@ -338,6 +350,12 @@ public class HotkeyManager : IDisposable
                             break;
                         case HOTKEY_MACH_SPEED:
                             TriggerHotkey(HotkeyAction.ReadMachSpeed);
+                            break;
+                        case HOTKEY_READ_ENGINE_RPM:
+                            TriggerHotkey(HotkeyAction.ReadEngineRpm);
+                            break;
+                        case HOTKEY_READ_ENGINE_TEMPS:
+                            TriggerHotkey(HotkeyAction.ReadEngineTemps);
                             break;
                         case HOTKEY_LANDING_RATE:
                             TriggerHotkey(HotkeyAction.ReadLastLandingRate);
@@ -662,6 +680,20 @@ public class HotkeyManager : IDisposable
                         case HOTKEY_SHOW_RMP:
                             TriggerHotkey(HotkeyAction.ShowRMP);
                             break;
+                        case HOTKEY_C680_OTHER_MFD_GTC:
+                        case HOTKEY_C680_OTHER_MFD_GTC_ALT:
+                            TriggerHotkey(HotkeyAction.ShowC680OtherMfdTouchscreen);
+                            break;
+                        case HOTKEY_C680_OTHER_PFD_GTC:
+                        case HOTKEY_C680_OTHER_PFD_GTC_ALT:
+                            TriggerHotkey(HotkeyAction.ShowC680OtherPfdTouchscreen);
+                            break;
+                        case HOTKEY_C680_MFD_GTC_ALT:
+                            TriggerHotkey(HotkeyAction.ShowC680MfdTouchscreen);
+                            break;
+                        case HOTKEY_C680_PFD_GTC_ALT:
+                            TriggerHotkey(HotkeyAction.ShowC680PfdTouchscreen);
+                            break;
                         case HOTKEY_SHOW_DCDU:
                             TriggerHotkey(HotkeyAction.ShowDCDU);
                             break;
@@ -820,6 +852,13 @@ public class HotkeyManager : IDisposable
             RegisterHotKey(windowHandle, HOTKEY_SHOW_STANDBY_NAV_DISPLAY, MOD_ALT | MOD_SHIFT, 0x4E); // Alt+Shift+N (A350 SND window)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_PFD, MOD_ALT, 0x50);         // Alt+P (Read PFD)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ISIS, MOD_ALT, 0x49);        // Alt+I (Read ISIS)
+
+            // Output mode: P and Shift+P. Both were free in output mode - checked
+            // against the whole registration table rather than assumed, because a silently
+            // lost registration is a key that does nothing with no error. The temperatures
+            // were Shift+O until main gave Shift+O to the Volanta window (2026-10-18).
+            RegisterHotKey(windowHandle, HOTKEY_READ_ENGINE_RPM, MOD_NONE, 0x50);         // P (RPM / propeller)
+            RegisterHotKey(windowHandle, HOTKEY_READ_ENGINE_TEMPS, MOD_SHIFT, 0x50);      // Shift+P (engine temperatures)
             RegisterHotKey(windowHandle, HOTKEY_DESCRIBE_SCENE, MOD_ALT, 0x44);           // Alt+D (Describe Scene)
             RegisterHotKey(windowHandle, HOTKEY_NEAREST_CITY, MOD_NONE, 0x43);             // C (Nearest City)
             RegisterHotKey(windowHandle, HOTKEY_TCAS_ANNOUNCE, MOD_NONE, 0x52);            // R (Announce Tracked TCAS Traffic)
@@ -937,6 +976,11 @@ public class HotkeyManager : IDisposable
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_PFD);
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ISIS);
             UnregisterHotKey(windowHandle, HOTKEY_DESCRIBE_SCENE);
+            // The engine readouts are bare P and Shift+P: unreleased, one use of output mode takes those
+            // keys from every program until BA closes, and hand fly's own P fails to register
+            // (OutputHotkeyModeReleaseTests).
+            UnregisterHotKey(windowHandle, HOTKEY_READ_ENGINE_RPM);
+            UnregisterHotKey(windowHandle, HOTKEY_READ_ENGINE_TEMPS);
             UnregisterHotKey(windowHandle, HOTKEY_NEAREST_CITY);
             UnregisterHotKey(windowHandle, HOTKEY_TCAS_ANNOUNCE);
             UnregisterHotKey(windowHandle, HOTKEY_TCAS_WINDOW);
@@ -1002,6 +1046,13 @@ public class HotkeyManager : IDisposable
             RegisterHotKey(windowHandle, HOTKEY_SHOW_A350_OIS, MOD_ALT, 0x54);               // Alt+T (A350 OIS, captain)
             RegisterHotKey(windowHandle, HOTKEY_SHOW_A350_OIS_FO, MOD_ALT | MOD_SHIFT, 0x54); // Alt+Shift+T (A350 OIS, first officer)
             RegisterHotKey(windowHandle, HOTKEY_SHOW_RMP, MOD_CONTROL | MOD_SHIFT, 0x52);  // Ctrl+Shift+R (A380 Radio Management Panel)
+            RegisterHotKey(windowHandle, HOTKEY_C680_OTHER_MFD_GTC, MOD_CONTROL | MOD_SHIFT, 0x4D); // Ctrl+Shift+M (Sovereign+ other-seat MFD touchscreen)
+            RegisterHotKey(windowHandle, HOTKEY_C680_OTHER_PFD_GTC, MOD_ALT | MOD_SHIFT, 0x52);     // Alt+Shift+R (Sovereign+ other-seat PFD touchscreen)
+            // Alt+M / Alt+P are free in Input mode: Output mode's Alt+M / Alt+P (read MFD / PFD) are the other, exclusive mode's.
+            RegisterHotKey(windowHandle, HOTKEY_C680_MFD_GTC_ALT, MOD_ALT, 0x4D);                   // Alt+M (Sovereign+ crew-seat MFD touchscreen)
+            RegisterHotKey(windowHandle, HOTKEY_C680_PFD_GTC_ALT, MOD_ALT, 0x50);                   // Alt+P (Sovereign+ crew-seat PFD touchscreen)
+            RegisterHotKey(windowHandle, HOTKEY_C680_OTHER_MFD_GTC_ALT, MOD_ALT | MOD_SHIFT, 0x4D); // Alt+Shift+M (Sovereign+ other-seat MFD touchscreen)
+            RegisterHotKey(windowHandle, HOTKEY_C680_OTHER_PFD_GTC_ALT, MOD_ALT | MOD_SHIFT, 0x50); // Alt+Shift+P (Sovereign+ other-seat PFD touchscreen)
             RegisterHotKey(windowHandle, HOTKEY_SHOW_DCDU, MOD_CONTROL | MOD_SHIFT, 0x44); // Ctrl+Shift+D (A32NX DCDU / CPDLC window)
             RegisterHotKey(windowHandle, HOTKEY_SHOW_AIRCRAFT_WINDOWS, MOD_CONTROL | MOD_SHIFT, 0x46); // Ctrl+Shift+F (Fenix windows list)
 
@@ -1067,6 +1118,12 @@ public class HotkeyManager : IDisposable
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_A350_OIS);
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_A350_OIS_FO);
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_RMP);
+            UnregisterHotKey(windowHandle, HOTKEY_C680_OTHER_MFD_GTC);
+            UnregisterHotKey(windowHandle, HOTKEY_C680_OTHER_PFD_GTC);
+            UnregisterHotKey(windowHandle, HOTKEY_C680_MFD_GTC_ALT);
+            UnregisterHotKey(windowHandle, HOTKEY_C680_PFD_GTC_ALT);
+            UnregisterHotKey(windowHandle, HOTKEY_C680_OTHER_MFD_GTC_ALT);
+            UnregisterHotKey(windowHandle, HOTKEY_C680_OTHER_PFD_GTC_ALT);
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_DCDU);
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_AIRCRAFT_WINDOWS);
 
@@ -1336,6 +1393,10 @@ public class HotkeyManager : IDisposable
         ReadAirspeedTrue,
         ReadGroundSpeed,
         ReadMachSpeed,
+
+        // Engine readouts. What they MEAN is the aircraft's business.
+        ReadEngineRpm,
+        ReadEngineTemps,
         ReadLastLandingRate,
         ReadLastLandingPeakG,
         ReadVerticalSpeed,
@@ -1417,6 +1478,10 @@ public class HotkeyManager : IDisposable
         ShowPMDGEFB,
         ShowPMDGEFBFirstOfficer,
         ShowRMP,
+        ShowC680OtherMfdTouchscreen,
+        ShowC680OtherPfdTouchscreen,
+        ShowC680MfdTouchscreen,
+        ShowC680PfdTouchscreen,
         ShowDCDU,
         ShowOANS,
         ShowStandbyNavDisplay,

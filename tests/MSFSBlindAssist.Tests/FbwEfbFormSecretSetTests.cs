@@ -61,6 +61,19 @@ public class FbwEfbFormSecretSetTests
         Assert.Equal("true", FbwEfbForm.SetPayload("5", "TESTVALUE99999", "text", FbwEfbForm.ValueFree(plainAccount[0]))["secret"]);
     }
 
+    // The C680's SimBrief ID and ACARS keys, which its tablet shows only as stars (Masked, never Secret or Sensitive): the list
+    // view confirms by length, and the set must still go. Called value-free only at the box, SetRefusal refused every one.
+    [Fact]
+    public void A_masked_box_is_confirmed_by_length_and_its_set_goes()
+    {
+        const string value = "MADEUP7";
+        var masked = new FbwEfbForm.EFBElement { Index = 0, AgentIdx = 5, ControlType = "text", Text = "SimBrief ID", Value = "******", Masked = true };
+        bool quiet = FbwEfbForm.ValueFree(masked);
+        Assert.True(quiet);
+        Assert.Equal("Set, hidden, 7 characters", FbwEfbForm.FieldSetSpoken(masked.Text, value, quiet));
+        Assert.Null(FbwEfbForm.SetRefusal(quiet, new List<FbwEfbForm.EFBElement> { masked }, 5, masked.Text));
+    }
+
     [Fact]
     public void A_secret_set_whose_box_the_newest_push_no_longer_holds_sends_nothing_and_says_the_label()
     {

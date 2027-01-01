@@ -160,6 +160,7 @@ public partial class MainForm
             "TFDI_MD11" => new TFDiMD11Definition(),
             IniBuildsA350Definition.Code => new IniBuildsA350Definition(),
             "BBS_757" => new BBS757Definition(),
+            "SKYWARD_C680" => new Aircraft.Citation680.SkywardC680Definition(),
             // Future aircraft will be added here
             _ => new FlyByWireA320Definition() // Default to A320
         };
@@ -175,6 +176,9 @@ public partial class MainForm
 
         // Announce the detected simulator version
         announcer.Announce(version);
+
+        // An aircraft whose sections depend on the simulator (the C680 has no breakers on MSFS 2020).
+        RefreshSectionsForSimulator();
     }
 
     /// <summary>When AircraftLoaded last fired (Environment.TickCount64), or null if it never has.</summary>
@@ -1094,6 +1098,7 @@ public partial class MainForm
         _goAroundConfirmToken++;
 
         // Update the aircraft instance
+        WireControlStateChanged(currentAircraft, newAircraft);
         currentAircraft = newAircraft;
         WatchPanelVariant();
 
@@ -1114,6 +1119,10 @@ public partial class MainForm
         // The 757 reads the loaded aircraft's title through it, for the engine type its section lists follow.
         if (newAircraft is BBS757Definition newBbs757)
             newBbs757.Attach(simConnectManager);
+        // The Sovereign+ picks its electrical rows by simulator ([C680-40]). Attached here, before the
+        // re-registration below pumps SimVar events that build the display-list cache; Start() runs too late.
+        if (newAircraft is Aircraft.Citation680.SkywardC680Definition newC680Sim)
+            newC680Sim.AttachSimSource(simConnectManager);
 
         taxiGuidanceManager.TurnLeadSeconds = newAircraft.TaxiTurnLeadSeconds;
         taxiGuidanceManager.SharpTurnLeadSeconds = newAircraft.TaxiSharpTurnLeadSeconds;
@@ -1397,6 +1406,11 @@ public partial class MainForm
             fbwA320MonitorManagerForm.Dispose();
             fbwA320MonitorManagerForm = null;
         }
+        if (c680MonitorManagerForm != null && !c680MonitorManagerForm.IsDisposed)
+        {
+            c680MonitorManagerForm.Dispose();
+            c680MonitorManagerForm = null;
+        }
         if (hs787MonitorManagerForm != null && !hs787MonitorManagerForm.IsDisposed)
         {
             hs787MonitorManagerForm.Dispose();
@@ -1458,6 +1472,8 @@ public partial class MainForm
             StartA380EWDMonitor();
         }
 
+        if (newAircraft is Aircraft.Citation680.SkywardC680Definition c680Echo)
+            c680Echo.UiEchoMark = SuppressUiEcho;   // the First Officer's writes, marked as the app's own
         if (newAircraft.AircraftCode == IniBuildsA350Definition.Code)
             StartA350DisplayService();
 
@@ -1469,6 +1485,13 @@ public partial class MainForm
             StartHS787IrsMonitor();
         else
             DisposeHS787Forms();
+
+        // The Sovereign+ CAS monitor runs for as long as the aircraft is current (the definition
+        // owns it and its windows; DisposeWindows() on the OUTGOING definition tears them down).
+        if (oldAircraft is Aircraft.Citation680.SkywardC680Definition oldC680 && oldAircraft != newAircraft)
+            oldC680.DisposeWindows();
+        if (newAircraft is Aircraft.Citation680.SkywardC680Definition newC680)
+            newC680.Start(announcer, simConnectManager);
 
         // The iFly def owns the shared-memory SDK client — stop its poll and close the
         // mapping so it doesn't keep firing events at the new aircraft.
@@ -1592,6 +1615,7 @@ public partial class MainForm
         tfdiMd11MenuItem.Checked = false;
         iniBuildsA350MenuItem.Checked = false;
         bbs757MenuItem.Checked = false;
+        c680MenuItem.Checked = false;
 
         // Set the check on the current aircraft's menu item.
         // NOTE: HeadwindA330Definition derives from FlyByWireA320Definition, so it MUST
@@ -1639,6 +1663,10 @@ public partial class MainForm
         else if (currentAircraft is BBS757Definition)
         {
             bbs757MenuItem.Checked = true;
+        }
+        else if (currentAircraft is Aircraft.Citation680.SkywardC680Definition)
+        {
+            c680MenuItem.Checked = true;
         }
     }
 

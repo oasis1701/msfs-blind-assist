@@ -265,6 +265,15 @@ namespace MSFSBlindAssist.SimConnect
             => new($"sim panel page {pageId}", "coherent-sim-panel-agent.js", "__MSFSBA_SIM_PANEL", side: null, pageId: pageId);
 
         /// <summary>
+        /// The Skyward Citation Sovereign+ (C680) vendor EFB: ONE view, "VCockpit09 - EFB" (panel.cfg
+        /// VCockpit09, html_ui/.../C680/EFB/EFB.html), an in-sim instrument page on both simulators, so
+        /// no side probe. Its reader keeps the C680's own page readers (columns, checklists, cover
+        /// alerts) and hands the page over in this contract.
+        /// </summary>
+        public static CoherentPmdgEfbClient ForC680()
+            => new(" - EFB", "coherent-c680-efb-agent.js", "__MSFSBA_C680_EFB", side: null);
+
+        /// <summary>
         /// Asked first on every click from the form, with the element's agent idx: true means the
         /// owner handled the press itself and the click is not sent to the page. The sim tablet's
         /// synthetic "Load latest SimBrief plan" button is the one user: the app fetches the plan.
@@ -882,6 +891,9 @@ namespace MSFSBlindAssist.SimConnect
                     // That Enter-only box's own hint (the in-sim toolbar's Weather time). Present only when stamped, so
                     // no other reader's push changes by a byte.
                     if (!string.IsNullOrEmpty(elements[i].commitHint)) data[$"items.{i}.commitHint"] = elements[i].commitHint!;
+                    // A text box whose value the device shows only masked (the C680 SimBrief ID and
+                    // ACARS keys). Present only when stamped.
+                    if (elements[i].masked) data[$"items.{i}.masked"] = "true";
                     // An item key a press moves focus to (the A350 OIS's); present only when the agent sets it, so no
                     // other EFB's push changes.
                     if (!string.IsNullOrEmpty(elements[i].jump)) data[$"items.{i}.jump"] = elements[i].jump!;
@@ -928,7 +940,9 @@ namespace MSFSBlindAssist.SimConnect
                   .Append('/').Append(e.kind).Append('/').Append(e.level)
                   .Append('/').Append(e.disabled ? '1' : '0')
                   .Append('/').Append(e.key)
-                  .Append('/').Append(e.commit).Append('/').Append(e.secret ? '1' : '0')
+                  .Append('/').Append(e.commit)
+                  .Append('/').Append(e.masked ? '1' : '0')
+                  .Append('/').Append(e.secret ? '1' : '0')
                   .Append('/').Append(e.jump)
                   .Append('/').Append(e.options is { Count: > 0 } ? string.Join(OptionSeparator, e.options!) : "")
                   // The A350 tablet reader's three (FlattenElements): the shell renders on each of them.
@@ -1141,6 +1155,8 @@ namespace MSFSBlindAssist.SimConnect
             // Agent opt-in: that Enter-only box's own spoken hint (the in-sim toolbar's Weather time); absent
             // everywhere else, where the shell keeps the tablet's. Not in ElementsSignature.
             public string? commitHint { get; set; }
+            // A text box the device shows masked (the C680 SimBrief ID and ACARS keys); absent elsewhere.
+            public bool masked { get; set; }
             // The item key a press moves focus to (the A350 OIS); absent, focus stays.
             public string? jump { get; set; }
             // A field the shell never shows or reads out (the A350 OIS's IDs under STREAMER MODE, a password).

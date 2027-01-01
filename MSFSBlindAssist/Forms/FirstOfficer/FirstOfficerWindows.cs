@@ -51,6 +51,8 @@ public static class FirstOfficerWindows
             (a350, sc, a, s) => Window(new Fo.A350.A350FoProfile(a350, a), sc, a, s)),
         ["BBS_757"] = Of<BBS757Definition>("BlueBird 757 First Officer",
             (b757, sc, a, s) => Window(new Fo.BBS757.Bbs757FoProfile(b757, a), sc, a, s)),
+        ["SKYWARD_C680"] = Of<Aircraft.Citation680.SkywardC680Definition>("Citation Sovereign+ First Officer",
+            (c680, sc, a, s) => Window(new Fo.C680.C680FoProfile(c680, a), sc, a, s)),
     };
 
     private static Row? RowFor(IAircraftDefinition? aircraft) =>

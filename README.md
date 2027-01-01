@@ -44,7 +44,7 @@ A screen reader: announcements are spoken (and brailled, where the screen reader
 
 ### MobiFlight WASM module
 
-To operate cockpit switches and knobs on the **FlyByWire (A32NX and A380X)**, **Fenix A320** and **iniBuilds A350** aircraft, MSFS Blind Assist needs the free **MobiFlight WASM module** installed. The app uses it to reliably set the aircraft's internal variables; without it, many controls on these aircraft will not respond (reading and announcements still work). PMDG and HorizonSim aircraft do not require it.
+To operate cockpit switches and knobs on the **FlyByWire (A32NX and A380X)**, **Fenix A320**, **iniBuilds A350** and **Skyward Citation Sovereign+** aircraft, MSFS Blind Assist needs the free **MobiFlight WASM module** installed. The app uses it to reliably set the aircraft's internal variables; without it, many controls on these aircraft will not respond (reading and announcements still work). PMDG and HorizonSim aircraft do not require it.
 
 Download it from the [MobiFlight WASM module download page](https://mobiflight.com/download/thank-you), then place the module in your MSFS Community folder (the same place your add-on aircraft live) and restart the simulator.
 

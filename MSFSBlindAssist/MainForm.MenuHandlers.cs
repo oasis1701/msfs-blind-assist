@@ -508,6 +508,11 @@ public partial class MainForm
         }
     }
 
+    private void C680MenuItem_Click(object? sender, EventArgs e)
+    {
+        SwitchAircraft(new Aircraft.Citation680.SkywardC680Definition());
+    }
+
     private void FlyByWireA320MenuItem_Click(object? sender, EventArgs e)
     {
         SwitchAircraft(new FlyByWireA320Definition());

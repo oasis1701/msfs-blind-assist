@@ -126,6 +126,16 @@ public class FlowStep<TState> : IFlowStepDispatch
     /// <summary>Maximum seconds to wait before declaring the step failed/timed out.</summary>
     public int TimeoutSeconds { get; set; } = 120;
 
+    /// <summary>
+    /// A Captain action the wait needs when the condition has not come by <see cref="CaptainPromptAfterSeconds"/>
+    /// (the C680's parking brake set again with the toe brakes held): spoken once as "Captain action required: …",
+    /// and the wait goes on to <see cref="TimeoutSeconds"/>. Null: no prompt, the wait as before.
+    /// </summary>
+    public string? CaptainPromptText { get; set; }
+
+    /// <summary>When <see cref="CaptainPromptText"/> is spoken, in seconds into the wait.</summary>
+    public int CaptainPromptAfterSeconds { get; set; }
+
     // -----------------------------------------------------------------------
     // WaitSeconds
     // -----------------------------------------------------------------------
@@ -255,7 +265,7 @@ public class FlowStep<TState> : IFlowStepDispatch
     public Func<TState, bool>? LeaveAloneWhen { get; set; }
 
     /// <summary>What is spoken when <see cref="LeaveAloneWhen"/> holds. Say what stays as it is.
-    /// Defaults to "Skipping: {AnnounceText}".</summary>
+    /// Defaults to "Skipping: {AnnounceText}". Steps left alone for the same reason say it once a run.</summary>
     public string? LeaveAloneText { get; set; }
 
     // -----------------------------------------------------------------------

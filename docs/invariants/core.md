@@ -67,8 +67,12 @@ A state read back after the press:
 - The A380 FCU push/pull panel buttons speak the resulting selected or managed value through `FlyByWireA380Definition.OnPanelButtonFired` (`FlyByWireA380Definition.HotkeysAndMotion.cs`), exactly as their hotkeys do.
 - The Fenix DCDU window (`FenixChannelDcduReadback`, `FenixChannelDcduForm`): the status after an answer key and an info line after a press, read from the DCDU itself about a second later, and the Bright and Dim buttons' level.
 - The Taxi Guidance window's step-kind keys (Alt+V, Alt+L, Alt+R, Alt+X, Alt+H; `TaxiAssistForm.SelectStepKind`, `ClearanceStepEntry.KindKeyReadback`). Pressed with focus already in the name box, focus does not move, so the screen reader says nothing, and the window speaks the box's new name once. From anywhere else focus moves there, the reader names the box, and the window says nothing.
+- The Skyward C680's own read-backs: a touchscreen window's press or knob turn speaks what the page then shows, the CVR test speaks its result (`SpeaksOwnResult`), the gear handle speaks when it stays down, and a synoptic read speaks the diagram. Full: [C680-25] in citation680.md.
+- The BlueBird 757 tablet window's press, tab, set and typed-field read-backs (`Bbs757EfbPressRunner`, `SimConnect/BBS757/Bbs757EfbBridge.cs`): each is judged against the page the press was made on and speaks what changed.
 
 "<name> pressed" for an action with no readable state:
+
+- The Skyward C680's momentary buttons with no state row of their own (`PressConfirmation`, [C680-25]).
 
 - Momentary pushbuttons: `BaseAircraftDefinition.PulseMomentaryLVar` pulses the L:var 1 then 0 and speaks "<name> pressed". The FBW A320 (and so the Headwind A330) calls it from the momentary L-var handler in `FlyByWireA320Definition.HandleUIVariableSet`, which covers both a `RenderAsButton` momentary button and an Idle/Activate action combo (its comment calls the combo "the screen-reader-preferred form for TEST/RESET/DEPLOY actions"); the A380's `_momentaryButtons` (Off/Activate combos) call it from `FlyByWireA380Definition.UiVariableSet.cs`.
 - The A380's ECAM-CP keys (`A32NX_BTN_*`, made buttons at the owner's request in 2026-06) speak the same words through `FlyByWireA380Definition.PulseEcpKey`.

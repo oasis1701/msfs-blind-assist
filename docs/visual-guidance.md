@@ -215,8 +215,9 @@ The 777's glideslope bias (80) is measured against a coupled ILS autoland, and t
 | HorizonSim 787-9 | 17.3 | 17.9 | 18.2 | 18 | the default 12 |
 | iniBuilds A350-900 and -900 ULR | 17.1 | 18.0 | 18.6 | 18 | new |
 | iniBuilds A350-1000 | 16.9 | 17.8 | 18.4 | 18 | new |
+| Skyward Citation Sovereign+ | 4.0 | 4.2 | 4.4 | 4 | new |
 
-The first six were read on the owner's PC (MSFS 2024, 2026-11-09). The A330's, the MD-11's and the 787's were read by danielw97 the same day with the same script; his report gave the figures, and that every datum was 0, 0, 0 and each aircraft's main wheels share one vertical position, but not the simulator, the add-on versions or which MD-11 variants. The A350's were read on the owner's PC on 2026-12-22, from version 2.0.0.
+The first six were read on the owner's PC (MSFS 2024, 2026-11-09). The A330's, the MD-11's and the 787's were read by danielw97 the same day with the same script; his report gave the figures, and that every datum was 0, 0, 0 and each aircraft's main wheels share one vertical position, but not the simulator, the add-on versions or which MD-11 variants. The A350's were read on the owner's PC on 2026-12-22, from version 2.0.0. The Citation's was read on 2026-12-26 from package 1.0.7 (MSFS 2024).
 
 How far the method is checked:
 

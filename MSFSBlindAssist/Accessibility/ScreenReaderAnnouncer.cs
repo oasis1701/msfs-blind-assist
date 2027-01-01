@@ -21,6 +21,17 @@ public class ScreenReaderAnnouncer : IDisposable
     public bool Suppressed { get; set; } = false;
 
     /// <summary>
+    /// Silences EVERY entry point, <see cref="AnnounceImmediate"/> included — unlike
+    /// <see cref="Suppressed"/>, which deliberately lets an immediate announcement (a hotkey
+    /// readout) through. Set only by its owner around its own synchronous work: the C680's
+    /// settle after a flight load (<c>SkywardC680Definition.ProcessSimVarUpdate</c>), where the
+    /// aircraft's own trackers speak through AnnounceImmediate and must record their new
+    /// baselines without narrating every value that differs from the previous flight.
+    /// Nothing else sets it, so nothing else changes.
+    /// </summary>
+    public bool OwnerMute { get; set; }
+
+    /// <summary>
     /// Told every sentence an announce entry point takes and how ("announce", "immediate", "queue", or "dropped" when
     /// <see cref="Suppressed"/> drops it), for an aircraft's speech log; null, the usual case, costs nothing. MainForm sets
     /// it only while the A350's reader runs (a350_speech.log).
@@ -184,7 +195,7 @@ public class ScreenReaderAnnouncer : IDisposable
             if (string.IsNullOrEmpty(message))
                 return;
             // Initial-detect grace: drop automatic announcements (not user hotkeys).
-            if (Suppressed)
+            if (Suppressed || OwnerMute)
             {
                 Trace?.Invoke("dropped", message);
                 return;
@@ -273,6 +284,8 @@ public class ScreenReaderAnnouncer : IDisposable
         {
             if (string.IsNullOrEmpty(message))
                 return;
+            if (OwnerMute)
+                return;
             Trace?.Invoke("immediate", message);
 
             // Log.Debug("Accessibility", $"[ScreenReaderAnnouncer] AnnounceImmediate called - Mode: {currentMode}, Message: {message}");
@@ -294,7 +307,7 @@ public class ScreenReaderAnnouncer : IDisposable
         {
             if (string.IsNullOrEmpty(message))
                 return;
-            if (Suppressed)
+            if (Suppressed || OwnerMute)
             {
                 Trace?.Invoke("dropped", message);
                 return;
