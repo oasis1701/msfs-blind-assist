@@ -46,3 +46,7 @@ Mirrored from variable-definitions.md (they govern the `SimVarDefinition` fields
 
 Mirrored from inibuilds-a350-presentation.md (it governs the optional `PanelLabel` SimVarDefinitions.cs declares; change it there and here together):
 - [A350-25] A side's panel labels its rows by `SimVarDefinition.PanelLabel` (`A350PanelLayout.PanelLabelFor`: side dropped), only in that panel (label, relabel, status line, a Panel press's "pressed"); announcements, Ctrl+M, hotkeys, windows, logs, the First Officer keep `DisplayName` with its side; no two rows of a panel share a label. Full: docs/invariants/inibuilds-a350-presentation.md#a350-25
+
+Mirrored from flight-planning-efb.md (they govern the ILS guidance report `ProcessILSGuidance` speaks through `IlsGuidanceText`; change them there and here together):
+- [EFB-13] A runway end's localizer is named only by `LandingAidText.Name` (alone, or via `Describe`): "ILS" only when its row has glideslope data (gs_range or gs_pitch above 0, never its name or ILSData's 3.0 default), "Localizer" when not, and type "A", "L" or "I" (`LandingAidText.OffsetFacility`) as LDA or IGS, never ILS or Localizer. Full: docs/invariants/flight-planning-efb.md#efb-13
+- [EFB-14] A localizer's spoken course is the approach chart's, `PublishedLocalizerCourse.Select` over the airport's procedure legs, and `LandingAidText.MagneticCourse` only when no procedure flies it: in an MSFS 2024 build ils.mag_var is today's variation, and true less it was off the chart for 57% of localizers. Full: docs/invariants/flight-planning-efb.md#efb-14

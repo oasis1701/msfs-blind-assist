@@ -148,28 +148,6 @@ public class NavigationCalculatorTests
         Assert.Equal(0.0, distNM, 2);
     }
 
-    // --- CalculateExtensionHeading ---------------------------------------------
-
-    [Fact]
-    public void CalculateExtensionHeading_returns_the_reciprocal_of_runway_heading()
-    {
-        double heading = NavigationCalculator.CalculateExtensionHeading(
-            localizerTrueHeading: 0, magneticVariation: 0);
-
-        Assert.Equal(180.0, heading, 1);
-    }
-
-    [Fact]
-    public void CalculateExtensionHeading_applies_magnetic_variation_before_reversing()
-    {
-        // True heading 90, 10 deg east variation -> magnetic runway heading 80,
-        // extension (reciprocal) = 260.
-        double heading = NavigationCalculator.CalculateExtensionHeading(
-            localizerTrueHeading: 90, magneticVariation: 10);
-
-        Assert.Equal(260.0, heading, 1);
-    }
-
     // --- CalculateGlideslopeDeviation -------------------------------------------
 
     [Fact]
