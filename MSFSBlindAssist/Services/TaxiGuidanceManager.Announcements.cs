@@ -230,7 +230,10 @@ public partial class TaxiGuidanceManager
         // right onto taxiway E2, 120 degrees." where the turn is a sharp left, KDTW D 3, VirtualPilot)
         // and cut off "Steering guidance active. Join taxiway E2 in 90 metres.".
         bool junctionAhead = junction.Index > _currentSegmentIndex;
-        double headingForNotice = junctionAhead
+        // The same at the end of the current segment while it is still NOTICE_ROUTE_DIRECTION_MIN_M or more away:
+        // worded from a heading not yet settled on the taxiway, "In 85 metres, sharp right onto taxiway U" was
+        // followed by "Sharp left now, taxiway U." (EGKK, VirtualPilot 2026-12-25). Closer, the heading decides.
+        double headingForNotice = NoticeTakesRouteDirection(junctionAhead, toJunctionM)
             ? RouteAhead.RouteBearingInto(_route.Segments, junction.Index, TURN_WORD_APPROACH_M)
             : headingAtJunction;
 
@@ -312,6 +315,12 @@ public partial class TaxiGuidanceManager
             _turnImminentJunctionIndex = junction.Index;
         }
     }
+
+    /// <summary>Whether the advance turn notice is worded from the route's direction into the junction rather than
+    /// the aircraft's heading: always for a junction beyond the current segment, else from
+    /// <see cref="NOTICE_ROUTE_DIRECTION_MIN_M"/> out. The "… now" is always worded from the heading.</summary>
+    internal static bool NoticeTakesRouteDirection(bool junctionAhead, double toJunctionM)
+        => junctionAhead || (!LegacyNoticeHeadingForHarness && toJunctionM >= NOTICE_ROUTE_DIRECTION_MIN_M);
 
     private void TryAnnounceCurve(double distToTargetM)
     {

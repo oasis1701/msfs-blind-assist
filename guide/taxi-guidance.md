@@ -150,6 +150,8 @@ Runway only. A list (Alt+I) that says where you enter the runway. Choose the ent
 
 An intersection is a taxiway that meets the runway partway down. Choose one when ATC clears you to depart from there rather than from the full length, as in "line up runway 27L at B3". The taxiway of the normal full-length entrance is not listed as an intersection: that entrance is Full length. With nothing else to offer, the list holds Full length alone.
 
+Some runways start well before the point where a normal full-length departure lines up in your scenery. Taxiways that join there come first after Full length and say so: *"L6 (L in this scenery), 12200 feet remaining, start of runway"*. They give you more runway than Full length. Choose one when ATC clears you to it. The name in brackets is what your scenery calls that taxiway, when it differs from the charted name.
+
 The list is brought up to date each time you reach it or open it, and keeps your choice. What it offers can change after you choose: the distances are measured from your side of the runway, and the holding point names come from online data that can arrive later. If the entry you chose is no longer offered, the list goes back to Full length and you hear it once, for example *"B3 is no longer offered. Full length departure."*
 
 When you calculate, BA confirms your entry, for example *"Intersection B3 departure, runway 27L. About 2400 metres of runway ahead."* See [Runway, intersection or named holding point](#runway-intersection-or-named-holding-point).
@@ -895,6 +897,8 @@ When the route ends more than 400 metres to the side of the runway, usually beca
 **"Taxiway D meets taxiway C first beside runway 27; you will cross D there and hold short of it further on."** Your Progressive leg ends at a hold short of D after taxiway C, and the first place C meets D is right beside a runway, where BA never ends a leg. See [Progressive Taxi](#taxi-progressive).
 
 **"The hold short set on a skipped runway leg was dropped."** Your clearance uses a runway as one of its taxi legs, and you entered a hold short after it. BA cannot route along a runway, so it skips that step, and the hold short goes with it. Enter the hold short after the step before or after, and calculate again.
+
+**"Taxiway E does not join L in this scenery and was left out."** The first taxiway of your clearance never meets the next one in your scenery, and you are not on it, usually because the scenery names it differently from the chart. BA drops it, starts from where you are and follows the rest of the clearance. Check that the route it reads out makes sense.
 
 **"Taxiway E7 is not on the way from here and was left out."** Your clearance starts with a taxiway you can no longer use from where you are. This happens when the clearance was given for one runway exit and you vacated at another: reaching the first taxiway would mean taxiing out to it and turning straight back. BA drops that taxiway and follows the rest of the clearance from your position. A hold short you entered after it is kept, and BA stops you wherever your route meets it. The route summary that follows names the taxiways it kept. You can also hear this while you taxi a Progressive leg, for a finished taxiway the planner kept in front of a hold short (see [Changing a Clearance on the Move](#taxi-amend)).
 

@@ -246,6 +246,13 @@ public partial class TaxiGraph
         /// route) landed on and announced A3.</para>
         /// </summary>
         public int HoldNodeId;
+
+        /// <summary>The online name of the taxiway piece at this entry, when the scenery calls it something else
+        /// (CYVR 08R: the west end of L is L6). "" when none. Set by <see cref="GetEntriesBehindLineup"/> only.</summary>
+        public string OnlineName = "";
+
+        /// <summary>The entry is nearer the runway's start than the usual full-length lineup point.</summary>
+        public bool BehindLineup;
     }
 
     // Max perpendicular distance (metres) from a hold-short node to a runway
@@ -600,6 +607,15 @@ public partial class TaxiGraph
                 graph._normalizedRealNames.Add(
                     MSFSBlindAssist.Services.TaxiAugment.TaxiDataMerger.NormalizeTaxiwayName(name));
             }
+
+            if (path.Aliases is { Count: > 0 } && !string.IsNullOrEmpty(name))
+                foreach (int id in new[] { startNodeId, endNodeId })
+                {
+                    if (!graph._onlineNamesByNode.TryGetValue(id, out var online))
+                        graph._onlineNamesByNode[id] = online = new List<(string, string)>();
+                    foreach (var alias in path.Aliases)
+                        if (!string.IsNullOrWhiteSpace(alias)) online.Add((name, alias.Trim()));
+                }
 
             // Register any online-source aliases discovered by TaxiDataMerger.
             // Only affects COMPARISON / routing — never changes what is stored in the graph.
@@ -2988,6 +3004,45 @@ public partial class TaxiGraph
         }
 
         result.Sort((a, b) => a.AlongMetersFromThreshold.CompareTo(b.AlongMetersFromThreshold));
+        return result;
+    }
+
+    // The online names of the named pieces meeting at a node: (scenery name, online name).
+    private readonly Dictionary<int, List<(string Name, string Online)>> _onlineNamesByNode = new();
+
+    /// <summary>How far nearer the runway's start than the lineup point an entry must be to be offered: closer
+    /// than this it is the full-length entrance itself.</summary>
+    public const double BEHIND_LINEUP_MIN_M = 100.0;
+
+    /// <summary>
+    /// The taxiways that join the runway well before the usual full-length lineup point, so with MORE runway ahead.
+    /// CYVR 08R, 2026-12-25: cleared via L6, the start of the runway, but the scenery's start row is 286 m further
+    /// on and full length goes in at L4. Empty when the lineup point is at the start of the pavement or past midfield.
+    /// </summary>
+    public List<RunwayIntersection> GetEntriesBehindLineup(
+        double thrLat, double thrLon, double farLat, double farLon, double halfWidthMeters,
+        double lineupLat, double lineupLon)
+    {
+        double totalLen = FastDistanceMeters(thrLat, thrLon, farLat, farLon);
+        if (totalLen < 1.0) return new List<RunwayIntersection>();
+        double lineupAlong = ProjectOntoCenterline(lineupLat, lineupLon, thrLat, thrLon, farLat, farLon).along;
+        if (lineupAlong < BEHIND_LINEUP_MIN_M || lineupAlong > totalLen / 2.0) return new List<RunwayIntersection>();
+
+        var result = ScanRunwayMeetingPoints(thrLat, thrLon, farLat, farLon, halfWidthMeters, totalLen,
+                minAlong: 0, minRemaining: totalLen - (lineupAlong - BEHIND_LINEUP_MIN_M))
+            .Where(ix => !IsHoldingPointProjectionNode(ix.NodeId))
+            .OrderBy(ix => ix.AlongMetersFromThreshold)
+            .ToList();
+        foreach (var ix in result)
+        {
+            ix.BehindLineup = true;
+            var online = _onlineNamesByNode.TryGetValue(ix.NodeId, out var names)
+                ? names.Where(n => n.Name.Equals(ix.TaxiwayName, StringComparison.OrdinalIgnoreCase))
+                    .Select(n => n.Online).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                : new List<string>();
+            // Two sources that disagree name nothing.
+            if (online.Count == 1) ix.OnlineName = online[0];
+        }
         return result;
     }
 

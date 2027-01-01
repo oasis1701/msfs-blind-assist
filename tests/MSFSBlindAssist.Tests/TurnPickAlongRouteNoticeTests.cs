@@ -55,6 +55,16 @@ public class TurnPickAlongRouteNoticeTests
             RouteAhead.RouteBearingOutOf(route, junctionIndex, TurnWordM),
             RouteAhead.RouteBearingInto(route, junctionIndex, TurnWordM));
 
+    // Out of a stand, not yet round onto the taxiway: from 40 m the notice takes the route's direction into the
+    // junction. EGKK, VirtualPilot 2026-12-25: "In 85 metres, sharp right onto taxiway U" then "Sharp left now".
+    [Theory]
+    [InlineData(false, 85.0, true)]
+    [InlineData(false, 40.0, true)]
+    [InlineData(false, 39.0, false)]   // close in, the heading decides, as the tone does
+    [InlineData(true, 20.0, true)]     // a junction beyond the current segment always takes the route's
+    public void The_advance_notice_takes_the_route_s_direction_until_close_in(bool junctionAhead, double toJunctionM, bool fromRoute)
+        => Assert.Equal(fromRoute, TaxiGuidanceManager.NoticeTakesRouteDirection(junctionAhead, toJunctionM));
+
     // "Via A, left onto P": north along A, the last pieces before the junction 3 and 2 m long, then west onto P.
     [Fact]
     public void A_picked_turn_s_advance_notice_names_the_pick_s_side_through_the_short_pieces()
