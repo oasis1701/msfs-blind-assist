@@ -507,7 +507,8 @@ MFD (the A350's flight management, its checklists and datalink):
              line: a field takes what you typed in the scratchpad box (Alt+S, type,
              Enter), anything else is clicked; a dimmed key says "Unavailable".
              Backspace clears the box, else the FMS message, else the field; Delete
-             clears the field (CLR typed into it). PageUp/PageDown page a list or say
+             clears the field (CLR typed into it). PageUp/PageDown page a list
+             (about six seconds: "Moving down the list") or say
              "Previous page"/"Next page" as they scroll. Ctrl+arrows are the KCCU's
              arrows. F5 refreshes; Escape empties the box, else closes an open list, else
              the window. The Side box

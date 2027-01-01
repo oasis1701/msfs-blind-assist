@@ -1154,6 +1154,51 @@ public static class A350MfdPage
     private static bool SameTitle(string title, string? other) =>
         other != null && A350MfdWording.Speak("title", title) == A350MfdWording.Speak("title", other);
 
+    /// <summary>How many reads in a row a title that is no page's may be read as the page's own (a read a second).</summary>
+    public const int MaxTitleCarried = 6;
+
+    /// <summary>The page with its title kept where the read of it was torn: the A350 rebuilds a long title every frame, and a
+    /// reading taken meanwhile holds what its memory was used for next, garbage or another text (live 2026-12-27, VERT REV/STEP ALT:
+    /// "NAV ACCUR DOWNGRADED" on the title bar for a read or four at a time, 20 times in 20 minutes). Taken for a new page, each one
+    /// was read out and put the pilot back on the page's first row, and so did the whole title after it. Kept only while the page's
+    /// controls stand where they stood, so a page change is never swallowed (review 2026-10-30), and only over a title that cannot be
+    /// said or has no "/" where the page's has one; at most <see cref="MaxTitleCarried"/> reads in a row.</summary>
+    public static IReadOnlyList<MfdLine> KeepTitle(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now)
+    {
+        if (before.FirstOrDefault(l => l.Kind == "title") is not { } last || now.FirstOrDefault(l => l.Kind == "title") is not { } read)
+            return now;
+        if (last.Carried >= MaxTitleCarried || !Readable(last.Spoken) || !TitleName(last.Spoken).Contains('/')) return now;
+        if (Readable(read.Spoken) && TitleName(read.Spoken).Contains('/')) return now;
+        if (!SameControls(before, now)) return now;
+        return now.Select(l => ReferenceEquals(l, read) ? last with { Carried = last.Carried + 1 } : l).ToList();
+    }
+
+    /// <summary>A title's page, without what else its bar holds ("ACTIVE/F-PLN; TMPY, yellow": "ACTIVE/F-PLN").</summary>
+    private static string TitleName(string title) => title.Split(';', 2)[0].Trim();
+
+    /// <summary>Whether a changed title is the same page's: only what stands beside its name changed (TMPY, after an entry made a
+    /// temporary plan). It is said, and the pilot stays on the row they are on.</summary>
+    public static bool SamePageName(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now) =>
+        PageTitle(before) is { } a && PageTitle(now) is { } b && TitleName(a) == TitleName(b);
+
+    /// <summary>Whether two reads show one page's controls: the same tab is selected (VERT REV's tabs share most of their controls)
+    /// and most stand where they stood. An open list's items are left out, and
+    /// what a list covers may be missing.</summary>
+    private static bool SameControls(IReadOnlyList<MfdLine> a, IReadOnlyList<MfdLine> b)
+    {
+        static HashSet<(string, int, int)> Controls(IReadOnlyList<MfdLine> page) => page
+            .Where(l => l.Kind is not ("title" or "text" or "menuitem" or "scratchpad"))
+            .Select(l => (l.Kind, (int)Math.Round(l.ClickX), (int)Math.Round(l.ClickY))).ToHashSet();
+        static HashSet<(int, int)> Selected(IReadOnlyList<MfdLine> page) => page
+            .Where(l => l.Kind == "tab" && l.Spoken.Contains(", selected", StringComparison.Ordinal))
+            .Select(l => ((int)Math.Round(l.ClickX), (int)Math.Round(l.ClickY))).ToHashSet();
+        if (!Selected(a).SetEquals(Selected(b))) return false;
+        var (x, y) = (Controls(a), Controls(b));
+        int most = Math.Max(x.Count, y.Count);
+        x.IntersectWith(y);
+        return most > 0 && x.Count * 10 >= most * 6;
+    }
+
     /// <summary>How many reads in a row a torn line may read as its last whole reading before it reads unreadable again.</summary>
     public const int MaxCarried = 3;
 

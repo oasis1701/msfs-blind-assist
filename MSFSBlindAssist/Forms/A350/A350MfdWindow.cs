@@ -358,10 +358,11 @@ public sealed class A350MfdWindow : Form
             // A new page says its title once and takes the selection to its own first line, below the title bar: the frame above
             // it (the system's menu, the flight number, the FMS's four menus or a system's page keys) is the same on every page
             // and stays listed, above (the owner, 2026-11-27: landing on it made every page start six rows early). The window's
-            // first read is a new page to the pilot too; its title is the window's own, so nothing is said.
+            // first read is a new page to the pilot too; its title is the window's own, so nothing is said. The same page with TMPY
+            // beside its name (an entry made the plan temporary) keeps the pilot's row.
             string? title = A350MfdPage.PageJustChanged(before, _lines);
             if (title != null) _announcer.Announce(A350MfdWording.Speak("title", title));
-            if ((title != null || before.Count == 0 && _lines.Count > 0) && _list.Items.Count > 0)
+            if ((title != null && !A350MfdPage.SamePageName(before, _lines) || before.Count == 0 && _lines.Count > 0) && _list.Items.Count > 0)
                 _list.SelectedIndex = ListedIndex(_lines, A350MfdPage.FirstBelowTitle(_lines)) is int below && below < _list.Items.Count ? below : 0;
             // A menu that has just opened takes the selection to its first item, where a sighted pilot looks.
             if (ListedIndex(_lines, A350MfdPage.MenuJustOpened(before, _lines)) is int first && first < _list.Items.Count)
@@ -408,7 +409,8 @@ public sealed class A350MfdWindow : Form
                 A350DisplayRows.Headed(crash, new[] { refused ?? Aircraft.IniBuildsA350Definition.NotAvailableYet }));
         if (dark)
             return (Array.Empty<MfdLine>(), Array.Empty<MfdLine>(), A350DisplayRows.Headed(crash, new[] { Aircraft.IniBuildsA350Definition.DarkScreen }));
-        var lines = A350MfdPage.KeepReadable(before?.Where(l => !IsWhereLine(l) && !IsCrashLine(l)).ToList() ?? new List<MfdLine>(), A350MfdShapes.ReadCapture(cap));
+        var last = before?.Where(l => !IsWhereLine(l) && !IsCrashLine(l)).ToList() ?? new List<MfdLine>();
+        var lines = A350MfdPage.KeepReadable(last, A350MfdPage.KeepTitle(last, A350MfdShapes.ReadCapture(cap)));
         if (lines.Count == 0)
             return (lines, lines, A350DisplayRows.Headed(crash, new[] { noDisplay ?? NoPower }));
         var listed = lines.Where(l => l.Kind != "title").ToList();
@@ -691,6 +693,7 @@ public sealed class A350MfdWindow : Form
             return;
         }
         if (!BeginRun()) return;
+        _announcer.Announce(down ? "Moving down the list" : "Moving up the list");   // six silent seconds read as a dead key (live 2026-12-27)
         try { await PageListAsync(side, list, down, presses); }
         finally { EndRun(); }
     }
