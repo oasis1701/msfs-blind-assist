@@ -2924,8 +2924,8 @@ public partial class FlyByWireA320Definition : BaseAircraftDefinition,
             Type = SimConnect.SimVarType.LVar, UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,
             Units = "number"
         },
-        // Units = knots is REQUIRED (live-verified): the raw number is m/s; reading it
-        // with the knots unit returns -1 unset / the real preselect in knots.
+        // FBW writes knots (-1 = unset), stored in m/s. An on-request L:var is read raw whatever
+        // its Units, so TryGetDisplayOverride converts it back (FlyByWireStoredUnits).
         ["A32NX_SpeedPreselVal"] = new SimConnect.SimVarDefinition
         {
             Name = "A32NX_SpeedPreselVal", DisplayName = "Preselected speed",
