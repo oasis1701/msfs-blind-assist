@@ -54,7 +54,7 @@ Here is how the pieces fit together on a typical departure:
 1. You open the **taxi planner** (Input Shift+Y). Its window is titled "Taxi Guidance". You choose where you are going, and enter the clearance ATC gave you as a list of steps, in the order ATC said them: the taxiways, any runway you are cleared to cross, and any hold short.
 2. You press **Calculate Route**. BA works out the route over your scenery's real taxiways, adds a stop before every runway the route crosses, and tells you what it has built.
 3. Guidance starts straight away. You release the parking brake, taxi, and follow the tone and the callouts.
-4. At each runway hold line BA tells you to stop, unless you entered the crossing ATC cleared you for. When ATC clears you across or onto the runway, you press **Continue** (Input Y).
+4. At each runway hold line BA tells you to stop, unless you entered the crossing ATC cleared you for. When ATC clears you across or onto the runway, you press **Continue** (Input Y). If you press Calculate Route again while you wait at your departure runway's hold line, BA holds you at that same line.
 5. At the departure runway, BA lines you up on the centreline, tells you when you are lined up, and can hand you over to Takeoff Assist automatically.
 
 After landing it works the same way in reverse: you plan a route from the runway exit to your stand, and BA takes you there and hands you to docking guidance at the gate.
@@ -139,7 +139,7 @@ The list of places you can go, which depends on the destination type.
 - For stands, each item names the stand, its type and its equipment, for example *"Gate A 25 - Gate Medium (Jetway)"*. The stands nearest to you by taxi distance come first, so a stand just across a runway, close as it looks, is listed behind the ones you can reach without going all the way round. If the stand is also known by another name online, the item ends with something like *", also 25 (online)"*. A stand the taxiway network does not reach is still listed, with *"(no taxi route)"* on the end, so you know it exists; BA will tell you it cannot route there if you choose it.
 - For places, each item names the place, its kind and the stand it ends at.
 
-When you pick a runway, or go back to Full length in the Runway entry list, and BA has online data for that airport's painted holding points, it may also tell you which painted line the normal full-length departure uses, for example *"Full length holding point A1."* Without that data it names the taxiway the full-length departure enters by, for example *"Full length entry via N9."* Either helps you check the default matches your clearance before you calculate.
+When you pick a runway, or go back to Full length in the Runway entry list, and BA has online data for that airport's painted holding points, it may also tell you which painted line the normal full-length departure uses, for example *"Full length holding point A1."* Without that data it names the taxiway the full-length departure enters by, for example *"Full length entry via N9."* Either helps you check the default matches your clearance before you calculate. Once the Clearance list holds a taxiway, entered by you or imported from SayIntentions, BA names an entry only when it is on the last taxiway cleared, and otherwise says nothing here, so what you hear never goes against the clearance.
 
 ### Runway entry {#intersection-departure}
 
@@ -166,7 +166,7 @@ Runway only. A checkbox (Alt+3); your screen reader calls it "CAT three, low vis
 
 What you hear:
 
-- When you choose a runway with this box ticked, or tick it while the Runway entry list is on Full length, BA names the CAT II/III line if online data names it: *"CAT three hold A3."* If it does not, you hear *"CAT three hold not named in online data. Full length holding point A1."*, or, at an airport with no painted holding point names online, *"CAT three hold not named in online data. Full length entry via N9."*
+- When you choose a runway with this box ticked, or tick it while the Runway entry list is on Full length, BA names the CAT II/III line if online data names it: *"CAT three hold A3."* If it does not, you hear *"CAT three hold not named in online data. Full length holding point A1."*, or, at an airport with no painted holding point names online, *"CAT three hold not named in online data. Full length entry via N9."* With a clearance entered that ends on another taxiway, the entry is left out; where the painted names belong to other entries than the one you are cleared to, you hear *"CAT three hold on N9 not named in online data."*, with the taxiway your clearance ends on.
 - With another entry chosen in the Runway entry list, BA says nothing, because that entry is where you are going.
 - After you calculate, the route summary tells you what it actually found: *"Holding at the CAT three ILS hold."*, *"No CAT three ILS hold found at this holding point. Holding at the full-length line."*, or *"No CAT three ILS hold found before the runway."*
 
@@ -637,7 +637,7 @@ If your route crosses a runway on the way in, you will be stopped before it, exa
 
 ATC: *"Taxi to stand 40."* or you are flying offline and just want to get to the runway.
 
-Choose the destination, enter no steps, and calculate. BA finds the shortest route over the taxiways, still stopping you before every runway. If the Clearance list still holds steps, clear them first with Clear Steps (Alt+Z).
+Choose the destination, enter no steps, and calculate. BA finds the shortest route over the taxiways, still stopping you before every runway. It goes a little further round rather than through a row of parking stands. If the Clearance list still holds steps, clear them first with Clear Steps (Alt+Z).
 
 ### Example 9: a turn ATC names {#example-9-a-turn-atc-names}
 
@@ -922,6 +922,7 @@ If Calculate fails, BA tells you why and puts the same reason in the summary box
 
 - *"No airport loaded. Enter an ICAO code first."*
 - *"Please select a destination."*
+- *"You are already at C 8."* The stand you chose is the one you are parked on.
 - *"Enter a step, or choose a destination."* Progressive Taxi with an empty Clearance list.
 - *"A leg cannot end on cross taxiway B. Add where to hold short, or the next taxiway."* A Progressive leg's last step is a Cross taxiway step.
 - *"Steps 2 and 4 both name runway 24L, one as a crossing and one as a hold short. Remove one."* The same crossing is in the list twice, once as Cross and once as Hold short of, at the step numbers given (when the two steps use the runway's two ends, both are named, such as *"runway 24L/06R"*). Remove the one ATC did not say. Adding the second step with Add Step replaces the first instead, so you hear this only for a list built another way, such as a step you changed (see [A crossing replaces a hold short](#taxi-step-replaces)).
@@ -953,7 +954,7 @@ Straight after that, BA may add, in this order:
 - Your intersection or holding point, for example *"Intersection B3 departure, runway 27L. About 2400 metres of runway ahead."*
 - Any warning about unmapped ground at the start.
 - A warning that the route does not reach the runway. When you hear it, the turn cue below is not said.
-- **A turn cue, when the route starts behind you or at a sharp angle.** This is common after a pushback, when you are facing the wrong way. You may hear *"Taxiway A is behind you. Turn left to come around."*, *"Make a U-turn to the right."*, *"Sharp turn left onto taxiway K."* or *"Sharp turn right."* When you are facing almost directly away from the route and every stand nearby is on one side, BA sends you round on that side, over the ramp, even if the other way is slightly shorter.
+- **A turn cue, when the route starts behind you or at a sharp angle.** This is common after a pushback, when you are facing the wrong way. You may hear *"Taxiway A is behind you. Turn left to come around."*, *"Make a U-turn to the right."*, *"Sharp turn left onto taxiway K."* or *"Sharp turn right."* When you are facing almost directly away from the route and every stand nearby is on one side, BA sends you round on that side, over the ramp, even if the other way is slightly shorter. Out on a taxiway, BA takes you straight on instead of turning you round when that reaches the next cleared taxiway too, even if the route gets up to a kilometre longer.
 - *"This runway has no full length taxiway. For the full length, recalculate with the full length departure with backtrack option."*, when you chose a runway marked *"(backtrack required)"* without ticking [Full-length departure (requires backtrack)](#full-length-departure-requires-backtrack).
 - Last of all, *"Stop. Hold short of runway 22R. Press continue when cleared."* when you are already standing at a runway hold line that is the route's first stop. You then hear none of the opening lines above, only what BA adds, ending with this. The tone stays silent until you press Continue.
 

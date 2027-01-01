@@ -793,7 +793,7 @@ public class ClaudeContextBudgetTests
             "SI-13 TaxiPathStampUtc", "SIC-23 ClearanceText", "STR-6 TurnAngleDegrees", "STR-16 TurnDirection",
             "SUR-12 TaxiNode.Type", "HLD-5 RunwayCenterline", "ROL-41 ApronNodeId", "ROL-41 ExitBearingTrue",
             "ROL-42 ExitBearingTrue", "EXG-1 ExitBearingTrue", "EXG-1 ApronNodeId", "EXG-4 ExitSide",
-            "EXG-5 ExitBearingTrue", "EXG-7 TurnPointOffsetFeet", "EXG-8 ApronNodeId", "STR-19 TaxiRoute.RunwayEntryStub",
+            "EXG-5 ExitBearingTrue", "EXG-7 TurnPointOffsetFeet", "EXG-8 ApronNodeId",
             "FOB-3 ELEC_annunExtPowr_ON", "FOB-5 MAIN_GearLever",
             "FOB-6 MAIN_annunSPEEDBRAKE_ARMED", "FOB-6 MAIN_annunSPEEDBRAKE_DO_NOT_ARM", "FOB-7 XPDR_ModeSel",
         },

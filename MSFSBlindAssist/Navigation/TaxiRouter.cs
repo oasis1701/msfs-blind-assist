@@ -30,6 +30,13 @@ public class TaxiRouter
     internal HashSet<int> BlockedNodes { get; } = new();
 
     /// <summary>
+    /// The pilot picked where the runway is entered (an intersection or a named holding point), and the
+    /// destination node is that entry: the route goes there, never to the last cleared taxiway's own
+    /// entry instead ([RTE-47]).
+    /// </summary>
+    internal bool EntryPicked { get; init; }
+
+    /// <summary>
     /// Finds the shortest path between two nodes with no taxiway constraints.
     /// </summary>
     public TaxiRoute? FindShortestPath(int startNodeId, int endNodeId)
@@ -87,6 +94,39 @@ public class TaxiRouter
     /// </param>
     public TaxiRoute? FindConstrainedPath(int startNodeId, int endNodeId, List<string> taxiwaySequence,
         bool destinationIsRunway = false)
+    {
+        var route = ClearedPath(startNodeId, endNodeId, taxiwaySequence, destinationIsRunway);
+        if (route == null || Aircraft is not { } aircraft || taxiwaySequence == null) return route;
+        var straightOn = RouteStraightOn.Find(_graph, route, endNodeId, taxiwaySequence, aircraft, BlockedNodes,
+            (from, rest) => ClearedPath(from, endNodeId, rest, destinationIsRunway), Concatenate, ids => BuildRoute(ids.ToList()),
+            ComputeGraphDistancesFrom, (from, to, closed) => AStarSearch(from, to, null, closed));
+        if (straightOn == null) return route;
+        Log($"Straight on: the route turned the aircraft round at node {startNodeId} ({route.TotalDistanceMeters:F0} m); " +
+            $"the same clearance going on ahead is {straightOn.TotalDistanceMeters:F0} m -> straight on");
+        return straightOn;
+    }
+
+    /// <summary>
+    /// The aircraft a cleared route starts at, for <see cref="FindConstrainedPath"/> to keep it going on ahead
+    /// (<see cref="RouteStraightOn"/>, [RTE-49]). Null (the default) knows no direction and changes nothing.
+    /// </summary>
+    internal RouteAircraft? Aircraft { get; set; }
+
+    /// <summary>
+    /// Distances computed since this router has an <see cref="Aircraft"/>, by source, and the closed nodes they were computed
+    /// with. One calculation on the UI thread then builds the clearance from up to six junctions, again for every taxiway it may
+    /// leave out, and each build asked for the same maps anew. Nobody writes to a map.
+    /// </summary>
+    private Dictionary<int, Dictionary<int, double>>? _distances;
+    private HashSet<int>? _distancesBlocked;
+
+    private void KeepDistances()
+    {
+        if (_distances == null ? Aircraft == null : _distancesBlocked!.SetEquals(BlockedNodes)) return;
+        (_distances, _distancesBlocked) = (new(), new(BlockedNodes));
+    }
+
+    private TaxiRoute? ClearedPath(int startNodeId, int endNodeId, List<string> taxiwaySequence, bool destinationIsRunway)
     {
         // A clearance that returns to a taxiway it just left ("A, C, A") can be honoured two ways: let
         // the short leg shrink to nothing at the junction it was entered by (the historical router), or
@@ -213,6 +253,9 @@ public class TaxiRouter
         // because finalDestId is invariant across the entire run — saves
         // O(N) Dijkstra runs on long clearances.
         var distFromFinalDest = ComputeGraphDistancesFrom(endNodeId);
+        // The junction of two cleared taxiways is scored by the REST OF THE CLEARANCE, not by the
+        // shortest way to the destination from it (DistancesByTheClearance).
+        var toGo = DistancesByTheClearance(taxiwaySequence, distFromFinalDest);
 
         var fullPath = new List<int>();
         int currentNode = startNodeId;
@@ -250,7 +293,7 @@ public class TaxiRouter
                 ? FindBestDetourEntry(startNodeId, distFromFinalDest, taxiwaySequence[0], secondTaxiway)
                 : -1;
             if (firstTarget == -1)
-                firstTarget = FindBestIntersection(startNodeId, endNodeId, distFromFinalDest, taxiwaySequence[0], secondTaxiway);
+                firstTarget = FindJunctionByTheClearance(startNodeId, endNodeId, distFromFinalDest, toGo[1], taxiwaySequence, 0, candidateEntries[0]);
             if (firstTarget == -1)
             {
                 // Same fallback as the inner loop: try a runway bridge before
@@ -327,11 +370,17 @@ public class TaxiRouter
             if (entryNode != firstTarget)
             {
                 // Route along the taxiway, bridging disconnected sections if needed
-                var taxiwayPath = AStarSearchWithGapChaining(entryNode, firstTarget, taxiwaySequence[0]);
+                var taxiwayPath = WithoutLoops(AStarSearchWithGapChaining(entryNode, firstTarget, taxiwaySequence[0]));
                 if (taxiwayPath == null)
                 {
                     failedEntries.Add($"node {entryNode}: no path on '{taxiwaySequence[0]}' to intersection {firstTarget}");
                     continue;
+                }
+
+                if (secondTaxiway == null && !destinationIsRunway)
+                {
+                    taxiwayPath = LeaveBeforeTheParallelLane(taxiwayPath, taxiwaySequence[0], taxiwaySequence, endNodeId, distFromFinalDest, "Step 1");
+                    firstTarget = taxiwayPath[^1];
                 }
 
                 if (approachPath != null)
@@ -477,6 +526,28 @@ public class TaxiRouter
                     }
                 }
             }
+
+            // The same rule as for the last taxiway of several (OTHH "W1, J, L" to 34L): once the aircraft is on
+            // L, "L" is all that is left of its clearance, and a Calculate from there led it off at K again,
+            // over the runway it departs from.
+            if (currentNode == firstTarget && currentNode != endNodeId
+                && secondTaxiway == null && destinationIsRunway && !lastTaxiwayTerminal
+                && !IsOnDestinationRunway(entryNode, endNodeId) && !IsOnDestinationRunway(firstTarget, endNodeId))
+            {
+                int ownEntry = OwnEntryPastTheJunction(taxiwaySequence[0], entryNode, firstTarget, endNodeId);
+                var own = ownEntry == -1 ? null : AStarSearchStrict(entryNode, ownEntry, taxiwaySequence[0]);
+                if (own != null)
+                {
+                    fullPath.Clear();
+                    if (approachPath != null) fullPath.AddRange(approachPath);
+                    fullPath.AddRange(own.Skip(fullPath.Count > 0 ? 1 : 0));
+                    currentNode = ownEntry;
+                    lastTaxiwayTerminal = true;
+                    terminalEntryNode = entryNode;
+                    Log($"Single taxiway '{taxiwaySequence[0]}' goes on past {firstTarget} to the destination runway itself, the way on " +
+                        $"from there crosses that runway — routing along it to {ownEntry} (no bypass leg)");
+                }
+            }
             break;
         }
 
@@ -534,7 +605,7 @@ public class TaxiRouter
                         ? FindBestDetourEntry(currentNode, distFromFinalDest, currentTaxiway, nextTaxiway)
                         : -1;
                 if (targetNode == -1)
-                    targetNode = FindBestIntersection(currentNode, endNodeId, distFromFinalDest, currentTaxiway, nextTaxiway);
+                    targetNode = FindJunctionByTheClearance(currentNode, endNodeId, distFromFinalDest, toGo[i + 1], taxiwaySequence, i, currentNode);
                 if (targetNode == -1)
                 {
                     // No shared node. Common cause: an ATC clearance like
@@ -601,6 +672,22 @@ public class TaxiRouter
                             $"routing along it to {holdEnd} (no bypass leg)");
                     }
                 }
+                // The same taxiway joined SHORT of that junction: it is driven up to it, and the way on
+                // leaves it there for a way over the destination's own runway, though the taxiway goes on
+                // to meet that runway itself (OTHH "W1, J, L" to 34L, 2026-12-26).
+                else if (destinationIsRunway && targetNode != currentNode && taxiwaySequence.Count > 1
+                    && !IsOnDestinationRunway(currentNode, endNodeId) && !IsOnDestinationRunway(targetNode, endNodeId))
+                {
+                    int ownEntry = OwnEntryPastTheJunction(currentTaxiway, currentNode, targetNode, endNodeId);
+                    if (ownEntry != -1)
+                    {
+                        Log($"Last taxiway '{currentTaxiway}' goes on past {targetNode} to the destination runway itself, the way on " +
+                            $"from there crosses that runway — routing along it to {ownEntry} (no bypass leg)");
+                        targetNode = ownEntry;
+                        lastTaxiwayTerminal = true;
+                        terminalEntryNode = currentNode;
+                    }
+                }
             }
 
             if (currentNode == targetNode && !bridgedAcrossRunway) continue;
@@ -608,12 +695,28 @@ public class TaxiRouter
             if (currentNode != targetNode)
             {
                 // Route along the taxiway, bridging disconnected sections if needed
-                var segment = AStarSearchWithGapChaining(currentNode, targetNode, currentTaxiway);
+                var leg = AStarSearchWithGapChaining(currentNode, targetNode, currentTaxiway);
+                // The far end of a last taxiway is only the end of the route where that taxiway leads there: a leg bridged over
+                // a gap and back through its own nodes does not, and the route goes on to the runway from here ([RTE-52]).
+                if (lastTaxiwayTerminal && leg != null && PassesANodeTwice(leg))
+                {
+                    Log($"Last taxiway '{currentTaxiway}': not driven on to {targetNode}, its leg passes a node twice (a gap in the taxiway chained through its own nodes)");
+                    lastTaxiwayTerminal = false;
+                    terminalEntryNode = -1;
+                    continue;
+                }
+                var segment = WithoutLoops(leg);
                 if (segment == null)
                 {
                     string reason = $"Step {i + 1}: No path on '{currentTaxiway}' from {currentNode} to {targetNode}";
                     Log($"FALLBACK: {reason}");
                     return FallbackShortest(startNodeId, endNodeId, reason);
+                }
+
+                if (nextTaxiway == null && !destinationIsRunway)
+                {
+                    segment = LeaveBeforeTheParallelLane(segment, currentTaxiway, taxiwaySequence, endNodeId, distFromFinalDest, $"Step {i + 1}");
+                    targetNode = segment[^1];
                 }
 
                 Log($"Step {i + 1} OK: '{currentTaxiway}' {currentNode}->{targetNode} ({segment.Count} nodes)");
@@ -997,6 +1100,66 @@ public class TaxiRouter
             far = unskipped;
         return far == entryNodeId ? -1 : far;
     }
+
+    /// <summary>
+    /// The far end of a last cleared taxiway that goes on past <paramref name="junction"/>, the node the
+    /// way on would leave it by, to meet the DESTINATION runway itself, or -1. Only where that way on
+    /// crosses the destination runway: the lineup point then lies on an entrance of the other side, which
+    /// the taxiway's own line does not meet in the navdata (OTHH L and M1 at 34L), and the route led the
+    /// aircraft away 24 m before the hold it was cleared to, over the runway it departs from. A way on
+    /// that stays on this side keeps its route. The taxiway meets the runway when its name has a node on
+    /// that pavement within <see cref="OTHER_RUNWAY_MAX_WALK_M"/> of the far end, along the taxiway, and
+    /// meets it AT THE RUNWAY'S START, where the full length begins (<see cref="IsAtTheStart"/>): further
+    /// down, the route keeps leading to the start the pilot asked for. Never when the pilot picked the
+    /// entry (<see cref="EntryPicked"/>). An aircraft on the taxiway past the junction drives on from there.
+    /// The node returned is the taxiway's hold line where that lies past the far end, so the route never
+    /// ends short of it.
+    /// </summary>
+    private int OwnEntryPastTheJunction(string taxiwayName, int entry, int junction, int endNodeId)
+    {
+        if (EntryPicked) return -1;
+        var destRunways = DestinationRunways(_graph.Nodes[endNodeId]);
+        if (destRunways.Count == 0) return -1;
+        var wayOn = AStarSearch(junction, endNodeId, null);
+        if (wayOn == null || !PassagesOf(wayOn).Any(p => p.Kind == RunwayEventKind.Crossing && IsOneOf(destRunways, p.Runway)))
+            return -1;
+
+        int far = FarEndOfLastTaxiway(taxiwayName, junction, endNodeId);
+        if (far == -1) return -1;
+        var leg = AStarSearchStrict(entry, far, taxiwayName);
+        if (leg == null || PassesANodeTwice(leg)) return -1;
+        if (!leg.Contains(junction) && AStarSearchStrict(junction, far, taxiwayName)?.Contains(entry) != true) return -1;
+
+        var shapes = destRunways.Select(RunwayShape.For).ToList();
+        bool OnThePavement(TaxiNode n) => shapes.Any(s => s.Contains(n.Latitude, n.Longitude, 0.0));
+        var farNode = _graph.Nodes[far];
+        if (OnThePavement(farNode)) return IsAtTheStart(shapes, farNode, _graph.Nodes[endNodeId]) ? far : -1;
+        var met = _graph.Nodes.Values
+            .Where(n => n.ComponentId == farNode.ComponentId && n.TaxiwayNames.Contains(taxiwayName) && OnThePavement(n))
+            .OrderBy(n => TaxiGraph.CalculateDistanceMeters(farNode.Latitude, farNode.Longitude, n.Latitude, n.Longitude))
+            .FirstOrDefault();
+        var onto = met == null ? null : AStarSearchStrict(far, met.NodeId, taxiwayName);
+        if (onto == null || onto.Contains(junction) || PathMeters(onto) > OTHER_RUNWAY_MAX_WALK_M
+            || !IsAtTheStart(shapes, met!, _graph.Nodes[endNodeId]))
+            return -1;
+        int holdLine = onto.FindLastIndex(_graph.IsNavdataHoldShort);
+        return holdLine > 0 ? onto[holdLine] : far;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="met"/>, a node on a runway's pavement, is at the start the lineup point marks: no
+    /// further down the runway than a full-length entrance may be, nor further behind
+    /// (<see cref="TaxiGraph.FULL_LENGTH_ENTRANCE_AHEAD_M"/>, <see cref="TaxiGraph.FULL_LENGTH_ENTRANCE_BEHIND_M"/>).
+    /// The router is not told the direction of the departure: it is away from the end the lineup point is nearer.
+    /// </summary>
+    private static bool IsAtTheStart(IEnumerable<RunwayShape> runways, TaxiNode met, TaxiNode lineup) => runways.Any(r =>
+    {
+        if (!r.Contains(met.Latitude, met.Longitude, 0.0)) return false;
+        double from = r.Project(lineup.Latitude, lineup.Longitude).Along;
+        double down = r.Project(met.Latitude, met.Longitude).Along - from;
+        if (from > r.LengthMeters / 2) down = -down;
+        return down <= TaxiGraph.FULL_LENGTH_ENTRANCE_AHEAD_M && down >= -TaxiGraph.FULL_LENGTH_ENTRANCE_BEHIND_M;
+    });
 
     // How far from the junction the far end of a last cleared taxiway may be for a fillet beside the
     // junction to be skipped (FarEndOfLastTaxiway). Measured over the 100 busiest fs2024 airports,
@@ -1449,6 +1612,21 @@ public class TaxiRouter
         return path.Any(n => !seen.Add(n));
     }
 
+    // The same leg as it is driven, to the junction where the clearance goes on: the bridge aims at the next piece's node
+    // nearest as the crow flies, which can lie past the junction it comes in by, and out to it and back is no way along (OMDB K7).
+    private static List<int>? WithoutLoops(List<int>? leg)
+    {
+        if (leg == null || !PassesANodeTwice(leg)) return leg;
+        var way = new List<int>();
+        foreach (int node in leg)
+        {
+            int before = way.IndexOf(node);
+            if (before >= 0) way.RemoveRange(before, way.Count - before);
+            way.Add(node);
+        }
+        return way;
+    }
+
     /// <summary>
     /// True when <paramref name="path"/> passes some node more than once and more often than
     /// <paramref name="other"/> does: a repeat the other route shares (the same loop on both) does not count.
@@ -1464,6 +1642,138 @@ public class TaxiRouter
             if (v > 1 && v > otherVisits.GetValueOrDefault(n)) return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// The last cleared taxiway's leg to a stand, cut where the stand is really reached from. One name can cover two parallel
+    /// apron lanes, and <see cref="FindNearestNodeOnTaxiwayToTarget"/> then picks the node on the lane nearer the stand: the leg
+    /// ran past the stand's own lead-in, crossed to the other lane over the NEXT stand's, and came back (OEJN "K5, KA" to B13,
+    /// flown 2026-12-24: 230 m and two turns an A350 cannot make, for 106 m straight in). So where the leg changes lanes over an
+    /// edge carrying another taxiway's name, it ends at the node before that change nearest the destination, when going on is both
+    /// <see cref="OTHER_LANE_MIN_RATIO"/> times and <see cref="OTHER_LANE_MIN_SAVING_M"/> longer than the way from there. An
+    /// unnamed hop is a navdata gap in the one taxiway and stays; so does a hop that leads to no lane beside the first
+    /// (<see cref="RunsBesideTheLaneLeft"/>: a junction piece named after the crossing taxiway), a leg to a node of the taxiway
+    /// itself, one that would end where it began (a cleared taxiway is never dropped whole), one that goes round a runway the
+    /// shorter way crosses or enters, and one where the taxiway the controller named would be given up for others: the way from
+    /// the cut is over <see cref="OTHER_LANE_MAX_WAY_M"/>, so the stand is not beside the lane (KDEN "BN", two lanes that both
+    /// run 1,400 m to K: left after 170 m, for 900 m on H and CS), or it is more on taxiways not cleared.
+    /// </summary>
+    private List<int> LeaveBeforeTheParallelLane(
+        List<int> leg, string taxiway, IReadOnlyList<string> clearance, int endNodeId, Dictionary<int, double> distToDestination, string who)
+    {
+        if (leg.Count < 2 || leg[^1] == endNodeId || _graph.GetNodesOnTaxiway(taxiway).Contains(endNodeId)) return leg;
+        if (!distToDestination.TryGetValue(leg[^1], out double fromEnd)) return leg;
+        int change = -1;
+        for (int i = 0; i + 1 < leg.Count && change == -1; i++)
+            if (_graph.Adjacency.TryGetValue(leg[i], out var edges)
+                && edges.Where(e => e.ToNodeId == leg[i + 1]).ToList() is { Count: > 0 } hop
+                && hop.All(e => !string.IsNullOrEmpty(e.TaxiwayName)
+                    && !e.TaxiwayName.Equals(taxiway, StringComparison.OrdinalIgnoreCase))
+                && RunsBesideTheLaneLeft(leg, i, taxiway))
+                change = i;
+        if (change == -1) return leg;
+
+        int leave = -1;
+        double nearest = double.MaxValue;
+        for (int i = 0; i <= change; i++)
+            if (distToDestination.TryGetValue(leg[i], out double d) && d < nearest)
+                (leave, nearest) = (i, d);
+        if (leave < 1 || nearest > OTHER_LANE_MAX_WAY_M) return leg;
+        var along = leg.Skip(leave).ToList();
+        double goingOn = PathMeters(along) + fromEnd;
+        if (goingOn < nearest * OTHER_LANE_MIN_RATIO || goingOn < nearest + OTHER_LANE_MIN_SAVING_M) return leg;
+
+        // From where the leg ends the way to the stand is free, over a runway too.
+        var wayFromHere = AStarSearch(leg[leave], endNodeId, null);
+        var wayFromEnd = AStarSearch(leg[^1], endNodeId, null);
+        if (wayFromHere == null || wayFromEnd == null) return leg;
+        var goingOnWay = along.Concat(wayFromEnd.Skip(1)).ToList();
+        if (UnclearedMeters(wayFromHere, clearance) > UnclearedMeters(goingOnWay, clearance) + OTHER_LANE_UNCLEARED_PAD_M)
+        {
+            Log($"{who}: '{taxiway}' is driven on to its other lane, the shorter way from {leg[leave]} is more on taxiways not cleared");
+            return leg;
+        }
+        List<TaxiNode?> Nodes(IEnumerable<int> path) => path.Select(id => (TaxiNode?)_graph.Nodes[id]).ToList();
+        if (RunwayRouteClassifier.MeetsMoreRunways(Nodes(wayFromHere), Nodes(goingOnWay), _graph.RunwayCenterlines))
+        {
+            Log($"{who}: '{taxiway}' is driven on to its other lane, the shorter way from {leg[leave]} meets a runway it goes round");
+            return leg;
+        }
+        Log($"{who}: '{taxiway}' is left at {leg[leave]}, {nearest:F0} m from the destination, not at {leg[^1]} on its other lane ({goingOn:F0} m)");
+        return leg.Take(leave + 1).ToList();
+    }
+
+    /// <summary>
+    /// Whether the leg, once it has left the taxiway at <paramref name="change"/> over an edge of another name, goes on along
+    /// a lane BESIDE the one it left: later edges of the taxiway on the leg run parallel to edges of the first lane (all of it
+    /// that joins the change node by the taxiway's own edges, driven or not), one lane's spacing away, for
+    /// <see cref="OTHER_LANE_MIN_BESIDE_M"/> in all. A taxiway whose name only changes for a piece at a junction goes on ahead or
+    /// round a corner, beside nothing but the junction's own curves, which are shorter.
+    /// </summary>
+    private bool RunsBesideTheLaneLeft(IReadOnlyList<int> leg, int change, string taxiway)
+    {
+        bool OnTaxiway(TaxiEdge e) => e.TaxiwayName.Equals(taxiway, StringComparison.OrdinalIgnoreCase);
+        var later = new HashSet<int>(leg.Skip(change + 1));
+        var left = new List<TaxiEdge>();
+        var seen = new HashSet<int> { leg[change] };
+        var open = new Queue<int>(seen);
+        while (open.Count > 0)
+            foreach (var e in _graph.Adjacency.TryGetValue(open.Dequeue(), out var edges) ? edges.Where(OnTaxiway) : Array.Empty<TaxiEdge>())
+            {
+                if (later.Contains(e.ToNodeId)) continue;
+                left.Add(e);
+                if (seen.Add(e.ToNodeId)) open.Enqueue(e.ToNodeId);
+            }
+
+        double beside = 0.0;
+        for (int i = change + 1; i + 1 < leg.Count; i++)
+        {
+            if (!_graph.Adjacency.TryGetValue(leg[i], out var edges)
+                || edges.FirstOrDefault(e => e.ToNodeId == leg[i + 1] && OnTaxiway(e)) is not { } driven) continue;
+            double abeam = 0.0;
+            foreach (var e in left)
+            {
+                double turned = Math.Abs(TaxiGraph.NormalizeAngle(driven.BearingDegrees - e.BearingDegrees));
+                if (Math.Min(turned, 180.0 - turned) > OTHER_LANE_MAX_ANGLE_DEG) continue;
+                // Both ends of the driven edge, in metres along and across the edge of the lane left.
+                var from = _graph.Nodes[e.FromNodeId];
+                (double Along, double Across) Place(TaxiNode n)
+                {
+                    double metres = TaxiGraph.CalculateDistanceMeters(from.Latitude, from.Longitude, n.Latitude, n.Longitude);
+                    double off = TaxiGraph.NormalizeAngle(
+                        NavigationCalculator.CalculateBearing(from.Latitude, from.Longitude, n.Latitude, n.Longitude) - e.BearingDegrees) * Math.PI / 180.0;
+                    return (metres * Math.Cos(off), metres * Math.Sin(off));
+                }
+                var (a, b) = (Place(_graph.Nodes[leg[i]]), Place(_graph.Nodes[leg[i + 1]]));
+                double across = Math.Abs(a.Across + b.Across) / 2.0;
+                if (across < OTHER_LANE_MIN_SPACING_M || across > OTHER_LANE_MAX_SPACING_M) continue;
+                abeam += Math.Max(0.0, Math.Min(Math.Max(a.Along, b.Along), e.DistanceMeters) - Math.Max(Math.Min(a.Along, b.Along), 0.0));
+            }
+            beside += Math.Min(abeam, driven.DistanceMeters);
+            if (beside >= OTHER_LANE_MIN_BESIDE_M) return true;
+        }
+        return false;
+    }
+
+    private const double OTHER_LANE_MIN_RATIO = 1.5;
+    private const double OTHER_LANE_MIN_SAVING_M = 50.0;
+    private const double OTHER_LANE_MAX_ANGLE_DEG = 30.0;
+    private const double OTHER_LANE_MIN_SPACING_M = 10.0;
+    private const double OTHER_LANE_MAX_SPACING_M = 120.0;
+    private const double OTHER_LANE_MIN_BESIDE_M = 50.0;
+    private const double OTHER_LANE_MAX_WAY_M = 300.0;
+    private const double OTHER_LANE_UNCLEARED_PAD_M = 10.0;   // OEJN: B13's lead-in is as long as the link and the rest of it
+
+    /// <summary>Metres of the path on taxiways with a name the clearance does not have.</summary>
+    private double UnclearedMeters(IReadOnlyList<int> path, IReadOnlyList<string> clearance)
+    {
+        double sum = 0.0;
+        for (int i = 0; i + 1 < path.Count; i++)
+            if (_graph.Adjacency.TryGetValue(path[i], out var edges)
+                && edges.Where(e => e.ToNodeId == path[i + 1]).ToList() is { Count: > 0 } hop
+                && hop.All(e => !string.IsNullOrEmpty(e.TaxiwayName) && !clearance.Contains(e.TaxiwayName, StringComparer.OrdinalIgnoreCase)))
+                sum += hop.Min(e => e.DistanceMeters);
+        return sum;
     }
 
     private double PathMeters(IReadOnlyList<int> path)
@@ -1634,19 +1944,25 @@ public class TaxiRouter
         int bestExit = -1, bestEntry = -1;
         double bestScore = double.MaxValue;
 
-        // O(N×M) over the two taxiways' nodes — cheap at hub scale.
+        // O(N×M) over the two taxiways' nodes, the second's collected once: looked for among all the airport's nodes for
+        // every node of the first, this was 50 to 70 ms at OMDB and LFPG, for every build of a clearance.
+        var entries = new List<(TaxiNode Node, double DestDist)>();
+        foreach (var nB in _graph.Nodes.Values)
+        {
+            if (!nB.TaxiwayNames.Contains(nextTaxiway)) continue;
+            if (BlockedNodes.Count > 0 && BlockedNodes.Contains(nB.NodeId)) continue;
+            if (distFromFinalDest.TryGetValue(nB.NodeId, out double destDist)) entries.Add((nB, destDist));
+        }
         foreach (var nA in _graph.Nodes.Values)
         {
             if (!nA.TaxiwayNames.Contains(currentTaxiway)) continue;
             if (BlockedNodes.Count > 0 && BlockedNodes.Contains(nA.NodeId)) continue;
             if (!distFromEntry.TryGetValue(nA.NodeId, out double entryDist)) continue;
 
-            foreach (var nB in _graph.Nodes.Values)
+            foreach (var (nB, destDist) in entries)
             {
-                if (!nB.TaxiwayNames.Contains(nextTaxiway)) continue;
-                if (BlockedNodes.Count > 0 && BlockedNodes.Contains(nB.NodeId)) continue;
-                if (!distFromFinalDest.TryGetValue(nB.NodeId, out double destDist)) continue;
-
+                // No gap is negative: this pair cannot come out shorter.
+                if (entryDist + destDist >= bestScore) continue;
                 double bridgeGap = TaxiGraph.CalculateDistanceMeters(
                     nA.Latitude, nA.Longitude, nB.Latitude, nB.Longitude);
                 if (bridgeGap > MAX_BRIDGE_METERS) continue;
@@ -1851,6 +2167,10 @@ public class TaxiRouter
         return k == clearance.Count;
     }
 
+    // The longest hop over another edge between two nodes of the same taxiway: a gap in the navdata,
+    // not a detour (AStarSearchStrict, ComputeDistancesAlong).
+    private const double MAX_BRIDGE_DISTANCE_M = 50.0;
+
     private const double REPEAT_HONOUR_MAX_RATIO = 1.25;
     private const double REPEAT_HONOUR_MAX_PAD_M = 100.0;
 
@@ -1858,8 +2178,38 @@ public class TaxiRouter
         => _graph.Nodes.TryGetValue(nodeId, out var n)
            && RouteRunwayCrossings.RunwayUnder(_graph.RunwayCenterlines, n.Latitude, n.Longitude) != null;
 
+    /// <summary>
+    /// The junction of cleared taxiway <paramref name="i"/> with the next, by the rest of the clearance
+    /// (<paramref name="toGo"/>, see <see cref="DistancesByTheClearance"/>), measured from the node the route joins this
+    /// taxiway at (<paramref name="joinedAt"/>). Never one that drops a cleared taxiway from the route: at
+    /// <paramref name="joinedAt"/> this one gets no length, where the next meets the one after it the next gets none (OTHH
+    /// "S, N, T1"). Another junction is taken then, or, where the plain pick stands at such a node as well, the plain pick.
+    /// </summary>
+    private int FindJunctionByTheClearance(int currentNodeId, int endNodeId, Dictionary<int, double> distFromFinalDest,
+        Dictionary<int, double> toGo, List<string> taxiways, int i, int joinedAt)
+    {
+        string here = taxiways[i], next = taxiways[i + 1];
+        int plain = FindBestIntersection(currentNodeId, endNodeId, distFromFinalDest, here, next);
+        if (plain == -1 || i + 2 >= taxiways.Count) return plain;
+
+        // The way to the junction runs along this taxiway too, from the node the route joins it at: from
+        // the stand itself a curve can be near by another way, and the route, driving this taxiway, went
+        // past the right curve to it and turned back (LTFM "G, N2, T5"). Freely where its own line
+        // reaches no junction from there.
+        var along = ComputeDistancesAlong(here, new[] { (joinedAt, 0.0) });
+        var fromHere = IntersectionNodes(here, next).Any(n => along.ContainsKey(n) && toGo.ContainsKey(n))
+            ? along : ComputeGraphDistancesFrom(currentNodeId);
+        int best = FindBestIntersection(currentNodeId, endNodeId, toGo, here, next, fromHere: fromHere);
+        var drops = IntersectionNodes(next, taxiways[i + 2]).ToHashSet();
+        drops.Add(joinedAt);
+        if (best == -1 || best == plain || !drops.Contains(best)) return best == -1 ? plain : best;
+        if (drops.Contains(plain)) return plain;
+        best = FindBestIntersection(currentNodeId, endNodeId, toGo, here, next, without: drops, fromHere: fromHere);
+        return best == -1 ? plain : best;
+    }
+
     internal int FindBestIntersection(int currentNodeId, int finalDestId, Dictionary<int, double> distFromFinalDest, string taxiway1, string taxiway2,
-        int excludeNodeId = -1)
+        int excludeNodeId = -1, HashSet<int>? without = null, Dictionary<int, double>? fromHere = null)
     {
         // Hybrid: the O(E)-per-node edge scan is replaced by an O(1) index-set lookup
         // (proven exactly equal in content — TaxiGraph.RegisterTaxiwayNode is called
@@ -1881,7 +2231,7 @@ public class TaxiRouter
         // only neighbour. The destination-side Dijkstra is precomputed once
         // per FindConstrainedPath run and passed in via distFromFinalDest;
         // the entry side advances along the route, so it's per-call here.
-        var distFromEntry = ComputeGraphDistancesFrom(currentNodeId);
+        var distFromEntry = fromHere ?? ComputeGraphDistancesFrom(currentNodeId);
 
         int bestNode = -1;
         double bestScore = double.MaxValue;
@@ -1892,7 +2242,7 @@ public class TaxiRouter
         bool avoidRunway = excludeNodeId != -1 && !OnRunwayPavement(excludeNodeId);
         foreach (int nodeId in intersections)
         {
-            if (nodeId == excludeNodeId) continue;
+            if (nodeId == excludeNodeId || without?.Contains(nodeId) == true) continue;
             if (avoidRunway && OnRunwayPavement(nodeId)) continue;
             if (!distFromEntry.TryGetValue(nodeId, out double entryDist))
                 continue; // unreachable from entry
@@ -1948,7 +2298,6 @@ public class TaxiRouter
         int iterations = 0;
         int bridgeCount = 0;
         const int MAX_ITERATIONS = 500000;
-        const double MAX_BRIDGE_DISTANCE_M = 50.0;
 
         while (openSet.Count > 0 && iterations < MAX_ITERATIONS)
         {
@@ -2268,13 +2617,63 @@ public class TaxiRouter
     /// </summary>
     internal Dictionary<int, double> ComputeGraphDistancesFrom(int sourceId)
     {
-        var dist = new Dictionary<int, double>();
-        if (!_graph.Nodes.ContainsKey(sourceId)) return dist;
+        if (!_graph.Nodes.ContainsKey(sourceId)) return new Dictionary<int, double>();
+        KeepDistances();
+        if (_distances != null && _distances.TryGetValue(sourceId, out var known)) return known;
+        var dist = ComputeGraphDistancesFrom(new[] { (sourceId, 0.0) });
+        _distances?.TryAdd(sourceId, dist);
+        return dist;
+    }
 
+    /// <summary>
+    /// For each cleared taxiway, the graph distance from a node to the destination BY the taxiways still
+    /// to come: entry i counts the way over a junction of taxiway i with i + 1, of i + 1 with i + 2, and
+    /// so on; the last entry is the plain distance. Scored by the plain distance alone, the junction with
+    /// the next taxiway was the one nearest the shortest way to the destination, wherever the clearance
+    /// goes on from there: OTHH "W1, J, L" to 34L (2026-12-26), where W1 meets J by a curve each way,
+    /// took the northern curve and turned back 160 degrees on J, as the shortest way leads north and L
+    /// lies south. Two taxiways without a junction (a bridge joins them) add nothing.
+    /// Each stretch is measured ALONG its own taxiway (<see cref="ComputeDistancesAlong"/>), as the route
+    /// will drive it: measured freely, a curve could look short though the cleared taxiway does not lead on
+    /// from it, and the route turned back there (LTFM "G, N2, T5"). A taxiway drawn in pieces, whose
+    /// junctions its own line does not join, is measured freely as before.
+    /// </summary>
+    private List<Dictionary<int, double>> DistancesByTheClearance(
+        List<string> taxiways, Dictionary<int, double> distFromFinalDest)
+    {
+        var toGo = Enumerable.Repeat(distFromFinalDest, taxiways.Count).ToList();
+        for (int i = taxiways.Count - 2; i > 0; i--)
+        {
+            var junctions = IntersectionNodes(taxiways[i], taxiways[i + 1])
+                .Where(toGo[i + 1].ContainsKey).Select(n => (n, toGo[i + 1][n])).ToList();
+            if (junctions.Count == 0) { toGo[i] = toGo[i + 1]; continue; }
+            var along = ComputeDistancesAlong(taxiways[i], junctions);
+            toGo[i] = IntersectionNodes(taxiways[i - 1], taxiways[i]).Any(along.ContainsKey)
+                ? along : ComputeGraphDistancesFrom(junctions);
+        }
+        return toGo;
+    }
+
+    /// <summary>Graph distances over one taxiway only, by the edges <see cref="AStarSearchStrict"/> drives:
+    /// its own, and a hop of up to <see cref="MAX_BRIDGE_DISTANCE_M"/> onto another node of it.</summary>
+    private Dictionary<int, double> ComputeDistancesAlong(string taxiway, IReadOnlyCollection<(int Node, double Distance)> sources)
+    {
+        var nodesOnTaxiway = new HashSet<int>(_graph.GetNodesOnTaxiway(taxiway));
+        return ComputeGraphDistancesFrom(sources, e => e.TaxiwayName.Equals(taxiway, StringComparison.OrdinalIgnoreCase)
+            || (e.DistanceMeters <= MAX_BRIDGE_DISTANCE_M && nodesOnTaxiway.Contains(e.ToNodeId)));
+    }
+
+    private Dictionary<int, double> ComputeGraphDistancesFrom(
+        IReadOnlyCollection<(int Node, double Distance)> sources, Func<TaxiEdge, bool>? drives = null)
+    {
+        var dist = new Dictionary<int, double>();
         var visited = new HashSet<int>();
         var pq = new PriorityQueue<int, double>();
-        dist[sourceId] = 0.0;
-        pq.Enqueue(sourceId, 0.0);
+        foreach (var (node, distance) in sources)
+        {
+            dist[node] = distance;
+            pq.Enqueue(node, distance);
+        }
 
         int iterations = 0;
         const int MAX_ITERATIONS = 200000;
@@ -2293,6 +2692,7 @@ public class TaxiRouter
             {
                 if (visited.Contains(edge.ToNodeId)) continue;
                 if (BlockedNodes.Count > 0 && BlockedNodes.Contains(edge.ToNodeId)) continue;
+                if (drives != null && !drives(edge)) continue;
                 double tentative = currentDist + edge.DistanceMeters;
                 if (tentative < dist.GetValueOrDefault(edge.ToNodeId, double.MaxValue))
                 {
@@ -2308,8 +2708,42 @@ public class TaxiRouter
     /// <summary>
     /// A* search with optional taxiway preference (soft constraint).
     /// When preferredTaxiway is set, non-preferred edges cost 10x more.
+    /// Metres among parking stands count twice (<see cref="RouteAmongStands"/>), except where the way round them would drive
+    /// further on a runway, or past more runway holding lines, than the shortest way does (RPLL West 9 to runway 31: 990 m
+    /// beside runway 06/24, inside its holding lines, instead of taxiway L).
     /// </summary>
     private List<int>? AStarSearch(int startId, int goalId, string? preferredTaxiway, HashSet<int>? alsoBlocked = null)
+    {
+        var clearOfStands = AStarSearch(startId, goalId, preferredTaxiway, alsoBlocked, standsCount: true);
+        if (clearOfStands == null) return null;
+        double onRunway = RunwayPavementMeters(clearOfStands);
+        int holdLines = clearOfStands.Count(_graph.IsNavdataHoldShort);
+        if (onRunway < 1.0 && holdLines == 0) return clearOfStands;
+        var shortest = AStarSearch(startId, goalId, preferredTaxiway, alsoBlocked, standsCount: false)!;
+        return onRunway > RunwayPavementMeters(shortest) + 1.0 || holdLines > shortest.Count(_graph.IsNavdataHoldShort)
+            ? shortest
+            : clearOfStands;
+    }
+
+    /// <summary>The metres of a path's edges that touch runway pavement at either end.</summary>
+    private double RunwayPavementMeters(List<int> path)
+    {
+        double metres = 0;
+        bool before = OnRunwayPavement(path[0]);
+        for (int i = 1; i < path.Count; i++)
+        {
+            bool here = OnRunwayPavement(path[i]);
+            if (before || here)
+            {
+                TaxiNode a = _graph.Nodes[path[i - 1]], b = _graph.Nodes[path[i]];
+                metres += TaxiGraph.CalculateDistanceMeters(a.Latitude, a.Longitude, b.Latitude, b.Longitude);
+            }
+            before = here;
+        }
+        return metres;
+    }
+
+    private List<int>? AStarSearch(int startId, int goalId, string? preferredTaxiway, HashSet<int>? alsoBlocked, bool standsCount)
     {
         if (!_graph.Nodes.ContainsKey(startId) || !_graph.Nodes.ContainsKey(goalId))
             return null;
@@ -2353,7 +2787,7 @@ public class TaxiRouter
                 if (alsoBlocked != null && alsoBlocked.Contains(edge.ToNodeId))
                     continue;
 
-                double cost = edge.DistanceMeters;
+                double cost = edge.DistanceMeters + (standsCount ? edge.AmongStandsMeters : 0.0);
                 if (!string.IsNullOrEmpty(preferredTaxiway) &&
                     !edge.TaxiwayName.Equals(preferredTaxiway, StringComparison.OrdinalIgnoreCase))
                 {
@@ -2706,8 +3140,8 @@ public class TaxiRouter
         if (crossing.EntryNodeId != endNodeId)
         {
             leg2 = leg2Seq is { Count: > 0 }
-                ? FindConstrainedPath(crossing.EntryNodeId, endNodeId, leg2Seq,
-                    destinationIsRunway: destinationIsRunway)
+                // Never from the Aircraft, which is on the other side of the gap.
+                ? ClearedPath(crossing.EntryNodeId, endNodeId, leg2Seq, destinationIsRunway)
                 : FindShortestPath(crossing.EntryNodeId, endNodeId);
             if (leg2 == null || leg2.Segments.Count == 0)
             {

@@ -335,6 +335,9 @@ public partial class TaxiGuidanceManager : IDisposable
     // stop node IS the picked node — "Stop. Hold short of Runway 26L at holding point
     // A1." — so the pilot hears the stop is the line they named. Empty otherwise.
     private string _holdingPointName = "";
+    // The pilot picked where the CURRENT route enters its runway (an intersection, a holding point or the
+    // backtrack entrance), kept for a recalculation as the pin above is: TaxiRouter.EntryPicked, [RTE-47].
+    private bool _runwayEntryPicked;
 
     // Route polyline cache for GuidanceGeometry (node k = segment k's FromNode,
     // last entry = final ToNode). Rebuilt lazily whenever _route changes —
@@ -847,9 +850,19 @@ public partial class TaxiGuidanceManager : IDisposable
     // from the gate), and recalcing during that join was silently trimming the
     // entered clearance before the pilot started following it (PHNL 2026-06-13:
     // 4–5 recalcs at 3–6 kt while still on segment 0, cutting Z A L N Z D → Z D).
-    // Set true the first frame the aircraft is within perp tolerance of the route;
-    // reset on LoadRoute / StopGuidance.
+    // Set true the first frame the aircraft is within perp tolerance of the route and not
+    // still to be pushed back (IsStillToBePushedBack); reset on LoadRoute / StopGuidance.
     private bool _hasJoinedRoute = false;
+
+    /// <summary>
+    /// The aircraft is on the route's first segment, which leads out of a stand, and does not face along it: it is parked nose in
+    /// there, or being pushed back. It lies on that segment's line all the while without having joined the route ([RTE-7]). Only on that
+    /// segment, which the aircraft leaves 25 m before its end node: from there the latch sets as for any other route.
+    /// </summary>
+    internal static bool IsStillToBePushedBack(TaxiRouteSegment segment, int segmentIndex, double headingTrue) =>
+        segmentIndex == 0 && segment.FromNode.Type == TaxiNodeType.Parking
+        && Math.Abs(NormalizeAngle(headingTrue - NavigationCalculator.CalculateBearing(
+               segment.FromNode.Latitude, segment.FromNode.Longitude, segment.ToNode.Latitude, segment.ToNode.Longitude))) > 90.0;
     // Closest the aircraft has come to the route line while it has yet to join it.
     // Feeds the never-joined escape in the off-route detector; MaxValue = no sample yet.
     private double _minPerpWhileUnjoinedM = double.MaxValue;
@@ -985,7 +998,7 @@ public partial class TaxiGuidanceManager : IDisposable
     private double _lineupHeadingTrue, _lineupHeadingMag;
     private bool _lineupAnnouncedAligned = false;
     // Runway lineup from a hold line set back from the runway: after Continue the tone first
-    // follows the route's cut-off entry stub (TaxiRoute.RunwayEntryStub) onto the pavement, and only
+    // follows the way on from it, the entry stub (TaxiRoute.RunwayEntryStub), onto the pavement, and only
     // then flies the centreline intercept. Straight from the hold, the intercept turned the pilot
     // onto the grass: KORD Y4 -> 04R, hold 95 m out, "Turn left" at the line, 137 degrees, and
     // "Lined up" 500 m down the runway from the intersection picked (VirtualPilot 2026-09-18).
@@ -1182,6 +1195,9 @@ public partial class TaxiGuidanceManager : IDisposable
     // transitions to Taxiing (GS dropped below ROLLOUT_TAXI_GS_KTS, or the
     // pilot has begun the actual turn onto the exit).
     private Navigation.LandingExit? _rolloutExit;
+    // The exit the PILOT chose for this rollout (the plan, or a re-pick on the roll): _rolloutExit moves on with every
+    // retarget, and one to the other side of the runway must not make the undershoot scan forget the side the stand is on.
+    private Navigation.LandingExit? _rolloutChosenExit;
     private double _rolloutRunwayHeadingTrue;
     // Runway and full exit list captured at BeginLandingRollout time, so the
     // overshoot-retarget path can pick the next downfield exit without rebuilding
@@ -3610,10 +3626,11 @@ public partial class TaxiGuidanceManager : IDisposable
         // Route-joined latch (see field). Until the aircraft has reached the route
         // line once, the taxi from the gate onto the first taxiway reads as
         // "off-route" by definition — suppress recalc so the entered clearance
-        // isn't trimmed before the pilot joins it.
+        // isn't trimmed before the pilot joins it. An aircraft still to be pushed back is on the
+        // line of its own lead-in, and has not joined the route by that.
         if (perp <= perpTolerance)
         {
-            _hasJoinedRoute = true;
+            _hasJoinedRoute |= !IsStillToBePushedBack(currentSeg, _currentSegmentIndex, headingTrue);
 
             // PR #238 review, Critical A re-fix. The reachability-refusal latch
             // (ReachabilityRefusalGate's _lastReachabilityRefusalKey) must ALSO clear here,
@@ -3815,9 +3832,21 @@ public partial class TaxiGuidanceManager : IDisposable
             firstNamed = _route.Segments[i].TaxiwayName;
             break;
         }
-        LastRouteInitialTurnCue = Navigation.RouteStartTurnCue.Compose(initialErr, firstNamed);
+        LastRouteInitialTurnCue = IsAtItsOnlyHold(_route, lat, lon, headingTrue) ? null : Navigation.RouteStartTurnCue.Compose(initialErr, firstNamed);
         _initialTurnSign = LastRouteInitialTurnCue != null ? Math.Sign(initialErr) : 0;
     }
+
+    /// <summary>
+    /// A route calculated at the hold line it ends at (<see cref="Navigation.RouteStartAtHold"/>): the aircraft holds there from the first
+    /// frame, and the line, a few metres behind the nose, is nothing to turn to. Facing away from the runway it does have to turn.
+    /// </summary>
+    private bool IsAtItsOnlyHold(TaxiRoute route, double lat, double lon, double headingTrue)
+        => route.Segments.Count == 1 && route.Segments[0] is { IsHoldShortPoint: true, FromNode: { } back, ToNode: { } line }
+           && TaxiGraph.FastDistanceMeters(lat, lon, line.Latitude, line.Longitude) < ARRIVAL_RADIUS_M
+           && (Navigation.RouteStartAtHold.IsFacingAlong(back, line, headingTrue)
+               // Where the segment runs back to the line from a node beyond it, the way on to the runway entry tells.
+               || (_graph?.Nodes.GetValueOrDefault(_destinationNodeId) is { } entry
+                   && Navigation.RouteStartAtHold.IsFacingAlong(line, entry, headingTrue)));
 
     /// <inheritdoc cref="ComputeSteeringHeadingError(double, double, double)"/>
     /// <remarks>
@@ -5728,6 +5757,7 @@ public partial class TaxiGuidanceManager : IDisposable
         // subsequent BeginLandingRollout caller assume a clean baseline
         // without depending on its own field assignments to overwrite.
         _rolloutExit = null;
+        _rolloutChosenExit = null;
         _isLandingExitRoute = false;
         _rolloutAirborneHold = false;
         ResetLandingExitOutcomeFlags();   // fresh session: no failed handoff to remember

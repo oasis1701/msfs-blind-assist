@@ -324,6 +324,7 @@ public partial class TaxiGuidanceManager
             }
 
             _rolloutExit = exit;
+            _rolloutChosenExit = exit;
             _isLandingExitRoute = true; // arrival message will direct the pilot to the gate planner
             _rolloutRunwayHeadingTrue = runwayHeadingTrue;
             _rolloutRunway = runway;
@@ -536,6 +537,7 @@ public partial class TaxiGuidanceManager
 
             // Populate rollout state (mirrors BeginLandingRollout, without the _route guard).
             _rolloutExit = exit;
+            _rolloutChosenExit = exit;
             _isLandingExitRoute = true;
             _rolloutRunwayHeadingTrue = runwayHeadingTrue;
             _rolloutRunway = runway;
@@ -1692,6 +1694,12 @@ public partial class TaxiGuidanceManager
 
                     // Skip exits requiring a turn greater than 90° — physically unsuitable.
                     if (e.ExitAngleDegrees > 0.0 && e.ExitAngleDegrees > 90.0)
+                        continue;
+
+                    // Skip an exit on the other side of the runway from the planned one. After a retarget
+                    // across the runway that is the side the pilot chose or the one now headed for.
+                    if (!Navigation.RolloutExitGate.IsOnThePlannedSide(e, _rolloutExit)
+                        && !Navigation.RolloutExitGate.IsOnThePlannedSide(e, _rolloutChosenExit ?? _rolloutExit))
                         continue;
 
                     // Skip an exit this rollout already failed to route to: offered again it fails again,
@@ -3274,7 +3282,10 @@ public partial class TaxiGuidanceManager
                 // A pilot-chosen exit (TryRetargetActiveRolloutExit) brings its own sentence — said only
                 // for that exit, never for a fall-forward to another one.
                 if (overrideAnnouncement != null && ReferenceEquals(candidate, newExit))
+                {
+                    _rolloutChosenExit = candidate;
                     AnnounceInstruction(overrideAnnouncement);
+                }
                 else
                     AnnounceRetarget(reason, prevTaxiwayName, candidate, lat, lon, headingTrue, queued);
                 // A turn-pad exit whose only way off is a guided backtrack (LandingExitBacktrack): said
@@ -3292,7 +3303,8 @@ public partial class TaxiGuidanceManager
             RolloutDiag($"RetargetLandingExit: route to '{candidate.TaxiwayName}' failed ({error}) — " +
                 $"trying next downfield exit");
             _rolloutUnroutableExitNodes.Add(candidate.NodeId);
-            candidate = NextDownfieldExit(candidate);
+            candidate = NextDownfieldExit(candidate,
+                onTheSideOf: reason == Navigation.RetargetReason.Earlier ? plannedExit : null);
         }
 
         if (reason == Navigation.RetargetReason.Earlier)
@@ -3434,10 +3446,13 @@ public partial class TaxiGuidanceManager
     /// not a greater-than-90-degree turn. Null when none remain. Same
     /// suitability rule as the overshoot next-exit scan.
     /// </summary>
-    private Navigation.LandingExit? NextDownfieldExit(Navigation.LandingExit afterExit)
+    /// <param name="onTheSideOf">The planned exit whose side of the runway the next one must not be known to
+    /// leave (an EARLIER retarget, [ROL-44]); null takes either side.</param>
+    private Navigation.LandingExit? NextDownfieldExit(Navigation.LandingExit afterExit, Navigation.LandingExit? onTheSideOf)
         => Navigation.RolloutExitGate.FirstSuitableDownfieldExit(
             ExitsBeforeLahsoHold(),
-            afterExit.DistanceFromThresholdFeet + ROLLOUT_OVERSHOOT_FT);
+            afterExit.DistanceFromThresholdFeet + ROLLOUT_OVERSHOOT_FT,
+            onTheSideOf);
 
 
     /// <summary>

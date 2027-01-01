@@ -120,7 +120,7 @@ public class ClearanceWiringTests
     {
         string load = Member(RoutingSource(), "public string? LoadRoute(");
 
-        int gateStart = load.IndexOf("bool leaveOut = undriven > 0", StringComparison.Ordinal);
+        int gateStart = load.IndexOf("leaveOut = undriven > 0", StringComparison.Ordinal);
         Assert.True(gateStart >= 0, "the leave-out gate not found");
         string gate = load[gateStart..load.IndexOf(';', gateStart)];
         Assert.Contains("UndrivenClearanceStart.TurnPicksAllow(undriven, turnPicks?.Keys)", gate);
@@ -1103,6 +1103,21 @@ public class ClearanceWiringTests
             "the steps are logged after the trim and before the plan is built");
         Assert.Contains("hasDestination ? cmbDestination.SelectedItem?.ToString() : null));", calculate);
         Assert.Single(Regex.Matches(form, @"ClearanceStepEntry\.LogLine\("));
+    }
+
+    // [RTE-47]: a runway entry the pilot picked is known to every router the manager builds, on a load and on a
+    // recalculation, and comes back with a refused load.
+    [Fact]
+    public void Every_router_is_told_of_a_picked_runway_entry()
+    {
+        string routing = RoutingSource();
+        Assert.DoesNotContain("new TaxiRouter(_graph);", routing);
+        Assert.Equal(4, Regex.Matches(routing,
+            @"new TaxiRouter\(_graph\) \{ EntryPicked = _runwayEntryPicked \};").Count);
+        Assert.Contains("&& (intersectionDeparture || _holdingPointHoldNodeId != 0 || fullLengthBacktrack);", routing);
+        Assert.Contains("_runwayEntryPicked = priorRunwayEntryPicked;", FailSnapshot(routing));
+        Assert.Contains("_runwayEntryPicked = r.RunwayEntryPicked;", routing);
+        Assert.Contains("RunwayEntryPicked: _runwayEntryPicked));", routing);   // the Turn picks' own search
     }
 
     private static string FormSource()

@@ -164,8 +164,7 @@ public sealed class AugmentingAirportDataProvider : IAirportDataProvider, IAirpo
 
         // Identity-matched, alias-ONLY enrichment (pure GateAliasResolver — probe-tested). Recomputed
         // from scratch each call → idempotent; never touches Name / position / selectability.
-        foreach (var spot in spots)
-            spot.Aliases = GateAliasResolver.ResolveAliases(spot, online);
+        GateAliasResolver.SetAliases(spots, online);
     }
 
     /// <summary>
