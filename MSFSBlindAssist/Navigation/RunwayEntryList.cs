@@ -69,7 +69,8 @@ public static class RunwayEntryList
         var candidates = new List<(double Along, int Rank, RunwayEntryItem Item)>();
         foreach (var ix in intersections)
         {
-            string label = $"{ix.TaxiwayName}, {distance(ix.RemainingMeters)} remaining";
+            string name = ix.OnlineName.Length > 0 ? $"{ix.OnlineName} ({ix.TaxiwayName} in this scenery)" : ix.TaxiwayName;
+            string label = $"{name}, {distance(ix.RemainingMeters)} remaining" + (ix.BehindLineup ? ", start of runway" : "");
             candidates.Add((Along(ix), 0,
                 new RunwayEntryItem(RunwayEntryKind.Intersection, label, ix, false, "")));
         }
@@ -135,6 +136,20 @@ public static class RunwayEntryList
             }
         }
         return best;
+    }
+
+    /// <summary>The entry at the start of the runway a clearance ends with ("…, L6" to 08R), by its online or scenery
+    /// name, or -1. Only those entries: full length would otherwise go in further along.</summary>
+    public static int IndexOfClearedStart(IReadOnlyList<RunwayEntryItem> items, string? lastTaxiway)
+    {
+        if (string.IsNullOrWhiteSpace(lastTaxiway)) return -1;
+        string wanted = MSFSBlindAssist.Services.TaxiAugment.TaxiDataMerger.NormalizeTaxiwayName(lastTaxiway);
+        for (int i = 0; i < items.Count; i++)
+            if (items[i].Entry is { BehindLineup: true } entry
+                && wanted.Equals(MSFSBlindAssist.Services.TaxiAugment.TaxiDataMerger.NormalizeTaxiwayName(
+                    entry.OnlineName.Length > 0 ? entry.OnlineName : entry.TaxiwayName), StringComparison.OrdinalIgnoreCase))
+                return i;
+        return -1;
     }
 
     /// <summary>Spoken once when a refill loses the chosen entry and the list falls back to Full length.</summary>

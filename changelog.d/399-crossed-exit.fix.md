@@ -1,0 +1,1 @@
+After landing, guidance no longer turns you sharply back onto another taxiway that crosses your exit, such as E4 across E5 on runway 31 at Malaga. It follows your own exit until you are clear of the runway.

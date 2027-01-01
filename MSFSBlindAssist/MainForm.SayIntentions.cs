@@ -335,7 +335,10 @@ public partial class MainForm
                 return;
             }
 
-            var outcome = form.ApplyExternalRoute(isRunway, label, taxiways, holdShorts);
+            var outcome = form.ApplyExternalRoute(isRunway, label, taxiways, holdShorts,
+                source == TaxiwaySource.TaxiRoute
+                    ? plan?.Legs.LastOrDefault(l => l.Omission == TaxiRouteLegOmission.None).SayIntentionsName
+                    : null);
 
             // A window already open behind the sim comes to the front only now, filled and
             // before the summary is spoken: activated earlier, the focused control (often the
@@ -878,6 +881,7 @@ public partial class MainForm
         if (source == TaxiwaySource.TaxiRoute)
         {
             AddTaxiRouteParts(parts, outcome, taxiRoute, clearanceLookupProblem);
+            if (outcome.RunwayEntry != null) parts.Add($"Runway entry {outcome.RunwayEntry}.");
             parts.Add(autoStart
                 ? "Guidance started."
                 : "Review the fields, then press Calculate Route to start guidance.");

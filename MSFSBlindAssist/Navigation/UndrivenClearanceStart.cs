@@ -47,6 +47,50 @@ public static class UndrivenClearanceStart
         }
     }
 
+    /// <summary>VirtualPilot A/B only (VP_LEGACY_UNJOINEDSTART): an unjoined first taxiway drops the whole clearance. Inert in the app.</summary>
+    internal static bool LegacyUnjoinedStartForHarness;
+
+    /// <summary>
+    /// How many leading taxiways to leave out because each never meets the next one cleared and the aircraft
+    /// is not on it. CYVR stand 12 to 08R, 2026-12-25: cleared E, L, but the lane from the stand to L is INNER
+    /// in that scenery and E ends 430 m away without meeting L, so the whole clearance was dropped and the
+    /// shortest path started on E. Zero unless the router honours what is left from
+    /// <paramref name="entryNodeId"/> and reaches it without a dead-end detour.
+    /// </summary>
+    /// <param name="fullClearanceRoute">The router's answer for the full clearance from this node.</param>
+    /// <param name="route">The route for what is left, when the count is above zero.</param>
+    public static int CountUnjoined(TaxiRouter router, TaxiGraph graph, int entryNodeId, int destinationNodeId,
+        IReadOnlyList<string> taxiwaySequence, bool destinationIsRunway, TaxiRoute? fullClearanceRoute, out TaxiRoute? route)
+    {
+        route = null;
+        if (LegacyUnjoinedStartForHarness) return 0;
+        var trial = fullClearanceRoute;
+        for (int count = 1; count < taxiwaySequence.Count; count++)
+        {
+            if (!TaxiRouter.FirstTaxiwayMeetsNoSecond(trial?.ConstrainedFallbackReason)) return 0;
+            var remaining = taxiwaySequence.Skip(count).ToList();
+            trial = router.FindConstrainedPath(entryNodeId, destinationNodeId, remaining, destinationIsRunway);
+            if (trial is not { Segments.Count: > 0 }) return 0;
+            if (trial.ConstrainedFallbackReason != null) continue;
+
+            var entry = graph.Nodes[entryNodeId];
+            var nearest = graph.FindNearestNodeOnTaxiway(entry.Latitude, entry.Longitude, remaining[0]);
+            if (nearest == null) return 0;
+            double gap = TaxiGraph.FastDistanceMeters(entry.Latitude, entry.Longitude, nearest.Latitude, nearest.Longitude);
+            if (!TaxiLeadIn.IsAcceptable(TaxiLeadIn.Extract(trial, remaining[0]).DistanceMeters, gap, null)
+                || TaxiLeadIn.DoublesBackAtUndrivenStart(trial, remaining[0])) return 0;
+            route = trial;
+            return count;
+        }
+        return 0;
+    }
+
+    /// <summary>What the pilot hears about the taxiways left out because they never meet the rest.</summary>
+    public static string UnjoinedNote(IReadOnlyList<string> dropped, string next)
+        => dropped.Count == 1
+            ? $"Taxiway {dropped[0]} does not join {next} in this scenery and was left out."
+            : $"Taxiways {string.Join(", ", dropped.Take(dropped.Count - 1))} and {dropped[^1]} do not join {next} in this scenery and were left out.";
+
     /// <summary>
     /// False when a Turn pick is keyed to one of the first <paramref name="count"/> taxiways or to the
     /// first one that stays. A Turn pick names the turn ONTO its row's taxiway from the row before; on

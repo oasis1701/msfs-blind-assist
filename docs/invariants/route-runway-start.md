@@ -62,3 +62,13 @@ A lead-in still starts at the nearest node whatever the heading, so some routes 
 Measure any change with `VirtualPilot missedexit`, on both navdata sets (`--sim fs2020` and `--sim fs2024`).
 
 Reworded 2026-11-30: the one-line form said "one a Turn pick (or an end-of-row stop, never set today) is keyed to" until the end-of-row stops were removed on 2026-11-29 (above); the rule is unchanged.
+
+## RTE-44
+
+CYVR stand 12 to 08R, 2026-12-25 (FSDT scenery, SayIntentions "E, L"): the lane from the stand to L is INNER in that scenery, and E ends 430 m away without ever meeting L. The router gave the whole clearance up ("No intersection between 'E' and 'L'"), and the shortest path started on E, 430 m from the aircraft.
+
+`CountUnjoined` leaves out leading taxiways while each never meets the next (`TaxiRouter.FirstTaxiwayMeetsNoSecond`, which reads only the first hop's reason; a gap further on starts with its step number and is not the first taxiway's), and only when the router honours what is left from the aircraft without a dead-end detour. The pilot hears "Taxiway E does not join L in this scenery and was left out.", in the summary and in `LastRouteStartWarning`. A Turn pick keeps its taxiway as in [RTE-39]. A first taxiway more than 800 m away, which gives no node to start on, is judged from the aircraft too, but only for never meeting the next one: letting `Count` judge it as well changed 47 clearances that were honoured.
+
+When the rest cannot be honoured either, the route from the aircraft stays (`KeepAircraftStart`): both routes ignore the clearance, and only the one rebuilt from the first taxiway starts across an unrouted gap.
+
+Measured over 85 busy airports (fs2024): 319 ordinary clearances, none changed; 315 with a first taxiway that does not join, whole clearance dropped 231 → 43, route starting more than 100 m away 57 → 16, no runway entered without a hold that was not before.

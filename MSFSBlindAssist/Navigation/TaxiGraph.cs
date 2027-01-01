@@ -246,6 +246,13 @@ public partial class TaxiGraph
         /// route) landed on and announced A3.</para>
         /// </summary>
         public int HoldNodeId;
+
+        /// <summary>The online name of the taxiway piece at this entry, when the scenery calls it something else
+        /// (CYVR 08R: the west end of L is L6). "" when none. Set by <see cref="GetEntriesBehindLineup"/> only.</summary>
+        public string OnlineName = "";
+
+        /// <summary>The entry is nearer the runway's start than the usual full-length lineup point.</summary>
+        public bool BehindLineup;
     }
 
     // Max perpendicular distance (metres) from a hold-short node to a runway
@@ -600,6 +607,15 @@ public partial class TaxiGraph
                 graph._normalizedRealNames.Add(
                     MSFSBlindAssist.Services.TaxiAugment.TaxiDataMerger.NormalizeTaxiwayName(name));
             }
+
+            if (path.Aliases is { Count: > 0 } && !string.IsNullOrEmpty(name))
+                foreach (int id in new[] { startNodeId, endNodeId })
+                {
+                    if (!graph._onlineNamesByNode.TryGetValue(id, out var online))
+                        graph._onlineNamesByNode[id] = online = new List<(string, string)>();
+                    foreach (var alias in path.Aliases)
+                        if (!string.IsNullOrWhiteSpace(alias)) online.Add((name, alias.Trim()));
+                }
 
             // Register any online-source aliases discovered by TaxiDataMerger.
             // Only affects COMPARISON / routing — never changes what is stored in the graph.
@@ -2991,6 +3007,102 @@ public partial class TaxiGraph
         return result;
     }
 
+    // The online names of the named pieces meeting at a node: (scenery name, online name).
+    private readonly Dictionary<int, List<(string Name, string Online)>> _onlineNamesByNode = new();
+
+    /// <summary>How far nearer the runway's start than the lineup point an entry must be to be offered: closer
+    /// than this it is the full-length entrance itself.</summary>
+    public const double BEHIND_LINEUP_MIN_M = 100.0;
+
+    /// <summary>The same for a taxiway that is NOT the full-length entrance. LPPT 02, 2026-12-28: cleared via M5,
+    /// which meets the runway 57 m before the lineup point with its own hold line, but full length goes in at N2, so
+    /// the route ran down M5 to that hold line and turned back 164 degrees for N2.</summary>
+    public const double BEHIND_LINEUP_OTHER_TAXIWAY_MIN_M = 50.0;
+
+    /// <summary>Such a taxiway must have its own hold line this close to the runway, measured along the taxiway.
+    /// LPPT 02 M5: 120 m. Without it LERT 10 "B" and KBIF 04 "D" were offered, which run along the runway or
+    /// double back to it, and the lineup ended elsewhere.</summary>
+    private const double BEHIND_LINEUP_OWN_HOLD_MAX_M = 160.0;
+
+    /// <summary>And its line must run at least this far onto the pavement: EGKK 08L "J" stops at the runway's edge,
+    /// so the lineup had nothing to follow and cut across the grass.</summary>
+    private const double BEHIND_LINEUP_ONTO_PAVEMENT_M = 5.0;
+
+    /// <summary>VirtualPilot / sweep A/B only (VP_LEGACY_NEARSTART). Inert in the app.</summary>
+    internal static bool LegacyNearStartEntryForHarness;
+
+    /// <summary>
+    /// The taxiways that join the runway well before the usual full-length lineup point, so with MORE runway ahead.
+    /// CYVR 08R, 2026-12-25: cleared via L6, the start of the runway, but the scenery's start row is 286 m further
+    /// on and full length goes in at L4. Empty when the lineup point is at the start of the pavement or past midfield.
+    /// </summary>
+    public List<RunwayIntersection> GetEntriesBehindLineup(
+        double thrLat, double thrLon, double farLat, double farLon, double halfWidthMeters,
+        double lineupLat, double lineupLon)
+    {
+        double totalLen = FastDistanceMeters(thrLat, thrLon, farLat, farLon);
+        if (totalLen < 1.0) return new List<RunwayIntersection>();
+        double lineupAlong = ProjectOntoCenterline(lineupLat, lineupLon, thrLat, thrLon, farLat, farLon).along;
+        double nearest = LegacyNearStartEntryForHarness ? BEHIND_LINEUP_MIN_M : BEHIND_LINEUP_OTHER_TAXIWAY_MIN_M;
+        if (lineupAlong < nearest || lineupAlong > totalLen / 2.0) return new List<RunwayIntersection>();
+        string? fullLengthName = FindFullLengthEntrance(thrLat, thrLon, farLat, farLon, halfWidthMeters,
+            lineupLat, lineupLon)?.TaxiwayName;
+
+        List<RunwayIntersection> Scan(double before) => lineupAlong < before
+            ? new List<RunwayIntersection>()
+            : ScanRunwayMeetingPoints(thrLat, thrLon, farLat, farLon, halfWidthMeters, totalLen,
+                minAlong: 0, minRemaining: totalLen - (lineupAlong - before));
+        var far = Scan(BEHIND_LINEUP_MIN_M);
+        var result = far
+            .Concat(LegacyNearStartEntryForHarness || fullLengthName == null
+                ? Enumerable.Empty<RunwayIntersection>()
+                : Scan(nearest).Where(ix =>
+                    !ix.TaxiwayName.Equals(fullLengthName, StringComparison.OrdinalIgnoreCase)
+                    && Math.Abs(ProjectOntoCenterline(Nodes[ix.NodeId].Latitude, Nodes[ix.NodeId].Longitude, thrLat, thrLon, farLat, farLon).perp)
+                        <= halfWidthMeters - BEHIND_LINEUP_ONTO_PAVEMENT_M
+                    && HasOwnHoldLineNearby(ix.NodeId, ix.TaxiwayName)
+                    && !far.Any(f => f.TaxiwayName.Equals(ix.TaxiwayName, StringComparison.OrdinalIgnoreCase))))
+            .Where(ix => !IsHoldingPointProjectionNode(ix.NodeId))
+            .OrderBy(ix => ix.AlongMetersFromThreshold)
+            .ToList();
+        foreach (var ix in result)
+        {
+            ix.BehindLineup = true;
+            var online = _onlineNamesByNode.TryGetValue(ix.NodeId, out var names)
+                ? names.Where(n => n.Name.Equals(ix.TaxiwayName, StringComparison.OrdinalIgnoreCase))
+                    .Select(n => n.Online).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                : new List<string>();
+            // Two sources that disagree name nothing.
+            if (online.Count == 1) ix.OnlineName = online[0];
+        }
+        return result;
+    }
+
+    // A hold line on this taxiway itself, within BEHIND_LINEUP_OWN_HOLD_MAX_M of the node along its own edges.
+    private bool HasOwnHoldLineNearby(int nodeId, string taxiway)
+    {
+        var walked = new Dictionary<int, double> { [nodeId] = 0 };
+        var queue = new PriorityQueue<int, double>();
+        queue.Enqueue(nodeId, 0);
+        while (queue.TryDequeue(out int cur, out double at))
+        {
+            if (at > walked[cur]) continue;
+            if (Nodes.TryGetValue(cur, out var n) && n.Type is (TaxiNodeType.HoldShort or TaxiNodeType.ILSHoldShort))
+                return true;
+            if (!Adjacency.TryGetValue(cur, out var edges)) continue;
+            foreach (var e in edges)
+            {
+                double to = at + e.DistanceMeters;
+                if (to > BEHIND_LINEUP_OWN_HOLD_MAX_M
+                    || !string.Equals(e.TaxiwayName, taxiway, StringComparison.OrdinalIgnoreCase)
+                    || (walked.TryGetValue(e.ToNodeId, out double seen) && seen <= to)) continue;
+                walked[e.ToNodeId] = to;
+                queue.Enqueue(e.ToNodeId, to);
+            }
+        }
+        return false;
+    }
+
     /// <summary>Exclude the threshold connector itself.</summary>
     private const double MIN_ALONG_M = 15.0;
 
@@ -5377,7 +5489,61 @@ public partial class TaxiGraph
         if (ownNode <= 0 || ownSide == 0) return -1;
 
         // (e)
-        return ownSide == Math.Sign(walkedLateralM) ? -1 : ownNode;
+        if (ownSide != Math.Sign(walkedLateralM)) return ownNode;
+        return WalkTurnsBackOffThisExit(node, name, walkedNodeId, ownNode, rwyHeadingTrue,
+            rwyStartLat, rwyStartLon, cosH, sinH, lateralToleranceM) ? ownNode : -1;
+    }
+
+    /// <summary>VirtualPilot / sweep A/B only (VP_LEGACY_CROSSEDEXIT). Inert in the app.</summary>
+    internal static bool LegacyCrossedExitForHarness;
+
+    /// <summary>A leg of an exit's path further than this off the landing direction runs back the way the
+    /// aircraft came.</summary>
+    private const double EXIT_LEG_TURNS_BACK_DEG = 120.0;
+
+    /// <summary>
+    /// The same bank, but the corridor walk left this exit for a taxiway CROSSING it that runs back towards the
+    /// threshold, while the exit's own pavement carries on. LEMG 31 "E5", 2026-12-28: E4 (the opposite direction's
+    /// rapid exit) crosses E5 38 m out and clears the corridor in one 84 m leg on 102 degrees against a 311.5 degree
+    /// runway, so E5 vacated with a 130 degree turn back onto E4.
+    /// </summary>
+    private bool WalkTurnsBackOffThisExit(
+        TaxiNode junction, string name, int walkedNodeId, int ownNode, double rwyHeadingTrue,
+        double rwyStartLat, double rwyStartLon, double cosH, double sinH, double lateralToleranceM)
+    {
+        if (LegacyCrossedExitForHarness) return false;
+        bool TurnsBack(double bearing) =>
+            Math.Abs(NormalizeAngle(bearing - rwyHeadingTrue)) > EXIT_LEG_TURNS_BACK_DEG;
+
+        int walked = ExitPathLeavesCorridor(junction.NodeId, rwyStartLat, rwyStartLon, cosH, sinH,
+            lateralToleranceM, rwyHeadingTrue, out _, out var chain);
+        if (walked != walkedNodeId || chain == null
+            || !chain.Any(c => !double.IsNaN(c.bearingIn) && TurnsBack(c.bearingIn))) return false;
+
+        // The exit's own way out must not turn back itself, and must be one: shortest hops along this name alone.
+        var from = new Dictionary<int, (int node, TaxiEdge edge)>();
+        var queue = new Queue<int>();
+        queue.Enqueue(junction.NodeId);
+        while (queue.Count > 0 && !from.ContainsKey(ownNode))
+        {
+            int cur = queue.Dequeue();
+            if (!Adjacency.TryGetValue(cur, out var edges)) continue;
+            foreach (var e in edges)
+            {
+                if (e.ToNodeId == junction.NodeId || from.ContainsKey(e.ToNodeId)) continue;
+                if (!string.Equals(e.TaxiwayName, name, StringComparison.OrdinalIgnoreCase)) continue;
+                from[e.ToNodeId] = (cur, e);
+                queue.Enqueue(e.ToNodeId);
+            }
+        }
+        double length = 0;
+        for (int cur = ownNode; cur != junction.NodeId;)
+        {
+            if (!from.TryGetValue(cur, out var step) || TurnsBack(step.edge.BearingDegrees)) return false;
+            length += step.edge.DistanceMeters;
+            cur = step.node;
+        }
+        return length <= ExitBranch.OutwardMaxMetres;
     }
 
     /// <summary>
