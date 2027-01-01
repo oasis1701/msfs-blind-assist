@@ -176,6 +176,24 @@ public class Bbs757EfbModelReaderTests
         });
     }
 
+    [Fact]
+    public void The_reposition_app_is_a_home_icon_and_a_page_of_its_own()
+    {
+        // New in the 757-200's v1.2.
+        var home = Bbs757EfbModelReader.Read(new[]
+        {
+            new App(6, "HOME", new[] { N("button", "reposition_btn", "Reposition", 273, 127, 110, 110) }),
+        })!;
+        Assert.Equal(new[] { "app:REPOSITION" }, home.Menu.Concat(home.Items).Select(i => i.Key));
+
+        var page = Bbs757EfbModelReader.Read(new[]
+        {
+            new App(6, "REPOSITION", new[] { N("button", "", "GATE", 600, 300, 130, 50) }),
+        })!;
+        Assert.Equal("REPOSITION", page.App);
+        Assert.Equal(new[] { "Gate" }, page.Items.Select(i => i.Text));
+    }
+
     /// <summary>The page with BlueBird's selected state on its side menu (plan 21): the entry whose words are <paramref name="word"/>
     /// current, the others not, as the memory walk reads a side menu.</summary>
     private static App Showing(App app, string word)

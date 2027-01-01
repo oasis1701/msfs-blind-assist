@@ -48,6 +48,26 @@ public class LogWriterTests : IDisposable
     }
 
     [Fact]
+    public void One_file_can_keep_more_older_parts_than_the_others()
+    {
+        var w = new LogWriter(Path4, capBytes: 200, retention: 2);
+        w.RegisterRetention("long.log", 5);
+        w.Start();
+        // Each line is longer than the cap, so each gets a file of its own.
+        for (int i = 0; i < 12; i++)
+            foreach (var file in new[] { "long.log", "r.log" })
+                w.Enqueue(new LogEntry(file, $"{i:00}" + new string('x', 250)));
+        w.Shutdown(TimeSpan.FromSeconds(5));
+
+        Assert.True(File.Exists(Path4("long.5.log")));
+        Assert.False(File.Exists(Path4("long.6.log")));
+        Assert.StartsWith("11", File.ReadAllText(Path4("long.log")));     // the newest line is in the live file
+        Assert.StartsWith("06", File.ReadAllText(Path4("long.5.log")));   // and the oldest kept is five parts back
+        Assert.True(File.Exists(Path4("r.2.log")));
+        Assert.False(File.Exists(Path4("r.3.log")));                      // the other file keeps the default
+    }
+
+    [Fact]
     public void Overflow_drops_and_counts_without_blocking()
     {
         var w = new LogWriter(Path4, capacity: 10); // do NOT Start — nothing drains, so it fills

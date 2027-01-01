@@ -34,6 +34,8 @@ paths:
   - "tests/MSFSBlindAssist.Tests/**/*OffChartLeg*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*KbosHcJunction*.cs"
   - "MSFSBlindAssist/Navigation/TurnPick*.cs"
+  - "MSFSBlindAssist/Navigation/Clearance*.cs"
+  - "tests/MSFSBlindAssist.Tests/Clearance*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*TurnPick*.cs"
   - "MSFSBlindAssist/Services/TaxiGuidanceManager.Announcements.cs"
   - "MSFSBlindAssist/Services/TaxiGuidanceManager.MathUtils.cs"
@@ -51,13 +53,12 @@ Loaded when Claude reads matching code. Background: docs/taxi-guidance.md. Full 
 - [RTE-3] A bridge-only stand stub (`TaxiGraph.IsBridgeOnlyStandStub`) must never be a route START, only a destination: every route-start caller of `FindNearestNode`/`…InDirection`/`…OnTaxiway` must pass `excludeBridgeOnlyStandStubs: true`, as must any future A*/Dijkstra start picker. Full: docs/invariants/taxi-routing.md#rte-3
 - [RTE-5] Never announce runway info (length, surface, ILS) from taxi guidance; it is out of scope. Full: docs/invariants/taxi-routing.md#rte-5
 - [RTE-8] An accepted recalc must announce the new taxiway sequence by name ("Route changed. Now via X, Y…"), never the old generic "Recalculating… Taxiway X." wording. Full: docs/invariants/taxi-routing.md#rte-8
-- [RTE-9] The Progressive Taxi terminator block keeps its OWN runway/taxiway combos: never reuse the per-row "Hold short of runway" combo for it, and hide and reset that per-row combo in Progressive Taxi mode so a stale pick can't leak into the route. Full: docs/invariants/taxi-routing.md#rte-9
-- [RTE-10] Never restore an "already used taxiway" filter on the Add-Taxiway dropdown: clearances legitimately reuse a taxiway across a runway crossing; only the immediately-previous taxiway is conditionally hidden. Full: docs/invariants/taxi-routing.md#rte-10
+- [RTE-10] Never restore an "already used taxiway" filter on the Via step's name list: clearances legitimately reuse a taxiway across a runway crossing; only an immediately preceding Via step's taxiway is left out. Full: docs/invariants/taxi-routing.md#rte-10
 - [RTE-13] `LoadRoute`/`TryRecalculateRoute` must filter start-node candidates to the destination's `ComponentId`, or A* can't reach an isolated taxiway island and route calc silently fails. Full: docs/invariants/taxi-routing.md#rte-13
 - [RTE-14] Node ID 0 is a permanent "not set" sentinel in `TaxiGraph`; never reuse it as a real node id. Full: docs/invariants/taxi-routing.md#rte-14
 - [RTE-15] Taxiway exit/intersection picking must use GRAPH distance (Dijkstra from the destination), never Euclidean, which silently fails on a graph dead-end. Full: docs/invariants/taxi-routing.md#rte-15
 - [RTE-16] `FindBestIntersection` has no Euclidean fallback by design: returning -1 (unreachable) on a malformed graph is intentional; never add one back, it produced silently wrong routes. Full: docs/invariants/taxi-routing.md#rte-16
-- [RTE-17] The last cleared taxiway must be honored as the route terminus when it branches off the destination; never let the final unconstrained leg silently drop it. Full: docs/invariants/taxi-routing.md#rte-17
+- [RTE-17] A last cleared taxiway branching off the destination ends the route, never dropped; one over ANOTHER runway is driven and routed on (`OnwardLegOverAnotherRunway`). Full: docs/invariants/taxi-routing.md#rte-17
 - [RTE-18] The post-recalc sanity gate ORs the length-blowup and backwards-bearing indicators (never AND: either alone misses dead-end backtracks); a missed Turn pick waives the bearing one. Full: docs/invariants/taxi-routing.md#rte-18
 - [RTE-19] The initial-load sanity advisory must compare against the PRE-truncation `fullRouteMeters`, never the truncated total, which can hide a genuine backtrack detour. Full: docs/invariants/taxi-routing.md#rte-19
 - [RTE-20] `TryRecalculateRoute` must fall back to shortest path, never the full original clearance sequence, when the aircraft isn't near any sequence taxiway; reapplying it routes the pilot backwards through the whole clearance. Full: docs/invariants/taxi-routing.md#rte-20
@@ -75,5 +76,6 @@ Loaded when Claude reads matching code. Background: docs/taxi-guidance.md. Full 
 - [RTE-33] A clearance returning to a taxiway it just left ("A, C, A") is routed plain AND honoured (`FindConstrainedPathCore(honourRepeats)`), never "shorter wins"; the branch-off terminal rule never fires on the destination runway (`IsOnDestinationRunway`). Full: docs/invariants/taxi-routing.md#rte-33
 - [RTE-35] Cross-component notes say WHICH side is cut off (`AircraftIsOnTheSmallerIsland`); refusing an unmapped first leg over a runway stays `RouteReachability.CheckFirstLeg`'s job. Full: docs/invariants/taxi-routing.md#rte-35
 - [RTE-36] A landing-exit handoff route that DETOURS (> 3× and > 500 m over the straight line, `RouteDetoursFromExit`) is retried from each exit-taxiway candidate; shortest non-detour wins. Full: docs/invariants/taxi-routing.md#rte-36
+- [RTE-40] The clearance is ONE ordered step list (`ClearancePlanner.Build`): a no-destination leg ends as its steps say, never by its own control; the list is trimmed while flown, emptied at leg end (Progressive: typed steps stay), on Stop, new airport. Full: docs/invariants/taxi-routing.md#rte-40
 Mirrored from surroundings.md (it governs the Place list in TaxiAssistForm.cs; change it there and here together):
 - [SUR-13] `TaxiAssistForm` never builds a Place catalog: it reads `SurroundingsCatalogCached` and starts at most ONE `LoadPlaces` (never while `_placesLoading` or `_placesSettling`), listing meanwhile from the catalog last loaded for that airport; a pick a rebuild lost is cleared and spoken (`PlaceListUpdatedMessage`). Full: docs/invariants/surroundings.md#sur-13

@@ -13,7 +13,8 @@ These tools assume **MSFS is running with a Coherent aircraft loaded** (the sim 
 | Dependency | Install | Needed for |
 |---|---|---|
 | **PowerShell 7+ (`pwsh`)** — *the assumed/preferred shell* | `winget install Microsoft.PowerShell` | Every `*.ps1` tool: `coherent.ps1`, `coherent-eval.ps1`, `fcu/`, `sd-page-tour.ps1`, `mcdu_*`, `fp_*`, `probe-*.ps1`. |
-| **Node.js 18+ (LTS)** | `winget install OpenJS.NodeJS.LTS` | The offline test harnesses (`flypad-settings-test/`, `flypad-shell-test/`, `perf-builder-test/`, `fenix-efb-test/`) and the Node probes (`fbw-mcdu-probe/`, `efb-dom-tool.js`). Run a one-time `npm install` in each jsdom harness folder. |
+| **Node.js 20+ (LTS)** | `winget install OpenJS.NodeJS.LTS` | The offline test harnesses (`flypad-settings-test/`, `flypad-shell-test/`, `perf-builder-test/`, `fenix-efb-test/`, `a350-ois-test/`; CI runs them on Node 20) and the Node probes (`fbw-mcdu-probe/`, `efb-dom-tool.js`). Run a one-time `npm ci` in each jsdom harness folder that has a `package-lock.json` (`npm install` where it has none), then `npm test`. |
+| **Python 3.14+** (standard library only) | the python.org installer, or `winget install Python.Python.3.14` | The control-map generators `tools/a350-gen` and `tools/md11-gen`, and `tools/fenix-gateway`. The generators' tests use stdlib `unittest`, as CI runs them: `python -m unittest discover -s tools/a350-gen -p "test_*.py"`. **pytest** is optional (`python -m pip install pytest`; then `python -m pytest` in the tool's folder runs the same tests). |
 | **.NET 10 SDK** | (see `CLAUDE.md` Build, and [development.md](development.md#build-output-and-traps)) | Building MSFSBA + the .NET probe apps (`PMDGDispatchTester`, `CDUTest`) and `DecimalSweep` (§7). |
 | **Microsoft.CodeAnalysis.CSharp 5.12.0** (NuGet; the C# compiler as a library) | Restored from nuget.org by the first `dotnet build tools/DecimalSweep`; nothing to install by hand | `tools/DecimalSweep` only. It needs no simulator. |
 | **MSFS 2020 or 2024 — running** | — | Hosts the Coherent views + the SimConnect/MobiFlight surface. |
@@ -54,26 +55,26 @@ Every A380/A32NX cockpit surface that isn't a plain SimVar — the **MFD/MCDU, f
 ### View title-needles (pass to `-Title`)
 
 ```
-A380X_MFD        the MFD / MCDU
-A380X_ND_1       the Navigation Display (also hosts OANS / BTV)
-A380X_FCU        the FCU
-A380X_PFD_1      the Primary Flight Display
-A380X_SDv2       the System Display (needle "A380X_SD")
-A380X_EWD        the Engine/Warning Display (E/WD; ECL renders here too)
-A380X_SYSTEMSHOST  the FWS systems host (fwsCore: inop/limitations/status Subjects)
-ISISlegacy       the standby instrument (ISIS)
-- EFB            the flyPad EFB (A32NX and A380X both match)
+A380X_MFD the MFD / MCDU
+A380X_ND_1 the Navigation Display (also hosts OANS / BTV)
+A380X_FCU the FCU
+A380X_PFD_1 the Primary Flight Display
+A380X_SDv2 the System Display (needle "A380X_SD")
+A380X_EWD the Engine/Warning Display (E/WD; ECL renders here too)
+A380X_SYSTEMSHOST the FWS systems host (fwsCore: inop/limitations/status Subjects)
+ISISlegacy the standby instrument (ISIS)
+- EFB the flyPad EFB (A32NX and A380X both match)
 ```
 
 For the A32NX the needles are (verified live — note the MCDU is `A32NX_MCDU`, not `_MFD`,
 and the SD / ISIS are **bare** needles, not `A32NX_*`):
 
 ```
-A32NX_MCDU       the MCDU      A32NX_PFD_1   the PFD
-A32NX_ND_1       the ND        A32NX_EWD_1   the E/WD
-A32NX_FCU        the FCU       A32NX_SYSTEMSHOST  the systems host
-SD               the System Display      ISIS   the standby instrument
-- EFB            the flyPad (shared)
+A32NX_MCDU the MCDU A32NX_PFD_1 the PFD
+A32NX_ND_1 the ND A32NX_EWD_1 the E/WD
+A32NX_FCU the FCU A32NX_SYSTEMSHOST the systems host
+SD the System Display ISIS the standby instrument
+- EFB the flyPad (shared)
 ```
 
 **Don't memorize these — run `./coherent.ps1 views` (see §2) to print every view's
@@ -98,19 +99,19 @@ flags; no retyping inline PowerShell.
 ./coherent.ps1 views
 
 # 2. Scrape a view through its agent — prints readable lines (handles BOTH agent output
-#    shapes: {elements:[{kind,text,value}]} and {rows:[...]}). Add -Raw for the JSON.
-./coherent.ps1 scrape  -Title "- EFB"    -Agent ..\MSFSBlindAssist\Resources\coherent-flypad-agent.js
-./coherent.ps1 scrape  -Title A380X_EWD  -Agent ..\MSFSBlindAssist\Resources\coherent-ewd-agent.js
+# shapes: {elements:[{kind,text,value}]} and {rows:[...]}). Add -Raw for the JSON.
+./coherent.ps1 scrape -Title "- EFB" -Agent ..\MSFSBlindAssist\Resources\coherent-flypad-agent.js
+./coherent.ps1 scrape -Title A380X_EWD -Agent ..\MSFSBlindAssist\Resources\coherent-ewd-agent.js
 
 # 3. Click the first element whose text matches (re-scrapes first, clicks by stamped idx)
-./coherent.ps1 click   -Title "- EFB"    -Agent ...coherent-flypad-agent.js -Text "Ground"
+./coherent.ps1 click -Title "- EFB" -Agent ...coherent-flypad-agent.js -Text "Ground"
 
 # 4. Capture a jsdom fixture (live geometry/visibility baked in) for the offline harnesses
-./coherent.ps1 capture -Title "- EFB"    -Agent ...coherent-flypad-agent.js -Out fixtures\a320-ground.html
+./coherent.ps1 capture -Title "- EFB" -Agent ...coherent-flypad-agent.js -Out fixtures\a320-ground.html
 
 # 5. Arbitrary JS (read/write an L:var, call any agent method) — same as coherent-eval.ps1.
-#    A view the app never holds: MSFSBA keeps A32NX_MCDU once its MCDU window has been opened.
-./coherent.ps1 eval    -Title A32NX_PFD_1 -Expr "SimVar.GetSimVarValue('L:A32NX_EFB_USING_METRIC_UNIT','number')"
+# A view the app never holds: MSFSBA keeps A32NX_MCDU once its MCDU window has been opened.
+./coherent.ps1 eval -Title A32NX_PFD_1 -Expr "SimVar.GetSimVarValue('L:A32NX_EFB_USING_METRIC_UNIT','number')"
 ```
 
 `coherent.ps1` delegates the actual CDP round-trip to `coherent-eval.ps1`, so there is exactly
@@ -194,6 +195,7 @@ These are full mini-projects with `package.json` and tests — not Coherent-eval
 | `tools/flypad-shell-test/` | jsdom (no sim) | The canonical **keyed-DOM-reconcile spec** for the flyPad WebView2 shell (`npm ci && npm test`, also run in CI by the `efb-readers` job). `reconcile.test.js` fails on idx-keying and passes on content-keying — it encodes why the shell keys by content, not scrape idx (stops NVDA focus jumps). Mirror any reconcile change here. The reference shell is `Resources/flypad-shell.html`. `efb-shell.test.js` is different in kind: it extracts the SHIPPING `PageHtml` string out of `Forms/FBWA380/FbwEfbForm.cs`, loads it under jsdom and drives `window.__render`, so it exercises the real shell every EFB window renders (today: the `announceChange` post-press gate) rather than the mirror. |
 | `tools/efb-dom-tool.js` | CDP over `:19999` (Node 18+) | Live CDP scraper/clicker for the **A32NX EFB**: `node tools/efb-dom-tool.js state|scrape|click …`. A Node counterpart to `fp_run.ps1` for the flyPad bridge. |
 | `tools/fenix-efb-test/` | jsdom (no sim) | The offline harness for the **Fenix v3 EFB accessibility layer** (`MSFSBlindAssist/Resources/fenix-efb-accessibility.js`, the page the Fenix EFB window hosts): `npm install`, then `node --test`. `fixtures/*.html` are trimmed captures of the Fenix EFB's markup; `sweep.test.js` checks that every control on all 22 captured screens ends up named, and the other suites pin the navigation, the Fenix app's screens, Settings/Failures/Documents/Charts/quick settings and the Takeoff and Landing calculators. **Not run by CI** (the `efb-readers` job does not include it), so re-take the captures and run it by hand after every Fenix update: `capture.md` holds the capture snippet, the screen list, the credential check and the live check in Chromium that jsdom cannot do (it has no CSS). See "Fenix v3: the EFB window" in [a32nx.md](a32nx.md). |
+| `tools/a350-ois-test/` | jsdom (no sim) | The offline harness for the **iniBuilds A350's page agents** (`Resources/coherent-a350-ois-agent.js`, `-efb-agent.js`, `-fap-agent.js`, `coherent-a350-crash-window.js`): `npm ci && npm test` (also run in CI by the `efb-readers` job), on pages captured live (`fixtures/*.html`; the README lists each one). `secrets.test.js` fails when a fixture keeps a credential or login code ([A350-12]): blank them in a capture before committing it. |
 | `tools/fenix-gateway/` | Python 3 (`python -I`), HTTP GET only | Not a Node project, listed here with the Fenix EFB tools: `fetch_gateway_bundles.py` downloads the Fenix v3 gateway's EFB and FAP web bundles from your own running Fenix (`127.0.0.1:8083`, read-only) so data names, write calls and GraphQL operations can be checked against the source; `option_labels.py` extracts the EFB's option labels from the bundle chunk that defines `humanizeKey` (regeneration recipe: "Fenix options" in [a32nx.md](a32nx.md)). Save the bundles in their own empty folder outside the repository; never commit them. See its `README.md`. |
 
 ---
@@ -243,6 +245,7 @@ Leave these two alone. (Details in [development.md](development.md#build-output-
 Two more tools live in this same out-of-scope-for-Coherent bucket — no debugger, no live sim, standalone build — but unlike the two above they are maintained, re-runnable **measurement** harnesses rather than fixed probes, so "leave alone" doesn't apply to them. Both load the database through ONE shared loader, `tools/Shared/NavdataSweepLoader.cs` (linked by each, never copied, so their inputs cannot drift; it mirrors `LittleNavMapProvider`'s readers and opens the database read-only), and both default to or take the pilot's `fs2024.sqlite` (`%APPDATA%\MSFSBlindAssist\databases`):
 
 - **`tools/StandBridgeSweep/`** — sweeps a real navdata database and reports the PR #235 stand-bridge figures: bridge count, distinct airports touched, and the four safety invariants (no bridge on or across runway pavement, none ending on a hold-short node, a stand, or another stand's lead-in chain), plus how many otherwise-unreachable stands the bridges bring onto the main taxi network. It links the production `TaxiGraph`/`RunwayPavement`/`RunwayShape` sources rather than reimplementing their logic — the same linked-`<Compile>` idea `PMDGDispatchTester` uses for the CDA struct above, so its output can never drift from what `TaxiGraph.BridgeOrphanParkingIslands` actually builds. Builds on its own (`dotnet build tools/StandBridgeSweep`), not as part of the solution. **Re-run it before trusting any change to the bridging rule or its safety checks** — see the "Stranded stand stubs are reattached; unreachable destinations are refused" write-up in `docs/taxi-guidance.md` for the currently measured figures.
+- **`tools/a350-gen/`** — generates `MSFSBlindAssist/Resources/a350_control_map.json` from the installed A350's cockpit behaviour file and `en-US.locPak` (`generate_a350_map.py`; `diff_maps.py` compares two maps after an update). Its 53 unit tests run in CI (`python -m unittest discover -s tools/a350-gen -p "test_*.py"`) on synthetic behaviour files, so no aircraft is needed to run them.
 - **`tools/LandingExitSweep/`** — writes every runway direction's `GetLandingExits` list (name, distance, type, angle, side, position, hold-short node) as CSV over the REAL production `TaxiGraph` (linked, not reimplemented), and diffs two such CSVs into a markdown report: exits gained and lost, retyped (with a transition table), angle and side changes, and directions that lose every usable exit. Its job is the whole-database before/after of any change to how landing exits are measured: build it once against the current sources and once against the pre-change tree (the two branch-measurement files are linked conditionally, so the same project builds against both), run both over the same database, compare. Build: `dotnet build tools/LandingExitSweep -c Release -r win-x64 --self-contained false`. Run: `LandingExitSweep.exe sweep <db> <out.csv> [maxAirports]` (about 40 s for fs2024) and `LandingExitSweep.exe compare <before.csv> <after.csv> <report.md>`. **Re-run it before trusting any change to exit measurement** — `ExitBranch`, `TaxiGraph.ExitRefinement`, the producers in `TaxiGraph.GetLandingExits`/`FindDownfieldExits`, or any constant the derived-constant tripwire ([ROL-19] in [invariants/rollout-geometry.md](invariants/rollout-geometry.md)) names.
 
 One more tool in this bucket sweeps the **source code**, not a database:

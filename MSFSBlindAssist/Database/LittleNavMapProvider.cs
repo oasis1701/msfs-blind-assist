@@ -127,6 +127,8 @@ public class LittleNavMapProvider : IAirportDataProvider, IAirportFacilitiesProv
                     re_primary.lonx as primary_lonx,
                     re_primary.altitude as primary_altitude,
                     re_primary.offset_threshold as primary_offset,
+                    re_primary.left_vasi_pitch as primary_left_vasi_pitch,
+                    re_primary.right_vasi_pitch as primary_right_vasi_pitch,
                     re_primary.ils_ident as primary_ils_ident,
                     re_primary.has_closed_markings as primary_closed,
                     re_primary.is_landing as primary_is_landing,
@@ -137,6 +139,8 @@ public class LittleNavMapProvider : IAirportDataProvider, IAirportFacilitiesProv
                     re_secondary.lonx as secondary_lonx,
                     re_secondary.altitude as secondary_altitude,
                     re_secondary.offset_threshold as secondary_offset,
+                    re_secondary.left_vasi_pitch as secondary_left_vasi_pitch,
+                    re_secondary.right_vasi_pitch as secondary_right_vasi_pitch,
                     re_secondary.ils_ident as secondary_ils_ident,
                     re_secondary.has_closed_markings as secondary_closed,
                     re_secondary.is_landing as secondary_is_landing,
@@ -232,8 +236,44 @@ public class LittleNavMapProvider : IAirportDataProvider, IAirportFacilitiesProv
     /// </summary>
     public ILSData? GetILSForRunway(SqliteConnection connection, string icao, string runwayName)
     {
-        // Fast path: direct join via loc_airport_ident + loc_runway_name. Works
-        // for fs2020 (every ILS row populated) and the majority of fs2024 rows.
+        // 1. The runway end's own ils_ident, scoped to this airport (EFB-9: never an ident
+        // alone, shared idents exist across airports). The SAME predicate and row choice as
+        // GetRunways' ILS join (correlated subquery, `loc_airport_ident = @ICAO`, LIMIT 1), so
+        // ILS guidance (output Ctrl+I) speaks the localizer the runway lists show: where this
+        // and the loc_runway_name match below both answer and disagree (one end in an fs2020
+        // build, KVTA 09: "IRXK" here, "RXK" there), this answers. Most rows have loc_runway_name NULL (4,117 of 4,515 with an airport,
+        // fs2020 build of 2026-10-30, Navdatareader 1.2.4, Navigraph update): ESOH 18 "IHF".
+        // No check against a loc_runway_name naming another runway: the one such row in that
+        // build, EIDL 21 "IFN" labelled 20, is a renumbered runway whose ident is right.
+        int airportId = GetAirportId(connection, icao);
+        if (airportId != -1)
+        {
+            const string endSql = @"SELECT i.ident, i.type, i.frequency, i.range, i.gs_range, i.gs_pitch,
+                          i.loc_heading, i.loc_width, i.lonx, i.laty, i.altitude,
+                          i.gs_lonx, i.gs_laty, i.gs_altitude, i.mag_var
+                   FROM runway r
+                   JOIN runway_end re ON re.runway_end_id IN (r.primary_end_id, r.secondary_end_id)
+                   JOIN ils i ON i.ils_id = (
+                        SELECT i2.ils_id FROM ils i2
+                        WHERE i2.ident = re.ils_ident AND i2.loc_airport_ident = @ICAO
+                        LIMIT 1)
+                   WHERE r.airport_id = @AirportId
+                     AND UPPER(re.name) = UPPER(@RunwayName)
+                     AND re.ils_ident IS NOT NULL AND re.ils_ident <> ''
+                   LIMIT 1";
+
+            using var endCommand = new SqliteCommand(endSql, connection);
+            endCommand.Parameters.AddWithValue("@AirportId", airportId);
+            endCommand.Parameters.AddWithValue("@ICAO", icao);
+            endCommand.Parameters.AddWithValue("@RunwayName", runwayName);
+
+            using var endReader = endCommand.ExecuteReader();
+            if (endReader.Read())
+                return ReadILSFromReader(endReader);
+        }
+
+        // 2. loc_airport_ident + loc_runway_name: the runway ends whose runway_end.ils_ident
+        // is empty or has no scoped row (66 in that fs2020 build).
         var sql = @"SELECT ident, type, frequency, range, gs_range, gs_pitch, loc_heading, loc_width,
                           lonx, laty, altitude, gs_lonx, gs_laty, gs_altitude, mag_var
                    FROM ils
@@ -273,7 +313,7 @@ public class LittleNavMapProvider : IAirportDataProvider, IAirportFacilitiesProv
         // mis-assigned 46 of 230 runway ends across fs2024, KATL 08L among them: 08L's
         // own localizer is 3,027 m from its threshold and runway 09R's is 3,011 m, so
         // a sixteen-metre margin gave 08L, 08R and 09L all the same 108.90 MHz.
-        return GetILSForRunwayFallback(connection, icao, runwayName);
+        return GetILSForRunwayFallback(connection, airportId, runwayName);
     }
 
     /// <summary>
@@ -281,8 +321,8 @@ public class LittleNavMapProvider : IAirportDataProvider, IAirportFacilitiesProv
     /// context and <see cref="OrphanIlsMatcher"/> for the selection rule itself. Returns
     /// null when no orphan serves this runway, which the caller renders as "no ILS".
     /// </summary>
-    private ILSData? GetILSForRunwayFallback(SqliteConnection connection, string icao, string runwayName)
-        => new OrphanIlsLookup(connection, GetAirportId(connection, icao)).Find(runwayName);
+    private ILSData? GetILSForRunwayFallback(SqliteConnection connection, int airportId, string runwayName)
+        => new OrphanIlsLookup(connection, airportId).Find(runwayName);
 
     /// <summary>
     /// The orphan-ILS inputs for ONE airport, read at most once and reused for every
@@ -849,6 +889,9 @@ public class LittleNavMapProvider : IAirportDataProvider, IAirportFacilitiesProv
         double endLon = Convert.ToDouble(reader[$"{oppositePrefix}_lonx"] ?? 0.0);
         double altitude = Convert.ToDouble(reader[$"{prefix}_altitude"] ?? 0.0);
         double thresholdOffset = Convert.ToDouble(reader[$"{prefix}_offset"] ?? 0.0);
+        // The approach slope lights' angle: the left light's, else the right one's (NULL or 0 = none).
+        double papiAngle = SafeReadDouble(reader, $"{prefix}_left_vasi_pitch", 0.0);
+        if (papiAngle <= 0.0) papiAngle = SafeReadDouble(reader, $"{prefix}_right_vasi_pitch", 0.0);
         string ilsIdent = reader[$"{prefix}_ils_ident"]?.ToString() ?? "";
 
         // ILS frequency/heading/glideslope-pitch now come straight off the reader — the
@@ -927,6 +970,7 @@ public class LittleNavMapProvider : IAirportDataProvider, IAirportFacilitiesProv
             ThresholdOffset = thresholdOffset,
             ThresholdElevation = altitude,
             GlideslopeAngleDeg = ilsGsPitch,
+            PapiAngleDeg = Math.Max(0.0, papiAngle),
             IsClosed = isClosed,
             IsLanding = isLanding,
             IsTakeoff = isTakeoff

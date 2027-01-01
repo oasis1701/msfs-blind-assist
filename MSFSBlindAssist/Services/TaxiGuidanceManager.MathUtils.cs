@@ -103,8 +103,8 @@ public partial class TaxiGuidanceManager
     /// Returns true when a hold-short label (which may carry the "runway " prefix and a locative,
     /// "runway 15R at N") names the same physical pavement as <paramref name="target"/> — either as
     /// the same designator or its reciprocal (e.g. "09" matches "27", "09L" matches "27R"). Reads the
-    /// FIRST runway a label names; a label naming several goes through
-    /// <see cref="RouteRunwayCrossings.LabelNamesOnlyRunway"/>.
+    /// FIRST runway a label names; every runway a label names is
+    /// <see cref="RouteRunwayCrossings.ExtractRunwayDesignators"/>.
     /// </summary>
     internal static bool RunwayDesignatorsMatch(string tagged, string target)
     {
@@ -163,6 +163,54 @@ public partial class TaxiGuidanceManager
         double ey = (seg.ToNode.Latitude  - lat) * MPD;
         alongRemainingM = ex * ux + ey * uy;             // >0: end node ahead
         crossM = ex * (-uy) + ey * ux;                   // signed perpendicular
+    }
+
+    /// <summary>
+    /// The aircraft's offsets from the hold node ending segment <paramref name="holdIndex"/>, for
+    /// <see cref="Navigation.HoldShortAbeam.IsReached"/>: along and across the hold segment's own
+    /// direction, or, when that segment is a sub-metre point with no direction, the nearest
+    /// segment before it that has one (<see cref="Navigation.HoldShortAbeam.AxisLookBackSegments"/>).
+    /// False when none has: the hold is then left to the capture circle round its node.
+    /// </summary>
+    internal static bool TryMeasureHoldAbeam(
+        IReadOnlyList<TaxiRouteSegment> segments, int holdIndex, double lat, double lon,
+        out double alongRemainingM, out double crossM, out double axisBearingDeg)
+    {
+        var holdNode = segments[holdIndex].ToNode;
+        for (int i = holdIndex;
+             i >= 0 && i > holdIndex - Navigation.HoldShortAbeam.AxisLookBackSegments; i--)
+        {
+            var axis = segments[i];
+            if (Navigation.HoldShortAbeam.TryMeasure(
+                    lat, lon,
+                    axis.FromNode.Latitude, axis.FromNode.Longitude,
+                    axis.ToNode.Latitude, axis.ToNode.Longitude,
+                    holdNode.Latitude, holdNode.Longitude,
+                    out alongRemainingM, out crossM, out axisBearingDeg))
+                return true;
+        }
+        alongRemainingM = 0.0;
+        crossM = 0.0;
+        axisBearingDeg = 0.0;
+        return false;
+    }
+
+    /// <summary>
+    /// How much farther from its runway's centreline the aircraft is than the hold node
+    /// (<see cref="Navigation.HoldShortAbeam.MetresBehindLine"/>), or null when the node guards no
+    /// runway the incursion guard knows: a node that is not a hold-short node in the navdata (a
+    /// stop the route placed itself, a named holding point), or one too far from any centreline.
+    /// Read from the guard's per-graph cache, which <see cref="CheckRunwayIncursion"/> builds
+    /// earlier in the same position frame.
+    /// </summary>
+    private double? MetresBehindHoldLine(TaxiNode holdNode, double lat, double lon)
+    {
+        if (!_incursionNodeGeometry.TryGetValue(holdNode.NodeId, out var geometry)
+            || geometry.GuardedRunway is not { } runway)
+            return null;
+        return Navigation.HoldShortAbeam.MetresBehindLine(
+            runway.Project(holdNode.Latitude, holdNode.Longitude).Lateral,
+            runway.Project(lat, lon).Lateral);
     }
 
     /// <summary>

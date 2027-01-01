@@ -1,3 +1,5 @@
+using MSFSBlindAssist.Services.WasmMemory;
+
 namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>
@@ -110,4 +112,4 @@ public sealed partial record Bbs757EhsiReading(
     IReadOnlyList<Bbs757EhsiLeg>? Route,
     IReadOnlyList<Bbs757EhsiLeg>? Modification,
     IReadOnlyList<Bbs757EhsiPoint>? Points,
-    bool Corrupt) : IBbs757Reading;
+    bool Corrupt) : IDisplayReading;

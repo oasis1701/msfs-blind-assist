@@ -7,8 +7,18 @@ strips scripts, styles, the map tiles and every `value` attribute, and keeps eac
 element with no picture data. Never commit a Fenix bundle or a whole document set.
 
 **Re-run this after every Fenix update.** A renamed class or a new control shows up in the sweep
-(`npm test`) only if the captures are fresh. Then do the live check at the end of this file: the
-captures cannot show what the page's styles hide.
+(`npm test`) only if the captures are fresh: take all 22 and sweep them, in a copy of this folder if
+you like. Then do the live check at the end of this file: the captures cannot show what the page's
+styles hide.
+
+**Which fresh captures to commit.** The other tests pin what the committed captures hold (units, limits,
+badges, which options are on, how many controls a screen has), so a fresh capture fails many of them
+for no fault of the layer. Commit a fresh capture, and change the tests that pin the old one, when its
+screen has a tag, class, id or control the committed capture lacks and the layer or a test reads. For
+one new control on an otherwise unchanged screen, a fixture cut from the fresh capture with its own
+test will do (`charts-map.html`). A capture that differs only by session state stays out. Either way,
+record the round under "Captured:" below: the Fenix build, what was swept, what differed and why each
+capture was or was not committed.
 
 ## Procedure
 
@@ -24,10 +34,10 @@ their pictures are laid out.
 ```js
 copy((() => { const c = document.body.cloneNode(true);
   c.querySelectorAll('script,style,link,canvas,svg,.leaflet-pane').forEach(n => n.remove());
-  // Every picture stays as a bare element: its id, class, src and alt, nothing else, and no picture data.
+  // Every picture stays as a bare element: its id, class, src, alt and hidden state, nothing else, and no picture data.
   c.querySelectorAll('img').forEach(img => {
     const bare = document.createElement('img');
-    ['id', 'class', 'src', 'alt'].forEach(a => { if (img.hasAttribute(a)) bare.setAttribute(a, img.getAttribute(a)); });
+    ['id', 'class', 'src', 'alt', 'hidden'].forEach(a => { if (img.hasAttribute(a)) bare.setAttribute(a, img.getAttribute(a)); });
     img.replaceWith(bare);
   });
   // Inline data: URIs (picture data) are cut to an empty "data:,".
@@ -133,6 +143,36 @@ is fine; delete any value you find, keeping the element. Connections holds the c
     are set, PACKS, the Navigraph sidebar, Material's running id numbers) and by how many Settings articles the page had
     rendered, which the tests pin. Audio's new "ANC in Flight Deck Only" and Misc's "Window Dirt" use the markup the
     captures already hold.
+- Fenix 3.0.0.8283 (2026-12-06, A320-214 CFM, pounds and inHg, the snippet run in a Chromium browser pane and posted
+  to a local file writer): all 22 screens were captured and swept with the layer (every control named), and every
+  class, id and tag the layer keys on is still on the page. No capture was committed: the two 7852 captures
+  (`quick-settings`, `settings-connections`) and their 8283 captures hold the same tags, classes and ids, and the other
+  twenty differ from their 7438 captures only by what the older snippet removed (the pictures), by session state (units,
+  the airframe's limits, badges, which failures are set, no SimBrief plan on Charts, Material's running id numbers, the
+  startup veil of a fresh page, the overlay container a first pop-up leaves) and by how many Settings articles the page
+  had rendered. Credential search: no whole capture of this round is committed.
+  - The rest of the suite on the 22 fresh captures, in a copy of this folder: 217 of 271 tests passed. The 54 that
+    failed (10 in `fenix-app.test.js`, 37 in `other-apps.test.js`, 7 in `performance.test.js`) each pin what the
+    committed captures hold, not what the layer does: kilograms, tonnes and hPa where this airframe shows pounds and
+    inHg (the limits in those units too), the W&B chart's label count, every badge reading "Default", which options
+    were on, the first pop-up's id `cdk-overlay-0` and Material's first `mat-select` numbers, two Charts sidebar items
+    where this session, with no SimBrief plan, had five, the Esri map credit, and the counts of handled controls, which the pictures the older
+    snippet removed (the closed switcher's nine icons among them) raise on every screen. No failure was a control the
+    layer missed or named wrongly. Expect about that many red tests when fresh captures are swapped in whole.
+  - The live check below, with the built layer loaded in the page: no unnamed control, no unlabeled picture and no
+    hidden checkbox on any screen; the app switcher says "expanded" and "collapsed" and names its nine apps; a "More
+    options" menu takes the focus to its first item. Panel States' pop-up was captured and swept, not read live.
+  - Found in that check and fixed in the same round: the Charts map's `div.chart-viewer-controls` holds three pictures
+    the page gives a click handler ("Centre map on aircraft position", "Track aircraft" and "Stop tracking aircraft",
+    one of the last two hidden with the `hidden` attribute at a time). They had the page's own alt text and no role or
+    Tab stop; the layer now makes each a button named by its alt, with "Centre" said "Center" (US spelling, as the
+    app's own text is; the alt itself is not changed). The 7438 capture cannot show whether they are new
+    (its snippet removed every picture), so the map was cut from the 8283 `charts` capture into `charts-map.html`,
+    with the `hidden` attribute put back on "Stop tracking aircraft" as read live (the snippet did not keep it then;
+    it does now). Read live with the layer loaded: Enter on "Track aircraft" and Space on "Stop tracking aircraft"
+    each ran the page's click and the two pictures traded places; the page hides the pressed picture, so the focus
+    drops to the page, and the next Shift+Tab (after "Track aircraft") or Tab (after "Stop tracking aircraft") lands
+    on the one shown in its place. The first picture's button was read in the tree, not pressed.
 
 ## Check live after every Fenix update
 

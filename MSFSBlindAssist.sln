@@ -27,6 +27,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MSFSBlindAssist.VPilotPlugi
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MSFSBlindAssist.DisplayLayouts", "MSFSBlindAssist.DisplayLayouts\MSFSBlindAssist.DisplayLayouts.csproj", "{7D1B1283-1274-4F15-A68B-95346354026F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MSFSBlindAssist.A350Display", "MSFSBlindAssist.A350Display\MSFSBlindAssist.A350Display.csproj", "{72944035-3477-4AB5-B4CA-A1B70617236E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -145,6 +147,18 @@ Global
 		{7D1B1283-1274-4F15-A68B-95346354026F}.Release|Any CPU.Build.0 = Release|x64
 		{7D1B1283-1274-4F15-A68B-95346354026F}.Release|x86.ActiveCfg = Release|x64
 		{7D1B1283-1274-4F15-A68B-95346354026F}.Release|x86.Build.0 = Release|x64
+		{72944035-3477-4AB5-B4CA-A1B70617236E}.Debug|x64.ActiveCfg = Debug|x64
+		{72944035-3477-4AB5-B4CA-A1B70617236E}.Debug|x64.Build.0 = Debug|x64
+		{72944035-3477-4AB5-B4CA-A1B70617236E}.Debug|Any CPU.ActiveCfg = Debug|x64
+		{72944035-3477-4AB5-B4CA-A1B70617236E}.Debug|Any CPU.Build.0 = Debug|x64
+		{72944035-3477-4AB5-B4CA-A1B70617236E}.Debug|x86.ActiveCfg = Debug|x64
+		{72944035-3477-4AB5-B4CA-A1B70617236E}.Debug|x86.Build.0 = Debug|x64
+		{72944035-3477-4AB5-B4CA-A1B70617236E}.Release|x64.ActiveCfg = Release|x64
+		{72944035-3477-4AB5-B4CA-A1B70617236E}.Release|x64.Build.0 = Release|x64
+		{72944035-3477-4AB5-B4CA-A1B70617236E}.Release|Any CPU.ActiveCfg = Release|x64
+		{72944035-3477-4AB5-B4CA-A1B70617236E}.Release|Any CPU.Build.0 = Release|x64
+		{72944035-3477-4AB5-B4CA-A1B70617236E}.Release|x86.ActiveCfg = Release|x64
+		{72944035-3477-4AB5-B4CA-A1B70617236E}.Release|x86.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

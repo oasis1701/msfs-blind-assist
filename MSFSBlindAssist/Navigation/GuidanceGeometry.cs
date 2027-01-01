@@ -247,6 +247,69 @@ public static class GuidanceGeometry
         return errorDeg - lead;
     }
 
+    // A position frame this soon after the yaw tracker's last sample is too close to measure a
+    // yaw rate from: the heading has barely moved and the clock's own jitter dominates.
+    public const double YAW_SAMPLE_MIN_DT_SEC = 0.01;
+
+    /// <summary>
+    /// Whether a position frame <paramref name="dtSec"/> after the yaw tracker's last sample is too
+    /// soon to measure a rate from. The tracker leaves such a frame out AND keeps its baseline, so
+    /// the next frame measures across it. Moving the baseline lost that heading change, and with
+    /// the sim at 100 frames a second or more every frame was too soon: the rate froze at its last
+    /// value, and the tones went on leading by it with the aircraft no longer turning. A clock
+    /// that stepped back (negative) is not too soon: the baseline moves to the new time.
+    /// </summary>
+    public static bool YawSampleTooSoon(double dtSec) => dtSec >= 0.0 && dtSec <= YAW_SAMPLE_MIN_DT_SEC;
+
+    // Below this yaw rate the aircraft is not genuinely turning: straight-line heading noise
+    // must not move a tone, so the lead is left out altogether.
+    public const double TURN_LEAD_MIN_RATE_DEG_SEC = 1.0;
+
+    // The runway lineup tone's lead is full from this yaw rate and fades in linearly from the gate
+    // above. Its thresholds are 0.5 and 1 degree: a lead that switched on at the gate stepped the
+    // tone by lead x 1 deg/s (1.3 degrees on the Fenix A320), more than that whole band, and the
+    // tone cut in and out through the last degrees of a lineup (STR-25). 6, not the 3 it first
+    // shipped with: how far the nose coasts once the pilot eases off grows with the square of the
+    // turn rate (0.8 degrees from 3 deg/s in the second flight on it, 53 from 21 at KATL), so the
+    // whole lead at 3 deg/s (5 degrees at 1.7 s) put the tone on the far side of a small
+    // correction with 4 degrees still to go, and the pilot stopped short.
+    public const double LINEUP_FULL_LEAD_RATE_DEG_SEC = 6.0;
+
+    /// <summary>
+    /// The error a steering tone is fed: <see cref="ProjectHeadingError"/> while the aircraft is
+    /// genuinely yawing (<see cref="TURN_LEAD_MIN_RATE_DEG_SEC"/> or faster) and the aircraft has
+    /// a lead, otherwise the smoothed error unchanged. One helper for the Taxiing tone and the
+    /// runway lineup tone, so the two cannot drift apart. A yaw rate that is not a number (no
+    /// sample yet) reads as not yawing.
+    /// <para><paramref name="fullLeadRateDegSec"/> above the gate fades the lead in: none at the
+    /// gate, all of it from that rate, linear between, so the fed error has no step. Left at the
+    /// gate (the Taxiing tone) the lead switches on whole, as it was measured.</para>
+    /// </summary>
+    public static double LeadToneError(
+        double smoothedErrorDeg, double yawRateDegSec, double leadSec, double maxLeadDeg,
+        double fullLeadRateDegSec = TURN_LEAD_MIN_RATE_DEG_SEC)
+    {
+        double rate = Math.Abs(yawRateDegSec);
+        if (!(leadSec > 0.0) || !(rate >= TURN_LEAD_MIN_RATE_DEG_SEC)) return smoothedErrorDeg;
+        double fade = fullLeadRateDegSec > TURN_LEAD_MIN_RATE_DEG_SEC
+            ? Math.Min(1.0, (rate - TURN_LEAD_MIN_RATE_DEG_SEC) / (fullLeadRateDegSec - TURN_LEAD_MIN_RATE_DEG_SEC))
+            : 1.0;
+        return ProjectHeadingError(smoothedErrorDeg, yawRateDegSec * fade, leadSec, maxLeadDeg);
+    }
+
+    // Runway "Lined up" is not called while the nose turns this fast or faster (STR-8).
+    public const double LINEUP_ALIGNED_MAX_YAW_DEG_SEC = 3.0;
+
+    /// <summary>
+    /// Whether the nose has settled enough for the runway "Lined up" call: turning slower than
+    /// <see cref="LINEUP_ALIGNED_MAX_YAW_DEG_SEC"/>. Without it a turn sweeping through the runway
+    /// heading on the centerline met the under-1-degree, under-10-ft test for a few frames, so
+    /// "Lined up" was spoken and Takeoff Assist armed with the nose on its way past. A yaw rate
+    /// that is not a number (no sample yet) reads as settled.
+    /// </summary>
+    public static bool LineupNoseSettled(double yawRateDegSec)
+        => !(Math.Abs(yawRateDegSec) >= LINEUP_ALIGNED_MAX_YAW_DEG_SEC);
+
     // Where a turn stops counting as gentle, by the heading already turned in the current
     // sustained-yaw episode: below the start the gentle lead applies, past the end the sharp one,
     // linear between. Fenix v3, 2026-10-23: of the turns that needed far more lead than 1.3 s,

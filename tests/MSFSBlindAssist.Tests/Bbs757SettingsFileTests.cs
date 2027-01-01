@@ -708,9 +708,9 @@ public class Bbs757SettingsFileTests
         using var tmp = new TempDir();
         string work = tmp.Sub("work");
         Directory.CreateDirectory(work);
-        File.WriteAllText(Path.Combine(work, "efb_settings.json"), "{\"baro_sync\":true,\"loading_speed\":2,\"automatic_loading\":1}");
+        File.WriteAllText(Path.Combine(work, "efb_settings.json"), "{\"throttle_lockout_enabled\":true,\"loading_speed\":2,\"automatic_loading\":1}");
 
-        Assert.Equal(Bbs757Value.Of(true), Bbs757SettingsFile.ReadValue(work, SettingAt("baro_sync")));
+        Assert.Equal(Bbs757Value.Of(true), Bbs757SettingsFile.ReadValue(work, SettingAt("throttle_lockout_enabled")));
         Assert.Equal(Bbs757Value.Of(2L), Bbs757SettingsFile.ReadValue(work, SettingAt("loading_speed")));
         // A value of another type than the setting's, and a key the file lacks, read as nothing.
         Assert.Null(Bbs757SettingsFile.ReadValue(work, SettingAt("automatic_loading")));

@@ -408,18 +408,18 @@ public class Bbs757EhsiReaderTests
 
     // ---- the top line's position (S10: the simulator's, where BlueBird's draw takes it) ----
 
-    private static Bbs757SimValues Position(double? latitude, double? longitude)
+    private static DisplaySimValues Position(double? latitude, double? longitude)
     {
         var values = new Dictionary<string, double>();
         if (latitude is { } lat) values["PLANE LATITUDE"] = lat;
         if (longitude is { } lon) values["PLANE LONGITUDE"] = lon;
-        return new Bbs757SimValues(values);
+        return new DisplaySimValues(values);
     }
 
-    private static Bbs757EhsiReading ReadWith(Scene scene, Bbs757SimValues sim, bool full = false)
+    private static Bbs757EhsiReading ReadWith(Scene scene, DisplaySimValues sim, bool full = false)
     {
         using var r = Reader(scene.Build(), full);
-        IBbs757DisplaySampler<Bbs757EhsiReading> sampler = r;
+        IDisplaySampler<Bbs757EhsiReading> sampler = r;
         Assert.True(sampler.TryRead(sim, out var reading));
         return reading;
     }
@@ -974,8 +974,8 @@ public class Bbs757EhsiReaderTests
         // The position comes from the nd: the default read with no simulator values is the monitor's read.
         var scene = new Scene();
         using var reader = Reader(scene.Build(), full: false);
-        IBbs757DisplaySampler<Bbs757EhsiReading> r = reader;
-        Assert.True(r.TryRead(new Bbs757SimValues(new Dictionary<string, double>()), out var withSim));
+        IDisplaySampler<Bbs757EhsiReading> r = reader;
+        Assert.True(r.TryRead(new DisplaySimValues(new Dictionary<string, double>()), out var withSim));
         Assert.True(r.TryRead(out var without));
         Assert.Equal(without, withSim);
     }

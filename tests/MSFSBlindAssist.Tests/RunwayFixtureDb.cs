@@ -140,7 +140,8 @@ CREATE TABLE approach_leg (
             ("marking_flags", 0), ("has_closed_markings", 0), ("has_stol_markings", 0));
 
     public void InsertRunwayEnd(int runwayEndId, string name, string? ilsIdent = null,
-        double heading = 0, double altitude = 0, double lonx = 0, double laty = 0)
+        double heading = 0, double altitude = 0, double lonx = 0, double laty = 0,
+        double? leftVasiPitch = null, double? rightVasiPitch = null)
         => Insert("runway_end",
             ("runway_end_id", runwayEndId), ("name", name), ("ils_ident", ilsIdent),
             ("heading", heading), ("altitude", altitude), ("lonx", lonx), ("laty", laty),
@@ -148,7 +149,8 @@ CREATE TABLE approach_leg (
             // no test needs to vary them.
             ("offset_threshold", 0), ("has_closed_markings", 0),
             ("is_takeoff", 1), ("is_landing", 1), ("is_pattern", "Yes"), ("end_type", "PRIMARY"),
-            ("left_vasi_type", null), ("left_vasi_pitch", null), ("right_vasi_type", null), ("right_vasi_pitch", null));
+            ("left_vasi_type", leftVasiPitch != null ? "PAPI4" : null), ("left_vasi_pitch", leftVasiPitch),
+            ("right_vasi_type", rightVasiPitch != null ? "PAPI4" : null), ("right_vasi_pitch", rightVasiPitch));
 
     /// <summary>An approach procedure to one runway end; its legs go in with
     /// <see cref="InsertApproachLeg"/>.</summary>
@@ -182,9 +184,10 @@ CREATE TABLE approach_leg (
     /// An airport-scoped ils row. The DME and glideslope blocks of the runway page show only
     /// when <paramref name="dmeRange"/> or <paramref name="gsRange"/> is above 0; their
     /// altitude and position then take <paramref name="altitude"/>, <paramref name="lonx"/> and
-    /// <paramref name="laty"/>, the localizer's own.
+    /// <paramref name="laty"/>, the localizer's own. A NULL <paramref name="locRunwayName"/> is the
+    /// common navdatareader shape: airport set, runway not (ESOH 18 "IHF").
     /// </summary>
-    public void InsertIls(string ident, string locAirportIdent, string locRunwayName, double locHeading = 0,
+    public void InsertIls(string ident, string locAirportIdent, string? locRunwayName, double locHeading = 0,
         double frequency = 111100, double locWidth = 3.0, double range = 18,
         double lonx = 0, double laty = 0, double altitude = 0, double gsPitch = 0,
         double dmeRange = 0, double gsRange = 0, string type = "ILS", string? name = null,

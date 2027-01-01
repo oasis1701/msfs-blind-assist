@@ -6,13 +6,13 @@ using static System.FormattableString;
 namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>
-/// The 757's flight mode annunciator as a reader of <see cref="Bbs757DisplayMonitor{TLayout, TReading}"/>: its layouts
+/// The 757's flight mode annunciator as a reader of <see cref="DisplayMonitor{TLayout, TReading}"/>: its layouts
 /// from the shared module session's builds, a <see cref="Bbs757FmaReader"/> per located build on its own lease, which
 /// reads memory alone (no simulator input), no power state, and the 737's words (<see cref="Bbs757FmaSpeech"/>). A value
 /// with no word is logged once per column and value on the reader's own log, the first time a change sees it. Called on
 /// the UI thread only.
 /// </summary>
-public sealed class Bbs757FmaDisplay : IBbs757DisplayReader<Bbs757FmaLayout, Bbs757FmaReading>
+public sealed class Bbs757FmaDisplay : IDisplayReader<Bbs757FmaLayout, Bbs757FmaReading>
 {
     public const string Name = "FMA";
     public const string MuteKey = "MSFSBA_BBS757_FMA";
@@ -34,13 +34,13 @@ public sealed class Bbs757FmaDisplay : IBbs757DisplayReader<Bbs757FmaLayout, Bbs
     /// <param name="log">Where the reader's own lines go; null for <see cref="LogChannel"/>'s named log.</param>
     internal Bbs757FmaDisplay(Action<string>? log) => _log = log ?? Log.Channel(LogChannel).Info;
 
-    string IBbs757DisplayReader<Bbs757FmaLayout, Bbs757FmaReading>.Name => Name;
+    string IDisplayReader<Bbs757FmaLayout, Bbs757FmaReading>.Name => Name;
 
-    string IBbs757DisplayReader<Bbs757FmaLayout, Bbs757FmaReading>.MuteKey => MuteKey;
+    string IDisplayReader<Bbs757FmaLayout, Bbs757FmaReading>.MuteKey => MuteKey;
 
-    string IBbs757DisplayReader<Bbs757FmaLayout, Bbs757FmaReading>.LogChannel => LogChannel;
+    string IDisplayReader<Bbs757FmaLayout, Bbs757FmaReading>.LogChannel => LogChannel;
 
-    int IBbs757DisplayReader<Bbs757FmaLayout, Bbs757FmaReading>.TickMs => TickMs;
+    int IDisplayReader<Bbs757FmaLayout, Bbs757FmaReading>.TickMs => TickMs;
 
     /// <summary>The distinct FMA layouts of the analyzed builds, in file order; a build without one is skipped (another
     /// reader's layout found it).</summary>
@@ -55,7 +55,7 @@ public sealed class Bbs757FmaDisplay : IBbs757DisplayReader<Bbs757FmaLayout, Bbs
     /// <summary>A sampler when <paramref name="module"/>'s build has <paramref name="layout"/>, holding its own lease of
     /// the shared simulator handle; else null. A handle closed meanwhile throws <see cref="ObjectDisposedException"/>,
     /// which the monitor counts as "not found yet".</summary>
-    public IBbs757DisplaySampler<Bbs757FmaReading>? SamplerFor(LocatedModule module, Bbs757FmaLayout layout)
+    public IDisplaySampler<Bbs757FmaReading>? SamplerFor(LocatedModule module, Bbs757FmaLayout layout)
     {
         if (!layout.Equals(module.Build.Layout<Bbs757FmaLayout>(Bbs757Module.Fma))) return null;
         return new Bbs757FmaReader(module.Memory, module.AcquireLease(), layout);
@@ -66,12 +66,12 @@ public sealed class Bbs757FmaDisplay : IBbs757DisplayReader<Bbs757FmaLayout, Bbs
 
     /// <summary>One line on the FMA's Ctrl+M row ("FMA: Roll: LOC, Pitch: G/S"; without "FMA: " after "resumed"), or none
     /// when nothing BlueBird draws changed.</summary>
-    public IReadOnlyList<Bbs757SpokenLine> Changes(Bbs757FmaReading heard, Bbs757FmaReading now, bool withPrefix)
+    public IReadOnlyList<DisplaySpokenLine> Changes(Bbs757FmaReading heard, Bbs757FmaReading now, bool withPrefix)
     {
         LogNoWord(now);
         string? change = Bbs757FmaSpeech.DescribeChange(heard, now);
-        if (change is null) return Array.Empty<Bbs757SpokenLine>();
-        return new[] { new Bbs757SpokenLine(MuteKey, withPrefix ? Bbs757FmaSpeech.ChangePrefix + change : change) };
+        if (change is null) return Array.Empty<DisplaySpokenLine>();
+        return new[] { new DisplaySpokenLine(MuteKey, withPrefix ? Bbs757FmaSpeech.ChangePrefix + change : change) };
     }
 
     public IReadOnlyList<string> Rows(Bbs757FmaReading reading) => Bbs757FmaSpeech.Rows(reading);

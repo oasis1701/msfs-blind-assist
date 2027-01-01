@@ -156,6 +156,14 @@ public partial class TFDiMD11Definition
     public const string FoWxrOffReadKey = "MD11_FO_WXR_OFF";
 
     /// <summary>
+    /// The First Officer's read of the aft-overhead APU START button's own var. Measured 2026-12-16
+    /// ([MD11-29]): a latch, 1 from a START-button start until that button's next press, 0 after an
+    /// APU PWR start. It is all that tells the two starts apart while an engine runs. The button
+    /// itself stays registered write-only, so the FO reads it under a key of its own.
+    /// </summary>
+    public const string FoApuStartLatchKey = "MD11_FO_APU_START_LATCH";
+
+    /// <summary>
     /// The stock gear legs the First Officer's read-only gear checks read (FO-13,
     /// <c>Md11GearConfirmation</c>): nose, left and right main, in percent extended. The MD-11 shows
     /// its gear only on the system display, with no lamp to read. Stock simvars, so SimVar-typed
@@ -171,6 +179,14 @@ public partial class TFDiMD11Definition
         {
             Name = "MD11_PED_WXR_OFF_BT",
             DisplayName = "Weather radar off (First Officer read)",
+            Type = SimConnect.SimVarType.LVar,
+            UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,
+            ExcludeFromMonitorManager = true,
+        };
+        vars[FoApuStartLatchKey] = new SimConnect.SimVarDefinition
+        {
+            Name = "MD11_AOVHD_APU_START_BT",
+            DisplayName = "APU start latch (First Officer read)",
             Type = SimConnect.SimVarType.LVar,
             UpdateFrequency = SimConnect.UpdateFrequency.OnRequest,
             ExcludeFromMonitorManager = true,

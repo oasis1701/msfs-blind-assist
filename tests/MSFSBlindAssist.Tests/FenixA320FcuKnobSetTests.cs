@@ -691,6 +691,68 @@ public class FenixA320FcuKnobSetTests
         Assert.DoesNotContain("JumpCounter(", body);
     }
 
+    // No MobiFlight module: the clicks go nowhere, so a typed set says so before its FIRST write, never
+    // "Altitude set to 100, not 25000." about a knob that could not have moved (2026-11-19). The altitude
+    // scale and the baro mode writes land without the module, so a refused set must come before them too.
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("sv-SE")]
+    public void A_set_with_no_module_says_so(string culture)
+    {
+        Assert.Equal("Altitude not set: MobiFlight module not responding.",
+            TestCulture.Run(culture, () => FenixA320FcuKnobSet.NoModule(FenixFcuKnob.Altitude)));
+        Assert.Equal("Vertical speed not set: MobiFlight module not responding.",
+            TestCulture.Run(culture, () => FenixA320FcuKnobSet.NoModule(FenixFcuKnob.VerticalSpeed)));
+        Assert.Equal("Altimeter not set: MobiFlight module not responding.",
+            TestCulture.Run(culture, () => FenixA320FcuKnobSet.NoModule("Altimeter")));
+
+        string refusal = FoFbwUnclaimedEventKeyTests.MethodBody(DefinitionPath, "RefusedWithoutModule");
+        Assert.Contains("CalcWriteCanLand", refusal);
+        Assert.Contains("FenixA320FcuKnobSet.NoModule(", refusal);
+
+        AskedBefore("SetFcuKnobAsync", "_fcuSetTurns.Begin(", "JumpCounter(");
+        AskedBefore("SetFCUAltitude", "SetLVar(\"S_FCU_ALTITUDE_SCALE\"", "SetFcuKnobAsync(");
+        AskedBefore("SetFCUBaro", "isSettingBaro = true", "ExecuteCalculatorCodeUnique(", "SetLVar(", "AdjustBaroCounter(");
+
+        static void AskedBefore(string method, params string[] writes)
+        {
+            string body = FoFbwUnclaimedEventKeyTests.MethodBody(DefinitionPath, method);
+            int asked = body.IndexOf("RefusedWithoutModule(", StringComparison.Ordinal);
+            Assert.True(asked >= 0, $"{method} asks RefusedWithoutModule");
+            foreach (string write in writes)
+                Assert.True(body.IndexOf(write, StringComparison.Ordinal) > asked, $"{method} asks before {write}");
+        }
+    }
+
+    // While the probe is still running (about a minute with no module), a set is tried: a miss after ONE write
+    // means that write moved nothing, so it is said as the module's, never "Altitude set to 100, not 25000.".
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("sv-SE")]
+    public async Task A_first_write_that_moved_nothing_before_the_probe_verifies_is_the_modules(string culture)
+    {
+        string? Say(FenixFcuSetResult result, bool verified) => TestCulture.Run(culture,
+            () => FenixA320FcuKnobSet.Spoken(FenixFcuKnob.Altitude, result, 25000, verified));
+
+        var fake = Altitude(100);
+        fake.Stuck = true;
+        var unmoved = await Run(fake, FenixFcuKnob.Altitude, 25000, acceleration: true);
+        Assert.Equal(1, unmoved.Writes);
+
+        Assert.Equal("Altitude not set: MobiFlight module not responding.", Say(unmoved, verified: false));
+        // Verified: the path delivers, so the knob itself missed.
+        Assert.Equal("Altitude set to 100, not 25000.", Say(unmoved, verified: true));
+        // More than one write: an earlier write moved the knob, so the channel works.
+        Assert.Equal("Altitude set to 7100, not 25000.",
+            Say(new FenixFcuSetResult(FenixFcuSetEnd.Missed, 7100, 5, 4000), verified: false));
+        // Every other end keeps its own sentence.
+        Assert.Equal("Altitude not confirmed.", Say(new FenixFcuSetResult(FenixFcuSetEnd.Unread, null, 1, 1000), verified: false));
+        Assert.Null(Say(new FenixFcuSetResult(FenixFcuSetEnd.Landed, 25000, 1, 300), verified: false));
+
+        string set = FoFbwUnclaimedEventKeyTests.MethodBody(DefinitionPath, "SetFcuKnobAsync");
+        Assert.Contains("FenixA320FcuKnobSet.Spoken(knob, result, target, simConnect.CalcPathVerified)", set);
+    }
+
     [Fact]
     public void The_set_reads_the_option_and_the_twins_and_the_batched_retry_is_gone()
     {

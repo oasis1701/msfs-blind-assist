@@ -7,7 +7,7 @@ namespace MSFSBlindAssist.Services.BBS757;
 
 /// <summary>
 /// Reads what the Captain's ADI draws besides its flight mode annunciator from the 757 module's memory through a derived
-/// layout (BBS757-D2, WASM-2: no hardcoded offset): the ADI's <see cref="IBbs757DisplaySampler{TReading}"/> (plan 27).
+/// layout (BBS757-D2, WASM-2: no hardcoded offset): the ADI's <see cref="IDisplaySampler{TReading}"/> (plan 27).
 /// The object is the first pointer in the gauge manager whose target carries <see cref="Bbs757AdiLayout.PfdVptr"/>, the
 /// Captain's pfd (the first officer's follows it); the instrument source selector with its irs, adc and ra, the mcp, the
 /// afds and the fms hang off it. Owns its lease of the simulator handle. Every read is bounds-checked against committed
@@ -21,7 +21,7 @@ namespace MSFSBlindAssist.Services.BBS757;
 /// <para>The one thing kept between readings is whether the tape's Mach is showing, as BlueBird's draw keeps it (shown
 /// from .40, kept until .38).</para>
 /// </summary>
-public sealed class Bbs757AdiReader : IBbs757DisplaySampler<Bbs757AdiReading>
+public sealed class Bbs757AdiReader : IDisplaySampler<Bbs757AdiReading>
 {
     /// <summary>The named log of the ADI reader and its monitor.</summary>
     public const string LogChannel = "bbs757-adi";
@@ -99,7 +99,7 @@ public sealed class Bbs757AdiReader : IBbs757DisplaySampler<Bbs757AdiReading>
     /// <summary>The monitor's read: memory, with this tick's simulator values (S10). False when the pfd or an object a
     /// part reads through cannot be reached, otherwise a reading, <see cref="Bbs757AdiReading.Corrupt"/> when a value is
     /// out of range.</summary>
-    public bool TryRead(Bbs757SimValues sim, out Bbs757AdiReading reading)
+    public bool TryRead(DisplaySimValues sim, out Bbs757AdiReading reading)
     {
         reading = null!;
         using var _ = _memory.RememberRegions();
@@ -121,7 +121,7 @@ public sealed class Bbs757AdiReader : IBbs757DisplaySampler<Bbs757AdiReading>
     }
 
     /// <summary>This tick's four inputs; one not given, or not a number, is null.</summary>
-    public static Bbs757AdiSim SimOf(Bbs757SimValues sim) =>
+    public static Bbs757AdiSim SimOf(DisplaySimValues sim) =>
         new(Number(sim[PitchKey]), Number(sim[BankKey]), Number(sim[GroundSpeedKey]), Number(sim[MachKey]));
 
     private static double? Number(double? v) => v is double d && double.IsFinite(d) ? d : null;
@@ -377,9 +377,11 @@ public sealed class Bbs757AdiReader : IBbs757DisplaySampler<Bbs757AdiReading>
     /// <item>Dark: nothing but the FMC's reference speeds, which are read whatever the power.</item>
     /// <item>Out of range (<see cref="CorruptCause"/>): corrupt, with nothing else.</item>
     /// <item>The attitude is valid while the irs is in NAV, its attitude byte is set and its state is the valid one; else
-    /// the ATT flag, or nothing while it aligns. The pitch is held at <see cref="MaxPitchUp"/> nose up, as the horizon.</item>
-    /// <item>The ground speed, the flight director, a TCAS advisory, the rising runway and the decision height are drawn
-    /// only while the attitude is valid; with no attitude part, none is known to be drawn.</item>
+    /// the ATT flag, or nothing while it aligns. The pitch is held at <see cref="MaxPitchUp"/> nose up, as the horizon.
+    /// From BlueBird 1.2 it is valid in the irs's ATT mode too (<see cref="Bbs757AdiAttitude.IrsStateAttitudeOnly"/>).</item>
+    /// <item>A TCAS advisory, the rising runway and the decision height are drawn only while the attitude is valid, the
+    /// ground speed and the flight director only while it is valid in NAV; with no attitude part, none is known to be
+    /// drawn.</item>
     /// <item>The adc failed or unpowered: the SPD flag and nothing else of the tape. The ra failed or unpowered: the RA
     /// flag in the number's place.</item>
     /// </list>
@@ -396,12 +398,13 @@ public sealed class Bbs757AdiReader : IBbs757DisplaySampler<Bbs757AdiReading>
         // The simulator's own signs: pitch positive nose down, bank positive left.
         double? pitch = sim.Pitch * DegreesPerRadian, bank = sim.Bank * DegreesPerRadian;
 
-        bool? attitudeValid = null;
+        bool drawnWithAttitude = false, drawnWithNavigation = false;
         Bbs757AdiAttitudeReading? attitude = null;
         if (layout.Attitude is { } ap && raw.Attitude is { } ar)
         {
-            bool valid = ar.IrsMode == ap.IrsModeNav && ar.IrsAttitude && ar.IrsState == ap.IrsStateValid;
-            attitudeValid = valid;
+            drawnWithNavigation = ar.IrsMode == ap.IrsModeNav && ar.IrsAttitude && ar.IrsState == ap.IrsStateValid;
+            bool valid = drawnWithNavigation || (ar.IrsAttitude && ap.IrsStateAttitudeOnly is int only && ar.IrsState == only);
+            drawnWithAttitude = valid;
             var state = valid ? Bbs757AdiAttitudeState.Valid
                 : ar.IrsState == ap.IrsStateAligning ? Bbs757AdiAttitudeState.Blank
                 : Bbs757AdiAttitudeState.Flag;
@@ -410,7 +413,6 @@ public sealed class Bbs757AdiReader : IBbs757DisplaySampler<Bbs757AdiReading>
                 valid ? bank : null,
                 ap.AttWord);
         }
-        bool drawnWithAttitude = attitudeValid == true;
 
         double? radioAltitude = layout.RadioAltitude is { } rp && raw.RadioAltitude is { } rr ? RadioAltitude(rp, rr) : null;
         bool raFailed = raw.RadioAltitude?.RaFailed ?? false;
@@ -449,7 +451,7 @@ public sealed class Bbs757AdiReader : IBbs757DisplaySampler<Bbs757AdiReading>
                     Vr: vrShown ? sr.Vr : null,
                     FlapSpeed: flapBug ? sr.FlapSpeed : null,
                     Mach: machShown ? sim.Mach : null,
-                    GroundSpeed: drawnWithAttitude ? sim.GroundSpeed : null,
+                    GroundSpeed: drawnWithNavigation ? sim.GroundSpeed : null,
                     sp.SpdWord, sp.V1Word, sp.InopWord);
             }
         }
@@ -495,7 +497,7 @@ public sealed class Bbs757AdiReader : IBbs757DisplaySampler<Bbs757AdiReading>
         {
             // The pitch bar sits the command less the nose-up pitch above the symbol; the roll bar the bank less the
             // command (both positive left) right of center.
-            director = drawnWithAttitude && fr.FdCaptain && pitch is double p && bank is double b
+            director = drawnWithNavigation && fr.FdCaptain && pitch is double p && bank is double b
                 ? new Bbs757AdiFlightDirectorReading(true, fr.Pitch + p, b - fr.Roll)
                 : new Bbs757AdiFlightDirectorReading(false, 0, 0);
         }

@@ -3,6 +3,7 @@ using MSFSBlindAssist.Database;
 using MSFSBlindAssist.Database.Models;
 using MSFSBlindAssist.Navigation;
 using MSFSBlindAssist.Settings;
+using MSFSBlindAssist.Utils.Logging;
 
 namespace MSFSBlindAssist.Services;
 
@@ -26,7 +27,6 @@ public partial class TaxiGuidanceManager
         int destinationNodeId,
         string destinationName,
         List<string>? taxiwaySequence,
-        List<int>? userHoldShortIndices = null,
         double? destinationHeading = null,
         double? destinationThresholdLat = null,
         double? destinationThresholdLon = null,
@@ -38,24 +38,26 @@ public partial class TaxiGuidanceManager
         // at touchdown, because it emits its own touchdown-specific callout and
         // we don't want three announcements fighting for audio during rollout.
         bool announceSummary = true,
-        // User-explicit runway hold-shorts from the form: maps taxiway-sequence
-        // index → runway designator. After taxiway[seqIdx], guidance holds before
-        // the route enters or crosses that runway (ApplyUserRunwayHoldShorts). The
-        // automatic runway hold pass still runs on top, so most users never need
-        // this; it's the explicit override for ATC clearances where the pilot
-        // wants to confirm the SPECIFIC runway named.
-        Dictionary<int, string>? userRunwayHoldShorts = null,
-        // Taxiway-flavored twin of userRunwayHoldShorts (per-row "Hold short of"
-        // combo picks that are a taxiway entry): sequence index → taxiway name
-        // to stop short of after that row's taxiway. "Taxi via A, hold short of
-        // taxiway B" — the standard post-landing instruction at KATL/OMDB/VHHH-
-        // class fields (VATSIM gap analysis 2026-08-31, P2). Guidance stops at
-        // the first junction with the named taxiway after the chosen row.
-        Dictionary<int, string>? userTaxiwayHoldShorts = null,
+        // User-explicit runway hold-shorts from the form: (taxiway-sequence index,
+        // runway and place) pairs, any number per index. After taxiway[seqIdx], guidance
+        // holds before the route enters or crosses that runway (ApplyUserRunwayHoldShorts);
+        // an index of -1, or one past the sequence, is a stop with no taxiway of its own,
+        // looked for along the whole route. With a place ("hold short of runway 27L at B"),
+        // the stop is where the route meets the runway at that place, matched as a Cross
+        // step's place is (ClearedCrossingHolds.EventAtPlace). The automatic runway hold pass
+        // still runs on top, so most users never need this; it's the explicit override for ATC
+        // clearances where the pilot wants to confirm the SPECIFIC runway named.
+        IReadOnlyList<KeyValuePair<int, Navigation.RunwayHoldPick>>? userRunwayHoldShorts = null,
+        // Taxiway-flavored twin of userRunwayHoldShorts: (sequence index, taxiway name)
+        // pairs, a stop short of that taxiway after that row's taxiway. "Taxi via A, hold
+        // short of taxiway B" — the standard post-landing instruction at KATL/OMDB/VHHH-
+        // class fields (VATSIM gap analysis 2026-08-31, P2). Guidance stops at the first
+        // junction with the named taxiway after the chosen row.
+        IReadOnlyList<KeyValuePair<int, string>>? userTaxiwayHoldShorts = null,
         // Non-null for Progressive Taxi legs. Carries the terminal end-state
-        // type/target; drives the progressive-hold end announcement and (for
-        // AfterCrossingRunway) suppresses the auto hold-short on the cleared
-        // crossing. Task 4 consumes this for the terminal state machine.
+        // type/target; drives the progressive-hold end announcement. An
+        // AfterCrossingRunway leg's crossing is cleared through clearedCrossings.
+        // Task 4 consumes this for the terminal state machine.
         Navigation.ProgressiveTerminator? progressiveTerminator = null,
         // When true (Taxi planner "CAT III / low-visibility hold" checkbox), a
         // runway-destination route holds at the CAT III / ILS hold-short (further
@@ -122,20 +124,29 @@ public partial class TaxiGuidanceManager
         // The picked point's LABEL ("A1"), spoken when the route's stop node IS the
         // picked node. Null/empty for every other route.
         string? holdingPointName = null,
-        // A picked INTERSECTION departure (the form's intersection list). The pilot chose that
+        // A picked INTERSECTION departure (an intersection in the form's Runway entry list). The pilot chose that
         // taxiway, so the reversed-entry re-route (TryForwardFacingRunwayEntry) never swaps it
         // for another: VirtualPilot 2026-09-24 moved 135 intersection departures (LTFM A4 → A3B)
         // when it did. Full-length departures only.
         bool intersectionDeparture = false,
-        // Holding-point flavour of the per-row "Hold short of" picks: sequence index ->
-        // the named holding point to stop at after that row's taxiway ("taxi via L, hold
-        // short of L2", LOWW 2026-11-14). The stop goes on the segment ending at the
-        // point's own node; a point the route does not pass is reported, never guessed.
-        Dictionary<int, Navigation.HoldingPointHoldShort>? userHoldingPointHoldShorts = null,
-        // The planner's per-row Turn picks: sequence index -> the side ATC named for the turn onto
-        // that row's taxiway. Applied to the route once it is built (TurnPickApplier); null or empty
+        // Holding-point flavour of the same stops: (sequence index, the named holding point
+        // to stop at after that row's taxiway) pairs ("taxi via L, hold short of L2", LOWW
+        // 2026-11-14). The stop goes on the segment ending at the point's own node; a point
+        // the route does not pass is reported, never guessed.
+        IReadOnlyList<KeyValuePair<int, Navigation.HoldingPointHoldShort>>? userHoldingPointHoldShorts = null,
+        // The planner's Turn picks (its Left onto and Right onto steps): sequence index -> the side ATC
+        // named for the turn onto that Via step's taxiway. Applied to the route once it is built (TurnPickApplier); null or empty
         // leaves the route exactly as the router built it.
-        Dictionary<int, TurnSide>? userTurnPicks = null)
+        Dictionary<int, TurnSide>? userTurnPicks = null,
+        // The runway crossings the pilot is cleared for, each at one place (ClearedCrossingHolds.Apply):
+        // cleared on the route as picked, after the automatic pass has placed every stop [HLD-4], and
+        // said when one cannot be (LastClearedCrossingWarning). Null or empty clears nothing.
+        IReadOnlyList<Navigation.ClearedCrossing>? clearedCrossings = null,
+        // A leg with no destination that ends "hold short of taxiway" after Cross taxiway steps
+        // (ClearancePlan.LegEndCrossedTaxiways): the leg end's meet scan (ApplyLegEndSetback) and a Turn
+        // pick's end re-resolution keep the meeting beyond the crossed taxiway, the one the form chose
+        // (ClearanceRouteChecks.BeyondTheCrossing), never cutting the leg back to an earlier one.
+        IReadOnlyList<string>? legEndCrossedTaxiways = null)
     {
         lock (_stateLock)
         {
@@ -154,11 +165,15 @@ public partial class TaxiGuidanceManager
         var priorDestinationName = _destinationName;
         var priorIcao = _icao;
         var priorSequence = _originalTaxiwaySequence;
-        var priorUserHoldShortIndices = _userHoldShortIndices;
         var priorUserRunwayHoldShorts = _userRunwayHoldShorts;
         var priorUserTaxiwayHoldShorts = _userTaxiwayHoldShorts;
         var priorUserHoldingPointHoldShorts = _userHoldingPointHoldShorts;
         var priorTurnBlockedNodes = _turnBlockedNodes;
+        var priorClearedCrossings = _clearedCrossings;
+        var priorPastHoldLines = _pastHoldLines;
+        var priorClearRequests = _clearRequests;
+        var priorClearedCrossingWarning = LastClearedCrossingWarning;
+        var priorClearanceProgress = _clearanceProgress;
         var priorPreferIlsHold = _preferIlsHold;
         var priorBacktrackDeparture = _backtrackDeparture;
         var priorBacktrackDepApproachAnnounced = _backtrackDepApproachAnnounced;
@@ -166,6 +181,7 @@ public partial class TaxiGuidanceManager
         var priorHoldingPointName = _holdingPointName;
         var priorIsRunwayLineup = _isRunwayLineup;
         var priorProgressiveTerminator = _progressiveTerminator;
+        var priorLegEndAtTurnStart = _legEndAtTurnStart;
         var priorLineupTargetLat = _lineupTargetLat;
         var priorLineupTargetLon = _lineupTargetLon;
         var priorLineupHeadingMag = _lineupHeadingMag;
@@ -186,11 +202,18 @@ public partial class TaxiGuidanceManager
             _destinationName = priorDestinationName;
             _icao = priorIcao;
             _originalTaxiwaySequence = priorSequence;
-            _userHoldShortIndices = priorUserHoldShortIndices;
             _userRunwayHoldShorts = priorUserRunwayHoldShorts;
             _userTaxiwayHoldShorts = priorUserTaxiwayHoldShorts;
             _userHoldingPointHoldShorts = priorUserHoldingPointHoldShorts;
             _turnBlockedNodes = priorTurnBlockedNodes;
+            // The crossings cleared on the route being flown stay cleared when a Calculate is refused, and its Cross
+            // steps met at a hold line stay met.
+            _clearedCrossings = priorClearedCrossings;
+            _pastHoldLines = priorPastHoldLines;
+            _clearRequests = priorClearRequests;
+            LastClearedCrossingWarning = priorClearedCrossingWarning;
+            // So is what the window's step list is trimmed by: the progress on the route still being flown.
+            _clearanceProgress = priorClearanceProgress;
             _preferIlsHold = priorPreferIlsHold;
             _backtrackDeparture = priorBacktrackDeparture;
             _backtrackDepApproachAnnounced = priorBacktrackDepApproachAnnounced;
@@ -198,6 +221,7 @@ public partial class TaxiGuidanceManager
             _holdingPointName = priorHoldingPointName;
             _isRunwayLineup = priorIsRunwayLineup;
             _progressiveTerminator = priorProgressiveTerminator;
+            _legEndAtTurnStart = priorLegEndAtTurnStart;
             _lineupTargetLat = priorLineupTargetLat;
             _lineupTargetLon = priorLineupTargetLon;
             _lineupHeadingMag = priorLineupHeadingMag;
@@ -240,18 +264,19 @@ public partial class TaxiGuidanceManager
             // Private copies: TryRecalculateRoute re-applies these to a
             // recalculated route, and the caller may reuse/mutate its own
             // collections after this call returns.
-            _userHoldShortIndices = userHoldShortIndices != null
-                ? new List<int>(userHoldShortIndices) : null;
-            _userRunwayHoldShorts = userRunwayHoldShorts != null
-                ? new Dictionary<int, string>(userRunwayHoldShorts) : null;
-            _userTaxiwayHoldShorts = userTaxiwayHoldShorts != null
-                ? new Dictionary<int, string>(userTaxiwayHoldShorts) : null;
-            _userHoldingPointHoldShorts = userHoldingPointHoldShorts != null
-                ? new Dictionary<int, Navigation.HoldingPointHoldShort>(userHoldingPointHoldShorts) : null;
+            _userRunwayHoldShorts = userRunwayHoldShorts?.ToList();
+            _userTaxiwayHoldShorts = userTaxiwayHoldShorts?.ToList();
+            _userHoldingPointHoldShorts = userHoldingPointHoldShorts?.ToList();
+            // The progress the window trims its step list by starts afresh, numbered as this clearance was entered.
+            _clearanceProgress = Navigation.ClearanceProgressState.For(clearedCrossings);
             // The Turn picks are applied once, below, and never again (TURN-3): a private copy for this
             // call only, re-keyed when a runway leg is dropped.
             var turnPicks = userTurnPicks != null
                 ? new Dictionary<int, TurnSide>(userTurnPicks) : null;
+            // The crossings to clear on this route, applied once by AdoptRoute's pass (a recalculation clears
+            // again only what that pass cleared, _clearedCrossings): re-keyed below with the clearance rows.
+            _clearRequests = clearedCrossings != null
+                ? new List<Navigation.ClearedCrossing>(clearedCrossings) : new List<Navigation.ClearedCrossing>();
             // A new route starts with no junction blocked; a previous route's blocks belong to it.
             _turnBlockedNodes = new HashSet<int>();
             _preferIlsHold = preferIlsHold;
@@ -273,6 +298,8 @@ public partial class TaxiGuidanceManager
             // Store lineup target data (runway threshold or gate position) for lineup phase
             _isRunwayLineup = isRunwayDestination;
             _progressiveTerminator = progressiveTerminator;
+            // Set again below only when this leg's end is placed at a turn's start (ApplyLegEndSetback).
+            _legEndAtTurnStart = null;
             if (destinationThresholdLat.HasValue && destinationThresholdLon.HasValue && destinationHeading.HasValue)
             {
                 _lineupTargetLat = destinationThresholdLat.Value;
@@ -378,6 +405,8 @@ public partial class TaxiGuidanceManager
                 for (int i = 0; i < taxiwaySequence.Count; i++)
                     taxiwaySequence[i] = _graph.ResolveTaxiwayName(taxiwaySequence[i]);
             }
+            // The taxiways a leg's end is beyond, by the same names (a private copy, like the sequence).
+            legEndCrossedTaxiways = legEndCrossedTaxiways?.Select(_graph.ResolveTaxiwayName).ToList();
 
             // ── Runway-as-taxiway leg refusal (VATSIM gap analysis 2026-08-31, P3) ──
             // A real clearance can use an inactive runway as a taxi leg ("taxi Delta,
@@ -418,10 +447,13 @@ public partial class TaxiGuidanceManager
                 if (droppedRowIndices != null)
                 {
                     skippedLegHoldShortNote = ClearanceRows.DroppedHoldShortsNote(ClearanceRows.CountOn(
-                        droppedRowIndices, userHoldShortIndices, userRunwayHoldShorts?.Keys, userTaxiwayHoldShorts?.Keys,
-                        userHoldingPointHoldShorts?.Keys));
+                        droppedRowIndices, ClearanceRows.RowsOf(userRunwayHoldShorts),
+                        ClearanceRows.RowsOf(userTaxiwayHoldShorts), ClearanceRows.RowsOf(userHoldingPointHoldShorts)));
+                    // The window's step list keeps those rows: what is reported back is numbered with them.
+                    _clearanceProgress = _clearanceProgress.WithRowsLeftOut(droppedRowIndices);
                     turnPicks = ClearanceRows.Without(turnPicks, droppedRowIndices);
-                    userHoldShortIndices = _userHoldShortIndices = ClearanceRows.Without(userHoldShortIndices, droppedRowIndices);
+                    // A crossing cleared after the skipped leg stays, with no row: it still clears its runway.
+                    _clearRequests = ClearanceRows.Without(_clearRequests, droppedRowIndices)!;
                     userRunwayHoldShorts = _userRunwayHoldShorts = ClearanceRows.Without(userRunwayHoldShorts, droppedRowIndices);
                     userTaxiwayHoldShorts = _userTaxiwayHoldShorts = ClearanceRows.Without(userTaxiwayHoldShorts, droppedRowIndices);
                     userHoldingPointHoldShorts = _userHoldingPointHoldShorts =
@@ -547,7 +579,7 @@ public partial class TaxiGuidanceManager
             }
 
             firstTwNode = runwayStart == null && firstCleared != null
-                ? SelectFirstTaxiwayEntry(aircraftLat, aircraftLon, firstCleared, destComponentId, destinationNodeId)
+                ? SelectFirstTaxiwayEntry(aircraftLat, aircraftLon, headingTrue, firstCleared, destComponentId, destinationNodeId)
                 : null;
 
             // A clearance can open with taxiways the aircraft is no longer placed to drive (VTBS 02R:
@@ -559,8 +591,7 @@ public partial class TaxiGuidanceManager
             if (clearanceEntry == null && firstTwNode != null
                 && TaxiGraph.FastDistanceMeters(aircraftLat, aircraftLon, firstTwNode.Latitude, firstTwNode.Longitude)
                    > TaxiLeadIn.TriggerMeters
-                && _graph.FindNearestNode(aircraftLat, aircraftLon, requiredComponentId: destComponentId,
-                       excludeBridgeOnlyStandStubs: true) is { } leadInEntry
+                && RouteStartAnchor(aircraftLat, aircraftLon, headingTrue, destComponentId) is { } leadInEntry
                 && leadInEntry.NodeId != firstTwNode.NodeId)
                 clearanceEntry = leadInEntry;
             if (clearanceEntry != null && taxiwaySequence is { Count: > 1 })
@@ -569,10 +600,11 @@ public partial class TaxiGuidanceManager
                 int undriven = UndrivenClearanceStart.Count(
                     router, clearanceEntry.NodeId, destinationNodeId, taxiwaySequence, isRunwayDestination, out var settled,
                     fullClearanceRoute: runwayStart != null ? runwayStartRoute : null);
+                // Only a Turn pick keeps a first taxiway in: a stop a step entered keyed to one is kept with no row
+                // below, looked for along the whole route. The step list keeps a finished Via step in front of a stop
+                // still ahead, and a stop keyed to it once kept that taxiway, so the route went back along it behind
+                // the aircraft.
                 bool leaveOut = undriven > 0
-                    && UndrivenClearanceStart.PicksAllow(
-                        undriven, userHoldShortIndices, userRunwayHoldShorts?.Keys, userTaxiwayHoldShorts?.Keys,
-                        userHoldingPointHoldShorts?.Keys)
                     // A Turn pick on the first taxiway that stays names the turn from one that would go.
                     && UndrivenClearanceStart.TurnPicksAllow(undriven, turnPicks?.Keys)
                     // A runway start keeps its own rule: the route taken must not come back onto the runway.
@@ -593,15 +625,19 @@ public partial class TaxiGuidanceManager
                     // In place: _originalTaxiwaySequence is this list, and the picks are keyed by position in it.
                     taxiwaySequence.RemoveRange(0, undriven);
                     var leftOutRows = ClearanceRows.Leading(undriven);
-                    userHoldShortIndices = _userHoldShortIndices = ClearanceRows.Without(userHoldShortIndices, leftOutRows);
-                    userRunwayHoldShorts = _userRunwayHoldShorts = ClearanceRows.Without(userRunwayHoldShorts, leftOutRows);
-                    userTaxiwayHoldShorts = _userTaxiwayHoldShorts = ClearanceRows.Without(userTaxiwayHoldShorts, leftOutRows);
+                    // The window's step list keeps those rows, and the stops entered after them: remembered as entered
+                    // first, so a stop passed with no row is still matched to its step.
+                    _clearanceProgress = _clearanceProgress.WithRowsLeftOut(leftOutRows, Navigation.PlacedStop.Entered(userRunwayHoldShorts, userTaxiwayHoldShorts, userHoldingPointHoldShorts));
+                    // A stop after a taxiway left out stays, with no row: looked for along the whole route.
+                    userRunwayHoldShorts = _userRunwayHoldShorts = ClearanceRows.WithoutKeepingStops(userRunwayHoldShorts, leftOutRows);
+                    userTaxiwayHoldShorts = _userTaxiwayHoldShorts = ClearanceRows.WithoutKeepingStops(userTaxiwayHoldShorts, leftOutRows);
                     userHoldingPointHoldShorts = _userHoldingPointHoldShorts =
-                        ClearanceRows.Without(userHoldingPointHoldShorts, leftOutRows);
+                        ClearanceRows.WithoutKeepingStops(userHoldingPointHoldShorts, leftOutRows);
                     turnPicks = ClearanceRows.Without(turnPicks, leftOutRows);
+                    _clearRequests = ClearanceRows.Without(_clearRequests, leftOutRows)!;
                     firstCleared = taxiwaySequence[0];
                     if (runwayStart == null)
-                        firstTwNode = SelectFirstTaxiwayEntry(aircraftLat, aircraftLon, firstCleared, destComponentId, destinationNodeId);
+                        firstTwNode = SelectFirstTaxiwayEntry(aircraftLat, aircraftLon, headingTrue, firstCleared, destComponentId, destinationNodeId);
                 }
             }
 
@@ -621,9 +657,7 @@ public partial class TaxiGuidanceManager
                     // Task 6 Defect A: this becomes routeStartNodeId below, so a bridge-only stand
                     // stub must never win here even though it now shares destComponentId with
                     // everything else — the component filter alone can't tell it apart post-bridge.
-                    var entryNode = _graph.FindNearestNode(
-                        aircraftLat, aircraftLon, requiredComponentId: destComponentId,
-                        excludeBridgeOnlyStandStubs: true);
+                    var entryNode = RouteStartAnchor(aircraftLat, aircraftLon, headingTrue, destComponentId);
                     if (entryNode != null && entryNode.NodeId != firstTwNode.NodeId)
                     {
                         startNode = entryNode;
@@ -924,7 +958,7 @@ public partial class TaxiGuidanceManager
             if (taxiwaySequence != null)
                 route.TaxiwaySequence = taxiwaySequence;
 
-            // The pilot's own hold-short picks (end-of-taxiway, runway and taxiway flavours) are
+            // The pilot's own hold-short picks (runway, taxiway and holding-point flavours) are
             // applied BELOW, after the two passes that can REPLACE the route object: the named
             // holding-point pin and the forward-facing runway-entry re-route. Both build a fresh
             // TaxiRoute, so a pick placed before them was silently dropped while the event it
@@ -1032,7 +1066,8 @@ public partial class TaxiGuidanceManager
                         // on the aircraft's runway (RTE-37): the node nearest the aircraft there can be
                         // the parallel taxiway across the infield.
                         KeepRouteStart: RouteReachability.IsOffDestinationNetwork(reachability) || runwayStartNodeId != 0,
-                        Log: m => _guidanceLog.Info(m)));   // the applier's lines start "Turn pick row ..."
+                        Log: m => _guidanceLog.Info(m),   // the applier's lines start "Turn pick row ..."
+                        LegEndCrossedTaxiways: legEndCrossedTaxiways));
                     if (!ReferenceEquals(turnPickResult.Route, route))
                     {
                         route = turnPickResult.Route;
@@ -1050,6 +1085,15 @@ public partial class TaxiGuidanceManager
                 }
             }
 
+            // A leg that ends "hold short of taxiway" stops before the taxiway, not on its junction
+            // (TaxiwayHoldPlacement). On the route the Turn picks leave, as a pick can replace the route
+            // and move the junction [TURN-1], and before the pilot's own picks, which then see the cut
+            // route. It can end the leg at an earlier meeting with the taxiway, never one before a taxiway the pilot
+            // entered as crossed first: the local copy follows. A first meeting it passed beside a runway is said at
+            // Calculate (a local: nothing to put back on a refusal [RTE-29]).
+            string? legEndBesideRunwayNote = ApplyLegEndSetback(route, taxiwaySequence, allowInsert: true, legEndCrossedTaxiways);
+            destinationNodeId = _destinationNodeId;
+
             // The runway roll is the route's own start, or nothing: a pass above that rebuilt the route
             // from another node takes the far-start warning, the "Join taxiway X in N" roll and the tone's
             // aim at the start node back to an ordinary route's.
@@ -1066,14 +1110,8 @@ public partial class TaxiGuidanceManager
             // the pin before the picks for this reason; the branch inverted that, and the
             // forward-facing re-route is new, so both orderings are restored here.
 
-            // Apply user-requested hold-short points at taxiway transitions
-            if (userHoldShortIndices != null && userHoldShortIndices.Count > 0 && taxiwaySequence != null)
-            {
-                ApplyUserHoldShorts(route, taxiwaySequence, userHoldShortIndices);
-            }
-
-            // Apply user-requested runway hold-shorts (per-row "Hold short of
-            // runway X" pickers in the form). Runs BEFORE the automatic pass: when
+            // Apply user-requested runway hold-shorts (the form's "Hold short of
+            // runway X" steps). Runs BEFORE the automatic pass: when
             // that pass resolves the same runway to a stop a pick already took, the
             // pilot's label is kept, and another runway held at that stop is added
             // to it (RouteRunwayCrossings.ComposeSharedLabel). If the route neither
@@ -1086,23 +1124,33 @@ public partial class TaxiGuidanceManager
             // Each honoured pick's own recorded event, merged back in by AdoptRoute after the
             // automatic pass has reset the list (PR #238 deferred finding §7).
             var userPickEvents = new List<TaxiRouteRunwayEvent>();
-            if (userRunwayHoldShorts != null && userRunwayHoldShorts.Count > 0 && taxiwaySequence != null)
+            // Where each of the pilot's stops was placed, so the window can be told which are passed
+            // (GetClearanceProgress). A stop with no taxiway of its own needs no sequence: with none it is
+            // looked for along the whole route.
+            var placedStops = new List<Navigation.PlacedStop>();
+            var stopSequence = taxiwaySequence ?? new List<string>();
+            if (userRunwayHoldShorts != null && userRunwayHoldShorts.Count > 0)
             {
                 string? pickWarning = ApplyUserRunwayHoldShorts(
-                    route, taxiwaySequence, userRunwayHoldShorts,
-                    aircraftLat, aircraftLon, userPickEvents, deferredRunwayPicks);
+                    route, stopSequence, userRunwayHoldShorts,
+                    aircraftLat, aircraftLon, userPickEvents, deferredRunwayPicks, placedStops: placedStops);
                 if (pickWarning != null)
                     runwayHoldShortWarning = runwayHoldShortWarning == null
                         ? pickWarning : runwayHoldShortWarning + " " + pickWarning;
             }
 
-            // Taxiway-flavored picks from the same combos: stop at the first
+            // Taxiway-flavored picks from the same combos: stop before the first
             // junction with the named taxiway after the chosen row. Warnings from
-            // both flavors fold into the one note the summary carries.
-            if (userTaxiwayHoldShorts != null && userTaxiwayHoldShorts.Count > 0 && taxiwaySequence != null)
+            // both flavors fold into the one note the summary carries. A stop may
+            // split a segment here (a pilot's Calculate), so the runway picks just
+            // deferred, which hold segment indices, are re-indexed with it, and so are
+            // the honoured picks' events, which hold their stop's node index.
+            if (userTaxiwayHoldShorts != null && userTaxiwayHoldShorts.Count > 0)
             {
                 string? taxiwayHoldWarning = ApplyUserTaxiwayHoldShorts(
-                    route, taxiwaySequence, userTaxiwayHoldShorts);
+                    route, stopSequence, userTaxiwayHoldShorts,
+                    allowInsert: true, deferredRunwayPicks: deferredRunwayPicks, userPickEvents: userPickEvents,
+                    placedStops: placedStops);
                 if (taxiwayHoldWarning != null)
                     runwayHoldShortWarning = runwayHoldShortWarning == null
                         ? taxiwayHoldWarning
@@ -1113,10 +1161,10 @@ public partial class TaxiGuidanceManager
             // the chosen row. Same note as the other flavours when one is not on the route.
             // The ones that found their stop are kept: TruncateToHoldShort below can cut it off.
             var placedPointPicks = new List<Navigation.HoldingPointHoldShort>();
-            if (userHoldingPointHoldShorts != null && userHoldingPointHoldShorts.Count > 0 && taxiwaySequence != null)
+            if (userHoldingPointHoldShorts != null && userHoldingPointHoldShorts.Count > 0)
             {
                 string? pointHoldWarning = ApplyUserHoldingPointHoldShorts(
-                    route, taxiwaySequence, userHoldingPointHoldShorts, placedPointPicks);
+                    route, stopSequence, userHoldingPointHoldShorts, placedPointPicks, placedStops);
                 if (pointHoldWarning != null)
                     runwayHoldShortWarning = runwayHoldShortWarning == null
                         ? pointHoldWarning
@@ -1194,6 +1242,8 @@ public partial class TaxiGuidanceManager
             // DestinationCrossTrackMeters.
             string? runwayReachWarning = null;
             _routeReachesRunway = true;
+            _routeEndsFarFromRunway = false;
+            _routeEndVerdict = RunwayReachVerdict.Reaches;
             if (isRunwayDestination && _hasLineupTarget)
             {
                 var reach = RunwayReachGate.Evaluate(
@@ -1207,6 +1257,9 @@ public partial class TaxiGuidanceManager
                     RUNWAY_REACH_MAX_WALK_M);
 
                 _routeReachesRunway = reach.Verdict == RunwayReachVerdict.Reaches;
+                _routeEndsFarFromRunway = RunwayReachGate.EndsFarFromRunway(
+                    reach, RouteEndCrossTrackMeters(preTruncationEndNode));
+                _routeEndVerdict = reach.Verdict;
                 runwayReachWarning = RunwayReachGate.DescribeFailure(
                     reach, destinationName, FormatDistance);
             }
@@ -1305,10 +1358,12 @@ public partial class TaxiGuidanceManager
             // the stop it has just placed for a runway in front of theirs; only then is a pick that
             // still has no stop warned about.
             string? deferredPickWarning = RetryDeferredRunwayPicks(
-                route, deferredRunwayPicks, aircraftLat, aircraftLon);
+                route, deferredRunwayPicks, aircraftLat, aircraftLon, placedStops);
             if (deferredPickWarning != null)
                 runwayHoldShortWarning = runwayHoldShortWarning == null
                     ? deferredPickWarning : runwayHoldShortWarning + " " + deferredPickWarning;
+            // The route was built from the whole sequence as it stands (rows numbered from 0), or from none.
+            _clearanceProgress = _clearanceProgress.WithPlaced(placedStops) with { RouteFirstRow = taxiwaySequence is { Count: > 0 } ? 0 : -1 };
 
             // Cleared on every LoadRoute, set or not, so it can never describe a previous
             // route (the taxi-route import calculates several times per import).
@@ -1321,7 +1376,7 @@ public partial class TaxiGuidanceManager
             _arrivedRunwayClearing = false;   // a fresh route supersedes any clearing phase
             _approachAnnounced = false;
             _curveAnnouncedSign = 0;
-            _turnImminentAnnounced = false;
+            ResetJunctionCallouts();
             _crossingAnnounced = false;
             _lastCrossingNodeId = -1;
             _lastAnnouncedTaxiway = "";
@@ -1396,6 +1451,7 @@ public partial class TaxiGuidanceManager
             _pairedCrossingSegIdx = -1;
             _pairedCrossingWindowFrom = DateTime.MinValue;
             _pairedCrossingWindowUntil = DateTime.MinValue;
+            _continueResumedAt = DateTime.MinValue;
 
             // Append a session-start header + CSV column row to the diagnostic
             // frame trace. Each "=== Guidance ... ===" line acts as a session
@@ -1459,19 +1515,29 @@ public partial class TaxiGuidanceManager
                 if (!string.IsNullOrEmpty(runwayLegNote))
                     summary = runwayLegNote + " " + summary;
                 // What the Turn picks did, near the front for the same reason: a pick that could not
-                // be honored, or an off-chart leg, must be heard before the first tactical callout.
+                // be honored, or an off-chart leg, must be heard before the first tactical callout. Only
+                // the picks still on the route: a leg that ends before a picked turn dropped it
+                // (ApplyLegEndSetback), and "as picked" would name a turn the pilot never makes.
                 string? turnPickNote = turnPickResult == null ? null : TurnPickMessages.ComposeLoadNote(
-                    turnPickResult.Applied, turnPickResult.Refusals, destinationName, FormatDistance,
+                    route.TurnPicks, turnPickResult.Refusals, destinationName, FormatDistance,
                     holdingPointName: _holdingPointName);
                 if (!string.IsNullOrEmpty(turnPickNote))
                     summary = turnPickNote + " " + summary;
+                // A leg end that crosses its taxiway beside a runway before holding short of it, for the same reason:
+                // the pilot expects to stop at the first meeting.
+                if (!string.IsNullOrEmpty(legEndBesideRunwayNote))
+                    summary = legEndBesideRunwayNote + " " + summary;
+                // A crossing the pilot was cleared for that this route could not clear, beside the Turn pick
+                // note and for the same reason: the route is not the one the pilot entered.
+                if (!string.IsNullOrEmpty(LastClearedCrossingWarning))
+                    summary = LastClearedCrossingWarning + " " + summary;
                 // Cleared taxiways left out are said up front for the same reason: the pilot heard
                 // them in the clearance and must know why the route names others.
                 if (undrivenStartNote != null)
                     summary = undrivenStartNote + " " + summary;
                 // A first cleared taxiway the route still turns straight back at, because it could not be
-                // left out (a pick keyed to it, the only cleared taxiway, a clearance the router cannot
-                // honour without it): the route stays on the pavement, and the pilot hears what it does.
+                // left out (UndrivenClearanceStart.TurnBackNote lists why): the route stays on the pavement, and
+                // the pilot hears what it does.
                 // Not for a route the router built ignoring the clearance: it never goes out to the taxiway,
                 // and its fallback reason is said already.
                 string? turnBackNote = firstCleared != null && string.IsNullOrEmpty(route.ConstrainedFallbackReason)
@@ -1512,6 +1578,11 @@ public partial class TaxiGuidanceManager
                 if (!string.IsNullOrEmpty(routeStartWarning)) mustHear.Add(routeStartWarning);
                 if (undrivenStartNote != null) mustHear.Add(undrivenStartNote);
                 if (turnBackNote != null) mustHear.Add(turnBackNote);
+                // What could not be cleared: a runway the route does not cross, or a stop that stays where the
+                // pilot expects none.
+                if (!string.IsNullOrEmpty(LastClearedCrossingWarning)) mustHear.Add(LastClearedCrossingWarning);
+                // The leg end's taxiway crossed beside a runway first: the summary alone is cut by StartGuidance.
+                if (!string.IsNullOrEmpty(legEndBesideRunwayNote)) mustHear.Add(legEndBesideRunwayNote);
                 // The Turn pick notes, a charted pick's "as picked" included: a Turn value left from an
                 // earlier route can turn this one, and the summary alone is cut by StartGuidance.
                 if (!string.IsNullOrEmpty(turnPickNote)) mustHear.Add(turnPickNote);
@@ -1538,6 +1609,10 @@ public partial class TaxiGuidanceManager
                 if (announceSummary && LastRouteReachWarning == null)
                     QueueSpeech(summary);
             }
+
+            // A successful load: the last cleared line said as passed belongs to the route just replaced (a
+            // recalculation keeps it; it never comes here). Cleared last, so no refusal can follow it [RTE-29].
+            ForgetPassedClearedLine();
 
             return null;
         }
@@ -1666,14 +1741,19 @@ public partial class TaxiGuidanceManager
         double PostHighSpeedExitMinBearing,
         TaxiGraph? Graph,
         long GraphGeneration,
-        HashSet<int> TurnBlockedNodes);
+        HashSet<int> TurnBlockedNodes,
+        List<Navigation.ClearedCrossing> ClearedCrossings,
+        IReadOnlyList<Navigation.ClearedCrossingHolds.PastHoldLineMatch> PastHoldLines,
+        Navigation.ClearanceProgressState ClearanceProgress,
+        (int StopNodeId, int RowsBefore)? LegEndAtTurnStart);
 
     private LoadRouteRollback CaptureLoadRouteRollback() => new(
         _dataProvider, _destinationNodeId, _destinationName, _icao, _originalTaxiwaySequence,
         _preferIlsHold, _backtrackDeparture, _backtrackDepApproachAnnounced, _holdingPointHoldNodeId,
         _isRunwayLineup, _progressiveTerminator, _lineupTargetLat, _lineupTargetLon,
         _lineupHeadingMag, _lineupHeadingTrue, _hasLineupTarget, _autoActivateFired,
-        _postHighSpeedExitMinBearing, _graph, _graphGeneration, _turnBlockedNodes);
+        _postHighSpeedExitMinBearing, _graph, _graphGeneration, _turnBlockedNodes, _clearedCrossings,
+        _pastHoldLines, _clearanceProgress, _legEndAtTurnStart);
 
     private void RestoreLoadRouteRollback(LoadRouteRollback r)
     {
@@ -1698,6 +1778,10 @@ public partial class TaxiGuidanceManager
         _graph = r.Graph;
         _graphGeneration = r.GraphGeneration;
         _turnBlockedNodes = r.TurnBlockedNodes;
+        _clearedCrossings = r.ClearedCrossings;
+        _pastHoldLines = r.PastHoldLines;
+        _clearanceProgress = r.ClearanceProgress;
+        _legEndAtTurnStart = r.LegEndAtTurnStart;
     }
 
     /// <summary>
@@ -1840,6 +1924,10 @@ public partial class TaxiGuidanceManager
             // past the segment and the real crossing then gets nothing.
             for (int i = _currentSegmentIndex; i < bestIdx; i++)
             {
+                // A stop the pilot was cleared across is not a hold short, so the test below would step over it:
+                // the jump says its line as it passes it, as AdvanceSegment does. Only lines before the first
+                // hold short are passed; the index never moves beyond that one.
+                if (ClearedCrossingHolds.IsFullyCleared(_route.Segments[i])) PassClearedLine(_route.Segments[i]);
                 if (!_route.Segments[i].IsHoldShortPoint) continue;
 
                 double distToHold = TaxiGraph.FastDistanceMeters(
@@ -1874,8 +1962,8 @@ public partial class TaxiGuidanceManager
             var newSeg = _route.Segments[_currentSegmentIndex];
             AnnounceOrDeferTaxiwayChange(newSeg.TaxiwayName);
 
+            // The turn notices' latches stay: they belong to a junction, which may still be ahead.
             _approachAnnounced = false;
-            _turnImminentAnnounced = false;
             _crossingAnnounced = false;
         }
     }
@@ -1905,7 +1993,7 @@ public partial class TaxiGuidanceManager
     /// call below already does.
     /// </summary>
     private TaxiNode? SelectFirstTaxiwayEntry(
-        double aircraftLat, double aircraftLon, string taxiwayName,
+        double aircraftLat, double aircraftLon, double headingTrue, string taxiwayName,
         int destComponentId, int destinationNodeId)
     {
         var euclideanNearest = _graph!.FindNearestNodeOnTaxiway(
@@ -1917,9 +2005,7 @@ public partial class TaxiGuidanceManager
         // use the nearest one. The hop from the aircraft onto it is the same for
         // every candidate, so it can't affect the ranking. Task 6 Defect A: this is a route-start
         // anchor like any other FindNearestNode call feeding a real path search below.
-        var anchor = _graph.FindNearestNode(
-            aircraftLat, aircraftLon, requiredComponentId: destComponentId,
-            excludeBridgeOnlyStandStubs: true);
+        var anchor = RouteStartAnchor(aircraftLat, aircraftLon, headingTrue, destComponentId);
         if (anchor == null) return euclideanNearest;
 
         int bestId = new TaxiRouter(_graph)
@@ -1934,11 +2020,51 @@ public partial class TaxiGuidanceManager
     }
 
     /// <summary>
+    /// The node a cleared route is measured and led in from: the nearest node to the aircraft —
+    /// unless that node is BEHIND the aircraft (more than 90 degrees off the heading), the
+    /// aircraft is not at a stand (no parking node within <see cref="RouteStartAnchorLaw.StandRadiusMetres"/>),
+    /// and a node ahead is nearly as close (<see cref="RouteStartAnchorLaw.Prefer"/>); then that node ahead.
+    /// Motivating defect (KBOS 2026-11-28, progressive "Left onto B, hold short of C"): the
+    /// aircraft had stopped on K facing south-east; the nearest node was the previous leg's stop,
+    /// 20 m BEHIND it on A, so the route was measured and started from there and opened by turning
+    /// round up A and along E to B ("First taxi via A and E to reach B") instead of 77 m along K.
+    /// At a stand the nearest node stays: before pushback "ahead" is the terminal.
+    /// </summary>
+    private TaxiNode? RouteStartAnchor(double aircraftLat, double aircraftLon, double headingTrue, int destComponentId)
+    {
+        var nearest = _graph!.FindNearestNode(
+            aircraftLat, aircraftLon, requiredComponentId: destComponentId,
+            excludeBridgeOnlyStandStubs: true);
+        if (nearest == null) return null;
+        double nearestM = TaxiGraph.FastDistanceMeters(aircraftLat, aircraftLon, nearest.Latitude, nearest.Longitude);
+        double offNose = Math.Abs(TaxiGraph.NormalizeAngle(
+            NavigationCalculator.CalculateBearing(aircraftLat, aircraftLon, nearest.Latitude, nearest.Longitude) - headingTrue));
+        if (!RouteStartAnchorLaw.NearestIsBehind(nearestM, offNose)) return nearest;
+        bool atStand = _graph.Nodes.Values.Any(n => n.Type == TaxiNodeType.Parking
+            && TaxiGraph.FastDistanceMeters(aircraftLat, aircraftLon, n.Latitude, n.Longitude) <= RouteStartAnchorLaw.StandRadiusMetres);
+        if (atStand) return nearest;
+        var ahead = _graph.FindNearestNodeInDirection(
+            aircraftLat, aircraftLon, headingTrue, requiredComponentId: destComponentId, excludeBridgeOnlyStandStubs: true);
+        if (ahead == null || ahead.NodeId == nearest.NodeId) return nearest;
+        double aheadM = TaxiGraph.FastDistanceMeters(aircraftLat, aircraftLon, ahead.Latitude, ahead.Longitude);
+        if (!RouteStartAnchorLaw.Prefer(nearestM, aheadM)) return nearest;
+        _guidanceLog.Info($"Route start anchor: node {ahead.NodeId} ahead ({aheadM:F0} m) instead of node {nearest.NodeId} " +
+                          $"behind ({nearestM:F0} m, {offNose:F0} deg off the nose)");
+        return ahead;
+    }
+
+    /// <summary>
     /// Attempts to recalculate the route from the current position to the destination.
     /// </summary>
     private void TryRecalculateRoute(double lat, double lon, double headingTrue)
     {
         if (_graph == null) return;
+
+        // A leg end the load placed where a Turn pick's turn starts (PlaceLegEnd, the pick dropped) is kept: the route
+        // goes to that stop node, over the rows that lead to it, and is never set back again. Routed afresh to the
+        // junction, with the pick gone, it could take the charted way and stop near B after the turn. Every other route
+        // goes to its destination as before.
+        int recalcDestinationNodeId = _legEndAtTurnStart?.StopNodeId ?? _destinationNodeId;
 
         if ((MSFSBlindAssist.Utils.SimClock.UtcNow - _lastRecalculationTime).TotalSeconds < RECALCULATION_COOLDOWN_SEC)
             return;
@@ -1977,8 +2103,8 @@ public partial class TaxiGuidanceManager
         // and routes backwards around the taxiway loop (VHHH J1 → K1 → backwards
         // 563 m instead of the remaining 67 m). Within 200 m of the destination
         // the tone already guides the pilot; no recalc is needed.
-        if (_destinationNodeId != 0 && _graph != null &&
-            _graph.Nodes.TryGetValue(_destinationNodeId, out var destNodeForGuard))
+        if (recalcDestinationNodeId != 0 && _graph != null &&
+            _graph.Nodes.TryGetValue(recalcDestinationNodeId, out var destNodeForGuard))
         {
             if (TaxiGraph.FastDistanceMeters(lat, lon,
                     destNodeForGuard.Latitude, destNodeForGuard.Longitude)
@@ -2014,19 +2140,24 @@ public partial class TaxiGuidanceManager
         // be defensive), fall back to no filter rather than blocking every
         // candidate — a silent recalc bailout would suppress the legitimate
         // "Off route" announcement.
-        int? destComponentId = _graph!.Nodes.ContainsKey(_destinationNodeId)
-            ? _graph.Nodes[_destinationNodeId].ComponentId
+        int? destComponentId = _graph!.Nodes.ContainsKey(recalcDestinationNodeId)
+            ? _graph.Nodes[recalcDestinationNodeId].ComponentId
             : (int?)null;
 
         // Same reachability decision as LoadRoute: when the aircraft is not on the destination's piece of
         // network, the recalculated route still starts on that piece, and its straight unmapped first leg
         // is checked once the route exists.
         var recalcReachability = destComponentId.HasValue
-            ? RouteReachability.Classify(_graph, lat, lon, _destinationNodeId)
+            ? RouteReachability.Classify(_graph, lat, lon, recalcDestinationNodeId)
             : ReachabilityClass.Unchanged;
 
         (List<string>? remainingSequence, TaxiNode? nearestNode) =
             FindRemainingSequenceByPosition(lat, lon, destComponentId);
+        // To a kept turn-start end, only the rows that lead to it (none left: the shortest way there). The stops below
+        // still read the remaining rows as a suffix of the loaded ones.
+        List<string>? routeSequence = remainingSequence;
+        if (_legEndAtTurnStart is { } keptEnd && _originalTaxiwaySequence != null)
+            routeSequence = TaxiwayHoldPlacement.RowsLeadingToTurnStart(remainingSequence, _originalTaxiwaySequence.Count, keptEnd.RowsBefore);
 
         // If no sequence taxiway is near the aircraft, fall back to the
         // heading-aware picker. The constrained path will likely fail and
@@ -2114,9 +2245,9 @@ public partial class TaxiGuidanceManager
         // no valid path exists, setting ConstrainedFallbackReason.
         TaxiRoute? BuildNormalRecalcRoute(TaxiRouter r, int startNodeId)
         {
-            if (remainingSequence != null && remainingSequence.Count > 0)
+            if (routeSequence != null && routeSequence.Count > 0)
             {
-                return r.FindConstrainedPath(startNodeId, _destinationNodeId, remainingSequence,
+                return r.FindConstrainedPath(startNodeId, recalcDestinationNodeId, routeSequence,
                     destinationIsRunway: _isRunwayLineup);
             }
             // The aircraft is near NO taxiway of the cleared sequence — it is
@@ -2126,7 +2257,7 @@ public partial class TaxiGuidanceManager
             // recalc built a 126-node loop back to a taxiway 1.5 km behind;
             // only the post-recalc sanity gate stopped it). Shortest path to
             // the destination is the honest recovery.
-            return r.FindShortestPath(startNodeId, _destinationNodeId);
+            return r.FindShortestPath(startNodeId, recalcDestinationNodeId);
         }
 
         // The recalculated route from one start node, built as it is adopted, with the router that built
@@ -2271,6 +2402,15 @@ public partial class TaxiGuidanceManager
         // reaching a recalculation, lives in the off-route detector in UpdatePosition).
         _lastReachabilityRefusalKey = null;
 
+        // A leg that ends "hold short of taxiway": a route that reaches the junction afresh is cut back
+        // to its stop, never on a node inserted now [RTE-30]. A kept Turn-pick tail ends at the stop placed
+        // at load and is left alone [TURN-3], also when that stop was the junction itself, which the
+        // end-node test alone would cut again. Before the gate, so it compares two cut routes. A leg end kept at a turn's
+        // start is the route's end already (routed there above): never set back again.
+        bool keepsLoadedTail = keptTailRoute != null && ReferenceEquals(newRoute, keptTailRoute);
+        if (!keepsLoadedTail && _legEndAtTurnStart == null)
+            ApplyLegEndSetback(newRoute, _originalTaxiwaySequence, allowInsert: false);
+
         // Post-recalc sanity gate. Two failure modes are rejected here:
         //
         //  A. Length blow-up: the new route is dramatically longer than what
@@ -2312,8 +2452,8 @@ public partial class TaxiGuidanceManager
             // the destination. A difference of ≥ 120° means the route is
             // starting by moving away from the destination.
             bool firstSegHeadsBackwards = false;
-            if (_destinationNodeId != 0 && _graph != null &&
-                _graph.Nodes.TryGetValue(_destinationNodeId, out var destNodeForBearing))
+            if (recalcDestinationNodeId != 0 && _graph != null &&
+                _graph.Nodes.TryGetValue(recalcDestinationNodeId, out var destNodeForBearing))
             {
                 double bearingToDest = NavigationCalculator.CalculateBearing(
                     lat, lon, destNodeForBearing.Latitude, destNodeForBearing.Longitude);
@@ -2336,7 +2476,7 @@ public partial class TaxiGuidanceManager
             {
                 string reasonStr = !string.IsNullOrEmpty(newRoute.ConstrainedFallbackReason)
                     ? newRoute.ConstrainedFallbackReason
-                    : (lengthBlowUp ? "recalculated route too long" : "recalculated route heads backwards");
+                    : (lengthBlowUp ? "Recalculated route too long" : "Recalculated route heads backwards");
                 SpeakNow(
                     $"Off route. Could not follow clearance. {reasonStr}. Continuing on original route.");
                 return;
@@ -2352,7 +2492,7 @@ public partial class TaxiGuidanceManager
         // truncation legitimately moves a REACHING route's end back to a hold line, and judging
         // the post-truncation end would read that as "ended short".
         bool recalcReachedDestination = newRoute.Segments.Count > 0 &&
-            newRoute.Segments.Any(s2 => s2.ToNode != null && s2.ToNode.NodeId == _destinationNodeId);
+            newRoute.Segments.Any(s2 => s2.ToNode != null && s2.ToNode.NodeId == recalcDestinationNodeId);
         var recalcEndNode = newRoute.Segments.Count > 0 ? newRoute.Segments[^1].ToNode : null;
 
         // Re-apply the user's explicit hold-short picks, remapped onto the
@@ -2377,43 +2517,42 @@ public partial class TaxiGuidanceManager
                 ? _originalTaxiwaySequence.Count - remainingSequence.Count : keptTailRow;
             holdSequence = _originalTaxiwaySequence.Skip(Math.Max(0, Math.Min(trimStart, keptTailRow))).ToList();
         }
-        if (holdSequence is { Count: > 0 } && _originalTaxiwaySequence != null)
+        // A stop with no taxiway of its own (-1) is kept as -1 and looked for along the whole new route, also when no
+        // cleared taxiway remains to follow (every row is then behind), but only while the stop it was placed at on the
+        // route being replaced is not passed (as a holding point is carried only while still ahead): one behind is
+        // never searched for again [HLD-17]. The others follow their rows as before.
+        bool sequenceRemains = holdSequence is { Count: > 0 } && _originalTaxiwaySequence != null
+                               && _originalTaxiwaySequence.Count >= holdSequence.Count;
+        int seqOffset = sequenceRemains ? _originalTaxiwaySequence!.Count - holdSequence!.Count : 0;
+        int rowsBehind = sequenceRemains ? seqOffset : int.MaxValue;
+        holdSequence = sequenceRemains ? holdSequence! : new List<string>();
+        int loadedRows = _originalTaxiwaySequence?.Count ?? 0;
+        bool holdingNow = _state == TaxiGuidanceState.HoldShort;
+        // Where each of the pilot's stops lands on the new route, recorded once it is adopted (GetClearanceProgress).
+        var recalcPlacedStops = new List<Navigation.PlacedStop>();
+        if (_userRunwayHoldShorts is { Count: > 0 })
         {
-            int seqOffset = _originalTaxiwaySequence.Count - holdSequence.Count;
-            if (seqOffset >= 0)
+            var remappedRwy = ClearanceRows.After(_clearanceProgress.CarriedOver(_userRunwayHoldShorts, loadedRows,
+                Navigation.ClearanceTargetKind.Runway, _route?.Segments, _currentSegmentIndex, holdingNow), rowsBehind);
+            if (remappedRwy.Count > 0)
+                recalcHoldWarning = ApplyUserRunwayHoldShorts(
+                    newRoute, holdSequence, remappedRwy,
+                    lat, lon, recalcPickEvents, recalcDeferredPicks, rowOffset: seqOffset, placedStops: recalcPlacedStops);
+        }
+        if (_userTaxiwayHoldShorts is { Count: > 0 })
+        {
+            var remappedTwy = ClearanceRows.After(_clearanceProgress.CarriedOver(_userTaxiwayHoldShorts, loadedRows,
+                Navigation.ClearanceTargetKind.Taxiway, _route?.Segments, _currentSegmentIndex, holdingNow), rowsBehind);
+            if (remappedTwy.Count > 0)
             {
-                if (_userHoldShortIndices is { Count: > 0 })
-                {
-                    var remappedIdx = new List<int>();
-                    foreach (int idx in _userHoldShortIndices)
-                        if (idx >= seqOffset) remappedIdx.Add(idx - seqOffset);
-                    if (remappedIdx.Count > 0)
-                        ApplyUserHoldShorts(newRoute, holdSequence, remappedIdx);
-                }
-                if (_userRunwayHoldShorts is { Count: > 0 })
-                {
-                    var remappedRwy = new Dictionary<int, string>();
-                    foreach (var kvp in _userRunwayHoldShorts)
-                        if (kvp.Key >= seqOffset) remappedRwy[kvp.Key - seqOffset] = kvp.Value;
-                    if (remappedRwy.Count > 0)
-                        recalcHoldWarning = ApplyUserRunwayHoldShorts(
-                            newRoute, holdSequence, remappedRwy,
-                            lat, lon, recalcPickEvents, recalcDeferredPicks);
-                }
-                if (_userTaxiwayHoldShorts is { Count: > 0 })
-                {
-                    var remappedTwy = new Dictionary<int, string>();
-                    foreach (var kvp in _userTaxiwayHoldShorts)
-                        if (kvp.Key >= seqOffset) remappedTwy[kvp.Key - seqOffset] = kvp.Value;
-                    if (remappedTwy.Count > 0)
-                    {
-                        string? twyWarning = ApplyUserTaxiwayHoldShorts(
-                            newRoute, holdSequence, remappedTwy);
-                        if (twyWarning != null)
-                            recalcHoldWarning = recalcHoldWarning == null
-                                ? twyWarning : recalcHoldWarning + " " + twyWarning;
-                    }
-                }
+                // Never a node inserted on a recalculation [RTE-30]; the rows are numbered as
+                // loaded, so a kept Turn pick still floors the stop.
+                string? twyWarning = ApplyUserTaxiwayHoldShorts(
+                    newRoute, holdSequence, remappedTwy, allowInsert: false, rowOffset: seqOffset,
+                    placedStops: recalcPlacedStops);
+                if (twyWarning != null)
+                    recalcHoldWarning = recalcHoldWarning == null
+                        ? twyWarning : recalcHoldWarning + " " + twyWarning;
             }
         }
 
@@ -2434,11 +2573,17 @@ public partial class TaxiGuidanceManager
         {
             var lostPoints = new List<string>();
             var pointNotes = new List<string>();
-            foreach (var pick in _userHoldingPointHoldShorts.OrderBy(k => k.Key).Select(k => k.Value))
+            foreach (var (row, pick) in _userHoldingPointHoldShorts.OrderBy(k => k.Key))
             {
                 if (!pick.IsStillAhead(_route?.Segments, _currentSegmentIndex)) continue;
                 if (pick.Place(newRoute.Segments))
+                {
                     recalcPlacedPoints.Add(pick);
+                    // Numbered as loaded (the points are not remapped); one past the sequence has no row.
+                    recalcPlacedStops.Add(new Navigation.PlacedStop(
+                        row >= 0 && row < (_originalTaxiwaySequence?.Count ?? 0) ? row : -1,
+                        Navigation.ClearanceTargetKind.HoldingPoint, pick.Name, pick.NodeId, pick.NodeId));
+                }
                 else if (pick.StartsRoute(newRoute.Segments))
                     pointNotes.Add(pick.StartsRouteNote);
                 else
@@ -2490,9 +2635,17 @@ public partial class TaxiGuidanceManager
         var notKeptPicks = turnPicksInPlay
             ? TurnPickCarryOver.NotKept(_route, _currentSegmentIndex, newRoute, cutPicks) : new List<AppliedTurnPick>();
         bool oldRouteWrongForTurnPick = turnPickMissed || notKeptPicks.Count > 0;
+        // A crossing cleared at a stop still ahead on the route being replaced, which this route no longer
+        // reaches: keeping the old route would keep that stop cleared where this route does not stop, so the
+        // route is adopted and the pass decides (a stop at another node is a stop again, and said). A cleared
+        // stop already behind the aircraft is no reason: the same-named route is still a no-op [RTE-22].
+        // Empty without cleared crossings.
+        bool clearedStopMoves = _clearedCrossings.Any(c => c.StopNodeId != 0
+            && _route != null && _route.Segments.Skip(_currentSegmentIndex).Any(s => s.ToNode?.NodeId == c.StopNodeId)
+            && !newRoute.Segments.Any(s => s.ToNode?.NodeId == c.StopNodeId));
         if (oldRemainingVia.Count > 0 &&
             oldRemainingVia.SequenceEqual(viaNames, StringComparer.OrdinalIgnoreCase) &&
-            !oldRouteWrongForTurnPick)
+            !oldRouteWrongForTurnPick && !clearedStopMoves)
             return;
 
         // Adopting the route re-runs the auto crossing hold-shorts: truncation only restores
@@ -2525,11 +2678,22 @@ public partial class TaxiGuidanceManager
             _hasJoinedRoute = false;
             _minPerpWhileUnjoinedM = double.MaxValue;
         }
+        // What the aircraft has passed on the route being replaced stays passed, and a turn made on it stays made,
+        // whatever the new route holds: judged on that route and its cursor, before either is replaced and the cursor
+        // restarts (GetClearanceProgress; a made turn never reads as one still to make, [TURN-3]).
+        // A turn is read at the cursor where the aircraft stands: one back while holding short, so a turn just beyond a
+        // stop is not made while the aircraft holds short of it.
+        _clearanceProgress = _clearanceProgress.Settled(_route?.Segments, _currentSegmentIndex,
+            holding: holdingNow,
+            turnsMade: TurnPickCarryOver.MadeRows(_route,
+                Navigation.ClearanceProgressState.CursorAsStanding(_currentSegmentIndex, holdingNow), cutPicks));
         AdoptRoute(newRoute, _isRunwayLineup, _destinationName, lat, lon, phase: "recalc",
             userPickEvents: recalcPickEvents, recalculation: true);
         // A remapped pick that met its runway with no stop before that pass may share the stop
         // it has just placed for a runway in front of it (RetryDeferredRunwayPicks).
-        string? recalcDeferredWarning = RetryDeferredRunwayPicks(newRoute, recalcDeferredPicks, lat, lon);
+        string? recalcDeferredWarning = RetryDeferredRunwayPicks(newRoute, recalcDeferredPicks, lat, lon, recalcPlacedStops);
+        // The new route was built from the rows still ahead (holdSequence, from seqOffset), or from no sequence.
+        _clearanceProgress = _clearanceProgress.WithPlaced(recalcPlacedStops) with { RouteFirstRow = sequenceRemains ? seqOffset : -1 };
         if (recalcDeferredWarning != null)
             recalcHoldWarning = recalcHoldWarning == null
                 ? recalcDeferredWarning : recalcHoldWarning + " " + recalcDeferredWarning;
@@ -2553,17 +2717,22 @@ public partial class TaxiGuidanceManager
                 () => RouteEndWalkToRunwayMeters(recalcEndNode!, _destinationName),
                 RUNWAY_REACH_MAX_WALK_M);
             _routeReachesRunway = reach.Verdict == RunwayReachVerdict.Reaches;
+            _routeEndsFarFromRunway = RunwayReachGate.EndsFarFromRunway(
+                reach, RouteEndCrossTrackMeters(recalcEndNode));
+            _routeEndVerdict = reach.Verdict;
         }
         else
         {
             // Gate destinations leave the runway-only safety net disarmed.
             _routeReachesRunway = true;
+            _routeEndsFarFromRunway = false;
+            _routeEndVerdict = RunwayReachVerdict.Reaches;
         }
 
         _currentSegmentIndex = 0;
         _approachAnnounced = false;
         _curveAnnouncedSign = 0;
-        _turnImminentAnnounced = false;
+        ResetJunctionCallouts();
         _crossingAnnounced = false;
         _lastCrossingNodeId = -1;
         // Reset countdown latches — otherwise stale flags from the OLD route
@@ -2595,6 +2764,10 @@ public partial class TaxiGuidanceManager
         // not honour must be heard too, not silently dropped — the pilot programmed that stop.
         string callout = RouteChangedCallout.Compose(
             viaNames, distStr, _destinationName, newRoute.RunwayEvents);
+        // A crossing cleared on the old route that this one stops at again ("Runway 04L is a stop again."),
+        // set by the pass AdoptRoute ran above; the pilot was cleared across and must hear the stop is back.
+        if (!string.IsNullOrEmpty(_clearedCrossingDropNote))
+            callout = callout + " " + _clearedCrossingDropNote;
         if (!string.IsNullOrEmpty(recalcHoldWarning))
             callout = callout + " " + recalcHoldWarning;
         if (turnPickRecalcNote.Count > 0)
@@ -2719,10 +2892,14 @@ public partial class TaxiGuidanceManager
             return;
         }
 
+        // A stop the pilot was cleared across is no longer a hold short, but its line is never passed in silence:
+        // the waypoint capture and the pin-breaker both come through here.
+        if (ClearedCrossingHolds.IsFullyCleared(completedSeg)) PassClearedLine(completedSeg);
+
         _currentSegmentIndex++;
         _lastSegmentAdvanceTime = MSFSBlindAssist.Utils.SimClock.UtcNow;
+        // The turn notices' latches stay: they belong to a junction, which may still be ahead.
         _approachAnnounced = false;
-        _turnImminentAnnounced = false;
         _crossingAnnounced = false;
 
         if (_currentSegmentIndex >= _route.Segments.Count)
@@ -3266,13 +3443,13 @@ public partial class TaxiGuidanceManager
         return found;
     }
 
-    private const double ENTRY_STUB_BEYOND_END_M = 100.0;
+    private const double ENTRY_STUB_BEYOND_END_M = RunwayReachGate.StubBeyondEndMeters;
 
     /// <summary>
     /// The automatic hold-short passes that must run on EVERY route the manager adopts —
     /// the automatic runway holds (every entry and crossing, and a start hold when the phase
-    /// allows one), their log line, and the Progressive Taxi strip of the crossing the pilot
-    /// is already cleared for.
+    /// allows one), their log line, and then the crossings the pilot is cleared for, each
+    /// cleared at its one place (<see cref="ClearedCrossingHolds.Apply"/>).
     ///
     /// <para>SINGLE OWNER, ON PURPOSE. These previously ran only in <c>LoadRoute</c>, so an
     /// off-route recalculation silently produced a route with no crossing hold-shorts at all.
@@ -3328,22 +3505,42 @@ public partial class TaxiGuidanceManager
         // recalculation had even happened at PHNL took a segment-cursor reset rather than a log line.
         //
         // ADOPTED, not built: this runs from AdoptRoute, below the recalculation's no-op guard,
-        // so a recalc the guard discards writes nothing. Written before the Progressive strip, so
-        // it records the holds the pass placed.
+        // so a recalc the guard discards writes nothing. Written before the crossings are cleared,
+        // so it records the holds the pass placed.
         _guidanceLog.Info(RouteRunwayCrossings.DescribeForLog(phase, destinationName, route));
 
-        // Progressive "after crossing" terminator: the pilot is cleared to cross the terminator
-        // runway, so strip the holds for it alone (a stop shared with another runway stays).
-        if (_progressiveTerminator?.ClearedCrossingRunway is string clearedRwy)
-            RouteRunwayCrossings.StripClearedCrossing(route, clearedRwy);
+        // The crossings the pilot is cleared for, each at ONE place: never by runway name alone, never
+        // carried to another crossing of that runway (ClearedCrossingHolds.Apply). The pass above has
+        // placed every stop [HLD-4]; this takes only a cleared one off, on the route as picked [TURN-1],
+        // and it stays counted down and announced. A load applies what the pilot entered, matched to a
+        // clearance row's run where it names one; a recalculation clears again only the stops the route
+        // being flown had cleared, at their nodes, and says a stop that came back.
+        var requests = recalculation ? _clearedCrossings : _clearRequests;
+        var before = _clearedCrossings;
+        var outcome = ClearedCrossingHolds.Apply(route, requests, recalculation,
+            i => _originalTaxiwaySequence is { } seq && i < seq.Count ? FindTaxiwayRunStart(route, seq, i, seq[i]) : -1);
+        _clearedCrossingDropNote = recalculation ? ClearedCrossingHolds.DroppedOnRecalculation(route, before, outcome) : "";
+        _clearedCrossings = outcome.Applied.ToList();
+        // A Cross step whose runway the route never goes onto, but whose hold line it passes: in a list of its own,
+        // never a cleared crossing [HLD-14]. Matched on the pilot's Calculate only (Apply fills PastHoldLine then);
+        // a recalculation keeps the earlier matches whose line is still a node of the new route, and drops the rest
+        // silently.
+        _pastHoldLines = recalculation
+            ? _pastHoldLines.Where(m => route.Segments.Any(s => s.FromNode?.NodeId == m.Crossing.ReachNodeId
+                                                                || s.ToNode?.NodeId == m.Crossing.ReachNodeId)).ToList()
+            : outcome.PastHoldLine.ToList();
+        if (!recalculation) LastClearedCrossingWarning = ClearedCrossingHolds.WarningFor(outcome);
+        _guidanceLog.Info(ClearedCrossingHolds.DescribeForLog(outcome));
     }
 
     /// <summary>
     /// An explicit runway pick that met its runway on the route but found no stop before the
-    /// automatic pass ran — retried once that pass has placed its own stops.
+    /// automatic pass ran — retried once that pass has placed its own stops, at its place
+    /// (<paramref name="At"/>, <paramref name="AtNodeId"/>) when it has one.
     /// </summary>
     private sealed record DeferredRunwayPick(
-        TaxiGraph.RunwayCenterline Runway, string RunwayId, int RunStart, string TaxiwayName);
+        TaxiGraph.RunwayCenterline Runway, string RunwayId, int RunStart, string TaxiwayName, int Row = -1,
+        string? At = null, int AtNodeId = 0);
 
     /// <summary>
     /// THE route-adoption seam: every route the manager takes on becomes the live route HERE,
@@ -3405,41 +3602,53 @@ public partial class TaxiGuidanceManager
     }
 
     /// <summary>
-    /// Honors the pilot's explicit "Hold short of runway X" pickers from the form. For each
-    /// (sequenceIndex → runway) pair the pick binds to the matching run of segments tagged with that
+    /// Honors the pilot's explicit "Hold short of runway X" stops. For each (sequenceIndex, runway)
+    /// pair (several may share an index) the stop binds to the matching run of segments tagged with that
     /// taxiway (first run, counting repeats — KSFO D keeps its name across 10R/28L) and is honoured
-    /// when the route enters or crosses X at or after that run's start. The hold is placed by the same
-    /// resolver as the automatic pass and labelled as the pilot typed it
-    /// (<see cref="RouteRunwayCrossings.ApplyUserRunwayHold"/>).
+    /// when the route enters or crosses X at or after that run's start. A stop with no taxiway of its
+    /// own (an index outside the sequence), or whose taxiway is not on the route, is looked for from the
+    /// route's start; one that finds nothing from its run start is tried once more from there. The hold
+    /// is placed by the same resolver as the automatic pass and labelled as the pilot typed it
+    /// (<see cref="RouteRunwayCrossings.ApplyUserRunwayHold"/>). A stop with a place ("hold short of
+    /// runway 27L at B") is about where the route meets the runway at that place, matched as a Cross
+    /// step's place is (<see cref="ClearedCrossingHolds.EventAtPlace"/>), its run tried first; one the
+    /// route meets only elsewhere gets no stop, is said (<see cref="RouteRunwayCrossings.NotMetAt"/>:
+    /// the automatic pass stops the pilot where the route meets the runway) and is never deferred.
     ///
     /// Returns a warning string when one or more picks could not be set — the runway is not in the
-    /// airport data, or the taxiway or runway is not on the route — or null when every pick was
+    /// airport data, or the route does not cross it, or not at its place — or null when every pick was
     /// honoured. A pick that meets its runway but finds no stop is NOT warned about here: it goes to
     /// <paramref name="deferred"/>, because a runway just in front of it (intersecting or close
     /// parallel runways) gets its stop from the automatic pass that runs AFTER this, and the pick
     /// then shares it. Warning at this point said "no safe place to hold short" for a pick that the
     /// finished route holds perfectly well (review finding on PR #238, 2026-09-15).
     /// </summary>
+    /// <param name="rowOffset">Added to a row of <paramref name="taxiwaySequence"/> to number it as loaded (a
+    /// recalculation's sequence is a suffix of the loaded one), for <paramref name="placedStops"/>.</param>
+    /// <param name="placedStops">Receives where each honoured stop was placed.</param>
     private string? ApplyUserRunwayHoldShorts(
         TaxiRoute route,
         List<string> taxiwaySequence,
-        Dictionary<int, string> userRunwayHoldShorts,
+        IReadOnlyList<KeyValuePair<int, Navigation.RunwayHoldPick>> userRunwayHoldShorts,
         double aircraftLat,
         double aircraftLon,
         List<TaxiRouteRunwayEvent> placedEvents,
-        List<DeferredRunwayPick> deferred)
+        List<DeferredRunwayPick> deferred,
+        int rowOffset = 0,
+        List<Navigation.PlacedStop>? placedStops = null)
     {
         if (_graph == null) return null;
 
         var unmatched = new List<string>();
+        var notMetAt = new List<string>();
 
-        foreach (var kvp in userRunwayHoldShorts)
+        foreach (var (seqIdx, pick) in userRunwayHoldShorts)
         {
-            int seqIdx = kvp.Key;
-            string runwayId = kvp.Value;
-
-            if (seqIdx < 0 || seqIdx >= taxiwaySequence.Count) continue;
-            string taxiwayName = taxiwaySequence[seqIdx];
+            string runwayId = pick.Runway;
+            bool hasPlace = !string.IsNullOrWhiteSpace(pick.At) || pick.AtNodeId != 0;
+            bool ownRow = seqIdx >= 0 && seqIdx < taxiwaySequence.Count;
+            string? taxiwayName = ownRow ? taxiwaySequence[seqIdx] : null;
+            int row = ownRow ? seqIdx + rowOffset : -1;
 
             // The user types ONE of two reciprocal designators ("10R" / "28L") but both name the
             // same physical pavement, so the route is classified against that one runway: a pick
@@ -3456,36 +3665,78 @@ public partial class TaxiGuidanceManager
             // For duplicate-taxiway clearances ("via N, hold short 15R, N, hold short 22R, N" —
             // KBOS style), each sequence entry refers to a distinct run of that taxiway in the
             // route; scanning from the START of the run (not the end) finds crossings INTERNAL to
-            // the named taxiway (KSFO D over 10R/28L keeps its name on both sides).
-            int runStart = FindTaxiwayRunStart(route, taxiwaySequence, seqIdx, taxiwayName);
-            if (runStart < 0)
+            // the named taxiway (KSFO D over 10R/28L keeps its name on both sides). With no taxiway
+            // of its own, or one the route does not drive, the whole route. With a place, the run's
+            // passages are only tried first: the place decides, along the whole route.
+            int runStart = ownRow ? FindTaxiwayRunStart(route, taxiwaySequence, seqIdx, taxiwayName!) : -1;
+            int searchFrom = Math.Max(0, runStart);
+            var result = RouteRunwayCrossings.ApplyUserRunwayHold(
+                route, targetRwy, _graph.RunwayCenterlines, runwayId, searchFrom,
+                placed: out var placedEvent,
+                aircraft: new RouteRunwayCrossings.AircraftPosition(aircraftLat, aircraftLon),
+                at: pick.At, atNodeId: pick.AtNodeId);
+            if (result == RouteRunwayCrossings.UserRunwayHoldResult.NotOnRoute && searchFrom > 0 && !hasPlace)
             {
-                unmatched.Add($"runway {runwayId} (taxiway {taxiwayName} not on route)");
-                continue;
+                // Not after its own taxiway: once more from the route's start.
+                searchFrom = 0;
+                result = RouteRunwayCrossings.ApplyUserRunwayHold(
+                    route, targetRwy, _graph.RunwayCenterlines, runwayId, searchFrom,
+                    placed: out placedEvent,
+                    aircraft: new RouteRunwayCrossings.AircraftPosition(aircraftLat, aircraftLon));
             }
 
-            switch (RouteRunwayCrossings.ApplyUserRunwayHold(
-                        route, targetRwy, _graph.RunwayCenterlines, runwayId, runStart,
-                        placed: out var placedEvent,
-                        aircraft: new RouteRunwayCrossings.AircraftPosition(aircraftLat, aircraftLon)))
+            switch (result)
             {
                 // The pick's own event, merged back in after the automatic pass RESETS the list —
                 // without it a pick on the destination strip, whose arrival that pass skips, was
                 // named nowhere at all (PR #238 deferred finding §7).
                 case RouteRunwayCrossings.UserRunwayHoldResult.Held when placedEvent != null:
                     placedEvents.Add(placedEvent);
+                    placedStops?.Add(PlacedRunwayStop(route, row, runwayId, placedEvent.StopNodeIndex));
                     break;
                 case RouteRunwayCrossings.UserRunwayHoldResult.NotOnRoute:
-                    unmatched.Add($"runway {runwayId} (route does not cross it after taxiway {taxiwayName})");
+                    unmatched.Add($"runway {runwayId} (the route does not cross it)");
+                    break;
+                case RouteRunwayCrossings.UserRunwayHoldResult.NotAtPlace:
+                    // Met only elsewhere: no stop of its own, nothing to retry; the automatic pass stops the
+                    // pilot where the route meets the runway, and the pilot is told so.
+                    notMetAt.Add(RouteRunwayCrossings.NotMetAt(runwayId, pick.At));
                     break;
                 case RouteRunwayCrossings.UserRunwayHoldResult.NotHeld:
-                    deferred.Add(new DeferredRunwayPick(targetRwy, runwayId, runStart, taxiwayName));
+                    // Named after its taxiway only when it was found along that taxiway's own run (by the run, not
+                    // by a place, which may lie on another taxiway).
+                    deferred.Add(new DeferredRunwayPick(targetRwy, runwayId, searchFrom,
+                        runStart >= 0 && searchFrom == runStart && !hasPlace ? taxiwayName! : "", row, pick.At, pick.AtNodeId));
                     break;
             }
         }
 
-        if (unmatched.Count == 0) return null;
-        return $"Note: requested hold-short(s) could not be set — {string.Join("; ", unmatched)}.";
+        return PickWarning(unmatched, notMetAt);
+    }
+
+    // The note a pick that could not be set adds to the route's warning: those not set at all, then those met only
+    // somewhere other than their place. Null when there are none.
+    private static string? PickWarning(IReadOnlyList<string> unmatched, IReadOnlyList<string> notMetAt)
+    {
+        var parts = new List<string>();
+        if (unmatched.Count > 0)
+            parts.Add($"Note: requested hold-short(s) could not be set — {string.Join("; ", unmatched)}.");
+        parts.AddRange(notMetAt.Distinct());
+        return parts.Count == 0 ? null : string.Join(" ", parts);
+    }
+
+    /// <summary>
+    /// A runway stop placed at route node <paramref name="stopNodeIndex"/> (0: the start hold; segment n - 1's end
+    /// node for n), recorded by its node: a node inserted later never moves it. Node 0 (never passed) when not recorded.
+    /// </summary>
+    private static Navigation.PlacedStop PlacedRunwayStop(TaxiRoute route, int row, string runwayId, int stopNodeIndex)
+    {
+        int nodeId = 0;
+        if (stopNodeIndex == 0 && route.Segments.Count > 0)
+            nodeId = route.Segments[0].FromNode?.NodeId ?? 0;
+        else if (stopNodeIndex >= 1 && stopNodeIndex - 1 < route.Segments.Count)
+            nodeId = route.Segments[stopNodeIndex - 1].ToNode?.NodeId ?? 0;
+        return new Navigation.PlacedStop(row, Navigation.ClearanceTargetKind.Runway, runwayId, 0, nodeId);
     }
 
     /// <summary>
@@ -3496,59 +3747,32 @@ public partial class TaxiGuidanceManager
     /// </summary>
     private string? RetryDeferredRunwayPicks(
         TaxiRoute route, List<DeferredRunwayPick> deferred,
-        double aircraftLat, double aircraftLon)
+        double aircraftLat, double aircraftLon, List<Navigation.PlacedStop>? placedStops = null)
     {
         if (_graph == null || deferred.Count == 0) return null;
         var unheld = new List<string>();
+        var notMetAt = new List<string>();
         foreach (var pick in deferred)
         {
             var result = RouteRunwayCrossings.ApplyUserRunwayHold(
                 route, pick.Runway, _graph.RunwayCenterlines, pick.RunwayId, pick.RunStart,
                 placed: out var placedEvent,
-                aircraft: new RouteRunwayCrossings.AircraftPosition(aircraftLat, aircraftLon));
+                aircraft: new RouteRunwayCrossings.AircraftPosition(aircraftLat, aircraftLon),
+                at: pick.At, atNodeId: pick.AtNodeId);
             if (result == RouteRunwayCrossings.UserRunwayHoldResult.Held && placedEvent != null)
+            {
                 RouteRunwayCrossings.MergeUserPickEvents(route, new[] { placedEvent });
+                placedStops?.Add(PlacedRunwayStop(route, pick.Row, pick.RunwayId, placedEvent.StopNodeIndex));
+            }
+            else if (result == RouteRunwayCrossings.UserRunwayHoldResult.NotAtPlace)
+                notMetAt.Add(RouteRunwayCrossings.NotMetAt(pick.RunwayId, pick.At));
             else if (result != RouteRunwayCrossings.UserRunwayHoldResult.Held)
-                unheld.Add($"runway {pick.RunwayId} (no safe place to hold short after taxiway {pick.TaxiwayName})");
+                // A stop found along the whole route, not its own taxiway's run, names no taxiway.
+                unheld.Add(pick.TaxiwayName.Length > 0
+                    ? $"runway {pick.RunwayId} (no safe place to hold short after taxiway {pick.TaxiwayName})"
+                    : $"runway {pick.RunwayId} (no safe place to hold short)");
         }
-        if (unheld.Count == 0) return null;
-        return $"Note: requested hold-short(s) could not be set — {string.Join("; ", unheld)}.";
-    }
-
-    private static void ApplyUserHoldShorts(TaxiRoute route, List<string> taxiwaySequence, List<int> userHoldShortIndices)
-    {
-        foreach (int seqIdx in userHoldShortIndices)
-        {
-            if (seqIdx < 0 || seqIdx >= taxiwaySequence.Count)
-                continue;
-
-            string taxiwayName = taxiwaySequence[seqIdx];
-
-            // Occurrence-aware, mirroring ApplyUserRunwayHoldShorts: a clearance
-            // that reuses a taxiway ("via N, …, N" — the KBOS crossing pattern)
-            // has one sequence entry per run of that taxiway on the route. The
-            // old whole-route "last matching segment" scan silently tagged the
-            // SECOND traversal for a hold the user set on the FIRST row (VATSIM
-            // gap analysis 2026-08-31, P2 last-occurrence bug). Anchor on the
-            // run this row refers to, then take that run's last segment.
-            int runStart = FindTaxiwayRunStart(route, taxiwaySequence, seqIdx, taxiwayName);
-            if (runStart < 0)
-                continue;
-            int runEnd = runStart;
-            while (runEnd + 1 < route.Segments.Count &&
-                   route.Segments[runEnd + 1].TaxiwayName.Equals(taxiwayName, StringComparison.OrdinalIgnoreCase))
-                runEnd++;
-
-            var seg = route.Segments[runEnd];
-            seg.IsHoldShortPoint = true;
-            // Force the user-requested "end of taxiway X" label. Previously
-            // used `??=`, which preserved any pre-existing runway hold-short
-            // label — so if the taxiway happened to terminate at a real HS
-            // node, the announcement said "Hold short runway 13L" when the
-            // user had asked for an end-of-taxiway stop. The user's intent
-            // wins: they typed this hold-short index in the form.
-            seg.HoldShortRunway = $"end of taxiway {taxiwayName}";
-        }
+        return PickWarning(unheld, notMetAt);
     }
 
     /// <summary>
@@ -3556,9 +3780,8 @@ public partial class TaxiGuidanceManager
     /// (n+1)-th maximal run of segments tagged <paramref name="taxiwayName"/>,
     /// where n is how many EARLIER sequence entries name the same taxiway.
     /// Returns -1 when the route has no such run (the taxiway never made it onto
-    /// the built route). Shared by every per-row hold-short applier so the three
-    /// flavors (end-of-taxiway, runway, taxiway) agree about which traversal a
-    /// row means.
+    /// the built route). Shared by every hold-short applier keyed to a Via step
+    /// (runway, taxiway) so they agree about which traversal that step means.
     /// </summary>
     private static int FindTaxiwayRunStart(
         TaxiRoute route, List<string> taxiwaySequence, int seqIdx, string taxiwayName)
@@ -3592,100 +3815,326 @@ public partial class TaxiGuidanceManager
     }
 
     /// <summary>
-    /// Applies the per-row "hold short of TAXIWAY X" picks: after the chosen
-    /// row's taxiway run, guidance stops at the first junction where the route
-    /// meets taxiway X — the segment whose end node carries an edge named X. This
-    /// covers both shapes of the instruction: the route TURNING ONTO X (the stop
-    /// lands on the segment ending at the A/X junction) and the route CROSSING X
-    /// while continuing (same junction node, route carries on past it after the
-    /// pilot's Continue). Stops AT the junction node — the same placement the
-    /// end-of-taxiway hold uses; navdata has no intermediate hold lines for
-    /// taxiway junctions to back off to.
+    /// Applies the "hold short of TAXIWAY X" stops, (row, X) pairs, several to a row: after the chosen
+    /// row's taxiway run, guidance stops before the first junction where the route
+    /// meets taxiway X — the segment whose end node carries an edge named X
+    /// (<see cref="ClearanceRouteChecks.LegEndMeeting"/>). This
+    /// covers both shapes of the instruction: the route TURNING ONTO X and the route
+    /// CROSSING X while continuing (the route carries on past the junction after the
+    /// pilot's Continue). A stop with no taxiway of its own (a row outside the sequence), or whose
+    /// taxiway is not on the route, is looked for from the route's start; one that meets nothing after its
+    /// run start is tried once more from there. The stop is set back from the junction so the whole aircraft
+    /// stays off X (<see cref="PlaceTaxiwayHoldStop"/>); a junction inside a runway's
+    /// clear margin gets no stop, and the pilot is told.
     /// Returns a spoken note naming any pick the route cannot honour, or null.
     /// </summary>
+    /// <param name="allowInsert">True on a pilot's Calculate only: the stop may be a node inserted
+    /// on the route's own edge. Never on a recalculation [RTE-30].</param>
+    /// <param name="rowOffset">Added to a row of <paramref name="taxiwaySequence"/> to number it as
+    /// loaded, the numbering of <see cref="AppliedTurnPick.RowIndex"/> (a recalculation's sequence is
+    /// a suffix of the loaded one).</param>
+    /// <param name="deferredRunwayPicks">The runway picks deferred on this route, which hold segment
+    /// indices: re-indexed when a stop splits a segment.</param>
+    /// <param name="userPickEvents">The honoured runway picks' events, built before this runs, which hold
+    /// their stop's node index (<see cref="TaxiRouteRunwayEvent.StopNodeIndex"/>): re-indexed with them.</param>
+    /// <param name="placedStops">Receives where each honoured stop was placed.</param>
     private string? ApplyUserTaxiwayHoldShorts(
-        TaxiRoute route, List<string> taxiwaySequence, Dictionary<int, string> userTaxiwayHoldShorts)
+        TaxiRoute route, List<string> taxiwaySequence, IReadOnlyList<KeyValuePair<int, string>> userTaxiwayHoldShorts,
+        bool allowInsert, int rowOffset = 0, List<DeferredRunwayPick>? deferredRunwayPicks = null,
+        List<TaxiRouteRunwayEvent>? userPickEvents = null, List<Navigation.PlacedStop>? placedStops = null)
     {
         if (_graph == null) return null;
         var unmatched = new List<string>();
+        var noSafeStop = new List<string>();
 
         foreach (var (seqIdx, rawTarget) in userTaxiwayHoldShorts.OrderBy(k => k.Key))
         {
-            if (seqIdx < 0 || seqIdx >= taxiwaySequence.Count) continue;
-            string rowTaxiway = taxiwaySequence[seqIdx];
+            bool ownRow = seqIdx >= 0 && seqIdx < taxiwaySequence.Count;
             string target = _graph.ResolveTaxiwayName(rawTarget);
-
-            int runStart = FindTaxiwayRunStart(route, taxiwaySequence, seqIdx, rowTaxiway);
-            if (runStart < 0)
-            {
-                unmatched.Add($"taxiway {rawTarget} (taxiway {rowTaxiway} not on route)");
-                continue;
-            }
 
             // Forward scan from the run start for the first segment whose END
             // node touches the target taxiway. Segments already ON the target
             // don't count — "hold short of X" from a row on X is a mismatch the
-            // pilot should hear about, not a stop at an arbitrary X node.
-            int holdSeg = -1;
-            for (int i = runStart; i < route.Segments.Count; i++)
-            {
-                var seg = route.Segments[i];
-                if (seg.TaxiwayName.Equals(target, StringComparison.OrdinalIgnoreCase))
-                    break; // reached pavement ON the target without a junction hit — stop scanning
-                if (seg.ToNode == null) continue;
-                if (NodeTouchesTaxiway(seg.ToNode.NodeId, target))
-                {
-                    holdSeg = i;
-                    break;
-                }
-            }
+            // pilot should hear about, not a stop at an arbitrary X node. With no
+            // taxiway of its own, or one the route does not drive, or no meeting after
+            // it, from the route's start.
+            int runStart = ownRow ? FindTaxiwayRunStart(route, taxiwaySequence, seqIdx, taxiwaySequence[seqIdx]) : -1;
+            int holdSeg = runStart >= 0
+                ? ClearanceRouteChecks.LegEndMeeting(route.Segments, runStart, target, null, NodeTouchesTaxiway, _ => true, out _)
+                : -1;
+            bool onOwnRun = holdSeg >= 0;
+            if (holdSeg < 0 && runStart != 0)
+                holdSeg = ClearanceRouteChecks.LegEndMeeting(route.Segments, 0, target, null, NodeTouchesTaxiway, _ => true, out _);
 
             if (holdSeg < 0)
             {
-                unmatched.Add($"taxiway {rawTarget} (route does not meet it after taxiway {rowTaxiway})");
+                unmatched.Add($"taxiway {rawTarget} (the route does not meet it)");
                 continue;
             }
 
-            var hold = route.Segments[holdSeg];
+            // The junction inside a runway's clear margin, or reached over one within the capture radius:
+            // no stop there. The runway's own automatic stop still stands before that runway. A mid-route stop is
+            // placed by Choose alone, whatever Turn picks the route has; one before a picked turn keeps the pick: the
+            // turn is made after Continue.
+            int stopSeg = PlaceTaxiwayHoldStop(route, holdSeg, allowInsert, onOwnRun ? seqIdx + rowOffset : -1,
+                deferredRunwayPicks, userPickEvents);
+            if (stopSeg < 0)
+            {
+                noSafeStop.Add($"Note: no place to hold short of taxiway {rawTarget} clear of the runway; no stop will be called there.");
+                continue;
+            }
+
+            var hold = route.Segments[stopSeg];
             hold.IsHoldShortPoint = true;
             // User intent wins on the label — spoken as "Hold short of taxiway X".
             hold.HoldShortRunway = $"taxiway {rawTarget}";
+            placedStops?.Add(new Navigation.PlacedStop(ownRow ? seqIdx + rowOffset : -1,
+                Navigation.ClearanceTargetKind.Taxiway, rawTarget, 0, hold.ToNode?.NodeId ?? 0));
         }
 
-        if (unmatched.Count == 0) return null;
-        return $"Note: requested hold-short(s) not on route — {string.Join("; ", unmatched)}.";
+        var notes = new List<string>();
+        if (unmatched.Count > 0)
+            notes.Add($"Note: requested hold-short(s) not on route — {string.Join("; ", unmatched)}.");
+        notes.AddRange(noSafeStop);
+        return notes.Count == 0 ? null : string.Join(" ", notes);
     }
 
     /// <summary>
-    /// Applies the per-row "hold short of HOLDING POINT X" picks: after the chosen row's
-    /// taxiway run starts, guidance stops where the route reaches the point's own node
-    /// (<see cref="Navigation.HoldingPointHoldShort.Place"/>). A row whose taxiway never made
-    /// it onto the route is searched from the route's start instead: the point is a place,
+    /// The stop for a "hold short of taxiway" whose junction is the end node of segment
+    /// <paramref name="junctionSegmentIndex"/>, as <see cref="TaxiwayHoldPlacement.Choose"/> places it:
+    /// set back so the whole aircraft stays off the taxiway, never on or inside a runway's clear margin
+    /// nor behind a runway the route crosses, never with the capture radius before it on one. No Turn pick holds
+    /// it on the picked taxiway (owner, 2026-11-25: "Stop before the turn"): a taxiway less than the setback past the
+    /// turn is held short of before the turn, as with no pick. A stop that ends a leg (<paramref name="endsLeg"/>) and
+    /// would lie on, or at the far end of, any pick's link (an off-chart leg, a connector) ends the leg where that turn
+    /// starts instead, when a node before the turn is usable (<see cref="TaxiwayHoldPlacement.PlaceLegEnd"/>, reported
+    /// through <paramref name="movedBeforeTurn"/>); with none it stays where Choose put it. On a pilot's
+    /// Calculate (<paramref name="allowInsert"/>) the stop can be a node inserted on the segment's own
+    /// edge, through TaxiGraph's own mutator [RTE-30]: the segment's two halves replace it, and every
+    /// Turn pick and deferred runway pick indexed after it moves up by one, as does every runway event's
+    /// stop node after it. A recalculation never inserts.
+    /// Returns the index of the segment whose end node is the stop, or -1 when the junction is inside a
+    /// runway's clear margin or its own capture radius reaches one (nothing is placed).
+    /// </summary>
+    /// <param name="rowIndex">The row of the taxiway sequence as loaded that the stop belongs to, the
+    /// numbering of <see cref="AppliedTurnPick.RowIndex"/> (for the log).</param>
+    /// <param name="endsLeg">True for the stop that ends a leg with no destination (<see cref="ApplyLegEndSetback"/>);
+    /// false for a mid-route stop, which the route carries on past after Continue.</param>
+    private int PlaceTaxiwayHoldStop(TaxiRoute route, int junctionSegmentIndex, bool allowInsert, int rowIndex,
+        List<DeferredRunwayPick>? deferredRunwayPicks = null, List<TaxiRouteRunwayEvent>? userPickEvents = null,
+        bool endsLeg = false, Action<AppliedTurnPick>? movedBeforeTurn = null)
+    {
+        if (_graph == null) return junctionSegmentIndex;
+        var graph = _graph;
+        int junctionNodeId = route.Segments[junctionSegmentIndex].ToNode.NodeId;
+        double setbackM = TaxiwayHoldPlacement.SetbackMetres(AircraftWingspanMetres);
+        Func<double, double, bool> clear = (lat, lon) => RouteRunwayCrossings.RunwayWithinClearMargin(graph.RunwayCenterlines, lat, lon) == null;
+        var placed = endsLeg
+            ? TaxiwayHoldPlacement.PlaceLegEnd(route.Segments, junctionSegmentIndex, setbackM, allowInsert, clear, route.TurnPicks)
+            : new TaxiwayHoldPlacement.LegEndStop(TaxiwayHoldPlacement.Choose(route.Segments, junctionSegmentIndex, setbackM, allowInsert, clear), null, false);
+        var stop = placed.Stop;
+        if (placed.OnLinkOf is { } linked)
+            _guidanceLog.Info(placed.AtTurnStart
+                ? $"Leg end: the stop lay on the link of the Turn pick on row {linked.RowIndex} onto {linked.TaxiwayName}; " +
+                  "the leg ends where that turn starts"
+                : $"Leg end: the stop lies on the link of the Turn pick on row {linked.RowIndex} onto {linked.TaxiwayName}, " +
+                  "and no node before that turn is usable; the stop stays there, and the pick with it");
+        // The manager keeps such an end through a recalculation (ApplyLegEndSetback, _legEndAtTurnStart).
+        if (placed.AtTurnStart) movedBeforeTurn?.Invoke(placed.OnLinkOf!);
+
+        switch (stop.Kind)
+        {
+            case TaxiwayHoldPlacement.StopKind.NoSafeStop:
+                _guidanceLog.Info($"Taxiway hold: junction node {junctionNodeId} is inside a runway's clear margin, or within " +
+                                  $"{ProgressiveLegEnd.CaptureRadiusM:F0} m of one along the route; no stop placed");
+                return -1;
+            case TaxiwayHoldPlacement.StopKind.ExistingNode:
+            case TaxiwayHoldPlacement.StopKind.Junction:
+                _guidanceLog.Info($"Taxiway hold: {stop.Kind} node {route.Segments[stop.SegmentIndex].ToNode.NodeId} " +
+                                  $"for junction node {junctionNodeId}, setback {setbackM:F0} m, row {rowIndex}" +
+                                  (endsLeg ? ", leg end" : ""));
+                return stop.SegmentIndex;
+        }
+
+        // InsertOnSegment. Choose offers it only when inserting is allowed; a recalculation never inserts.
+        if (!allowInsert) return junctionSegmentIndex;
+        int m = stop.SegmentIndex;
+        var seg = route.Segments[m];
+        // The very point Choose judged clear of every runway.
+        var (lat, lon) = TaxiwayHoldPlacement.PointBeforeEnd(seg, stop.MetresBeforeSegmentEnd);
+        // It splits the nearest edge of the whole graph within reach, not necessarily this segment's:
+        // the node is used only when it lies on this segment's own edge.
+        var mid = graph.InsertHoldingPointNodeOnEdge(lat, lon, 5.0);
+        if (mid == null
+            || graph.GetEdge(seg.FromNode.NodeId, mid.NodeId) == null
+            || graph.GetEdge(mid.NodeId, seg.ToNode.NodeId) == null)
+        {
+            string what = mid == null ? "no edge within reach" : $"node {mid.NodeId} split another edge";
+            Log.Warn("Taxi", $"Taxiway hold: no stop node {stop.MetresBeforeSegmentEnd:F1} m before node {seg.ToNode.NodeId} " +
+                             $"on the segment from node {seg.FromNode.NodeId} ({what}); stopping at junction node {junctionNodeId}");
+            return junctionSegmentIndex;
+        }
+
+        var (first, second) = TaxiwayHoldPlacement.Split(seg, mid, stop.MetresBeforeSegmentEnd);
+        route.Segments[m] = first;
+        route.Segments.Insert(m + 1, second);
+        // Segment m became two: every index after it moves up, or the off-chart sentence, a missed-turn
+        // call and a kept-tail recalculation all read the wrong segment.
+        route.TurnPicks = TaxiwayHoldPlacement.ShiftPicksAfterSplit(route.TurnPicks, m);
+        // Retried after AdoptRoute, against this route.
+        if (deferredRunwayPicks != null)
+        {
+            for (int i = 0; i < deferredRunwayPicks.Count; i++)
+                if (deferredRunwayPicks[i].RunStart > m)
+                    deferredRunwayPicks[i] = deferredRunwayPicks[i] with { RunStart = deferredRunwayPicks[i].RunStart + 1 };
+        }
+        // The events already built (the honoured runway picks', merged in by AdoptRoute, and any the route
+        // carries) keep their stop on the same node, or a cleared crossing is matched at the wrong one.
+        TaxiwayHoldPlacement.ShiftEventsAfterSplit(userPickEvents, m);
+        TaxiwayHoldPlacement.ShiftEventsAfterSplit(route.RunwayEvents, m);
+        double total = 0;
+        foreach (var s in route.Segments) total += s.DistanceMeters;
+        route.TotalDistanceMeters = total;
+        _guidanceLog.Info($"Taxiway hold: node {mid.NodeId} inserted {stop.MetresBeforeSegmentEnd:F0} m before node " +
+                          $"{seg.ToNode.NodeId} for junction node {junctionNodeId}, setback {setbackM:F0} m, row {rowIndex}");
+        return m;
+    }
+
+    /// <summary>
+    /// A Progressive Taxi leg that ends "hold short of taxiway" stops before the taxiway, not on the
+    /// junction (design 8.6): the route is cut back to the stop <see cref="PlaceTaxiwayHoldStop"/>
+    /// places. Only while the route still ends at that junction (<c>_destinationNodeId</c>): a
+    /// recalculation that keeps a Turn pick's tail ends at the stop placed at load and is left alone
+    /// [TURN-3]. <c>_destinationNodeId</c> stays the junction, so a recalculation that routes afresh
+    /// reaches it and is cut back again. On a pilot's Calculate (<paramref name="allowInsert"/>) the leg
+    /// first ends at the FIRST meeting with the taxiway along the route from the last row's taxiway,
+    /// which a Turn pick on an earlier row can have moved; a meeting inside a runway's clear margin is
+    /// never the end of a leg. With <paramref name="crossedTaxiways"/> (Cross taxiway steps after the last
+    /// Via step), the first meeting beyond the crossed taxiway (<see cref="ClearanceRouteChecks.LegEndMeeting"/>):
+    /// the form's tie-breaker chose it (<see cref="ClearanceRouteChecks.BeyondTheCrossing"/>), and the meeting
+    /// before the crossing is not the one ATC meant.
+    /// Returns, on a pilot's Calculate only, the sentence for a leg whose route passes the last taxiway's first
+    /// meeting with the taxiway beside a runway, where no leg ends (owner, 2026-11-25: "Warn at Calculate"):
+    /// "Taxiway B meets taxiway A first beside runway 27; you will cross B there and hold short of it further on."
+    /// (<see cref="ClearanceRouteChecks.RunwayBesideFirstMeeting"/>); else null.
+    /// </summary>
+    private string? ApplyLegEndSetback(TaxiRoute route, List<string>? taxiwaySequence, bool allowInsert,
+        IReadOnlyList<string>? crossedTaxiways = null)
+    {
+        if (_graph == null || _progressiveTerminator is not { Type: ProgressiveTerminatorType.HoldShortTaxiway } term)
+            return null;
+        bool endsAtJunction = route.Segments.Count > 0 && route.Segments[^1].ToNode.NodeId == _destinationNodeId;
+        if (!endsAtJunction) return null;
+        var graph = _graph;
+        string? metBesideRunway = null;
+
+        if (allowInsert && taxiwaySequence is { Count: > 0 })
+        {
+            string target = graph.ResolveTaxiwayName(term.Target);
+            // As ApplyUserTaxiwayHoldShorts scans: from the last row's run, the first segment ending at
+            // a node on the target, clear of every runway, until a segment already ON the target.
+            int runStart = FindTaxiwayRunStart(route, taxiwaySequence, taxiwaySequence.Count - 1, taxiwaySequence[^1]);
+            bool beyondCrossing = false;
+            int meet = runStart < 0 ? -1 : ClearanceRouteChecks.LegEndMeeting(route.Segments, runStart, target,
+                crossedTaxiways, NodeTouchesTaxiway,
+                node => RouteRunwayCrossings.RunwayWithinClearMargin(graph.RunwayCenterlines, node.Latitude, node.Longitude) == null,
+                out beyondCrossing);
+            if (crossedTaxiways is { Count: > 0 } && meet >= 0)
+                _guidanceLog.Info($"Leg end: crossing {string.Join(",", crossedTaxiways)} first; the meeting at node " +
+                                  $"{route.Segments[meet].ToNode.NodeId} is {(beyondCrossing ? "beyond it" : "the first, none lies beyond it")}");
+            if (meet >= 0 && meet < route.Segments.Count - 1)
+            {
+                _guidanceLog.Info($"Leg end: the route meets taxiway {target} first at node {route.Segments[meet].ToNode.NodeId}, " +
+                                  $"before node {_destinationNodeId}; the leg ends there");
+                route.Segments.RemoveRange(meet + 1, route.Segments.Count - meet - 1);
+                _destinationNodeId = route.Segments[meet].ToNode.NodeId;
+            }
+
+            // No leg ends beside a runway, so the form, a Turn pick's end and the scan above all pass over a meeting
+            // inside a runway's clear margin: the route then crosses the taxiway there before holding short of it,
+            // which the pilot hears at Calculate, judged on the route as cut, before the stop is set back.
+            string? besideRunway = runStart < 0 ? null : ClearanceRouteChecks.RunwayBesideFirstMeeting(route.Segments, runStart, target, NodeTouchesTaxiway,
+                node => RouteRunwayCrossings.RunwayNameWithinClearMargin(graph.RunwayCenterlines, node.Latitude, node.Longitude));
+            if (besideRunway != null)
+            {
+                metBesideRunway = ClearanceRouteChecks.MetFirstBesideARunway(target, taxiwaySequence[^1], besideRunway);
+                _guidanceLog.Info($"Leg end: taxiway {target} meets {taxiwaySequence[^1]} first beside runway {besideRunway}; " +
+                                  $"the route crosses it there and the leg ends at node {_destinationNodeId}");
+            }
+        }
+
+        AppliedTurnPick? movedTo = null;
+        int stop = PlaceTaxiwayHoldStop(route, route.Segments.Count - 1, allowInsert,
+            rowIndex: (taxiwaySequence?.Count ?? 0) - 1, endsLeg: true, movedBeforeTurn: p => movedTo = p);
+        if (stop < 0)
+        {
+            // Choose itself found no stop (PlaceLegEnd never makes one up): the junction lies inside a runway's
+            // margin, or the capture radius before it reaches one. The leg then ends at the junction, never while
+            // the aircraft is on runway pavement (ProgressiveLegEnd.HeldOffByRunway).
+            Log.Warn("Taxi", $"Leg end: taxiway {term.Target} meets the route at node {_destinationNodeId} inside a runway's " +
+                             $"clear margin, or within {ProgressiveLegEnd.CaptureRadiusM:F0} m of one along the route; the route is left as built");
+            return metBesideRunway;
+        }
+        if (stop < route.Segments.Count - 1)
+            route.Segments.RemoveRange(stop + 1, route.Segments.Count - stop - 1);
+
+        // An end placed where a turn starts is kept by every recalculation of this leg (TryRecalculateRoute): a fresh
+        // route to the junction, the pick gone, could take the charted way and put the stop near B after the turn.
+        if (allowInsert && movedTo is { } turn)
+            _legEndAtTurnStart = (route.Segments[^1].ToNode.NodeId, turn.RowIndex);
+
+        // A taxiway less than the setback past a Turn pick's turn is held short of before the turn, and a stop that would
+        // lie on, or at the far end of, a pick's link goes back to where that turn starts (PlaceLegEnd): the leg then ends
+        // before the turn, and the pick is dropped from the route, logged, and never announced (the load note is composed
+        // from the picks still on the route). A pick whose link the leg still ends on (no usable node before its turn)
+        // is kept: the route makes that turn, and its notes and an off-chart leg's sentence are said.
+        int last = route.Segments.Count - 1;
+        foreach (var cut in route.TurnPicks.Where(q => q.FirstSegmentAfterDeparture > last))
+            Log.Warn("Taxi", $"Leg end: the Turn pick on row {cut.RowIndex} onto {cut.TaxiwayName} starts its turn past the stop " +
+                             $"(segment {cut.FirstSegmentAfterDeparture} of {route.Segments.Count}); dropped from the route");
+        route.TurnPicks = route.TurnPicks.Where(q => q.FirstSegmentAfterDeparture <= last).ToList();
+
+        double total = 0;
+        foreach (var s in route.Segments) total += s.DistanceMeters;
+        route.TotalDistanceMeters = total;
+        return metBesideRunway;
+    }
+
+    /// <summary>
+    /// Applies the "hold short of HOLDING POINT X" stops, (row, point) pairs, several to a row: after the
+    /// chosen row's taxiway run starts, guidance stops where the route reaches the point's own node
+    /// (<see cref="Navigation.HoldingPointHoldShort.Place"/>). A stop with no taxiway of its own (a row
+    /// outside the sequence), a row whose taxiway never made it onto the route, and one the route does not
+    /// pass after its run start are searched from the route's start instead: the point is a place,
     /// and the pilot asked to stop there whichever leg reaches it.
     /// Returns a spoken note naming any pick the route does not pass, or null. A route that
     /// STARTS at the point has nothing to stop on either, and says that instead: the aircraft
     /// is at the point or just short of it, not somewhere the route never goes.
     /// </summary>
     /// <param name="placed">Receives every pick that found its stop.</param>
+    /// <param name="placedStops">Receives where each of those was placed, numbered by row.</param>
     private static string? ApplyUserHoldingPointHoldShorts(
         TaxiRoute route, List<string> taxiwaySequence,
-        Dictionary<int, Navigation.HoldingPointHoldShort> userHoldingPointHoldShorts,
-        List<Navigation.HoldingPointHoldShort> placed)
+        IReadOnlyList<KeyValuePair<int, Navigation.HoldingPointHoldShort>> userHoldingPointHoldShorts,
+        List<Navigation.HoldingPointHoldShort> placed, List<Navigation.PlacedStop>? placedStops = null)
     {
         var unmatched = new List<string>();
         var notes = new List<string>();
 
         foreach (var (seqIdx, pick) in userHoldingPointHoldShorts.OrderBy(k => k.Key))
         {
-            if (seqIdx < 0 || seqIdx >= taxiwaySequence.Count) continue;
-            string rowTaxiway = taxiwaySequence[seqIdx];
-            int runStart = FindTaxiwayRunStart(route, taxiwaySequence, seqIdx, rowTaxiway);
-            if (pick.Place(route.Segments, Math.Max(0, runStart)))
+            bool ownRow = seqIdx >= 0 && seqIdx < taxiwaySequence.Count;
+            int runStart = ownRow ? FindTaxiwayRunStart(route, taxiwaySequence, seqIdx, taxiwaySequence[seqIdx]) : -1;
+            if (pick.Place(route.Segments, Math.Max(0, runStart)) || (runStart > 0 && pick.Place(route.Segments, 0)))
+            {
                 placed.Add(pick);
+                placedStops?.Add(new Navigation.PlacedStop(ownRow ? seqIdx : -1,
+                    Navigation.ClearanceTargetKind.HoldingPoint, pick.Name, pick.NodeId, pick.NodeId));
+            }
             else if (pick.StartsRoute(route.Segments))
                 notes.Add(pick.StartsRouteNote);
             else
-                unmatched.Add($"{pick.Label} (route does not pass it after taxiway {rowTaxiway})");
+                unmatched.Add($"{pick.Label} (the route does not pass it)");
         }
 
         if (unmatched.Count > 0)
@@ -3744,6 +4193,20 @@ public partial class TaxiGuidanceManager
             return 0.0;
         return AbsLateralFromRunwayMeters(
             destNode.Latitude, destNode.Longitude,
+            _lineupTargetLat, _lineupTargetLon, _lineupHeadingTrue);
+    }
+
+    /// <summary>
+    /// As <see cref="DestinationCrossTrackMeters"/>, for the node the route itself ends on: how far
+    /// aside of the runway centreline a route that stops short of its runway stops
+    /// (<see cref="RunwayReachGate.EndsFarFromRunway"/>). Its destination node is on the runway, so
+    /// that probe reads it as near. 0 with no end node or no lineup target.
+    /// </summary>
+    private double RouteEndCrossTrackMeters(Database.Models.TaxiNode? endNode)
+    {
+        if (!_hasLineupTarget || endNode == null) return 0.0;
+        return AbsLateralFromRunwayMeters(
+            endNode.Latitude, endNode.Longitude,
             _lineupTargetLat, _lineupTargetLon, _lineupHeadingTrue);
     }
 

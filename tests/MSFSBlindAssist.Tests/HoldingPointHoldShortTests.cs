@@ -74,11 +74,11 @@ public class HoldingPointHoldShortTests
     {
         var route = Through(332, 1845, 1582);
         route[0].IsHoldShortPoint = true;
-        route[0].HoldShortRunway = "end of taxiway L";
+        route[0].HoldShortRunway = "taxiway L";
 
         Assert.True(L2.Place(route));
 
-        Assert.Equal("end of taxiway L", route[0].HoldShortRunway);
+        Assert.Equal("taxiway L", route[0].HoldShortRunway);
     }
 
     // The label names no runway, so the stop is a plain hold-short point everywhere a
@@ -159,11 +159,10 @@ public class HoldingPointHoldShortTests
             HoldingPointHoldShort.AtDestinationHold("holding point A1", "Runway 16")));
     }
 
-    // Every other label is left exactly as it is: the scenery's own, the pilot's other picks
-    // ([HLD-2]), an empty one, and one this already composed (a second pass adds nothing).
+    // Every other label is left exactly as it is: the scenery's own, the pilot's other picks,
+    // an empty one, and one this already composed (a second pass adds nothing).
     [Theory]
     [InlineData("runway 16 at A1")]
-    [InlineData("end of taxiway L")]
     [InlineData("taxiway W")]
     [InlineData("Runway 16 at holding point A1")]
     [InlineData("")]

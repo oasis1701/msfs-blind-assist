@@ -102,30 +102,8 @@ public class UndrivenClearanceStartTests
     }
 
     // --- picks ---------------------------------------------------------------------
-
-    [Fact]
-    public void PicksAllow_refuses_when_a_pick_is_keyed_to_a_taxiway_that_would_go()
-    {
-        Assert.False(UndrivenClearanceStart.PicksAllow(2, new[] { 1 }, null, null));
-        Assert.False(UndrivenClearanceStart.PicksAllow(2, null, new[] { 0 }, null));
-        Assert.False(UndrivenClearanceStart.PicksAllow(2, null, null, new[] { 1 }));
-    }
-
-    [Fact]
-    public void PicksAllow_accepts_picks_on_the_taxiways_that_stay()
-    {
-        Assert.True(UndrivenClearanceStart.PicksAllow(2, new[] { 2 }, new[] { 5 }, null));
-        Assert.True(UndrivenClearanceStart.PicksAllow(2, null, null, null));
-    }
-
     // Hold-short, runway, taxiway, holding-point and Turn picks are all keyed by row. Moving them with
-    // the rows that remain is ClearanceRows' job (ClearanceRowsTests).
-    [Fact]
-    public void PicksAllow_refuses_on_any_one_of_the_pick_lists()
-    {
-        Assert.False(UndrivenClearanceStart.PicksAllow(1, null, null, null, null, new[] { 0 }));
-        Assert.True(UndrivenClearanceStart.PicksAllow(1, new[] { 1 }, null, new[] { 2 }, null, new[] { 3 }));
-    }
+    // the rows that remain is ClearanceRows' job (ClearanceRowsTests); only a Turn pick keeps a taxiway in.
 
     // A Turn pick names the turn ONTO its row's taxiway from the row before. On the first taxiway that
     // stays, that turn was given for arriving from a taxiway that would go: from wherever the route now

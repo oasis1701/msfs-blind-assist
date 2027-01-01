@@ -1,5 +1,6 @@
 using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Hotkeys;
+using MSFSBlindAssist.Services.WasmMemory;
 using MSFSBlindAssist.SimConnect;
 
 namespace MSFSBlindAssist.Services.BBS757;
@@ -19,32 +20,32 @@ internal readonly record struct Bbs757KeyContext(SimConnectManager Sim, ScreenRe
 /// </summary>
 internal sealed class Bbs757DisplayRegistry
 {
-    private readonly List<IBbs757DisplayMonitor> _monitors = new();
+    private readonly List<IDisplayMonitor> _monitors = new();
     private readonly List<MonitorRow> _rows = new();
-    private readonly List<Bbs757SimInput> _inputs = new();
+    private readonly List<DisplaySimInput> _inputs = new();
     private readonly Dictionary<HotkeyAction, Func<Bbs757KeyContext, bool>> _keys = new();
     private readonly List<Form> _windows = new();
 
     /// <summary>Every reader's monitor, in registration order (the FMA first).</summary>
-    public IReadOnlyList<IBbs757DisplayMonitor> Monitors => _monitors;
+    public IReadOnlyList<IDisplayMonitor> Monitors => _monitors;
 
     /// <summary>Every reader's Ctrl+M rows, in registration order.</summary>
     public IReadOnlyList<MonitorRow> Rows => _rows;
 
-    /// <summary>Every reader's simulator inputs (its monitor's <see cref="IBbs757DisplayMonitor.SimInputs"/>), each key
+    /// <summary>Every reader's simulator inputs (its monitor's <see cref="IDisplayMonitor.SimInputs"/>), each key
     /// once, in registration order: the definition puts each on the continuous batch and reads it from there.</summary>
-    public IReadOnlyList<Bbs757SimInput> SimInputs => _inputs;
+    public IReadOnlyList<DisplaySimInput> SimInputs => _inputs;
 
     /// <summary>
     /// A reader's monitor, with the simulator inputs its reader declares (taken from the monitor, so they can never differ
     /// from the reader's). A key two readers share must name the same variable; an input must be an L:var or a stock
     /// variable with its units. Either mistake is a wiring error, so it throws, and registers nothing of the reader.
     /// </summary>
-    public void Add(IBbs757DisplayMonitor monitor)
+    public void Add(IDisplayMonitor monitor)
     {
         ArgumentNullException.ThrowIfNull(monitor);
         var inputs = monitor.SimInputs ?? throw new ArgumentException("the monitor has no simulator inputs list", nameof(monitor));
-        var added = new List<Bbs757SimInput>();
+        var added = new List<DisplaySimInput>();
         foreach (var input in inputs)
         {
             Check(input);
@@ -58,7 +59,7 @@ internal sealed class Bbs757DisplayRegistry
         _monitors.Add(monitor);
     }
 
-    private static void Check(Bbs757SimInput input)
+    private static void Check(DisplaySimInput input)
     {
         if (string.IsNullOrEmpty(input.Key) || string.IsNullOrEmpty(input.Name))
             throw new ArgumentException("a 757 display reader input needs a key and a name");
@@ -68,7 +69,7 @@ internal sealed class Bbs757DisplayRegistry
             throw new ArgumentException($"757 display reader input {input.Key} is a stock variable with no units");
     }
 
-    private static string Describe(Bbs757SimInput input) =>
+    private static string Describe(DisplaySimInput input) =>
         input.Type == SimVarType.LVar ? $"L:{input.Name}" : $"{input.Name} in {input.Units}";
 
     /// <summary>The handler of <paramref name="action"/>: true when it took the key. One per key: two readers on one key

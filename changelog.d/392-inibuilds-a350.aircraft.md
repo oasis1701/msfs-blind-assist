@@ -1,0 +1,1 @@
+The iniBuilds A350 (A350-900, A350-900 ULR and A350-1000, version 2 or later) is supported: every display read as text, the MFDs, the OIS and the EFB tablet, every working cockpit control, spoken ECAM and flight mode changes, Brake To Vacate and a First Officer.

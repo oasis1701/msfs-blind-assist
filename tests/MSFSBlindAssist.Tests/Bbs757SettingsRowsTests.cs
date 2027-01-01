@@ -70,7 +70,7 @@ public class Bbs757SettingsRowsTests
     [Fact]
     public void A_known_value_selects_its_choice()
     {
-        var rows = RowsOf(Bbs757SettingSection.Aircraft, SettingsJson);   // loading_speed 2, automatic_loading false, baro_sync true
+        var rows = RowsOf(Bbs757SettingSection.Aircraft, SettingsJson);   // loading_speed 2, automatic_loading false, baro_sync 2
 
         var speed = RowFor(rows, "loading_speed");
         Assert.Equal(Bbs757RowState.Value, speed.State);
@@ -83,8 +83,12 @@ public class Bbs757SettingsRowsTests
         // A switch selects Off, its first choice, or On, its second.
         var loading = RowFor(rows, "automatic_loading");
         Assert.Equal((Bbs757RowState.Value, 0, "Off"), (loading.State, loading.ChoiceIndex, loading.Text));
+        var chocks = RowFor(rows, "auto_attach_chocks_on_init");
+        Assert.Equal((Bbs757RowState.Value, 1, "On"), (chocks.State, chocks.ChoiceIndex, chocks.Text));
+
+        // Three choices whose stored numbers are not in the tablet's order.
         var baro = RowFor(rows, "baro_sync");
-        Assert.Equal((Bbs757RowState.Value, 1, "On"), (baro.State, baro.ChoiceIndex, baro.Text));
+        Assert.Equal((Bbs757RowState.Value, 1, "CA / FO"), (baro.State, baro.ChoiceIndex, baro.Text));
 
         // Two words for a true or false value: the one stored as true is the tablet's first.
         var lighting = RowFor(rows, "automatic_cockpit_lighting");   // true
@@ -116,7 +120,7 @@ public class Bbs757SettingsRowsTests
             ["tiller_realistic"] = "Rudder",
             ["throttle_lockout_enabled"] = "Off",
             ["displays_bootup_realistic"] = "Fast",
-            ["baro_sync"] = "On",
+            ["baro_sync"] = "CA / FO",
             ["cockpit_door_initial_open"] = "Closed",
             ["parking_brake_realistic"] = "Easy",
             ["irs_align_time"] = "Instant",
@@ -315,21 +319,24 @@ public class Bbs757SettingsRowsTests
     [Fact]
     public void A_missing_or_wrong_type_key_is_unreadable()
     {
-        // In the settings file: a whole number kept as text, one with a fraction, a switch kept as a number, a null and a
-        // list, and the key the tablet writes missing. Every other key reads as before.
+        // In the settings file: a whole number kept as text, one with a fraction, one kept as true or false (the barometer
+        // sync before the 757-200's v1.2), a switch kept as a number, a null and a list, and the key the tablet writes
+        // missing. Every other key reads as before.
         string json = Replaced(Replaced(Replaced(Replaced(Replaced(SettingsJson,
             "\"loading_speed\":2", "\"loading_speed\":\"2\""),
             "\"irs_align_time\":0", "\"irs_align_time\":2.5"),
-            "\"baro_sync\":true", "\"baro_sync\":1"),
+            "\"baro_sync\":2", "\"baro_sync\":true"),
             "\"cpdlc_network\":0", "\"cpdlc_network\":null"),
             "\"ground_services_mode\":0", "\"ground_services_mode\":[0]");
         json = Replaced(json, "\"automatic_loading\":false,", "");
+        json = Replaced(json, "\"throttle_lockout_enabled\":false", "\"throttle_lockout_enabled\":1");
 
         var rows = RowsOf(Bbs757SettingSection.Aircraft, json).Concat(RowsOf(Bbs757SettingSection.Acars, json)).ToArray();
 
         string[] unreadable =
         [
             "loading_speed", "irs_align_time", "baro_sync", "cpdlc_network", "ground_services_mode", "automatic_loading",
+            "throttle_lockout_enabled",
         ];
         foreach (string path in unreadable)
         {

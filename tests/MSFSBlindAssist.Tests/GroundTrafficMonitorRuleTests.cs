@@ -50,9 +50,10 @@ public class GroundTrafficMonitorRuleTests
 
         Assert.Equal(new[]
         {
-            "t=3 [INT] Stop, British Airways A320 very close, ahead, 100 feet.",
-            "t=3 British Airways A320 on your route, taxiway A, 100 feet ahead, stopped.",
-            "t=6 [INT] Stop, Lufthansa A320 very close, ahead, 200 feet.",
+            // Distances are gaps between reference widebodies (61 m each): 30 m and 60 m centre to centre overlap.
+            "t=3 [INT] Stop, British Airways A320 very close, ahead, 0 feet.",
+            "t=3 British Airways A320 on your route, taxiway A, 0 feet ahead, stopped.",
+            "t=6 [INT] Stop, Lufthansa A320 very close, ahead, 0 feet.",
         }, h.Transcript);
     }
 
@@ -81,11 +82,14 @@ public class GroundTrafficMonitorRuleTests
 
         Assert.Equal(new[]
         {
-            "t=3 [INT] Stop, Delta A320 very close, ahead, 300 feet.",
-            "t=3 Delta A320 on your route, taxiway A, 300 feet ahead, crossing.",
-            "t=6 [INT] Slow down, Lufthansa A320 ahead, 500 feet.",
-            "t=6 Lufthansa A320 on your route, taxiway A, 500 feet ahead, stopped.",
-            "t=12 [INT] Stop, Lufthansa A320 very close, ahead, 400 feet.",
+            "t=3 [INT] Stop, Delta A320 very close, ahead, 125 feet.",
+            "t=3 Delta A320 on your route, taxiway A, 100 feet ahead, crossing.",
+            "t=6 [INT] Slow down, Lufthansa A320 ahead, 300 feet.",
+            "t=6 Lufthansa A320 on your route, taxiway A, 300 feet ahead, stopped.",
+            // "Stop" for an aircraft in the way is given for 100 ft of gap (30 m), not 50: three seconds sooner.
+            "t=9 [INT] Stop, Lufthansa A320 very close, ahead, 250 feet.",
+            // The crossing aircraft "Stop" was said for has gone on its way.
+            "t=28 Clear of Delta A320.",
         }, h.Transcript);
     }
 
@@ -95,7 +99,7 @@ public class GroundTrafficMonitorRuleTests
         // PR #247 integration review P4: rolling at 10 kt, an aircraft crossing the route 120 m ahead (north at
         // 6 kt) and another coming head-on along the route from 420 m at 15 kt. Neither hides anything: the
         // crossing one does not occupy the route, and head-on traffic is never queued behind the first. The
-        // head-on aircraft's "coming toward you" is spoken at 1,100 feet, not held until 500 feet — the
+        // head-on aircraft's "coming toward you" is spoken at 950 feet (nose to nose), not held until 300 feet — the
         // transcript the monitor gave before the author's first-on-the-route rule was ported.
         var h = new GroundTrafficHarness { Context = RouteContext(East(3000), null, departure: false) };
         var crosser = Ac(1, 120, -40, 6, "Delta", "DAL1", headingDeg: 0);
@@ -117,11 +121,15 @@ public class GroundTrafficMonitorRuleTests
 
         Assert.Equal(new[]
         {
-            "t=3 [INT] Stop, Delta A320 very close, ahead, 350 feet.",
+            // The crosser is side-on, 175 ft off: inside the 100 ft an aircraft in the way is given, plus the
+            // lead 12 kt earns, so it is "Stop" at once.
+            "t=3 [INT] Stop, Delta A320 very close, ahead, 175 feet.",
             "t=3 Delta A320 converging from ahead, about 20 seconds.",
-            "t=6 Lufthansa A320 on your route, taxiway A, 1100 feet ahead, coming toward you.",
-            "t=21 [INT] Slow down, Lufthansa A320 ahead, 500 feet.",
-            "t=24 [INT] Stop, Lufthansa A320 very close, ahead, 350 feet.",
+            "t=6 Lufthansa A320 on your route, taxiway A, 950 feet ahead, coming toward you.",
+            // It is coming at the pilot at 15 kt, so its own closing speed earns seven seconds of lead as well.
+            "t=17 [INT] Slow down, Lufthansa A320 ahead, 500 feet.",
+            "t=19 [INT] Stop, Lufthansa A320 very close, ahead, 400 feet.",
+            "t=29 Clear of Delta A320.",
         }, h.Transcript);
     }
 
@@ -131,7 +139,7 @@ public class GroundTrafficMonitorRuleTests
         // A real first this time: an aircraft stopped 150 m ahead, 25 m off the centreline — inside the 30 m
         // on-route band, so it is the first, though it does not block the taxiway. Beyond it, one comes head-on
         // along the route from 420 m at 15 kt while the pilot rolls at 10 kt. Head-on traffic is never queued
-        // behind the first, so it keeps its own "coming toward you" — at 1,100 feet, on the alert line after
+        // behind the first, so it keeps its own "coming toward you" — at 950 feet (nose to nose), on the alert line after
         // the first's own (one alert line per 3 s) — instead of nothing until "Stop".
         var h = new GroundTrafficHarness { Context = RouteContext(East(3000), null, departure: false) };
         h.Sim.Traffic.Add(Ac(1, 150, 25, 0, "British Airways", "BAW1"));
@@ -147,7 +155,7 @@ public class GroundTrafficMonitorRuleTests
             h.Tick();
         }
 
-        Assert.Contains("t=6 Lufthansa A320 on your route, taxiway A, 1100 feet ahead, coming toward you.", h.Transcript);
+        Assert.Contains("t=6 Lufthansa A320 on your route, taxiway A, 950 feet ahead, coming toward you.", h.Transcript);
     }
 
     // ── A "Stop" withheld while traffic moves away is not swallowed ─────────────────────────────────
@@ -212,12 +220,12 @@ public class GroundTrafficMonitorRuleTests
     [Fact]
     public void A_leader_that_departs_and_stops_again_ahead_earns_Stop_as_soon_as_it_stops()
     {
-        // PR #247 integration review P1 (a queue hop): stopped 85 m behind a stopped leader, the pilot follows
-        // it at 10 kt as it departs at up to 16 kt; six seconds later it stops again, 102 m ahead — inside the
-        // Warning distance (about 112 m at 10 kt). While it pulls away, no "Stop"; on the first evaluation
+        // PR #247 integration review P1 (a queue hop): stopped 100 m behind a stopped leader, the pilot follows
+        // it at 10 kt as it departs at up to 16 kt; six seconds later it stops again, 117 m ahead — inside the
+        // Warning distance (about 127 m at 10 kt). While it pulls away, no "Stop"; on the first evaluation
         // that sees it stopped, "Stop". On the reviewed base this "Stop" was swallowed: withheld while the
         // leader opened, the Warning was recorded as if spoken, and a stop was no longer an escalation.
-        var s = new FollowingLeader(leadM: 85);
+        var s = new FollowingLeader(leadM: 100);
         int stoppedAt = -1, stopAt = -1;
         while (s.Second < 20 && stopAt < 0)
         {
@@ -237,11 +245,11 @@ public class GroundTrafficMonitorRuleTests
     public void Following_a_departing_leader_earns_no_Stop_while_it_pulls_away()
     {
         // PR #247 integration review P2: the leader departs and the pilot follows three seconds later with the
-        // same acceleration; both settle at 12 kt with the gap, about 103 m, inside the Warning distance (about
-        // 119 m at 12 kt). The gap never closes. The "Stop" withheld while the leader opened at 1 m/s or more
+        // same acceleration; both settle at 12 kt with the gap, about 118 m, inside the Warning distance (about
+        // 134 m at 12 kt). The gap never closes. The "Stop" withheld while the leader opened at 1 m/s or more
         // stays withheld once the pilot, catching up to its speed, brings the opening below that — it fired
         // there, at 350 feet, before the hold-down. Then the leader stops: "Stop" at once.
-        var s = new FollowingLeader(leadM: 85);
+        var s = new FollowingLeader(leadM: 100);
         while (s.Second < 45)
         {
             int t = s.Second + 1;
@@ -250,7 +258,7 @@ public class GroundTrafficMonitorRuleTests
             s.Step();
         }
         Assert.DoesNotContain(s.H.Said.All, m => m.StartsWith("Stop,"));
-        Assert.InRange(s.GapM, 100, 106);   // still inside the Warning distance: it was held, not out of range
+        Assert.InRange(s.GapM, 115, 121);   // still inside the Warning distance: it was held, not out of range
 
         s.LeadMps = 0;
         s.Step();
@@ -261,10 +269,10 @@ public class GroundTrafficMonitorRuleTests
     public void A_leader_that_pulls_away_then_slows_to_4_kt_earns_Stop_once_the_pilot_closes_on_it()
     {
         // Why the withheld "Stop" is held down rather than recorded until the leader stops: this leader never
-        // stops. As in the previous test both settle at 12 kt, 103 m apart; then it slows to 4 kt. It is still
+        // stops. As in the previous test both settle at 12 kt, 118 m apart; then it slows to 4 kt. It is still
         // MOVING, but the pilot closes on it at 1 m/s and more — "Stop" on that first evaluation. Recorded
         // until the leader stopped, the Warning would never have been an escalation again.
-        var s = new FollowingLeader(leadM: 85);
+        var s = new FollowingLeader(leadM: 100);
         while (s.Second < 30)
         {
             int t = s.Second + 1;
@@ -281,7 +289,8 @@ public class GroundTrafficMonitorRuleTests
             s.Step();
             if (s.StopSpoken) stopAt = s.Second;
         }
-        Assert.Equal(31, stopAt);   // the first second it closes, at 1 m/s
+        // Within two seconds of it slowing: once the lead's rate over a few seconds shows the pilot closing too.
+        Assert.Equal(32, stopAt);
     }
 
     [Fact]
@@ -294,7 +303,8 @@ public class GroundTrafficMonitorRuleTests
         // opens fast for the first three seconds — a fast poll needs an already-tracked aircraft, so with
         // nothing tracked yet the first sweep only lands on the slow, every-third-tick cadence — arming the
         // hold on the very first evaluation that sees it (motion-based, PR #247 author's fix), then settles
-        // at 3.5 kt: still MOVING, but closing at only 0.3 m/s. GroundTrafficLogic.StopHoldFloorFt (200 ft)
+        // at 3.5 kt: still MOVING, but closing at only 0.3 m/s. GroundTrafficLogic.StopHoldFloorFt (a 15 ft gap:
+        // 215 ft centre to centre for these two reference widebodies, which is what s.GapM measures)
         // releases the hold once the gap reaches it, regardless of the speeds.
         var s = new FollowingLeader(leadM: 62);
         s.OwnMps = 3.5 * Kt + 0.3;   // constant from the first tick: 4.08 kt, so the Warning boundary never moves
@@ -308,15 +318,15 @@ public class GroundTrafficMonitorRuleTests
         while (s.Second < 200 && stopAt < 0)
         {
             s.Step();
-            if (s.GapM * GroundTrafficLogic.FeetPerMetre > 205 && s.StopSpoken)
+            if (s.GapM * GroundTrafficLogic.FeetPerMetre > 220 && s.StopSpoken)
                 Assert.Fail($"Stop fired at {s.Second}s, {s.GapM * GroundTrafficLogic.FeetPerMetre:0.0} ft — well outside the floor");
             if (stopAt < 0 && s.StopSpoken) { stopAt = s.Second; gapFtAtStop = s.GapM * GroundTrafficLogic.FeetPerMetre; }
         }
 
-        // Measured: "Stop" comes at t=66, with the gap at 199.5 ft — never before the floor (at t=65 the
-        // gap is still 200.4 ft, above it), never later than one tick's travel (0.3 m/s, about 1 ft) past it.
-        Assert.Equal(66, stopAt);
-        Assert.InRange(gapFtAtStop, 200 - 0.3 * GroundTrafficLogic.FeetPerMetre, 200);
+        // Measured: "Stop" comes at t=51, 214.2 ft centre to centre — never before the floor, never later
+        // than one tick's travel (0.3 m/s, about 1 ft) past it.
+        Assert.Equal(51, stopAt);
+        Assert.InRange(gapFtAtStop, 215 - 0.3 * GroundTrafficLogic.FeetPerMetre, 215);
     }
 
     // ── A parked aircraft off the route: no "Slow down", and "Stop" on time ─────────────────────────────
@@ -350,10 +360,11 @@ public class GroundTrafficMonitorRuleTests
 
         Assert.Equal(new[]
         {
-            "t=18 British Airways A320, ahead, 700 feet, stopped.",
-            "t=40 [INT] Stop, British Airways A320 very close, ahead, 250 feet.",
+            "t=18 British Airways A320, ahead, 500 feet, stopped.",
+            "t=40 [INT] Stop, British Airways A320 very close, ahead, 50 feet.",
         }, h.Transcript);
-        // Within one second's travel at 12 kt (about 20 ft) of the 250 ft line.
+        // Within one second's travel at 12 kt (about 20 ft) of the 250 ft line: centre to centre, which for
+        // these two reference widebodies in line is the 50 ft gap the pilot hears.
         Assert.InRange(gapFtAtStop, 250 - 12 * Kt * GroundTrafficLogic.FeetPerMetre, 250);
     }
 
@@ -375,7 +386,8 @@ public class GroundTrafficMonitorRuleTests
         h.Sim.Position = Own(500, 3, headingDeg: 270);       // turned to face it
         h.Tick(3);
 
-        Assert.Equal(new[] { "t=4 [INT] Stop, British Airways A320 very close, ahead, 175 feet." }, h.Transcript);
+        // 50 m centre to centre: two reference widebodies (61 m each) overlap.
+        Assert.Equal(new[] { "t=4 [INT] Stop, British Airways A320 very close, ahead, 0 feet." }, h.Transcript);
     }
 
     // ── "Stop" is never withheld on a first Warning ──────────────────────────────────────────────────
@@ -793,7 +805,7 @@ public class GroundTrafficMonitorRuleTests
     public void A_second_Stop_withheld_by_the_protect_window_interrupts_when_it_ends_and_no_Slow_down_cuts_it_off()
     {
         // Rolling east at 6 kt. KLM, stopped on the route 170 m ahead, opens with its "on your route" line at t=3.
-        // British Airways appears 240 ft dead ahead on the route at t=5 ("Stop"), Lufthansa 290 ft ahead and 40 m
+        // British Airways appears 240 ft dead ahead on the route at t=5 ("Stop"), Lufthansa 210 ft ahead and 40 m
         // left of the route at t=6, Delta 440 ft ahead and 45 m right of it at t=8 (a "Slow down"), and the pilot
         // stops from t=9. Air France, taxiing away 1,000 ft behind and never spoken, keeps the sweep at 1 s.
         // Lufthansa's "Stop" is withheld until British Airways' window ends and interrupts at t=8, where Delta's
@@ -822,9 +834,9 @@ public class GroundTrafficMonitorRuleTests
                 britishAirways.Longitude = (ownM + 240 * Ft) * M;
                 h.Sim.Traffic.Add(britishAirways);
             }
-            if (s == 6)                                                    // 290 ft, 40 m left of the route
+            if (s == 6)                                                    // 210 ft, 40 m left of the route
             {
-                lufthansa.Longitude = (ownM + Math.Sqrt(Math.Pow(290 * Ft, 2) - 40 * 40)) * M;
+                lufthansa.Longitude = (ownM + Math.Sqrt(Math.Pow(210 * Ft, 2) - 40 * 40)) * M;
                 h.Sim.Traffic.Add(lufthansa);
             }
             if (s == 8)                                                    // 440 ft, 45 m right of the route
@@ -838,10 +850,10 @@ public class GroundTrafficMonitorRuleTests
 
         Assert.Equal(new[]
         {
-            "t=3 KLM A320 on your route, taxiway A, 550 feet ahead, stopped.",
-            "t=5 [INT] Stop, British Airways A320 very close, ahead, 250 feet.",
-            "t=8 [INT] Stop, Lufthansa A320 very close, ahead and to the left, 250 feet.",
-            "t=9 Delta A320, ahead, 450 feet, stopped.",
+            "t=3 KLM A320 on your route, taxiway A, 350 feet ahead, stopped.",
+            "t=5 [INT] Stop, British Airways A320 very close, ahead, 50 feet.",
+            "t=8 [INT] Stop, Lufthansa A320 very close, ahead and to the left, 50 feet.",
+            "t=9 Delta A320, ahead, 250 feet, stopped.",
         }, h.Transcript);
     }
 
@@ -874,7 +886,7 @@ public class GroundTrafficMonitorRuleTests
         h.Sim.Traffic.Add(Ac(1, 3000 - 240 * Ft, RunwayNorthM, 0, "British Airways", "BAW1", headingDeg: 270));
         h.Sim.Traffic.Add(Ac(2, Threshold27EastM + 1852, RunwayNorthM, 140, "Delta", "DAL2", headingDeg: 270,
             onGround: false, altitudeFt: 300));                               // 1.0 nm final to 27
-        var lufthansa = Ac(3, 3000 - 200 * Ft, RunwayNorthM + 30, 0, "Lufthansa", "DLH3", headingDeg: 270);
+        var lufthansa = Ac(3, 3000 - 150 * Ft, RunwayNorthM + 30, 0, "Lufthansa", "DLH3", headingDeg: 270);
         for (int s = 1; s <= 10; s++)
         {
             if (s == 4) h.Sim.Traffic.Add(lufthansa);
@@ -883,9 +895,9 @@ public class GroundTrafficMonitorRuleTests
 
         Assert.Equal(new[]
         {
-            "t=1 [INT] Stop, British Airways A320 very close, ahead, 250 feet.",
-            "t=4 [INT] Stop, Lufthansa A320 very close, ahead and to the right, 200 feet.",
-            "t=7 [INT] Runway 27: British Airways A320 on the runway, stopped, ahead, 250 feet. "
+            "t=1 [INT] Stop, British Airways A320 very close, ahead, 50 feet.",
+            "t=4 [INT] Stop, Lufthansa A320 very close, ahead and to the right, 50 feet.",
+            "t=7 [INT] Runway 27: British Airways A320 on the runway, stopped, ahead, 50 feet. "
                 + "Delta A320 on final runway 27, 1.0 miles.",
         }, h.Transcript);
     }

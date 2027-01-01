@@ -344,6 +344,17 @@ Then wire it into the code every aircraft shares (search for an existing aircraf
 
 **Step 5:** Test - build, launch, select aircraft from menu
 
+Then audit the aircraft's shape for the ground-traffic monitor ([TRF-22]). Every distance the monitor speaks is the gap to the outline of the installed model, measured at run time, so there is nothing to build; but most add-ons measured wrong, or not at all, until the reader was changed for them. On a PC that has the aircraft installed:
+
+```bash
+dotnet run --project tools/TrafficModelAudit -c Release -p:Platform=x64 -- --package <a word of its package folder> --all
+```
+
+- Every model of it is listed `OK`, or `VARIANT` for a reason of the model's own making (winglets); never `UNREADABLE`, `NO-FILE` or `NOT USED`.
+- Read each of its `NOTES` lines: a part left out usually sits inside the outline, where length and span cannot show it.
+- Its ICAO type has a row in `GroundTrafficAircraftSizes` and a name in `GroundTrafficLogic.TypeNames.cs`.
+- In the simulator, `ground_traffic.log` then holds `ev=own-size src=Model` with the aircraft's own nose, tail and half span.
+
 **Step 6:** Docs and rules, so the next person (and Claude) finds what you learned
 
 - Write `docs/<aircraft>.md`: transports, panel map, what is measured and how.

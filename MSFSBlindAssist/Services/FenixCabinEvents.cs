@@ -33,10 +33,30 @@ public sealed record FenixCabinEvent(string Kind, string Text, string? LineKey =
 /// summary its doors already had as its baseline. Cautions: the Status page's "Cautions:"
 /// items (<see cref="FenixCabinLines.StatusCautions"/>), each said once when it appears, nothing when it
 /// clears; a text that changes ("LAV A" to "LAV A, LAV D") is a new caution.</para>
+/// <para>The ground state: the waste-level caution shows on the ground only, and the FAP (and the Cabin
+/// window) show it at touchdown. Said then, its sentence would sit in the speech queue ahead of the landing
+/// roll's callouts, and a bounce would say it twice. So the announcements go by a ground state that has
+/// lasted: the first known one at once, then on the ground after <see cref="GroundHoldPolls"/> polls in a
+/// row and airborne after <see cref="AirborneHoldPolls"/>. With the tank above 30 percent the caution is
+/// said about a minute after landing, once, and a level that passes 30 percent at the gate is said at
+/// once. A level that passes 30 percent in the few seconds after liftoff, before the airborne hold is
+/// over, is still said.</para>
 /// </remarks>
 public sealed class FenixCabinEvents
 {
     private const string CautionPrefix = "Cabin caution: ";
+
+    /// <summary>
+    /// How many polls in a row must read the aircraft on the ground before the announcements take it as on the
+    /// ground: one poll a second, so a minute, which is past the flare, the landing roll and a touch-and-go.
+    /// </summary>
+    public const int GroundHoldPolls = 60;
+
+    /// <summary>
+    /// How many polls in a row must read the aircraft off the ground before the announcements take it as
+    /// airborne: more than a bump on the roll, far less than a flight.
+    /// </summary>
+    public const int AirborneHoldPolls = 5;
 
     // The last known value of every cabin name: a value that is not known never replaces one.
     private readonly FenixCabinData _known = new();
@@ -46,6 +66,10 @@ public sealed class FenixCabinEvents
     // The last known slides summary (true all armed), and the passenger doors it was taken over.
     private bool? _slides;
     private IReadOnlyList<string>? _slideDoors;
+    // The ground state the announcements go by (null until one is known), and how many polls in a row have
+    // read the other one.
+    private bool? _ground;
+    private int _groundRun;
 
     /// <summary>
     /// Takes one poll and returns what to say for it, in this order: the passenger doors in the FAP's order,
@@ -63,6 +87,7 @@ public sealed class FenixCabinEvents
         foreach (string name in FenixCabinNames.All)
         {
             FenixDataValue value = poll.Get(name);
+            if (string.Equals(name, FenixCabinNames.OnGround, StringComparison.Ordinal)) value = SteadyGround(value);
             FenixDataValue known = _known.Get(name);
             before.Apply(name, known.IsKnown ? known : value);
             if (value.IsKnown) _known.Apply(name, value);
@@ -75,6 +100,26 @@ public sealed class FenixCabinEvents
         AddSlides(events, before, after, layout);
         AddCautions(events, before, after, layout);
         return events.AsReadOnly();
+    }
+
+    // The on-ground value the announcements take from this poll's: the value itself while it agrees with the
+    // state they go by, or once it has differed for the whole hold (GroundHoldPolls to be on the ground,
+    // AirborneHoldPolls to be airborne); until then Unknown, so the last state stays. The first known state
+    // holds at once (a baseline says nothing anyway). A value that is not a Bool passes as it is and neither
+    // counts toward a hold nor restarts it.
+    private FenixDataValue SteadyGround(FenixDataValue value)
+    {
+        if (value.Kind != FenixValueKind.Bool) return value;
+        if (_ground is not bool steady || steady == value.Bool)
+        {
+            _ground = value.Bool;
+            _groundRun = 0;
+            return value;
+        }
+        if (++_groundRun < (value.Bool ? GroundHoldPolls : AirborneHoldPolls)) return FenixDataValue.Unknown;
+        _ground = value.Bool;
+        _groundRun = 0;
+        return value;
     }
 
     private static void AddDoors(List<FenixCabinEvent> events, FenixCabinData before, FenixCabinData after, FenixCabinLayout layout)

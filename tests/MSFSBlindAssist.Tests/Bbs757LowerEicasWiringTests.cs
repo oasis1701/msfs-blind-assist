@@ -15,14 +15,14 @@ namespace MSFSBlindAssist.Tests;
 
 public class Bbs757LowerEicasWiringTests
 {
-    private static Bbs757DisplayMonitor<Bbs757LowerEicasLayout, Bbs757LowerEicasReading> LowerMonitor(BBS757Definition def) =>
-        def.Displays.Monitors.OfType<Bbs757DisplayMonitor<Bbs757LowerEicasLayout, Bbs757LowerEicasReading>>().Single();
+    private static DisplayMonitor<Bbs757LowerEicasLayout, Bbs757LowerEicasReading> LowerMonitor(BBS757Definition def) =>
+        def.Displays.Monitors.OfType<DisplayMonitor<Bbs757LowerEicasLayout, Bbs757LowerEicasReading>>().Single();
 
     // Starts every monitor without its WinForms timer (the tests never tick them).
-    private static void StartWithoutTimer(IBbs757DisplayMonitor monitor, IBbs757DisplayEnvironment env)
+    private static void StartWithoutTimer(IDisplayMonitor monitor, IDisplayEnvironment env)
     {
-        if (monitor is Bbs757DisplayMonitor<Bbs757LowerEicasLayout, Bbs757LowerEicasReading> lower) lower.Start(env, startTimer: false);
-        else if (monitor is Bbs757DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading> fma) fma.Start(env, startTimer: false);
+        if (monitor is DisplayMonitor<Bbs757LowerEicasLayout, Bbs757LowerEicasReading> lower) lower.Start(env, startTimer: false);
+        else if (monitor is DisplayMonitor<Bbs757FmaLayout, Bbs757FmaReading> fma) fma.Start(env, startTimer: false);
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public class Bbs757LowerEicasWiringTests
         var vars = def.GetVariables();
 
         Assert.Empty(LowerMonitor(def).SimInputs);
-        IBbs757DisplayReader<Bbs757LowerEicasLayout, Bbs757LowerEicasReading> reader = new Bbs757LowerEicasDisplay();
+        IDisplayReader<Bbs757LowerEicasLayout, Bbs757LowerEicasReading> reader = new Bbs757LowerEicasDisplay();
         Assert.Empty(reader.SimInputs);
         foreach (string gone in new[] { "BBS757_LOWER_EICAS_N2_1", "BBS757_LOWER_EICAS_N2_2", "BBS_ECAM_Mode" })
             Assert.DoesNotContain(BBS757Definition.DisplayInputCopyPrefix + gone, vars.Keys);
