@@ -380,6 +380,13 @@ public interface IAircraftDefinition
     bool? IsAutopilotEngaged(SimConnect.SimConnectManager simConnect);
 
     /// <summary>
+    /// Whether the autopilot flies the aircraft, which ends the hand fly mode takeoff assist started
+    /// (<c>HandFlyAutoEnd</c>). The same as <c>IsAutopilotEngaged</c> except on the 737s, where CWS is an
+    /// engaged autopilot the auto-engage must not press over, while the pilot still steers with the yoke.
+    /// </summary>
+    bool? IsAutopilotFlying(SimConnect.SimConnectManager simConnect);
+
+    /// <summary>
     /// Minimum time (ms) the universal auto-engage waits after an attempt, a press or a wait for a
     /// reading, before trying again or giving up. 0 = retry every tick (the stock, idempotent
     /// <c>AUTOPILOT_ON</c>). An aircraft whose engage is a TOGGLE and whose engaged state reaches the

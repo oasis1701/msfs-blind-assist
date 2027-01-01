@@ -12,6 +12,9 @@ public partial class MainForm
 {
     private MSFSBlindAssist.Automation.UniversalAutomationService universalAutomation = null!;
     private System.Windows.Forms.Timer _universalAutomationTimer = null!;
+
+    /// <summary>The hand fly mode takeoff assist starts at liftoff ends once the autopilot flies.</summary>
+    private readonly Services.HandFlyAutoEnd _handFlyAutoEnd = new();
     // The latest FO_ALTITUDE_AGL, FO_GEAR_HANDLE and FO_AIRSPEED_IAS answers (MainForm.Announcers.cs),
     // NaN while not read. They are read only while an auto feature is on, so they are dropped (NaN)
     // whenever none is: a value left from earlier in the flight once lowered the gear above its limit
@@ -54,6 +57,8 @@ public partial class MainForm
         _universalAutomationTimer.Tick += (_, _) =>
         {
             if (!simConnectManager.IsConnected) return;
+            if (_handFlyAutoEnd.Update(handFlyManager.IsActive, () => currentAircraft?.IsAutopilotFlying(simConnectManager)))
+                handFlyManager.EndForAutopilot();
             var s = SettingsManager.Current;
             universalAutomation.AutoGearUpEnabled       = s.FOAutoGearUpEnabled;
             universalAutomation.AutoGearDownEnabled     = s.FOAutoGearDownEnabled;
@@ -61,9 +66,10 @@ public partial class MainForm
             universalAutomation.AutoApEngageAltitudeAgl = s.FOAutoApEngageAltitudeAgl;
             // The current aircraft's own engage floor, press spacing and wait flag (also pushed on a switch).
             PushUniversalAircraftLimits();
-            if (!universalAutomation.AnyEnabled)
+            if (!universalAutomation.AnyEnabled || !simConnectManager.FlightRunning)
             {
-                // Zero SimConnect load when disabled, and nothing kept that would be stale on re-enable.
+                // Zero SimConnect load when disabled or without a flight ([SIM-22]), and nothing kept that would
+                // be stale on re-enable.
                 _universalLatestAgl = double.NaN;
                 _universalLatestGearHandle = double.NaN;
                 _universalLatestIas = double.NaN;
@@ -125,6 +131,7 @@ public partial class MainForm
     /// First Officer window. Gated inside the service by the per-feature settings.</summary>
     private void OnUniversalAircraftPosition(object? sender, SimConnect.SimConnectManager.AircraftPosition pos)
     {
+        if (!simConnectManager.FlightRunning) return;
         universalAutomation.Update(pos.Altitude, pos.VerticalSpeedFPM, _universalLatestAgl, pos.SimOnGround >= 0.5,
             _universalLatestIas);
     }

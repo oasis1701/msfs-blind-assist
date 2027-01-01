@@ -515,7 +515,7 @@ public class HandFlyPanel : UserControl, ISettingsPanel
             Location = new Point(20, 890),
             Size = new Size(450, 25),
             AccessibleName = "Auto-activate Hand Fly on takeoff",
-            AccessibleDescription = "When enabled, shortly after the aircraft lifts off, if Takeoff Assist is active it is turned off and Hand Fly mode turns on automatically, so you don't have to switch manually at rotation. If you already activated Hand Fly yourself, only Takeoff Assist is turned off. Liftoffs without Takeoff Assist are unaffected."
+            AccessibleDescription = "When enabled, shortly after the aircraft lifts off, if Takeoff Assist is active it is turned off and Hand Fly mode turns on automatically, so you don't have to switch manually at rotation. If you already activated Hand Fly yourself, only Takeoff Assist is turned off. A Hand Fly mode turned on this way ends by itself once the autopilot is engaged, on every aircraft except the BlueBird 757. Liftoffs without Takeoff Assist are unaffected."
         };
 
         // Rollout centerline tone: a destination runway or a landing exit arms the landing assist's

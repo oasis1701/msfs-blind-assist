@@ -209,7 +209,7 @@ For about five seconds after connecting, BA holds back its automatic announcemen
 
 If you press a hotkey before BA has finished connecting, you hear *"Not connected to simulator, please wait"*.
 
-If the simulator closes or the connection drops, BA says *"Disconnected from simulator"* and goes back to looking for it. When you load a flight again, it reconnects by itself.
+If the simulator closes or the connection drops, BA says *"Disconnected from simulator"* and goes back to looking for it. When you load a flight again, it reconnects by itself. If only the connection dropped and your flight is still running, taxi and docking guidance, takeoff assist, hand fly and visual guidance go silent and carry on by themselves once BA is connected again.
 
 ## Choosing Your Aircraft {#gs-aircraft}
 

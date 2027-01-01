@@ -560,8 +560,8 @@ public partial class SimConnectManager
         // "fixed defs" bumped 20->33 (2026-07, SC-12): the 13 hotkey readout defs (altitude/
         // airspeed/VS/mach/bank/pitch/OAT/squawk/heading) are now registered ONCE and permanently,
         // instead of being ephemeral request-time-only defs that this rough total never counted.
-        // 33->35 (2026-10): the sim-state slew and sim rate defs (RegisterSimStateDefinitions).
-        int totalDefs = registeredCount + 5 /*continuous batches*/ + 35 /*fixed defs, approx*/;
+        // 33->36 (2026-12): the sim-state slew, sim rate and camera defs (RegisterSimStateDefinitions).
+        int totalDefs = registeredCount + 5 /*continuous batches*/ + 36 /*fixed defs, approx*/;
         string regSummary = $"[Registration] aircraft={CurrentAircraft?.GetType().Name} individualDefs={registeredCount} batchCovered={batchCoveredCount} capped={cappedCount} approxTotalDefs~{totalDefs} (SimConnect ceiling ~1000)";
         Log.Debug("SimConnect", regSummary);
         if (cappedCount > 0)

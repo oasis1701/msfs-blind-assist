@@ -334,6 +334,9 @@ public partial class MainForm : Form
     // ground-only Where-Am-I lookup so it doesn't report a phantom "Taxiway B"
     // while cruising over the airport.
     private bool _lastOnGround = true;
+    private readonly MSFSBlindAssist.Services.GroundStateGate _groundStateGate = new();
+    private bool _flightBegins;   // while the state a flight begins with is taken (BeginFlightGroundState)
+    private (double Latitude, double Longitude)? _lastGuidancePosition;   // the last one ground guidance took (GuidanceHeld)
 
     private LandingExitForm? landingExitForm;
 
@@ -767,6 +770,7 @@ public partial class MainForm : Form
         // Likewise the 757's, for the engine type its first section list follows.
         if (currentAircraft is BBS757Definition startupBbs757) startupBbs757.Attach(simConnectManager);
         simConnectManager.ConnectionStatusChanged += OnConnectionStatusChanged;
+        simConnectManager.ConnectedLineChanged += (_, line) => statusLabel.Text = line; // on the UI thread, as every SimConnect answer
         // A calc path that never came up is a DEGRADED session on FBW aircraft — overhead
         // switches can silently revert and the FCU can ignore commands. Say so once, rather
         // than let the pilot find it one dead control at a time (which is what happened for
@@ -788,6 +792,7 @@ public partial class MainForm : Form
         simConnectManager.AircraftIcaoTypeDetected += OnAircraftIcaoTypeDetected;
         simConnectManager.AircraftLoaded += OnAircraftLoaded;
         simConnectManager.SimStateChanged += OnSimStateChanged;
+        simConnectManager.FlightLeft += OnFlightLeft;
         simConnectManager.SimRateChanged += OnSimRateChanged;
         simConnectManager.ConnectionLost += OnConnectionLost;
 
@@ -1242,7 +1247,7 @@ public partial class MainForm : Form
             // sweep stores the trio.
             Services.AudioOutputRouter.Shared.RequestBaselineSweep();
 
-            simConnectManager.Connect();
+            simConnectManager.StartConnecting();
         };
         connectTimer.Start();
     }
@@ -1672,7 +1677,7 @@ public partial class MainForm : Form
 
         // Clean up managers and resources
         hotkeyManager?.Cleanup();
-        simConnectManager?.Disconnect();
+        simConnectManager?.Shutdown();
         announcer?.Cleanup();
 
         // The router owns an IMMNotificationClient COM registration and a background worker;

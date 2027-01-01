@@ -107,6 +107,9 @@ public partial class TaxiGuidanceManager : IDisposable
         _steeringToneSuppressed = suppressed;
     }
 
+    /// <summary>The frames ended with the connection: the tone is quiet until they come again ([SIM-27]).</summary>
+    public void OnConnectionLost() { lock (_stateLock) _steeringTone.Silence(); }
+
     private bool _dockingActive;
     /// <summary>
     /// True while docking guidance is ENGAGED on the destination gate (its state machine is in

@@ -208,6 +208,16 @@ public sealed class DockingGuidanceManager : IDisposable
         lock (_lock) { _gate = gate; _stopOffset = GsxOffset.Zero; _engageRangeOverrideMetres = null; ResetLocked(); }
     }
 
+    /// <summary>The frames ended with the connection: tone and beeps are quiet until they come again ([SIM-27]).</summary>
+    public void OnConnectionLost()
+    {
+        lock (_lock)
+        {
+            _tone.Silence();
+            _beeper.Update(0, active: false);
+        }
+    }
+
     /// <summary>"left" / "right" / "" — the preferred passenger door side, for jetway orientation.</summary>
     public void SetDoorSide(string side) { lock (_lock) { _doorSide = side ?? ""; } }
 

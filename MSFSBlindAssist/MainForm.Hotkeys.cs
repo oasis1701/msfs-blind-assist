@@ -460,9 +460,7 @@ public partial class MainForm
                 taxiGuidanceManager.HoldShortOfNextClearedRunway();
                 break;
             case HotkeyAction.TaxiStop:
-                taxiGuidanceManager.StopGuidance();
-                dockingGuidanceManager?.SetDestinationGate(null);
-                simConnectManager.StopTaxiGuidanceMonitoring();
+                StopTaxiAndDockingGuidance();
                 announcer.AnnounceImmediate("Taxi guidance stopped.");
                 break;
             case HotkeyAction.TaxiWhereAmI:
@@ -671,6 +669,8 @@ public partial class MainForm
         }
         else
         {
+            _handFlyAutoEnd.Stopped();   // turned on again, it is the pilot's own
+
             // Stop monitoring
             simConnectManager.StopHandFlyMonitoring();
 

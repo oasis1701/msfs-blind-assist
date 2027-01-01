@@ -27,9 +27,17 @@ public sealed class A350ModuleWatchdog
     private bool _stopped;
 
     /// <summary>One look, at a batch end: the heartbeat, the sim's clock (seconds) and the wall clock (ms); the sentence to
-    /// say, or null. A changed heartbeat, or the sim's clock gone back (a flight load), starts the watch again.</summary>
-    public string? Observe(double? heartbeat, double? simSeconds, long wallMs)
+    /// say, or null. A changed heartbeat, or the sim's clock gone back (a flight load), starts the watch again. With no
+    /// flight running nothing is watched: at MSFS 2024's main menu the module is gone, but its last heartbeat and a clock
+    /// that runs on are still served, and the pilot who had just left the flight was told its module had stopped
+    /// (2026-12-24).</summary>
+    public string? Observe(double? heartbeat, double? simSeconds, long wallMs, bool flightRunning = true)
     {
+        if (!flightRunning)
+        {
+            Reset();
+            return null;
+        }
         if (heartbeat is not double beat || simSeconds is not double sim)
             return null;
         if (_beat != beat || sim < _beatSimTime)

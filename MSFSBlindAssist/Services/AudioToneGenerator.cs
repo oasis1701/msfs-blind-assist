@@ -103,6 +103,9 @@ public class AudioToneGenerator : IDisposable
     /// Lock-free by contract — see the field comment.</summary>
     internal bool HasDeviceOverride => lastDeviceIdOverride != null;
 
+    /// <summary>The volume last asked for, whether or not a device plays it.</summary>
+    internal double CommandedVolume => Volatile.Read(ref lastVolume);
+
     /// <summary>
     /// The router is injectable so tests and future per-feature routing can supply their own;
     /// it defaults to the process-wide instance so the existing construction sites stay

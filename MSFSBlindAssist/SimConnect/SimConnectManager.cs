@@ -45,6 +45,8 @@ public partial class SimConnectManager
 
     // Events
     public event EventHandler<string>? ConnectionStatusChanged;
+    /// <summary>The status line for the aircraft loaded now, on a connection that is already complete: shown, never spoken.</summary>
+    public event EventHandler<string>? ConnectedLineChanged;
     public event EventHandler<string>? SimulatorVersionDetected;
     public event EventHandler<SimVarUpdateEventArgs>? SimVarUpdated;
 
@@ -193,7 +195,7 @@ public partial class SimConnectManager
     // Connection state
     public bool IsConnected { get; private set; }
     public bool IsFullyConnected { get; private set; } // Set to true after aircraft detection completes
-    public double AircraftWingSpan { get; private set; } // Wing span in feet, populated on connect
+    public double AircraftWingSpan { get; private set; } // Wing span in feet, taken on connect and as another aircraft loads
 
     /// <summary>
     /// GSX's own <c>L:FSDT_GSX_COUATL_STARTED</c>, read over the main SimConnect
@@ -448,6 +450,7 @@ public partial class SimConnectManager
     // Aircraft connection announcement - wait for both aircraft info and ATC data
     private AircraftInfo? pendingAircraftInfo = null;
     private bool atcDataReceived = false;
+    private string _identityAtcModel = "";   // the ATC MODEL the identity was last taken with (TakeIdentity)
 
     // Simulator version detection
     public string DetectedSimulatorVersion { get; private set; } = "Unknown";
@@ -524,6 +527,8 @@ public partial class SimConnectManager
         // Airspeed, flaps, gear and wind, every second while visual guidance runs, for its flight
         // recording only (RequestVisualGuidanceAircraftState).
         REQUEST_VISUAL_GUIDANCE_STATE = 356,
+        // CAMERA STATE as it changes (SimConnectManager.SimState.cs): whether a flight runs. Not the camera read (341-348).
+        REQUEST_CAMERA_STATE = 357,
         // FO background data requests — NOT announced by HandleSpecialAnnouncements
         REQUEST_FO_ALTITUDE_AGL  = 380,
         REQUEST_FO_AIRSPEED_IAS  = 381,
@@ -547,6 +552,7 @@ public partial class SimConnectManager
         REQUEST_GROUND_TRAFFIC = 600,
         // Aircraft-specific InputEvent (B:) catalog enumeration.
         REQUEST_ENUMERATE_INPUT_EVENTS = 700,
+        REQUEST_CONNECTION_CHECK = 701,   // DropIfConnectionDead's question; its answer has no handler
         // Individual variable requests start from 1000
         INDIVIDUAL_VARIABLE_BASE = 1000
     }
@@ -628,6 +634,7 @@ public partial class SimConnectManager
         DEF_GLIDESLOPE_NEEDLE_4 = 355,
         // Airspeed, flaps, gear and wind for visual guidance's flight recording (see REQUEST_VISUAL_GUIDANCE_STATE).
         DEF_VISUAL_GUIDANCE_STATE = 356,
+        DEF_CAMERA_STATE = 357,
         // FO background data definitions — paired with REQUEST_FO_* IDs, NOT announced
         DEF_FO_ALTITUDE_AGL = 380,
         DEF_FO_AIRSPEED_IAS = 381,
@@ -1000,10 +1007,13 @@ public partial class SimConnectManager
 
     public void Connect()
     {
+        _connecting = true;
+        _checkAfterConnect = false;
         try
         {
             simConnect = new Microsoft.FlightSimulator.SimConnect.SimConnect("FBWBA", windowHandle, WM_USER_SIMCONNECT, null, 0);
-            IsConnected = true;  // Set IMMEDIATELY so StartContinuousMonitoring() can run
+            _guidanceStreams.ConnectionOpened();
+            IsConnected = true; // Set IMMEDIATELY so StartContinuousMonitoring() can run
             reconnectTimer.Stop();
 
             SetupDataDefinitions();
@@ -1072,13 +1082,74 @@ public partial class SimConnectManager
 
             reconnectTimer.Start();
         }
+        finally
+        {
+            _connecting = false;
+        }
+        if (_checkAfterConnect) DropIfConnectionDead();
     }
 
-    private void ReconnectTimer_Tick(object? sender, EventArgs e)
+    // Connect pumps window messages while it sets the connection up; a read failing in there is looked into once it is done.
+    private bool _connecting, _checkAfterConnect;
+
+    private bool _disconnecting, _closing, _messageSkipped;
+
+    /// <summary>
+    /// Looks for the simulator now and every 5 seconds until there is one. The first look runs off the UI thread like the
+    /// later ones, so a start with no simulator running does not freeze the window either.
+    /// </summary>
+    public void StartConnecting()
     {
-        if (!IsConnected)
+        reconnectTimer.Start();
+        ReconnectTimer_Tick(this, EventArgs.Empty);
+    }
+
+    /// <summary>The last disconnect, when the app closes: nothing looks for the simulator after it.</summary>
+    public void Shutdown()
+    {
+        _closing = true;
+        Disconnect();
+    }
+
+    private bool _askingForSim;
+
+    // Every 5 seconds while there is no connection. Opening SimConnect with no simulator running takes about 0.4 s to
+    // fail, and on the UI thread that froze the window: every 5 seconds the lists and panels did not answer the
+    // screen reader (measured 2026-12-22: an arrow key's speech 400 ms late instead of 22). So a throwaway connection
+    // asks first, off the UI thread, and Connect runs only once a simulator has answered.
+    private async void ReconnectTimer_Tick(object? sender, EventArgs e)
+    {
+        if (IsConnected || _askingForSim) return;
+        _askingForSim = true;
+        bool answered;
+        try
         {
-            Connect();
+            answered = await Task.Run(SimulatorAnswers);
+        }
+        finally
+        {
+            _askingForSim = false;
+        }
+        // The timer is stopped while Disconnect cleans up, and for good by Shutdown.
+        if (answered && !IsConnected && reconnectTimer.Enabled) Connect();
+    }
+
+    private static bool SimulatorAnswers()
+    {
+        try
+        {
+            using var probe = new Microsoft.FlightSimulator.SimConnect.SimConnect("FBWBA probe", IntPtr.Zero, 0, null, 0);
+            return true;
+        }
+        catch (COMException)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            // Not "no simulator": Connect says what is wrong.
+            Log.Debug("SimConnect", $"Probe failed: {ex.GetType().Name}: {ex.Message}");
+            return true;
         }
     }
 
@@ -1137,20 +1208,24 @@ public partial class SimConnectManager
     {
         if (m.Msg == WM_USER_SIMCONNECT && simConnect != null)
         {
-            // Never dispatch ReceiveMessage() reentrantly (see _inReceiveMessage). A DoEvents()
+            // Never dispatch ReceiveMessage() reentrantly (see SimConnectDispatchInProgress). A DoEvents()
             // pump can land us back here while an outer ReceiveMessage() is still on the stack;
             // skipping leaves the data queued for the next clean pump rather than corrupting the
             // marshalling buffer.
-            if (SimConnectDispatchInProgress) return;
+            if (SimConnectDispatchInProgress) { _messageSkipped = true; return; }
             SimConnectDispatchInProgress = true;
+            // A skipped message may have been the only one a crash sends, so it is looked into as a failed read is.
+            bool readFailed = false;
+            _messageSkipped = false;
             try
             {
                 simConnect.ReceiveMessage();
             }
             catch (COMException ex)
             {
-                // SimConnect disposed or MSFS closed - log and ignore
-                Log.Debug("SimConnect", $"SimConnect ReceiveMessage COM exception (expected during disconnect): {ex.Message}");
+                // MSFS crashed, or a handler's own call failed: DropIfConnectionDead tells them apart
+                readFailed = true;
+                Log.Debug("SimConnect", $"SimConnect ReceiveMessage COM exception: {ex.Message}");
             }
             catch (NullReferenceException ex)
             {
@@ -1166,6 +1241,28 @@ public partial class SimConnectManager
             {
                 SimConnectDispatchInProgress = false;
             }
+            if (readFailed || _messageSkipped) DropIfConnectionDead();
+        }
+    }
+
+    // A simulator that crashes or is ended sends no quit message (OnRecvQuit): the pipe breaks, this one window message
+    // comes, its read fails, and no other follows. Ignoring it left the app "connected" for good: nothing said, every
+    // later request failing, no reconnect when the simulator ran again (measured 2026-12-24). One failed read does not
+    // prove that, since a handler's own failed call surfaces from ReceiveMessage too, so a second call on this same
+    // connection decides: it fails at once when the pipe is gone. [SIM-25]
+    private void DropIfConnectionDead()
+    {
+        if (_connecting) { _checkAfterConnect = true; return; }
+        if (_disconnecting) return;
+        if (simConnect is not { } connection || !IsConnected) return;
+        try
+        {
+            connection.RequestSystemState(DATA_REQUESTS.REQUEST_CONNECTION_CHECK, "Sim");
+        }
+        catch (COMException)
+        {
+            Log.Info("SimConnect", "The simulator went away without a quit message: disconnecting");
+            Disconnect();
         }
     }
 
@@ -1335,10 +1432,32 @@ public partial class SimConnectManager
 
     public void Disconnect()
     {
+        // Its pump can dispatch another failed read or the quit message, which would run it inside itself: the inner run
+        // would clear simConnect and the outer one then fail on it.
+        if (_disconnecting) return;
+        _disconnecting = true;
+        try
+        {
+            DisconnectNow();
+        }
+        finally
+        {
+            _disconnecting = false;
+        }
+    }
+
+    private void DisconnectNow()
+    {
+        bool closing = _closing;
         // Stop reconnect timer first to prevent it from firing during cleanup
         reconnectTimer.Stop();
         _detectRetryTimer.Stop();
         Log.Debug("SimConnect", "Reconnect timer stopped");
+
+        // Half an answer (a title without its ATC model) goes with its connection: the next one's retries would complete it with the last
+        // session's aircraft while the simulator still starts ([SIM-23]). The identity itself stays.
+        pendingAircraftInfo = null;
+        atcDataReceived = false;
 
         // Disconnect MobiFlight WASM module
         if (mobiFlightWasm != null)
@@ -1507,6 +1626,9 @@ public partial class SimConnectManager
 
         _ownAircraft.Reset();   // the next connection may hand the user aircraft a different object id
 
+        // The app closed while this pumped messages (Alt+F4 in the half second after a crash): its window and speech are gone.
+        if (_closing && !closing) return;
+
         if (hadHandle) ConnectionLost?.Invoke(this, EventArgs.Empty);   // every drop; nothing to lose otherwise
 
         // Only announce disconnection if we were previously connected
@@ -1523,8 +1645,8 @@ public partial class SimConnectManager
 
         // Restart reconnect timer AFTER cleanup is complete (we stopped it at the beginning)
         // This prevents race conditions during cleanup while still enabling auto-reconnect
-        reconnectTimer.Start();
-        Log.Debug("SimConnect", "Disconnect complete - reconnect timer restarted");
+        if (!_closing) reconnectTimer.Start();
+        Log.Debug("SimConnect", "Disconnect complete");
     }
 
     private enum EVENTS

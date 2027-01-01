@@ -743,6 +743,19 @@ public class HotkeyManager : IDisposable
             return false;
         }
 
+        /// <summary>Output mode's own H, V, Q, S, A, D, F and B: hand fly's quick keys hold them while it is on.</summary>
+        private void RegisterOutputKeysSharedWithHandFly()
+        {
+            RegisterHotKey(windowHandle, HOTKEY_ALTITUDE_AGL, MOD_NONE, 0x51); // Q (Altitude AGL)
+            RegisterHotKey(windowHandle, HOTKEY_VERTICAL_SPEED, MOD_NONE, 0x56); // V (Vertical Speed)
+            RegisterHotKey(windowHandle, HOTKEY_HEADING_MAGNETIC, MOD_NONE, 0x48); // H (Magnetic Heading)
+            RegisterHotKey(windowHandle, HOTKEY_AIRSPEED_IND, MOD_NONE, 0x53); // S (Airspeed Indicated)
+            RegisterHotKey(windowHandle, HOTKEY_ALTITUDE_MSL, MOD_NONE, 0x41); // A (Altitude MSL)
+            RegisterHotKey(windowHandle, HOTKEY_DISTANCE_TO_DEST, MOD_NONE, 0x44); // D (Distance to Destination)
+            RegisterHotKey(windowHandle, HOTKEY_FUEL_QUANTITY, MOD_NONE, 0x46); // F (Fuel Quantity)
+            RegisterHotKey(windowHandle, HOTKEY_ALTIMETER, MOD_NONE, 0x42); // B (Altimeter)
+        }
+
         private void ActivateOutputHotkeyMode()
         {
             outputHotkeyModeActive = true;
@@ -754,16 +767,9 @@ public class HotkeyManager : IDisposable
             RegisterHotKey(windowHandle, HOTKEY_FCU_VSFPA, MOD_SHIFT, 0x56); // Shift+V (FCU VS/FPA)
 
             // Register new hotkeys without modifiers
-            // Skip H, V, Q, S, A, D if hand fly hotkeys are active (to prevent conflicts)
+            // Skip H, V, Q, S, A, D, F, B if hand fly hotkeys are active (to prevent conflicts)
             if (!handFlyHotkeysActive)
-            {
-                RegisterHotKey(windowHandle, HOTKEY_ALTITUDE_AGL, MOD_NONE, 0x51); // Q (Altitude AGL)
-                RegisterHotKey(windowHandle, HOTKEY_VERTICAL_SPEED, MOD_NONE, 0x56); // V (Vertical Speed)
-                RegisterHotKey(windowHandle, HOTKEY_HEADING_MAGNETIC, MOD_NONE, 0x48); // H (Magnetic Heading)
-                RegisterHotKey(windowHandle, HOTKEY_AIRSPEED_IND, MOD_NONE, 0x53); // S (Airspeed Indicated)
-                RegisterHotKey(windowHandle, HOTKEY_ALTITUDE_MSL, MOD_NONE, 0x41); // A (Altitude MSL)
-                RegisterHotKey(windowHandle, HOTKEY_DISTANCE_TO_DEST, MOD_NONE, 0x44); // D (Distance to Destination)
-            }
+                RegisterOutputKeysSharedWithHandFly();
             RegisterHotKey(windowHandle, HOTKEY_AIRSPEED_TRUE, MOD_NONE, 0x54); // T (Airspeed True)
             RegisterHotKey(windowHandle, HOTKEY_GROUND_SPEED, MOD_NONE, 0x47); // G (Ground Speed)
             RegisterHotKey(windowHandle, HOTKEY_MACH_SPEED, MOD_NONE, 0x4D); // M (Mach Speed)
@@ -790,10 +796,8 @@ public class HotkeyManager : IDisposable
             RegisterHotKey(windowHandle, HOTKEY_SPEED_VFE, MOD_SHIFT, 0x36);     // Shift+6 (V FE Speed)
             RegisterHotKey(windowHandle, HOTKEY_FIRST_OFFICER, MOD_SHIFT, 0x43); // Shift+C (First Officer window)
             RegisterHotKey(windowHandle, HOTKEY_CHECKLIST_ECL, MOD_CONTROL | MOD_SHIFT, 0x43); // Ctrl+Shift+C (A380 live ECL)
-            RegisterHotKey(windowHandle, HOTKEY_FUEL_QUANTITY, MOD_NONE, 0x46);  // F (Fuel Quantity)
             RegisterHotKey(windowHandle, HOTKEY_FLAPS, MOD_NONE, 0x4C);          // L (Flaps)
             RegisterHotKey(windowHandle, HOTKEY_GEAR, MOD_SHIFT, 0x47);          // Shift+G (Gear)
-            RegisterHotKey(windowHandle, HOTKEY_ALTIMETER, MOD_NONE, 0x42);      // B (Altimeter)
             RegisterHotKey(windowHandle, HOTKEY_GROSS_WEIGHT_KG, MOD_SHIFT, 0x57); // Shift+W (Gross Weight KG)
             RegisterHotKey(windowHandle, HOTKEY_WAYPOINT_INFO, MOD_NONE, 0x57);  // W (Waypoint Info)
             RegisterHotKey(windowHandle, HOTKEY_ND_WAYPOINT, MOD_CONTROL, 0x57); // Ctrl+W (FBW ND TO-waypoint info)
@@ -1202,6 +1206,10 @@ public class HotkeyManager : IDisposable
             }
             handFlyHotkeysActive = false;
             ReleaseQuickAccessHotkeys();
+            // Hand fly can end by itself, with the autopilot (HandFlyAutoEnd), while the pilot is in output mode: its keys
+            // must answer from now on. Visual guidance still holding them answers instead, and Windows refuses these.
+            if (outputHotkeyModeActive)
+                RegisterOutputKeysSharedWithHandFly();
             Log.Debug("Hotkeys", "Hand fly hotkeys: Unregistered successfully");
         }
 
@@ -1237,6 +1245,9 @@ public class HotkeyManager : IDisposable
 
             visualGuidanceHotkeysActive = false;
             ReleaseQuickAccessHotkeys();
+            // It ends by itself too, at touchdown: as for hand fly.
+            if (outputHotkeyModeActive && !handFlyHotkeysActive)
+                RegisterOutputKeysSharedWithHandFly();
             Log.Debug("Hotkeys", "Visual guidance hotkeys: Unregistered successfully");
         }
 

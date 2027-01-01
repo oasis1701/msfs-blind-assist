@@ -932,6 +932,9 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     /// </summary>
     public virtual bool? IsAutopilotEngaged(SimConnect.SimConnectManager simConnect) => null;
 
+    /// <summary>Default: an engaged autopilot flies the aircraft. The 737s override it: CWS does not.</summary>
+    public virtual bool? IsAutopilotFlying(SimConnect.SimConnectManager simConnect) => IsAutopilotEngaged(simConnect);
+
     /// <summary>Default: retry every tick (FO-18's bounded retry), for the stock <c>AUTOPILOT_ON</c>,
     /// which is idempotent. Every aircraft whose engage is a TOGGLE read back no faster than about
     /// once a second overrides it with <see cref="ToggleAutopilotEngageRetryIntervalMs"/> (the PMDG
