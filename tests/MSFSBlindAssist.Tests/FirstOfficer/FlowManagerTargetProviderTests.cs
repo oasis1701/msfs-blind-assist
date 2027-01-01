@@ -253,4 +253,33 @@ public class FlowManagerTargetProviderTests
         Assert.Empty(h.Flows.UnfinishedChecklistItemIds);
         Assert.True(h.Line(FlapsLine).IsChecked);
     }
+
+    // The DA40's standby altimeter: the step, then the Captain reminder that stands in for it.
+    private static FlowStep<FakeState> StandIn()
+    {
+        var step = CaptainStep();
+        step.RunOnlyIfStepSkipped = Flaps;
+        return step;
+    }
+
+    [Fact]
+    public async Task A_stand_in_says_nothing_after_the_step_it_stands_in_for_has_run()
+    {
+        var h = new Harness();
+        h.State.PlannedFlaps = 2;
+        await h.RunAsync(Flow(ProviderStep(), StandIn()));
+
+        Assert.Single(h.Executor.Sent);
+        Assert.Equal(new[] { "Test flow started", "Flaps: takeoff setting", "Test flow complete" }, h.Speech.All.ToArray());
+    }
+
+    [Fact]
+    public async Task A_stand_in_speaks_when_the_step_had_no_value()
+    {
+        var h = new Harness();
+        await h.RunAsync(Flow(ProviderStep(), StandIn()));
+
+        Assert.Empty(h.Executor.Sent);
+        Assert.Contains($"Captain action required: {Reminder}", h.Speech.All);
+    }
 }

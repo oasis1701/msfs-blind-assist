@@ -1,0 +1,58 @@
+---
+paths:
+  - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.Radios.cs"
+  - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.RadioAnnounce.cs"
+  - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.BaroAnnounce.cs"
+  - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.Standby.cs"
+  - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.Autopilot.cs"
+  - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.ApDialogs.cs"
+  - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.Waypoint.cs"
+  - "MSFSBlindAssist/Aircraft/G1000/G1000Waypoints.cs"
+  - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.Units.cs"
+  - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.Hotkeys.cs"
+  - "MSFSBlindAssist/Services/GpsWaypointSequencer.cs"
+  - "tests/MSFSBlindAssist.Tests/**/CowsDA40AutopilotHotkeyTests.cs"
+  - "tests/MSFSBlindAssist.Tests/**/CowsDA40AfcsStatusTests.cs"
+  - "tests/MSFSBlindAssist.Tests/**/CowsDA40BaroSetTests.cs"
+  - "tests/MSFSBlindAssist.Tests/**/CowsDA40CourseSourceTests.cs"
+  - "tests/MSFSBlindAssist.Tests/**/CowsDA40DisplayUnitsTests.cs"
+  - "tests/MSFSBlindAssist.Tests/**/CowsDA40HotkeyC*Tests.cs"
+  - "tests/MSFSBlindAssist.Tests/**/CowsDA40Radio*Tests.cs"
+  - "tests/MSFSBlindAssist.Tests/**/CowsDA40StandbyBaroKnobTests.cs"
+  - "tests/MSFSBlindAssist.Tests/**/GpsWaypointSequencerTests.cs"
+---
+# COWS DA40 radios, altimeters, autopilot and hotkey rules
+
+Full text of each rule: docs/invariants/da40-avionics.md.
+
+- [DA40A-1] The GFC 700 is the WT autopilot: only events its state manager intercepts work (VS is the plain `AP_VS_HOLD`, never `AP_VS_HOLD_ON`/`_OFF`); the ELT is `ELT_SET` 0 ARM / 1 ON; `COWS_KILL_FMA` is a status, never an option. Full: docs/invariants/da40-avionics.md#da40a-1
+- [DA40A-2] The selected altitude counts as SELECTED only through the G1000's own key events: send one `AP_ALT_VAR_INC`, then write the exact value after it lands, or FLC is refused. Full: docs/invariants/da40-avionics.md#da40a-2
+- [DA40A-3] The GFC 700 has no airframe variables: it is stock K: events and stock SimVars plus the G1000's own L:vars, and every write goes through `ExecuteCalculatorCodeUnique`. Full: docs/invariants/da40-avionics.md#da40a-3
+- [DA40A-4] The heading bug, course knob and FD key live on the GFC 700 panel, never copied: two panels showing one knob go stale. Full: docs/invariants/da40-avionics.md#da40a-4
+- [DA40A-5] The GFC 700 pre-flight test (`AFCS_TEST`, `AFCS_PFT`) is announced; pressing AP DISC while it runs fails it. Full: docs/invariants/da40-avionics.md#da40a-5
+- [DA40A-6] COM and NAV take raw hertz (`COM_STBY_RADIO_SET_HZ`, `NAV{n}_STBY_SET_HZ`), never BCD16, which rounds 8.33 channels. Full: docs/invariants/da40-avionics.md#da40a-6
+- [DA40A-7] A failed radio (`failed-instr`) is scanned for, never announced; COM 2 and NAV 2 are on the avionics bus and COM 1/NAV 1 are not, so a lit PFD never disproves an avionics-master cause. Full: docs/invariants/da40-avionics.md#da40a-7
+- [DA40A-8] A key the pilot just pressed is read back over the Coherent socket after a frame, never in the same breath; uneven 8.33 kHz steps (710, 715, 725) are correct. Full: docs/invariants/da40-avionics.md#da40a-8
+- [DA40A-9] A settled knob value uses `AnnounceImmediate`, never `Announce`: it must not queue behind the display window. A value a mode or the CDI moved itself is queued (`SettledValueInterrupts`), never cutting off the press's read-back. Full: docs/invariants/da40-avionics.md#da40a-9
+- [DA40A-10] The standby altimeter reads the mirror `L:STATE_BARO2` and writes the input `L:KOHLSMAN SETTING HG:2` through the calculator; Ctrl+B opens both. Full: docs/invariants/da40-avionics.md#da40a-10
+- [DA40A-11] Both altimeters announce an external change once it settles (`BaroSettleMs`), a value back where it was drops the queued one (`StageBaroValue`), MSFSBA's own writes are skipped for 3 s, and the timer checks `DA40DisabledMonitorVariablesSet` itself. Full: docs/invariants/da40-avionics.md#da40a-11
+- [DA40A-12] The G1000's unit settings (and `baroHpa`) are WT user settings read from the units row; readouts follow them by declared unit, and a gauge band is looked up from the RAW value. Full: docs/invariants/da40-avionics.md#da40a-12
+- [DA40A-13] Nav angle is read and NOT applied: the heading bug and course are written magnetic, so never show true without converting the write side. Full: docs/invariants/da40-avionics.md#da40a-13
+- [DA40A-14] The G1000 has no radio page: tuning is on the PFD bezel, plus FREQ softkeys on the Nearest and WPT pages. Full: docs/invariants/da40-avionics.md#da40a-14
+- [DA40A-15] Ctrl+W and the waypoint-passing call read the stock GPS SimVars the G1000 writes (`GPS WP PREV ID` is the fix just passed); a passing is TO becoming FROM at or above `MinPassingGroundSpeedKnots` (a parked plan edit looks the same), never an ident change, and is announced, never a call made for the pilot. Full: docs/invariants/da40-avionics.md#da40a-15
+- [DA40A-16] `BaseAircraftDefinition` implements no readout hotkeys: each aircraft answers from the cache, and a new readout key is a general action checked against the whole registration table. Full: docs/invariants/da40-avionics.md#da40a-16
+- [DA40A-17] A hotkey reads only what is in the batch cache; never batch a key whose SimVar another batched key shares (`CowsDA40HotkeyCacheTests` scans the source). Full: docs/invariants/da40-avionics.md#da40a-17
+- [DA40A-18] Two `case HotkeyAction.X:` labels on one body is a wasted key (`CowsDA40HotkeyCoverageTests`). Full: docs/invariants/da40-avionics.md#da40a-18
+- [DA40A-19] An Airbus-named hotkey does the equivalent job on the DA40 (Alt+E CAS and engine, Alt+S the MFD's Engine page, Alt+I standby), its values through `TryGetDisplayOverride`, never its own formatting. Full: docs/invariants/da40-avionics.md#da40a-19
+- [DA40A-20] The course is the CDI's: the CRS write picks `GPS_OBS_SET`, `VOR2_SET` or `VOR1_SET` in the sim at write time (`CourseWrite`), and only the CDI's course (`CdiCourseKeys`) speaks on settle, all three until the source is delivered. Full: docs/invariants/da40-avionics.md#da40a-20
+- [DA40A-21] An autopilot selected value moved outside MSFSBA is spoken as the value alone (`ComposeSettled`), on a per-frame feed with `ApSettleMs`; two settling together keep their names, radios always do, and MSFSBA's own setters keep their named confirmation. Full: docs/invariants/da40-avionics.md#da40a-21
+- [DA40A-22] The GFC 700 mode rows are silent and the FMA speaks the modes (`ApModeIsSpokenByFma`); the master and flight director speak only OFF, their controls refresh via `RefreshControlWhenDefHandled`, and modes without AP are the flight director's (DA40G-30). Full: docs/invariants/da40-avionics.md#da40a-22
+- [DA40A-23] A temperature DIFFERENCE renders through `FahrenheitDifferenceText`, scaled by 5/9 and never offset by 32; `TryUnitText` converts absolute readings only. Full: docs/invariants/da40-avionics.md#da40a-23
+- [DA40A-24] VS and FLC sync their target as they engage (`ApTargetSyncedBy`): MSFSBA's press (`NoteOwnApModePress`) and the mode row's OFF-to-ON edge (`NoteApModeRow`, never a repeat) clear that target's own-write mark, so the sync is spoken. Full: docs/invariants/da40-avionics.md#da40a-24
+- [DA40A-25] An autopilot setter records the value it spoke as the last one heard (`MarkApTargetSpoken`), and a value back where the pilot last heard it drops any queued one (`StageRadioValue`): a mode's sync back to the old target is then spoken, never the stale echo. Full: docs/invariants/da40-avionics.md#da40a-25
+- [DA40A-26] A GFC 700 mode press the FMA does not answer by `ApPressCheckMs`, nor on a second read at `ApPressRecheckMs`, says "<control>: no change" (`ApPressUnanswered`) unless its own mode row moved, only on rows read since the press. Full: docs/invariants/da40-avionics.md#da40a-26
+- [DA40A-27] The AFCS self test and pre-flight test going back to "not started" is a power loss or reset, never news (`AfcsStatusIsNews`). Full: docs/invariants/da40-avionics.md#da40a-27
+- [DA40A-28] The GFC 700 mode keys send their plain event (`ApModeIsPress`: `AP_APR_HOLD`, `AP_VS_HOLD`...), which the G1000 toggles against its own state; Approach reads `L:WTAP_Garmin_Approach_Mode_On`, never `AUTOPILOT APPROACH HOLD`, and that flag moving with no FMA change is said, whoever pressed (`ApproachFlagNews`). Full: docs/invariants/da40-avionics.md#da40a-28
+- [DA40A-29] The panel's GFC 700 mode buttons relabel on EVERY PFD read (`RelabelApModeButtons`), never only when their own row moves: the row lands before the FMA is read. Approach and VNV keep their label until the FMA postdates their flag. Full: docs/invariants/da40-avionics.md#da40a-29
+- [DA40A-30] VNV sends `(>H:AS1000_VNAV_TOGGLE)`, which only flips `L:XMLVAR_VNAVButtonValue`; read its state from `L:WTAP_VNav_State` (2 is on), never from that L:var, which gets out of step. The state moving with no FMA change is said (`VnvStateNews`). "GS/V" and "GP/V" are the approach's GS or GP plus VNV's VPTH (`FmaTokens`). Full: docs/invariants/da40-avionics.md#da40a-30
+- [DA40A-31] The flight plan segment ("ILS 08") is the G1000's own, read with the leg's name in one call, never BA's navdata; the passing call says it once per entry, Ctrl+W always (`SayWaypointAsync`). Full: docs/invariants/da40-avionics.md#da40a-31

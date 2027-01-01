@@ -158,6 +158,20 @@ The wheel offset and the pitch/bank rate caps are aircraft-shaped — A320 numbe
 | `MaxApproachBankDeg` | 25.0° | 25.0° | Largest bank the capture law, vectoring and the pattern ask for; with `MaxBankRateDegPerSec` and the ground speed it sizes the turns BA counts (vectoring's cut, the pattern's base and downwind). |
 | `MinimumFinalNm` | 6.0 | 6.0 | Shortest final BA joins (vectoring, the pattern), and the nearest point an ATC heading may meet final and still count as joining. The owner's starting value for airliners (2026-11-04), to be revisited after testing. |
 | `StableGateFt` | 1,000 | 1,000 | The height above the threshold by which the aircraft should be on the path (the airline gate). Light aircraft take about 300 (the owner, 2026-11-06). |
+| `FlareSinkTauSec` | 6 s | 6 s | The manual landing assist's exponential flare, targetVS = −(gear height/τ·60 + touchdown sink). Not used by VG. |
+| `FlareTouchdownSinkFpm` | 120 | 120 | The sink the manual landing assist's flare law asks for at touchdown. VG's flare ends at it only where `FlareHoldsEntrySink` is true (a light aircraft); elsewhere at 150 fpm. |
+| `FlareHoldsEntrySink` | false | false | When true the assist's law never asks for more sink than the aircraft had at its 50 ft engage, so a short τ rounds out low instead of calling a slow approach "floating". VG's flare then ends at `FlareTouchdownSinkFpm`. |
+| `RolloutGuidanceEndKnots` | 40 | 40 | Ground speed at which the assist's rollout tone ends when no landing rollout runs in taxi guidance (in one, only a stop or a takeover ends it, ROL-32). Not used by VG. |
+
+**COWS DA40 (NG and XLS):** a light single, flown with these numbers.
+
+- **The final and the gate:** `MinimumFinalNm` 1.0 and `StableGateFt` 300, the light aircraft's values the approach harness's light runs fly with. The glideslope bias is 50 (ICAO TCH only).
+- **The tones and their rates are the shared ones.** Until main's redesign was merged (2026-12-29) the DA40 had its own: 10° of pitch range, and 5° and 8° a second. None was measured in the harness, whose light runs fly with 2.5 and 3.
+- **The wheel offset** is 2.7 ft: `STATIC CG TO GROUND`, and `PLANE ALT ABOVE GROUND` parked (measured 2026-10-12). The method below gives 3.1 ft from its files' main wheels, at 3° with the gear extended.
+- **The flare height** is 15 ft (FAA Airplane Flying Handbook: 10–20 ft for a light single).
+- **The manual landing assist's law** holds the approach sink (about 350–410 fpm at the AFM's 66–77 KIAS on a 3° path) until a 3 s exponential falls below it, near 15 ft, and touches down at 80 fpm. A jet's 6 s law from 50 ft asked a DA40 on a normal approach for 620 fpm, a "floating" tone all the way down. The rollout tone runs to 20 kt.
+- **Flown** on that law at LOWG 16C (2026-10-12, flaps LDG, 70 KIAS, -380 fpm): "Flare" came at 16.9 ft gear height and the sink followed the target down to a ~120 fpm touchdown at 63 kt, 720 ft past the threshold, the attitude rising from -2° to +2.5°. That flight also found the assist's sink rate was the INDICATED `VERTICAL SPEED`, lagging the aeroplane by about two seconds; it now reads `VELOCITY WORLD Y` (SIM-28).
+- **Visual guidance's flare** ends at the same 80 fpm (`FlareHoldsEntrySink`; the owner, 2026-12-30), where every airliner's ends at 150. In the approach harness's 121 light runs, which land at a median 155 fpm with the 150, it lands at 68 fpm, at most 99, about 140 ft further on, none of them firmer and none newly outside the touchdown zone. Flown at LOWG 34C the same day, with visual guidance reading the true sink rate: 185 to 200 fpm, 235 to 240 with the 150.
 
 The level attitude the trim learner starts from is not in the profile either. It is the manager's fixed `STARTING_LEVEL_ATTITUDE_DEG` (6°), and the first reading replaces it on the first update after Ctrl+V, before the first tone is worked out, so it only stands while there is no reading (under 40 kt of ground speed). Until 2026-11-09 it was the profile field `TypicalApproachAoaDeg`: 6° on the A320s, 4.5° on the A330 and 777, 5° on the MD-11, a guess per aircraft for something the guidance measures (the owner removed it). An aircraft that still sets it drops the line (`VisualGuidanceTrimLearnerTests`).
 
@@ -369,7 +383,7 @@ Desired pitch = the learned trim − the target descent angle, rate limited at t
     wheel height, or at the profile's flare height (30 ft on the A320), whichever comes first. The target
     descent rate starts at the aircraft's own and eases to 150 fpm at touchdown
     (`LandingGuidanceLaws.FlareTargetVsFpm` with τ = h0 × 60 / (s0 − 150), set at the start; at 150 fpm or
-    less, 150 throughout). The cue is the level attitude learned before the flare, held, minus the target's
+    less, 150 throughout); a light aircraft's ends at its own `FlareTouchdownSinkFpm` instead (the DA40's 80). The cue is the level attitude learned before the flare, held, minus the target's
     descent angle, plus how much steeper the aircraft still descends than the target, only that way (`FlareCorrectionGain`,
     1, as FlyByWire's flare corrects for the sink error), at the profile's pitch rate. So the tone rises as
     the wheels come down, a little faster at first while the aircraft's descent catches up, and the target
@@ -385,7 +399,7 @@ Desired pitch = the learned trim − the target descent angle, rate limited at t
     from MainForm's `SIM_ON_GROUND` handler on every value, active or not, and once more right after
     `Initialize`; only it makes the phase Touchdown, with the cue level, which is Ctrl+V pressed on
     the ground (without it a parked aircraft is under its flare height and would be told "Flare").
-    At a wheel height of 0 or less the target stays the touchdown rate, 150 fpm.
+    At a wheel height of 0 or less the target stays the touchdown rate, 150 fpm (a light aircraft's own).
     - Until 2026-11-09 a wheel height of 5 ft or less (`TOUCHDOWN_ALTITUDE_FT`) was Touchdown: the
       word was spoken and the desired pitch went to 0°. In three recorded Fenix landings
       (2026-11-06 and 07) that came at 17.6 to 18.1 ft on the sim's height, the wheels 7 to 8 ft up,
@@ -467,7 +481,7 @@ The vertical path (stage 5) steers a flight path angle: desired pitch = learned 
 | `FlareStartS` | 4.3 s | The flare starts this long before touchdown, under `FlareEndWheelFt` (FlyByWire's flare law) |
 | `FlarePrepareLeadS` | 4.0 s | "Prepare to flare" is due this long before the flare starts (about 100 ft at 740 fpm) |
 | `FlareCallLeadS` | 1.0 s | "Flare" is due this long before the flare starts (about 65 ft at 740 fpm); until 2026-11-06 `FlareCallS`, 2.5 s before touchdown |
-| `TouchdownSinkFpm` | 150 fpm | The flare's target sink at touchdown (FlyByWire's) |
+| `TouchdownSinkFpm` | 150 fpm | The flare's target sink at touchdown (FlyByWire's); a light aircraft's own `FlareTouchdownSinkFpm` instead (`VisualGuidanceManager.FlareTuning`) |
 | `FlareEndWheelFt` | 100 ft | The flare starts by time only under this wheel height and ends only above it (the landing assist's go-around height) |
 | `FlareCorrectionGain` | 1 | For each degree the aircraft descends steeper than the flare's target, this many degrees more nose-up; nothing when floating or ballooning. Without it the harness's jets touched down at 518 fpm (the old fixed flare 382); at 1, 246; 1.5 and 2 floated and drifted ([virtual-pilot.md](virtual-pilot.md), "Stage 6"). The owner chose 1 (2026-11-06) |
 

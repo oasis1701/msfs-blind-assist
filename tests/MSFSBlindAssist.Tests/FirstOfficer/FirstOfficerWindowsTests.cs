@@ -23,6 +23,8 @@ public class FirstOfficerWindowsTests
         ["HS_787"] = null,
         ["INI_A350"] = "iniBuilds A350 First Officer",
         ["BBS_757"] = "BlueBird 757 First Officer",
+        ["COWS_DA40NG"] = "DA40-NG First Officer",
+        ["COWS_DA40XLS"] = "DA40-XLS First Officer",
     };
 
     [Theory]

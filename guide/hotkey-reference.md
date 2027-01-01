@@ -24,6 +24,7 @@ Chapter 4 of 4 in [Appendices](index.md#appendices) of the MSFS Blind Assist use
 - [iFly 737 MAX8](#hk-ifly)
 - [BlueBird 757-200](#hk-bbs757)
 - [TFDi MD-11](#hk-md11)
+- [COWS Diamond DA40](#hk-da40)
 
 </nav>
 
@@ -720,6 +721,56 @@ The MD-11 has no EXEC, DEL or PREV PAGE key, like the real aircraft.
 - **Output D, Shift+D, Shift+3 to Shift+6, Ctrl+W, Ctrl+0, Ctrl+E** do nothing. V1, VR and V2 are in the Read-outs section.
 - **Input Shift+4** and **Ctrl+4** do nothing (the vertical speed wheel is in the Ctrl+P and Ctrl+V windows).
 - **Input Shift+A, Ctrl+O, Shift+P, Ctrl+J, Ctrl+L** do nothing; use the Ctrl+P window.
+
+## COWS Diamond DA40 {#hk-da40}
+
+Full explanations: [COWS Diamond DA40](diamond-da40.md). The keys are the same on the DA40-NG and the DA40-XLS; where the answer differs, the chapter says how.
+
+### Output keys {#output-keys-da40}
+
+- **Output Alt+P** — Open the G1000 PFD window.
+- **Output Alt+M** — Open the G1000 MFD window.
+- **Output Alt+E** — The CAS and engine window: the messages showing now, then every engine gauge with its arc. **Alt+A** there acknowledges the messages.
+- **Output Alt+S** — Open the G1000 MFD window on its Engine page.
+- **Output Alt+I** — The standby instruments, with a caged or toppled gyro warning.
+- **Output P** — RPM. **Output E** — Power. **Output Shift+P** — Engine temperatures; on the XLS with Lean Assist on, first how far the first cylinder to peak is below its peak.
+- **Output Shift+A**, **Shift+S**, **Shift+H**, **Shift+V** — The autopilot's selected altitude, airspeed, heading bug and vertical speed.
+- **Output Shift+1** to **Shift+6** — The speeds: Shift+1 stall, Shift+2 manoeuvring, never-exceed and maximum cruise, Shift+3 best glide, Shift+4 approach and short field, Shift+5 rotate and climb, Shift+6 the flaps you have set with their limit, and the next setting with its own.
+- **Output Ctrl+N** — [Where you are against your path](diamond-da40.md#da40-path): left or right of course, then above or below the VNV path, glidepath or glideslope. Other aircraft say it is not available.
+- **Output Ctrl+W** — The waypoint you are flying to.
+
+B reads both altimeters, L reads UP, T/O or LDG, Shift+G says "Fixed gear", F and Shift+F read the tanks, the flow and the endurance.
+
+### Input keys {#input-keys-da40}
+
+- **Input Shift+M** — Open the G1000 MFD window (the airliners' MCDU key).
+- **Input Ctrl+P** — The autopilot buttons window.
+- **Input Ctrl+A**, **Ctrl+S**, **Ctrl+H**, **Ctrl+V** — Set the selected altitude, airspeed, heading bug or vertical speed.
+- **Input Ctrl+B** — Set the main and standby altimeters, together or one at a time.
+- **Input Ctrl+N** — Set both NAV standby frequencies.
+
+### G1000 windows (Output Alt+P and Alt+M) {#g1000-windows-da40}
+
+- **Up**, **Down** — Move through the lines. Each says what it is (button, edit, combo box and so on).
+- **Enter** — Act on the line. An edit line takes what you typed in the scratchpad.
+- **Alt+S** — To the scratchpad. **Escape** there empties it.
+- **Alt+K** — To the softkeys, where **Enter** presses one.
+- **Delete** — Remove a flight plan waypoint, or on a heading everything under it. The G1000 asks first.
+- **Plus**, **Minus** — Change a spin button.
+- **Backspace** — Empty the scratchpad, else close the small window or list that is open.
+- **Page Up**, **Page Down** — Previous and next page (MFD).
+- **Alt+F** Flight plan, **Alt+D** Direct-To, **Alt+P** Procedures, **Alt+M** Menu.
+- **Ctrl+Page Up**, **Ctrl+Page Down** — Map range out and in.
+- **F5** — Refresh. **Escape** — Close.
+- On a flight plan waypoint, `/5000` sets its altitude and `/` removes it.
+- In the PFD window, a radio's standby line takes a typed frequency and **Enter** on its active line swaps the two. The Altimeter setting and Transponder lines take a typed value.
+
+### General keys that differ or don't work here {#general-keys-that-differ-or-don-t-work-here-da40}
+
+- There is no FCU, MCDU or autothrottle: the airliners' FCU keys answer for the GFC 700 as listed above.
+- **Output Shift+G** reads "Fixed gear".
+- **Output Ctrl+0** does nothing.
+- **Input Shift+A, Shift+P, Ctrl+J, Ctrl+L, Ctrl+O** and **Shift+1** to **Shift+4**, **Ctrl+1** to **Ctrl+4** do nothing; use the Ctrl+P window.
 
 <nav class="guide-nav" aria-label="Guide chapters" markdown="1">
 

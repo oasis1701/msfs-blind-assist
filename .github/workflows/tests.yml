@@ -93,6 +93,15 @@ jobs:
           npm ci --no-audit --no-fund
           npm test
 
+      # The G1000 agent's window reader (coherent-da40-g1000-agent.js, A.winRead and A.winAct): what
+      # kind of line each control is, and that a press reaches the pilot's own line or nothing at
+      # all, against fakes that keep the published source's cursor rules.
+      - name: G1000 window reader
+        working-directory: tools/g1000-window-test
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+
       - name: Sim panel reader
         working-directory: tools/sim-panel-test
         run: |

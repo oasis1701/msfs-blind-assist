@@ -1,0 +1,263 @@
+using MSFSBlindAssist.Accessibility;
+using MSFSBlindAssist.SimConnect;
+
+namespace MSFSBlindAssist.Aircraft.DA40;
+
+/// <summary>
+/// Instrument Panel → Radios. Both variants.
+///
+/// THIS PANEL IS A DELIBERATE EXCEPTION to "anything doable inside a G1000 display does not
+/// get a panel". The radios ARE tuned on the G1000 — but only by turning the dual
+/// concentric knob, one character at a time, and there is no keyboard on the aeroplane to
+/// do it any other way. Making a blind pilot click a knob event per digit to reach 124.80
+/// is the kind of thing that rule exists to prevent, not to require. The same judgement as
+/// Ctrl+B for the altimeters: the aeroplane's own mechanism stays, and MSFSBA offers a
+/// faster road to the identical result.
+///
+/// Both radio families take RAW HERTZ (DA40A-6), measured by writing and reading back:
+///
+///   NAV    NAV{n}_STBY_SET_HZ          110300000 -> 110.30
+///   COM 1  COM_STBY_RADIO_SET_HZ       121705000 -> 121.705
+///   COM 2  COM2_STBY_RADIO_SET_HZ      118185000 -> 118.185
+///
+/// ⚠️ COM 1's event carries no digit: COM1_STBY_RADIO_SET_HZ does nothing. ⚠️ Never tune COM
+/// with the BCD16 event (COM_STBY_RADIO_SET): four digits round every 8.33 kHz channel to the
+/// nearest 25 kHz. The NAV pair does not accept BCD at all.
+///
+/// Everything here sets the STANDBY and then swaps on demand, which is how the radio is
+/// actually flown: you tune the next frequency while still talking on the current one.
+/// </summary>
+public partial class CowsDA40Definition
+{
+    private const string RadiosPanel = "Radios";
+
+    private static Dictionary<string, SimVarDefinition> BuildRadioVariables()
+    {
+        var v = new Dictionary<string, SimVarDefinition>();
+
+        AddStandbySet(v, "DA40_RADIO_COM1_SET", "COM STANDBY FREQUENCY:1", "COM 1 Standby");
+        AddSwap(v, "DA40_RADIO_COM1_SWAP", "Swap COM 1");
+
+        AddStandbySet(v, "DA40_RADIO_COM2_SET", "COM STANDBY FREQUENCY:2", "COM 2 Standby");
+        AddSwap(v, "DA40_RADIO_COM2_SWAP", "Swap COM 2");
+
+        AddStandbySet(v, "DA40_RADIO_NAV1_SET", "NAV STANDBY FREQUENCY:1", "NAV 1 Standby");
+        AddSwap(v, "DA40_RADIO_NAV1_SWAP", "Swap NAV 1");
+
+        AddStandbySet(v, "DA40_RADIO_NAV2_SET", "NAV STANDBY FREQUENCY:2", "NAV 2 Standby");
+        AddSwap(v, "DA40_RADIO_NAV2_SWAP", "Swap NAV 2");
+
+
+
+        // ---------- Status ----------
+
+        AddFreqReadout(v, "DA40_RADIO_COM1_ACTIVE", "COM ACTIVE FREQUENCY:1", "COM 1 Active");
+        AddFreqReadout(v, "DA40_RADIO_COM2_ACTIVE", "COM ACTIVE FREQUENCY:2", "COM 2 Active");
+        AddFreqReadout(v, "DA40_RADIO_NAV1_ACTIVE", "NAV ACTIVE FREQUENCY:1", "NAV 1 Active");
+        AddFreqReadout(v, "DA40_RADIO_NAV2_ACTIVE", "NAV ACTIVE FREQUENCY:2", "NAV 2 Active");
+
+        return v;
+    }
+
+    private static void AddStandbySet(Dictionary<string, SimVarDefinition> v, string key,
+        string simvar, string display)
+    {
+        v[key] = new SimVarDefinition
+        {
+            Name = simvar,
+            DisplayName = display,
+            Type = SimVarType.SimVar,
+            Units = "MHz",
+            UpdateFrequency = UpdateFrequency.Continuous,
+            // IsAnnounced is required for the value to reach the cache at all (DA40S-1). The
+            // generic announcer is kept out by NoteRadioChange, not by this flag.
+            IsAnnounced = true,
+            // ⚠️ Never HighFrequency. That asks for SIM_FRAME with the CHANGED flag, which
+            // sends only when the value moves: a frequency that sits still for an hour is
+            // never delivered, the cache stays empty and the Radios panel reads "--". Opening
+            // the panel cannot fill it either: RequestVariable will not issue a PERIOD.ONCE
+            // against a var that owns a periodic subscription, because re-issuing that
+            // data-def id replaces the recurring request.
+            //
+            // ExcludeFromBatch gives it its own subscription at PERIOD.SECOND with the DEFAULT
+            // flag, which delivers whether or not the value moved. A key the pilot just
+            // pressed is read back over the Coherent socket; this path is for changes made
+            // elsewhere.
+            ExcludeFromBatch = true,
+            Format = "F3"
+        };
+    }
+
+    private static void AddSwap(Dictionary<string, SimVarDefinition> v, string key, string display)
+    {
+        v[key] = new SimVarDefinition
+        {
+            Name = key,
+            DisplayName = display,
+            Type = SimVarType.LVar,
+            UpdateFrequency = UpdateFrequency.Never,
+            RenderAsButton = true,
+            SuppressRestingButtonState = true,
+            IsAnnounced = false
+        };
+    }
+
+    private static void AddFreqReadout(Dictionary<string, SimVarDefinition> v, string key,
+        string simvar, string display)
+    {
+        v[key] = new SimVarDefinition
+        {
+            Name = simvar,
+            DisplayName = display,
+            Type = SimVarType.SimVar,
+            Units = "MHz",
+            // Continuous and announced so a frequency set from outside MSFSBA (SayIntentions,
+            // the G1000) is heard; the settle timer speaks it.
+            UpdateFrequency = UpdateFrequency.Continuous,
+            IsAnnounced = true,
+            // ⚠️ Never HighFrequency; see AddStandbySet.
+            ExcludeFromBatch = true,
+            RenderAsReadOnlyStatus = true,
+            Format = "F3"
+        };
+    }
+
+    private static readonly List<string> RadioControls = new()
+    {
+        "DA40_RADIO_COM1_SET",
+        "DA40_RADIO_COM1_SWAP",
+        "DA40_RADIO_COM2_SET",
+        "DA40_RADIO_COM2_SWAP",
+        "DA40_RADIO_NAV1_SET",
+        "DA40_RADIO_NAV1_SWAP",
+        "DA40_RADIO_NAV2_SET",
+        "DA40_RADIO_NAV2_SWAP"
+        // The heading bug and the course knob are on the GFC 700 panel, never here as well
+        // (DA40A-4): they are physically PFD bezel knobs, but they are what the autopilot
+        // flies, and a pilot selecting heading mode needs the bug in the same place.
+    };
+
+    private static readonly List<string> RadioDisplay = new()
+    {
+        "DA40_RADIO_COM1_ACTIVE",
+        "DA40_RADIO_COM2_ACTIVE",
+        "DA40_RADIO_NAV1_ACTIVE",
+        "DA40_RADIO_NAV2_ACTIVE"
+    };
+
+    /// <summary>
+    /// Writes one NAV standby and marks it as ours, so the radio's own change is not spoken
+    /// over the setter's confirmation. The Radios panel and Ctrl+N both write through here.
+    /// </summary>
+    private void WriteNavStandby(SimConnectManager simConnect, int radio, double mhz)
+    {
+        long hz = (long)Math.Round(mhz * 1_000_000.0);
+        simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{hz} (>K:NAV{radio}_STBY_SET_HZ)"));
+        MarkRadioSetByUs(radio == 2 ? "DA40_RADIO_NAV2_SET" : "DA40_RADIO_NAV1_SET");
+    }
+
+    private void AnnounceSwap(SimConnectManager simConnect, ScreenReaderAnnouncer announcer,
+        string swapEvent, string standbyKey, string radio, string format)
+    {
+        // UNIQUE, not plain. Two swaps of one radio in a row are two byte-identical
+        // calculator strings and MobiFlight drops the second, which would announce a swap
+        // that never happened.
+        simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"1 (>K:{swapEvent})"));
+
+        // Say only what is known: that the swap was commanded. ⚠️ Never predict the frequency
+        // from the cached standby, which is wrong when the cache is stale or the event was
+        // dropped. The radio's own change speaks a moment later and is the news, so a swap
+        // suppresses nothing: the empty key deliberately marks no frequency as ours.
+        MarkRadioSetByUs("");
+        announcer.AnnounceImmediate($"{radio} swapped");
+    }
+
+    /// <summary>The panel row that sets a radio's standby, or swaps it.</summary>
+    internal static string RadioKey(bool com, int radio, bool swap) =>
+        FormattableString.Invariant($"DA40_RADIO_{(com ? "COM" : "NAV")}{radio}_{(swap ? "SWAP" : "SET")}");
+
+    void G1000.IG1000DisplayOwner.SetStandby(bool com, int radio, double mhz, SimConnectManager sim, ScreenReaderAnnouncer announcer) =>
+        HandleRadioSet(RadioKey(com, radio, swap: false), mhz, sim, announcer);
+
+    void G1000.IG1000DisplayOwner.SwapRadio(bool com, int radio, SimConnectManager sim, ScreenReaderAnnouncer announcer) =>
+        HandleRadioSet(RadioKey(com, radio, swap: true), 1, sim, announcer);
+
+    /// <summary>
+    /// The squawk typed in the G1000 window. It says nothing here: the window reads the code back off
+    /// the display, which also shows whether the transponder took it, so the row's own background
+    /// call-out of the same code is held back (<see cref="IsOwnSquawk"/>).
+    /// </summary>
+    void G1000.IG1000DisplayOwner.SetTransponder(string code, SimConnectManager sim, ScreenReaderAnnouncer announcer)
+    {
+        sim.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{G1000.Window.G1000Entry.SquawkBcd(code)} (>K:XPNDR_SET)"));
+        _ownSquawk = double.Parse(code, System.Globalization.CultureInfo.InvariantCulture);
+        MarkRadioSetByUs(SquawkKey);
+    }
+
+    private const string SquawkKey = "DA40_XPDR_CODE";
+    private double? _ownSquawk;
+
+    private bool IsOwnSquawk(string varKey, double value) =>
+        varKey == SquawkKey && value == _ownSquawk && WrittenByUs(SquawkKey, DateTime.UtcNow);
+
+    private bool HandleRadioSet(string varKey, double value, SimConnectManager simConnect,
+        ScreenReaderAnnouncer announcer)
+    {
+        switch (varKey)
+        {
+            case "DA40_RADIO_COM1_SET":
+            case "DA40_RADIO_COM2_SET":
+            {
+                int radio = varKey.Contains('2') ? 2 : 1;
+                // ⚠️ Refused, never clamped: a clamp would tune 136.999 for 200.0, which is not
+                // even a channel, and confirm it as if it had been typed.
+                if (OutOfRange(announcer, value, 118.0, 136.99, "0.000", "the COM band")) return true;
+                double mhz = value;
+
+                // Raw hertz, never BCD16, which rounds every 8.33 channel (see the class comment).
+                string evt = radio == 1 ? "COM_STBY_RADIO_SET_HZ" : "COM2_STBY_RADIO_SET_HZ";
+                long hz = (long)Math.Round(mhz * 1_000_000.0);
+                simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{hz} (>K:{evt})"));
+                MarkRadioSetByUs(varKey);   // the case falls through COM1/COM2
+                announcer.AnnounceImmediate(FormattableString.Invariant($"COM {radio} standby {mhz:0.000}"));
+                return true;
+            }
+
+            case "DA40_RADIO_NAV1_SET":
+            case "DA40_RADIO_NAV2_SET":
+            {
+                int radio = varKey.Contains('2') ? 2 : 1;
+                if (OutOfRange(announcer, value, 108.0, 117.95, "0.00", "the NAV band")) return true;
+                double mhz = value;
+                WriteNavStandby(simConnect, radio, mhz);
+                announcer.AnnounceImmediate(FormattableString.Invariant($"NAV {radio} standby {mhz:0.00}"));
+                return true;
+            }
+
+            // A swap is silent in the cockpit - the numbers just exchange places on a
+            // screen - so it has to speak here. The new active frequency follows from the
+            // radio itself (AnnounceSwap).
+            case "DA40_RADIO_COM1_SWAP":
+                AnnounceSwap(simConnect, announcer, "COM_STBY_RADIO_SWAP",
+                    "DA40_RADIO_COM1_SET", "COM 1", "0.000");
+                return true;
+
+            case "DA40_RADIO_COM2_SWAP":
+                AnnounceSwap(simConnect, announcer, "COM2_RADIO_SWAP",
+                    "DA40_RADIO_COM2_SET", "COM 2", "0.000");
+                return true;
+
+            case "DA40_RADIO_NAV1_SWAP":
+                AnnounceSwap(simConnect, announcer, "NAV1_RADIO_SWAP",
+                    "DA40_RADIO_NAV1_SET", "NAV 1", "0.00");
+                return true;
+
+            case "DA40_RADIO_NAV2_SWAP":
+                AnnounceSwap(simConnect, announcer, "NAV2_RADIO_SWAP",
+                    "DA40_RADIO_NAV2_SET", "NAV 2", "0.00");
+                return true;
+        }
+
+        return false;
+    }
+}

@@ -90,6 +90,7 @@ public partial class MainForm : Form
     private Forms.FlyByWireA320.FlyByWireA320MonitorManagerForm? fbwA320MonitorManagerForm;
 
     private Forms.HS787.HS787MonitorManagerForm? hs787MonitorManagerForm;
+    private Forms.DA40.CowsDA40MonitorManagerForm? cowsDA40MonitorManagerForm;
 
     private PMDGAnnouncementMonitorForm? pmdgAnnouncementMonitorForm;
 
@@ -469,6 +470,12 @@ public partial class MainForm : Form
 
     private readonly MSFSBlindAssist.Services.IceAccretionTracker _iceAccretionTracker = new();
 
+    /// <summary>
+    /// What the unusual-attitude alert last said. Carried here rather than in the monitor so the
+    /// monitor stays pure and testable.
+    /// </summary>
+    private MSFSBlindAssist.Services.UnusualAttitudeMonitor.State _attitudeState;
+
     private double _prevVisibility = -1;      // meters; -1 = uninitialized
 
     private bool _prevVisLow = false;         // was visibility below 1500m last check
@@ -526,6 +533,10 @@ public partial class MainForm : Form
     private bool _buildingPanel = false;
 
     private Dictionary<string, double> displayValues = new Dictionary<string, double>();  // Store display values
+
+    // The status list's GotFocus repaints from the cache and refreshes (SIM-29). This tells it
+    // the repaint was just done: Ctrl+3 repaints BEFORE focusing, so NVDA's first read is current.
+    private bool _displayListPaintedForFocus;
 
     private ConcurrentDictionary<string, bool> pendingStateAnnouncements = new ConcurrentDictionary<string, bool>();  // Track state announcement requests
 
@@ -600,6 +611,15 @@ public partial class MainForm : Form
         // countdown, so start it here.
         if (currentAircraft?.AircraftCode == "HS_787")
             StartHS787IrsMonitor();
+
+        // ⚠️ Started here AND in SwitchAircraft, like the A380 and HS787 monitors above (DA40S-7):
+        // startup takes the aircraft from the saved setting without SwitchAircraft, so a monitor
+        // started only there never runs for the aircraft the app opens with.
+        StartG1000Monitors(currentAircraft);
+
+        // The roll speed calls for the aircraft the app opens with (Vr on the DA40, 80 and
+        // 100 knots elsewhere) — SwitchAircraft and the Settings rebuild apply the same rule.
+        Services.TakeoffRollCallouts.Apply(takeoffAssistManager, currentAircraft);
 
         // iFly 737 MAX8: start the shared-memory SDK bridge (independent of SimConnect —
         // it works whenever the sim + iFly plugin are running). Generic announcements
@@ -779,6 +799,7 @@ public partial class MainForm : Form
         };
         simConnectManager.SimulatorVersionDetected += OnSimulatorVersionDetected;
         simConnectManager.SimVarUpdated += OnSimVarUpdated;
+        simConnectManager.FlightAttitudeReceived += OnFlightAttitude;
         simConnectManager.ContinuousBatchDelivered += OnContinuousBatchDelivered;
 
         // The universal (all-aircraft) auto-gear/AP service and its 1 Hz feed: MainForm.UniversalAutomation.cs.
@@ -963,7 +984,7 @@ public partial class MainForm : Form
         // ProcessSlowSample gate). Delegates read live state so aircraft swaps and
         // guidance-mode changes after arming are always honored.
         flareAssistManager = new LandingFlareAssistManager(announcer,
-            () => currentAircraft?.GetVisualGuidanceProfile()?.FlareAltitudeBiasFt ?? 12.0,
+            () => currentAircraft?.GetVisualGuidanceProfile(),
             () => visualGuidanceManager.IsActive,
             // The rollout cue and exit guidance share the tone: no speed end during a landing rollout, and
             // silence while exit guidance owns the tone for the exit itself. One lock per frame.
@@ -1446,7 +1467,7 @@ public partial class MainForm : Form
     }
 
     /// <summary>
-    /// True for the quick-access readout hotkeys (the H/V/Q/S/D/B/P/A/F set)
+    /// True for the quick-access readout hotkeys (the H/V/Q/S/D/B/P/A/F set) and output Ctrl+N
     /// — single keypresses whose whole purpose is to speak a value. When
     /// one of these fires during an active visual-guidance session, VG opens a grace window
     /// so its bank callouts don't talk over the readout.
@@ -1461,6 +1482,7 @@ public partial class MainForm : Form
             or HotkeyAction.ReadAltitudeMSL
             or HotkeyAction.ReadAirspeedIndicated
             or HotkeyAction.ReadDestinationRunwayDistance
+            or HotkeyAction.ReadNavPath
             or HotkeyAction.ReadHeadingMagnetic => true,
         _ => false
     };

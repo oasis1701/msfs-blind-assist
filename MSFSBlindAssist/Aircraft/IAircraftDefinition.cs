@@ -104,6 +104,28 @@ public sealed class VisualGuidanceProfile
     /// aircraft rounds out at about 5 to 15 ft. Keep within 5–50 ft.</summary>
     public double FlareTriggerWheelHeightFt { get; init; } = 30.0;
 
+    /// <summary>Time constant (s) of the manual landing assist's exponential flare law,
+    /// targetVS = −(gearAGL/τ·60 + <see cref="FlareTouchdownSinkFpm"/>). The 6 s default
+    /// meets a transport jet's ~620 fpm at the 50 ft engage height; a light single wants a
+    /// short round-out near the ground instead (see <see cref="FlareHoldsEntrySink"/>).</summary>
+    public double FlareSinkTauSec { get; init; } = 6.0;
+
+    /// <summary>Sink rate (fpm) the manual landing assist's flare law asks for at touchdown. Visual
+    /// guidance's flare ends at it too where <see cref="FlareHoldsEntrySink"/> is true, elsewhere at 150.</summary>
+    public double FlareTouchdownSinkFpm { get; init; } = 120.0;
+
+    /// <summary>When true the flare law never asks for MORE sink than the aircraft had when the
+    /// assist engaged at 50 ft: the target holds the approach sink until the exponential
+    /// falls below it, so a short τ starts the round-out low instead of telling a slow
+    /// approach it is floating. False (default) keeps the plain exponential the jets fly.
+    /// True marks a light aircraft's flare, so visual guidance's ends at <see cref="FlareTouchdownSinkFpm"/> ([VG-27]).</summary>
+    public bool FlareHoldsEntrySink { get; init; }
+
+    /// <summary>Ground speed (kt) below which the manual landing assist ends its rollout tone
+    /// when no landing-exit guidance runs. 40 kt is near a jet's taxi speed; a light single
+    /// touches down not far above it.</summary>
+    public double RolloutGuidanceEndKnots { get; init; } = 40.0;
+
     /// <summary>The largest bank (degrees) visual guidance asks for while it turns the aircraft onto
     /// final or vectors it there (<c>VisualGuidanceJoin</c>). Per-aircraft because a light aircraft
     /// on a tight circuit and an airliner on a wide one have different habitual banks. Default 25°,
@@ -403,6 +425,13 @@ public interface IAircraftDefinition
     /// </summary>
     bool AutopilotEngageWaitsForState { get; }
 
+    /// <summary>
+    /// Whether the aircraft has gear for the universal auto-gear to move (FO-27). True everywhere but
+    /// where the simulator's own answer is wrong: the COWS DA40 has fixed gear, reports it retractable
+    /// with the handle up, and uses the gear key for its steering assist.
+    /// </summary>
+    bool HasRetractableGear { get; }
+
     // Display System Monitoring (ECAM for Airbus, EICAS for Boeing, etc.)
     // Aircraft without these systems should use the default implementation (does nothing)
 
@@ -596,6 +625,13 @@ public interface IAircraftDefinition
     /// (<see cref="TakeoffVSpeedCallouts"/>) are separate and are not governed by this.
     /// </summary>
     bool PlaysOwnTakeoffSpeedCallouts { get; }
+
+    /// <summary>
+    /// The speed calls Takeoff Assist makes on this aircraft's roll: 80 and 100 knots by default, which
+    /// a light aircraft that is flying before then overrides with one call at its own Vr. Only
+    /// <see cref="Services.TakeoffRollCallouts.Apply"/> hands them to the manager (DA40S-12).
+    /// </summary>
+    Services.TakeoffRollCallouts.Profile TakeoffRollSpeedCalls { get; }
 
     /// <summary>
     /// Null when this aircraft's COM 1 takes the stock tuning events (COM_STBY_RADIO_SET_HZ,

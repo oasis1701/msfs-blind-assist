@@ -118,6 +118,30 @@ public partial class SimConnectManager
     public event EventHandler<WindData>? WindReceived;
     public event EventHandler<AmbientWeatherData>? WeatherDataReceived;
     public event EventHandler<NavRadioData>? NavRadioReceived;
+
+    /// <summary>
+    /// The active flight plan's TO-waypoint, once a second, for every aircraft whose GPS
+    /// drives the stock GPS SimVars. Raised on each delivery, changed or not; the SEQUENCING
+    /// decision is made by <see cref="Services.GpsWaypointSequencer"/>, never here.
+    /// </summary>
+    public event EventHandler<GpsWaypointData>? GpsWaypointReceived;
+
+    /// <summary>
+    /// The last GPS waypoint frame delivered, or null before the first one. Read by the
+    /// on-demand readout hotkey — NEVER re-requested: this def carries a standing
+    /// PERIOD.SECOND subscription, and re-issuing its id with PERIOD.ONCE would REPLACE that
+    /// subscription with nothing to re-arm it (the same trap that froze the A380's
+    /// A32NX_FCU_ALT_MANAGED derivation the moment its panel was opened).
+    /// </summary>
+    public GpsWaypointData? LastGpsWaypoint { get; private set; }
+
+    /// <summary>
+    /// Attitude, once a second, for the unusual-attitude alert. Universal: every aircraft has
+    /// an attitude and every pilot can lose track of it.
+    /// </summary>
+    public event EventHandler<FlightAttitudeData>? FlightAttitudeReceived;
+
+    internal void SetLastGpsWaypoint(GpsWaypointData data) => LastGpsWaypoint = data;
     public event EventHandler<Com1RadioData>? Com1RadioReceived;
     public event EventHandler<TakeoffRunwayReferenceEventArgs>? TakeoffRunwayReferenceSet;
     // High-rate (SIM_FRAME) consolidated frame for the manual-landing flare/rollout
@@ -524,6 +548,12 @@ public partial class SimConnectManager
         // Airspeed, flaps, gear and wind, every second while visual guidance runs, for its flight
         // recording only (RequestVisualGuidanceAircraftState).
         REQUEST_VISUAL_GUIDANCE_STATE = 356,
+        // The GPS waypoint and the bank/pitch/on-ground attitude, both periodic. 357/358: the first
+        // ids past visual guidance's 352-356.
+        REQUEST_GPS_WAYPOINT = 357,
+        REQUEST_FLIGHT_ATTITUDE = 358,
+        // Where the aeroplane is against the G1000's paths, one-shot (ReadG1000PathAsync).
+        REQUEST_G1000_PATH = 359,
         // FO background data requests — NOT announced by HandleSpecialAnnouncements
         REQUEST_FO_ALTITUDE_AGL  = 380,
         REQUEST_FO_AIRSPEED_IAS  = 381,
@@ -628,6 +658,9 @@ public partial class SimConnectManager
         DEF_GLIDESLOPE_NEEDLE_4 = 355,
         // Airspeed, flaps, gear and wind for visual guidance's flight recording (see REQUEST_VISUAL_GUIDANCE_STATE).
         DEF_VISUAL_GUIDANCE_STATE = 356,
+        DEF_GPS_WAYPOINT = 357,      // see REQUEST_GPS_WAYPOINT
+        DEF_FLIGHT_ATTITUDE = 358,
+        DEF_G1000_PATH = 359,        // see REQUEST_G1000_PATH
         // FO background data definitions — paired with REQUEST_FO_* IDs, NOT announced
         DEF_FO_ALTITUDE_AGL = 380,
         DEF_FO_AIRSPEED_IAS = 381,
@@ -846,7 +879,8 @@ public partial class SimConnectManager
         public double HeadingMagnetic;      // degrees (requested in degrees, unlike TakeoffAssistData)
         public double MagneticVariation;    // degrees, East positive
         public double GroundSpeedKnots;
-        public double VerticalSpeedFPM;
+        public double VerticalSpeedFPM;     // VELOCITY WORLD Y in fpm: the TRUE vertical velocity, + up.
+                                            // Never VERTICAL SPEED, the indicated (VSI-filtered) figure.
         public double AGL;                  // PLANE ALT ABOVE GROUND — aircraft DATUM height, feet.
                                             // Subtract the aircraft's FlareAltitudeBiasFt for gear height.
         public double PitchRadians;         // body axis: negative = nose up (SimConnect convention)
@@ -889,6 +923,70 @@ public partial class SimConnectManager
         public double WindDirection;   // AMBIENT WIND DIRECTION, degrees
         public double WindSpeed;       // AMBIENT WIND VELOCITY, knots
         public double StructuralIcePct; // STRUCTURAL ICE PCT, ratio 0..1 ("percent over 100")
+    }
+
+    /// <summary>
+    /// Bank, pitch and air/ground, once a second, for <see cref="Services.UnusualAttitudeMonitor"/>.
+    ///
+    /// ⚠️ THIS EXISTS AS ITS OWN DEFINITION BECAUSE THE OBVIOUS SOURCE IS NOT USABLE.
+    /// <c>BaseAircraftDefinition</c> already carries PLANE_BANK_DEGREES, but it is OnRequest —
+    /// polled only while hand fly mode is running — so an alert built on it would be silent
+    /// exactly when a pilot is NOT already flying manually and watching. It is also declared in
+    /// RADIANS ("Note: Despite name, returns radians!"), which is the kind of detail that turns
+    /// a 65-degree bank into a 1.1 and an alert into silence.
+    ///
+    /// Asking for Degrees here lets SimConnect do that conversion once, at the boundary.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi, Pack = 1)]
+    public struct FlightAttitudeData
+    {
+        /// <summary>⚠️ LEFT-POSITIVE. A right bank is negative. See UnusualAttitudeMonitor.</summary>
+        public double BankDegrees;
+        /// <summary>⚠️ NOSE-UP NEGATIVE (body axis). See UnusualAttitudeMonitor.EvaluateSim.</summary>
+        public double PitchDegrees;
+        public double OnGround;
+    }
+
+    /// <summary>
+    /// The active flight plan's TO-waypoint, straight off the stock GPS SimVars.
+    ///
+    /// ⚠️ These are not "the SDK's GPS variables" in the abstract — they are what the aircraft's
+    /// own navigator WRITES. Read live out of the Working Title G1000's `GpsSynchronizer` on the
+    /// DA40: `onWaypointIndexChanged` sets GPS WP NEXT ID to the ACTIVE LATERAL LEG's name,
+    /// `onIsPrevLegChanged` sets GPS WP PREV ID to the leg BEFORE it, and `onLnavDistanceChanged`
+    /// sets distance and ETE. So PREV ID is precisely "the waypoint just passed" — the aeroplane
+    /// answering the question rather than this app inferring it from a value that changed.
+    ///
+    /// ⚠️ GPS WP BEARING is written in RADIANS; the request below asks for degrees and lets
+    /// SimConnect convert. ⚠️ GPS FLIGHT PLAN WP COUNT is deliberately absent: the G1000's write
+    /// of it is COMMENTED OUT in the shipping build, so it reads 0 with a plan loaded and would
+    /// look like "no flight plan" to anything trusting it.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi, Pack = 1)]
+    public struct GpsWaypointData
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string NextId;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string PrevId;
+        public double DistanceMeters;
+        public double BearingDegrees;
+        public double EteSeconds;
+        public double IsActiveFlightPlan;
+        public double IsDirectTo;
+        public double PrevValid;
+        /// <summary>
+        /// Time to the DESTINATION (the whole route), not to the next waypoint - the plain
+        /// `GPS ETE`, distinct from `GPS WP ETE` above.
+        ///
+        /// ⚠️ ROUTE DISTANCE TO THE DESTINATION IS NEVER PUBLISHED AS A SIMVAR AT ALL. The
+        /// G1000's `onLnavDistanceToDestinationChanged` RECEIVES the distance and writes only
+        /// ETE and ETA from it — read out of the running instrument. But its formula is
+        /// `ete = 3600 * distance / groundSpeed`, so the distance is recoverable exactly by
+        /// inverting it, which is why ground speed rides along in this struct.
+        /// </summary>
+        public double RouteEteSeconds;
+        public double GroundSpeedKnots;
     }
 
     /// <summary>COM 1 as the sim holds it, in Hz (DEF_COM1_RADIO; order is the contract).</summary>

@@ -239,6 +239,16 @@ public class FlowStep<TState> : IFlowStepDispatch
     /// </summary>
     public string? RunOnlyIfStepSent { get; set; }
 
+    /// <summary>
+    /// The id of an earlier step of the same flow this step stands in for: a Captain reminder paired
+    /// with a step that may find no value to set. It runs only when that step was SKIPPED in this run
+    /// (no target value, failed, left alone, or skipped for a dependency); otherwise it passes
+    /// SILENTLY as done, like <see cref="RunOnlyIfStepSent"/>. A <see cref="SkipCondition"/> cannot do
+    /// this: it speaks, so the stand-in said "Already set" right after the step had set it.
+    /// DA40FoStructureTests pins that every id names an earlier step of the same flow.
+    /// </summary>
+    public string? RunOnlyIfStepSkipped { get; set; }
+
     // -----------------------------------------------------------------------
     // Leave alone (the aircraft's state says the First Officer must not act)
     // -----------------------------------------------------------------------

@@ -321,6 +321,10 @@ public class UserSettings
         // Climb / on at Top of Descent (vertical-speed profile). See FoSeatbeltMode.
         public int FOAutoSeatbeltMode { get; set; } = 0;
 
+        // Diamond DA40-NG First Officer: run the fuel transfer pump until the two tanks are even
+        // (DA40FuelTransfer). Default OFF: it moves a switch unprompted.
+        public bool FOAutoFuelTransferEnabled { get; set; } = false;
+
         /// <summary>737 GPWS self-test variant run by the First Officer preflight flow and
         /// checklist tick: false = short test (quick press), true = long test (5 s hold).
         /// Both panel buttons exist regardless; this only selects the flow/checklist variant.
@@ -403,6 +407,17 @@ public class UserSettings
         // (the iFly def announces annunciators/MCP lights from INSIDE
         // ProcessSimVarUpdate, the HS787 pattern). Persisted across sessions.
         public List<string> IFlyDisabledMonitorVariables { get; set; } = new List<string>();
+
+        /// <summary>
+        /// Keys the pilot has un-ticked in the COWS DA40 Monitor Manager (Ctrl+M). Honoured by the
+        /// generic gate in MainForm.OnSimVarUpdated, by the Step-2.5 wrap for what the definition
+        /// speaks from ProcessSimVarUpdate, and by each of its timer-driven announcers itself.
+        /// </summary>
+        public List<string> DA40DisabledMonitorVariables { get; set; } = new List<string>();
+
+        /// <summary>Runtime-only HashSet sidecar of <see cref="DA40DisabledMonitorVariables"/>. See <see cref="FenixDisabledMonitorVariablesSet"/>.</summary>
+        [JsonIgnore]
+        public HashSet<string> DA40DisabledMonitorVariablesSet { get; private set; } = new HashSet<string>();
 
         /// <summary>Runtime-only HashSet sidecar of <see cref="IFlyDisabledMonitorVariables"/>. See <see cref="FenixDisabledMonitorVariablesSet"/>.</summary>
         [JsonIgnore]
@@ -690,6 +705,7 @@ public class UserSettings
         HS787DisabledMonitorVariablesSet = new HashSet<string>(HS787DisabledMonitorVariables);
         A32NXDisabledMonitorVariablesSet = new HashSet<string>(A32NXDisabledMonitorVariables);
         IFlyDisabledMonitorVariablesSet = new HashSet<string>(IFlyDisabledMonitorVariables);
+        DA40DisabledMonitorVariablesSet = new HashSet<string>(DA40DisabledMonitorVariables);
         Md11DisabledMonitorVariablesSet = new HashSet<string>(Md11DisabledMonitorVariables);
         A350DisabledMonitorVariablesSet = new HashSet<string>(A350DisabledMonitorVariables);
         BBS757DisabledMonitorVariablesSet = new HashSet<string>(BBS757DisabledMonitorVariables);

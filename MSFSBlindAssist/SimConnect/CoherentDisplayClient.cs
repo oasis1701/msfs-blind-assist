@@ -24,7 +24,8 @@ namespace MSFSBlindAssist.SimConnect
     /// </summary>
     public sealed class CoherentDisplayClient : IDisposable
     {
-        private const string DebuggerBase = "http://127.0.0.1:19999";
+        /// <summary>The simulator's Coherent debugger; tests point it at a stand-in.</summary>
+        internal string DebuggerBase { get; init; } = "http://127.0.0.1:19999";
         private const int ReconnectDelayMs = 2000;
         private const int EvalTimeoutMs = 5000;
         private const int ConnectTimeoutMs = 4000;
@@ -58,6 +59,9 @@ namespace MSFSBlindAssist.SimConnect
         private string _lastHash = "";
         private List<string> _lastRows = new();
         private bool _disposed;
+
+        /// <summary>One-shot latch so a bad agent is reported once, not every 2 s.</summary>
+        private bool _reportedAgentFailure;
 
         public bool IsConnected => _connected;
         public List<string> CurrentRows => _lastRows;
@@ -112,12 +116,61 @@ namespace MSFSBlindAssist.SimConnect
             _agentInstalled = false;
         }
 
-        /// <summary>Pause/resume polling (e.g. only poll while a display window is open).
-        /// Forces a fresh push on re-activation.</summary>
+        /// <summary>
+        /// Hand the display over to another reader, or take it back.
+        ///
+        /// ⚠️ THIS MUST RELEASE THE SOCKET, NOT MERELY STOP POLLING. Coherent GT allows ONE
+        /// inspector socket per view, so a paused client that keeps its own locks every other
+        /// reader out: BA's CAS monitor kept BA's own PFD window from opening. A connection still
+        /// being OPENED counts too: <see cref="_handovers"/> tells it that the view has gone.
+        ///
+        /// Deactivating tears the socket down the way <see cref="Stop"/> does, but leaves the
+        /// cancellation token alive so RunLoop keeps spinning and reconnects on reactivation. It
+        /// never takes _connectLock: this is called from the UI thread, where waiting on that
+        /// semaphore could deadlock against the very loop being released.
+        ///
+        /// ⚠️ ON-DEMAND CALLS STILL RECONNECT WHILE INACTIVE, deliberately: <see cref="ScrapeNowAsync"/>
+        /// and <see cref="InvokeAsync"/> call EnsureConnected whatever <c>_active</c> says, because the
+        /// A380's SD and E/WD scrape clients are deactivated at start ("on-demand only") and live on
+        /// those calls. So a caller that has HANDED its socket to a window must not call them; it
+        /// routes through the window's client instead, as <c>G1000CasWatcher.InvokeAsync</c> does.
+        /// </summary>
         public void SetActive(bool active)
         {
             _active = active;
-            if (active) _lastHash = "";
+            if (active)
+            {
+                // Forces a fresh push once reconnected - the rows have not changed from this
+                // client's point of view, but the window that had the socket may have moved
+                // the display somewhere else entirely.
+                _lastHash = "";
+                return;
+            }
+
+            ClientWebSocket? held;
+            lock (_handoverGate)
+            {
+                _handovers++;
+                held = _ws;
+                _ws = null;
+            }
+            Drop(held);
+            _connected = false;
+            _agentInstalled = false;
+        }
+
+        /// <summary>How many times the view was handed over. A connection takes the count as it
+        /// begins and is dropped if it has moved by the time the socket is up; the gate makes that
+        /// check and the assignment of <see cref="_ws"/> one step, so no socket slips between them.</summary>
+        private int _handovers;
+        private readonly object _handoverGate = new();
+
+        private int Handovers { get { lock (_handoverGate) return _handovers; } }
+
+        private static void Drop(ClientWebSocket? ws)
+        {
+            try { ws?.Abort(); } catch { /* handover must never throw */ }
+            try { ws?.Dispose(); } catch { }
         }
 
         /// <summary>Force a one-shot scrape now and return the rows (used by F5 refresh).</summary>
@@ -134,6 +187,36 @@ namespace MSFSBlindAssist.SimConnect
             return _lastRows;
         }
 
+        /// <summary>
+        /// Runs one expression in the page and returns what it evaluated to.
+        ///
+        /// This is the WRITE path for controls SimConnect cannot reach. It exists because
+        /// the DA40's G1000 answers its softkeys over SimConnect but ignores the rest of
+        /// its bezel there — the FMS knob, MENU, ENT, CLR, Direct-To, FPL, PROC, the range
+        /// knob and the map joystick all arrive only through the instrument's own
+        /// onInteractionEvent, measured both plainly and with a uniquifying calculator
+        /// prefix. Everything that CAN go over SimConnect still does; this is for the
+        /// keys that have no other road.
+        ///
+        /// Serialised behind the same connect lock as the poll, so a key press and a
+        /// scrape can never interleave on one socket.
+        /// </summary>
+        public async Task<string> InvokeAsync(string expression)
+        {
+            if (_disposed) return "";
+            try
+            {
+                var ct = _cts?.Token ?? CancellationToken.None;
+                if (!await EnsureConnected(ct)) return "";
+                return await EvalAsync(expression, ct);
+            }
+            catch (Exception ex)
+            {
+                Log.Debug("SimConnect", $"CoherentDisplayClient[{_titleNeedle}] invoke: {ex.Message}");
+                return "";
+            }
+        }
+
         // ---- connection + poll loop -------------------------------------
 
         private async Task RunLoop(CancellationToken ct)
@@ -142,8 +225,9 @@ namespace MSFSBlindAssist.SimConnect
             {
                 try
                 {
+                    int handovers = Handovers;   // before _active, so a handover after this line is seen
                     if (!_active) { await Task.Delay(500, ct); continue; }
-                    if (!await EnsureConnected(ct))
+                    if (!await EnsureConnected(ct, handovers))
                     {
                         await Task.Delay(ReconnectDelayMs, ct);
                         continue;
@@ -161,7 +245,9 @@ namespace MSFSBlindAssist.SimConnect
                     }
                     await Task.Delay(_pollIntervalMs, ct);
                 }
-                catch (OperationCanceledException) { break; }
+                // Only on our own shutdown (COH-1): a send on a socket a handover aborted throws an
+                // OperationCanceledException too, and must not end the loop for the session.
+                catch (Exception ex) when (CoherentConnectionHealth.IsShutdown(ex, ct.IsCancellationRequested)) { break; }
                 catch (Exception ex)
                 {
                     Log.Debug("SimConnect", $"CoherentDisplayClient[{_titleNeedle}] loop: {ex.Message}");
@@ -189,8 +275,11 @@ namespace MSFSBlindAssist.SimConnect
             return result.rows ?? new List<string>();
         }
 
-        private async Task<bool> EnsureConnected(CancellationToken ct)
+        /// <param name="handovers">The poll loop's <see cref="Handovers"/> from before it saw the client
+        /// active; null for an on-demand call, which takes it here and so connects while inactive.</param>
+        private async Task<bool> EnsureConnected(CancellationToken ct, int? handovers = null)
         {
+            int began = handovers ?? Handovers;
             if (_disposed) return false;
             // Fast path: steady-state (already connected) needs no lock.
             if (_ws != null && _ws.State == WebSocketState.Open && _agentInstalled) return true;
@@ -223,10 +312,10 @@ namespace MSFSBlindAssist.SimConnect
             }
 
             int? pageId = await ResolvePageId(ct);
-            if (pageId == null) { _connected = false; return false; }
+            if (pageId == null || Handovers != began) { _connected = false; return false; }
 
             var ws = new ClientWebSocket();
-            var url = new Uri($"ws://127.0.0.1:19999/devtools/inspector/{pageId.Value}");
+            var url = new Uri($"ws{DebuggerBase["http".Length..]}/devtools/inspector/{pageId.Value}");
             try
             {
                 // Per-attempt connect timeout (CoherentEvalClient pattern). Without it a
@@ -244,13 +333,37 @@ namespace MSFSBlindAssist.SimConnect
                 _connected = false;
                 return false;
             }
-            _ws = ws;
+            bool handedOver;
+            lock (_handoverGate)
+            {
+                handedOver = _handovers != began;
+                if (!handedOver) _ws = ws;
+            }
+            if (handedOver) { Drop(ws); return false; }
             foreach (var kv in _pending) kv.Value.TrySetCanceled();   // cancel evals orphaned by the reconnect (else they hang to timeout)
             _pending.Clear();
             _ = Task.Run(() => ReceiveLoop(ws, ct));
 
             string install = await EvalAsync(_agentJs, ct);
+            if (Handovers != began) return false;   // the handover took the socket mid-install: no fault of the agent's
             _agentInstalled = install.IndexOf("MSFSBA_DISP_INSTALLED", StringComparison.Ordinal) >= 0;
+
+            // SAY SO when the agent does not answer with the token. Without this the loop
+            // retries for ever, silently: no error, no rows, nothing in the log, and a
+            // window stuck on "Connecting...". Reported ONCE per socket, not per retry, so a
+            // genuinely absent view does not fill the log.
+            if (!_agentInstalled && !_reportedAgentFailure)
+            {
+                _reportedAgentFailure = true;
+                RaiseError($"The display agent did not install ({_agentFileName}). " +
+                           "It must return a string containing MSFSBA_DISP_INSTALLED; " +
+                           $"it returned {(string.IsNullOrEmpty(install) ? "nothing" : "\"" + install + "\"")}.");
+            }
+            else if (_agentInstalled)
+            {
+                _reportedAgentFailure = false;
+            }
+
             _connected = _agentInstalled;
             return _agentInstalled;
             }

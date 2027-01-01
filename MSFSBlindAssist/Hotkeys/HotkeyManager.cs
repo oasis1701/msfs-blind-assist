@@ -92,6 +92,7 @@ public class HotkeyManager : IDisposable
         private const int HOTKEY_DISTANCE_TO_TOD = 9102;
         private const int HOTKEY_NAV_RADIO_INFO = 9103;
         private const int HOTKEY_NAV_RADIOS_SET = 9212;   // Input mode: Ctrl+N (Set NAV radios)
+        private const int HOTKEY_NAV_PATH = 9279;         // Ctrl+N (where the aircraft is against its navigation path) — output mode
         private const int HOTKEY_TAKEOFF_ASSIST = 9058;
         private const int HOTKEY_TOGGLE_ECAM_MONITORING = 9059;
         private const int HOTKEY_HAND_FLY_MODE = 9110;
@@ -116,10 +117,23 @@ public class HotkeyManager : IDisposable
         private const int HOTKEY_READ_DISPLAY_LOWER_ECAM = 9070;
         private const int HOTKEY_READ_DISPLAY_UPPER_ECAM = 9071;
         private const int HOTKEY_READ_DISPLAY_ND = 9072;
+
+        // Alt+M, the G1000's MFD: a glass GA panel has a PFD and an MFD and no ND.
+        private const int HOTKEY_READ_DISPLAY_MFD = 9255;   // not 9253 (HOTKEY_VOLANTA) nor 9254 (#116's HOTKEY_WAYPOINT_FD)
         private const int HOTKEY_READ_DISPLAY_ISIS = 9073;
+
+        // GENERAL-AVIATION ENGINE READOUTS. Deliberately NOT named for one aeroplane: a
+        // piston single answers them with manifold pressure and mixture, a FADEC diesel
+        // with load percent, a turboprop with torque and ITT. The action says WHAT is being
+        // asked, and each aircraft definition says what that means on its own engine - the
+        // same shape as the V-speed keys, which mean one thing on an Airbus and another on
+        // a DA40.
+        private const int HOTKEY_READ_ENGINE_RPM = 9260;
+        private const int HOTKEY_READ_ENGINE_POWER = 9261;
+        private const int HOTKEY_READ_ENGINE_TEMPS = 9262;
         private const int HOTKEY_DESCRIBE_SCENE = 9074;
         private const int HOTKEY_SHOW_OANS = 9099; // A380 ND OANS / BTV control panel
-        private const int HOTKEY_SHOW_STANDBY_NAV_DISPLAY = 9276; // (9255 is another open PR's Read MFD) Alt+Shift+N: the A350's standby navigation display window
+        private const int HOTKEY_SHOW_STANDBY_NAV_DISPLAY = 9276; // Alt+Shift+N: the A350's standby navigation display window
 
         // Hand fly mode global hotkey IDs (separate from output mode)
         private const int HOTKEY_HANDFLY_HEADING = 9077;
@@ -339,6 +353,15 @@ public class HotkeyManager : IDisposable
                         case HOTKEY_MACH_SPEED:
                             TriggerHotkey(HotkeyAction.ReadMachSpeed);
                             break;
+                        case HOTKEY_READ_ENGINE_RPM:
+                            TriggerHotkey(HotkeyAction.ReadEngineRpm);
+                            break;
+                        case HOTKEY_READ_ENGINE_POWER:
+                            TriggerHotkey(HotkeyAction.ReadEnginePower);
+                            break;
+                        case HOTKEY_READ_ENGINE_TEMPS:
+                            TriggerHotkey(HotkeyAction.ReadEngineTemps);
+                            break;
                         case HOTKEY_LANDING_RATE:
                             TriggerHotkey(HotkeyAction.ReadLastLandingRate);
                             break;
@@ -391,6 +414,9 @@ public class HotkeyManager : IDisposable
                             break;
                         case HOTKEY_NAV_RADIO_INFO:
                             TriggerHotkey(HotkeyAction.ReadNavRadioInfo);
+                            break;
+                        case HOTKEY_NAV_PATH:
+                            TriggerHotkey(HotkeyAction.ReadNavPath);
                             break;
                         case HOTKEY_APPROACH_CAPABILITY:
                             TriggerHotkey(HotkeyAction.ReadApproachCapability);
@@ -503,6 +529,9 @@ public class HotkeyManager : IDisposable
                             break;
                         case HOTKEY_READ_DISPLAY_ND:
                             TriggerHotkey(HotkeyAction.ReadDisplayND);
+                            break;
+                        case HOTKEY_READ_DISPLAY_MFD:
+                            TriggerHotkey(HotkeyAction.ReadDisplayMFD);
                             break;
                         case HOTKEY_SHOW_STANDBY_NAV_DISPLAY:
                             TriggerHotkey(HotkeyAction.ShowStandbyNavDisplay);
@@ -773,6 +802,7 @@ public class HotkeyManager : IDisposable
             RegisterHotKey(windowHandle, HOTKEY_LOCATION_INFO, MOD_SHIFT, 0x4C);   // Shift+L (Location Info)
             RegisterHotKey(windowHandle, HOTKEY_WIND_INFO, MOD_NONE, 0x49); // I (Wind Info)
             RegisterHotKey(windowHandle, HOTKEY_NAV_RADIO_INFO, MOD_NONE, 0x4E); // N (NAV Radio Info)
+            RegisterHotKey(windowHandle, HOTKEY_NAV_PATH, MOD_CONTROL, 0x4E);    // Ctrl+N (Navigation path: course and vertical path)
             RegisterHotKey(windowHandle, HOTKEY_METAR_REPORT, MOD_SHIFT, 0x4D); // Shift+M (METAR Report)
             RegisterHotKey(windowHandle, HOTKEY_COLD_TEMP_CORRECTION, MOD_CONTROL | MOD_SHIFT, 0x54); // Ctrl+Shift+T (Cold Temperature Altitude Correction)
             RegisterHotKey(windowHandle, HOTKEY_SIMBRIEF_BRIEFING, MOD_SHIFT, 0x42); // Shift+B (SimBrief Briefing)
@@ -817,9 +847,16 @@ public class HotkeyManager : IDisposable
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_UPPER_ECAM, MOD_ALT, 0x45);  // Alt+E (Read E/WD)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_LOWER_ECAM, MOD_ALT, 0x53);  // Alt+S (Read SD)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ND, MOD_ALT, 0x4E);          // Alt+N (Read ND)
+            RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_MFD, MOD_ALT, 0x4D);         // Alt+M (Read MFD)
             RegisterHotKey(windowHandle, HOTKEY_SHOW_STANDBY_NAV_DISPLAY, MOD_ALT | MOD_SHIFT, 0x4E); // Alt+Shift+N (A350 SND window)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_PFD, MOD_ALT, 0x50);         // Alt+P (Read PFD)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ISIS, MOD_ALT, 0x49);        // Alt+I (Read ISIS)
+
+            // The general-aviation engine keys. Check a new key against the whole registration
+            // table: a registration lost to another one is a dead key with no error.
+            RegisterHotKey(windowHandle, HOTKEY_READ_ENGINE_RPM, MOD_NONE, 0x50);         // P (RPM / propeller)
+            RegisterHotKey(windowHandle, HOTKEY_READ_ENGINE_POWER, MOD_NONE, 0x45);       // E (engine power)
+            RegisterHotKey(windowHandle, HOTKEY_READ_ENGINE_TEMPS, MOD_SHIFT, 0x50);      // Shift+P (engine temperatures)
             RegisterHotKey(windowHandle, HOTKEY_DESCRIBE_SCENE, MOD_ALT, 0x44);           // Alt+D (Describe Scene)
             RegisterHotKey(windowHandle, HOTKEY_NEAREST_CITY, MOD_NONE, 0x43);             // C (Nearest City)
             RegisterHotKey(windowHandle, HOTKEY_TCAS_ANNOUNCE, MOD_NONE, 0x52);            // R (Announce Tracked TCAS Traffic)
@@ -893,6 +930,7 @@ public class HotkeyManager : IDisposable
             UnregisterHotKey(windowHandle, HOTKEY_DISTANCE_TO_DEST);
             UnregisterHotKey(windowHandle, HOTKEY_DISTANCE_TO_TOD);
             UnregisterHotKey(windowHandle, HOTKEY_NAV_RADIO_INFO);
+            UnregisterHotKey(windowHandle, HOTKEY_NAV_PATH);
             UnregisterHotKey(windowHandle, HOTKEY_APPROACH_CAPABILITY);
             UnregisterHotKey(windowHandle, HOTKEY_LANDING_RATE);
             UnregisterHotKey(windowHandle, HOTKEY_LANDING_PEAK_G);
@@ -935,8 +973,15 @@ public class HotkeyManager : IDisposable
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ND);
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_STANDBY_NAV_DISPLAY);
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_PFD);
+            UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_MFD);
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ISIS);
             UnregisterHotKey(windowHandle, HOTKEY_DESCRIBE_SCENE);
+            // ⚠️ Every key ActivateOutputHotkeyMode registers is released here. A bare letter left
+            // held is lost to every program for the session, and a held P also makes hand fly's
+            // own P registration fail ("quick keys failed").
+            UnregisterHotKey(windowHandle, HOTKEY_READ_ENGINE_RPM);
+            UnregisterHotKey(windowHandle, HOTKEY_READ_ENGINE_POWER);
+            UnregisterHotKey(windowHandle, HOTKEY_READ_ENGINE_TEMPS);
             UnregisterHotKey(windowHandle, HOTKEY_NEAREST_CITY);
             UnregisterHotKey(windowHandle, HOTKEY_TCAS_ANNOUNCE);
             UnregisterHotKey(windowHandle, HOTKEY_TCAS_WINDOW);
@@ -1336,6 +1381,13 @@ public class HotkeyManager : IDisposable
         ReadAirspeedTrue,
         ReadGroundSpeed,
         ReadMachSpeed,
+
+        // General-aviation engine readouts. What they MEAN is the aircraft's business:
+        // load percent on a FADEC diesel, manifold pressure and mixture on a piston,
+        // torque and ITT on a turboprop.
+        ReadEngineRpm,
+        ReadEnginePower,
+        ReadEngineTemps,
         ReadLastLandingRate,
         ReadLastLandingPeakG,
         ReadVerticalSpeed,
@@ -1407,6 +1459,9 @@ public class HotkeyManager : IDisposable
         ReadDisplayLowerECAM,
         ReadDisplayUpperECAM,
         ReadDisplayND,
+
+        /// <summary>Alt+M. The G1000's MFD, on an aeroplane that has no ND.</summary>
+        ReadDisplayMFD,
         ReadDisplayISIS,
         DescribeScene,
         ShowTrackFixWindow,
@@ -1425,6 +1480,7 @@ public class HotkeyManager : IDisposable
         ReadDistanceToDest,
         ToggleTrimAnnouncements,
         ReadNavRadioInfo,
+        ReadNavPath,   // Ctrl+N (output) — sideways and vertically against the navigation path (the G1000 aircraft)
         AnnounceTcasTraffic,
         ShowTcasWindow,
         ShowWeatherRadar,

@@ -155,6 +155,16 @@ public partial class SimConnectManager
                 ProcessWeatherData(weatherData);
                 break;
 
+            case DATA_REQUESTS.REQUEST_FLIGHT_ATTITUDE:
+                FlightAttitudeReceived?.Invoke(this, (FlightAttitudeData)data.dwData[0]);
+                break;
+
+            case DATA_REQUESTS.REQUEST_GPS_WAYPOINT:
+                GpsWaypointData gpsWaypointData = (GpsWaypointData)data.dwData[0];
+                SetLastGpsWaypoint(gpsWaypointData);
+                GpsWaypointReceived?.Invoke(this, gpsWaypointData);
+                break;
+
             case DATA_REQUESTS.REQUEST_NAV_RADIO:
                 NavRadioData navRadioData = (NavRadioData)data.dwData[0];
                 NavRadioReceived?.Invoke(this, navRadioData);
@@ -162,6 +172,10 @@ public partial class SimConnectManager
 
             case DATA_REQUESTS.REQUEST_COM1_RADIO:
                 Com1RadioReceived?.Invoke(this, (Com1RadioData)data.dwData[0]);
+                break;
+
+            case DATA_REQUESTS.REQUEST_G1000_PATH:
+                G1000PathReceived?.Invoke(this, (G1000PathData)data.dwData[0]);
                 break;
 
             case DATA_REQUESTS.REQUEST_HEADING:

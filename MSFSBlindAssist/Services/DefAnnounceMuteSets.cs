@@ -21,6 +21,7 @@ namespace MSFSBlindAssist.Services;
 /// (its deferred off-sweep runs outside and checks the list itself);</item>
 /// <item>the PMDGs — the base class's trim callout, the 737's Stab Trim row and ~40 777 callouts;</item>
 /// <item>the MD-11 — its composed flap read-out and every lamp;</item>
+/// <item>the COWS DA40 (NG and XLS) — automixture, doors, magnetos, lamps, the fuel valve and more;</item>
 /// <item>the iniBuilds A350 — its lights, spoken as the cockpit lights them (a delivery that changes several
 /// lights checks each light's own row).</item>
 /// <item>the FBW A380 — its baro value, STD and unit call-outs, the approach capability and more.
@@ -56,6 +57,7 @@ public static class DefAnnounceMuteSets
         "FBW_A380" => settings.A380DisabledMonitorVariablesSet,
         "BBS_757" => settings.BBS757DisabledMonitorVariablesSet,
         _ when aircraftCode.StartsWith("PMDG_", StringComparison.Ordinal) => settings.PMDGDisabledMonitorVariablesSet,
+        _ when aircraftCode.StartsWith("COWS_DA40", StringComparison.Ordinal) => settings.DA40DisabledMonitorVariablesSet,
         _ => null,
     };
 

@@ -157,6 +157,8 @@ public partial class MainForm
             "HS_787" => new HorizonSim787Definition(),
             "HW_A330" => new HeadwindA330Definition(),
             "IFLY_737MAX8" => new IFly737MAXDefinition(),
+            "COWS_DA40NG" => new Aircraft.DA40.CowsDA40Definition(Aircraft.DA40.DA40Variant.NG),
+            "COWS_DA40XLS" => new Aircraft.DA40.CowsDA40Definition(Aircraft.DA40.DA40Variant.XLS),
             "TFDI_MD11" => new TFDiMD11Definition(),
             IniBuildsA350Definition.Code => new IniBuildsA350Definition(),
             "BBS_757" => new BBS757Definition(),
@@ -204,6 +206,7 @@ public partial class MainForm
         }
         _lastAircraftLoadedTick = Environment.TickCount64;
         currentAircraft?.OnSimContextReset();
+        SwapDA40ProfileToMatch(file);
         RestartPmdg737DisplaysIfSimulatorChanged();
         RestartBbs757DisplaysIfSimulatorChanged();
         // The First Officer window outlives a flight load (only an aircraft switch disposes it):
@@ -213,6 +216,21 @@ public partial class MainForm
             foForm.OnFlightLoaded();
         ResetUniversalAutomation();
         ScheduleCurrentAirportWarmUp();
+    }
+
+    /// <summary>
+    /// A DA40 profile follows the DA40 airframe the sim has loaded — see
+    /// <see cref="Aircraft.DA40.DA40Airframe"/>. Called with the AircraftLoaded file path on an
+    /// in-session change, and with the connect's title on the first connect (the connect
+    /// pipeline runs once per connection, so it never reports a later change).
+    /// </summary>
+    private void SwapDA40ProfileToMatch(string? titleOrFile)
+    {
+        if (currentAircraft == null) return;
+        string? target = Aircraft.DA40.DA40Airframe.SwapTarget(currentAircraft.AircraftCode, titleOrFile);
+        if (target == null) return;
+        Log.Debug("MainForm", $"DA40 profile {currentAircraft.AircraftCode} does not match '{titleOrFile}' - switching to {target}");
+        SwitchAircraft(LoadAircraftFromCode(target));
     }
 
     /// <summary>How long after AircraftLoaded the aircraft's position is read for the warm-up: the
@@ -285,6 +303,10 @@ public partial class MainForm
 
         if (status.StartsWith("Connected to"))
         {
+            // Before anything announces the profile: a DA40 profile on the other DA40 airframe
+            // swaps to the right one here, so the pilot hears the profile that is flying.
+            SwapDA40ProfileToMatch(status.Substring("Connected to".Length));
+
             // Start event batching timer for high-volume variable updates
             eventBatchTimer?.Start();
             Log.Debug("MainForm", "Event batching timer started");
@@ -940,6 +962,26 @@ public partial class MainForm
         coherentEWDClient = null;
     }
 
+    // Start the background monitors of an aircraft flown through the stock G1000 (the DA40 and the
+    // Cessna 172); does nothing for any other. ⚠️ Called from MainForm_Load AND SwitchAircraft (DA40S-7).
+    // The CAS/FMA watcher (G1000CasWatcher) runs whether or not the PFD window is open, because a
+    // caution appearing is not something a pilot should have to be already watching for - and on these
+    // aeroplanes the CAS window is the only place most failures are announced at all (the DA40 has
+    // four annunciator lamps, the C172 none). The PFD window suspends it while open: one inspector
+    // socket per view.
+    private void StartG1000Monitors(IAircraftDefinition? aircraft)
+    {
+        if (aircraft is Aircraft.G1000.IG1000DisplayOwner g1000)
+            g1000.StartCasMonitor(announcer);
+        if (aircraft is Aircraft.DA40.CowsDA40Definition da40)
+        {
+            da40.AttachLampWatch(simConnectManager);
+            da40.AttachWaypointSequencer(simConnectManager, announcer);
+            da40.UiEchoMark = SuppressUiEcho;
+            da40.RelabelControl = RefreshDescribedState;
+        }
+    }
+
     // Start the always-on HS787 Coherent monitors (idempotent): the IRS-alignment reader (writes
     // MSFSBA_IRS_ALIGN_STATE/_MINUTES from the PFD view) and the EICAS CAS alert monitor (announces
     // new cautions/warnings from the MFD_1 view).
@@ -1220,6 +1262,14 @@ public partial class MainForm
             fbwA380MonitorManagerForm.Dispose();
             fbwA380MonitorManagerForm = null;
         }
+        // Dispose the DA40 monitor manager when switching aircraft — it snapshots the
+        // variable dictionary at construction, so a stale one would list the old airframe.
+        if (cowsDA40MonitorManagerForm != null && !cowsDA40MonitorManagerForm.IsDisposed)
+        {
+            cowsDA40MonitorManagerForm.Dispose();
+            cowsDA40MonitorManagerForm = null;
+        }
+
         // Dispose fenixMonitorManagerForm when switching aircraft
         if (fenixMonitorManagerForm != null && !fenixMonitorManagerForm.IsDisposed)
         {
@@ -1405,6 +1455,11 @@ public partial class MainForm
         StopA380EWDMonitor(oldAircraft);
         StopA350DisplayService(oldAircraft);
 
+        // Same trap the line above documents: by now currentAircraft is the NEW aircraft,
+        // so the OUTGOING definition is the one that has to be told to let its Coherent
+        // socket and its timers go.
+        (oldAircraft as Aircraft.G1000.IG1000DisplayOwner)?.StopBackgroundWork();
+
         // Dispose HS 787 forms when switching aircraft
         if (hs787FMCForm != null && !hs787FMCForm.IsDisposed)
         {
@@ -1457,6 +1512,13 @@ public partial class MainForm
             coherentClient.SetActive(false);   // connect + install agent now; scrape only while the MCDU window is open
             StartA380EWDMonitor();
         }
+
+        // Here AND in MainForm_Load (DA40S-7).
+        StartG1000Monitors(newAircraft);
+
+        // Every switch, not only onto the DA40: its single "Rotate" call must be taken back
+        // when the next aircraft is loaded, or that aircraft has no 80 and 100 knot calls.
+        Services.TakeoffRollCallouts.Apply(takeoffAssistManager, newAircraft);
 
         if (newAircraft.AircraftCode == IniBuildsA350Definition.Code)
             StartA350DisplayService();
@@ -1592,6 +1654,8 @@ public partial class MainForm
         tfdiMd11MenuItem.Checked = false;
         iniBuildsA350MenuItem.Checked = false;
         bbs757MenuItem.Checked = false;
+        cowsDA40NGMenuItem.Checked = false;
+        cowsDA40XLSMenuItem.Checked = false;
 
         // Set the check on the current aircraft's menu item.
         // NOTE: HeadwindA330Definition derives from FlyByWireA320Definition, so it MUST
@@ -1639,6 +1703,11 @@ public partial class MainForm
         else if (currentAircraft is BBS757Definition)
         {
             bbs757MenuItem.Checked = true;
+        }
+        else if (currentAircraft is Aircraft.DA40.CowsDA40Definition da40)
+        {
+            // One definition, two airframes: the item of the airframe it is (DA40-15 swaps it to the one loaded).
+            (da40.Variant == Aircraft.DA40.DA40Variant.XLS ? cowsDA40XLSMenuItem : cowsDA40NGMenuItem).Checked = true;
         }
     }
 

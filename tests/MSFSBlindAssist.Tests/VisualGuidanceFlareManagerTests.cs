@@ -1,3 +1,4 @@
+using MSFSBlindAssist.Aircraft;
 using MSFSBlindAssist.Services;
 using Xunit;
 
@@ -15,9 +16,9 @@ public class VisualGuidanceFlareManagerTests
 {
     private const double Bias = 12.0, PathBiasFt = 60.0, Gs = 140.0, Touchdown = 150.0;
 
-    private static VisualGuidanceTestRig OnFinal(double vsFpm = -742)
+    private static VisualGuidanceTestRig OnFinal(double vsFpm = -742, VisualGuidanceProfile? profile = null)
     {
-        var rig = new VisualGuidanceTestRig();
+        var rig = new VisualGuidanceTestRig(profile: profile);
         rig.Place(6.0, 0, 0, vsFpm: vsFpm);
         rig.UpdateAt(0);
         rig.FlyFor(10, 30, _ => rig.Place(6.0, 0, 0, vsFpm: vsFpm));
@@ -74,6 +75,22 @@ public class VisualGuidanceFlareManagerTests
         }
         double expected = VisualGuidanceFlare.DescentDeg(VisualGuidanceFlare.TargetSinkFpm(6, tau, Touchdown), Gs);
         Assert.Equal(expected, rig.TargetDescent, 0.1);
+    }
+
+    // A light aircraft's profile (FlareHoldsEntrySink, the DA40's) ends the flare at its own touchdown sink; every
+    // other keeps the law's 150 fpm, also one whose landing assist asks for another sink (the profile's default 120).
+    [Theory]
+    [InlineData(true, 80.0, 80.0)]
+    [InlineData(false, 80.0, Touchdown)]
+    [InlineData(false, 120.0, Touchdown)]
+    public void The_flare_ends_at_a_light_aircrafts_own_touchdown_sink(bool holdsEntrySink, double profileFpm, double expectedFpm)
+    {
+        var rig = OnFinal(profile: new VisualGuidanceProfile { FlareHoldsEntrySink = holdsEntrySink, FlareTouchdownSinkFpm = profileFpm });
+        Step(rig, 53);
+        Assert.Equal("Flare", rig.Phase);
+        Assert.Equal(3.0, rig.TargetDescent, 0.05);   // it still starts at the aircraft's own sink
+        rig.FlyFor(2, 30, _ => AtWheel(rig, 0));
+        Assert.Equal(VisualGuidanceFlare.DescentDeg(expectedFpm, Gs), rig.TargetDescent, 0.005);
     }
 
     // Still coming down at 742 fpm at 20 ft, where the target is 373 fpm: the cue asks for the target's

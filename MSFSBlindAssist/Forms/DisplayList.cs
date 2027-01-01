@@ -24,11 +24,25 @@ namespace MSFSBlindAssist.Forms
         /// <summary>
         /// Reconcile <paramref name="lb"/>'s items to <paramref name="lines"/> in place. No-ops when
         /// the content is identical (no flicker, no re-read). Safe on a disposed control.
+        /// <paramref name="selectFirstOnPopulate"/> selects row 0 when the list fills for the first
+        /// time with nothing selected: for READ-ONLY status lists only, never a list whose
+        /// selection a button acts on (the Fenix cabin window's announcements and memo refuse with
+        /// no selection, and a row picked for the pilot would be played).
         /// </summary>
-        public static void UpdateInPlace(ListBox lb, IReadOnlyList<string> lines)
+        public static void UpdateInPlace(ListBox lb, IReadOnlyList<string> lines, bool selectFirstOnPopulate = false)
         {
             if (lb == null || lb.IsDisposed || lines == null) return;
             int n = lines.Count;
+
+            // The panel refresh puts "Loading..." in an empty list so its first fill is not silent.
+            // A list holding nothing else counts as empty, so the placeholder goes the
+            // first-populate way. Panels have been seen keeping it as a row above their values;
+            // the reconcile below should overwrite it, and why it did not is not known.
+            if (lb.Items.Count == 1 && string.Equals(lb.Items[0] as string, "Loading...",
+                    StringComparison.Ordinal) && n > 0)
+            {
+                lb.Items.Clear();
+            }
 
             // First populate.
             if (lb.Items.Count == 0)
@@ -37,6 +51,7 @@ namespace MSFSBlindAssist.Forms
                 lb.BeginUpdate();
                 try { for (int i = 0; i < n; i++) lb.Items.Add(lines[i]); }
                 finally { lb.EndUpdate(); }
+                if (selectFirstOnPopulate) SelectFirstIfNothingSelected(lb);
                 return;
             }
 
@@ -105,6 +120,21 @@ namespace MSFSBlindAssist.Forms
                     lb.SelectedIndex = newSel;
                 if (top >= 0 && top < lb.Items.Count) lb.TopIndex = top;
             }
+        }
+
+        /// <summary>
+        /// Selects row 0 when nothing is selected. A list at -1 is announced as "nothing selected"
+        /// on every live redraw, its first Enter or Space does nothing, and nothing else gives it a
+        /// selection: not adding items, not the control receiving focus.
+        ///
+        /// First populate only, never on an update: a redraw must not create a selection the pilot
+        /// never made (No_selection_before_the_update_means_no_selection_is_introduced). Opt-in and
+        /// for read-only lists only, for the reason on <see cref="UpdateInPlace"/>.
+        /// </summary>
+        private static void SelectFirstIfNothingSelected(ListBox lb)
+        {
+            if (lb.IsDisposed || lb.Items.Count == 0 || lb.SelectedIndex >= 0) return;
+            try { lb.SelectedIndex = 0; } catch { }
         }
     }
 }
