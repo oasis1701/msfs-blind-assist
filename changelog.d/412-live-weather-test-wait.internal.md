@@ -1,0 +1,1 @@
+The in-sim toolbar's live weather test waits for the reader to finish looking (up to 15 s) where it slept for 3.4 s, so it no longer fails on a busy test machine. Nothing a pilot hears or presses changes.
