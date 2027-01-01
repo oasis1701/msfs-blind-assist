@@ -2798,7 +2798,7 @@ public partial class TaxiGuidanceManager
                 ? TurnPickCarryOver.PrefixRows(_originalTaxiwaySequence, remainingSequence, ahead.RowIndex)
                 : new List<string>();
             var prefix = prefixRows.Count > 0
-                ? router.FindConstrainedPath(startNodeId, ahead.DepartureNodeId, prefixRows, destinationIsRunway: false)
+                ? router.FindConstrainedPath(startNodeId, ahead.DepartureNodeId, prefixRows, destinationIsRunway: false, intermediateLeg: true)
                 : router.FindShortestPath(startNodeId, ahead.DepartureNodeId);
             if (prefix == null || prefix.Segments.Count == 0 || !string.IsNullOrEmpty(prefix.ConstrainedFallbackReason))
             {
@@ -3055,7 +3055,7 @@ public partial class TaxiGuidanceManager
                 return null;
 
         var toHold = (taxiwaySequence is { Count: > 0 })
-            ? router.FindConstrainedPath(startNodeId, holdNodeId, taxiwaySequence)
+            ? router.FindConstrainedPath(startNodeId, holdNodeId, taxiwaySequence, intermediateLeg: true)
             : router.FindShortestPath(startNodeId, holdNodeId);
         var fromHold = router.FindShortestPath(holdNodeId, destinationNodeId);
         if (toHold == null || toHold.Segments.Count == 0 || fromHold == null || fromHold.Segments.Count == 0)
