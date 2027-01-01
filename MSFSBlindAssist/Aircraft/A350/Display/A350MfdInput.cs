@@ -106,6 +106,10 @@ public sealed class A350MfdInput
     private readonly Func<int, float, float, CancellationToken, Task<bool>>? _ownClick;
     private readonly Func<int, CancellationToken, Task<bool?>>? _mouseOn;
     private readonly A350KccuUser _user;
+    private readonly Func<int, string, CancellationToken, Task<bool?>>? _taken;
+
+    /// <summary>What a window says when the aircraft stopped taking a text's keys half way.</summary>
+    public const string KeysNotTakenSaid = "The aircraft is not taking the KCCU's keys: the entry was not finished. Press Alt+X, then try again.";
 
     /// <param name="send">Runs one calculator string, never coalesced with an identical one before it (the definition's
     /// Send): a repeated key is the same text, which the MobiFlight channel would otherwise drop [VAR-4].</param>
@@ -120,10 +124,14 @@ public sealed class A350MfdInput
     /// <param name="mouseOn">Whether a side's MFD takes the mouse: false while a text box of the side has the focus, null when it
     /// cannot be told (then nothing is clicked).</param>
     /// <param name="turn">The turn at the KCCU, shared with the ND's and the mailbox's inputs [A350-54]; null for an input alone.</param>
+    /// <param name="taken">Whether the aircraft has taken a side's key (it is back at 0), read afresh; null when it cannot be told. Without
+    /// it a text's keys go at a fixed pace.</param>
     internal A350MfdInput(Action<string> send, Func<int, CancellationToken, Task> delay, Func<A350Screen, Task<A350ScreenReading?>> read,
         Func<A350UnitView, float, float, Task<string>> click, Func<CancellationToken, Task<IReadOnlyDictionary<A350Unit, A350UnitView>?>> views,
-        Func<int, CancellationToken, Task<bool?>>? mouseOn, A350KccuTurn? turn = null)
+        Func<int, CancellationToken, Task<bool?>>? mouseOn, A350KccuTurn? turn = null,
+        Func<int, string, CancellationToken, Task<bool?>>? taken = null)
     {
+        _taken = taken;
         _user = new A350KccuUser(turn, "MFD");
         _send = send;
         _delay = delay;
@@ -137,8 +145,9 @@ public sealed class A350MfdInput
     /// <param name="mouseOn">The side's MFD mouse switch; without it a click goes unguarded.</param>
     internal A350MfdInput(Action<string> send, Func<int, CancellationToken, Task> delay,
         Func<int, float, float, CancellationToken, Task<bool>> click, Func<int, CancellationToken, Task<bool?>>? mouseOn = null,
-        A350KccuTurn? turn = null)
+        A350KccuTurn? turn = null, Func<int, string, CancellationToken, Task<bool?>>? taken = null)
     {
+        _taken = taken;
         _user = new A350KccuUser(turn, "MFD");
         _send = send;
         _delay = delay;
@@ -184,16 +193,24 @@ public sealed class A350MfdInput
     /// KCCU (HeldElsewhere).</summary>
     public async Task<MfdAction> ActAsync(int side, float x, float y, string? typed, CancellationToken ct = default)
     {
+        IReadOnlyList<string>? keys = null;
+        if (!string.IsNullOrEmpty(typed) && (keys = A350Kccu.KeysFor(typed)) == null && !_user.Acting)
+        {
+            LastRefusal = null;
+            Log.Debug("A350Display", $"MFD {side + 1}: a text no key types, {typed}");
+            return MfdAction.NoKey;
+        }
+        return await ClickAndPressAsync(side, x, y, keys, typed, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Clicks a line and presses <paramref name="keys"/> and <paramref name="last"/>, <paramref name="said"/> naming them in the log.</summary>
+    private async Task<MfdAction> ClickAndPressAsync(int side, float x, float y, IReadOnlyList<string>? keys, string? said, CancellationToken ct,
+        string last = "ENTER")
+    {
         if (_user.Begin() is { } busy) return busy == MfdAction.Busy ? busy : Refuse(busy, HeldElsewhere);
         try
         {
             LastRefusal = null;
-            IReadOnlyList<string>? keys = null;
-            if (!string.IsNullOrEmpty(typed) && (keys = A350Kccu.KeysFor(typed)) == null)
-            {
-                Log.Debug("A350Display", $"MFD {side + 1}: a text no key types, {typed}");
-                return MfdAction.NoKey;
-            }
             var step = await ClickStepAsync(side, x, y, ct).ConfigureAwait(false);
             if (step != MfdAction.Done)
             {
@@ -203,23 +220,27 @@ public sealed class A350MfdInput
             }
             if (keys != null)
             {
-                await PressAllAsync(side, keys, ct).ConfigureAwait(false);
-                SendKey(side, "ENTER");
+                if (!await PressAllAsync(side, keys, ct).ConfigureAwait(false)) return Refuse(MfdAction.Unreachable, KeysNotTakenSaid);
+                SendKey(side, last);
             }
-            Log.Debug("A350Display", FormattableString.Invariant($"MFD {side + 1}: click {x:0},{y:0}") + (keys != null ? ", typed " + typed : ""));
+            Log.Debug("A350Display", FormattableString.Invariant($"MFD {side + 1}: click {x:0},{y:0}") + (keys != null ? ", typed " + said : ""));
             return MfdAction.Done;
         }
         finally { _user.End(); }
     }
 
-    /// <summary>The input the FMS deletes a field for: the word CLR typed in it (live 2026-10-30). The KCCU's CLR key only
-    /// empties an entry being typed.</summary>
-    public const string ClearWord = "CLR";
+    /// <summary>Clears a field (plan 25, the A380 window's Delete) as a pilot does on the MFD: clicks it, which selects all of its entry,
+    /// and presses BACKSPACE, which empties it there and then; ESC lets go of the box [A350-18]. A name, a course, a radial and a radius go,
+    /// and a hand-tuned VOR goes back to the FMS's own (live 2026-12-25). The word CLR, typed until then, cleared them too, but where a box
+    /// takes a name it was one: FIX INFO's REF IDENT went to DATA/WAYPOINT for a new waypoint CLR. The KCCU's CLR key only empties an entry
+    /// being typed. Busy while another action runs, sending nothing, and nothing pressed when the MFD cannot be reached.</summary>
+    public Task<MfdAction> ClearAsync(int side, float x, float y, CancellationToken ct = default) =>
+        ClickAndPressAsync(side, x, y, new[] { "BACKSPACE" }, "a backspace", ct, last: "ESC");
 
-    /// <summary>Clears a field (plan 25, the A380 window's Delete) as a pilot does on the MFD: clicks it, types the word CLR and presses
-    /// ENTER (<see cref="ActAsync"/>, so Busy while another action runs, sending nothing, and nothing typed when the MFD cannot be
-    /// reached).</summary>
-    public Task<MfdAction> ClearAsync(int side, float x, float y, CancellationToken ct = default) => ActAsync(side, x, y, ClearWord, ct);
+    /// <summary>Empties the notepad's box, which takes the word CLR for a note (live 2026-12-25): a BACKSPACE for each of its
+    /// <paramref name="length"/> characters, then ENTER.</summary>
+    public Task<MfdAction> ClearNoteAsync(int side, float x, float y, int length, CancellationToken ct = default) =>
+        ClickAndPressAsync(side, x, y, Enumerable.Repeat("BACKSPACE", Math.Max(1, length)).ToList(), $"{length} backspaces", ct);
 
     /// <summary>Moves a side's KCCU cursor to its ND, MFD or the ATC mailbox ([A350-4]: each takes the mouse only with the cursor on it).
     /// The cursor keys are ones the aircraft does not reset: held about 180 ms, then let go [A350-3], so the next press
@@ -306,20 +327,52 @@ public sealed class A350MfdInput
         return MouseOffSaid;
     }
 
-    /// <summary>Types a text on a side's KCCU, key by key; false when a character has no key.</summary>
-    public async Task<bool> TypeAsync(int side, string text, CancellationToken ct = default)
-    {
-        if (A350Kccu.KeysFor(text) is not { } keys) return false;
-        await PressAllAsync(side, keys, ct).ConfigureAwait(false);
-        return true;
-    }
+    /// <summary>Types a text on a side's KCCU, key by key; false when a character has no key, or the aircraft stopped taking them.</summary>
+    public async Task<bool> TypeAsync(int side, string text, CancellationToken ct = default) =>
+        A350Kccu.KeysFor(text) is { } keys && await PressAllAsync(side, keys, ct).ConfigureAwait(false);
 
-    private async Task PressAllAsync(int side, IReadOnlyList<string> keys, CancellationToken ct)
+    /// <summary>Presses keys of the side's KCCU, each once the aircraft has taken the one before; false when it stopped taking them.</summary>
+    public Task<bool> PressInTurnAsync(int side, IReadOnlyList<string> keys, CancellationToken ct = default) => PressAllAsync(side, keys, ct);
+
+    /// <summary>The wait before a key is asked for, and how often it is asked (each ask takes a frame or two): some four seconds.</summary>
+    private const int KeyAskMs = 40, KeyAsks = 25;
+
+    /// <summary>Presses keys one after the other, each once the aircraft has taken the one before [A350-67]: keys that come in one update
+    /// of its are taken in its own order, ENTER before the letters. CLR is held and let go. False when it stops taking them.</summary>
+    private async Task<bool> PressAllAsync(int side, IReadOnlyList<string> keys, CancellationToken ct)
     {
+        var ask = _taken;
+        bool answered = false;   // once it was, an ask with no answer is a simulator standing still, not one that cannot be asked
         foreach (var key in keys)
         {
             SendKey(side, key);
+            if (A350Kccu.HeldKeys.Contains(key))   // it stays at 1 until let go [A350-3]: nothing to ask, the 0 is our own
+            {
+                await ReleaseAsync(side, key).ConfigureAwait(false);
+                await _delay(KeyMs, ct).ConfigureAwait(false);
+                continue;
+            }
+            if (ask != null)
+            {
+                bool? taken = false;
+                for (int n = 0, unanswered = 0; n < KeyAsks && taken == false; n++)
+                {
+                    await _delay(KeyAskMs, ct).ConfigureAwait(false);
+                    taken = await ask(side, key, ct).ConfigureAwait(false);
+                    if (taken != null) answered = true;
+                    else if (answered && ++unanswered < A350Rmp.UnansweredAsks) taken = false;
+                }
+                if (taken == null && answered) taken = false;
+                if (taken == true) continue;
+                if (taken == false)
+                {
+                    Log.Warn("A350Display", $"KCCU {side + 1}: {key} was not taken");
+                    return false;
+                }
+                ask = null;   // it cannot be told: the rest at the fixed pace
+            }
             await _delay(KeyMs, ct).ConfigureAwait(false);
         }
+        return true;
     }
 }

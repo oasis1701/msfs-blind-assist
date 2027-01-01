@@ -21,20 +21,21 @@ public class A350NdMapTests
         Assert.Equal("Airport: FINKENWERDER EDHI XFW", Line(lines, "Airport"));
         Assert.Equal("Map range: 1 NM, cyan", Line(lines, "Map range"));
         Assert.Equal("Runways: 05, 23, white", Line(lines, "Runways"));
-        Assert.Equal("Taxiways: D North, B, grey", Line(lines, "Taxiways"));   // D North drawn twice along the taxiway: named once
+        Assert.Equal("Taxiways: D North, B, yellow", Line(lines, "Taxiways"));   // D North drawn twice along the taxiway: named once
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: stopped on a runway with the airport map at 2 NM, the aircraft's position box")]
+    // 2.0.0 after the landing on OTHH 34L (2026-12-24), almost stopped.
+    [Fact]
     public void Stopped_on_a_runway_the_map_reads_by_kind()
     {
-        var lines = A350GroundDisplays.ReadNd(Nd("v2_nd_cpt_arc_anf_2_on_runway"));
-        Assert.Equal("Airport: DUBAI INTL OMDB DXB", Line(lines, "Airport"));
-        Assert.Equal("Position: 12L-30R, yellow", Line(lines, "Position"));
+        var lines = A350GroundDisplays.ReadNd(Nd("v2_unit_inner_left_flight1_203"));
+        Assert.Equal("Airport: HAMAD INTL OTHH DOH", Line(lines, "Airport"));
+        Assert.Equal("Position: 16R-34L, yellow", Line(lines, "Position"));
         Assert.Equal("Map range: 2 NM, cyan", Line(lines, "Map range"));
-        Assert.Equal("Runways: 30R, 30L, white", Line(lines, "Runways"));   // 12L and 12R are drawn below the screen
+        Assert.Equal("Runways: 16R, 16L, 34L, white", Line(lines, "Runways"));   // 34R is drawn below the screen
         var taxiways = Line(lines, "Taxiways");
-        Assert.EndsWith(", grey", taxiways);
-        Assert.Single(Regex.Matches(taxiways, @"\bM13\b"));   // drawn several times along the taxiway: named once
+        Assert.EndsWith(", yellow", taxiways);
+        Assert.Single(Regex.Matches(taxiways, @"\bM11\b"));   // drawn several times along the taxiway: named once
     }
 
     // Nearest first: on the stand at EDHI, taxiway D North (825 m) before B (925 m); runway 05-23's name (890 m) before ident 23 (1.3 km).
@@ -48,6 +49,21 @@ public class A350NdMapTests
         Assert.True(map.FindIndex(l => l.StartsWith("Runway 05-23,", StringComparison.Ordinal)) < map.FindIndex(l => l.StartsWith("Runway 23,", StringComparison.Ordinal)));
     }
 
+    // OTHH, 2026-12-26: the map centered on the flight plan's departure runway, whose end stands in green in the name along the runway
+    // ("16L", "-" white, "34R" green), at 1252,408: beside the aircraft symbol's place, where "34R" read as a cross-track error of 34 NM.
+    [Fact]
+    public void A_runway_name_with_a_green_end_is_the_runways_and_no_cross_track_error()
+    {
+        var nd = Nd("v2_nd_plan_rwy_center");
+        var lines = A350GroundDisplays.ReadNd(nd);
+        Assert.DoesNotContain(lines, l => l.StartsWith("Cross track error", StringComparison.Ordinal));
+        Assert.Equal("Runway names: 16L-34R, white, 34R green", Line(lines, "Runway names"));
+        Assert.DoesNotContain(lines, l => l is "-, white" or "16L, white");
+        var window = A350NdPage.Read(nd).Select(l => l.Spoken).ToList();
+        Assert.StartsWith("Runway 16L-34R, white, 34R green: ", Assert.Single(window, l => l.StartsWith("Runway 16L-34R", StringComparison.Ordinal)));
+        Assert.DoesNotContain(window, l => l.StartsWith("Cross track error", StringComparison.Ordinal) || l is "-, white" or "16L, white");
+    }
+
     // Review 2026-10-29: the ND is 1024 px tall, and the ND puts names below it too (the screen clips them): the map listed 12L
     // (y 1299) and 12R (1055). On 2.0.0 at ARC 20 NM the ETP's "(ETP)" is drawn at y 78572: never read.
     [Fact]
@@ -59,12 +75,16 @@ public class A350NdMapTests
         Assert.DoesNotContain(A350NdPage.Read(nd), l => l.Spoken.Contains("ETP", StringComparison.Ordinal));
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the climb with a flight plan, the route's next names drawn below the screen")]
+    // 2.0.0, off the plan (2026-12-24): DB586 and DB570, 54 NM behind, drawn below the screen and not clipped.
+    [Fact]
     public void A_routes_names_drawn_below_the_screen_are_not_read()
     {
-        var climb = A350GroundDisplays.ReadNd(Nd("v2_nd_cpt_climb_to_waypoint"));
-        Assert.DoesNotContain(climb, l => l.Contains("BI613") || l.Contains("-5000") || l.Contains("KAT"));
-        Assert.Single(climb, l => l == "BI614, white");
+        var nd = Nd("v2_pfd_cpt_doh_paused");
+        Assert.Contains(nd.Texts, t => t.Text.Trim() == "DB586" && t.Y > 1024 && !t.Clipped);
+        var climb = A350GroundDisplays.ReadNd(nd);
+        Assert.DoesNotContain(climb, l => l is "DB586, white" or "DB570, green");
+        Assert.DoesNotContain(A350NdPage.Read(nd), l => l.Kind == "map" && l.Spoken.StartsWith("DB5", StringComparison.Ordinal));
+        Assert.Single(climb, l => l.StartsWith("To waypoint: DB586, white", StringComparison.Ordinal));
     }
 
     // The compass labels around the aircraft are a scale, never text; the messages under the map still read.
@@ -89,13 +109,13 @@ public class A350NdMapTests
         Assert.Contains("Ground speed: 0, green", lines);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the first officer's ND at the stand with the airport map, the position box and a concourse")]
+    [Fact]
     public void At_the_stand_the_first_officer_reads_the_stand_and_the_buildings()
     {
-        var lines = A350GroundDisplays.ReadNd(Nd("v2_nd_fo_arc_anf_0_5"));
-        Assert.Equal("Position: A5, yellow", Line(lines, "Position"));
-        Assert.Equal("Stands and buildings: CONCOURSE A, cyan", Line(lines, "Stands and buildings"));
-        Assert.Equal("Map range: 0.5 NM, cyan", Line(lines, "Map range"));
+        var lines = A350GroundDisplays.ReadNd(Nd("v2_nd_fo_arc_anf_1"));
+        Assert.Equal("Position: B1, yellow", Line(lines, "Position"));
+        Assert.StartsWith("Stands and buildings: CONCOURSE C, TERMINAL 1, CARGO MEGA TERMINAL, CONCOURSE D", Line(lines, "Stands and buildings"));
+        Assert.Equal("Map range: 1 NM, cyan", Line(lines, "Map range"));
     }
 
     // Without the map (no airport map names drawn), the ND reads as before: no map lines.

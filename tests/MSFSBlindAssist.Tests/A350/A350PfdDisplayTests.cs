@@ -19,7 +19,7 @@ public class A350PfdDisplayTests
         {
             "Captain PFD", "First Officer PFD", "Captain ND", "First Officer ND", "Captain MFD", "First Officer MFD",
             "FCU display", "RMP 1 display", "RMP 2 display", "RMP 3 display",
-            "Standby flight display", "Standby navigation display", "BAT display", "Captain HUD display", "First Officer HUD display",
+            "Standby flight display", "Standby navigation display", "BAT display", "Refuel panel display", "Captain HUD display", "First Officer HUD display",
         }, def.GetPanelStructure()["Displays"]);
         foreach (var d in IniBuildsA350Definition.DisplayPanels)
         {
@@ -82,7 +82,7 @@ public class A350PfdDisplayTests
         Assert.StartsWith("First Officer PFD\r\nFMA engagement: 1 FD 2, white\r\n", Read("First Officer PFD"));
         Assert.Contains("Ground speed: 0, green", Read("Captain ND"));
         Assert.Contains("Speed: 100 knots, white", Read("FCU display"));
-        Assert.Contains("VHF1: active 122.800, white; standby 123.450, cyan", Read("RMP 1 display"));
+        Assert.Contains("VHF1: active 122.800, white; standby 123.450, cyan; selected to transmit, green", Read("RMP 1 display"));
         Assert.Contains("Battery voltage: 28.0 V, grey", Read("BAT display"));
         Assert.Equal("RMP 2 display\r\nThe A350 displays are not available yet.", Read("RMP 2 display"));
     }

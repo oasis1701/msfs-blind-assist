@@ -12,6 +12,23 @@ public class LandingExitPlannerPresetTests
     private static readonly LandingExitPlannerPresetResult Nothing = new(null, null);
 
     [Fact]
+    public void The_aircrafts_own_flight_plan_comes_after_the_ils_and_before_a_loaded_plan()
+    {
+        Assert.Equal(new("OEJN", "34L"), LandingExitPlannerPreset.Resolve(null, null, "OMDB", "12L", "oejn", " 34L "));
+        Assert.Equal(new("OMDB", "30L"), LandingExitPlannerPreset.Resolve("OMDB", "30L", null, null, "OEJN", "34L"));
+        Assert.Equal(new("OMDB", "12L"), LandingExitPlannerPreset.Resolve(null, null, "OMDB", "12L", null, null));
+    }
+
+    // An arrival with no runway yet in the FMS: its airport is where the aircraft goes, whatever plan is loaded.
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData("OMDB", "12L", null)]     // another airport's runway is no answer
+    [InlineData("OEJN", "34L", "34L")]
+    [InlineData("OEJN", " ", null)]
+    public void The_aircrafts_airport_counts_without_its_runway(string? planIcao, string? planRunway, string? runway)
+        => Assert.Equal(new("OEJN", runway), LandingExitPlannerPreset.Resolve(null, null, planIcao, planRunway, "oejn ", null));
+
+    [Fact]
     public void The_ils_destination_wins_over_the_flight_plan()
         => Assert.Equal(new LandingExitPlannerPresetResult("OMDB", "12R"),
             LandingExitPlannerPreset.Resolve("omdb", "12R", "OMAA", "31L"));

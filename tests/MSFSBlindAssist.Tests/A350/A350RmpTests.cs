@@ -10,7 +10,6 @@ public class A350RmpTests
     [Theory]
     [InlineData('0', "0")]
     [InlineData('9', "9")]
-    [InlineData('.', "PERIOD")]
     public void A_typed_character_is_a_keypad_key(char c, string key)
     {
         Assert.Equal(key, A350Rmp.KeyFor(c));
@@ -21,6 +20,7 @@ public class A350RmpTests
     {
         Assert.Null(A350Rmp.KeyFor('A'));
         Assert.Null(A350Rmp.KeyFor(' '));
+        Assert.Null(A350Rmp.KeyFor('.'));   // the keypad has one, which the aircraft never takes
     }
 
     [Fact]
@@ -30,6 +30,22 @@ public class A350RmpTests
         Assert.Equal("1 (>B:AIRLINER_RMP_9_3_Set)", A350Rmp.Press(3, "9"));
         Assert.Equal("1 (>B:AIRLINER_RMP_ADK2_2_Set)", A350Rmp.Press(2, A350Rmp.ActivationKey(2)));
         Assert.Equal("LSK3", A350Rmp.LineSelectKey(3));
+    }
+
+    // What the cockpit model's own press code sets (2.0.0's behavior file, all 84 keys): the aircraft puts it back to 0 as it takes the key.
+    [Theory]
+    [InlineData(1, "0", "RMP_CPT_NUM_0_KEY")]
+    [InlineData(2, "9", "RMP_FO_NUM_9_KEY")]
+    [InlineData(3, "PERIOD", "RMP_OVHD_PERIOD_KEY")]
+    [InlineData(1, "CLR", "RMP_CPT_NUM_CLR_KEY")]
+    [InlineData(1, "LSK1", "RMP_CPT_RSK_1_KEY")]
+    [InlineData(2, "ADK3", "RMP_FO_LSK_3_KEY")]
+    [InlineData(3, "MSG_CLR", "RMP_OVHD_CLR_INFO_KEY")]
+    [InlineData(1, "VHF", "RMP_CPT_VHF_KEY")]
+    [InlineData(1, "DOWN", "RMP_CPT_DOWN_KEY")]
+    public void Each_key_has_the_variable_its_press_sets(int rmp, string key, string lvar)
+    {
+        Assert.Equal(lvar, A350Rmp.KeyVar(rmp, key));
     }
 
     [Fact]

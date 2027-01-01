@@ -2126,8 +2126,13 @@ public partial class MainForm
             if (currentAircraft?.OwnComTuningRefusal(sim) is { } ownRefusal) { announcer.AnnounceImmediate(ownRefusal); return; }
             int ticket = ++_com1TuneSeq;
             double? read = null;
-            if (currentAircraft?.TuneCom1Own(sim, frequencyHz, active) is { } own)
+            string? failure = null;
+            var aircraft = currentAircraft;
+            if (aircraft?.TuneCom1Own(sim, frequencyHz, active) is { } own)
+            {
                 read = await own;
+                failure = aircraft.OwnComTuningFailure;
+            }
             else
             {
                 if (currentAircraft?.StockComTuningRefusal is { } refusal) { announcer.AnnounceImmediate(refusal); return; }
@@ -2150,7 +2155,7 @@ public partial class MainForm
 
             // A newer press speaks for itself.
             if (ticket != _com1TuneSeq || IsDisposed) return;
-            string line = MSFSBlindAssist.Services.Com1Tuning.Describe(active, frequencyHz, read);
+            string line = failure ?? MSFSBlindAssist.Services.Com1Tuning.Describe(active, frequencyHz, read);
             Log.Info("Surroundings", $"COM 1 {(active ? "active" : "standby")} tune {frequencyHz} Hz, read {read?.ToString("F0") ?? "none"}: {line}");
             announcer.AnnounceImmediate(line);
         }

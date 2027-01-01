@@ -42,6 +42,10 @@ public class LandingExitForm : Form
     // PresetRunwayIndex matches it against the loaded rows by normalised designator.
     private readonly string? _presetRunwayId;
 
+    /// <summary>Why the aircraft's own flight plan gave no landing runway (AircraftLanding.Missing), said once as the window opens:
+    /// without it the runway box shows another plan's runway, or the airport's first. Null: nothing to say.</summary>
+    private readonly string? _openingNotice;
+
     /// <summary>
     /// Wraps a Runway so each combo item's ToString returns just the runway
     /// ID for the screen reader to read on focus. Avoids configuring
@@ -112,8 +116,10 @@ public class LandingExitForm : Form
         string? presetIcao,
         string? presetRunwayId,
         SimConnectManager? simConnectManager = null,
-        Services.GateDataSource? gateSource = null)
+        Services.GateDataSource? gateSource = null,
+        string? openingNotice = null)
     {
+        _openingNotice = openingNotice;
         _dataProvider = dataProvider;
         _announcer = announcer;
         _planner = planner;
@@ -304,6 +310,11 @@ public class LandingExitForm : Form
                 this.BringToFront();
                 this.Activate();
 
+                if (_openingNotice != null)
+                {
+                    lblStatus.Text = _openingNotice;
+                    _announcer.Announce(_openingNotice);
+                }
                 if (!string.IsNullOrEmpty(_presetIcao))
                 {
                     txtAirport.Text = _presetIcao.ToUpperInvariant();

@@ -53,6 +53,17 @@ public class A350EcamAnnouncerTests
         Assert.Empty(a.Observe(View(AbnList)));
     }
 
+    // OTHH, 2026-12-26: the wheel turned up onto a procedure's first row draws its grey DEACTIVATE, which is no line while the cursor
+    // is elsewhere. The Alt+E window says the row the cursor reached; the call-outs said it once more, as a new line.
+    [Fact]
+    public void The_grey_deactivate_the_cursor_reaches_is_no_new_line()
+    {
+        var a = new A350EcamAnnouncer();
+        Twice(a, View("ACTIVATE|white", "AUTO BRK: DO NOT USE|cyan"));
+        Assert.Empty(Twice(a, View("ACTIVATE|white", "DEACTIVATE|grey", "AUTO BRK: DO NOT USE|cyan")));
+        Assert.Equal(new[] { "DEACTIVATE, cyan" }, Twice(a, View("ACTIVATE|white", "DEACTIVATE|cyan")));   // at its end it is a line to do
+    }
+
     [Fact]
     public void An_empty_deferred_list_says_its_title_and_that_it_is_empty()
     {

@@ -5,8 +5,8 @@ namespace MSFSBlindAssist.Tests.A350;
 
 // The F/CTL system page on 2.0.0 (plan v2-05 Task 8; its actuators and computers 2026-12-19, rule A350-38): the rudder and pitch trims;
 // the flight control computers and the slat and flap systems where the page draws them; then, from the top of the page, each group of
-// actuators named, with each elevator's and aileron's pointer over its own, "neutral" on its scale's middle mark or "deflected" off it
-// (the scales' ends carry no label, so no side is said). An actuator is said as its box draws it: its hydraulic system's letter, or
+// actuators named, with each elevator's and aileron's pointer over its own, "neutral" on its scale's middle mark or off it the way it
+// runs and how far of the half scale ("up 55 percent", "full down"); the rudder's bar the same, left or right, and each wing's seven spoilers. An actuator is said as its box draws it: its hydraulic system's letter, or
 // "electric" for the lightning symbol, its color, and "failed" in an amber frame.
 // Fixtures: v2_sd_fctl_apu (no hydraulic pressure: the surfaces hang off neutral, amber), _switched, _engines (both at idle, flaps 1+F:
 // elevators neutral, ailerons drooped), _eng1_only, _eng2_only (one engine: every surface neutral), of 2026-12-19 _hyd_elec and _deflected
@@ -51,34 +51,38 @@ public class A350SdFctlPageTests
         { "Left elevator", "Right elevator", "Left outer aileron", "Left inner aileron", "Right inner aileron", "Right outer aileron" };
 
     /// <summary>The page from the rudder down with no hydraulic pressure: every hydraulic actuator's letter amber, the rudder's two and the
-    /// inner flaps' two in an amber frame, every electric actuator green, every surface hanging off its neutral mark.</summary>
+    /// inner flaps' two in an amber frame, every electric actuator green, the elevators and ailerons hanging full down.</summary>
     private static readonly string[] NoPressure =
     {
-        "Rudder actuators: Y amber failed, G amber failed, electric green",
-        "Left elevator: deflected, amber", "Left elevator actuators: G amber, electric green",
-        "Right elevator: deflected, amber", "Right elevator actuators: Y amber, electric green",
+        "Rudder: neutral, green", "Rudder actuators: Y amber failed, G amber failed, electric green",
+        "Left elevator: full down, amber", "Left elevator actuators: G amber, electric green",
+        "Right elevator: full down, amber", "Right elevator actuators: Y amber, electric green",
         "Pitch trim actuators: electric green, electric green",
         "Slats actuators: electric green, Y amber",
-        "Left outer aileron: deflected, amber", "Left outer aileron actuators: G amber, Y amber",
-        "Left inner aileron: deflected, amber", "Left inner aileron actuators: Y amber, electric green",
-        "Right inner aileron: deflected, amber", "Right inner aileron actuators: Y amber, electric green",
-        "Right outer aileron: deflected, amber", "Right outer aileron actuators: G amber, Y amber",
+        "Left outer aileron: full down, amber", "Left outer aileron actuators: G amber, Y amber",
+        "Left inner aileron: full down, amber", "Left inner aileron actuators: Y amber, electric green",
+        "Left spoilers: 1 to 4 retracted, amber; 5 retracted, green; 6 and 7 retracted, amber",
+        "Right spoilers: 1 to 4 retracted, amber; 5 retracted, green; 6 and 7 retracted, amber",
+        "Right inner aileron: full down, amber", "Right inner aileron actuators: Y amber, electric green",
+        "Right outer aileron: full down, amber", "Right outer aileron actuators: G amber, Y amber",
         "Inner flaps actuators: Y amber failed, G amber failed",
         "Outer flaps actuators: Y amber, G amber, electric green",
     };
 
     /// <summary>The same with both systems at pressure and MORE pressed: every actuator green, none framed.</summary>
-    private static string[] AtPressure(string elevators, string ailerons) => new[]
+    private static string[] AtPressure(string elevators, string rudder) => new[]
     {
+        $"Rudder: {rudder}, green",
         "Rudder actuators: Y green, G green, electric green",
         $"Left elevator: {elevators}, green", "Left elevator actuators: G green, electric green",
         $"Right elevator: {elevators}, green", "Right elevator actuators: Y green, electric green",
         "Pitch trim actuators: electric green, electric green",
         "Slats actuators: electric green, Y green",
-        $"Left outer aileron: {ailerons}, green", "Left outer aileron actuators: G green, Y green",
-        $"Left inner aileron: {ailerons}, green", "Left inner aileron actuators: Y green, electric green",
-        $"Right inner aileron: {ailerons}, green", "Right inner aileron actuators: Y green, electric green",
-        $"Right outer aileron: {ailerons}, green", "Right outer aileron actuators: G green, Y green",
+        "Left outer aileron: neutral, green", "Left outer aileron actuators: G green, Y green",
+        "Left inner aileron: neutral, green", "Left inner aileron actuators: Y green, electric green",
+        "Left spoilers: retracted, green", "Right spoilers: retracted, green",
+        "Right inner aileron: neutral, green", "Right inner aileron actuators: Y green, electric green",
+        "Right outer aileron: neutral, green", "Right outer aileron actuators: G green, Y green",
         "Inner flaps actuators: Y green, G green",
         "Outer flaps actuators: Y green, G green, electric green",
     };
@@ -104,18 +108,21 @@ public class A350SdFctlPageTests
         Assert.Equal(new[]
         {
             "MORE, grey", "Rudder trim: 0.0, cyan", "Pitch trim: 5.7 UP, green",
+            "Rudder: neutral, green",
             "Left elevator: neutral, green", "Right elevator: neutral, green",
-            "Left outer aileron: deflected, green", "Left inner aileron: deflected, green", "Right inner aileron: deflected, green",
-            "Right outer aileron: deflected, green",
+            
+            "Left outer aileron: down 50 percent, green", "Left inner aileron: down 50 percent, green", "Left spoilers: retracted, green",
+            "Right spoilers: retracted, green", "Right inner aileron: down 50 percent, green", "Right outer aileron: down 50 percent, green",
         }, Fctl("fctl_engines"));
     }
 
-    // One engine running, flaps up: every surface neutral, green (the ailerons' pair: neutral here, deflected in _apu and _engines).
+    // One engine running, flaps up: every surface neutral, green (the ailerons' pair: neutral here, off it in _apu and _engines).
     [Fact]
     public void One_engine_running_reads_every_surface_neutral()
     {
         var expected = new[] { "MORE, grey", "Rudder trim: 0.0, cyan", "Pitch trim: 4.4 UP, green" }
-            .Concat(Surfaces.Select(s => $"{s}: neutral, green")).ToList();
+            .Append("Rudder: neutral, green").Concat(Surfaces.Take(4).Select(s => $"{s}: neutral, green"))
+            .Concat(new[] { "Left spoilers: retracted, green", "Right spoilers: retracted, green" }).Concat(Surfaces.Skip(4).Select(s => $"{s}: neutral, green")).ToList();
         Assert.Equal(expected, Fctl("fctl_eng1_only"));
         Assert.Equal(expected, Fctl("fctl_eng2_only"));
     }
@@ -128,8 +135,10 @@ public class A350SdFctlPageTests
         Assert.Equal(new[]
         {
             "MORE, grey", "Rudder trim: 0.0, cyan", "Pitch trim: 13.7 UP, green",
-            "Left elevator: deflected, green", "Right elevator: deflected, green",
-            "Left outer aileron: neutral, green", "Left inner aileron: neutral, green", "Right inner aileron: neutral, green",
+            
+            "Rudder: right 20 percent, green", "Left elevator: full up, green", "Right elevator: full up, green",
+            "Left outer aileron: neutral, green", "Left inner aileron: neutral, green",
+            "Left spoilers: retracted, green", "Right spoilers: retracted, green", "Right inner aileron: neutral, green",
             "Right outer aileron: neutral, green",
         }, Fctl("fctl_airborne"));
     }
@@ -169,9 +178,9 @@ public class A350SdFctlPageTests
     public void More_at_pressure_reads_every_actuator_green()
     {
         Assert.Equal(new[] { "MORE, white", "Rudder trim: 0.0, cyan", "Pitch trim: 1.0 UP, green" }.Concat(Computers)
-            .Concat(AtPressure("deflected", "neutral")), Fctl("fctl_engines_more"));
+            .Concat(AtPressure("down 20 percent", "left 10 percent")), Fctl("fctl_engines_more"));
         Assert.Equal(new[] { "MORE, white", "Rudder trim: 0.0, cyan", "Pitch trim: 13.7 UP, green" }.Concat(Computers)
-            .Concat(AtPressure("deflected", "neutral")), Fctl("fctl_airborne_more"));
+            .Concat(AtPressure("full up", "right 20 percent")), Fctl("fctl_airborne_more"));
     }
 
     private static IReadOnlyList<string> Changed(string fixture, Func<DrawnShape, bool> without)
@@ -208,7 +217,7 @@ public class A350SdFctlPageTests
         }), 10).Split("\r\n");
         Assert.DoesNotContain(lines, l => l.StartsWith("Left elevator actuators", StringComparison.Ordinal));
         Assert.Contains("G, white", lines);
-        Assert.Contains("Left elevator: deflected, amber", lines);
+        Assert.Contains("Left elevator: full down, amber", lines);
         Assert.Equal(new[] { "F/CTL Left elevator actuators: box 1 drawn white" }, unread.Seen);
     }
 

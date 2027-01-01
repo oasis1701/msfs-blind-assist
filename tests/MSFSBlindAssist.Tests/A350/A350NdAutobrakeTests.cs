@@ -42,6 +42,8 @@ public class A350NdAutobrakeTests
         var nd = A350Fixtures.OwnOf("v2_nd_cpt_plan_zoom_landing_tab_10_exit_1759.json", "ND")!;
         var ground = A350Fixtures.OwnOf("v2_pfd_cpt_ground.json", "PFD")!;
         Assert.Equal("BTV exit 1759 m; autobrake off", A350NdWindow.BtvStatus(nd, ground));
+        // One set by its name on the map (OTHH, 2026-12-25).
+        Assert.Equal("BTV exit M10, 2636 m; autobrake off", A350NdWindow.BtvStatus(A350Fixtures.OwnOf("v2_nd_btv_set.json", "ND")!, ground));
     }
 
     [Fact]

@@ -404,6 +404,11 @@ public partial class SimConnectManager
         // The ADF idents, which the A350's ND shows (A350CalcStrings).
         sc.AddToDataDefinition(DATA_DEFINITIONS.DEF_NAV_RADIO, "ADF IDENT:1", null, SIMCONNECT_DATATYPE.STRING256, 0.0f, SIMCONNECT_UNUSED);
         sc.AddToDataDefinition(DATA_DEFINITIONS.DEF_NAV_RADIO, "ADF IDENT:2", null, SIMCONNECT_DATATYPE.STRING256, 0.0f, SIMCONNECT_UNUSED);
+        // Their stations' places, which the A350's ND draws its ADF needles from (A350NdBeams).
+        sc.AddToDataDefinition(DATA_DEFINITIONS.DEF_NAV_RADIO, "ADF LATLONALT:1", null, SIMCONNECT_DATATYPE.LATLONALT, 0.0f, SIMCONNECT_UNUSED);
+        sc.AddToDataDefinition(DATA_DEFINITIONS.DEF_NAV_RADIO, "ADF LATLONALT:2", null, SIMCONNECT_DATATYPE.LATLONALT, 0.0f, SIMCONNECT_UNUSED);
+        // The A350's landing system is on receiver 3: its PFD shows this ident (A350CalcStrings).
+        sc.AddToDataDefinition(DATA_DEFINITIONS.DEF_NAV_RADIO, "NAV IDENT:3", null, SIMCONNECT_DATATYPE.STRING256, 0.0f, SIMCONNECT_UNUSED);
         sc.RegisterDataDefineStruct<NavRadioData>(DATA_DEFINITIONS.DEF_NAV_RADIO);
 
         // COM 1 active + standby, read back after the surroundings window tunes a frequency

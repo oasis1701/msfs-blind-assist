@@ -251,9 +251,10 @@
   // The information pop-up is .popup-overlay (.popup-flysmart); the turnaround's question is .turnaround-modal.
   A.isOverlay = function (e) { return A.hasCls(e, 'popup-overlay') || A.hasCls(e, 'turnaround-modal'); };
   // A pop-up or dialog that is open covers its page, which cannot be reached while it is: it is read alone (what it says is said
-  // once, and the pilot hears nothing of the page until it is closed). A choice list and a charts panel leave the page readable.
+  // once, and the pilot hears nothing of the page until it is closed). A choice list and a charts pop-up leave the page
+  // readable; a charts panel (AIRPORT MANAGEMENT's rows, CHARTS) covers its whole page.
   A.isModal = function (e) {
-    return (A.hasCls(e, 'popup-overlay') || A.hasCls(e, 'turnaround-modal') || A.hasCls(e, 'runway-dialog')) && A.shown(e);
+    return (A.hasCls(e, 'popup-overlay') || A.hasCls(e, 'turnaround-modal') || A.hasCls(e, 'runway-dialog') || A.hasCls(e, 'charts-panel')) && A.shown(e);
   };
   A.dialogText = function (e, dry) {
     var over = (e.style && e.style.position === 'fixed' && A.stacked(e)) || A.isOverlay(e);
@@ -296,7 +297,9 @@
       if (A.hasCls(pe, 'notie-container')) pop = pe.getBoundingClientRect().bottom > 0;
       else if (A.isOverlay(pe)) pop = true;
       // 2.0.0: the airport and runway dialog and an open choice list are drawn over the page they belong to.
-      else if (A.hasCls(pe, 'runway-dialog') || A.hasCls(pe, 'select-popover__overlay') || A.hasCls(pe, 'charts-popup')) pop = A.shown(pe);
+      // The pause overlay (why the aircraft paused, RESUME FLIGHT) lies over all of them.
+      else if (A.hasCls(pe, 'runway-dialog') || A.hasCls(pe, 'select-popover__overlay') || A.hasCls(pe, 'charts-popup') ||
+        A.hasCls(pe, 'charts-panel') || A.hasCls(pe, 'paused-overlay')) pop = A.shown(pe);
       else pop = !!A.dialogText(pe, true);
       if (pop) roots.push(pe);
     }
@@ -305,12 +308,12 @@
         for (var q = 0; q < roots.length; q++) if (roots[q].contains(el)) return true;
         return false;
       };
-      // An open pop-up or dialog is read alone, apart from a toast (it answers a press of its own).
+      // An open pop-up or dialog is read alone, apart from a toast (it answers a press of its own) and the pause overlay.
       var modal = false;
       for (var mq = 0; mq < roots.length; mq++) if (A.isModal(roots[mq])) modal = true;
       var heard = function (el) {
         for (var h = 0; h < roots.length; h++)
-          if (roots[h].contains(el) && (A.isModal(roots[h]) || A.hasCls(roots[h], 'notie-container'))) return true;
+          if (roots[h].contains(el) && (A.isModal(roots[h]) || A.hasCls(roots[h], 'notie-container') || A.hasCls(roots[h], 'paused-overlay'))) return true;
         return false;
       };
       list = modal ? list.filter(heard) : list.filter(inRoot).concat(list.filter(function (el) { return !inRoot(el); }));
@@ -394,6 +397,91 @@
     return { label: label, text: text };
   };
 
+  // What the OIS answers to a press or a text a moment later, said once as a line of the page for A.NOTE_MS: a taken value queued
+  // (ois-toast:), a refused one as the tablet's (set-not-taken:).
+  A.NOTE_MS = 6000;
+  A.notes = {};
+  A.note = function (id, text, refused) {
+    A.notes[id] = { kind: 'alert', live: refused ? 'assertive' : 'polite', text: text, key: (refused ? 'set-not-taken:' : 'ois-toast:') + id, until: Date.now() + A.NOTE_MS };
+  };
+  A.noteOf = function (id) {
+    var n = A.notes[id];
+    if (n && n.until <= Date.now()) { delete A.notes[id]; n = null; }
+    return n ? { kind: n.kind, live: n.live, text: n.text, key: n.key } : null;
+  };
+
+  // AIRPORT MANAGEMENT's rows: a slot (FROM, TO, ALTN, ARPT1 to ARPT4), its ICAO box, the airport's name (dashes: none), the plan's
+  // airport as a button that fills it in, CLEAR.
+  A.AIRPORT_ROW = 'airport-management__row';
+  A.airportRow = function (row) {
+    var q = function (c) { return row.querySelector('.airport-management__' + c); };
+    var slot = q('slot'), name = q('name'), fill = q('fill'), shown = name ? A.text(name) : '';
+    return { slot: slot ? A.text(slot) : '', input: q('input'), name: /^-*$/.test(shown) ? '' : shown, fill: fill ? fill.querySelector('button') : null, clear: q('clear') };
+  };
+  // What a row was asked for, until the OIS has answered: its name comes after its code, so a code beside the old name is no answer yet.
+  A.AIRPORT_CHECK_MS = 700;    // after it, a typed code the box no longer holds was refused
+  A.AIRPORT_WAIT_MS = 5000;
+  A.airportAsked = {};
+  A.askAirport = function (r, want, typed) { A.airportAsked[r.slot] = { want: want, typed: typed, name: r.name, at: Date.now() }; delete A.notes[r.slot]; };
+  A.settleAirport = function (r) {
+    var p = A.airportAsked[r.slot];
+    if (!p) return;
+    var age = Date.now() - p.at, late = age >= A.AIRPORT_WAIT_MS, has = r.input ? A.norm(r.input.value).toUpperCase() : '', text = '', refused = false;
+    if (!p.want) {
+      if (!has && !r.name) text = r.slot + ': empty';
+      else if (late) { text = r.slot + ' was not cleared: the OIS shows ' + (has || r.name); refused = true; }
+    } else if (has === p.want) {
+      if (r.name && (late || r.name !== p.name)) text = r.slot + ': ' + has + ', ' + r.name;
+      else if (late) { text = r.slot + ' was not set to ' + p.want + ': the OIS shows no airport for it'; refused = true; }
+    } else if (late || (p.typed && age >= A.AIRPORT_CHECK_MS)) { text = r.slot + ' was not set to ' + p.want + ': the OIS shows ' + (has || 'nothing'); refused = true; }
+    if (!text) return;
+    delete A.airportAsked[r.slot];
+    A.note(r.slot, text, refused);
+  };
+  // A press on a row's planned airport or CLEAR is answered as a typed code is.
+  A.askedByPress = function (e) {
+    var row = e.closest ? e.closest('.' + A.AIRPORT_ROW) : null, r = row ? A.airportRow(row) : null;
+    if (r && e === r.fill) A.askAirport(r, A.text(e).toUpperCase(), false);
+    else if (r && e === r.clear) A.askAirport(r, '', false);
+    else if (e.closest && e.closest('.runway-dialog__top')) A._dialogActed = Date.now();
+  };
+  // The box takes its code as it is left: a blur the view did not send (a view without the focus sends none) is sent.
+  A.typeAirport = function (r, text) {
+    var e = r.input, want = A.norm(text).toUpperCase(), has = A.norm(e.value).toUpperCase(), asked = A.airportAsked[r.slot], left = false;
+    // The window sends a text at Enter and once more as its box is left: the second changes nothing.
+    if (asked ? asked.want === want : has === want && (!want || r.name)) return;
+    A.askAirport(r, want, true);
+    var onBlur = function () { left = true; };
+    e.addEventListener('blur', onBlur);
+    A.type(e, want);
+    e.removeEventListener('blur', onBlur);
+    if (!left) e.dispatchEvent(new Event('blur'));
+  };
+
+  // CHARTS of an airport just chosen holds its code alone for a second, without its name and categories (live 2026-12-25): its title says
+  // so (", loading": the window keeps the focus there), for CHARTS_LOAD_MS at the most.
+  A.CHARTS_LOAD_MS = 10000;
+  A._chartsAsked = 0;
+  A.chartsLoading = function (panel) {
+    if (panel.querySelector('.charts-category')) { A._chartsAsked = 0; return false; }
+    if (!A._chartsAsked) A._chartsAsked = Date.now();
+    return Date.now() - A._chartsAsked < A.CHARTS_LOAD_MS;
+  };
+
+  // The airport and runway dialog's runways, said as they appear after an ICAO or a key of the dialog (within DIALOG_WAIT_MS), never
+  // as the dialog opens.
+  A.DIALOG_WAIT_MS = 15000;
+  A._dialogActed = 0;
+  A._dialogRuns = null;
+  A.noteRunways = function (dlg) {
+    var runs = dlg.querySelectorAll('.runway-dialog__list:not(.runway-dialog__list--intersections) .runway-dialog__runway'), names = [];
+    for (var i = 0; i < runs.length; i++) names.push(A.text(runs[i]).split(' - ')[0]);
+    var now = names.join(', '), before = A._dialogRuns;
+    A._dialogRuns = now;
+    if (now && before !== null && now !== before && Date.now() - A._dialogActed < A.DIALOG_WAIT_MS)
+      A.note('runways', names.length + (names.length === 1 ? ' runway: ' : ' runways: ') + now);
+  };
+
   A.collectPage = function () {
     try {
       var all = document.body.querySelectorAll('*');
@@ -423,6 +511,7 @@
         push(input, { kind: '', controlType: 'text', text: hide ? A.hiddenName(label, input.value) : (unit ? label + ', ' + unit : label),
           value: input.value, disabled: input.disabled, key: key || 'field:' + label, secret: hide || undefined });
       };
+      var pushNote = function (id) { var n = A.noteOf(id); if (n) push(null, n); };
       var alertLine = function (text) { push(null, { kind: 'alert', live: 'assertive', text: text, key: 'ois-result:' + text }); };
       // The results block of T.O PERF and LDG PERF: the OIS's own title, its message line, then one line per figure. Its place in
       // the read is kept (resultsAt) so a computed answer is read where the results are drawn.
@@ -461,7 +550,8 @@
       var readDialog = function (dlg) {
         A.own(dlg);
         var head = dlg.querySelector('.runway-dialog__header'), title = head ? A.text(head) : '';
-        if (title) push(null, { kind: 'heading', level: 2, text: title, key: 'heading:' + title });
+        // (ois-panel: the window takes the focus into it as it opens, and back to the button pressed as it closes)
+        if (title) push(null, { kind: 'heading', level: 2, text: title, key: 'ois-panel:' + title });
         var icao = dlg.querySelector('.runway-dialog__icao input'), top = dlg.querySelector('.runway-dialog__top');
         if (icao && A.shown(icao)) {
           var il = top && top.firstElementChild && top.firstElementChild.tagName === 'SPAN' ? A.text(top.firstElementChild) : 'ICAO';
@@ -474,6 +564,8 @@
         }
         var msgEl = dlg.querySelector('.runway-dialog__message'), msg = msgEl ? A.text(msgEl) : '';
         if (msg) push(null, { kind: 'alert', live: 'assertive', text: msg, key: 'ois-result:dialog:' + msg });   // its own line, apart from the page's
+        A.noteRunways(dlg);
+        pushNote('runways');
         var cols = dlg.querySelectorAll('.runway-dialog__column');
         for (var ci = 0; ci < cols.length; ci++) {
           var ctEl = cols[ci].querySelector('.runway-dialog__column-title'), ct2 = ctEl ? A.text(ctEl) : '';
@@ -482,7 +574,7 @@
           for (var ru = 0; ru < runs.length; ru++) {
             var rt = A.text(runs[ru]);
             if (rt) push(runs[ru], { kind: 'button', text: rt + (A.hasCls(runs[ru], 'runway-dialog__runway--selected') ? ' (selected)' : ''), clickable: true,
-              key: 'runway:' + ct2 + ':' + rt });
+              key: 'runway:' + ct2 + ':' + rt, announceChange: true });
           }
           var dets = cols[ci].querySelectorAll('.runway-dialog__detail');
           for (var di = 0; di < dets.length; di++) {
@@ -498,6 +590,16 @@
       var pops = document.querySelectorAll('.popup-overlay');
       for (var pp = 0; pp < pops.length; pp++)
         if (A.shown(pops[pp]) && /Computation is running/i.test(pops[pp].textContent)) computing = true;
+
+      var rwDialog = document.querySelectorAll('.runway-dialog'), rwOpen = false;
+      for (var rw = 0; rw < rwDialog.length; rw++) if (A.shown(rwDialog[rw])) rwOpen = true;
+      if (!rwOpen) A._dialogRuns = null;
+      // What the OIS was asked in a panel that has closed since has no answer to wait for; a line past its time is dropped wherever it stood.
+      var amPanel = document.querySelector('.airport-management');
+      if (!amPanel || !A.shown(amPanel)) A.airportAsked = {};
+      var cmPanel = document.querySelector('.charts-manager');
+      if (!cmPanel || !A.shown(cmPanel)) A._chartsAsked = 0;
+      for (var nid in A.notes) A.noteOf(nid);
 
       var walk = A.readingOrder(all);
       for (i = 0; i < walk.length; i++) {
@@ -639,7 +741,7 @@
           var crSel = A.hasCls(e, 'active') ? ' (selected)' : '';
           if (A.hasCls(e, 'charts-category')) {
             var crCat = A.text(e);
-            if (crCat) push(e, { kind: 'button', text: crCat + crSel, clickable: true, key: 'ois-chart-category:' + crCat });
+            if (crCat) push(e, { kind: 'button', text: crCat + crSel, clickable: true, key: 'ois-chart-category:' + crCat, announceChange: true });
             continue;
           }
           var crNameEl = e.querySelector('.charts-row__name'), crName = crNameEl ? A.text(crNameEl) : '';
@@ -662,11 +764,43 @@
           if (crRow) push(e, { kind: 'button', text: crRow + crSel, clickable: true, key: 'ois-chart-row:' + crRow });
           continue;
         }
-        // A charts panel (AIRPORT MANAGEMENT, CLIPS MANAGER) drawn over the page: its title is the pop-up's, its first text.
+        // A charts pop-up drawn over the page: AIRPORT MANAGEMENT's list, whose title ends in ">" and opens the panel of that name, and
+        // CLIPS MANAGER, whose title counts its clips ("1 / 2"). (ois-panel: as the runway dialog's)
         if (A.hasCls(e, 'charts-popup__title')) {
           A.own(e);
           var cpFirst = e.firstElementChild ? A.text(e.firstElementChild) : A.text(e);
-          if (cpFirst) push(null, { kind: 'heading', level: 2, text: cpFirst, key: 'heading:' + cpFirst });
+          var cpMore = e.children.length > 1 ? A.text(e.lastElementChild) : '';
+          if (!cpFirst) continue;
+          if (cpMore === '>') push(e, { kind: 'button', text: cpFirst, clickable: true, key: 'ois-panel:' + cpFirst });
+          else push(null, { kind: 'heading', level: 2, text: cpFirst + (cpMore ? ', ' + cpMore : ''), key: 'ois-panel:' + cpFirst });
+          continue;
+        }
+        // A charts panel, drawn over the whole page (read alone): AIRPORT MANAGEMENT, or CHARTS, titled with the airport. Their keys are
+        // their own: the window tells the panel from the list it was opened from by it.
+        if (A.hasCls(e, 'charts-panel__title')) {
+          A.own(e);
+          var chartsPanel = e.closest('.charts-manager');
+          push(null, { kind: 'heading', level: 2, key: 'ois-panel:' + (chartsPanel ? 'charts' : 'airports'),
+            text: (A.text(e) || (chartsPanel ? 'CHARTS' : 'AIRPORT MANAGEMENT')) + (chartsPanel && A.chartsLoading(chartsPanel) ? ', loading' : '') });
+          continue;
+        }
+        if (A.hasCls(e, 'charts-manager__header')) {
+          A.own(e);
+          var cmHead = A.text(e);
+          if (cmHead) push(null, { kind: 'heading', level: 3, text: cmHead, key: 'heading:' + cmHead.replace(/\s*\d+ \/ \d+$/, '') });
+          continue;
+        }
+        if (A.hasCls(e, A.AIRPORT_ROW)) {
+          A.own(e);
+          var ar = A.airportRow(e), arKey = 'airport-slot:' + ar.slot;
+          A.settleAirport(ar);
+          if (ar.input) pushInput(ar.input, ar.slot, 'ICAO', arKey);
+          if (ar.name) push(null, { kind: 'static', text: ar.slot + ': ' + ar.name, key: arKey + ':name' });
+          if (ar.fill && A.shown(ar.fill) && A.text(ar.fill))
+            push(ar.fill, { kind: 'button', text: ar.slot + ': use planned ' + A.text(ar.fill), clickable: true, disabled: A.isDisabled(ar.fill), key: arKey + ':fill' });
+          if (ar.clear && A.shown(ar.clear))
+            push(ar.clear, { kind: 'button', text: A.text(ar.clear) + ' ' + ar.slot, clickable: true, disabled: A.isDisabled(ar.clear), key: arKey + ':clear' });
+          pushNote(ar.slot);
           continue;
         }
         // OIS Settings (the Options page): a label over a group of radios, each with its own label; the one checked is the value.
@@ -922,7 +1056,8 @@
 
   A.scrape = function () {
     A._pollCount++;
-    var forceFull = !A._everScraped || A._pollCount % A.FORCE_FULL_EVERY === 0 || !!A.answer || !!A.pendingCompute;
+    var forceFull = !A._everScraped || A._pollCount % A.FORCE_FULL_EVERY === 0 || !!A.answer || !!A.pendingCompute ||
+      Object.keys(A.airportAsked).length > 0 || Object.keys(A.notes).length > 0;
     if (!A._dirty && !forceFull) return JSON.stringify({ ok: true, unchanged: true });
     A._dirty = false;   // cleared before the read: a change landing during it dirties the next poll
     A._everScraped = true;
@@ -1023,6 +1158,7 @@
         A.pendingCompute = { page: A.lastResults.page, sig: A.lastResults.sig, at: Date.now() };
         A.answer = null;   // an answer of an earlier COMPUTE still being held is old once this press is made, never read as its result
       }
+      A.askedByPress(e);
       A.press(e);
       return 'ok';
     } catch (err) { return 'error: ' + err.message; }
@@ -1063,6 +1199,9 @@
       // Typing presses the field first: anything but a text field is no field to type into (review 2026-10-29: a set
       // command whose index had come to name a button placed the chocks, moved a door or connected the GPU).
       if (e.tagName !== 'INPUT' || !/^(text|number|search|tel|email|password|)$/i.test(e.type || '')) return 'not a field';
+      var arRow = e.closest('.' + A.AIRPORT_ROW);
+      if (arRow) { A.typeAirport(A.airportRow(arRow), String(text)); return 'ok'; }
+      A.askedByPress(e);
       A.type(e, String(text));
       return 'ok';
     } catch (err) { return 'error: ' + err.message; }

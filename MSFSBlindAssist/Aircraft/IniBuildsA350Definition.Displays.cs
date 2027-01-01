@@ -59,8 +59,8 @@ public partial class IniBuildsA350Definition
         // The PFDs and the NDs ask their screen: its own capture, the same coordinates on either side, on any unit and half (plan v2-04).
         A350DisplayPanel.OfOwnScreen("Captain PFD", PfdCaptainKey, A350Screen.CaptainPfd, A350Pfd.Read),
         A350DisplayPanel.OfOwnScreen("First Officer PFD", PfdFirstOfficerKey, A350Screen.FirstOfficerPfd, A350Pfd.Read),
-        A350DisplayPanel.OfOwnScreen("Captain ND", NdCaptainKey, A350Screen.CaptainNd, c => A350GroundDisplays.ReadNd(c)),
-        A350DisplayPanel.OfOwnScreen("First Officer ND", NdFirstOfficerKey, A350Screen.FirstOfficerNd, c => A350GroundDisplays.ReadNd(c)),
+        A350DisplayPanel.OfOwnScreen("Captain ND", NdCaptainKey, A350Screen.CaptainNd, c => A350NdPage.Panel(c)),
+        A350DisplayPanel.OfOwnScreen("First Officer ND", NdFirstOfficerKey, A350Screen.FirstOfficerNd, c => A350NdPage.Panel(c)),
         // The MFD as lines (A350MfdPage), in the words its window says them, with no colour (plan 25); its window operates them.
         // Each side reads its own MFD's capture, both alike (plan v2-03).
         A350DisplayPanel.OfOwnScreen(CaptainMfdPanel, "A350_DISP_MFD_CPT", A350Screen.CaptainMfd, c => A350MfdShapes.ReadCapture(c).Select(A350MfdWording.Speak).ToList()),
@@ -74,6 +74,8 @@ public partial class IniBuildsA350Definition
         A350DisplayPanel.OfGauge("Standby navigation display", SndDisplayKey, "SND", 0, A350GroundDisplays.ReadSnd),
         // Its blank screen keeps its own words ("Battery voltage display: blank"), never "Dark".
         A350DisplayPanel.OfGauge("BAT display", BatDisplayKey, "BAT", 0, A350GroundDisplays.ReadBat),
+        // Under the fuselage: blank until a refueling has been started, in its own words too.
+        A350DisplayPanel.OfGauge("Refuel panel display", RefuelDisplayKey, "REFUEL_PANEL", 0, A350RefuelDisplay.Read),
         // Dark while stowed (INI_HUD_LEFT_STATE 0, 2.0.0: it draws one black fill over the whole gauge, nothing else; the HUD fitted,
         // INI_IS_HUD 1, the tablet's Settings page, Aircraft tab, live 2026-12-19). Named "display", as the FCU's: panels are
         // found by name, and "Captain HUD" was the glareshield's HUD key panel (one "HUD" panel since 2026-12-21), whose rows a
@@ -108,9 +110,9 @@ public partial class IniBuildsA350Definition
     /// <summary>Whether a gauge's draw shows a dark screen: it drew nothing (A350UnitSplit.DrewNothing: the standby navigation display
     /// not fitted), on 2.0.0 its background alone (<see cref="A350GroundDisplays.DrewBackgroundOnly"/>: the HUD stowed, the ISIS after
     /// its MODE key), or a draw closed by an opaque black overlay (<see cref="A350GroundDisplays.DrewDarkOverlay"/>: an RMP switched off
-    /// with its knob; a dimmed one reads normally). The BAT display's blank screen keeps its own words.</summary>
+    /// with its knob; a dimmed one reads normally). The BAT display's and the refuel panel's blank screens keep their own words.</summary>
     internal static bool DrewDark(A350DisplayPanel d, A350DrawCapture capture) =>
-        d.Key != BatDisplayKey && (A350UnitSplit.DrewNothing(capture) || A350GroundDisplays.DrewBackgroundOnly(capture)
+        d.Key is not (BatDisplayKey or RefuelDisplayKey) && (A350UnitSplit.DrewNothing(capture) || A350GroundDisplays.DrewBackgroundOnly(capture)
             || A350GroundDisplays.DrewDarkOverlay(capture));
 
     /// <summary>The standby navigation display's not-fitted sentence (<see cref="A350.A350Options.StandbyNavigationDisplayNotFitted"/>)
@@ -286,7 +288,7 @@ public partial class IniBuildsA350Definition
         // The EFIS legends with each key's state as its panel row reads it from its variables: the FCU draws them alike lit or not.
         FcuDisplayKey => A350GroundDisplays.ReadFcu(capture, key => TryDescribeControlState("A350_" + key, out var state) ? state : null),
         // The selected mark as the ND window reads it: "Selected track" while the FCU is in TRK/FPA (TrackSelected, the one source).
-        NdCaptainKey or NdFirstOfficerKey => A350GroundDisplays.ReadNd(capture, trackSelected: TrackSelected(_sim)),
+        NdCaptainKey or NdFirstOfficerKey => A350NdPage.Panel(capture, TrackSelected(_sim), NdBeams(_sim)),
         _ => d.Read(capture),
     };
 
@@ -296,6 +298,12 @@ public partial class IniBuildsA350Definition
     /// the definition caches it: the one source for every reading of the ND's selected mark (its window, its Displays panels, its
     /// hotkey), so the same mark never reads two ways. Unread, or with no sim, it is HDG/VS: "Selected heading".</summary>
     internal bool TrackSelected(SimConnectManager? sim) => sim is not null && CachedInput(sim, TrackFpaState) is >= 0.5;
+
+    /// <summary>Where the ND's bars and bearing pointers stand now, for every reading of the ND; null with no sim.</summary>
+    internal A350NdBeams? NdBeams(SimConnectManager? sim) => sim is null ? null : new A350NdBeams(key => Cached(sim, key), AdfStations);
+
+    /// <summary>The stations the ADFs are tuned to, from MainForm's radio read every 2 s; null until the first.</summary>
+    internal A350AdfStations? AdfStations { get; set; }
 
     /// <summary>A display as its status display reads it: its name, then the aircraft's crash window's sentence while it shows
     /// (<see cref="CrashSentence"/>), then for a screen where it is when that is not its home ("On the

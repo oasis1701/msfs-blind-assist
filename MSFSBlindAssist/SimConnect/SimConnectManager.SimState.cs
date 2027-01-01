@@ -18,6 +18,12 @@ public partial class SimConnectManager
     /// flight's load), true until it says otherwise; safe to read from any thread.</summary>
     public bool FlightRunning => _simState.SimRunning;
 
+    /// <summary>Whether the pilot has paused the simulator (<see cref="SimStateTracker.Paused"/>). For the UI thread.</summary>
+    public bool IsPaused => _simState.Paused;
+
+    /// <summary>Whether the pilot slews the aircraft, by the last delivery. For the UI thread.</summary>
+    public bool IsSlewing => _simState.Slewing;
+
     /// <summary>A pause or slew change worth speaking, raised on the UI thread. Never raised for the
     /// state found at connect.</summary>
     public event EventHandler<SimStateChange>? SimStateChanged;

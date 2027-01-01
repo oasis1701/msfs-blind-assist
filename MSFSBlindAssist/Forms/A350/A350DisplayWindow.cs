@@ -39,7 +39,7 @@ public sealed record A350DisplayFeed(Func<int, A350DrawCapture?> Latest, Func<in
 /// now, once per press of the key; Escape closes, unless a combo's list is open; the window the pilot came from comes back on close.
 /// </summary>
 /// <remarks>
-/// <para>Silence ([CORE-7]). The window has no announcer: the screen reader reads the list as it takes focus and a row that changes under
+/// <para>Silence ([CORE-7]). The window has no announcer (the E/WD's says the line the ECAM wheel or C/L moved the cursor to): the screen reader reads the list as it takes focus and a row that changes under
 /// the pilot, and a button's new text after its press. A refresh, F5, opening and closing say nothing.</para>
 /// <para>Draws. A tick shows the monitor's latest draw; a press shows a fresh draw 600 ms later, which the monitor's latest from before
 /// it never replaces (<see cref="A350FreshDraws"/>, per side: a draw asked for one side is never shown for the other, and a side
@@ -68,7 +68,7 @@ public class A350DisplayWindow : Form
     private readonly System.Windows.Forms.Timer _timer;
     private readonly A350FreshDraws _draws;
     private int _pressGeneration, _drawAgainSide;
-    private bool _drawing, _drawAgain;
+    private bool _drawing, _drawAgain, _pressUnread;
     private readonly HashSet<string> _reported = new(StringComparer.Ordinal);
     private IntPtr _previousWindow;
     private bool _started;
@@ -226,10 +226,12 @@ public class A350DisplayWindow : Form
     {
         int generation = ++_pressGeneration;
         int side = Side;
+        OnPressing();
         try
         {
             await Pause(AfterPressMs, CancellationToken.None);
             if (IsDisposed || generation != _pressGeneration) return;
+            _pressUnread = true;
             await DrawFreshAsync(side);
         }
         catch (Exception ex)
@@ -253,12 +255,17 @@ public class A350DisplayWindow : Form
             while (true)
             {
                 _drawAgain = false;
+                // Only a draw begun after the press can tell what it did: one under way when its wait ended leaves it to the next.
+                bool forPress = _pressUnread;
+                int generation = _pressGeneration;
+                _pressUnread = false;
                 try
                 {
                     // A display not there is never drawn either: each draw is a full reading (re-review M3).
                     var fresh = _feed.Unavailable?.Invoke(side) is null ? await _feed.DrawNow(side) : null;
                     if (IsDisposed) return;
                     RefreshNow(fresh, side);
+                    if (forPress && fresh is not null && generation == _pressGeneration) OnPressRead();
                 }
                 catch (Exception ex)
                 {
@@ -281,6 +288,15 @@ public class A350DisplayWindow : Form
 
     /// <summary>Called at every refresh, before the rows are set, for a derived window's own controls. The base does nothing.</summary>
     protected virtual void OnRefresh() { }
+
+    /// <summary>Called as a key is pressed, before the aircraft takes it. The base does nothing.</summary>
+    protected virtual void OnPressing() { }
+
+    /// <summary>Called once a press's fresh draw is in the list, after the last of presses close together. The base does nothing.</summary>
+    protected virtual void OnPressRead() { }
+
+    /// <summary>The list's rows as they stand.</summary>
+    protected IEnumerable<string> ShownRows => _list.Items.Cast<string>();
 
     /// <summary>A derived window's chance at a key before the base's own (Escape, F5); true when it took the key.</summary>
     protected virtual bool HandleWindowKey(Keys keyData) => false;

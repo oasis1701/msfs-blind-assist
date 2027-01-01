@@ -398,6 +398,45 @@ test('with focus following, a dialog takes focus on its first button and gives i
   assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('TURNAROUND'), 'focus did not come back to the opener');
 });
 
+// The A350's tablet shows its question alone, so the button pressed leaves with the page (Autosave's CREATE SAVE NOW, 2026-12-24:
+// the focus came back on "Quick menu", whose number the dialog's own button had). A second question keeps the first one's opener.
+test('with focus following, a dialog that replaces the page still gives focus back to its opener', (t) => {
+  const s = loadShell(t);
+  const page = [btn(1, 'Back'), btn(2, 'Notifications'), btn(3, 'Quick menu'), btn(4, 'CREATE SAVE NOW')];
+  follow(s, 'Autosave', page);
+  const create = s.buttonByLabel('CREATE SAVE NOW');
+  create.focus(); create.click();
+  follow(s, 'Autosave', [dialogItem(1, 'Create New Save'), btn(2, 'Cancel'), btn(3, 'Create Save')]);
+  const save = s.buttonByLabel('Create Save');
+  save.focus(); save.click();
+  follow(s, 'Autosave', [dialogItem(1, 'A save of that name exists. Replace it?'), btn(2, 'No'), btn(3, 'Yes')]);
+  const yes = s.buttonByLabel('Yes');
+  yes.focus(); yes.click();
+  follow(s, 'Autosave', page.concat([btn(5, 'JEDDAH')]));
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('CREATE SAVE NOW'), 'focus did not come back to the opener');
+});
+
+// A value the tablet or the FAP refused is told in a line for a few seconds (set-not-taken:). It is no question: it neither takes the
+// focus nor counts as a dialog that stood before the press.
+test('with focus following, a refusal line moves no focus, and a dialog opened beside it still gives focus back', (t) => {
+  const s = loadShell(t);
+  const refused = { idx: 0, kind: 'alert', controlType: '', text: 'Load ZFW was not set', clickable: false, level: 0, live: 'assertive', disabled: false, key: 'set-not-taken:ZFW' };
+  const page = [btn(1, 'Back'), btn(2, 'Load'), btn(3, 'CREATE SAVE NOW')];
+  follow(s, 'Autosave', page);
+  const load = s.buttonByLabel('Load');
+  load.focus(); load.click();
+  follow(s, 'Autosave', [refused].concat(page));
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('Load'), 'the refusal line took the focus');
+  const create = s.buttonByLabel('CREATE SAVE NOW');
+  create.focus(); create.click();
+  follow(s, 'Autosave', [dialogItem(1, 'Create New Save'), btn(2, 'Cancel'), btn(4, 'Create Save')]);
+  const cancel = s.buttonByLabel('Cancel');
+  assert.strictEqual(s.window.document.activeElement, cancel);
+  cancel.click();
+  follow(s, 'Autosave', page);
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('CREATE SAVE NOW'), 'focus did not come back to the opener');
+});
+
 // Plan 27 Task 11 (D11, D6, D4): only the OIS agent emits the 'ois-' keys and 'jump', so the FAP's windows are unchanged.
 const popup = (text, key) => ({ idx: 0, kind: 'alert', controlType: '', text, clickable: false, level: 0, live: 'assertive', disabled: false, key });
 const nodeByIdx = (s, idx) => s.window.document.querySelector('#list [data-idx="' + idx + '"]');
@@ -547,6 +586,94 @@ test('with focus following, a list that opens under a button takes focus on its 
   assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('PANEL STATES'), 'focus did not come back to the button');
 });
 
+// Flown 2026-12-23: Terml Chart's AIRPORT opened AIRPORT MANAGEMENT above the button, unsaid; choosing TO OEJN dropped the focus on Menu.
+test('with focus following, a panel the press opened is said and takes the focus, and gives it back as it closes', (t) => {
+  const s = loadShell(t);
+  const head = { idx: 0, kind: 'heading', controlType: '', text: 'AIRPORT MANAGEMENT', clickable: false, level: 2, key: 'ois-panel:AIRPORT MANAGEMENT' };
+  follow(s, 'Terml Chart', [btn(1, 'Menu'), btn(2, 'AIRPORT'), btn(3, 'CHARTS')]);
+  const airport = s.buttonByLabel('AIRPORT');
+  airport.focus();
+  airport.click();
+  follow(s, 'Terml Chart', [head, btn(4, 'FROM OMDB'), btn(5, 'TO OEJN'), btn(1, 'Menu'), btn(2, 'AIRPORT'), btn(3, 'CHARTS')]);
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('FROM OMDB'), 'focus did not go into the panel');
+  const to = s.buttonByLabel('TO OEJN');
+  to.focus();
+  to.click();
+  follow(s, 'Terml Chart', [btn(1, 'Menu'), btn(2, 'AIRPORT'), btn(3, 'CHARTS'), btn(6, 'ARR')]);
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('AIRPORT'), 'focus did not come back to the button that opened it');
+});
+
+// Terml Chart's airport list: its title opens the whole-page panel in its place.
+test('with focus following, a panel that follows another gives the focus back to the button that opened the first', async (t) => {
+  const s = loadShell(t);
+  const title = (key, kind, idx) => ({ idx, kind, controlType: '', text: 'AIRPORT MANAGEMENT', clickable: kind === 'button', level: kind === 'button' ? 0 : 2, key });
+  const page = [btn(1, 'Menu'), btn(2, 'AIRPORT'), btn(3, 'CHARTS')];
+  follow(s, 'Terml Chart', page);
+  s.buttonByLabel('AIRPORT').focus();
+  s.buttonByLabel('AIRPORT').click();
+  follow(s, 'Terml Chart', [title('ois-panel:AIRPORT MANAGEMENT', 'button', 4), btn(5, 'FROM OMDB'), ...page]);
+  assert.strictEqual(await s.spoken(), 'AIRPORT MANAGEMENT');
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('FROM OMDB'));
+  s.buttonByLabel('AIRPORT MANAGEMENT').focus();
+  s.buttonByLabel('AIRPORT MANAGEMENT').click();
+  follow(s, 'Terml Chart', [title('ois-panel:airports', 'heading', 0), btn(6, 'FROM: use planned OMDB'), btn(7, 'ACCEPT')]);
+  assert.strictEqual(await s.spoken(), 'AIRPORT MANAGEMENT');
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('FROM: use planned OMDB'));
+  s.buttonByLabel('ACCEPT').focus();
+  s.buttonByLabel('ACCEPT').click();
+  follow(s, 'Terml Chart', page);
+  assert.strictEqual(s.window.document.activeElement.textContent, 'AIRPORT', 'focus did not come back to the button that opened the first');
+});
+
+// Live 2026-12-25: CHARTS pressed on an airport just chosen shows "OTHH" and no category for a second; the focus went to
+// "Previous page, dimmed" and stayed there.
+test('with focus following, a panel still loading keeps the focus on its title, then says it whole and goes in', async (t) => {
+  const s = loadShell(t);
+  const head = text => ({ idx: 0, kind: 'heading', controlType: '', text, clickable: false, level: 2, key: 'ois-panel:charts' });
+  const page = [btn(1, 'AIRPORT'), btn(2, 'CHARTS')];
+  const pager = [btn(8, 'Previous page, dimmed'), btn(9, 'BACK')];
+  const open = () => {
+    s.buttonByLabel('CHARTS').focus();
+    s.buttonByLabel('CHARTS').click();
+    follow(s, 'Terml Chart', [head('OTHH, loading'), ...pager]);
+  };
+  follow(s, 'Terml Chart', page);
+  open();
+  assert.strictEqual(s.window.document.activeElement.textContent, 'OTHH, loading');
+  follow(s, 'Terml Chart', [head('OTHH, Hamad Intl'), btn(5, 'ALL'), btn(6, 'REF'), ...pager]);
+  assert.strictEqual(await s.spoken(), 'OTHH, Hamad Intl');
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('ALL'));
+  s.buttonByLabel('BACK').focus();
+  s.buttonByLabel('BACK').click();
+  follow(s, 'Terml Chart', page);
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('CHARTS'), 'focus did not come back');
+  // A pilot who has moved on meanwhile stays where they are.
+  open();
+  s.buttonByLabel('BACK').focus();
+  follow(s, 'Terml Chart', [head('OTHH, Hamad Intl'), btn(5, 'ALL'), btn(6, 'REF'), ...pager]);
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('BACK'));
+});
+
+// Live 2026-12-25: the window opened with AIRPORT MANAGEMENT already up; ACCEPT left the focus on "Zoom out, dimmed".
+test('with focus following, a panel nobody saw open closes onto the page title', (t) => {
+  const s = loadShell(t);
+  const head = { idx: 0, kind: 'heading', controlType: '', text: 'AIRPORT MANAGEMENT', clickable: false, level: 2, key: 'ois-panel:airports' };
+  follow(s, 'Terml Chart', [head, btn(4, 'CLEAR FROM'), btn(5, 'ACCEPT')]);
+  s.buttonByLabel('ACCEPT').focus();
+  s.buttonByLabel('ACCEPT').click();
+  follow(s, 'Terml Chart', [btn(1, 'Menu'), btn(2, 'AIRPORT'), btn(3, 'Zoom out, dimmed')]);
+  assert.strictEqual(s.window.document.activeElement, s.window.document.getElementById('pgttl'));
+});
+
+test('with focus following, a panel already open when the page is first read leaves focus alone', (t) => {
+  const s = loadShell(t);
+  const head = { idx: 0, kind: 'heading', controlType: '', text: 'CLIPS MANAGER', clickable: false, level: 2, key: 'ois-panel:CLIPS MANAGER' };
+  follow(s, 'Terml Chart', [btn(1, 'Menu'), btn(2, 'CLIPS')]);
+  s.buttonByLabel('Menu').focus();
+  follow(s, 'Terml Chart', [head, btn(4, 'OMDB AIRPORT'), btn(1, 'Menu'), btn(2, 'CLIPS')]);
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('Menu'));
+});
+
 test('with focus following, a dialog that appears by itself leaves focus where it was', (t) => {
   const s = loadShell(t);
   follow(s, 'LOADSHEET', [btn(1, 'SET FUEL'), btn(2, 'SET ZFW')]);
@@ -604,6 +731,40 @@ test('a focused last control going moves the focus to the control before it', (t
   s.buttonByLabel('Fuel Truck').focus();
   s.render('Ground', [btn(1, 'Back'), btn(2, 'Catering')]);
   assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('Catering'));
+});
+
+// The A350 tablet's Update Navdata goes once the update is in, and the control before it is Logout of Navigraph (2026-12-24):
+// the focus goes to the status line of the field instead, which reads the new cycle.
+test('a last button going under its settings status line moves the focus to that line, never to the button before it', (t) => {
+  const s = loadShell(t);
+  const status = (text) => ({ idx: 0, kind: 'static', controlType: '', text, clickable: false, level: 0, disabled: false, key: 'settings-status:NavData Management' });
+  s.render('Settings', [btn(1, 'Logout of Navigraph'), status('NavData Management: Cycle: 2612 r1'), btn(2, 'Check AIRAC'), btn(3, 'Update Navdata')]);
+  s.buttonByLabel('Update Navdata').focus();
+  s.render('Settings', [btn(1, 'Logout of Navigraph'), status('NavData Management: Cycle: 2613 r1')]);
+  assert.strictEqual(s.window.document.activeElement.textContent, 'NavData Management: Cycle: 2613 r1');
+});
+
+// Under the A350 tablet's PIN filter a chart unpinned leaves the list with its pin: the quiet press had no line left to say
+// ", off" and the pilot heard nothing (live 2026-12-25).
+test('a pin that leaves the list at the pilot\'s own press says that it is off', async (t) => {
+  const s = loadShell(t);
+  const row = (idx, name, on) => [btn(idx, name, { key: 'charts-chart:' + name, announceChange: true }),
+    btn(idx + 1, 'Pin ' + name + ', ' + (on ? 'on' : 'off'), { key: 'charts-chart:pin:' + name, announceChange: true, quietPress: true })];
+  s.render('Charts', row(1, 'ILS RWY 34L 21-3', true).concat(row(3, 'AIRPORT 20-9', true)));
+  s.buttonByLabel('Pin ILS RWY 34L 21-3, on').focus();
+  s.buttonByLabel('Pin ILS RWY 34L 21-3, on').click();
+  s.render('Charts', row(1, 'AIRPORT 20-9', true));
+  assert.strictEqual(await s.spoken(), 'Pin ILS RWY 34L 21-3, off');
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('AIRPORT 20-9'));
+});
+
+test('a pin that leaves the list by itself, or with its page, says nothing', async (t) => {
+  const s = loadShell(t);
+  const pin = btn(1, 'Pin AIRPORT 20-9, on', { key: 'charts-chart:pin:AIRPORT 20-9', announceChange: true, quietPress: true });
+  s.render('Charts', [pin, btn(2, 'Fit')]);
+  const said = await s.spoken();
+  s.render('Charts', [btn(1, 'Fit')]);
+  assert.strictEqual(await s.spoken(), said);
 });
 
 // With no control before it that stays, a notice listed at the top in the same render is not the

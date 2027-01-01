@@ -42,7 +42,12 @@ internal sealed class A350DisplayClicker
 
     public string MovedSaid => $"The {_name} moved to another screen: nothing was pressed. Try again.";
 
-    public Task<A350ScreenReading?> ReadAsync(A350Screen screen) => _read(screen);
+    public Task<A350ScreenReading?> ReadAsync(A350Screen screen) => ReadForPressAsync(_read, screen);
+
+    /// <summary>The reading a press goes by. One that could not be made is made once more: the aircraft is caught between two frames now
+    /// and then (three of its six units, once in six hours, live 2026-12-25), and the pilot's key was refused for it.</summary>
+    internal static async Task<A350ScreenReading?> ReadForPressAsync(Func<A350Screen, Task<A350ScreenReading?>> read, A350Screen screen) =>
+        await read(screen).ConfigureAwait(false) is var reading && reading is not { Failed: true } ? reading : await read(screen).ConfigureAwait(false);
 
     /// <summary>Why a display read so takes no click, with the words said; null when it can be clicked. A reading that could not be
     /// made says the reading's own words, as does a unit still starting that shows words of its own.</summary>
@@ -66,11 +71,11 @@ internal sealed class A350DisplayClicker
     public async Task<(MfdAction Action, string? Said)> ClickAsync(A350ScreenReading planned, Func<A350ScreenReading, (float X, float Y)?> place,
         CancellationToken ct)
     {
-        var fresh = await _read(planned.Screen).ConfigureAwait(false);
+        var fresh = await ReadAsync(planned.Screen).ConfigureAwait(false);
         if (Refusal(fresh) is { } no) return no;
         if (!SamePlace(planned.Shown!, fresh!.Shown!))
         {
-            var again = await _read(planned.Screen).ConfigureAwait(false);
+            var again = await ReadAsync(planned.Screen).ConfigureAwait(false);
             if (Refusal(again) is { } notAgain) return notAgain;
             if (!SamePlace(fresh.Shown!, again!.Shown!))
             {

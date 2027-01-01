@@ -121,12 +121,34 @@ public class A350PfdFlight2Tests
         Assert.DoesNotContain(Own("mach_selected").Texts, t => t.ColourName == "cyan" && t.Text.Contains(".5", StringComparison.Ordinal));
     }
 
+    // Off the tape the target is its figure, in Mach mode the Mach number (Mach 0.62 selected in cruise, 2026-12-27). A managed one has the
+    // same place in magenta (recoloured here).
+    [Fact]
+    public void A_mach_target_off_the_tape_reads_as_mach()
+    {
+        var own = A350Fixtures.OwnOf("v2_pfd_cpt_mach_selected_off_scale.json", "PFD")!;
+        Assert.Contains("Selected speed: Mach 0.62, cyan", A350Pfd.Read(own));
+        var magenta = Own("approach_flaps1").Texts.First(t => t.ColourName == "magenta");
+        var managed = own with { Texts = own.Texts.Select(t => t.Text.Trim() == "0.62" ? t with { Colour = magenta.Colour } : t).ToList() };
+        Assert.Contains("Speed target: Mach 0.62, magenta", A350Pfd.Read(managed));
+    }
+
+    // The figure stops at 99: the MFD beside it read VERT DEV -9999 FT.
+    [Fact]
+    public void A_linear_deviation_of_99_is_that_or_more()
+    {
+        var own = Own("approach_flaps1");
+        Assert.Contains("Linear deviation: 9900 feet or more below the profile, green",
+            A350Pfd.Read(own with { Texts = own.Texts.Select(t => t.Text.Trim() == "28" && t.ColourName == "green" ? t with { Text = "99" } : t).ToList() }));
+    }
+
     // Level at an altitude below the vertical profile (i01 ALT CST at 6000 with DES armed; i02 ALT at 4000 with G/S armed) the PFD draws a
     // green half dot at the altitude tape's top edge (x 585 to 603, y 179 to 188: the profile above the tape) and a green figure beside it
-    // at (580, 186): "28", "07". Read as the linear deviation, the figure as drawn.
+    // at (580, 186): "28", "07". Read as the linear deviation, in feet: the figure is hundreds (level at 2500 ft on the approach to OTHH 34R,
+    // 2026-12-27, "05" at 10.0 NM gave way at 9.8 NM to the dot on the tape, 497 feet off).
     [Theory]
-    [InlineData("approach_flaps1", "Linear deviation: 28, below the profile, green")]
-    [InlineData("final_full_158kt", "Linear deviation: 07, below the profile, green")]
+    [InlineData("approach_flaps1", "Linear deviation: 2800 feet below the profile, green")]
+    [InlineData("final_full_158kt", "Linear deviation: 700 feet below the profile, green")]
     public void The_linear_deviation_off_the_scale_reads_its_figure(string state, string line)
     {
         var lines = Read(state);

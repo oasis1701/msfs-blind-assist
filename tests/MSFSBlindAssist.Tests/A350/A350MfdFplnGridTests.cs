@@ -53,9 +53,12 @@ public class A350MfdFplnGridTests
         Assert.All(rows, row => Assert.Matches(@", yellow(, |$)", row));
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: a flight plan row with a cell drawn in another color (a SID's overfly ident, a magenta constraint), plan 09")]
+    [Fact]
     public void A_cell_in_another_color_is_said_after_the_rows()
     {
+        Assert.Contains(Rows("v2_mfd_fpln_predictions"), r => r.StartsWith("DB570 ", StringComparison.Ordinal) && r.EndsWith(", green, SPD constraint met", StringComparison.Ordinal));
+        // The SID as ordered, no prediction yet: the constraint itself is drawn magenta.
+        Assert.Contains(Rows("v2_mfd_fpln_arrival_rnp"), r => r.EndsWith("SPD magenta, ALT magenta", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -74,9 +77,24 @@ public class A350MfdFplnGridTests
         Assert.Equal("              TRK  NM  SPD  ALT    TIME, white", scrolled[firstScrolled - 2].Spoken);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: a flight plan with a SID's or an approach's constraints (a star, a ditto, a descent FPA), plan 09")]
+    // OMDB's NABI3F with its predictions, live 2026-12-24: magenta stars at the SID's constraints, a ditto for NABIX's speed.
+    [Fact]
     public void A_constraint_star_and_a_ditto_read_as_drawn()
     {
+        var rows = Rows("v2_mfd_fpln_predictions");
+        Assert.Contains("DB586   NABI3F 242° 4   *220 *6060  00:02, green, SPD constraint met, ALT constraint met", rows);
+        Assert.Contains("NABIX   NABI3F 271° 12  \"    FL197  00:09, green", rows);
+    }
+
+    // OTHH's TOSN2V into the ILS 34R, live 2026-12-24: the leg's RNP and the ditto marks under it, each on a line of its own,
+    // where a screen reader said "quote" or nothing.
+    [Fact]
+    public void A_ditto_under_LEG_RNP_says_what_it_repeats()
+    {
+        var lines = Lines("v2_mfd_fpln_arrival_rnp").Select(l => l.Spoken).ToList();
+        Assert.DoesNotContain(lines, l => l.TrimStart().StartsWith('"'));
+        Assert.Equal(new[] { "LEG RNP as above, white", "LEG RNP as above, white", "LEG RNP 1.00, white", "LEG RNP 1.00, white" },
+            lines.Where(l => l.StartsWith("LEG RNP", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -85,6 +103,7 @@ public class A350MfdFplnGridTests
         var lines = Lines("v2_mfd_active_fpln");
         var marker = Assert.Single(lines, l => l.Spoken.Contains("DISCONTINUITY", StringComparison.Ordinal));
         Assert.Equal("DISCONTINUITY, white", marker.Spoken);
+        Assert.Equal("DISCONTINUITY, button", A350MfdPage.Shown(marker));   // (Enter opens its menu: DELETE clears it)
     }
 
     [Theory]

@@ -20,6 +20,11 @@ public static partial class A350PanelLayout
         ["EXT_HATCHES"] = "Service Hatches",
         ["EXT_GEAR"] = "Gear Bays",
         ["EXT_ENGINES"] = "Engine Cowlings and Covers",
+        // The refuel panel under the fuselage (area A350_REFUEL_PANEL): iniBuilds files each control as a group of its own.
+        ["L"] = "Refuel", ["R"] = "Refuel", ["CTR"] = "Refuel", ["FUEL_PANEL_MODE_SELECT"] = "Refuel", ["FUEL_PANEL_PRESELECT"] = "Refuel",
+        ["FUEL_PANEL_POWER_SUPPLY"] = "Refuel", ["FUEL_PANEL_POWER_SUPPLY_GUARD"] = "Refuel",
+        ["FUEL_PANEL_SHUTOFF_TEST"] = "Refuel", ["FUEL_PANEL_SHUTOFF_TEST_GUARD"] = "Refuel",
+        ["FUEL_PANEL_APU_EMER"] = "Refuel", ["FUEL_PANEL_APU_EMER_GUARD"] = "Refuel",
         // Overhead
         ["ELEC"] = "ELEC",
         ["EMER_ELEC"] = "ELEC",
@@ -102,7 +107,9 @@ public static partial class A350PanelLayout
     /// pull (auto, manual) write <c>INI_WXR_*_PUSH/_PULL</c>, which nothing reads; their turns stay. The flows work the cockpit door by
     /// its handle and lock, never by the pedestal switch. A control whose purpose is the cockpit object it moves is not one of these
     /// and keeps its row (seats, tables, sun shades, hatches, the HUD's cover and visor, the tablets, the pen, the printer's paper).
-    /// Their names and position words stay in the tables below: a row comes back by taking its id out of this set.</summary>
+    /// Their names and position words stay in the tables below: a row comes back by taking its id out of this set. The refuel panel's
+    /// APU EMERGENCY SHUTDOWN button (2026-12-24) writes only <c>INI_APU_EMER_SHUTDOWN_COMMAND</c>, a name no file of the package but
+    /// the panel's own behavior file holds, the module included; its guard moves only itself.</summary>
     internal static readonly HashSet<string> NoFunctionControls = new(StringComparer.Ordinal)
     {
         "AIR_WINDSHIELD_DEFOG",
@@ -118,6 +125,7 @@ public static partial class A350PanelLayout
         "INDIV_LAT_VENT_DEFOG_LEFT", "INDIV_FOOT_VENT_LEFT", "INDIV_HEATER_LEFT",
         "INDIV_LAT_VENT_DEFOG_RIGHT", "INDIV_FOOT_VENT_RIGHT", "INDIV_HEATER_RIGHT",
         "OXY_CPT_N", "OXY_FO_N", "OXY_1_N", "OXY_2_N",
+        "FUEL_PANEL_APU_EMER", "FUEL_PANEL_APU_EMER_GUARD",
     };
 
     /// <summary>Clickspots that repeat another row exactly: the cockpit door's cabin-side handle (the same INI_COCKPIT_DOOR
@@ -145,12 +153,6 @@ public static partial class A350PanelLayout
     /// <summary>Groups not placed on a panel: the two KCCU wheels (all iniBuilds files under FMGS_1 and FMGS_2). The MFD
     /// window pages a list and scrolls a page with the KCCU's own keys instead.</summary>
     internal static readonly HashSet<string> DeferredPanels = new(StringComparer.Ordinal) { "FMGS_1", "FMGS_2" };
-
-    /// <summary>Areas not placed on a panel: the refuel panel under the fuselage (<c>A350_REFUEL_PANEL</c>, eleven controls
-    /// named L, R, CTR and FUEL_PANEL_*, so <see cref="DeferredPanels"/> cannot hold them). A later plan places them
-    /// together with the panel's own display reader, whose texts give the mode selector's and the preselect switch's
-    /// position words (the cockpit's tooltips have none).</summary>
-    internal static readonly HashSet<string> DeferredAreas = new(StringComparer.Ordinal) { "A350_REFUEL_PANEL" };
 
     /// <summary>A control iniBuilds files under another group, sent to the panel the A380 puts it on.</summary>
     internal static readonly Dictionary<string, string> ControlPanels = new(StringComparer.Ordinal)
@@ -222,7 +224,8 @@ public static partial class A350PanelLayout
         ["Glareshield"] = new() { "FCU", "EFIS Captain", "EFIS First Officer", "Warnings", "HUD", "Loudspeakers and Table Lights" },
         ["Instrument"] = new()
         {
-            "Gear", "Autobrake", "ISIS", "SND", "Source Switching", "Display Power", "Captain Side Panel", "First Officer Side Panel",
+            "Gear", "Autobrake", "ISIS", "SND", "Source Switching", "Display Power", A350DisplayLight.Panel, "Captain Side Panel",
+            "First Officer Side Panel",
         },
         ["Pedestal"] = new()
         {
@@ -236,7 +239,7 @@ public static partial class A350PanelLayout
             "Doors and Hatches", "Sun Shades", "Captain Oxygen Mask", "First Officer Oxygen Mask", "Observer Oxygen Masks",
             "Sidesticks and Tillers", "Captain Seat", "First Officer Seat", "Observer Seat", "Tables", "EFB", "Printer and Pen",
         },
-        ["Exterior"] = new() { "Ground Services", "Service Hatches", "Gear Bays", "Engine Cowlings and Covers" },
+        ["Exterior"] = new() { "Ground Services", "Service Hatches", "Gear Bays", "Engine Cowlings and Covers", "Refuel" },
     };
 
     /// <summary>A section's panels in order: <see cref="PanelOrder"/>.</summary>
@@ -283,6 +286,12 @@ public static partial class A350PanelLayout
         ["EFB_HIDE_L"] = "Captain EFB visibility", ["EFB_HIDE_R"] = "First officer EFB visibility",
         ["INT_USB_L"] = "Captain EFB charging cable", ["INT_USB_R"] = "First officer EFB charging cable",
         ["HUD_VISOR_CPT_HIDE"] = "Captain HUD visor", ["HUD_VISOR_FO_HIDE"] = "First officer HUD visor",
+        // The refuel panel (2.0.0), its tooltips empty: named by its placards. "Refuel panel mode", as Ground Services has a "Refuel mode selector".
+        ["FUEL_PANEL_POWER_SUPPLY_GUARD"] = "Refuel panel power supply guard", ["FUEL_PANEL_POWER_SUPPLY"] = "Refuel panel power supply",
+        ["FUEL_PANEL_MODE_SELECT"] = "Refuel panel mode",
+        ["FUEL_PANEL_L"] = "Left wing refuel valve", ["FUEL_PANEL_CTR"] = "Center refuel valve", ["FUEL_PANEL_R"] = "Right wing refuel valve",
+        ["FUEL_PANEL_SHUTOFF_TEST_GUARD"] = "Refuel shutoff test guard", ["FUEL_PANEL_SHUTOFF_TEST"] = "Refuel shutoff test",
+        ["FUEL_PANEL_APU_EMER_GUARD"] = "APU emergency shutdown guard", ["FUEL_PANEL_APU_EMER"] = "APU emergency shutdown",
         // Cockpit section: each seat's oxygen mask by seat; the sun shades by place; the HUD units as covers and units.
         ["COCKPIT_DOOR_LOCK"] = "Cockpit door lock",
         ["COCKPIT_DOOR_HANDLE_BASE_CS"] = "Cockpit door",
@@ -570,6 +579,7 @@ public static partial class A350PanelLayout
         // the same keys on each, named as their placards read.
         ["ISIS_KNOB_BUTTON_1"] = "ISIS STD/CHANGE", ["ISIS_LS_1"] = "ISIS LS/DIR TO", ["ISIS_MENU_1"] = "ISIS menu",
         ["ISIS_MINUS_1"] = "ISIS minus", ["ISIS_MODE_1"] = "ISIS mode", ["ISIS_PLUS_1"] = "ISIS plus",
+        ["ISIS_KNOB_1"] = "ISIS set/sel knob",
         ["ISIS_KNOB_BUTTON_2"] = "SND STD/CHANGE", ["ISIS_LS_2"] = "SND LS/DIR TO", ["ISIS_MENU_2"] = "SND menu",
         ["ISIS_MINUS_2"] = "SND minus", ["ISIS_MODE_2"] = "SND mode", ["ISIS_PLUS_2"] = "SND plus",
         ["ISIS_KNOB_2"] = "SND set/sel knob",
@@ -658,6 +668,9 @@ public static partial class A350PanelLayout
     /// <summary>A tablet's and the HUD visor's two positions, declared before <see cref="PositionOverrides"/>.</summary>
     private static readonly Dictionary<double, string> Visibility = new() { [0] = "Shown", [1] = "Hidden" };
 
+    /// <summary>A REFUEL/DEFUEL VALVES switch's placards, declared before <see cref="PositionOverrides"/>.</summary>
+    private static readonly Dictionary<double, string> RefuelValve = new() { [0] = "Shut", [1] = "Open" };
+
     /// <summary>The baro unit selector's positions as measured on 2.0.0: 1 is hectopascals (the FCU's own baro windows read "QNH 1013"
     /// at it), 0 inches of mercury. The package's tooltip words are the other way round.</summary>
     private static readonly Dictionary<double, string> BaroUnits = new() { [0] = "in Hg", [1] = "hPa" };
@@ -684,6 +697,14 @@ public static partial class A350PanelLayout
         ["ELT_GUARD"] = new() { [0] = "Closed", [1] = "Open" },   // its tooltip words are the click's action
         // The same: EMER CANCEL's release writes 0 to its guard, which shuts it (review 2026-10-29: read "Open" shut).
         ["ECAM_EMER_CANCEL_GUARD"] = new() { [0] = "Closed", [1] = "Open" },
+        // The refuel panel (2.0.0) has no tooltip words: these are its placards', each matched to where the model turns the switch at
+        // that value (docs/inibuilds-a350.md, "The refuel panel").
+        ["FUEL_PANEL_MODE_SELECT"] = new() { [0] = "XFR", [1] = "Defuel", [2] = "Manual refuel", [3] = "Off", [4] = "Auto refuel" },
+        ["FUEL_PANEL_POWER_SUPPLY"] = new() { [0] = "Normal", [1] = "Battery" },
+        ["FUEL_PANEL_L"] = RefuelValve, ["FUEL_PANEL_CTR"] = RefuelValve, ["FUEL_PANEL_R"] = RefuelValve,
+        ["FUEL_PANEL_POWER_SUPPLY_GUARD"] = new() { [0] = "Closed", [1] = "Open" },
+        ["FUEL_PANEL_SHUTOFF_TEST_GUARD"] = new() { [0] = "Closed", [1] = "Open" },
+        ["FUEL_PANEL_APU_EMER_GUARD"] = new() { [0] = "Closed", [1] = "Open" },
         ["FCU_FD"] = new() { [0] = "Off", [1] = "On" },
         ["FCU_METER"] = new() { [0] = "Off", [1] = "On" },
         ["FCU_TRUE_MAG"] = new() { [0] = "Magnetic", [1] = "True" },

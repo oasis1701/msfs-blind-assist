@@ -98,12 +98,12 @@ public class A350HotkeyWordingTests
         Assert.Equal("Approach capability", A350Hotkeys.ApproachCapability("FMA approach:"));
     }
 
-    // Plan v2-04 Task 5: the ND read from its own capture on 2.0.0; the TO waypoint's track, distance and ETA need a flight plan.
-    [Fact(Skip = "needs a 2.0.0 capture: the climb with a flight plan, the TO waypoint's track, distance and ETA")]
+    // Plan v2-04 Task 5: the ND read from its own capture on 2.0.0 (the arrival to OTHH, 2026-12-24).
+    [Fact]
     public void The_nd_windows_line_keeps_its_colors()
     {
-        var nd = A350GroundDisplays.ReadNd(A350Fixtures.OwnOf("v2_nd_cpt_climb_to_waypoint.json", "ND")!);
-        Assert.Contains("To waypoint: BI614, white; track 296°, green; 6.2 NM, green; ETA 07:20, green", nd);
+        var nd = A350GroundDisplays.ReadNd(A350Fixtures.OwnOf("v2_unit_inner_left_flight1_170.json", "ND")!);
+        Assert.Contains("To waypoint: EGNUG, white; track 207°, green; 6.1 NM, green; ETA 13:13, green", nd);
     }
 
     [Fact]

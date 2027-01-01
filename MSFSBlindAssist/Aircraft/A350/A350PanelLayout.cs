@@ -52,7 +52,6 @@ public static partial class A350PanelLayout
     /// does nothing in the sim (<see cref="NoFunctionControls"/>).</summary>
     public static bool IsPlaced(A350Control control) =>
         control.Kind is not (A350Kinds.Cover or A350Kinds.None) && !DeferredPanels.Contains(control.Panel)
-        && !DeferredAreas.Contains(control.Area)
         && !HiddenControls.Contains(Short(control.Id))
         && !NoFunctionControls.Contains(Short(control.Id))
         && !(control.Panel == RmpGroup && IsRmpScreenKey(Short(control.Id)));
@@ -85,6 +84,8 @@ public static partial class A350PanelLayout
     {
         if (control.Panel == RmpGroup)
             return RmpPanel(Short(control.Id));
+        if (A350DisplayLight.IsKey(control.Id))
+            return A350DisplayLight.Panel;
         if (ControlPanels.TryGetValue(Short(control.Id), out var own))
             return own;
         return PanelNames.TryGetValue(control.Panel, out var panel) ? panel : SpokenWord(control.Panel.Replace('_', ' '));
@@ -239,11 +240,17 @@ public static partial class A350PanelLayout
                 case A350Kinds.Encoder when A350TypedEntry.ForControl(control.Id) is { } typed:
                     // A value the cockpit shows is typed, as the released aircraft type theirs.
                     rows.Add(new A350PlacedRow(typed.Key, typed.Name, A350RowAction.Typed, control, new Dictionary<double, string>()));
+                    // The ISIS's knob also works its menu, which no typed QNH does ([A350-62]): its steps too, as the SND's.
+                    if (typed == A350TypedEntry.IsisQnh) AddSteps();
                     break;
                 case A350Kinds.Encoder:
-                    rows.Add(new A350PlacedRow(control.Key + "#INC", name + " increase", A350RowAction.Increase, control, new Dictionary<double, string>()));
-                    rows.Add(new A350PlacedRow(control.Key + "#DEC", name + " decrease", A350RowAction.Decrease, control, new Dictionary<double, string>()));
+                    AddSteps();
                     break;
+            }
+            void AddSteps()
+            {
+                rows.Add(new A350PlacedRow(control.Key + "#INC", name + " increase", A350RowAction.Increase, control, new Dictionary<double, string>()));
+                rows.Add(new A350PlacedRow(control.Key + "#DEC", name + " decrease", A350RowAction.Decrease, control, new Dictionary<double, string>()));
             }
         }
 
@@ -261,6 +268,10 @@ public static partial class A350PanelLayout
         StandAsWorked(placement, A350RunwayCondition.PullKey, A350RunwayCondition.Key, A350RunwayCondition.PushKey);
         // The Air panel's four bleeds together at its head: the map lists the crossbleed first and the others last.
         StandAsWorked(placement, "A350_AIR_APU_BLEED", "A350_AIR_ENG_BLEED_1", "A350_AIR_ENG_BLEED_2", "A350_AIR_X_BLEED");
+        // The refuel panel: its power, the mode, the quantity, the valves, then its test (the map lists them by name).
+        StandAsWorked(placement, "A350_FUEL_PANEL_POWER_SUPPLY_GUARD", "A350_FUEL_PANEL_POWER_SUPPLY", "A350_FUEL_PANEL_MODE_SELECT",
+            "A350_REFUEL_PRESELECT_INCREASE", "A350_REFUEL_PRESELECT_DECREASE", "A350_FUEL_PANEL_L", "A350_FUEL_PANEL_CTR", "A350_FUEL_PANEL_R",
+            "A350_FUEL_PANEL_SHUTOFF_TEST_GUARD", "A350_FUEL_PANEL_SHUTOFF_TEST");
 
         foreach (var (section, panels) in placement.Structure)
         {

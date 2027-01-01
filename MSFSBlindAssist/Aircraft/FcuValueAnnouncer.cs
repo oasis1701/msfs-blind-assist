@@ -86,7 +86,7 @@ internal sealed class FcuValueAnnouncer
         if (previous == FcuValuePhrases.Unavailable) { BeginPowerUpSettle(); return; }
         if (phrase == null || phrase == FcuValuePhrases.Unavailable) return;   // dashes / FCU off: recorded
         if (!IsFcuAvailable || muted) return;
-        if (_echoUntilMs.TryGetValue(key, out long until) && nowMs < until) return;
+        if (IsEchoing(key, nowMs)) return;
         _staged.Add((key, phrase));
     }
 
@@ -127,6 +127,9 @@ internal sealed class FcuValueAnnouncer
             NoteWrite(nowMs);
         }
     }
+
+    /// <summary>Whether a change of <paramref name="key"/> arriving now is the echo of MSFSBA's own write.</summary>
+    public bool IsEchoing(string key, long nowMs) => _echoUntilMs.TryGetValue(key, out long until) && nowMs < until;
 
     /// <summary>A queued event has just been sent: restart the echo window it was armed with.</summary>
     public void RearmEcho(string evt, long nowMs)

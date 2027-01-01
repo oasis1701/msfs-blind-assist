@@ -5,6 +5,10 @@ namespace MSFSBlindAssist.Services;
 /// <summary>The airport and runway the Landing Exit Planner opens with. Both null: it opens empty.</summary>
 public readonly record struct LandingExitPlannerPresetResult(string? Icao, string? RunwayId);
 
+/// <summary>What the aircraft's own flight plan says of the landing, and in one sentence for the pilot why the runway is not in it
+/// (<paramref name="Missing"/>, null when it is).</summary>
+public readonly record struct AircraftLanding(string? Airport, string? Runway, string? Missing);
+
 /// <summary>
 /// Which runway row the planner selects, and what to tell the pilot about it.
 /// <paramref name="Index"/> is -1 when there are no runways to select from.
@@ -13,9 +17,10 @@ public readonly record struct PresetRunwaySelection(int Index, bool PresetApplie
 
 /// <summary>
 /// What the Landing Exit Planner pre-fills (PR #236 review, finding F11). The ILS destination wins
-/// when one is set; otherwise the loaded flight plan's arrival airport and runway, when it names
-/// both. With neither, the runway box used to fall back to the airport's first runway, and a plan
-/// made against that default is how issue #234 began (OMDB: planned on 12L, landed on 30L).
+/// when one is set, then the aircraft's own flight plan where it can be read (the A350), its airport alone while it has no runway;
+/// otherwise the loaded flight plan's arrival airport and runway, when it names both. With neither, the runway box
+/// used to fall back to the airport's first runway, and a plan made against that default is how issue #234 began (OMDB: planned on 12L,
+/// landed on 30L).
 ///
 /// <para>Pure — <c>LandingExitPlannerPresetTests</c>.</para>
 /// </summary>
@@ -23,12 +28,25 @@ public static class LandingExitPlannerPreset
 {
     public static LandingExitPlannerPresetResult Resolve(
         string? ilsIcao, string? ilsRunwayId,
-        string? flightPlanArrivalIcao, string? flightPlanArrivalRunway)
+        string? flightPlanArrivalIcao, string? flightPlanArrivalRunway,
+        string? aircraftIcao = null, string? aircraftRunway = null)
     {
         if (!string.IsNullOrWhiteSpace(ilsIcao))
             return new LandingExitPlannerPresetResult(
                 ilsIcao.Trim().ToUpperInvariant(),
                 string.IsNullOrWhiteSpace(ilsRunwayId) ? null : ilsRunwayId.Trim());
+
+        // The aircraft's own flight plan (the A350's FMS): what will be flown. While it has no runway its airport still counts, with the
+        // loaded plan's runway only where that plan goes to the same airport.
+        if (!string.IsNullOrWhiteSpace(aircraftIcao))
+        {
+            string airport = aircraftIcao.Trim().ToUpperInvariant();
+            if (!string.IsNullOrWhiteSpace(aircraftRunway))
+                return new LandingExitPlannerPresetResult(airport, aircraftRunway.Trim());
+            bool samePlan = string.Equals(flightPlanArrivalIcao?.Trim(), airport, StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(flightPlanArrivalRunway);
+            return new LandingExitPlannerPresetResult(airport, samePlan ? flightPlanArrivalRunway!.Trim() : null);
+        }
 
         if (!string.IsNullOrWhiteSpace(flightPlanArrivalIcao) && !string.IsNullOrWhiteSpace(flightPlanArrivalRunway))
             return new LandingExitPlannerPresetResult(

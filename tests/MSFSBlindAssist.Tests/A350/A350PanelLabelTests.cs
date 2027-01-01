@@ -170,15 +170,15 @@ public class A350PanelLabelTests
         }, Labels("HUD"));
         Assert.Equal(new[] { "STD/CHANGE", "LS/DIR TO", "Menu", "Minus", "Mode", "Plus", "Set/sel knob increase", "Set/sel knob decrease" },
             Labels("SND"));
-        Assert.Equal(new[] { "STD/CHANGE", "LS/DIR TO", "Menu", "Minus", "Mode", "Plus", "QNH" }, Labels("ISIS"));
+        Assert.Equal(new[] { "STD/CHANGE", "LS/DIR TO", "Menu", "Minus", "Mode", "Plus", "QNH", "Set/sel knob increase", "Set/sel knob decrease" }, Labels("ISIS"));
         Assert.Equal(new[] { "Captain visibility", "Captain charging cable", "First officer visibility", "First officer charging cable" },
             Labels("EFB"));
         Assert.Equal(new[] { "Command", "Horn off", "CAPT and PURS" }, Labels("Evacuation"));
 
-        // Outside its panel every one of them keeps its name with the unit's word: 80 rows.
+        // Outside its panel every one of them keeps its name with the unit's word: 82 rows.
         var shortened = A350PanelLayout.PanelWords.Keys.SelectMany(p => def.GetPanelControls()[p].Where(vars.ContainsKey).Select(k => vars[k]))
             .Where(v => v.PanelLabel != null && !(v.RenderAsSlider && v.PanelLabel == v.DisplayName + " (percent)")).ToList();
-        Assert.Equal(80, shortened.Count);
+        Assert.Equal(82, shortened.Count);
         Assert.Contains(shortened, v => v.DisplayName == "ECAM BLEED" && v.LabelInPanel == "BLEED");
         Assert.Contains(shortened, v => v.DisplayName == "Captain HUD brightness" && v.LabelInPanel == "Captain brightness (percent)");
         Assert.Contains(shortened, v => v.DisplayName == "EVAC CAPT and PURS" && v.LabelInPanel == "CAPT and PURS");

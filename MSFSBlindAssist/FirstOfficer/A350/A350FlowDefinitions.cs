@@ -42,6 +42,14 @@ public static class A350FlowDefinitions
     /// (live 2026-10-30, both engines, twice), so 180 s is well clear of it.</summary>
     internal const int EngineStartTimeoutSeconds = 180;
 
+    /// <summary>How long After Landing waits for the flaps the Captain was asked to bring up, as the 757's does. With 5 s a Captain
+    /// who followed the prompt a little late heard it timed out and skipped (OTHH, 2026-12-24).</summary>
+    internal const int CaptainFlapsSeconds = 120;
+
+    /// <summary>How long After Takeoff waits for flaps 0, as the 757's does: the Captain brings them in a step at a time as the speed
+    /// builds, over the first minutes of the climb.</summary>
+    internal const int FlapsUpInClimbSeconds = 300;
+
     private static Flow BuildCockpitPrep() => new()
     {
         Id = "COCKPIT_PREP", Name = "Cockpit Preparation",
@@ -104,7 +112,8 @@ public static class A350FlowDefinitions
             Done(Multi("CP_EFISMODE", "EFIS mode: ARC", ("A350_EFIS_MODE_LEFT", 3), ("A350_EFIS_MODE_RIGHT", 3)), "CP_EFISMODE"),
             Done(Multi("CP_EFISRANGE", "EFIS range: 40", ("A350_EFIS_RANGE_LEFT", 7), ("A350_EFIS_RANGE_RIGHT", 7)), "CP_EFISRANGE"),
             Done(Skip(SW("CP_FD", "Flight directors: ON", "A350_FCU_FD", 1), s => s.IsOn("A350_FCU_FD")), "CP_FD"),
-            Captain("CP_CLOCK", "Clock: reset"),
+            // This cockpit has no clock, only each pilot's chrono button.
+            Captain("CP_CLOCK", "Chrono: reset (Glareshield section, Warnings panel)"),
             Done(SW("CP_ECAMPAGE", "ECAM page: door", "A350_SD_PAGE", 11), "CP_ECAMPAGE"),
             Captain("CP_IFR", "Obtain IFR clearance"),
             Captain("CP_PAYLOAD", "Load fuel and payload on the tablet's Ground Ops page"),
@@ -241,7 +250,7 @@ public static class A350FlowDefinitions
     private static Flow BuildAfterTakeoff() => new()
     {
         Id = "AFTER_TAKEOFF", Name = "After Takeoff",
-        Description = "Spoilers disarm, autobrake off, nose light off, packs on, flaps and gear up checks.",
+        Description = "Spoilers disarm, autobrake off, nose light off, packs on, gear and flaps up checks.",
         RelatedChecklistGroupIds = new[] { "AFTER_TAKEOFF_CL" },
         Steps = new()
         {
@@ -249,10 +258,10 @@ public static class A350FlowDefinitions
             Done(Skip(SW("AT_AUTOBRAKE", "Autobrake: OFF", "A350_LDG_AUTO_BRK", 0), s => s.IsPosition(A350StateEvaluator.AutoBrakeArmedField, 0)), "AT_AUTOBRAKE"),
             Done(Skip(SW("AT_NOSE_OFF", "Nose light: OFF", "A350_LIGHTS_EXT_NOSE", 2), s => s.IsPosition("A350_LIGHTS_EXT_NOSE", 2)), "AT_NOSE_OFF"),
             Also(Done(Skip(Multi("AT_PACKS", "Packs: ON", ("A350_AIR_PACK_1", 1), ("A350_AIR_PACK_2", 1)), s => s.IsOn(A350StateEvaluator.PacksOnField)), "AT_PACKS"), "ATC_PACKS"),
-            Done(Skip(WaitForField("AT_FLAPS_CHECK", "Flaps: 0", "A350_FLAPS", v => v < 0.5, 5), s => s.IsPosition("A350_FLAPS", 0)), "ATC_FLAPS"),
-            // LAST (FO-13): the gear confirmed up from the legs, read only.
+            // The gear confirmed up from the legs, read only, before the flaps' long wait as in the aircraft's own checklist (FO-13).
             Done(Skip(WaitForField("AT_GEAR_UP_CHECK", "Landing gear: UP", A350StateEvaluator.GearUpField, v => v > 0.5, 20),
                 s => s.IsOn(A350StateEvaluator.GearUpField)), "ATC_GEAR"),
+            Done(Skip(WaitForField("AT_FLAPS_CHECK", "Flaps: 0", "A350_FLAPS", v => v < 0.5, FlapsUpInClimbSeconds), s => s.IsPosition("A350_FLAPS", 0)), "ATC_FLAPS"),
         }
     };
 
@@ -263,7 +272,9 @@ public static class A350FlowDefinitions
         RelatedChecklistGroupIds = new[] { "APPROACH_CL" },
         Steps = new()
         {
-            Captain("AP_AUTOBRAKE", "Set the landing autobrake: Instrument section, Autobrake panel"),
+            // In flight the A/BRK light is the landing setting's: RTO's goes off by itself just after lift-off (2026-12-26).
+            Skip(Captain("AP_AUTOBRAKE", "Set the landing autobrake: Instrument section, Autobrake panel", "Landing autobrake"),
+                s => s.IsOn(A350StateEvaluator.AutoBrakeArmedField)),
             Also(Done(Skip(SW("AP_SEATBELTS", "Seat belts: ON", "A350_SIGNS_SEAT_BELTS", 0), s => s.IsPosition("A350_SIGNS_SEAT_BELTS", 0)), "AP_SEATBELTS"), "APC_SEATBELT"),
             Done(Skip(Multi("AP_LS", "LS buttons: ON", ("A350_EFIS_LS_LEFT", 1), ("A350_EFIS_LS_RIGHT", 1)), s => s.IsOn("A350_EFIS_LS_LEFT") && s.IsOn("A350_EFIS_LS_RIGHT")), "AP_LS"),
             Done(Multi("AP_EFISMODE", "EFIS mode: LS", ("A350_EFIS_MODE_LEFT", 0), ("A350_EFIS_MODE_RIGHT", 0)), "AP_EFISMODE"),
@@ -314,8 +325,8 @@ public static class A350FlowDefinitions
             Skip(Wait("AL_APU_DWELL", "Waiting before APU start", 3), s => s.IsOn(A350StateEvaluator.ApuAvailField)),
             Skip(SW("AL_APU_START", "APU start", "A350_APU_START", 1), s => s.IsOn(A350StateEvaluator.ApuAvailField)),
             Done(WaitForField("AL_APU_AVAIL", "Waiting for APU available", A350StateEvaluator.ApuAvailField, v => v > 0.5, 180), "ALC_APU"),
-            // LAST: the Captain has had the lights and the APU's start to bring the flaps up (5 s after the reminder it always timed out, live).
-            Done(Skip(WaitForField("AL_FLAPS_CHECK", "Flaps: 0", "A350_FLAPS", v => v < 0.5, 5), s => s.IsPosition("A350_FLAPS", 0)), "ALC_FLAPS"),
+            // LAST: the Captain has had the lights and the APU's start to bring the flaps up, and two minutes more.
+            Done(Skip(WaitForField("AL_FLAPS_CHECK", "Flaps: 0", "A350_FLAPS", v => v < 0.5, CaptainFlapsSeconds), s => s.IsPosition("A350_FLAPS", 0)), "ALC_FLAPS"),
         }
     };
 
@@ -438,9 +449,9 @@ public static class A350FlowDefinitions
         FailurePolicy = onTimeout,
     };
 
-    private static Step Captain(string id, string label) => new()
+    private static Step Captain(string id, string label, string? spoken = null) => new()
     {
-        Id = id, Label = label,
+        Id = id, Label = label, SpokenLabel = spoken,
         ActionType = FlowStepActionType.CaptainReminder,
         ReminderText = label,
     };

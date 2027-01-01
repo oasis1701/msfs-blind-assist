@@ -99,6 +99,11 @@ public static class A350RmpTuning
     /// <summary>Two frequencies the RMP shows as one (<see cref="Services.Com1Tuning.HoldsToleranceHz"/>).</summary>
     private static bool Same(double a, double b) => Math.Abs(a - b) <= Services.Com1Tuning.HoldsToleranceHz;
 
+    /// <summary>What a tune (<paramref name="askedHz"/>) or a swap (null) says when the aircraft did not take one of its keys [A350-68]: what
+    /// was asked for is not set, whatever half of it the RMP shows.</summary>
+    public static string KeysNotTaken(int line, int? askedHz) =>
+        (askedHz is int hz ? $"{Mhz(hz)} not set on VHF {line}" : $"VHF {line} not swapped") + ": the aircraft is not taking the RMP's keys";
+
     /// <summary>What a tune's read of the RMP's screen says, naming the radio: the RMP shows what was asked ("VHF 2 standby 121.900"); it
     /// shows what it held before, known ("121.900: standby unchanged. VHF 2 standby 118.000"); it shows something else, or before is
     /// unknown, so it cannot say unchanged ("121.900: not taken. VHF 2 standby 118.000"); its screen could not be read ("121.900 sent to

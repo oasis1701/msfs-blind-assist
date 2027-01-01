@@ -31,13 +31,34 @@ public static class A350FcuCallouts
     /// <c>INI_EMER_DESCENT</c> stays 0 throughout.</summary>
     public const double EmerDescentPitchMode = 33;
 
-    /// <summary>How long the heading window must stand still, while the aircraft turns it, before its value is said once.</summary>
-    public const int AircraftTurnSettleMs = 3000;
+    /// <summary>How long the heading window must stand still, while the aircraft turns it, before its value is said once. The
+    /// automatic descent of UAE841 (2026-12-26) moved it a degree or two every 3 to 7 s: at 3 s of standing, ten headings in 90 s.</summary>
+    public const int AircraftTurnSettleMs = 8000;
 
     /// <summary>Whether a window's change is the aircraft turning it: the heading window while EMER DES flies (engaged from NAV it
     /// turned the selected heading a degree a second until ALT*: 160 to 130, 122 to 98). Said once settled, never per degree.</summary>
     public static bool IsAircraftTurning(string window, Func<string, double?> read) =>
         window == HeadingWindow && read("INI_PITCH_MODE") is double pitch && Math.Abs(pitch - EmerDescentPitchMode) < 0.5;
+
+    /// <summary>How long a speed or heading preset must stand before it is said. The dashes and the managed mode stream in different
+    /// deliveries, so at a push the mode comes before the dashes, and at a pull the dashes go before the mode: the window reads as a
+    /// preset for up to a second, with the value the knob last showed (OTHH 2026-12-24: pushed at 165, "Speed 210 knots, preset", dialled
+    /// seven minutes before; at pulls "Speed 0 knots, preset"). A little over one delivery of every batch.</summary>
+    public const int PresetSettleMs = 1500;
+
+    /// <summary>Whether a window's phrase is a speed or heading preset, which is said only once it has stood
+    /// <see cref="PresetSettleMs"/>.</summary>
+    public static bool IsPreset(string? phrase) => phrase != null && phrase.EndsWith(PresetWords, StringComparison.Ordinal);
+
+    private const string PresetWords = ", preset";
+
+    /// <summary>Whether a window's phrase is said only once it has stood <see cref="PresetSettleMs"/>: a preset, and a V/S or FPA of zero.
+    /// At a push of the altitude knob from V/S the figure goes to zero a delivery before the dashes come, and "Vertical speed 0 feet per
+    /// minute" was said for a climb that went on (OTHH 2026-12-26). A level-off selected by the pilot stands, and is said.</summary>
+    public static bool MustStand(string? phrase) => IsPreset(phrase) || phrase is ZeroVs or ZeroFpa;
+
+    private const string ZeroVs = "Vertical speed 0 feet per minute";
+    private const string ZeroFpa = "FPA 0.0 degrees";
 
     /// <summary>What a speaking window says, null while an input is unread (never a baseline of nothing).</summary>
     public static string? Phrase(string window, Func<string, double?> read) => window switch
@@ -61,7 +82,7 @@ public static class A350FcuCallouts
             return null;
         if (managed >= 0.5)
             return read("INI_PRESET_DIAL") is double preset && read("INI_PRESET_DIAL_IS_MACH") is double isMach
-                ? SpeedWords(preset, isMach >= 0.5) + ", preset" : null;
+                ? SpeedWords(preset, isMach >= 0.5) + PresetWords : null;
         return read("INI_AIRSPEED_DIAL") is double dial ? SpeedWords(dial, dial < 5) : null;
     }
 
@@ -79,7 +100,7 @@ public static class A350FcuCallouts
             return null;
         bool preset = read("INI_ROLL_MODE") is double roll && Math.Abs(roll - A350TypedEntry.NavRollMode) < 0.5;
         int degrees = ((int)Math.Floor(dial) % 360 + 360) % 360;
-        return (track ? "Track " : "Heading ") + degrees.ToString("000", CultureInfo.InvariantCulture) + " degrees" + (preset ? ", preset" : "");
+        return (track ? "Track " : "Heading ") + degrees.ToString("000", CultureInfo.InvariantCulture) + " degrees" + (preset ? PresetWords : "");
     }
 
     /// <summary>The V/S or FPA window as the A380 says it ("Vertical speed -500 feet per minute", "FPA -3.0 degrees"); a turn while

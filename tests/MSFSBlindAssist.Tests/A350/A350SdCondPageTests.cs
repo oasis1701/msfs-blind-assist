@@ -34,8 +34,10 @@ public class A350SdCondPageTests
         {
             "MORE, grey", "Cockpit temperature: 20 °C, green", "Cabin temperature: 20 TO 20 °C, green", "CRG, white",
             "Avionics: VENT, green", "Forward cargo temperature: 12 °C, green", "Bulk cargo temperature: 14 °C, green",
-            "MIX AIR, white", "HOT AIR 1, white", "HOT AIR 2, white", "Pack 1, green", "Pack 2, green", "RAM AIR, white",
+            "MIX AIR, white", "HOT AIR 1, white", "HOT AIR 2, white", "Pack 1, green", "Pack 2, green",
             "Hot air 1 valve: open, green", "Hot air 2 valve: open, green", "Hot air 1 outlet: flow, green", "Hot air 2 outlet: flow, green",
+            "Ram air valve: closed, green", "Avionics front skin valve: open, green", "Avionics lower skin valve: open, green",
+            "Forward cargo outlet valve: open, green", "Aft cargo outlet valve: open, green", "Bulk cargo outlet valve: open, green",
         }, Cond("cond_apu"));
     }
 
@@ -50,10 +52,14 @@ public class A350SdCondPageTests
         Assert.Equal(new[] { "MORE, grey", "Cockpit: H, amber" }.Concat(zones).Append("Cockpit temperature: 18 °C, green")
             .Concat(temperatures).Concat(new[]
             {
-                "Forward cargo: H, amber", "CRG, white", "Avionics: VENT, amber", "L, green; R, amber",
+                "Forward cargo: H, amber", "CRG, white", "Avionics: VENT, amber",
+                "Avionics bay left, green", "Avionics bay right, amber",
                 "Forward cargo temperature: 12 °C, green", "Bulk cargo temperature: 13 °C, green",
-                "MIX AIR, white", "HOT AIR 1, white", "HOT AIR 2, white", "Pack 1, amber", "Pack 2, amber", "RAM AIR, white",
+                "MIX AIR, white", "HOT AIR 1, white", "HOT AIR 2, white", "Pack 1, amber", "Pack 2, amber",
                 "Hot air 1 valve: closed, green", "Hot air 2 valve: closed, green",
+                "Ram air valve: closed, green", "Avionics front skin valve: open, green", "Avionics lower skin valve: open, green",
+                "Forward cargo outlet valve: open, green", "Aft cargo outlet valve: open, green", "Bulk cargo outlet valve: open, green",
+                "Forward cargo extract fan: amber", "Bulk cargo extract fan: amber",
             }), Cond("cond_switched"));
     }
 

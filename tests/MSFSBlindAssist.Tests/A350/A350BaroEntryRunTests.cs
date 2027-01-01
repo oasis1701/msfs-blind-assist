@@ -255,6 +255,92 @@ public class A350BaroEntryRunTests
         Assert.Equal(new[] { "Speed 251 knots" }, _speech.All);
     }
 
+    private void SpeedInputs(double dial, double managed, double dashed, double preset)
+    {
+        var speed = Window("Speed window");
+        _cache[speed.Key] = dial;
+        _cache[Key("INI_FCU_SPD_DASHED")] = dashed;
+        _cache[Key("INI_MANAGED_SPEED")] = managed;
+        _cache[Key("INI_FCU_SPD_DOT")] = managed;
+        _cache[Key("INI_PRESET_DIAL")] = preset;
+        _cache[Key("INI_PRESET_DIAL_IS_MACH")] = 0;
+        _def.ProcessSimVarUpdate(speed.Key, dial, _speech);
+    }
+
+    // OTHH 2026-12-24 14:10:26: the speed pushed at 165 said "Speed 210 knots, preset", the preset the knob had shown at 14:03. The
+    // managed mode streams before the dashes, and between the two the window reads as a preset.
+    [Fact]
+    public void A_speed_push_says_no_preset_nobody_dialled()
+    {
+        SpeedInputs(dial: 190, managed: 0, dashed: 0, preset: 210);
+        BatchAfter(1000);
+        SpeedInputs(dial: 165, managed: 0, dashed: 0, preset: 210);
+        BatchAfter(1000);
+        Assert.Equal(new[] { "Speed 165 knots" }, _speech.All);
+        Deliver("INI_MANAGED_SPEED", 1);   // the push: the mode first
+        BatchAfter(1000);
+        Deliver("INI_FCU_SPD_DASHED", 1);  // the dashes a delivery later
+        BatchAfter(1000);
+        BatchAfter(3000);
+        BatchAfter(1000);                  // a released window is said at the next delivery's end
+        Assert.Equal(new[] { "Speed 165 knots" }, _speech.All);
+
+        // The pull: the dashes go first. Only the speed it selected is said, though it is the one from before the push.
+        Deliver("INI_FCU_SPD_DASHED", 0);
+        BatchAfter(1000);
+        Deliver("INI_MANAGED_SPEED", 0);
+        BatchAfter(1000);
+        BatchAfter(3000);
+        BatchAfter(1000);
+        Assert.Equal(new[] { "Speed 165 knots", "Speed 165 knots" }, _speech.All);
+    }
+
+    [Fact]
+    public void A_preset_dialled_while_managed_is_said_once_it_stands_the_last_figure_alone()
+    {
+        SpeedInputs(dial: 165, managed: 0, dashed: 0, preset: 210);   // a baseline, then pushed
+        BatchAfter(1000);
+        SpeedInputs(dial: 165, managed: 1, dashed: 1, preset: 210);
+        BatchAfter(1000);
+        Deliver("INI_FCU_SPD_DASHED", 0);
+        BatchAfter(200);
+        Deliver("INI_PRESET_DIAL", 220);
+        BatchAfter(1000);
+        Assert.Empty(_speech.All);
+        BatchAfter(A350FcuCallouts.PresetSettleMs);
+        BatchAfter(1000);
+        Assert.Equal(new[] { "Speed 220 knots, preset" }, _speech.All);
+    }
+
+    // OTHH 2026-12-26 14:48:15: the altitude knob pushed from V/S +2000 said "Vertical speed 0 feet per minute" and the climb went on;
+    // the figure streams before the dashes.
+    [Fact]
+    public void A_push_out_of_vs_says_no_zero_and_a_level_off_that_stands_is_said()
+    {
+        var vs = Window("V/S window");
+        _cache[Key("INI_FCU_VS_DASHED")] = 0;
+        _cache[Key("INI_TRACK_FPA_STATE")] = 0;
+        _cache[vs.Key] = 2000;
+        _def.ProcessSimVarUpdate(vs.Key, 2000, _speech);   // the baseline
+        BatchAfter(1000);
+        Deliver("INI_VVI_DIAL", 0);
+        BatchAfter(1000);
+        Deliver("INI_FCU_VS_DASHED", 1);
+        BatchAfter(3000);
+        BatchAfter(1000);
+        Assert.Empty(_speech.All);
+
+        Deliver("INI_VVI_DIAL", 2000);
+        Deliver("INI_FCU_VS_DASHED", 0);
+        BatchAfter(1000);
+        Deliver("INI_VVI_DIAL", 0);
+        BatchAfter(1000);
+        Assert.Equal(new[] { "Vertical speed 2000 feet per minute" }, _speech.All);
+        BatchAfter(1000);
+        BatchAfter(1000);
+        Assert.Equal(new[] { "Vertical speed 2000 feet per minute", "Vertical speed 0 feet per minute" }, _speech.All);
+    }
+
     [Fact]
     public async Task An_isis_on_its_own_std_is_left_alone_and_said_last()
     {
@@ -325,7 +411,14 @@ public class A350BaroEntryRunTests
     private void TypeIsis(double qnh = 1019) =>
         _def.HandleUIVariableSet(A350IsisWindow.QnhRow, qnh, _def.GetVariables()[A350IsisWindow.QnhRow], _sim, _speech);
 
-    private void Press(string row) => _def.HandleUIVariableSet(row, 1, _def.GetVariables()[row], _sim, _speech);
+    // A press's own waits (its read-back, [A350-62]) stand still: only what a test runs after it moves the monitor on.
+    private void Press(string row)
+    {
+        var delay = _def.Delay;
+        _def.Delay = ms => ms == IniBuildsA350Definition.StandbyPollMs ? new TaskCompletionSource().Task : delay(ms);
+        _def.HandleUIVariableSet(row, 1, _def.GetVariables()[row], _sim, _speech);
+        _def.Delay = delay;
+    }
 
     private bool IsisWritten(double qnh) => _sent.Any(rpn => rpn.StartsWith(
         ((int)Math.Round((qnh - 1) * 16)).ToString(System.Globalization.CultureInfo.InvariantCulture) + " 3 r (>K:2:KOHLSMAN_SET)", StringComparison.Ordinal));

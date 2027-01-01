@@ -48,6 +48,16 @@ public class A350FmsMessageAnnouncerTests
         Assert.Null(a.Observe(Page(null)));
     }
 
+    // Live at Dubai, 2026-12-24: the second line, drawn under the scratchpad's box, read as a line of the page's own and went unsaid.
+    [Fact]
+    public void A_message_of_two_lines_is_one_message()
+    {
+        var lines = A350MfdFixtures.Lines("v2_mfd_departure_wind_message");
+        Assert.StartsWith("Scratchpad: COMPANY WIND DATA RECEIVED WAITING FOR INSERTION IN ACTIVE", A350MfdPage.Scratchpad(lines));
+        Assert.DoesNotContain(lines, l => l.Kind != "scratchpad" && l.Spoken.Contains("WAITING FOR INSERTION", StringComparison.Ordinal));
+        Assert.StartsWith("Scratchpad: D-ATIS RECEIVED", A350MfdPage.Scratchpad(A350MfdFixtures.Lines("v2_mfd_departure_wind_message", 1)));
+    }
+
     // Review 2026-10-30: a torn read reads "unreadable" since 2318eb76b, and two torn reads agree: "Scratchpad: unreadable"
     // was said, then the message again once whole reads came back. A torn read is no read.
     [Fact]
@@ -303,6 +313,30 @@ public class A350FmsMessageScreenMonitorTests : A350FmsMessageMonitorTests
 /// agreed read, and its last read of the captain's MFD handed back as it closes.</summary>
 public class A350MfdWindowMessagesTests
 {
+    private static IReadOnlyList<MfdLine> Pad(string text, string page = "INIT") => new[] { new MfdLine("title", page, 0, 0), new MfdLine("scratchpad", "Scratchpad: " + text, 400, 980) };
+
+    // Flown 2026-12-23: a page change drew the line empty for one read, and NAV ACCURACY UPGRADED was said again two seconds on.
+    [Fact]
+    public void A_line_empty_for_one_read_does_not_say_its_message_again()
+    {
+        var w = new A350MfdWindowMessages("Scratchpad: empty");
+        Assert.Equal("NAV ACCURACY UPGRADED", w.Observe(Pad("NAV ACCURACY UPGRADED, white"), 0));
+        Assert.Null(w.Observe(Pad("empty", "D-ATIS/LIST"), 0));
+        Assert.Null(w.Observe(Pad("NAV ACCURACY UPGRADED, white", "D-ATIS/LIST"), 0));
+        Assert.Null(w.Observe(Pad("NAV ACCURACY UPGRADED, amber", "D-ATIS/LIST"), 0));   // nor in another colour
+        Assert.Null(w.Observe(Pad("empty"), 0));
+        Assert.Null(w.Observe(Pad("empty"), 0));   // cleared
+        Assert.Equal("NAV ACCURACY UPGRADED", w.Observe(Pad("NAV ACCURACY UPGRADED, white"), 0));
+    }
+
+    [Fact]
+    public void Another_message_after_one_empty_read_is_said()
+    {
+        var w = new A350MfdWindowMessages("Scratchpad: LAT DISCONT AHEAD, white");
+        Assert.Null(w.Observe(Pad("empty", "D-ATIS/LIST"), 0));
+        Assert.Equal("D-ATIS RECEIVED", w.Observe(Pad("D-ATIS RECEIVED, white"), 0));
+    }
+
     private static IReadOnlyList<MfdLine> Page(string? message) => A350FmsMessageAnnouncerTests.Page(message);
 
     [Fact]

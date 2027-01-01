@@ -91,7 +91,7 @@ public partial class IniBuildsA350Definition
     }
 
     /// <summary>The page to read a draw's SD by: the page the draw shows, else the variable (<c>A350SdText.PageToRead</c>). A draw whose
-    /// title names no page MSFSBA reads (<c>A350SdPage.UnknownTitle</c>: CRUISE, C/B) is read as the unreadable page even while the variable
+    /// title names no page MSFSBA reads (<c>A350SdPage.UnknownTitle</c>) is read as the unreadable page even while the variable
     /// is unread, so the window refuses it in words with its title as drawn, never "not read yet" (plan v2-05 Task 4's review).</summary>
     private double? SdPageToRead(A350.Display.A350DrawCapture capture)
     {
@@ -151,6 +151,35 @@ public partial class IniBuildsA350Definition
         }
     }
 
+    /// <summary>What the exit planner says when the FMS did not answer in time or the question failed.</summary>
+    internal const string LandingRunwayNotRead = "The FMS landing runway could not be read.";
+
+    /// <summary>What it says when the aircraft lists no arrival: it answers alike with none entered and with its airport map not loaded.</summary>
+    internal const string NoArrivalInFms = "No landing runway from the FMS: no arrival entered, or its airport map is not loaded yet.";
+
+    /// <summary>The airport and runway the FMS flight plan lands on, for the Landing Exit Planner. What the aircraft does not say within
+    /// <paramref name="wait"/> is null, with the reason to tell the pilot.</summary>
+    public async Task<Services.AircraftLanding> LandingRunwayAsync(TimeSpan wait)
+    {
+        if (Displays is not { } displays) return new(null, null, NotAvailableNow());
+        try
+        {
+            var asked = displays.ArrivalRunwaysAsync();
+            if (await Task.WhenAny(asked, Task.Delay(wait)) != asked) return new(null, null, LandingRunwayNotRead);
+            return await asked switch
+            {
+                { Airport: { Length: > 0 } airport, Landing: { Length: > 0 } runway } => new(airport, runway, null),
+                { Airport: { Length: > 0 } airport } => new(airport, null, $"The FMS has no landing runway at {airport} yet: check the runway box."),
+                _ => new(null, null, displays.State == A350.Display.A350DisplayState.Ready ? NoArrivalInFms : NotAvailableNow()),
+            };
+        }
+        catch (Exception ex)
+        {
+            MSFSBlindAssist.Utils.Logging.Log.Debug("A350", $"Landing runway for the exit planner not read: {ex.Message}");
+            return new(null, null, LandingRunwayNotRead);
+        }
+    }
+
     /// <summary>A fresh draw of the unit's two screens for the E/WD, in one new reading; null with no reader running or a screen unread.</summary>
     private async Task<A350.Display.A350DrawCapture?> FreshEwdDrawAsync() =>
         Displays is { } service && await service.ReadAsync(EwdScreens) is { } readings ? A350.Display.A350Ewd.Pair(readings) : null;
@@ -184,7 +213,7 @@ public partial class IniBuildsA350Definition
         _ => false,   // the display's power is its draw's own: Unread
         (c, _) =>
         {
-            if (SdPageToRead(c) is double page) return TextLines(A350.Display.A350SdText.Build(c, EwdView(c), page, _sdWindowSymbols));
+            if (SdPageToRead(c) is double page) return TextLines(A350.Display.A350SdText.Build(c, EwdView(c), page, _sdWindowSymbols, PackColour, Streamed));
             _sdWindowSymbols.Forget();
             return Array.Empty<string>();
         })
@@ -210,7 +239,7 @@ public partial class IniBuildsA350Definition
     {
         var snd = DisplayPanels.First(d => d.Key == SndDisplayKey);
         // The one sentence (A350Options.StandbyNavigationDisplayNotFitted); the window's rows ask it before their dark test.
-        return DisplayFeed("Standby navigation display") with { Unavailable = _ => NotFittedSentence(snd) };
+        return StandbyFeed(2) with { Unavailable = _ => NotFittedSentence(snd) };
     }
 
     /// <summary>A reader's text as the window's rows: one a line, blank lines left out.</summary>
@@ -231,8 +260,8 @@ public partial class IniBuildsA350Definition
             Display("ND", "The ND with every function of it: the airport map, BTV, mode and range, every EFIS button. Also output Alt+N."),
             Display("E/WD", "The engine and warning display, live, with the ECAM keys that act on it. Also output Alt+E."),
             Display("SD", "The system display, live, with the ECAM page keys and the SD knob. Also output Alt+S."),
-            Display("ISIS", "The standby flight display, live, with its keys and QNH. Also output Alt+I."),
-            Display("SND", "The standby navigation display, live, with its keys and knob. Also output Alt+Shift+N."),
+            Display("ISIS", "The standby flight display and its menu, live, with its keys, knob and QNH. Also output Alt+I."),
+            Display("SND", "The standby navigation display and its menu, live, with its keys and knob. Also output Alt+Shift+N."),
             new Forms.A350.A350WindowEntry("MFD", "The MFD: the flight management pages, the checklists and the datalink. Also input Shift+M.",
                 () => ShowMfdWindow(simConnect, announcer, hotkeyManager, page: null)),
             new Forms.A350.A350WindowEntry("RMP", "The radio management panels: the radios, the transponder. Also input Ctrl+Shift+R.",
@@ -430,13 +459,13 @@ public partial class IniBuildsA350Definition
                 ShowTrackedWindow(() => new Forms.A350.A350PfdWindow(DisplayFeed("Captain PFD", "First Officer PFD"), rows), w => w.ShowForm());
                 break;
             case "E/WD":
-                ShowTrackedWindow(() => new Forms.A350.A350EwdWindow(EwdFeed(), rows), w => w.ShowForm());
+                ShowTrackedWindow(() => new Forms.A350.A350EwdWindow(EwdFeed(), rows, line => announcer.Announce(line)), w => w.ShowForm());
                 break;
             case "SD":
                 ShowTrackedWindow(() => new Forms.A350.A350SdWindow(SdFeed(), rows), w => w.ShowForm());
                 break;
             case "ISIS":
-                ShowTrackedWindow(() => new Forms.A350.A350IsisWindow(DisplayFeed("Standby flight display"), rows), w => w.ShowForm());
+                ShowTrackedWindow(() => new Forms.A350.A350IsisWindow(StandbyFeed(1), rows), w => w.ShowForm());
                 break;
             case "SND":
                 ShowTrackedWindow(() => new Forms.A350.A350SndWindow(SndFeed(), rows), w => w.ShowForm());
@@ -467,7 +496,9 @@ public partial class IniBuildsA350Definition
                         // The same test as the Displays panels' ND (TrackSelected), so the mark never reads two ways.
                         trackSelected: () => TrackSelected(simConnect),
                         // The Landing runway box's list: the arrival airport's runways as the aircraft's own airport map has them.
-                        aircraftRunways: () => Displays?.ArrivalRunwaysAsync() ?? Task.FromResult<A350.Display.A350ArrivalRunways?>(null)),
+                        aircraftRunways: () => Displays?.ArrivalRunwaysAsync() ?? Task.FromResult<A350.Display.A350ArrivalRunways?>(null),
+                        aircraftGone: () => _disposed,
+                        beams: () => NdBeams(simConnect)),
                     w => w.ShowForm());
                 break;
         }

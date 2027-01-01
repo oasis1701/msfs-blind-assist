@@ -932,6 +932,10 @@ public partial class SimConnectManager
         public string Adf1Ident;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
         public string Adf2Ident;
+        // Where each ADF's station is (SIMCONNECT_DATA_LATLONALT: latitude, longitude, altitude); all 0 with none tuned.
+        public double Adf1Lat, Adf1Lon, Adf1Alt, Adf2Lat, Adf2Lon, Adf2Alt;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string Nav3Ident;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi, Pack = 1)]

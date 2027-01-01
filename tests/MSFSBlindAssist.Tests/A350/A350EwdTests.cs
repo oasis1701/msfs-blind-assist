@@ -60,6 +60,23 @@ public class A350EwdTests
         Assert.Equal("Thrust limit mode: TOGA, cyan", window[Array.IndexOf(window, "Engine display:") + 1]);
     }
 
+    // The frame round one engine's gauges: amber with ENG 1 VIBRATION (UAE841, 2026-12-26, against the cockpit) and with engine 2's
+    // alert, white while an engine starts. The words are the SD ENG page's, whose own frame comes at the same moments.
+    [Theory]
+    [InlineData("v2_ewd_sit_n1vib_eng", "Engine 1 alert frame: amber")]
+    [InlineData("v2_sd_fuel_air", "Engine 1 alert frame: amber", "Engine 2 alert frame: amber")]
+    [InlineData("v2_sd_eng_start1_t05", "Engine 1 start sequence: in progress, white")]
+    [InlineData("v2_sd_eng_start_t15", "Engine 2 start sequence: in progress, white")]
+    [InlineData("v2_ewd_to_memo")]
+    [InlineData("v2_ewd_apu_memos")]
+    public void The_frame_round_an_engine_is_said_under_its_values(string fixture, params string[] expected)
+    {
+        var lines = Window(fixture);
+        var engine = lines.Skip(1).TakeWhile(l => l is not ("Mailbox:" or "Warning display:")).ToArray();
+        Assert.Equal(expected, engine.Where(l => l.Contains("frame") || l.Contains("sequence")));
+        Assert.Equal(expected, engine[^expected.Length..]);
+    }
+
     // The permanent data (TAT, SAT, the flight time, UTC, GW, GWCG, FOB) is drawn at the bottom of the left display, its labels as text
     // now: each value reads once, with its name, in the 1.2.8 sentences; none of it is in the engine display, the system page or the
     // warning display, nor in the E/WD window (it is the SD window's, as in 1.2.8).
@@ -176,6 +193,78 @@ public class A350EwdTests
         Assert.Equal("YES or NO, white", WarningWindow("v2_ewd_du_fault_question")[3]);
     }
 
+    // HYD G+Y SYS PRESS LO with all four pumps failed (OTHH, 2026-12-25): the procedure is longer than the display, which says so with a
+    // green arrow at its left edge, down under the list, and up beside the title once the wheel has scrolled it.
+    [Theory]
+    [InlineData("v2_sd_hyd_both_failed", false, true)]
+    [InlineData("v2_sd_hyd_wheel_on_line", false, true)]
+    [InlineData("v2_sd_hyd_scrolled", true, true)]
+    [InlineData("v2_sd_prim_reset_answered", false, true)]
+    [InlineData("v2_sd_wheel_apu", false, false)]
+    public void A_procedure_longer_than_the_display_says_where_there_is_more(string fixture, bool above, bool below)
+    {
+        var lines = A350EwdText.Build(Fixture(fixture)).Split('\n').ToList();
+        Assert.Equal((above, below), (Read(fixture).MoreAbove, Read(fixture).MoreBelow));
+        Assert.Equal(above, lines.Contains("More above, green"));
+        Assert.Equal(below, lines[^1] == "More below, green");
+        if (above) Assert.Equal("HYD G+Y SYS PRESS LO, red", lines[lines.IndexOf("More above, green") - 1]);
+    }
+
+    // The wheel's cursor is white where the ECAM's own, on the next action, is cyan: FOR LDG: FLAP LVR 3 stood boxed in white in the cockpit
+    // and no line was selected. The scroll bar at the right edge, a white frame as tall as the list, is no cursor.
+    [Theory]
+    [InlineData("v2_sd_hyd_both_failed", "ENG 1 G PMP: OFF, cyan (selected)")]
+    [InlineData("v2_sd_hyd_wheel_on_line", "FOR LDG: FLAP LVR 3, cyan (selected, to do)")]
+    [InlineData("v2_sd_hyd_scrolled", "CLEAR, cyan (selected, to do)")]
+    public void The_cursor_the_wheel_moved_is_selected_too(string fixture, string row)
+    {
+        var lines = A350EwdText.Build(Fixture(fixture)).Split('\n');
+        Assert.Equal(row, A350EwdText.SelectedRow(lines));
+        Assert.Single(lines, l => l.Contains("(selected", StringComparison.Ordinal));
+    }
+
+    // PRIM 2 reset and answered (OTHH, 2026-12-25): the answer given white, the other grey; it read "YES or, white; NO, grey".
+    [Fact]
+    public void A_question_answered_says_the_answer()
+    {
+        Assert.Contains("Answered YES, white", Warning("v2_sd_prim_reset_answered"));
+        Assert.DoesNotContain(Warning("v2_sd_prim_reset_answered"), l => l.Contains("NO, grey", StringComparison.Ordinal));
+    }
+
+    // A procedure from ABN PROC (OTHH, 2026-12-26): ACTIVATE white with DEACTIVATE grey beside it, and at its end a cyan
+    // DEACTIVATE above CLEAR. Both stand where the memo column is, so both were read after the last line.
+    [Theory]
+    [InlineData("v2_sd_ashproc")]
+    [InlineData("v2_sd_proc_deactivate")]
+    public void An_activated_procedure_does_not_offer_its_grey_choice(string fixture)
+    {
+        var lines = Warning(fixture);
+        Assert.StartsWith("ACTIVATE, white", lines[1]);
+        Assert.DoesNotContain(lines, l => l.StartsWith("DEACTIVATE, grey", StringComparison.Ordinal));
+    }
+
+    // The wheel turned up onto that row (in flight, 2026-12-26): the cursor boxes DEACTIVATE, and the C/L key then cancelled the whole
+    // procedure. It read "ACTIVATE, white (selected, done)", the opposite of what the key does.
+    [Fact]
+    public void The_cursor_on_the_grey_deactivate_says_deactivate()
+    {
+        var lines = Window("v2_ewd_tire_cursor_up").ToList();
+        int row = lines.FindIndex(l => l.StartsWith("ACTIVATE, white", StringComparison.Ordinal));
+        Assert.DoesNotContain("selected", lines[row], StringComparison.Ordinal);
+        Assert.Equal("DEACTIVATE, grey (selected)", lines[row + 1]);
+        Assert.Single(lines, l => l.Contains("(selected", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_procedures_deactivate_key_reads_above_its_clear()
+    {
+        var lines = Warning("v2_sd_proc_deactivate").ToList();
+        int key = lines.FindIndex(l => l.StartsWith("DEACTIVATE, cyan", StringComparison.Ordinal));
+        Assert.True(key > 0, string.Join("\n", lines));
+        Assert.StartsWith("YES or NO", lines[key - 1]);
+        Assert.StartsWith("CLEAR, cyan", lines[key + 1]);
+    }
+
     // No 2.0.0 capture shows the cursor on an answer: the cursor's frame of the question capture (its measured height) moved onto the
     // YES and NO line, boxing one answer, says which, as 1.2.8 did.
     [Fact]
@@ -194,24 +283,33 @@ public class A350EwdTests
         Assert.Equal("NO", Assert.Single(A350Ewd.Read(OnAnswer(410)).Warning, l => l.Text == "YES or NO").Choice);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: a procedure longer than the display")]
-    public void A_scrolled_procedure_says_there_is_more()
-    {
-    }
-
-    [Fact(Skip = "needs a 2.0.0 capture: the LIMITATIONS block on the warning display")]
+    // The LIMITATIONS block with three PRIMs and three SECs failed and every procedure cleared (OTHH, 2026-12-25): each limitation under
+    // its phase, one phase after the other, then the memos of the right column, whose x is within APPR & LDG's: none of them is taken in.
+    [Fact]
     public void The_limitations_read_each_under_its_phase_then_the_memos()
     {
+        Assert.Equal(new[]
+        {
+            "LIMITATIONS, white",
+            "ALL PHASES: MANEUVER WITH CARE, cyan", "ALL PHASES: SPD BRK: DO NOT USE, cyan", "ALL PHASES: FUEL CONSUMPT INCRSD, cyan",
+            "ALL PHASES: MAX SPEED: 310/.86, cyan",
+            "APPR & LDG: LDG PERF AFFECTED, cyan", "APPR & LDG: GA THR: TOGA ONLY, cyan", "APPR & LDG: AUTO BRK:DO NOT USE, cyan",
+            "APPR & LDG: AVOID LEFT XWIND, cyan",
+            "ADS-B TRAFFIC ON, green", "APU AVAIL, green", "SEAT BELTS, green", "NO SMOKING, green", "NO MOBILE, green", "STS, white",
+        }, Warning("v2_sd_limitations_all_prims_failed"));
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the LIMITATIONS block on the warning display")]
-    public void The_limitations_block_takes_only_its_own()
-    {
-    }
-
-    [Fact(Skip = "needs a 2.0.0 capture: the FWS boot list at power-up")]
+    // While the flight warning computers start (OMDB, 2026-12-24) the warning display lists what is not available without them.
+    [Fact]
     public void The_fws_boot_list_reads_whole()
     {
+        Assert.Equal(new[]
+        {
+            "FWS FWS 1+2 & CPIOM FAULT, amber", "ECAM SD & OVHD PNL: MONITOR, cyan", "AVOID ICING CONDITIONS, cyan", "ATC COM VOICE ONLY, cyan",
+            "L / G GRVTY EXTN ONLY(MAX SPEED 220 KT), cyan", "FUNCTIONS NOT AVAIL :, white", "RNP AR CAPABILITY, amber", "WING A-ICE, amber",
+            "L/G CTL 1+2 / N/W STEER / AUTO BRK, amber", "ECAM WARNINGS & CAUTIONS / ABN PROCEDURES, amber",
+            "LIMITATIONS & STATUS / DISPATCH / DEFERRED, amber", "ALT ALERT & AUTO CALLOUT / NORM C/L & MEMOS, amber",
+        }, Warning("v2_unit_center_upper_powerup1_002"));
     }
 
     // A record belongs to the display it names: the left display's system page and permanent data are never the warning

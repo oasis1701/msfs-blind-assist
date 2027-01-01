@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using MSFSBlindAssist.Aircraft.A350;
 using MSFSBlindAssist.Aircraft.A350.Display;
 
 namespace MSFSBlindAssist.Tests.A350;
@@ -209,8 +210,14 @@ public class A350SdPageTests
         // _more, _engines_more), and of 2026-12-20 the A350-1000's five WHEEL pages (_1000_hot, _1000_hot_more, _1000_engines,
         // _1000_engines_more, _1000_green_only), and of 2026-12-20 the seven in cruise (the A350-1000 at FL340: CRUISE, ENG, CAB PRESS,
         // FUEL, WHEEL, and STATUS pressed with nothing to show, over CRUISE and drawing NORMAL), and of 2026-12-21 the A350-1000's COND
-        // page at the stand with the packs off (_cond_stand: the cabin by zones).
-        Assert.Equal(113, files.Count);
+        // page at the stand with the packs off (_cond_stand: the cabin by zones), and of 2026-12-24 DOOR in flight (_door_air), and of
+        // 2026-12-25 the seven with failures set at the gate (_fctl_all_computers_failed, _status_inop_both_columns, _prim_reset_answered,
+        // _hyd_both_failed, _hyd_wheel_on_line, _hyd_scrolled, _limitations_all_prims_failed), and the twenty of A350SdGaugesTests
+        // (four WHEEL pages of the flight of 2026-12-24, the rest set at the gate on 2026-12-25), and of 2026-12-26 ENG with igniters
+        // firing (_eng1relight2, a relight in the air; _eng_start2_b), STATUS with an engine shut down (_status_eng1off) and ELEC AC with
+        // the RAT out (_elac_rat_out; turning in flight, _elac_rat_flight), and the ash cloud's flight: a procedure opened from ABN PROC
+        // (_ashproc, _proc_deactivate), and of 2026-12-28 WHEEL's two of the A350-1000's flight to Vienna (_1000_cruise, _1000_final).
+        Assert.Equal(153, files.Count);
         var bare = new List<string>();
         foreach (var file in files)
         {
@@ -285,7 +292,9 @@ public class A350SdPageTests
         {
             var rows = A350SdPage.PageRows(A350Fixtures.OwnOf(file, "EWD")!);
             var lines = A350SdPage.Read(rows, A350SdPage.PageOf(rows) ?? 0);
-            var names = lines.Where(l => l.Contains(": ", StringComparison.Ordinal)).Select(l => l[..l.IndexOf(": ", StringComparison.Ordinal)]);
+            // STATUS's inoperative systems are a list under each phase, so its phases stand on many rows.
+            var names = lines.Where(l => l.Contains(": ", StringComparison.Ordinal) && !l.StartsWith("ALL PHASES: ", StringComparison.Ordinal)
+                    && !l.StartsWith("APPR & LDG: ", StringComparison.Ordinal)).Select(l => l[..l.IndexOf(": ", StringComparison.Ordinal)]);
             repeated.AddRange(names.GroupBy(n => n).Where(g => g.Count() > 1).Select(g => $"{file}: {g.Key} ×{g.Count()}"));
         }
         Assert.True(repeated.Count == 0, "Labels used twice:\n" + string.Join("\n", repeated));
@@ -321,13 +330,107 @@ public class A350SdPageTests
         };
     }
 
-    // Fix round 1 (review finding 2): a draw whose title names no page the reader has a table for (C/B, a page never seen; CRUISE until
-    // 2026-12-20) is refused in words, named by its title as drawn, whatever the page variable says: never read through STATUS's empty
-    // table (every value a bare number) nor through the lagging variable's page.
+    /// <summary>A v2 capture's unit draw showing the C/B page as 2.0.0 draws it (measured at OMDB, 2026-12-24): its title "CB" drawn
+    /// twice, and one amber "CB" in the middle of the empty page.</summary>
+    private static A350DrawCapture CircuitBreakers()
+    {
+        var unit = Unit("eng_engines");
+        int ewd = unit.Displays!.Single(d => d.Class == A350Ewd.EngineWarningClass).Ptr;
+        var page = A350DrawLayout.SystemPage;
+        DrawnText Text(string text, float x, float y, A350Rgba colour) => new(text, x, y, x, y, 0, colour) { Display = ewd };
+        return unit with
+        {
+            Texts = unit.Texts.Where(t => t.Display != ewd || !page.Contains(t.X, t.Y)).Concat(new[]
+            {
+                Text("CB", 31, 307, White), Text("CB", 404, 512, Amber), Text("CB", 31, 307, White),
+            }).ToList(),
+        };
+    }
+
+    private static readonly A350Rgba White = new(1, 1, 1, 1), Amber = new(1, 0.6f, 0, 1), Cyan = new(0.4f, 0.859f, 1, 1);
+
+    /// <summary>A unit draw with the ALL key's page menu over its permanent data, in the display's own coordinates as 2.0.0 draws it
+    /// (measured at OMDB, 2026-12-24): fourteen white labels in two rows, the current page's in a cyan box (<paramref name="current"/>;
+    /// null: no box).</summary>
+    internal static A350DrawCapture WithPageMenu(A350DrawCapture unit, string? current)
+    {
+        int ewd = unit.Displays!.Single(d => d.Class == A350Ewd.EngineWarningClass).Ptr;
+        var labels = new (string Text, float X, float Y)[]
+        {
+            ("ENG", 54, 951), ("DOOR", 143, 951), ("WHEEL", 229, 951), ("FUEL", 331, 951), ("EL/AC", 418, 951), ("EL/DC", 511, 951),
+            ("HYD", 621, 951), ("F/CTL", 701, 951), ("APU", 54, 982), ("BLEED", 136, 982), ("COND", 237, 982), ("PRESS", 327, 982),
+            ("VIDEO", 418, 982), ("C/B", 525, 982),
+        };
+        var shapes = new List<DrawnShape>
+        {
+            new("fill", 32, 926, 785, 989, 0, new(0.235f, 0.29f, 0.329f, 1)) { Display = ewd },
+            new("stroke", 30, 924, 787, 991, 0, new(0.776f, 0.851f, 0.859f, 1)) { Display = ewd },
+        };
+        if (labels.FirstOrDefault(l => l.Text == current) is { Text: not null } on)
+            shapes.Add(new("stroke", on.X - 24, on.Y - 27, on.X + 74, on.Y + 8, 0, Cyan) { Display = ewd });
+        return unit with
+        {
+            Texts = unit.Texts.Concat(labels.Select(l => new DrawnText(l.Text, l.X, l.Y, l.X, l.Y, 0, White) { Display = ewd })).ToList(),
+            Shapes = (unit.Shapes ?? Array.Empty<DrawnShape>()).Concat(shapes).ToList(),
+        };
+    }
+
+    // The C/B page (INI_ECAM_ACTIVE_PAGE 15), which the ECP's ALL key steps to after VIDEO (live at OMDB, 2026-12-24): iniBuilds draws
+    // its title and one amber "CB", read as drawn; the window's page comes from the draw, so a lagging variable changes nothing.
     [Theory]
-    [InlineData("C/B", 14, "Status page, showing the C/B page")]
-    [InlineData("C/B", 1, "C/B page")]
-    [InlineData("C/B", 8, "C/B page")]
+    [InlineData(15, "C/B page")]
+    [InlineData(16, "C/B page")]
+    [InlineData(14, "Status page, showing the C/B page")]
+    public void The_cb_page_reads_its_one_text(double variable, string head)
+    {
+        var unit = CircuitBreakers();
+        var rows = A350Ewd.Read(unit).SystemDisplay;
+        Assert.Equal(15, A350SdPage.PageOf(rows));
+        Assert.Equal("C/B", A350SdText.PageName(15));
+        Assert.Equal(new[] { head, "CB, amber", "Permanent data:" },
+            A350SdText.Build(unit, A350SdText.PageToRead(rows, variable)!.Value).Split("\r\n").Take(3));
+    }
+
+    private const string MenuPages = "Page menu: ENG, DOOR, WHEEL, FUEL, EL/AC, EL/DC, HYD, F/CTL, APU, BLEED, COND, PRESS, VIDEO, C/B";
+
+    // For a few seconds after ALL the SD draws a menu of its pages over the permanent data (live at OMDB, 2026-12-24): one line of its
+    // own with the page it stands on, and the permanent data only what the menu leaves in sight (it covers the first row whole, and the
+    // second and UTC up to C/B's end; the fuel on board and the CG's figure stand clear of it).
+    [Theory]
+    [InlineData("F/CTL", MenuPages + "; on F/CTL")]
+    [InlineData("C/B", MenuPages + "; on C/B")]
+    [InlineData(null, MenuPages)]
+    public void The_page_menu_is_a_line_of_its_own_and_the_permanent_data_stay_clean(string? current, string menu)
+    {
+        var plain = Unit("fctl_engines");
+        var before = A350SdText.Build(plain, 10).Split("\r\n");
+        var lines = A350SdText.Build(WithPageMenu(plain, current), 10).Split("\r\n");
+        int permanent = Array.IndexOf(before, "Permanent data:");
+        Assert.Equal(before.Take(permanent), lines.Take(permanent));
+        Assert.Equal(new[] { menu, "Permanent data:" }, lines.Skip(permanent).Take(2));
+        Assert.Equal(before.Skip(permanent + 1).Where(l => l.StartsWith("Gross weight CG", StringComparison.Ordinal)
+            || l.StartsWith("Fuel on board", StringComparison.Ordinal)), lines.Skip(permanent + 2));
+        Assert.Equal(permanent + 4, lines.Length);
+    }
+
+    // The gross weight read-out (output W) asks the figure, not the line: the draw still holds it under the menu, so it keeps its answer.
+    [Fact]
+    public void The_gross_weight_is_answered_while_the_page_menu_is_up()
+    {
+        static string Said(A350DrawCapture unit) => A350Hotkeys.GrossWeight(A350SdPage.ReadPermanentData(
+            A350Ewd.OwnPermanentData(A350UnitSplit.Split(unit).First(p => p.Display.Class == A350Ewd.EngineWarningClass).Own)), pounds: false);
+        var plain = Unit("fctl_engines");
+        Assert.StartsWith("Gross weight 1", Said(plain));
+        Assert.Equal(Said(plain), Said(WithPageMenu(plain, "F/CTL")));
+    }
+
+    // Fix round 1 (review finding 2): a draw whose title names no page the reader has a table for (a page never seen; CRUISE until
+    // 2026-12-20, C/B until 2026-12-24) is refused in words, named by its title as drawn, whatever the page variable says: never read
+    // through STATUS's empty table (every value a bare number) nor through the lagging variable's page.
+    [Theory]
+    [InlineData("SEATS", 14, "Status page, showing the SEATS page")]
+    [InlineData("SEATS", 1, "SEATS page")]
+    [InlineData("SEATS", 8, "SEATS page")]
     [InlineData("OVHD{PNL", 14, "Status page, showing the OVHD PNL page")]
     [InlineData("OVHD{PNL", 3, "OVHD PNL page")]
     public void A_page_with_an_unknown_title_is_refused_whatever_the_variable(string title, double variable, string head)
@@ -364,13 +467,13 @@ public class A350SdPageTests
         Assert.DoesNotContain("H, amber", lines);
     }
 
-    // A page number with no table (0, 15; the C/B page, which no key opens, has none) is refused in words, never read as bare numbers.
-    // CRUISE (13) had none until its 2.0.0 capture (v2_sd_cruise_air, 2026-12-20).
+    // A page number with no table (0, 17) is refused in words, never read as bare numbers. CRUISE (13) had none until its 2.0.0 capture
+    // (v2_sd_cruise_air, 2026-12-20), C/B (15) until 2026-12-24.
     [Fact]
     public void A_page_with_no_table_is_refused_in_words()
     {
         Assert.Equal(new[] { A350MfdPage.NotReadableYet }, A350SdPage.Read(Rows("eng_engines"), 0));
-        Assert.Equal(new[] { A350MfdPage.NotReadableYet }, A350SdPage.Read(Array.Empty<IReadOnlyList<DrawnCell>>(), 15));
+        Assert.Equal(new[] { A350MfdPage.NotReadableYet }, A350SdPage.Read(Array.Empty<IReadOnlyList<DrawnCell>>(), 17));
     }
 
     [Fact]
@@ -470,14 +573,14 @@ public class A350SdPageTests
         Assert.Contains("Generator 1B load: 82 %, green", p);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: external power connected")]
+    [Fact]
     public void Ac_page_names_external_power()
     {
-        var p = Page("elac_ext", 4);
-        Assert.Contains("EXT 1 voltage: 115 V, green", p);
+        var p = Page("elac_ext_on", 4);
+        Assert.Contains("EXT 1 voltage: 114 V, green", p);
         Assert.Contains("EXT 1 frequency: 400 HZ, green", p);
-        Assert.Contains("EXT 2 voltage: 115 V, green", p);
-        Assert.Contains("EXT 2 frequency: 400 HZ, green", p);
+        Assert.Contains("EXT 2 voltage: 116 V, green", p);
+        Assert.Contains("EXT 2 frequency: 401 HZ, green", p);
     }
 
     [Fact]
@@ -656,6 +759,29 @@ public class A350SdPageTests
         Assert.Contains("Right spoiler 2: X, amber", p);
     }
 
+    // All six flight control computers failed on the stand (OTHH, 2026-12-25): the trim's figure is an amber XX drawn left of the figure's
+    // place, read as a bare "XX" before.
+    [Fact]
+    public void Fctl_page_names_the_pitch_trim_without_a_figure()
+    {
+        var p = Page("fctl_all_computers_failed", 10);
+        Assert.Contains("Pitch trim: XX, amber", p);
+        Assert.Contains("BKUP CTL ACTIVE, green", p);
+        Assert.DoesNotContain("XX, amber", p);
+    }
+
+    // The same failures' STATUS: eight systems under APPR & LDG's column and twelve under ALL PHASES, then the page's prompt, whose x is
+    // within the right column's: it read "APPR & LDG: PRESS STS FOR NEXT STATUS PAGE, black".
+    [Fact]
+    public void Status_pages_prompt_is_no_inoperative_system()
+    {
+        var p = Page("status_inop_both_columns", 14);
+        Assert.Contains("ALL PHASES: SEC 1+2+3, amber", p);
+        Assert.Contains("APPR & LDG: GND SPLRs, amber", p);
+        Assert.Equal("PRESS STS FOR NEXT STATUS PAGE", p[^1]);
+        Assert.DoesNotContain(p, l => l.StartsWith("APPR & LDG: PRESS", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Door_page_names_doors_slides_and_oxygen()
     {
@@ -719,18 +845,16 @@ public class A350SdPageTests
         Assert.Contains($"DISPLAYED ON NEXT STATUS PAGE..., {colour}", A350SdPage.Read(other, 14));
     }
 
-    // Live 2026-10-28 (1.2.8) in the hold at IMPED with AC 2A 115V BUS, FLAPS SYS 1, R TK MAIN PMP and ENG 1 A-ICE
-    // VALVE failed: INFO's lines, then INOP SYS's two columns.
-    [Fact(Skip = "needs a 2.0.0 capture: a STATUS page with INFO and both INOP SYS columns")]
+    // Live 2026-12-26 (UAE841), engine 1 shut down in flight: INFO's line, INOP SYS's two columns, the alerts for the landing.
+    [Fact]
     public void Status_page_reads_info_then_both_columns()
     {
         Assert.Equal(new[]
         {
-            "STATUS, white", "LIMITATIONS, cyan", "INFO, white", "FOR RNP AR : MINIMUM LIMITED TO RNP 0.30, green",
-            "APPR 1 ONLY, green", "INOP SYS, white",
-            "ALL PHASES: PART GALLEY, amber", "ALL PHASES: FWD CARGO VENT, amber", "ALL PHASES: BULK CARGO VENT, amber",
-            "ALL PHASES: R TK MAIN PMP, amber", "APPR & LDG: LS 2, amber", "APPR & LDG: FLAP SYS 1, amber",
-        }, Page("status_inop_air", 14).Take(12));
+            "STATUS, white", "INFO, white", "ON DRY RWY ONLY : LDG DIST AFFECTED < 15%, green", "INOP SYS, white",
+            "ALL PHASES: GEN 1A+1B, amber", "ALL PHASES: PACK 1, amber", "APPR & LDG: BTV, amber", "APPR & LDG: GA SOFT, amber",
+            "ALERTS IMPACTING LDG PERF, white", "ENG 1 SHUTDOWN, white",
+        }, Page("status_eng1off", 14));
     }
 
     [Fact]

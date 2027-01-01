@@ -71,6 +71,18 @@ public class A350CrashPollTests
     }
 
     [Fact]
+    public async Task The_reporting_guides_address_is_in_the_windows_line_and_never_spoken()
+    {
+        const string address = "forum.inibuilds.com/topic/25287-how-to-verify-and-report-wasm-crashes/";
+        var script = new Script();
+        script.Answers.Enqueue(Answer + "\nReporting guide\n" + address);
+        var poll = script.Poll();
+        await poll.PollOnceAsync();
+        Assert.Equal(new[] { Sentence }, script.Said);
+        Assert.Equal(Sentence + " Reporting guide: " + address, poll.Sentence);
+    }
+
+    [Fact]
     public async Task A_window_that_stays_is_not_repeated()
     {
         var script = new Script();

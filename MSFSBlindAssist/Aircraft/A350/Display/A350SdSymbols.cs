@@ -2,7 +2,11 @@ using System.Collections.Concurrent;
 namespace MSFSBlindAssist.Aircraft.A350.Display;
 
 /// <summary>What a system page symbol is: the rule that reads its state from the shapes at its place (<see cref="A350SdSymbols"/>).</summary>
-public enum A350SymbolKind { Valve, Pump, FlowLine, Generator, Contactor, Door, Brake, Marker, Surface, Supply, Computers }
+public enum A350SymbolKind
+{
+    Valve, Pump, FlowLine, Contactor, Door, Brake, Marker, Surface, Supply, Computers, Outlet, Gear, Spoilers, Rudder, BrakePressure, Accumulator,
+    Outflow, SpeedTarget, Reservoir,
+}
 
 /// <summary>A symbol read from a system page: its kind, its name, its state in the 1.2.8 reader's words ("open",
 /// "running", "flow"; empty for a symbol whose colour alone is its state), and
@@ -41,6 +45,10 @@ public sealed record A350SymbolPlace(A350SymbolKind Kind, string Name, float X, 
 
     public IReadOnlyDictionary<string, string>? Words { get; init; }
 
+    /// <summary>Another name for the symbol in one colour, with no word of <see cref="Words"/> (ENG's frame round an engine: white its start
+    /// sequence, amber its alert).</summary>
+    public (string Colour, string Name)? NamedIn { get; init; }
+
     /// <summary>Whether a valve caught turning reads "in transit" (1.2.8's word for its valves); false for a valve 1.2.8 said only open
     /// or closed (the ENG start valves), which is held at its last state instead, as a pump is (<see cref="A350SdSymbols.Turning"/>).</summary>
     public bool SaysInTransit { get; init; } = true;
@@ -75,18 +83,21 @@ public sealed record A350SymbolPlace(A350SymbolKind Kind, string Name, float X, 
 /// <item>Flow line: drawn green, flow; amber or white, no flow; not drawn, what its place says (<see cref="A350SymbolPlace.WhenAbsent"/>).</item>
 /// <item>Marker and contactor: their colour alone (a filled or outlined bus indicator, a small ring), unless the page words it.</item>
 /// <item>Door: a green outline closed, an amber fill open (plan v2-05 Task 8).</item>
-/// <item>Surface: a flight control surface's bar on its scale, on the middle mark neutral, from it toward an end deflected (Task 8).</item>
+/// <item>Surface and rudder: a flight control surface's bar on its scale, on the middle mark neutral, from it the way it runs and how
+/// far of the half scale ("up 55 percent").</item>
+/// <item>Spoilers, gear, outlet valve, brake pressure, accumulator: A350SdGauges.cs.</item>
 /// <item>Supply: a group of the aircraft's hydraulic indication boxes (an actuator's on F/CTL, a gear's or a pair of brakes' on WHEEL),
 /// each said as drawn: its system's letter or "electric" for the lightning symbol, its colour, "failed" in an amber frame (A350-38).</item>
 /// <item>Computers: a group of flight control computers' boxes on F/CTL, each said as its number or X and its colour (A350-38).</item>
 /// <item>Brake: the arc the WHEEL page draws over the hottest brake's wheel, green or amber; a brake with no arc says nothing (its
 /// wheel is drawn one way, hot or cold).</item>
-/// <item>Generator: no rule yet, as no 2.0.0 capture shows one in two states: it reads nothing.</item>
 /// </list>
+/// A generator has no symbol: ELEC AC draws its name, its figures or OFF, and its line contactor's ring (v2_sd_elac_engines,
+/// v2_sd_elac_gen1a_fault; the same with an engine shut down in flight, 2026-12-26).
 /// A symbol the rule cannot name with certainty is never said as something else: it reads nothing (one debug line a symbol), or the read
 /// before's state where the caller gives that read. Shadows (the black outline under each stroke) are never read.
 /// </summary>
-public static class A350SdSymbols
+public static partial class A350SdSymbols
 {
     /// <summary>How far a shape's centre may be from a symbol's place by default: a ring's and its bar's centres agree within 1 px on every
     /// page, a neighbouring symbol's is 40 px away or more.</summary>
@@ -128,14 +139,15 @@ public static class A350SdSymbols
     {
         // ENG, each engine's start: engine 2's v2_sd_eng_start_t00 / _t15, engine 1's v2_sd_eng_start1_t00 / _t05 (plan v2-05 Task 7,
         // measured, not taken by symmetry). The start valve on its upright duct (a flat bar closed, an upright one open); the start box, a
-        // white outline round the engine's column, drawn while it starts (1.2.8's "start sequence: in progress").
+        // white outline round the engine's column, drawn while it starts (1.2.8's "start sequence: in progress"), amber on engine 1 with its
+        // fire or its failure (v2_sd_eng_fire1).
         ["ENG"] = new[]
         {
             // 1.2.8 said them only open or closed: caught turning, each is held at its last state (fix round 1).
             new A350SymbolPlace(A350SymbolKind.Valve, "Engine 1 start valve", 196, 849) { Line = A350Lie.Vertical, SaysInTransit = false },
-            new A350SymbolPlace(A350SymbolKind.Marker, "Engine 1 start sequence", 196, 609) { Words = Say(("white", "in progress")) },
+            new A350SymbolPlace(A350SymbolKind.Marker, "Engine 1 start sequence", 196, 609) { Words = Say(("white", "in progress")), NamedIn = ("amber", "Engine 1 alert frame") },
             new A350SymbolPlace(A350SymbolKind.Valve, "Engine 2 start valve", 616, 849) { Line = A350Lie.Vertical, SaysInTransit = false },
-            new A350SymbolPlace(A350SymbolKind.Marker, "Engine 2 start sequence", 616, 609) { Words = Say(("white", "in progress")) },
+            new A350SymbolPlace(A350SymbolKind.Marker, "Engine 2 start sequence", 616, 609) { Words = Say(("white", "in progress")), NamedIn = ("amber", "Engine 2 alert frame") },
         },
         // APU: the generator's supply mark over its box (v2_sd_apu_apu green, v2_sd_apu_engines white: 1.2.8's "supplying" and "not
         // supplying") and the bleed valve on its upright duct (v2_sd_apu_apu / _switched).
@@ -164,6 +176,7 @@ public static class A350SdSymbols
             new A350SymbolPlace(A350SymbolKind.Valve, "APU bleed valve", 410, 665) { Line = A350Lie.Vertical },
             new A350SymbolPlace(A350SymbolKind.Contactor, "Left wing anti-ice", 167.4f, 610) { Words = Say(("amber", "on")) },
             new A350SymbolPlace(A350SymbolKind.Contactor, "Right wing anti-ice", 646.6f, 610) { Words = Say(("amber", "on")) },
+            new A350SymbolPlace(A350SymbolKind.Valve, "Ram air valve", 757, 393) { Line = A350Lie.Vertical },   // v2_sd_bleed_ram_air open / _apu shut
             new A350SymbolPlace(A350SymbolKind.Valve, "Engine 1 IP valve", 203, 767) { Line = A350Lie.Vertical },
             new A350SymbolPlace(A350SymbolKind.Valve, "Engine 1 HP valve", 235, 835) { Line = A350Lie.Vertical },
             new A350SymbolPlace(A350SymbolKind.Valve, "Engine 2 IP valve", 612, 767) { Line = A350Lie.Vertical },
@@ -178,6 +191,13 @@ public static class A350SdSymbols
             new A350SymbolPlace(A350SymbolKind.Valve, "Hot air 2 valve", 708, 759) { Line = A350Lie.Vertical },
             new A350SymbolPlace(A350SymbolKind.FlowLine, "Hot air 1 outlet", 241, 730) { Width = 313, Height = 20.9f },
             new A350SymbolPlace(A350SymbolKind.FlowLine, "Hot air 2 outlet", 553, 730) { Width = 313, Height = 20.9f },
+            new A350SymbolPlace(A350SymbolKind.Valve, "Ram air valve", 613, 846) { Line = A350Lie.Vertical },   // v2_sd_cond_ram_air open / _apu shut
+            OutletPlace("Avionics front skin valve", 49, 642, 67, 652), OutletPlace("Avionics lower skin valve", 156, 669, 180, 669),
+            OutletPlace("Forward cargo outlet valve", 256, 627, 279, 627), OutletPlace("Aft cargo outlet valve", 549, 627, 572, 627),
+            OutletPlace("Bulk cargo outlet valve", 665, 627, 688, 627),
+            // A hold's extract fan, drawn amber alone (its smoke, v2_sd_cond_smoke_cargo) and not drawn while it is well.
+            new A350SymbolPlace(A350SymbolKind.Marker, "Forward cargo extract fan", 275, 613), new A350SymbolPlace(A350SymbolKind.Marker, "Aft cargo extract fan", 568, 613),
+            new A350SymbolPlace(A350SymbolKind.Marker, "Bulk cargo extract fan", 684, 613),
         },
         // CAB PRESS: each pack's inlet arrow, drawn green while the pack runs, not drawn while it is off (v2_sd_press_apu / _switched;
         // pack 2 again _engines / _eng1_only).
@@ -185,6 +205,11 @@ public static class A350SdSymbols
         {
             new A350SymbolPlace(A350SymbolKind.FlowLine, "Pack 1 inlet", 103, 862.9f) { Width = 18.6f, Height = 47.3f, WhenAbsent = "no flow" },
             new A350SymbolPlace(A350SymbolKind.FlowLine, "Pack 2 inlet", 688, 862.9f) { Width = 18.6f, Height = 47.3f, WhenAbsent = "no flow" },
+            new A350SymbolPlace(A350SymbolKind.SpeedTarget, "Cabin vertical speed target", 639.5f, 521),
+            new A350SymbolPlace(A350SymbolKind.Outflow, "Forward outflow valve", 323, 826),
+            new A350SymbolPlace(A350SymbolKind.Outflow, "Aft outflow valve", 587, 826),
+            OutletPlace("Avionics extract overboard valve", 157, 822, 176.5f, 824) with
+                { Labels = new[] { new SdLabel("AVNCS", 203, 767), new SdLabel("EXTRACT", 203, 792), new SdLabel("OVBD", 203, 816) } },
         },
         // HYD (plan v2-05 Task 7). Each system's pressure arrow over its name, amber at no pressure and green at 5000 PSI
         // (v2_sd_hyd_apu / _engines: 1.2.8's "low" and "normal"); each engine's two pumps on their upright lines, engine 1's left
@@ -201,27 +226,41 @@ public static class A350SdSymbols
             new A350SymbolPlace(A350SymbolKind.Pump, "Engine 1 yellow pump", 201, 447) { Line = A350Lie.Vertical },
             new A350SymbolPlace(A350SymbolKind.Pump, "Engine 2 green pump", 612, 616) { Line = A350Lie.Vertical },
             new A350SymbolPlace(A350SymbolKind.Pump, "Engine 2 yellow pump", 707, 447) { Line = A350Lie.Vertical },
+            // Each pump's fire shut-off valve, along its line open, across it and amber once the engine's fire button is out
+            // (v2_sd_hyd_fire12 beside _engines).
+            new A350SymbolPlace(A350SymbolKind.Valve, "Engine 1 green fire valve", 105, 678) { Line = A350Lie.Vertical }, new A350SymbolPlace(A350SymbolKind.Valve, "Engine 1 yellow fire valve", 201, 510) { Line = A350Lie.Vertical },
+            new A350SymbolPlace(A350SymbolKind.Valve, "Engine 2 green fire valve", 612, 678) { Line = A350Lie.Vertical }, new A350SymbolPlace(A350SymbolKind.Valve, "Engine 2 yellow fire valve", 707, 510) { Line = A350Lie.Vertical },
+            // Each reservoir's level, a bar with no figure (_engines beside _hyd_gy: 68 and 60 percent of its glass).
+            new A350SymbolPlace(A350SymbolKind.Reservoir, "Green reservoir", 106, 799) { Labels = new[] { new SdLabel("GREEN RSVR", 71, 913) } },
+            new A350SymbolPlace(A350SymbolKind.Reservoir, "Yellow reservoir", 708, 799) { Labels = new[] { new SdLabel("YELLOW RSVR", 580, 913) } },
         },
         // ELEC DC (Task 7). TR 2's feed under its values, white, amber with AC 2 unpowered (_apu / _switched; 1.2.8's TR feed words).
-        // The small green rings over the batteries (89, 264, 558 and 733, 472) are drawn only where the battery's current is above 0 A;
-        // no capture has a battery discharging, so whether a ring means charging, current flowing or connected is not known: no place
-        // here, they read nothing (fix round 1).
+        // The ring over each battery is green while its current is above 0 A, so it charges, and an amber one stands lower while the
+        // battery feeds (OTHH, 2026-12-25, on batteries alone: -17, -27 and -1 A). BAT 1 never fed: its amber ring's place is not known.
         ["ELEC DC"] = new[]
         {
-            new A350SymbolPlace(A350SymbolKind.Contactor, "TR 2 feed", 708, 861) { Words = Say(("white", "normal"), ("amber", "fault")) },
+            new A350SymbolPlace(A350SymbolKind.Contactor, "BAT 1", 89, 472) { Words = Charge }, new A350SymbolPlace(A350SymbolKind.Contactor, "BAT EMER 1", 264, 472) { Words = Charge },
+            new A350SymbolPlace(A350SymbolKind.Contactor, "BAT EMER 2", 558, 472) { Words = Charge }, new A350SymbolPlace(A350SymbolKind.Contactor, "BAT 2", 733, 472) { Words = Charge },
+            new A350SymbolPlace(A350SymbolKind.Contactor, "BAT EMER 1", 264, 538) { Words = Charge }, new A350SymbolPlace(A350SymbolKind.Contactor, "BAT EMER 2", 558, 538) { Words = Charge },
+            new A350SymbolPlace(A350SymbolKind.Contactor, "BAT 2", 733, 628) { Words = Charge },
+            new A350SymbolPlace(A350SymbolKind.Contactor, "TR 1 feed", 110, 861) { Words = Feed }, new A350SymbolPlace(A350SymbolKind.Contactor, "TR EMER 1 feed", 294, 861) { Words = Feed },
+            new A350SymbolPlace(A350SymbolKind.Contactor, "TR EMER 2 feed", 525, 861) { Words = Feed }, new A350SymbolPlace(A350SymbolKind.Contactor, "TR 2 feed", 708, 861) { Words = Feed },
         },
-        // ELEC AC (Task 7). AC 2 B's and AC 2 A's bus indicators, a green fill powered and a white outline with the bus tie off
-        // (v2_sd_elac_apu / _switched; by their colour, as 1.2.8 said them); TR 2's feed (_apu / _switched); the APU generator's and each
+        // ELEC AC (Task 7). Each bus's transformer between its 115 and its 230 bar (ATU, and the emergency buses' own): a green fill
+        // powered, an amber one failed, a white outline not powered (v2_sd_elac_apu / _switched, _atus_failed; until 2026-12-25 said as
+        // "AC 2 A bus indicator: green"); each TR's feed (_apu / _switched, _batteries); the APU generator's and each
         // engine generator's line contactor, a small ring green while it supplies and white while not (APU GEN _apu / _engines, GEN 1A to
         // 2A _apu / _engines; GEN 1A white again in _eng2_only, not drawn in _gen1a_fault: 1.2.8's sources "supplying" and "not
         // supplying"). EXT 2's line contactor under its name, white with ground power off or only available and green with EXT 2 on
-        // (v2_sd_elac_apu, _ext_avail / _ext_on, the live aircraft 2026-12-19); EXT 1's stays white in all three: unproven, said nothing.
+        // (v2_sd_elac_apu, _ext_avail / _ext_on, the live aircraft 2026-12-19); EXT 1's green with EXT 1 alone on (v2_sd_elac_ext_1_only).
         ["ELEC AC"] = new[]
         {
-            new A350SymbolPlace(A350SymbolKind.Contactor, "EXT 2", 711, 506) { Words = Supplying },
-            new A350SymbolPlace(A350SymbolKind.Marker, "AC 2 B bus indicator", 611, 605),
-            new A350SymbolPlace(A350SymbolKind.Marker, "AC 2 A bus indicator", 763, 605),
-            new A350SymbolPlace(A350SymbolKind.Contactor, "TR 2 feed", 749, 660) { Words = Say(("white", "normal"), ("amber", "fault")) },
+            new A350SymbolPlace(A350SymbolKind.Contactor, "EXT 1", 104, 506) { Words = Supplying }, new A350SymbolPlace(A350SymbolKind.Contactor, "EXT 2", 711, 506) { Words = Supplying },
+            new A350SymbolPlace(A350SymbolKind.Marker, "AC EMER 1 transformer", 231, 371) { Words = Transformer }, new A350SymbolPlace(A350SymbolKind.Marker, "AC EMER 2 transformer", 589, 371) { Words = Transformer },
+            new A350SymbolPlace(A350SymbolKind.Marker, "ATU 1A", 55, 605) { Words = Transformer }, new A350SymbolPlace(A350SymbolKind.Marker, "ATU 1B", 207, 605) { Words = Transformer },
+            new A350SymbolPlace(A350SymbolKind.Marker, "ATU 2B", 611, 605) { Words = Transformer }, new A350SymbolPlace(A350SymbolKind.Marker, "ATU 2A", 763, 605) { Words = Transformer },
+            new A350SymbolPlace(A350SymbolKind.Contactor, "TR EMER 1 feed", 261, 426) { Words = Feed }, new A350SymbolPlace(A350SymbolKind.Contactor, "TR EMER 2 feed", 553, 426) { Words = Feed },
+            new A350SymbolPlace(A350SymbolKind.Contactor, "TR 1 feed", 65, 660) { Words = Feed }, new A350SymbolPlace(A350SymbolKind.Contactor, "TR 2 feed", 749, 660) { Words = Feed },
             new A350SymbolPlace(A350SymbolKind.Contactor, "APU GEN", 408, 726) { Words = Supplying },
             new A350SymbolPlace(A350SymbolKind.Contactor, "GEN 1A", 105, 739) { Words = Supplying },
             new A350SymbolPlace(A350SymbolKind.Contactor, "GEN 1B", 258, 739) { Words = Supplying },
@@ -237,8 +276,12 @@ public static class A350SdSymbols
             new A350SymbolPlace(A350SymbolKind.Valve, "Engine 1 LP valve", 157, 466) { Line = A350Lie.Vertical },
             new A350SymbolPlace(A350SymbolKind.Valve, "Engine 2 LP valve", 664, 466) { Line = A350Lie.Vertical },
             new A350SymbolPlace(A350SymbolKind.Valve, "Crossfeed A valve", 377, 512) { Line = A350Lie.Horizontal },
+            new A350SymbolPlace(A350SymbolKind.Valve, "Crossfeed B valve", 445, 484) { Line = A350Lie.Horizontal },   // v2_sd_fuel_right_main_crossfeed_b
             new A350SymbolPlace(A350SymbolKind.Pump, "Left main pump", 132, 609) { Line = A350Lie.Vertical },
+            new A350SymbolPlace(A350SymbolKind.Pump, "Left standby pump", 182, 609) { Line = A350Lie.Vertical },   // this one, the center right and the right wing's: v2_sd_fuel_*_pumps_failed
             new A350SymbolPlace(A350SymbolKind.Pump, "Center left pump", 309, 609) { Line = A350Lie.Vertical },
+            new A350SymbolPlace(A350SymbolKind.Pump, "Center right pump", 513, 609) { Line = A350Lie.Vertical }, new A350SymbolPlace(A350SymbolKind.Pump, "Right main pump", 639, 609) { Line = A350Lie.Vertical },
+            new A350SymbolPlace(A350SymbolKind.Pump, "Right standby pump", 689, 609) { Line = A350Lie.Vertical },
         },
         // DOOR (Task 8), in the cabin's order: the eight passenger doors, then the forward, aft and bulk cargo doors, each closed in
         // v2_sd_door_apu and open in v2_sd_door_all_open (door 1L again in _1l_open_armed, the forward cargo door in _1l_fwd_cargo_open),
@@ -251,8 +294,8 @@ public static class A350SdSymbols
         },
         // F/CTL (Task 8): each elevator's and aileron's pointer on its scale, named by where the page draws it (the elevators either side
         // of the tail, the ailerons two on each wing, outer then inner), each scale's middle mark its anchor: neutral in
-        // v2_sd_fctl_eng1_only, deflected in _apu, every one measured on its own capture. The rudder's bar (drawn alike in every capture),
-        // the spoilers (never out) and the flaps and slats (one drawn state) are not here.
+        // v2_sd_fctl_eng1_only, deflected in _apu, every one measured on its own capture; the rudder and the spoilers from
+        // v2_sd_fctl_spoilers (2026-12-25). The flaps and slats (one drawn state) are not here.
         // Of 2026-12-19 (rule A350-38), from the captures with MORE: the flight control computers and
         // the slat and flap systems, top left and top right (each group drawn while one of its own is not healthy, or with MORE), and
         // each surface's actuators (all drawn while the green or yellow pressure is low, both FCDCs have failed, or with MORE), every
@@ -265,13 +308,15 @@ public static class A350SdSymbols
             Computers("SEC", ("SEC", 53, 471), (37, 445), (61, 457), (86, 469)),
             Computers("Slats systems", ("SLATS", 638, 401), (643, 374), (666, 386)),
             Computers("Flaps systems", ("FLAPS", 639, 469), (643, 443), (666, 455)),
-            Supply("Rudder actuators", (300, 373), (300, 407), (300, 441)),
+            new A350SymbolPlace(A350SymbolKind.Rudder, "Rudder", 411, 418), Supply("Rudder actuators", (300, 373), (300, 407), (300, 441)),
             Surface("Left elevator", 241.5f, 536), Supply("Left elevator actuators", (230, 607), (230, 637)),
             Surface("Right elevator", 579.5f, 536), Supply("Right elevator actuators", (568, 607), (568, 637)),
             Supply("Pitch trim actuators", (350, 608), (350, 638)),
             Supply("Slats actuators", (382, 718), (415, 718)) with { Labels = new[] { new SdLabel("SLATS", 372, 710) } },
             Surface("Left outer aileron", 63.5f, 781), Supply("Left outer aileron actuators", (48, 858), (48, 888)),
             Surface("Left inner aileron", 84.5f, 781), Supply("Left inner aileron actuators", (78, 858), (78, 888)),
+            SpoilerPlace("Left spoilers", 15, (345, 752), (316, 752), (258, 742), (228, 742), (200, 742), (170, 742), (142, 742)),
+            SpoilerPlace("Right spoilers", 15, (462, 752), (491, 752), (548, 742), (577, 742), (607, 742), (635, 742), (665, 742)),
             Surface("Right inner aileron", 734.5f, 781), Supply("Right inner aileron actuators", (720, 858), (720, 888)),
             Surface("Right outer aileron", 756.5f, 781), Supply("Right outer aileron actuators", (750, 858), (750, 888)),
             // INNER is drawn amber by the check that frames the inner flaps' two boxes; FLAPS amber only with inner and outer failed.
@@ -285,9 +330,9 @@ public static class A350SdSymbols
         // symbol), each main gear, and each pair of brakes (between the pair's temperatures), drawn while the green or yellow pressure
         // is low or with MORE (v2_sd_wheel_apu amber, _engines_more green, _engines none). A pair of brakes whose system has no pressure
         // draws its accumulator's name left of the box's place instead ("Y ACCU", green or amber by the accumulator's pressure). The
-        // gear, gear doors, gauges, spoilers and wheels have one drawn state each: not here. Before them the arc over the hottest
-        // brake (HottestArcs). This is the A350-900's page, read for a draw holding its eight brake numbers (PlacesOf).
-        ["WHEEL"] = HottestArcs(642.1f, 785.1f).Concat(WheelGears).Concat(new[]
+        // wheels have one drawn state each: not here. Before them the spoilers, the gears and the gauges (WheelGauges) and the arc
+        // over the hottest brake (HottestArcs). This is the A350-900's page, read for a draw holding its eight brake numbers (PlacesOf).
+        ["WHEEL"] = WheelGauges.Concat(HottestArcs(642.1f, 785.1f)).Concat(WheelGears).Concat(new[]
         {
             Supply("Brakes 1 and 2 hydraulic supply", (120, 655)) with { TextInstead = (90, 673) },
             Supply("Brakes 3 and 4 hydraulic supply", (395, 655)) with { TextInstead = (365, 673) },
@@ -300,7 +345,7 @@ public static class A350SdSymbols
         // and third, each a box while its own system has pressure and that system's accumulator's name, 48 px left of the box's place,
         // while it has none (_green_only draws a box beside a name). The page does not draw which of the bogie's six brakes a box
         // feeds, so the line names the bogie. Read for a draw holding its twelve brake numbers.
-        [Wheel1000] = HottestArcs(612.1f, 723.1f, 833.1f).Concat(WheelGears).Concat(new[]
+        [Wheel1000] = WheelGauges.Concat(HottestArcs(612.1f, 723.1f, 833.1f)).Concat(WheelGears).Concat(new[]
         {
             Supply("Left brakes hydraulic supply", (136, 700), (106, 806)) with { TextsInstead = new[] { (88f, 718f), (58f, 824f) } },
             Supply("Right brakes hydraulic supply", (411, 700), (381, 806)) with { TextsInstead = new[] { (363f, 718f), (333f, 824f) } },
@@ -343,6 +388,12 @@ public static class A350SdSymbols
     /// <summary>A source's words by its contactor's colour (1.2.8's EXT, APU GEN: green "supplying", white "not supplying").</summary>
     private static IReadOnlyDictionary<string, string> Supplying => Say(("green", "supplying"), ("white", "not supplying"));
 
+    private static IReadOnlyDictionary<string, string> Transformer => Say(("green", "powered"), ("white", "not powered"), ("amber", "fault"));
+
+    private static IReadOnlyDictionary<string, string> Feed => Say(("white", "normal"), ("amber", "fault"));
+
+    private static IReadOnlyDictionary<string, string> Charge => Say(("green", "charging"), ("amber", "discharging"));
+
     /// <summary>A place's own words, by the rule's state or the colour of a symbol read by its colour alone.</summary>
     private static IReadOnlyDictionary<string, string> Say(params (string Key, string Word)[] words) =>
         words.ToDictionary(w => w.Key, w => w.Word, StringComparer.Ordinal);
@@ -363,12 +414,12 @@ public static class A350SdSymbols
 
     /// <summary>A page's table for a draw: WHEEL's is its variant's, told by the brake numbers the draw holds
     /// (<see cref="A350SdPage.WheelBrakes"/>, rule A350-39): eight, the A350-900's; twelve, the A350-1000's; neither set whole, the
-    /// gears' supplies alone, so no brake's supply or arc is read at another variant's place.</summary>
+    /// gears, their supplies and the gauges alone, so no brake's supply or arc is read at another variant's place.</summary>
     internal static IReadOnlyList<A350SymbolPlace> PlacesOf(string? page, A350DrawCapture? own)
     {
         if (page != "WHEEL") return PlacesOf(page);
         var texts = (own?.Texts ?? Array.Empty<DrawnText>()).Where(t => !t.Clipped).Select(t => (t.Text, t.ColourName, t.X, t.Y));
-        return A350SdPage.WheelBrakes(texts) switch { 8 => PlacesOf(page), 12 => PlacesOf(Wheel1000), _ => WheelGears };
+        return A350SdPage.WheelBrakes(texts) switch { 8 => PlacesOf(page), 12 => PlacesOf(Wheel1000), _ => WheelGauges.Concat(WheelGears).ToArray() };
     }
 
     /// <summary>The symbols <paramref name="places"/> name, read from <paramref name="own"/> (a page's table, or a test's).</summary>
@@ -381,11 +432,11 @@ public static class A350SdSymbols
         var texts = own.Texts ?? Array.Empty<DrawnText>();
         foreach (var place in places)
         {
-            if (place.Kind is A350SymbolKind.Supply or A350SymbolKind.Computers)
+            if (Group(place, shapes, texts) is { } group)
             {
                 // A group reads from its boxes' own places, not from shapes centred on one point: its one line, or nothing while the
                 // page draws none of it; a box it cannot name leaves the whole group unread, its texts on the page as drawn.
-                var (said, covers, unread) = place.Kind == A350SymbolKind.Supply ? Supplies(place, shapes, texts) : ComputerBoxes(place, shapes, texts);
+                var (said, covers, unread) = group;
                 if (unread != null) NotRead(page, place, unread);
                 else if (said.Length > 0) o.Add(new A350Symbol(place.Kind, place.Name, said, place.X, place.Y) { Covers = covers });
                 continue;
@@ -407,7 +458,8 @@ public static class A350SdSymbols
             {
                 string key = state.Length > 0 ? state : colour;
                 if (place.Words != null && place.Words.TryGetValue(key, out var word)) state = word;
-                o.Add(new A350Symbol(place.Kind, place.Name, state, place.X, place.Y) { Colour = colour });
+                string name = place.NamedIn is { } other && other.Colour == colour ? other.Name : place.Name;
+                o.Add(new A350Symbol(place.Kind, name, state, place.X, place.Y) { Colour = colour });
                 continue;
             }
             NotRead(page, place, why);
@@ -416,6 +468,24 @@ public static class A350SdSymbols
         }
         return o;
     }
+
+    /// <summary>A kind read into one line from more than one place or with texts of its own; null for a kind read by <see cref="Rule"/>.</summary>
+    private static (string Said, IReadOnlyList<A350Rect> Covers, string? Unread)? Group(A350SymbolPlace place, IReadOnlyList<DrawnShape> shapes,
+        IReadOnlyList<DrawnText> texts) =>
+        place.Kind switch
+        {
+            A350SymbolKind.Supply => Supplies(place, shapes, texts),
+            A350SymbolKind.Computers => ComputerBoxes(place, shapes, texts),
+            A350SymbolKind.Gear => Gear(place, shapes),
+            A350SymbolKind.Outflow => Outflow(place, shapes),
+            A350SymbolKind.SpeedTarget => SpeedTarget(place, shapes),
+            A350SymbolKind.Reservoir => Reservoir(place, shapes, texts),
+            A350SymbolKind.Outlet when place.Labels != null => LabelledOutlet(place, shapes, texts),
+            A350SymbolKind.Spoilers => Spoilers(place, shapes),
+            A350SymbolKind.BrakePressure => BrakePressure(place, shapes, texts),
+            A350SymbolKind.Accumulator => Accumulator(place, shapes, texts),
+            _ => null,
+        };
 
     /// <summary>Whether a shape's box overlaps the place's own box: its Width by Height about its anchor, at least its tolerance each way.</summary>
     private static bool InBox(DrawnShape s, A350SymbolPlace p)
@@ -477,6 +547,8 @@ public static class A350SdSymbols
             A350SymbolKind.Door => Door(near),
             A350SymbolKind.Surface => Surface(place, near, shapes),
             A350SymbolKind.Brake => Hottest(near),
+            A350SymbolKind.Outlet => Outlet(place, shapes),
+            A350SymbolKind.Rudder => Rudder(place, shapes),
             _ => ("", "", "no 2.0.0 rule for this kind"),
         };
 
@@ -526,7 +598,7 @@ public static class A350SdSymbols
     // scale an outline the place's size (16 by 123 px) about its middle mark; the pointer a bar filled across it in the outline's colour,
     // from the mark: 4 px tall on it with the surface neutral (_eng1_only, _eng2_only: every elevator and aileron, green), running from it
     // toward an end deflected (_apu: no hydraulic pressure, every surface hanging, amber; _engines: the ailerons drooped with the flaps,
-    // green, the elevators neutral). The scale's ends carry no label, so the side is never said; a bar off the mark reads nothing.
+    // green, the elevators neutral), said the way it runs and how far of the half scale; a bar off the mark reads nothing.
     // The outline is the scale's two end lines, which the page does not always draw: drawn in every ground capture, not drawn airborne
     // (v2_sd_fctl_airborne, about 9000 ft, 2026-12-19). Without them the scale is its grey bar alone, 15 by 120 px about the same
     // middle mark and drawn under the pointer in every capture, and the pointer's own colour is said.
@@ -548,8 +620,7 @@ public static class A350SdSymbols
         float mark = place.Y, height = A350ShapeReader.Height(bar);
         if (height <= NeutralBarMax)
             return Math.Abs((bar.Y0 + bar.Y1) / 2 - mark) <= MarkSlack ? ("neutral", colour, null) : Unknown("a short bar off the middle mark");
-        bool fromMark = Math.Abs(bar.Y0 - (mark - 2)) <= MarkSlack || Math.Abs(bar.Y1 - (mark + 2)) <= MarkSlack;
-        return fromMark ? ("deflected", colour, null) : Unknown("a bar not from the middle mark");
+        return Off(mark - bar.Y0, bar.Y1 - mark, 60, 2, "up", "down") is { } said ? (said, colour, null) : Unknown("a bar not from the middle mark");
     }
 
     private static (string, string, string?) Unknown(string why) => ("", "", why);

@@ -57,6 +57,29 @@ public class A350ButtonStateTests
         Assert.Equal("Squib and discharged", State("A350_FIRE_APU_AGENT"));
     }
 
+    // Live 2026-12-25: the APU's FIRE button, pressed for a fire, stayed out after it with its light off, and START did nothing.
+    // The cockpit shows the button standing out; no light does.
+    [Theory]
+    [InlineData("A350_FIRE_ENG_1", "INI_FIRE_ENG_1_FIRE_PB")]
+    [InlineData("A350_FIRE_ENG_2", "INI_FIRE_ENG_2_FIRE_PB")]
+    [InlineData("A350_FIRE_APU", "INI_FIRE_APU_FIRE_PB")]
+    public void A_fire_button_says_it_stands_out_beside_its_light(string row, string button)
+    {
+        var light = _def.GetVariables()["A350_LT_" + row["A350_".Length..] + "_LIGHT"];
+        foreach (var input in light.StateVariables!)
+            if (input != Aircraft.A350.A350PanelLamps.DcPowerKey && input != Aircraft.A350.A350PanelLamps.AcPowerKey)
+                _cache[input] = 0;
+        _cache[Aircraft.A350.A350PanelLamps.AnnLtKey] = 1;
+        Assert.Null(State(row));   // the button's own variable is unread: nothing is said of it
+        Inputs((button, 0));
+        Assert.Equal("Off", State(row));
+        Inputs((button, 1));
+        Assert.Equal("Off, released", State(row));
+        Inputs(("INI_FIRE_TEST", 1));
+        Assert.Equal("On, released", State(row));
+        Assert.Contains(_def.KeyForInput(button), _def.GetVariables()[row].StateVariables!);   // the label repaints with it
+    }
+
     [Fact]
     public void A_master_light_reads_on_while_either_half_is_lit()
     {

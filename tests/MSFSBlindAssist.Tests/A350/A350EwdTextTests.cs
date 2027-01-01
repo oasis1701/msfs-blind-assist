@@ -47,7 +47,6 @@ public class A350EwdTextTests
     [Theory]
     // Plan v2-05 Task 4: 2.0.0's case is A350SdPagesLiveTests.A_status_key_showing_another_page_reads_that_page.
     [InlineData("v2_sd_status_air", "Status page, showing the Cruise page", "Cabin altitude: 6800 FT, green")]
-    [InlineData("v2_sd_status_wheel_park_brk", "Status page, showing the Wheel page", "Brake 1 temperature: 535 °C, amber", Skip = "needs a 2.0.0 capture: STATUS over the WHEEL page with BRAKES PARK BRK ON")]
     public void A_status_key_showing_another_page_is_read_as_that_page(string fixture, string title, string line)
     {
         var lines = A350SdText.Build(Fixture(fixture), 14).Split("\r\n");

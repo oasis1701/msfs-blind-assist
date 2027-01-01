@@ -10,7 +10,8 @@ namespace MSFSBlindAssist.Forms.A350;
 /// each in the A380 window's words with no colour (<see cref="A350MfdPage.Shown"/>), kept in place as the page refreshes. The page's
 /// title is no row: it is said once as the page changes (the selection back to the first row) and stands in the window's caption.
 /// Enter acts on the selected line: a field takes what is in the scratchpad box (clicked, typed on the KCCU, ENTER), anything else
-/// is clicked. Backspace presses CLR; PageUp/PageDown page a list or scroll the page ("Previous page", "Next page"); F5
+/// is clicked. Letters typed while a list is open find its entry, paging it as far as needed (<see cref="TypeInList"/>).
+/// Backspace presses CLR; PageUp/PageDown page a list or scroll the page ("Previous page", "Next page"); F5
 /// refreshes; Alt+letter presses a KCCU page key and Alt+Shift+F SEC (<see cref="PressHotkey"/>), each a key the cockpit's KCCU
 /// has and nothing else [A350-28]; Alt+N, the NOTEPAD key, is followed by "Notepad open" or "Notepad closed" as the display shows
 /// it (<see cref="NotepadKeyAsync"/>). A new scratchpad message is spoken (<see cref="A350MfdWindowMessages"/>, handed over with the
@@ -148,6 +149,14 @@ public sealed class A350MfdWindow : Form
             AccessibleDescription = ListDescription,
         };
         _list.SetText("Loading the MFD...");
+        // What types without a key of its own (an on-screen keyboard, a sign) with a list open: the list's entries alone too [A350-61].
+        _list.KeyPress += (s, e) =>
+        {
+            if (!A350MfdListSearch.IsOpen(_listed)) return;
+            if (_searching) _searchStopped = true;
+            else if (char.IsAsciiLetterOrDigit(e.KeyChar)) TypeInList(e.KeyChar);
+            e.Handled = true;
+        };
 
         _scratchpad = new TextBox
         {
@@ -185,7 +194,7 @@ public sealed class A350MfdWindow : Form
         {
             await RefreshAsync(false);
             _timer = new System.Windows.Forms.Timer { Interval = 1000 };
-            _timer.Tick += async (s2, e2) => await RefreshAsync(false);
+            _timer.Tick += async (s2, e2) => { if (RefreshesBySecond) await RefreshAsync(false); };
             _timer.Start();
         };
     }
@@ -324,6 +333,20 @@ public sealed class A350MfdWindow : Form
     /// keep the last good page, so without it the lines stayed the other side's (review 2026-10-29).</summary>
     private bool _refreshAgain, _refreshAgainNow;
 
+    /// <summary>Where the pilot stood when the question shown came up (<see cref="A350MfdPage.AskedFrom"/>).</summary>
+    private A350LinePlace? _askedFrom;
+
+    /// <summary>The key pressed last, for as long as its rows may take to come, and the key the rows now shown were opened by
+    /// (<see cref="A350MfdPage.KeysRows"/>).</summary>
+    private (MfdLine Line, DateTime Until)? _pressed;
+    private MfdLine? _rowsLeftBy;
+
+    /// <summary>The line the menu now shown was opened from (<see cref="A350MfdPage.MenuFrom"/>).</summary>
+    private A350LinePlace? _menuFrom;
+
+    /// <summary>The key whose list closed under the pilot, and until when the form it opens may still come (<see cref="A350MfdPage.LateForm"/>).</summary>
+    private (MfdLine Key, DateTime Until)? _formOf;
+
     private async Task RefreshAsync(bool now)
     {
         if (IsDisposed) return;
@@ -348,6 +371,9 @@ public sealed class A350MfdWindow : Form
             }
             if (IsDisposed) return;
             var before = _lines;
+            // The pilot's own line, named before the list changes under it.
+            int? on = _list.SelectedIndex >= 0 && _list.SelectedIndex < _listed.Count ? before.ToList().IndexOf(_listed[_list.SelectedIndex]) : null;
+            if (_linesSide != side) (_rowsLeftBy, _pressed) = (null, null);   // the other MFD's rows are not what a key brought
             (_lines, _listed, var shown) = PageLines(cap, _isDark(side), _linesSide == side ? before : null, _noDisplay(side), _where(side), _crash(),
                 cap == null ? _refused() : null);
             _linesSide = side;
@@ -363,9 +389,50 @@ public sealed class A350MfdWindow : Form
             if (title != null) _announcer.Announce(A350MfdWording.Speak("title", title));
             if ((title != null || before.Count == 0 && _lines.Count > 0) && _list.Items.Count > 0)
                 _list.SelectedIndex = ListedIndex(_lines, A350MfdPage.FirstBelowTitle(_lines)) is int below && below < _list.Items.Count ? below : 0;
+            else if (ListedIndex(_lines, A350MfdPage.BodyCame(before, _lines, on)) is int body && body < _list.Items.Count)
+                _list.SelectedIndex = body;
             // A menu that has just opened takes the selection to its first item, where a sighted pilot looks.
             if (ListedIndex(_lines, A350MfdPage.MenuJustOpened(before, _lines)) is int first && first < _list.Items.Count)
                 _list.SelectedIndex = first;
+            // A list the pilot picked from has closed: back on the control that opened it, which shows the pick.
+            else if (A350MfdPage.MenuJustClosed(before, _lines, on) is int closed && ListedIndex(_lines, closed) is int opener && opener < _list.Items.Count)
+            {
+                _list.SelectedIndex = opener;
+                _formOf = (_lines[closed], DateTime.UtcNow.AddSeconds(3));
+            }
+            // A menu that hangs from nothing it names: back on the line it was opened from.
+            else if (ListedIndex(_lines, A350MfdPage.MenuLeft(before, _lines, on, _menuFrom)) is int left && left < _list.Items.Count)
+                _list.SelectedIndex = left;
+            // The form that list opens, drawn a reading later: its first line.
+            else if (_formOf is { } formOf && DateTime.UtcNow < formOf.Until
+                && ListedIndex(_lines, A350MfdPage.LateForm(before, _lines, on, formOf.Key)) is int form && form < _list.Items.Count)
+            {
+                _list.SelectedIndex = form;
+                _formOf = null;
+            }
+            // The aircraft's question the pilot answered is gone: back on the row it was asked from.
+            else if (ListedIndex(_lines, A350MfdPage.QuestionJustClosed(before, _lines, on, _askedFrom)) is int asked && asked < _list.Items.Count)
+                _list.SelectedIndex = asked;
+            // A request's form gone under the pilot: on to the menu of requests. Passed to the mailbox, nothing else on the page says so.
+            else if (ListedIndex(_lines, A350MfdPage.RequestGone(before, _lines, on)) is int menu && menu < _list.Items.Count)
+            {
+                if (A350MfdPage.PassesToMailbox(before[on!.Value])) _announcer.Announce("Passed to the mailbox");
+                _list.SelectedIndex = menu;
+            }
+            // The key pressed has gone and other rows stand in its place: on the first of them, or back on the key they were left by.
+            else if (title == null && _pressed is { } key && DateTime.UtcNow < key.Until && A350MfdPage.KeysRows(before, _lines, on, key.Line, _rowsLeftBy) is int came
+                && ListedIndex(_lines, came) is int row && row < _list.Items.Count)
+            {
+                _list.SelectedIndex = row;
+                (_rowsLeftBy, _pressed) = (_lines[came] == _rowsLeftBy ? null : key.Line, null);   // back where they came from: the way starts anew
+            }
+            // A key whose words other keys of the page share: by its place, never another one's.
+            else if (title == null && ListedIndex(_lines, A350MfdPage.OneOfSeveral(before, _lines, on)) is int own && own < _list.Items.Count
+                && own != _list.SelectedIndex)
+                _list.SelectedIndex = own;
+            if (title != null) (_rowsLeftBy, _pressed) = (null, null);
+            _askedFrom = A350MfdPage.AskedFrom(_askedFrom, before, _lines, on, _menuFrom);
+            _menuFrom = A350MfdPage.MenuFrom(_menuFrom, before, _lines, on);
             // The FMS message, in the scratchpad or, on the checklists, in its place: said as it appears.
             if (_messages.Observe(_lines, _linesSide) is { } message)
                 _announcer.Announce(message);
@@ -450,6 +517,29 @@ public sealed class A350MfdWindow : Form
         await RefreshAsync(true);
     }
 
+    /// <summary>An entry is being typed into its field: the timer's reads wait, for they would read it half typed. Counted, as Enter on
+    /// another line during one entry's reads begins an action of its own, whose end is not the entry's.</summary>
+    private bool Entering => _entries > 0;
+    private int _entries;
+
+    /// <summary>The read after an entry: the A350 types it a key a frame, so at a busy airport's frame rate a read 600 ms on still
+    /// found it half typed ("OAT: 2", then "OAT: +27"; "BARO: 21", then "216"; flown 2026-12-23). The page is shown once two reads
+    /// in a row agree on the field, or after the fifth. A field that still reads as before is given four reads. Returns what to say of an
+    /// entry the FMS did not take (<see cref="A350MfdClear.NotTaken"/>), else null.</summary>
+    private async Task<string?> AfterEntryAsync(int side, MfdLine field, string typed)
+    {
+        string? before = null, notTaken = null;
+        for (int read = 0; read < 5; read++)
+        {
+            if (await ReadAfterAsync(side) is not { } lines) return null;   // the side changed, the window closed, or no good read
+            var line = lines.FirstOrDefault(l => l.Kind == field.Kind && Math.Abs(l.ClickX - field.ClickX) < 1 && Math.Abs(l.ClickY - field.ClickY) < 1);
+            notTaken = A350MfdClear.NotTaken(field, line, typed);
+            if (line?.Spoken == before && read > (notTaken == null ? 0 : 2)) break;
+            before = line?.Spoken;
+        }
+        return notTaken;
+    }
+
     /// <summary>Whether Enter on a row clicks the MFD at its click point: never a line with no place on the screen (the not-readable
     /// line, read and never clicked), nor a dimmed key or list item.</summary>
     internal static bool Acts(MfdLine line) => A350MfdPage.HasClickPoint(line) && !A350MfdWording.IsUnavailable(line);
@@ -530,7 +620,7 @@ public sealed class A350MfdWindow : Form
             if (await ReadAfterAsync(side) is { } opened)
             {
                 if (A350MfdListBox.EntryFor(opened, box, typed) is { } entry)
-                    Went(await _input.ActAsync(side, entry.ClickX, entry.ClickY, null));
+                    await PickEntryAsync(side, entry);
                 else if (A350MfdListBox.Entries(opened, box).Count > 0)
                 {
                     // No entry of that name: the list is closed again, as it was found, and the pilot told (a refusal always speaks).
@@ -588,18 +678,135 @@ public sealed class A350MfdWindow : Form
             _announcer.AnnounceImmediate(typeFirst);   // a field clicked with nothing to type would only be left in focus [A350-18]
             return;
         }
-        bool types = line.Kind is "field" or "scratchpad" && typed.Length > 0;
-        if (!Went(await _input.ActAsync(Side, line.ClickX, line.ClickY, types ? typed : null), typed)) return;
-        if (types)
+        if (A350MfdListSearch.IsEntry(line))
         {
-            _scratchpad.Clear();
-            _announcer.Announce(typed);   // the entry said back as it is sent, as the A380 window says it
+            if (!BeginRun()) return;
+            try { if (!await PickEntryAsync(Side, line)) return; }
+            finally { EndRun(); }
+            await AfterActionAsync();
+            return;
         }
-        await AfterActionAsync();
+        bool types = line.Kind is "field" or "scratchpad" && typed.Length > 0;
+        string? notTaken = null;
+        int side = Side;
+        var before = _lines;
+        if (types) _entries++;
+        else _pressed = (line, DateTime.UtcNow.AddSeconds(5));
+        try
+        {
+            if (!Went(await _input.ActAsync(side, line.ClickX, line.ClickY, types ? typed : null), typed)) return;
+            if (types)
+            {
+                _scratchpad.Clear();
+                _announcer.Announce(A350MfdClear.EntrySaid(line, typed));   // said back as it is sent, as the A380 window says it
+                notTaken = await AfterEntryAsync(side, line, typed);
+            }
+        }
+        finally { if (types) _entries--; }
+        if (A350MfdPage.IsStepKey(line)) await SayStepAsync(side, before);
+        else if (!types) await AfterActionAsync();
+        else if (!IsDisposed)
+        {
+            await RefreshAsync(true);   // says the FMS's message, where it has one for the refusal
+            if (notTaken != null && !IsDisposed && Side == side) _announcer.Announce(notTaken);
+        }
+    }
+
+    /// <summary>What a step or scroll key says when the page stays as it was.</summary>
+    internal const string NoStepSaid = "No change";
+
+    /// <summary>After a step or scroll key: what it brought up, said once the page shows it. The selection stays on the key, to press on.</summary>
+    private async Task SayStepAsync(int side, IReadOnlyList<MfdLine> before)
+    {
+        for (int read = 0; read < 3; read++)
+        {
+            await AfterActionAsync();
+            if (IsDisposed || Side != side) return;
+            if (_linesSide != side || A350MfdPage.SteppedTo(before, _lines) is not { } now) continue;
+            _announcer.Announce(string.Join(", ", now.Select(l => A350MfdWording.Speak(l.Kind, l.Spoken))));
+            return;
+        }
+        _announcer.Announce(NoStepSaid);
+    }
+
+    /// <summary>After a field was cleared: what it reads as now, said once the page shows it; three reads that show it as it was say so.
+    /// Said after an FMS message the clear brought up, never over it.</summary>
+    private async Task SayClearedAsync(int side, MfdLine field)
+    {
+        for (int read = 0; read < 3; read++)
+        {
+            await AfterActionAsync();
+            if (IsDisposed || Side != side) return;
+            if (_linesSide != side) continue;
+            var now = _lines.FirstOrDefault(l => l.Kind == field.Kind && Math.Abs(l.ClickX - field.ClickX) <= 2 && Math.Abs(l.ClickY - field.ClickY) <= 2);
+            if (A350MfdClear.Said(field, now) is not { } said) continue;
+            _announcer.Announce(said);
+            return;
+        }
+        _announcer.Announce(A350MfdClear.NotCleared(field));
+    }
+
+    /// <summary>What a pick says when it pressed nothing: the list could not be read, or no longer shows the entry.</summary>
+    internal const string ListUnreadSaid = "The MFD's list could not be read: nothing was chosen. Try again.",
+        EntryGoneSaid = "The MFD's list has moved: nothing was chosen. Choose again.";
+
+    /// <summary>Picks an entry of an open list, within a run; false when nothing was picked, which is said. A list with all its entries
+    /// on screen takes a click. In a longer one [A350-66] a click can pick another entry: the aircraft tries it on every entry, and one
+    /// scrolled away keeps the place it was last drawn at (HAYA2R clicked, TOSN2R in the flight plan). There the KCCU's DOWN and UP
+    /// bring the box to the entry, and its ENTER picks the boxed one, once two reads in a row show the box on it.</summary>
+    private async Task<bool> PickEntryAsync(int side, MfdLine entry)
+    {
+        bool Said(string words)
+        {
+            if (!IsDisposed) _announcer.AnnounceImmediate(words);
+            return false;
+        }
+        var cap = await _drawNow(side);
+        if (IsDisposed) return false;
+        if (cap is not { Ok: true }) return Said(ListUnreadSaid);
+        if (A350MfdShapes.ListOfCapture(cap, entry.ClickX) is not { } list || list.Total <= list.Visible)
+            return Went(await _input.ActAsync(side, entry.ClickX, entry.ClickY, null));
+        string name = A350MfdListSearch.Name(entry);
+        if (A350MfdListSearch.Row(A350MfdShapes.ReadCapture(cap), name, entry) is not int row) return Said(EntryGoneSaid);
+        int target = list.First + row;
+        await _input.MoveCursorAsync(side, "MFD");
+        for (int tries = 0; tries < 4; tries++)
+        {
+            // With no row boxed (the mouse was on the list) one press shows where the box is.
+            int? at = list.First + list.Highlight;
+            for (int n = at is int from ? Math.Abs(target - from) : 1; n > 0; n--)
+            {
+                _input.Press(side, at > target ? "UP" : "DOWN");
+                await Wait(ListKeyPaceMs);
+                if (IsDisposed) return false;
+            }
+            if (await BoxAtRestAsync(side) is not { } rest) return Said(ListUnreadSaid);
+            list = rest.List;
+            if (list.First + list.Highlight != target) continue;
+            if (!A350MfdListSearch.IsAt(rest.Lines, name, list.Highlight)) return Said(EntryGoneSaid);
+            _input.Press(side, "ENTER");
+            return true;
+        }
+        return Said(ListStuckSaid);
+    }
+
+    /// <summary>The open list once two reads in a row show its box and its rows in one place; null with no list or none at rest.</summary>
+    private async Task<(MfdList List, IReadOnlyList<MfdLine> Lines)?> BoxAtRestAsync(int side)
+    {
+        MfdList? last = null;
+        for (int waited = 0; waited <= ListMovedWithinMs; waited += ListReadPaceMs)
+        {
+            var now = await ListShownAsync(side);
+            if (IsDisposed) return null;
+            if (now is { } n && n.List == last) return n;
+            last = now?.List;
+            await Wait(ListReadPaceMs);
+        }
+        return null;
     }
 
     /// <summary>Backspace and Delete on the list, as the A380's MFD window has them (<see cref="A350MfdClear.Decide"/>): the box's text,
-    /// then the FMS message (the KCCU's CLR), then the selected field (a click, the word CLR typed, ENTER); Delete the selected field alone.</summary>
+    /// then the FMS message (the KCCU's CLR), then the selected field (a click, a BACKSPACE, ESC); Delete the selected field alone.</summary>
     private async Task ClearKeyAsync(bool delete)
     {
         int i = _list.SelectedIndex;
@@ -625,13 +832,16 @@ public sealed class A350MfdWindow : Form
                 PressKey("CLR");
                 break;
             case MfdClearAction.ClearField:
+            case MfdClearAction.ClearNote:
                 if (_linesSide != Side)
                 {
                     _announcer.AnnounceImmediate("The list was the other side's MFD; reading this side's now");
                     await RefreshAsync(false);
                     return;
                 }
-                switch (await _input.ClearAsync(Side, selected!.ClickX, selected.ClickY))
+                switch (action == MfdClearAction.ClearNote
+                    ? await _input.ClearNoteAsync(Side, selected!.ClickX, selected.ClickY, A350MfdClear.NoteOf(selected)!.Length)
+                    : await _input.ClearAsync(Side, selected!.ClickX, selected.ClickY))
                 {
                     case MfdAction.Busy:
                         return;
@@ -639,8 +849,8 @@ public sealed class A350MfdWindow : Form
                         _announcer.AnnounceImmediate(RefusalSaid(refused));
                         return;
                 }
-                _ = AfterActionAsync();
-                break;
+                await SayClearedAsync(Side, selected);
+                return;
             case MfdClearAction.Nothing:
                 return;
         }
@@ -682,6 +892,26 @@ public sealed class A350MfdWindow : Form
         if (IsDisposed) return;
         if (cap is not { Ok: true } || A350MfdShapes.ListOfCapture(cap) is not { } list)
         {
+            var page = cap is { Ok: true } ? A350MfdShapes.ReadCapture(cap) : Array.Empty<MfdLine>();
+            if (A350MfdPage.PagingKey(page, down) is { } key)
+            {
+                if (!BeginRun()) return;
+                try { await PageByKeyAsync(side, page, key, down); }
+                finally { EndRun(); }
+                return;
+            }
+            if (RowsOf(page) is { Count: > 1 } rows)
+            {
+                if (!BeginRun()) return;
+                _paging = true;
+                try { await PageFlightPlanAsync(side, rows, down); }
+                finally
+                {
+                    _paging = false;
+                    EndRun();
+                }
+                return;
+            }
             if (PressKey(down ? "SCROLL_DOWN" : "SCROLL_UP", side)) _announcer.Announce(down ? "Next page" : "Previous page");
             return;
         }
@@ -695,32 +925,245 @@ public sealed class A350MfdWindow : Form
         finally { EndRun(); }
     }
 
+    /// <summary>Pages by the page's own key (D-ATIS/RECEIVED's, WIND's waypoints): the KCCU's wheel does nothing there, and "Next page" was said
+    /// all the same (live 2026-12-25). The selection goes to the first row that is new. A grey key, or a page that stays as it was, is
+    /// the end.</summary>
+    private async Task PageByKeyAsync(int side, IReadOnlyList<MfdLine> page, MfdLine key, bool down)
+    {
+        if (!key.Spoken.EndsWith(", grey", StringComparison.Ordinal))
+        {
+            if (!Went(await _input.ActAsync(side, key.ClickX, key.ClickY, null), "")) return;
+            for (int read = 0; read < 3; read++)
+            {
+                await AfterActionAsync();
+                if (IsDisposed || Side != side) return;
+                // The window's own lines, where the display is drawn and the crash window's, are no part of the page.
+                var after = _lines.Where(l => !IsWhereLine(l) && !IsCrashLine(l)).ToList();
+                if (_linesSide != side || A350MfdPage.SteppedTo(page, after) is not { } now) continue;
+                _announcer.Announce(down ? "Next page" : "Previous page");
+                int first = _lines.ToList().FindIndex(l => l.Spoken == now[0].Spoken);
+                if (ListedIndex(_lines, first) is int row && row < _list.Items.Count) _list.SelectedIndex = row;
+                return;
+            }
+        }
+        _announcer.Announce(down ? "End of list" : "Top of list");
+    }
+
+    /// <summary>The pace of the wheel's steps on an F-PLN, and how long the display has to show them: eight steps 150 ms apart moved it
+    /// eight rows (live 2026-12-25).</summary>
+    private const int WheelPaceMs = 150, FlightPlanMovedWithinMs = 2100;
+
+    /// <summary>An F-PLN is being turned a page: the rows passing under the selection were read out before "Next page".</summary>
+    private bool _paging;
+
+    /// <summary>Whether the window follows the MFD once a second now: not while something is typed, searched or paged.</summary>
+    internal bool RefreshesBySecond => !Entering && !_searching && !_paging;
+
+    private static IReadOnlyList<string> RowsOf(IReadOnlyList<MfdLine> lines) =>
+        A350MfdPage.FlightPlanRows(lines).Select(i => lines[i].Spoken).ToList();
+
+    /// <summary>An F-PLN paged as a list is: the wheel moves it a row a step, which said "Next page" and brought one more waypoint. The
+    /// last row shown becomes the first, and the selection goes to the first new one; going up, to the top row. At an end the plan
+    /// stands still (its wheel does nothing there): "End of list", "Top of list".</summary>
+    private async Task PageFlightPlanAsync(int side, IReadOnlyList<string> rows, bool down)
+    {
+        IReadOnlyList<string>? now = null;
+        // Room left under the last row: all of the plan's end is on the page.
+        if (!down || rows.Count >= A350MfdPage.FlightPlanRowsShown)
+        {
+            for (int i = 0; i < A350MfdPage.FlightPlanRowsShown - 1; i++)
+            {
+                _input.Press(side, down ? "SCROLL_DOWN" : "SCROLL_UP");
+                await Wait(WheelPaceMs);
+                if (IsDisposed) return;
+            }
+            IReadOnlyList<string>? last = null;
+            for (int waited = 0; now == null && waited <= FlightPlanMovedWithinMs; waited += ListReadPaceMs)
+            {
+                await Wait(ListReadPaceMs);
+                if (IsDisposed) return;
+                if (await _drawNow(side) is not { Ok: true } cap) continue;
+                var read = RowsOf(A350MfdShapes.ReadCapture(cap));
+                if (read.Count > 0 && !A350MfdPage.SameRows(read, rows) && last != null && A350MfdPage.SameRows(read, last)) now = read;
+                last = read;
+            }
+        }
+        if (IsDisposed) return;
+        if (now == null)
+        {
+            _announcer.AnnounceImmediate(down ? "End of list" : "Top of list");
+            return;
+        }
+        _announcer.Announce(down ? "Next page" : "Previous page");
+        await RefreshAsync(true);
+        if (IsDisposed) return;
+        var places = A350MfdPage.FlightPlanRows(_lines);
+        int first = down ? A350MfdPage.RowsKept(rows, now) : 0;
+        if (places.Count > 0 && ListedIndex(_lines, places[Math.Min(first, places.Count - 1)]) is int row && row < _list.Items.Count)
+            _list.SelectedIndex = row;
+    }
+
     /// <summary>The keys that page the list, then the window's list once the draw shows it moved; no key more once the window is closed.</summary>
     private async Task PageListAsync(int side, MfdList list, bool down, int presses)
     {
+        int first = down ? Math.Min(list.First + list.Visible, list.Total - list.Visible) : Math.Max(list.First - list.Visible, 0);
+        var paged = await MoveListAsync(side, list, first, presses);
+        if (IsDisposed) return;
+        await RefreshAsync(true);
+        if (paged is not { List: var moved }) return;
+        // The first new row: under the rows kept going down, the top row going up.
+        int scrolled = Math.Abs(moved.First - list.First);
+        int row = down ? Math.Max(0, moved.Visible - scrolled) : 0;
+        var items = _listed.Select((l, i) => (l, i)).Where(p => p.l.Kind == "menuitem").ToList();
+        if (row < items.Count && items[row].i < _list.Items.Count) _list.SelectedIndex = items[row].i;
+    }
+
+    /// <summary>How often the display is read after a list's keys, and for how long at most: a busy one answers late.</summary>
+    private const int ListReadPaceMs = 300, ListMovedWithinMs = 5000;
+
+    /// <summary>The list open on a fresh draw of the side's MFD, with the page's lines of that draw; null with none.</summary>
+    private async Task<(MfdList List, IReadOnlyList<MfdLine> Lines)?> ListShownAsync(int side) =>
+        await _drawNow(side) is { Ok: true } cap && A350MfdShapes.ListOfCapture(cap) is { } list ? (list, A350MfdShapes.ReadCapture(cap)) : null;
+
+    /// <summary>Presses the KCCU's DOWN or UP until the list's row <paramref name="first"/> is its top one, and gives the list as it then
+    /// stands: there, or where two reads in a row find it at rest (a key was not taken), never in the middle of its way. Null when it
+    /// did not move, the window closed or the pilot stopped the search.</summary>
+    private async Task<(MfdList List, IReadOnlyList<MfdLine> Lines)?> MoveListAsync(int side, MfdList list, int first, int presses)
+    {
         for (int i = 0; i < presses; i++)
         {
-            _input.Press(side, down ? "DOWN" : "UP");   // the side it read, even if the Side box changed since
+            _input.Press(side, first > list.First ? "DOWN" : "UP");   // the side it read, even if the Side box changed since
             await Wait(ListKeyPaceMs);
-            if (IsDisposed) return;
+            if (IsDisposed || _searchStopped) return null;
         }
-        for (int waited = 0; waited <= 3000; waited += 300)
+        (MfdList List, IReadOnlyList<MfdLine> Lines)? last = null;
+        for (int waited = 0; waited <= ListMovedWithinMs; waited += ListReadPaceMs)
         {
-            if (await _drawNow(side) is { Ok: true } now && A350MfdShapes.ListOfCapture(now) is { } moved && A350MfdPage.ListMoved(list, moved))
+            if (await ListShownAsync(side) is { } now && A350MfdPage.ListMoved(list, now.List))
             {
-                await RefreshAsync(true);
-                // The first new row: under the rows kept going down, the top row going up.
-                int scrolled = Math.Abs(moved.First - list.First);
-                int row = down ? Math.Max(0, moved.Visible - scrolled) : 0;
-                var items = _listed.Select((l, i) => (l, i)).Where(p => p.l.Kind == "menuitem").ToList();
-                if (row < items.Count && items[row].i < _list.Items.Count) _list.SelectedIndex = items[row].i;
+                if (now.List.First == first || last?.List == now.List) return now;
+                last = now;
+            }
+            await Wait(ListReadPaceMs);
+            if (IsDisposed || _searchStopped) return null;
+        }
+        return last;
+    }
+
+    /// <summary>The word being typed at an open list [A350-61], when its last letter came, that letter's number, and whether no entry on
+    /// screen has it.</summary>
+    private string _word = "";
+    private long _wordAt;
+    private int _letters;
+    private bool _wordUnfound;
+
+    /// <summary>A search through the open list goes on; a key stops it.</summary>
+    private bool _searching, _searchStopped;
+
+    /// <summary>A letter or digit typed while a list is open on the MFD: the entry on screen the word so far names, among the list's
+    /// alone. With none there the rest of the list is searched once the pilot stops typing: T of TOSN alone would page it at once.</summary>
+    private void TypeInList(char typed)
+    {
+        if (_running)
+        {
+            Refused();   // the list is on its way
+            return;
+        }
+        long now = Environment.TickCount64;
+        bool goesOn = _word.Length > 0 && now - _wordAt < A350MfdListSearch.PauseMs;
+        (_word, _wordAt) = ((goesOn ? _word : "") + char.ToUpperInvariant(typed), now);
+        int letter = ++_letters, on = _list.SelectedIndex;
+        int? row = A350MfdListSearch.Find(_listed, on, _word, next: _word.Length == 1);
+        if (row == null && A350MfdListSearch.IsOneLetter(_word) && A350MfdListSearch.Find(_listed, on, _word[..1], next: true) is int again)
+            (row, _word) = (again, _word[..1]);
+        _wordUnfound = row == null;
+        if (row is int found && found < _list.Items.Count) _list.SelectedIndex = found;
+        else if (_wordUnfound) _ = SearchOnceTypedAsync(letter);
+    }
+
+    private async Task SearchOnceTypedAsync(int letter)
+    {
+        await Wait(A350MfdListSearch.PauseMs);
+        if (!IsDisposed && letter == _letters && _wordUnfound) await SearchListAsync();
+    }
+
+    /// <summary>Ends the word being typed: a pause still running for it searches for nothing.</summary>
+    private void EndWord() => (_word, _wordUnfound, _letters) = ("", false, _letters + 1);
+
+    /// <summary>What a search through the list ended with, when not with the entry.</summary>
+    internal const string SearchStoppedSaid = "Search stopped", ListClosedSaid = "The list has closed", ListStuckSaid = "The MFD's list did not move";
+
+    /// <summary>Looks for the typed word in the open list past the rows on screen, paging it as Page Down does, and lands on the entry;
+    /// with none, the list goes back to where it stood and the pilot is told. One run of presses [A350-54]; any key stops it.</summary>
+    private async Task SearchListAsync()
+    {
+        string word = _word;
+        int side = Side;
+        EndWord();
+        if (word.Length == 0 || _linesSide != side || !A350MfdListSearch.IsOpen(_listed) || Refused()) return;
+        if (!BeginRun())
+        {
+            _announcer.AnnounceImmediate(StillBusy);
+            return;
+        }
+        (_searching, _searchStopped) = (true, false);
+        string? ended = null;
+        try { ended = await PageToWordAsync(side, word); }
+        catch (Exception ex)
+        {
+            // Best-effort, as a refresh is: a failed read ends the search, never the window.
+            ended = ListStuckSaid;
+            if (_refreshFailures.Add(ex.Message)) Utils.Logging.Log.Warn("A350Display", "MFD window list search: " + ex);
+        }
+        finally
+        {
+            (_searching, _searchStopped) = (false, false);
+            EndRun();
+        }
+        // A torn draw leaves the window's rows as they were: read again until they hold the entry.
+        for (int tries = 0; tries < 5 && !IsDisposed; tries++)
+        {
+            await RefreshAsync(true);
+            if (IsDisposed) return;
+            if (ended != null)
+            {
+                _announcer.AnnounceImmediate(ended);
                 return;
             }
-            await Wait(300);
-            if (IsDisposed) return;
+            if (A350MfdListSearch.Find(_listed, -1, word) is int found && found < _list.Items.Count)
+            {
+                _list.SelectedIndex = found;
+                return;
+            }
+            await Wait(ListReadPaceMs);
         }
-        await RefreshAsync(true);
     }
+
+    /// <summary>Pages the open list until an entry on screen has the word (null), else what to say (<see cref="SearchListAsync"/>).</summary>
+    private async Task<string?> PageToWordAsync(int side, string word)
+    {
+        if (await ListShownAsync(side) is not { } shown) return ListClosedSaid;
+        int began = shown.List.First;
+        bool up = false, told = false;
+        // Every step moves the list, so its rows down and up again are more steps than any search takes.
+        for (int step = 0; step <= 2 * shown.List.Total; step++)
+        {
+            if (A350MfdListSearch.Find(shown.Lines, -1, word) != null) return null;
+            if (A350MfdListSearch.NextFirst(shown.List, began, ref up) is not int next) break;
+            if (!told) _announcer.Announce("Searching for " + word);   // a screen takes some six seconds
+            told = true;
+            if (await MoveListAsync(side, shown.List, next, A350MfdPage.PressesTo(shown.List, next)) is not { } moved)
+                return await NotMovedAsync(side);
+            shown = moved;
+        }
+        if (shown.List.First != began
+            && await MoveListAsync(side, shown.List, began, A350MfdPage.PressesTo(shown.List, began)) == null && _searchStopped)
+            return SearchStoppedSaid;
+        return word + " is not in the list";
+    }
+
+    private async Task<string> NotMovedAsync(int side) =>
+        _searchStopped ? SearchStoppedSaid : IsDisposed || await ListShownAsync(side) != null ? ListStuckSaid : ListClosedSaid;
 
     /// <summary>What Alt+N says once the display shows what the key did (<see cref="NotepadKeyAsync"/>).</summary>
     internal const string NotepadOpenSaid = "Notepad open", NotepadClosedSaid = "Notepad closed";
@@ -814,9 +1257,45 @@ public sealed class A350MfdWindow : Form
         return false;
     }
 
+    /// <summary>Bit 30 of a key message's lParam: the key was down before it, so the message is a held key's repeat.</summary>
+    private const long KeyWasDownBit = 1L << 30;
+
+    /// <summary>The letter or digit a key types: the digit row's with Shift or without, as a French keyboard has its digits on Shift.</summary>
+    private static char? LetterOf(Keys keyData) => (keyData & ~Keys.Shift) switch
+    {
+        >= Keys.A and <= Keys.Z and var letter => (char)letter,
+        >= Keys.D0 and <= Keys.D9 and var digit => (char)digit,
+        >= Keys.NumPad0 and <= Keys.NumPad9 and var pad => (char)('0' + (pad - Keys.NumPad0)),
+        _ => null,
+    };
+
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         var key = keyData & Keys.KeyCode;
+        // A modifier alone (Control hushes the screen reader) neither stops a search nor ends a word.
+        bool modifier = key is Keys.ShiftKey or Keys.ControlKey or Keys.Menu or Keys.LWin or Keys.RWin;
+        if (_searching && !modifier)
+        {
+            // Any key stops the search, and only that; a key still held down from before it (the Enter that began it) is no new press.
+            if (((long)msg.LParam & KeyWasDownBit) == 0) _searchStopped = true;
+            return true;
+        }
+        if (ActiveControl == _list && A350MfdListSearch.IsOpen(_listed) && !modifier)
+        {
+            // Taken here, as a key: no letter reaches the list box, whose own way with letters goes over every row of the page.
+            if (LetterOf(keyData) is char typed)
+            {
+                TypeInList(typed);
+                return true;
+            }
+            // Enter right after a word not on screen would press the entry the pilot has not left yet: it searches for the word.
+            if (keyData == Keys.Enter && _wordUnfound)
+            {
+                _ = SearchListAsync();
+                return true;
+            }
+            EndWord();
+        }
         // Alt+S: the scratchpad box (the A380 MFD window's key).
         if (keyData == (Keys.Alt | Keys.S))
         {

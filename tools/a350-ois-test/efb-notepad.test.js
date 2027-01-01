@@ -54,6 +54,17 @@ test('the notepad\'s text is read as a text box with its value, whatever the wor
   assert.strictEqual(box.secret, undefined);
 });
 
+test('a box whose dialog closed before it was read back is not said to have refused', () => {
+  const { A, window, scrape, els } = open('efb_notepad');
+  A.SET_WAIT_MS = 0;
+  const box = byKey(els, 'field:Notepad text');
+  const area = stamped(window, box);
+  assert.strictEqual(A.setValue(box.idx, 'CRUISE'), 'ok');
+  area.value = '';
+  area.getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 });
+  assert.strictEqual(scrape().filter(e => e.kind === 'alert').length, 0);
+});
+
 test('typing into the notepad is the measured typing, and the tablet\'s own value is read back', () => {
   const { A, window, scrape, els } = open('efb_notepad');
   A.SET_WAIT_MS = 0;

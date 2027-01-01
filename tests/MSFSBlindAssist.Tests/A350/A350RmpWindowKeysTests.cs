@@ -38,6 +38,26 @@ public class A350RmpWindowKeysTests
         Assert.Equal(new[] { "SQWK" }, A350RmpWindow.ScreenKeys.Values.Where(v => v.IsPage).Select(v => v.Key));
     }
 
+    // Live 2026-12-26: the last digit of 118.750 and the line's key went 153 ms apart into one slow frame; the aircraft took the line's
+    // key first, and the digit began a new entry ("0__.___", NOT VALID). A key goes only once the one before has been taken.
+    [Fact]
+    public async Task A_key_waits_until_the_aircraft_took_the_one_before()
+    {
+        var sent = new List<string>();
+        bool? taken = false;
+        int asked = 0;
+        using var window = new A350RmpWindow(_ => null, _ => Task.FromResult<A350DrawCapture?>(null), _ => false,
+            rpn => { lock (sent) sent.Add(rpn); }, new SpeechCapture(),
+            keyTaken: (rmp, key) => { Assert.Equal(1, rmp); asked++; return Task.FromResult(key == "UP" ? taken : true); });
+        Press(window, Keys.Control | Keys.Up);
+        Press(window, Keys.Control | Keys.Down);
+        await Until(() => asked >= 5);
+        lock (sent) Assert.Equal(new[] { A350Rmp.Press(1, "UP") }, sent);
+        taken = true;
+        await Until(() => { lock (sent) return sent.Count == 2; });
+        lock (sent) Assert.Equal(new[] { A350Rmp.Press(1, "UP"), A350Rmp.Press(1, "DOWN") }, sent);
+    }
+
     [Fact]
     public async Task A_new_key_goes_to_the_rmp_shown()
     {

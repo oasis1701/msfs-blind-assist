@@ -4,7 +4,7 @@ namespace MSFSBlindAssist.Aircraft.A350.Display;
 /// The A350's airport map (ANF) as the ND draws it at a zoom range (pure; live at OMDB 2026-10-28). Its names come as
 /// texts once the component's ask for the aircraft's position is answered (<see cref="A350AVars"/>):
 /// <list type="bullet">
-/// <item>through the map's transform: taxiways grey and buildings cyan (local origin 0,0), runway idents white (local 0,5);</item>
+/// <item>through the map's transform: taxiways dark yellow (on old draws grey) and buildings cyan (local origin 0,0), runway idents white (local 0,5);</item>
 /// <item>untransformed: the aircraft's position box yellow under the map, the airport's name top right, the zoom range
 /// a cyan number left.</item>
 /// </list>
@@ -26,8 +26,9 @@ public static class A350NdMap
 
     private static readonly System.Text.RegularExpressions.Regex PointerName = new(@"^(VOR|ADF)[12]$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    /// <summary>A bearing pointer's name at the map's bottom corner ("VOR1" white at 52,703, v2_nd_cpt_arc_20_vor1_pointer).</summary>
-    internal static bool IsPointerName(string text, float y) => PointerName.IsMatch(text.Trim()) && y is >= 690 and < 720;
+    /// <summary>A bearing pointer's name at the map's bottom corner: "VOR1" white at 52,703 (v2_nd_cpt_arc_20_vor1_pointer), "ADF1" green there
+    /// (v2_nd_gate_rose_vor_adf1).</summary>
+    internal static bool IsPointerName(string text, float y, string? colour) => colour is "white" or "green" && y is >= 690 and < 720 && PointerName.IsMatch(text.Trim());
 
     /// <summary>Whether a text at <paramref name="x"/>, <paramref name="y"/> is in the block under a pointer's name: its frequency
     /// (y + 27) and its distance (y + 55, "---" and "NM" up to 54 px right).</summary>
@@ -62,7 +63,17 @@ public static class A350NdMap
 
         /// <summary>The BTV exit set: the drawing of its name on the runway turns cyan.</summary>
         public bool IsBtvExit { get; init; }
+
+        /// <summary>What it is, in words: "Taxiway M9", "Runway end".</summary>
+        public string Said => SaidOf(Kind, Name);
     }
+
+    private static string SaidOf(string kind, string name) =>
+        kind.Equals(RunwayEnd, StringComparison.OrdinalIgnoreCase) ? kind : $"{kind} {name}";
+
+    /// <summary>What "END" on the map is: no taxiway, but the exit line that ends with the runway (<see cref="A350LandingExits.RunwayEnd"/>),
+    /// drawn as a taxiway's name is and, like one, to be picked as the BTV exit.</summary>
+    public const string RunwayEnd = "Runway end";
 
     /// <summary>A stand's name: a letter or two and a number ("A6", "GA5"), where a building has words.</summary>
     private static readonly System.Text.RegularExpressions.Regex StandName = new(@"^[A-Z]{0,3}\d+[A-Z]?$", System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -74,41 +85,70 @@ public static class A350NdMap
     /// 2026-10-30, 12L in the flight plan), everything else at local 0,0.</summary>
     private static bool IsMapName(DrawnText t) => !string.IsNullOrWhiteSpace(t.Text) && (AtLocal(t, 0, 5) || AtLocal(t, 0, 0) && !IsPlanRunwayLabel(t));
 
-    /// <summary>The flight path's symbols with no name of their own, by their sprites in NDElements.png and named as the FlyByWire
-    /// A32NX's guide names them (plan 24, the flight of 2026-11-03, each against the phase it was drawn in): the level-off arrows where
-    /// the FCU altitude is reached (cyan; magenta at a constraint), the top of descent (white; its cyan sprite with DES armed), the
-    /// intercept point (only in DES, cyan), the decelerate point (magenta while the speed is managed, its white sprite while selected)
-    /// and a speed change (magenta). The circled 1 and 2 are the CDA function's flap points, the latest place to select CONF 1 and CONF 2
-    /// for the approach's profile, amber when the speed predicted there is above VFE (Airbus Safety First; the F-PLN's (FLAP1) and
-    /// (FLAP2) in the order drawn, the next flight of 2026-11-03). Their own colour under a white tint; a variant's colour is its sprite's.</summary>
-    private static readonly (string Name, float AtlasX, float AtlasY, string Colour)[] PathSprites =
-    {
-        ("Level off in climb", 554, 286, "cyan"), ("Level off in descent", 554, 258, "cyan"), ("Top of descent", 508, 289, "white"),
-        ("Top of descent", 608, 289, "cyan"), ("Intercept point", 200, 357, "cyan"), ("Decelerate point", 690, 320, "magenta"),
-        ("Decelerate point", 658, 320, "white"), ("Speed change", 610, 322, "magenta"), ("Flap 1 point", 414, 376, "white"),
-        ("Flap 1 point", 446, 376, "amber"), ("Flap 2 point", 478, 376, "white"), ("Flap 2 point", 510, 376, "amber"),
-    };
-
     /// <summary>A path symbol drawn on a side's ND map, at its middle in the ND's own coordinates.</summary>
     public sealed record PathSymbol(string Name, string Colour, float X, float Y);
 
-    /// <summary>The path symbols on an ND's map, from its own capture's shapes (x 0 to 836, y 100 to 760 of its own coordinates: one
-    /// drawn beyond is under the ND's edge), in the draw's order.</summary>
-    public static IReadOnlyList<PathSymbol> PathSymbolsOf(IReadOnlyList<DrawnShape>? shapes)
+    /// <summary>The flight path's symbols with no name of their own on an ND's map (x 0 to 836, y 100 to 760 of its own coordinates: one drawn
+    /// beyond is under the ND's edge), in the draw's order. 2.0.0 draws them in plain strokes and fills of their colour, measured on the flight
+    /// to OTHH (2026-12-24), each against the phase it was drawn in, and they are named as the FlyByWire A32NX's guide names them: the level-off
+    /// in climb, a curve up into a line with its arrow head; the top of descent, a line into a curve down with its own; the speed change, a dot
+    /// 16 px across; the decelerate point, a circle of 33 px round a D. Across the path stands a bar 37 px long with a 14 px tick at each end, as
+    /// far along it as the vertical display's range reaches: 40 NM with its labels to 40, 10 NM with them to 10. The level-off in descent and the
+    /// intercept point are not recorded yet.</summary>
+    public static IReadOnlyList<PathSymbol> PathSymbolsOf(IReadOnlyList<DrawnShape>? drawn)
     {
+        var shapes = drawn ?? Array.Empty<DrawnShape>();
         var o = new List<PathSymbol>();
-        foreach (var s in shapes ?? Array.Empty<DrawnShape>())
+        static bool Size(DrawnShape s, string kind, float w, float h) => s.Kind == kind && s.Image == 0
+            && Math.Abs(s.X1 - s.X0 - w) <= 0.6f && Math.Abs(s.Y1 - s.Y0 - h) <= 0.6f;
+        var seen = new HashSet<(string, int, int)>();   // a path drawn twice says its symbols once
+        for (int i = 0; i < shapes.Count; i++)
         {
-            if (s.Image == 0 || Math.Abs(s.PatternW - 1024) > 1 || Math.Abs(s.PatternH - 1024) > 1) continue;
-            float ax = s.X0 - s.PatternX, ay = s.Y0 - s.PatternY;
-            var kind = PathSprites.FirstOrDefault(p => Math.Abs(p.AtlasX - ax) <= 2 && Math.Abs(p.AtlasY - ay) <= 2);
-            if (kind.Name == null) continue;
-            float x = (s.X0 + s.X1) / 2, y = (s.Y0 + s.Y1) / 2;
-            if (x is < 0 or >= 836 || y is < 100 or >= 760) continue;
-            string tint = A350Rgba.NameOf(s.Colour);
-            o.Add(new PathSymbol(kind.Name, tint == "white" ? kind.Colour : tint, x, y));
+            var s = shapes[i];
+            var next = i + 1 < shapes.Count ? shapes[i + 1] : null;
+            string colour = A350Rgba.NameOf(s.Colour);
+            bool Joined(float dx, float dy) => next != null && A350Rgba.NameOf(next.Colour) == colour
+                && Math.Abs(next.X0 - s.X0 - dx) <= 1 && Math.Abs(next.Y0 - s.Y0 - dy) <= 1;
+            string? name = null;
+            if (Size(s, "stroke", 20.8f, 19.9f) && next != null && Size(next, "fill", 20, 2) && Joined(19.4f, 0.4f)) name = "Level off in climb";
+            else if (Size(s, "fill", 24, 3) && next != null && Size(next, "stroke", 17.9f, 20.7f) && Joined(22.6f, -1.3f)) name = "Top of descent";
+            else if (colour == "magenta" && Size(s, "fill", 16, 16)) name = "Speed change";
+            else if (colour == "magenta" && Size(s, "stroke", 33, 33)) name = "Decelerate point";
+            else if (colour == "cyan" && i > 0 && next != null && IsTurnedBar(s, 37, 3.5f) && IsTick(shapes[i - 1], next)) name = "End of the vertical display's range";
+            if (name == null) continue;
+            bool joined = name is "Level off in climb" or "Top of descent";
+            float x = (s.X0 + (joined ? next!.X1 : s.X1)) / 2, y = (s.Y0 + s.Y1) / 2;
+            if (x is < 0 or >= 836 || y is < 100 or >= 760 || !seen.Add((name, (int)MathF.Round(x), (int)MathF.Round(y)))) continue;
+            o.Add(new PathSymbol(name, colour, x, y));
         }
         return o;
+
+        static bool IsTick(DrawnShape a, DrawnShape b) => a.Kind == "fill" && b.Kind == "fill" && A350Rgba.NameOf(a.Colour) == "cyan"
+            && A350Rgba.NameOf(b.Colour) == "cyan" && IsTurnedBar(a, 14, 3.5f) && Math.Abs(a.X1 - a.X0 - (b.X1 - b.X0)) <= 0.5f;
+    }
+
+    /// <summary>The path symbols the vertical display draws with no name: the speed change's dot and the decelerate point's circle, the map's
+    /// own (the flight to OTHH, 2026-12-24), at their middles.</summary>
+    internal static IEnumerable<PathSymbol> VerticalDisplaySymbolsOf(IReadOnlyList<DrawnShape>? shapes, float top, float bottom) =>
+        (shapes ?? Array.Empty<DrawnShape>()).Where(s => s.Image == 0 && A350Rgba.NameOf(s.Colour) == "magenta"
+                && (s.Kind == "fill" && Square(s, 16) || s.Kind == "stroke" && Square(s, 33)))
+            .Select(s => new PathSymbol(s.Kind == "fill" ? "Speed change" : "Decelerate point", "magenta", (s.X0 + s.X1) / 2, (s.Y0 + s.Y1) / 2))
+            .Where(p => p.Y >= top && p.Y < bottom).DistinctBy(p => (p.Name, MathF.Round(p.X), MathF.Round(p.Y)));
+
+    private static bool Square(DrawnShape s, float side) => Math.Abs(s.X1 - s.X0 - side) <= 0.6f && Math.Abs(s.Y1 - s.Y0 - side) <= 0.6f;
+
+    /// <summary>Whether a letter stands in a circle of its colour, the decelerate point's D, whose middle is 1 px right of and 8.5 px above it.</summary>
+    internal static bool IsInCircle(float x, float y, string colour, IReadOnlyList<DrawnShape>? shapes) =>
+        (shapes ?? Array.Empty<DrawnShape>()).Any(s => s.Kind == "stroke" && s.Image == 0 && A350Rgba.NameOf(s.Colour) == colour && Square(s, 33)
+            && Math.Abs((s.X0 + s.X1) / 2 - x) <= 3 && Math.Abs((s.Y0 + s.Y1) / 2 - y + 8) <= 3);
+
+    /// <summary>Whether a fill's box is the one of a bar <paramref name="length"/> by <paramref name="thickness"/> px turned to any angle.</summary>
+    private static bool IsTurnedBar(DrawnShape s, float length, float thickness)
+    {
+        if (s.Kind != "fill" || s.Image != 0) return false;
+        float w = s.X1 - s.X0, h = s.Y1 - s.Y0, square = length * length - thickness * thickness;
+        float cos = (length * w - thickness * h) / square, sin = (length * h - thickness * w) / square;
+        return cos >= -0.03f && sin >= -0.03f && Math.Abs(cos * cos + sin * sin - 1) <= 0.08f;
     }
 
     /// <summary>Where a flight plan point's symbol stands from its label, the symbol's middle left of and above the label's anchor: on the
@@ -147,33 +187,91 @@ public static class A350NdMap
     private const float CirclePlaceWindow = 0.5f;
 
     /// <summary>Whether the figure at <paramref name="x"/>, <paramref name="y"/> (the ND's own coordinates) is drawn in a circle: an
-    /// untextured stroke of its colour, 32.5 to 33.5 px square, its middle at <see cref="CircleOfFigure"/> from the figure. The ND
-    /// says what is drawn, "Circled 2", never what the figure means.</summary>
+    /// untextured stroke of its colour, 32.5 to 33.5 px square, its middle at <see cref="CircleOfFigure"/> from the figure.</summary>
     public static bool IsCircledFigure(float x, float y, string colour, IReadOnlyList<DrawnShape>? shapes) =>
         (shapes ?? Array.Empty<DrawnShape>()).Any(s => s.Kind == "stroke" && s.Image == 0 && A350Rgba.NameOf(s.Colour) == colour
             && s.X1 - s.X0 is >= 32.5f and <= 33.5f && s.Y1 - s.Y0 is >= 32.5f and <= 33.5f
             && Math.Abs((s.X0 + s.X1) / 2 - (x + CircleOfFigure.Right)) <= CirclePlaceWindow
             && Math.Abs((s.Y0 + s.Y1) / 2 - (y - CircleOfFigure.Above)) <= CirclePlaceWindow);
 
+    /// <summary>What a circled figure is: the point where the flaps are to go to that lever position. The F-PLN page lists the same points by name:
+    /// at OMDB's stand on 2026-12-25 it had (FLAP1) at 3500 ft 3 NM after MUXED and (FLAP2) at 3180 ft beside PASID, where the vertical display drew
+    /// the circled 1 and 2. Another figure says what is drawn.</summary>
+    internal static string CircledName(string figure) => figure is "1" or "2" or "3" ? $"Flaps {figure} point" : $"Circled {figure}";
+
+    /// <summary>The circled figures on the map itself, each at its circle's middle, and the decelerate point while its D is white.</summary>
+    internal static IEnumerable<PathSymbol> CircledOnMap(IEnumerable<DrawnText> texts, IReadOnlyList<DrawnShape>? shapes) =>
+        texts.Where(t => t.X is >= 0 and < 836 && t.Y is >= 100 and < 745 && t.Text.Trim() is { Length: > 0 } f
+                && (f.All(char.IsDigit) && IsCircledFigure(t.X, t.Y, t.ColourName, shapes)
+                    || f == "D" && t.ColourName != "magenta" && IsInCircle(t.X, t.Y, t.ColourName, shapes)))
+            .Select(t => new PathSymbol(t.Text.Trim() == "D" ? "Decelerate point" : CircledName(t.Text.Trim()), t.ColourName, t.X + CircleOfFigure.Right, t.Y - CircleOfFigure.Above)).Distinct();
+
+    /// <summary>Whether an ident is a radio navaid's: its symbol, an untextured circle 16.08 px across in the ident's colour with a tick on
+    /// each side, stands with its middle 12.5 px left of and 13.5 px above it. Measured on 2.0.0 on 475 labels of the recordings and
+    /// fixtures, to within 0.1 px: DOH, RAV, ALF, DHE, SIR, ABM and others, stations all, and MIN, which stands where they do with the
+    /// same symbol and is in no navigation data here (13 to 16 NM from Dubai). No other text has it.</summary>
+    public static bool IsNavaid(string text, float x, float y, string colour, IReadOnlyList<DrawnShape>? shapes) =>
+        text.Any(char.IsLetter)
+        && (shapes ?? Array.Empty<DrawnShape>()).Any(s => s.Kind == "stroke" && s.Image == 0 && A350Rgba.NameOf(s.Colour) == colour
+            && s.X1 - s.X0 is >= 15.6f and <= 16.6f && s.Y1 - s.Y0 is >= 15.6f and <= 16.6f
+            && Math.Abs((s.X0 + s.X1) / 2 - (x - 12.5f)) <= CirclePlaceWindow && Math.Abs((s.Y0 + s.Y1) / 2 - (y - 13.5f)) <= CirclePlaceWindow);
+
     /// <summary>Whether a text stands at whole pixels: the ND draws its fixed blocks (GS at 31,35, the TO box's name at 654,36, its NM at
     /// 751,69) there, and its map's labels where the map's projection puts them (the navaid ALF at 626.54,39.96 on ROSE NAV, 2.0.0).</summary>
     internal static bool AtWholePixels(float x, float y) => Math.Abs(x - MathF.Round(x)) < 0.01f && Math.Abs(y - MathF.Round(y)) < 0.01f;
 
-    /// <summary>ARC's compass centre, the aircraft symbol (<see cref="A350NdPage"/>'s range map).</summary>
-    private const float ArcCompassX = 404, ArcCompassY = 629;
+    /// <summary>The compass as drawn: ARC's round the aircraft symbol, its figures 517 px out, ROSE's round 404,379, 272 px out. Each figure is
+    /// tens of degrees, its angle from the top its middle's: the anchor stands 3 px left of it.</summary>
+    private sealed record Compass(float Y, float Radius, IReadOnlyList<(int Degrees, double Angle)> Figures)
+    {
+        private const float X = 404;
+
+        public static Compass? Of(IReadOnlyList<DrawnText> texts) => At(texts, 629, 517) ?? At(texts, 379, 272);
+
+        private static Compass? At(IReadOnlyList<DrawnText> texts, float y, float radius)
+        {
+            var figures = texts.Where(t => t.ColourName == "white" && AtLocal(t, -3, -radius) && int.TryParse(t.Text.Trim(), System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out _))
+                .Select(t => (Degrees: int.Parse(t.Text.Trim(), System.Globalization.CultureInfo.InvariantCulture) * 10,
+                    Angle: Turn(Math.Atan2(t.X - X, y - t.Y) * 180 / Math.PI + Math.Atan2(3, radius) * 180 / Math.PI)))
+                .OrderBy(f => f.Angle).ToList();
+            return figures.Count >= 2 ? new Compass(y, radius, figures) : null;
+        }
+
+        /// <summary>An angle from 0 up to 360.</summary>
+        private static double Turn(double degrees) => (degrees % 360 + 360) % 360;
+
+        /// <summary>How far from the figures' circle a shape's middle lies, inwards negative.</summary>
+        public double Off(DrawnShape s) => Math.Sqrt(Math.Pow((s.X0 + s.X1) / 2 - X, 2) + Math.Pow((s.Y0 + s.Y1) / 2 - Y, 2)) - Radius;
+
+        /// <summary>The heading a shape's middle points at, between the figures either side of it; null past ARC's last figure.</summary>
+        public string? HeadingOf(DrawnShape s)
+        {
+            double at = Turn(Math.Atan2((s.X0 + s.X1) / 2 - X, Y - (s.Y0 + s.Y1) / 2) * 180 / Math.PI);
+            for (int i = 0; i < Figures.Count; i++)
+            {
+                var (a, b) = (Figures[i], Figures[(i + 1) % Figures.Count]);
+                double gap = Turn(b.Angle - a.Angle), into = Turn(at - a.Angle);
+                if (gap is < 1 or > 45 || into > gap) continue;
+                double heading = a.Degrees + into / gap * (((b.Degrees - a.Degrees) % 360 + 360) % 360);
+                int shown = (int)Turn(Math.Round(heading, MidpointRounding.AwayFromZero));
+                return shown.ToString("000", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            return null;
+        }
+    }
 
     /// <summary>The selected heading bug on ARC's compass, 2.0.0: an untextured cyan stroke about 37 by 32 px (35 to 38 by 31 to 40 as it
     /// turns), its middle 509 to 513 px from the aircraft symbol, inside the compass's figures (528 px out). Measured in every in-flight
     /// capture in HDG (v2_pfd_cpt_flight_hdg_mode: own 385 to 423, 104 to 136, on the lubber line at 284; op_climb, level_10000, turn_left,
     /// trk_fpa), none in RWY TRK (level_8000) or on the stand; the ND's other cyan strokes are a navaid's 16 px square and the vertical
-    /// display's 20 by 43 px mark.</summary>
-    private static bool IsHeadingBug(DrawnShape s)
+    /// display's 20 by 43 px mark. ROSE's is the same, 15 px inside its figures (the approach to OTHH, 2026-12-24).</summary>
+    private static bool IsHeadingBug(DrawnShape s, Compass compass)
     {
         if (s.Kind != "stroke" || s.Image != 0 || A350Rgba.NameOf(s.Colour) != "cyan") return false;
         float w = s.X1 - s.X0, h = s.Y1 - s.Y0;
         if (w is < 30 or > 45 || h is < 28 or > 45) return false;
-        double r = Math.Sqrt(Math.Pow((s.X0 + s.X1) / 2 - ArcCompassX, 2) + Math.Pow((s.Y0 + s.Y1) / 2 - ArcCompassY, 2));
-        return r is >= 495 and <= 525;
+        return compass.Off(s) is >= -22 and <= 8;
     }
 
     /// <summary>The selected heading figure ARC draws at the scale's right end while the selected heading lies beyond it, cyan ("320" at
@@ -181,13 +279,19 @@ public static class A350NdMap
     /// its own: the airport map's cyan stand numbers are drawn at local 0,0 wherever the map puts them (fix round 2), so one landing here
     /// is never taken. The left end's place is not captured yet: a figure there is not taken.</summary>
     internal static bool IsSelectedHeadingFigure(DrawnText t) => t.ColourName == "cyan" && t.Text.Trim() is { Length: 3 } s && s.All(char.IsDigit)
-        && AtLocal(t, 748, 210) && Math.Abs(t.X - 750.3f) <= 6 && Math.Abs(t.Y - 203.6f) <= 6;
+        && (AtLocal(t, 748, 210) && Math.Abs(t.X - 750.3f) <= 6 || AtLocal(t, 30, 210) && Math.Abs(t.X - 27.7f) <= 6) && Math.Abs(t.Y - 203.6f) <= 6;
 
-    private static double AngleOnArc(float x, float y) => Math.Atan2(x - ArcCompassX, ArcCompassY - y) * 180 / Math.PI;
+    /// <summary>"LS course: 336, magenta" from the pointer on the compass's rim, a magenta bar 47 by 5 px at its figures' circle turned to the
+    /// course, with a short bar across it: 299 (30R at OMDB) before the departure, 336 from the climb on (34L at OTHH).</summary>
+    internal static string? LsCourseLine(A350DrawCapture capture, IReadOnlyList<DrawnText> texts) =>
+        Compass.Of(texts) is { } compass
+        && (capture.Shapes ?? Array.Empty<DrawnShape>()).FirstOrDefault(s => A350Rgba.NameOf(s.Colour) == "magenta" && IsTurnedBar(s, 47, 5)
+            && Math.Abs(compass.Off(s)) <= 8) is { } pointer
+        && compass.HeadingOf(pointer) is { } course ? $"LS course: {course}, magenta" : null;
 
-    /// <summary>"Selected heading: 284, cyan" from what ARC draws (an ND's own capture): the bug's place between the compass's own figures
+    /// <summary>"Selected heading: 284, cyan" from what ARC or ROSE draws (an ND's own capture): the bug's place between the compass's own figures
     /// either side of it (each figure tens of degrees, drawn at local -3,-517 turned to its place; the degrees per pixel are theirs), or
-    /// the cyan figure at the scale's end; null with neither (managed lateral modes, ROSE and PLAN not captured with a bug yet). In TRACK
+    /// the cyan figure at the scale's end; null with neither (managed lateral modes, PLAN not captured with a bug yet). In TRACK
     /// the same bug is the selected track, but nothing on the ND tells the two apart (v2_pfd_cpt_flight_trk_fpa): <paramref name="track"/>,
     /// the FCU's own TRK/FPA selection (L:INI_TRACK_FPA_STATE) as the caller read it, names it "Selected track" (the owner, 2026-12-20,
     /// check 25); false, or the selection unread, "Selected heading".</summary>
@@ -196,36 +300,23 @@ public static class A350NdMap
         string name = track ? "Selected track" : "Selected heading";
         if (texts.FirstOrDefault(IsSelectedHeadingFigure) is { } figure)
             return $"{name}: {figure.Text.Trim()}, cyan";
-        var bug = (capture.Shapes ?? Array.Empty<DrawnShape>()).FirstOrDefault(IsHeadingBug);
-        if (bug == null) return null;
-        var scale = texts.Where(t => t.ColourName == "white" && AtLocal(t, -3, -517) && int.TryParse(t.Text.Trim(), System.Globalization.NumberStyles.None,
-                System.Globalization.CultureInfo.InvariantCulture, out _))
-            .Select(t => (Degrees: int.Parse(t.Text.Trim(), System.Globalization.CultureInfo.InvariantCulture) * 10, Angle: AngleOnArc(t.X, t.Y)))
-            .OrderBy(l => l.Angle).ToList();
-        double at = AngleOnArc((bug.X0 + bug.X1) / 2, (bug.Y0 + bug.Y1) / 2);
-        for (int i = 0; i + 1 < scale.Count; i++)
-        {
-            var (a, b) = (scale[i], scale[i + 1]);
-            if (at < a.Angle || at > b.Angle || b.Angle - a.Angle < 1) continue;
-            int span = ((b.Degrees - a.Degrees) % 360 + 360) % 360;
-            double heading = a.Degrees + (at - a.Angle) / (b.Angle - a.Angle) * span;
-            int shown = ((int)Math.Round(heading, MidpointRounding.AwayFromZero) % 360 + 360) % 360;
-            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{name}: {shown:000}, cyan");
-        }
-        return null;
+        if (Compass.Of(texts) is not { } compass) return null;
+        var bug = (capture.Shapes ?? Array.Empty<DrawnShape>()).FirstOrDefault(s => IsHeadingBug(s, compass));
+        return bug != null && compass.HeadingOf(bug) is { } heading ? $"{name}: {heading}, cyan" : null;
     }
 
     /// <summary>The cross-track error the ND draws beside the aircraft symbol, green: NM off the path and the side ("0.6R" in the turn to
     /// PBD18, plan 24's flight of 2026-11-03, 44 px right of ARC's symbol at 404,629 and 11 px under it). ROSE's symbol on 2.0.0 is the
     /// same yellow stroke drawn 243 px higher (its box 343.4 to 426.6 in v2_nd_cpt_nav_10, ARC's 586.4 to 669.6 in v2_nd_cpt_arc_10), so its
-    /// point is at 404,386: 7 px under the range rings' and compass's centre (404,379), which is not where the symbol is drawn. No 2.0.0
-    /// capture has a cross-track error yet; the 40 px reach holds either way.</summary>
+    /// point is at 404,386: 7 px under the range rings' and compass's centre (404,379), which is not where the symbol is drawn; the 40 px
+    /// reach holds either way. PLAN, whose aircraft symbol moves over the map, draws it in a place of its own, 25,690 (OMDB, 2026-12-25).</summary>
     private static readonly System.Text.RegularExpressions.Regex CrossTrack = new(@"^(\d+(?:\.\d+)?)([LR])$", System.Text.RegularExpressions.RegexOptions.Compiled);
     private const float SymbolX = 404, ArcSymbolY = 629, RoseSymbolY = 386, CrossTrackBesideX = 100, CrossTrackBesideY = 40;
 
     /// <summary>A green text beside the aircraft symbol shaped as a cross-track error (a runway's ident there, "12L" on the runway, is white).</summary>
     internal static bool IsCrossTrack(string text, string colour, float x, float y) => colour == "green" && CrossTrack.IsMatch(text.Trim())
-        && Math.Abs(x - SymbolX) <= CrossTrackBesideX && (Math.Abs(y - ArcSymbolY) <= CrossTrackBesideY || Math.Abs(y - RoseSymbolY) <= CrossTrackBesideY);
+        && Math.Abs(x - SymbolX) <= CrossTrackBesideX && (Math.Abs(y - ArcSymbolY) <= CrossTrackBesideY || Math.Abs(y - RoseSymbolY) <= CrossTrackBesideY)
+        || colour == "green" && CrossTrack.IsMatch(text.Trim()) && Math.Abs(x - 25) <= 1 && Math.Abs(y - 690) <= 1;
 
     /// <summary>"0.6R" as said: "Cross track error: 0.6 NM right, green".</summary>
     internal static string CrossTrackLine(string drawn, string colour)
@@ -234,19 +325,19 @@ public static class A350NdMap
         return $"Cross track error: {m.Groups[1].Value} NM {(m.Groups[2].Value == "R" ? "right" : "left")}, {colour}";
     }
 
-    /// <summary>The arrow right of a traffic figure, a 9 by 19 sprite whose place in its atlas says the way (live 2026-10-30, an AI intruder
-    /// climbing, then descending): ", climbing", ", descending", or nothing with none.</summary>
+    /// <summary>The arrow right of a traffic figure: ", climbing", ", descending", or nothing with none. 2.0.0 strokes it in the figure's colour,
+    /// 13.5 by 21.8 px, 20 px right: its head up or down moves its top, 21.3 px over a "+" figure climbing and 18.5 descending, a pixel less over
+    /// a "-" (over ten recordings on the stand A6-HVS went from +25 to +12 with the second, A6-UEW from +14 to +23 with the first).</summary>
     internal static string TrafficTendency(IReadOnlyList<DrawnShape>? shapes, DrawnText figure)
     {
-        const float NearPixels = 40, SameSpotPixels = 2, ArrowWidth = 9, ArrowHeight = 19;
+        const float Width = 13.5f, Height = 21.8f, RightOfFigure = 20.2f, ClimbingTop = 21.3f, DescendingTop = 18.5f;
         foreach (var s in shapes ?? Array.Empty<DrawnShape>())
         {
-            if (s.Kind != "fill" || s.X0 - figure.X is <= 0 or >= NearPixels || Math.Abs(s.Y0 - figure.Y) >= NearPixels
-                || Math.Abs(s.X1 - s.X0 - ArrowWidth) >= SameSpotPixels || Math.Abs(s.Y1 - s.Y0 - ArrowHeight) >= SameSpotPixels)
-                continue;
-            float atlasX = s.X0 - s.PatternX, atlasY = s.Y0 - s.PatternY;
-            if (Math.Abs(atlasX - 164) < SameSpotPixels && Math.Abs(atlasY - 416) < SameSpotPixels) return ", climbing";
-            if (Math.Abs(atlasX + 173) < SameSpotPixels && Math.Abs(atlasY + 435) < SameSpotPixels) return ", descending";
+            if (s.Kind != "stroke" || s.Image != 0 || A350Rgba.NameOf(s.Colour) != figure.ColourName || Math.Abs(s.X1 - s.X0 - Width) > 0.5f
+                || Math.Abs(s.Y1 - s.Y0 - Height) > 0.5f || Math.Abs(s.X0 - figure.X - RightOfFigure) > 1) continue;
+            float top = figure.Y - s.Y0 + (figure.Text.Trim()[0] == '-' ? 1 : 0);
+            if (Math.Abs(top - ClimbingTop) <= 0.7f) return ", climbing";
+            if (Math.Abs(top - DescendingTop) <= 0.7f) return ", descending";
         }
         return "";
     }
@@ -261,20 +352,39 @@ public static class A350NdMap
 
     /// <summary>A target's flight ID and, under it, its speed and wake category, left of the figure and on
     /// the other side of the symbol from it (live 2026-10-30: figure "+13" at y 470, "IVAO" at 491, "340" and "M" at 510; "-05" at 626,
-    /// "IVAO" at 590, "348" and "M" at 609).</summary>
+    /// "IVAO" at 590, "348" and "M" at 609). The ID stands exactly over its speed, which tells it from a map label beside it; the flight
+    /// plan's runway label is none ("30R", 1.5 px off KNE205's column, was taken for its ID, 2026-12-24).</summary>
     internal static TrafficIdent TrafficIdentOf(IEnumerable<DrawnText> nd, DrawnText figure)
     {
         const float LeftOfFigure = 26, Tolerance = 5, RowPixels = 19, IdBelowFigure = 21, IdAboveFigure = 36;
         float idY = figure.Y + (figure.Text.Trim()[0] == '+' ? IdBelowFigure : -IdAboveFigure), x = figure.X - LeftOfFigure;
-        var near = nd.Where(t => !string.IsNullOrWhiteSpace(t.Text) && Math.Abs(t.X - x) <= Tolerance).ToList();
-        var id = near.FirstOrDefault(t => Math.Abs(t.Y - idY) <= Tolerance && t.Text.Trim().Any(char.IsLetter) && t.ColourName == figure.ColourName);
+        var near = nd.Where(t => !string.IsNullOrWhiteSpace(t.Text) && Math.Abs(t.X - x) <= Tolerance && !IsPlanRunwayLabel(t)).ToList();
         var row = near.Where(t => Math.Abs(t.Y - idY - RowPixels) <= Tolerance && t.ColourName == figure.ColourName).ToList();
         var speed = row.FirstOrDefault(t => t.Text.Trim().All(char.IsDigit));
         var wake = row.FirstOrDefault(t => t.Text.Trim().All(char.IsLetter));
+        var id = near.Where(t => Math.Abs(t.Y - idY) <= Tolerance && t.Text.Trim().Any(char.IsLetter) && t.ColourName == figure.ColourName)
+            .OrderBy(t => Math.Abs(t.X - (speed ?? figure).X)).FirstOrDefault();
         // With no speed under it, a name that happens to lie there is no flight ID (a waypoint's, with FLT ID off).
         if (id == null || speed == null)
             return new TrafficIdent(null, null, null, Array.Empty<DrawnText>());
-        return new TrafficIdent(id.Text.Trim(), speed?.Text.Trim(), wake?.Text.Trim(), row.Append(id).ToList());
+        // Beyond the screen's edge they still tell the ID, but are not said (FDB550's speed at y 1036.8, 2026-12-25).
+        static string? Shown(DrawnText? t) => t != null && A350DrawLayout.NdScreen.Contains(t.X, t.Y) ? t.Text.Trim() : null;
+        return new TrafficIdent(id.Text.Trim(), Shown(speed), Shown(wake), row.Append(id).ToList());
+    }
+
+    /// <summary>The targets whose altitude lies beyond the screen's edge while their flight ID or their speed is still on it: KAC675 and its
+    /// 229 at the foot of ARC, "-71" at y 1025.7 (the emergency descent of 2026-12-25). Without the altitude the two read as a name on the map
+    /// and a bare figure. The line is null for one the vertical display was drawn over (<see cref="A350GroundDisplays.TrafficHidden"/>), as
+    /// KAC675 was: its texts are then no line at all.</summary>
+    internal static IEnumerable<(string? Line, IReadOnlyList<DrawnText> Texts)> TrafficAtEdge(IReadOnlyList<DrawnText> drawn)
+    {
+        static bool OnScreen(DrawnText t) => A350DrawLayout.NdScreen.Contains(t.X, t.Y);
+        foreach (var figure in drawn.Where(t => TrafficText.IsMatch(t.Text.Trim()) && !OnScreen(t)))
+        {
+            var ident = TrafficIdentOf(drawn, figure);
+            if (ident.FlightId is { } id && ident.Texts.Any(OnScreen))
+                yield return (A350GroundDisplays.TrafficHidden(drawn, figure) ? null : $"Traffic {id}, its altitude off the screen{(ident.Speed is { } speed ? $", speed {speed}" : "")}{(ident.Wake is { } wake ? $", wake {wake}" : "")}, {figure.ColourName}", ident.Texts);
+        }
     }
 
     /// <summary>A time marker's label on the path: "(20:45)" (live 2026-10-30, POSITION/TIME).</summary>
@@ -283,13 +393,15 @@ public static class A350NdMap
     /// <summary>The radar's mode beside the map ("WX+T", live at FL300 2026-10-30): no name on it. No fix or navaid has a plus in its name.</summary>
     internal static bool IsRadarMode(string text) => text.Trim() is "WX" or "TERR" || text.Contains('+') && text.Trim().StartsWith("WX", StringComparison.Ordinal);
 
-    /// <summary>The plan's runway on a range map: the airport's name over the runway's ("OMDB", "12L"), white, through a transform
-    /// like the airport map's names, none of which is ever white (grey, olive, cyan, green; every ND draw kept, 2026-10-30).</summary>
-    internal static bool IsPlanRunwayLabel(DrawnText t) => t.ColourName == "white" && AtLocal(t, 0, 0) && !string.IsNullOrWhiteSpace(t.Text);
+    /// <summary>The plan's runway on a range map: the airport's name over the runway's ("OMDB", "12L"), white (a temporary
+    /// plan's bright yellow), through a transform like the airport map's names, none of which is ever either (grey, dark yellow, cyan,
+    /// green; every ND draw kept, 2026-10-30).</summary>
+    internal static bool IsPlanRunwayLabel(DrawnText t) => (t.ColourName == "white" || t.ColourName == "yellow" && t.Colour is { R: > 0.9f }) && AtLocal(t, 0, 0) && !string.IsNullOrWhiteSpace(t.Text);
 
     /// <summary>A runway's name along its centre: "04", "-", "22", white, each through the map's transform at a small x of its
-    /// own at local y 0 (8.5, -7.5, -39.5 at VCBI; live 2026-10-30).</summary>
-    private static bool IsRunwayNamePart(DrawnText t) => t.ColourName == "white" && Math.Abs(t.LocalY) < 0.5f && Math.Abs(t.LocalX) is > 0.5f and < 200
+    /// own at local y 0 (8.5, -7.5, -39.5 at VCBI; live 2026-10-30). An end can stand in a colour of its own: the flight plan's
+    /// departure runway green ("34R" at OTHH, 2026-12-26), and cyan as the landing runway's ident is.</summary>
+    private static bool IsRunwayNamePart(DrawnText t) => t.ColourName is "white" or "green" or "cyan" && Math.Abs(t.LocalY) < 0.5f && Math.Abs(t.LocalX) is > 0.5f and < 200
         && Math.Abs(t.X - t.LocalX) > 0.5f && t.Text.Trim() is { Length: > 0 and <= 3 } part && (part == "-" || part.Any(char.IsDigit));
 
     /// <summary>The runway names drawn along their centres, in the draw's order: each ident, a dash, the other ident.</summary>
@@ -305,6 +417,10 @@ public static class A350NdMap
             }
         return o;
     }
+
+    /// <summary>The colour of a runway's name, and of an end that has one of its own: "white", "white, 34R green".</summary>
+    private static string RunwayNameColour(IReadOnlyList<DrawnText> parts) => parts[1].ColourName
+        + string.Concat(new[] { parts[0], parts[2] }.Where(p => p.ColourName != parts[1].ColourName).Select(p => $", {p.Text.Trim()} {p.ColourName}"));
 
     /// <summary>The frame of a map's texts: heading-up about the compass's centre (ARC, ROSE: its labels at local -3,-517 or
     /// -3,-272), north-up about the N, E, S and W letters' centre (PLAN); the scale from the range label beside it.</summary>
@@ -342,6 +458,10 @@ public static class A350NdMap
 
     /// <summary>How far the symbol's middle is from its altitude's text: it is under a "+", over a "-".</summary>
     internal const float TrafficSymbolPixels = 22;
+
+    /// <summary>The height of the symbol of the traffic whose altitude's text is <paramref name="figure"/>.</summary>
+    internal static float TrafficSymbolY(DrawnText figure) =>
+        figure.Y + (figure.Text.Trim()[0] == '+' ? TrafficSymbolPixels : -TrafficSymbolPixels);
 
     /// <summary>A point's place on a range map: its clock position and distance in NM (round on PLAN, from the map's center); "" when the
     /// frame has no scale.</summary>
@@ -418,6 +538,13 @@ public static class A350NdMap
         return $"{(hour == 0 ? 12 : hour)} o'clock, {far}";
     }
 
+    /// <summary>The BTV exit's name in the ND's block at the top left ("EXIT M10 2636 M"), or null. Set, the name on the map turns cyan as a
+    /// stand's is; at OTHH it was M10's only drawing there (live 2026-12-25), so its colour tells nothing.</summary>
+    private static string? BtvExitName(IReadOnlyList<DrawnText> texts) =>
+        texts.FirstOrDefault(t => t.Text.Trim() == "EXIT" && Untransformed(t) && Math.Abs(t.Y - 89) <= 8 && t.X < 100) is { } label
+        && texts.Where(t => Untransformed(t) && t.X > label.X && t.X < 200 && Math.Abs(t.Y - label.Y) <= 4).MinBy(t => t.X) is { } name
+        && !name.Text.Trim().All(char.IsDigit) ? name.Text.Trim() : null;
+
     /// <summary>Each name on the map once, nearest first, by kind, at its nearest drawing; a taxiway on the landing runway at the
     /// drawing on the runway, the one a click takes for the exit (live 2026-10-30: a click on M9's others says no SET BTV EXIT).
     /// What is drawn off the ND still reads: the ND's far runway ident says where the runway is.</summary>
@@ -429,10 +556,12 @@ public static class A350NdMap
         var frame = FrameOf(texts) ?? new NdMapFrame(NdCentreX, NdCentreY, false, null);
         // A name drawn in both a taxiway's colour and cyan is the BTV exit: never a stand.
         var taxiwayNames = names.Where(t => AtLocal(t, 0, 0) && t.ColourName is not ("cyan" or "green")).Select(t => t.Text.Trim()).ToHashSet(StringComparer.Ordinal);
+        if (BtvExitName(texts) is { } exit) taxiwayNames.Add(exit);
         string KindOf(DrawnText t) => AtLocal(t, 0, 5) ? "Runway"
-            : taxiwayNames.Contains(t.Text.Trim()) ? "Taxiway"
+            : taxiwayNames.Contains(t.Text.Trim()) ? t.Text.Trim() == A350LandingExits.RunwayEnd ? RunwayEnd : "Taxiway"
             : t.ColourName == "cyan" ? (StandName.IsMatch(t.Text.Trim()) ? "Stand" : "Building")
-            : t.ColourName == "green" ? "Landmark" : "Taxiway";
+            : t.ColourName == "green" ? "Landmark"
+            : t.Text.Trim() == A350LandingExits.RunwayEnd ? RunwayEnd : "Taxiway";
         var threshold = landing == null ? null : names.FirstOrDefault(t => AtLocal(t, 0, 5) && t.Text.Trim() == landing);
         string? otherEnd = landing == null ? null : OtherEnd(landing);
         var far = otherEnd == null ? null : names.FirstOrDefault(t => AtLocal(t, 0, 5) && t.Text.Trim() == otherEnd);
@@ -441,7 +570,8 @@ public static class A350NdMap
             {
                 var at = g.OrderBy(t => (t.X - frame.X) * (t.X - frame.X) + (t.Y - frame.Y) * (t.Y - frame.Y)).First();
                 string? onRunway = null;
-                if (g.Key.Kind == "Taxiway" && threshold != null && far != null)
+                bool isExit = g.Key.Kind is "Taxiway" or RunwayEnd;
+                if (isExit && threshold != null && far != null)
                 {
                     // The drawing nearest the centreline, when one is on the runway.
                     var nearest = g.OrderBy(t => LateralMetres(frame, (threshold.X, threshold.Y), (far.X, far.Y), t.X, t.Y)).First();
@@ -449,12 +579,33 @@ public static class A350NdMap
                         at = nearest;
                 }
                 return new NdMapItem(g.Key.Kind, g.Key.Name, at.ColourName, at.X, at.Y, Place(frame, at.X, at.Y))
-                    { OnRunway = onRunway, IsBtvExit = g.Key.Kind == "Taxiway" && g.Any(t => t.ColourName == "cyan") };
+                    { OnRunway = onRunway, IsBtvExit = isExit && g.Any(t => t.ColourName == "cyan") };
             }).ToList();
-        foreach (var (name, first, _) in RunwayNames(texts))
+        foreach (var (name, first, parts) in RunwayNames(texts))
             if (items.All(i => i.Name != name))
-                items.Add(new NdMapItem("Runway", name, first.ColourName, first.X, first.Y, Place(frame, first.X, first.Y)));
+                items.Add(new NdMapItem("Runway", name, RunwayNameColour(parts), first.X, first.Y, Place(frame, first.X, first.Y)));
         return items.OrderBy(i => (i.X - frame.X) * (i.X - frame.X) + (i.Y - frame.Y) * (i.Y - frame.Y)).ToList();
+    }
+
+    /// <summary>How far a cross or a flag can stand from the item it marks: half the cross's own width (at OTHH, 34L's cross stood 3 px
+    /// from the runway's middle).</summary>
+    private const double MarkReach = 11.5;
+
+    /// <summary>The item a cross or a flag at a point marks: the name drawn there ("taxiway L2"), or the runway whose middle it is,
+    /// where MAP DATA's ADD CROSS puts a runway's ("runway 16R/34L"); null with nothing of the map's there.</summary>
+    internal static string? MarkedItem(IReadOnlyList<DrawnText> texts, float x, float y)
+    {
+        var kinds = Items(texts).GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.First().Kind, StringComparer.Ordinal);
+        var names = texts.Where(IsMapName).ToList();
+        var places = names.Where(t => kinds.ContainsKey(t.Text.Trim()))
+            .Select(t => (Said: SaidOf(kinds[t.Text.Trim()].ToLowerInvariant(), t.Text.Trim()), t.X, t.Y)).ToList();
+        var ends = names.Where(t => AtLocal(t, 0, 5)).ToList();
+        foreach (var end in ends)
+            if (OtherEnd(end.Text.Trim()) is { } other && string.CompareOrdinal(end.Text.Trim(), other) < 0
+                && ends.FirstOrDefault(t => t.Text.Trim() == other) is { } far)
+                places.Add(($"runway {end.Text.Trim()}/{other}", (end.X + far.X) / 2, (end.Y + far.Y) / 2));
+        double Away((string Said, float X, float Y) p) => Math.Sqrt((p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y));
+        return places.Where(p => Away(p) <= MarkReach).OrderBy(Away).Select(p => p.Said).FirstOrDefault();
     }
 
     private static bool AtLocal(DrawnText t, float x, float y) => Math.Abs(t.LocalX - x) < 0.5f && Math.Abs(t.LocalY - y) < 0.5f;
@@ -462,20 +613,32 @@ public static class A350NdMap
     /// <summary>Drawn where its own coordinates say: no transform moved it.</summary>
     private static bool Untransformed(DrawnText t) => Math.Abs(t.X - t.LocalX) < 0.5f && Math.Abs(t.Y - t.LocalY) < 0.5f;
 
-    /// <summary>The map's lines from an ND's texts (in the ND's own coordinates), none while no map name is drawn;
+    /// <summary>Whether the airport map's title is drawn, the airport's name over its two codes at the top right ("HAMAD INTL" at 780,31,
+    /// "DOH" at 780,54): it stands there before the map's own names do, and with the airport too far away for any of them to be on the
+    /// screen (the arrival to OTHH, 2026-12-25, where the map's range and the runway under the aircraft then read as bare texts).</summary>
+    internal static bool HasAirportTitle(IReadOnlyList<DrawnText> texts)
+    {
+        bool At(float y) => texts.Any(t => t.ColourName == "white" && Untransformed(t) && Math.Abs(t.X - 780) <= 2 && Math.Abs(t.Y - y) <= 2
+            && t.Text.Any(char.IsLetter));
+        return At(31) && At(54);
+    }
+
+    /// <summary>The map's lines from an ND's texts (in the ND's own coordinates), none while neither a map name nor its title is drawn;
     /// every text read here, and the compass labels, are added to <paramref name="used"/>.</summary>
     public static IReadOnlyList<string> Read(IReadOnlyList<DrawnText> texts, ISet<DrawnText> used)
     {
         var named = texts.Where(t => !string.IsNullOrWhiteSpace(t.Text)).ToList();
         var runways = named.Where(t => AtLocal(t, 0, 5)).ToList();
-        // Grey at OMDB, olive at VCBI (0.71, 0.67, 0.20; live 2026-10-30): whatever is not a stand, a building or the tower.
+        // Dark yellow (0.71, 0.67, 0.28; grey on old draws): whatever is not a stand, a building or the tower.
         var taxiways = named.Where(t => t.ColourName is not ("cyan" or "green") && AtLocal(t, 0, 0) && !IsPlanRunwayLabel(t)).ToList();
+        var cyanNames = named.Where(t => t.ColourName == "cyan" && AtLocal(t, 0, 0)).ToList();
         // A taxiway's name also drawn in cyan is the BTV exit, as in Items: a taxiway, never a building.
         var taxiwayNames = taxiways.Select(t => t.Text.Trim()).ToHashSet(StringComparer.Ordinal);
-        var cyanNames = named.Where(t => t.ColourName == "cyan" && AtLocal(t, 0, 0)).ToList();
+        if (BtvExitName(texts) is { } exitName && cyanNames.Where(t => t.Text.Trim() == exitName).ToList() is { Count: > 0 } drawn && taxiwayNames.Add(exitName))
+            taxiways.AddRange(drawn);
         var buildings = cyanNames.Where(t => !taxiwayNames.Contains(t.Text.Trim())).ToList();
         var landmarks = named.Where(t => t.ColourName == "green" && AtLocal(t, 0, 0)).ToList();
-        if (runways.Count + taxiways.Count + buildings.Count == 0) return Array.Empty<string>();
+        if (runways.Count + taxiways.Count + buildings.Count == 0 && !HasAirportTitle(named)) return Array.Empty<string>();
         foreach (var exit in cyanNames.Except(buildings)) used.Add(exit);
 
         var compass = named.Where(t => t.ColourName == "white" && (AtLocal(t, -3, -517) || AtLocal(t, -3, -272))).ToList();
@@ -491,7 +654,14 @@ public static class A350NdMap
         var airport = named.Where(t => t.ColourName == "white" && Untransformed(t) && t.X >= 560 && t.Y < 70)
             .OrderBy(t => MathF.Round(t.Y / 12)).ThenBy(t => t.X).ToList();
         if (airport.Count > 0)
-            o.Add("Airport: " + string.Join(" ", airport.Select(t => t.Text.Trim())));
+        {
+            // An airport far from the aircraft has its distance under its title: "37" green, "NM" cyan (OTHH on the arrival, 2026-12-25).
+            var unit = named.FirstOrDefault(t => t.Text.Trim() == "NM" && t.ColourName == "cyan" && Untransformed(t) && t.X >= 700 && Math.Abs(t.Y - 77) <= 3);
+            var far = unit == null ? null : named.FirstOrDefault(t => t.ColourName == "green" && Untransformed(t) && t.X >= 660 && t.X < unit.X
+                && Math.Abs(t.Y - unit.Y) <= 2 && t.Text.Trim().All(ch => char.IsDigit(ch) || ch == '.'));
+            if (far != null) used.UnionWith(new[] { unit!, far });
+            o.Add("Airport: " + string.Join(" ", airport.Select(t => t.Text.Trim())) + (far != null ? $", {far.Text.Trim()} NM" : ""));
+        }
         // The box under the map: it moves up with the function panel open (y 757, else 969).
         var position = named.Where(t => t.ColourName == "yellow" && Untransformed(t) && t.Y >= 700).ToList();
         if (position.Count > 0)
@@ -514,11 +684,16 @@ public static class A350NdMap
             o.Add(colour.Length > 0 ? $"{label}: {string.Join(", ", nearest)}, {colour}" : $"{label}: {string.Join(", ", nearest)}");
         }
         Names("Runways", runways, runways.Select(t => t.ColourName).Distinct().Count() == 1 ? runways.FirstOrDefault()?.ColourName ?? "" : "");
+        var runwayEnds = taxiways.Where(t => t.Text.Trim() == A350LandingExits.RunwayEnd).ToList();
+        taxiways = taxiways.Except(runwayEnds).ToList();
         Names("Taxiways", taxiways, taxiways.Select(t => t.ColourName).Distinct().Count() == 1 ? taxiways.FirstOrDefault()?.ColourName ?? "" : "");
+        Names(RunwayEnd, runwayEnds, runwayEnds.FirstOrDefault()?.ColourName ?? "");
         Names("Stands and buildings", buildings, "cyan");
         Names("Landmarks", landmarks, "green");
         if (runwayNames.Count > 0)
-            o.Add($"Runway names: {string.Join(", ", runwayNames.Select(r => r.Name))}, white");
+            o.Add("Runway names: " + (runwayNames.All(r => RunwayNameColour(r.Parts) == "white")
+                ? $"{string.Join(", ", runwayNames.Select(r => r.Name))}, white"
+                : string.Join("; ", runwayNames.Select(r => $"{r.Name}, {RunwayNameColour(r.Parts)}"))));
         return o;
     }
 

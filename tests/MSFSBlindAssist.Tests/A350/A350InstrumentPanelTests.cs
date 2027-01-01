@@ -89,6 +89,8 @@ public class A350InstrumentPanelTests
             ("ISIS mode", A350RowAction.Press, ""), ("ISIS plus", A350RowAction.Press, ""),
             // Not "QNH": the EFIS's "QNH (in Capt unit)" reads the same in a flat list (gap 84).
             ("ISIS QNH", A350RowAction.Typed, ""),
+            // The same knob's steps, which work its menu ([A350-62]).
+            ("ISIS set/sel knob increase", A350RowAction.Increase, ""), ("ISIS set/sel knob decrease", A350RowAction.Decrease, ""),
         }, Rows("ISIS"));
         Assert.Null(A350Options.For("AIRLINER_ISIS_MENU_1"));
     }

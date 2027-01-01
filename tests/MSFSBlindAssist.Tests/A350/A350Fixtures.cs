@@ -9,9 +9,10 @@ internal static class A350Fixtures
 {
     public static string Dir => Path.Combine(ClaudeContextBudgetTests.RepoRoot(), "tests", "MSFSBlindAssist.Tests", "A350", "Fixtures");
 
-    /// <summary>The capture saved as <paramref name="file"/> (its name with ".json").</summary>
-    public static A350DrawCapture Capture(string file) =>
-        JsonSerializer.Deserialize<A350DrawCapture>(File.ReadAllText(Path.Combine(Dir, file)), A350DrawCapture.Json)!;
+    /// <summary>The capture saved as <paramref name="file"/> (its name with ".json"), its shapes in their place as the display service
+    /// gives it.</summary>
+    public static A350DrawCapture Capture(string file) => A350ShapesPlace.Corrected(
+        JsonSerializer.Deserialize<A350DrawCapture>(File.ReadAllText(Path.Combine(Dir, file)), A350DrawCapture.Json)!);
 
     /// <summary>The own capture of the display of class <paramref name="displayClass"/> in a whole-unit capture (the records whose
     /// <c>Display</c> is its entry, in its own coordinates), as the display service holds it in a screen's reading; null when the

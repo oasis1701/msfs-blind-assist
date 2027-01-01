@@ -965,7 +965,8 @@
       "h": 40,
       "state": [
         "shown",
-        "enabled"
+        "enabled",
+        "selected"
       ],
       "scroll": 0,
       "total": 0

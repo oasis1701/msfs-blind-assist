@@ -869,7 +869,8 @@
       "h": 59,
       "state": [
         "shown",
-        "enabled"
+        "enabled",
+        "marksStacked"
       ],
       "scroll": 0,
       "total": 0
@@ -883,7 +884,8 @@
       "h": 59,
       "state": [
         "shown",
-        "enabled"
+        "enabled",
+        "marksStacked"
       ],
       "scroll": 0,
       "total": 0

@@ -49,7 +49,7 @@ test('AIRPORT MANAGEMENT: a row is one pressable item, read once, the active one
 
 test('CLIPS MANAGER: a clip is one pressable item, read once, with its pager keys named', () => {
   const { els } = read('ois2_termlchart_clips_open');
-  assert.equal(els[0].text, 'CLIPS MANAGER');
+  assert.equal(els[0].text, 'CLIPS MANAGER, 2 / 2');
   assert.deepEqual(els.slice(1, 3).map(e => [e.kind, e.text, !!e.clickable]), [['button', 'EDHI AGC (selected)', true], ['button', 'LFBO AGC', true]]);
   assert.ok(!texts(els).some(t => /^(EDHI|LFBO|EDHIAGC|LFBOAGC)$/.test(t)), 'no second reading of a row as plain text');
   const pager = els.slice(3, 6);

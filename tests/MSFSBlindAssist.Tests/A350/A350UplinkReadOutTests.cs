@@ -159,6 +159,56 @@ public class A350UplinkReadOutTests
             Feed(new A350UplinkCallout(), Empty, Empty, status, status, clearance, clearance, status, status, clearance, clearance));
     }
 
+    private static IReadOnlyList<MfdLine> Counted(string uplink, string count) =>
+        Mailbox(uplink).Select(l => l.Spoken == "MSG 3/3, white" ? l with { Spoken = count + ", white" } : l).ToList();
+
+    // OMDB, 2026-12-25: the status uplink on the mailbox, MSG 1/2, and the clearance behind it: only the first was heard of.
+    [Fact]
+    public void An_uplink_behind_the_one_shown_is_counted_aloud_once()
+    {
+        var one = Mailbox("status").Where(l => l.Spoken != "MSG 3/3, white").ToList();
+        var two = Counted("status", "MSG 1/2");
+        Assert.Equal(new[] { Status, "Another ATC message, MSG 1/2" }, Feed(new A350UplinkCallout(), Empty, Empty, one, one, two, two, two));
+        // Both at once: with the first.
+        Assert.Equal(new[] { Status + ", MSG 1/2" }, Feed(new A350UplinkCallout(), Empty, Empty, two, two, two));
+        // The pilot turns to the clearance, and back: read, and nothing new to count.
+        Assert.Equal(new[] { Status + ", MSG 1/2", Clearance },
+            Feed(new A350UplinkCallout(), Empty, Empty, two, two, Counted("clearance", "MSG 2/2"), Counted("clearance", "MSG 2/2"), two, two));
+    }
+
+    // Behind a request of the pilot's own, shown as they sent it: counted aloud too, and neither the request nor turning to another is news.
+    [Fact]
+    public void An_uplink_behind_the_pilots_own_request_is_counted_aloud()
+    {
+        IReadOnlyList<MfdLine> Request(string? count) => new[] { Text("2131Z TO VCBI, cyan"), Text("REQUEST CLEARANCE, white") }
+            .Concat(count == null ? Array.Empty<MfdLine>() : new[] { Text(count + ", white") }).Append(Text("SENT, cyan")).Append(Button("CLOSE")).ToList();
+        var one = Request(null);
+        var two = Request("MSG 1/2");
+        Assert.Equal(new[] { "Another ATC message, MSG 1/2", Clearance }, Feed(new A350UplinkCallout(), Empty, Empty, one, one, two, two, two,
+            Counted("clearance", "MSG 2/2"), Counted("clearance", "MSG 2/2"), two, two));
+    }
+
+    // Two requests to one station within one minute draw one header: the other of them recalled is no message arriving.
+    [Fact]
+    public void Another_request_of_the_same_minute_is_no_new_message()
+    {
+        IReadOnlyList<MfdLine> Request(string body, string? count) => new[] { Text("2131Z TO VCBI, cyan"), Text(body + ", white") }
+            .Concat(count == null ? Array.Empty<MfdLine>() : new[] { Text(count + ", white") }).Append(Text("SENT, cyan")).Append(Button("CLOSE")).ToList();
+        var second = Request("REQUEST FL360", null);
+        var first = Request("REQUEST CLEARANCE", "MSG 1/2");
+        Assert.Empty(Feed(new A350UplinkCallout(), Empty, Empty, second, second, first, first, first));
+    }
+
+    [Fact]
+    public void A_message_the_pilot_recalls_is_no_new_one()
+    {
+        var one = Mailbox("status").Where(l => l.Spoken != "MSG 3/3, white").ToList();
+        var clearance = Mailbox("clearance").Where(l => l.Spoken != "MSG 3/3, white").ToList();
+        var callout = new A350UplinkCallout();
+        Assert.Equal(new[] { Status, Clearance }, Feed(callout, Empty, Empty, one, one, Empty, Empty, clearance, clearance));
+        Assert.Empty(Feed(callout, Counted("status", "MSG 1/2"), Counted("status", "MSG 1/2")));
+    }
+
     [Fact]
     public void An_answer_picked_on_an_uplink_said_does_not_say_it_again()
     {

@@ -111,6 +111,7 @@ public class A350WritePlanTests : IDisposable
     [InlineData("AIRLINER_RMP_PA_CALL_1", "INI_RMP1_PA_CHANNEL")]
     [InlineData("AIRLINER_RMP_PA_CALL_2", "INI_RMP2_PA_CHANNEL")]
     [InlineData("AIRLINER_RMP_PA_CALL_3", "INI_RMP3_PA_CHANNEL")]
+    [InlineData("AIRLINER_FUEL_PANEL_SHUTOFF_TEST", "INI_REFUEL_PANEL_SHUTOFF_TEST")]
     public void A_press_and_hold_button_is_held_until_released(string id, string heldVar)
     {
         Assert.True(A350WritePlan.IsLatched(C(id)));
@@ -122,7 +123,7 @@ public class A350WritePlanTests : IDisposable
 
     [Fact]
     public void The_theory_above_names_every_held_button() =>
-        Assert.Equal(17, A350ControlMap.Load().Controls.Count(A350WritePlan.IsLatched));
+        Assert.Equal(18, A350ControlMap.Load().Controls.Count(A350WritePlan.IsLatched));
 
     [Theory]
     [InlineData("AIRLINER_ECAM_ENG")]

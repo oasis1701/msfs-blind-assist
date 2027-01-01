@@ -37,6 +37,12 @@ For the *methodology* of proving a control works (calculator-path write-stick te
 |---|---|
 | [`fenix-gateway/`](fenix-gateway/README.md) | Python scripts for the **Fenix** v3 gateway's web apps: `fetch_gateway_bundles.py` reads (HTTP GET only) your own running Fenix at `127.0.0.1:8083` and saves its EFB/FAP bundles; `option_labels.py` reads a saved chunk file, not the gateway, and extracts the EFB's option labels (feeds `Services/FenixOptionLabels.cs`). |
 
+## A350 display captures
+
+| Tool | Job |
+|---|---|
+| [`A350Capture/`](A350Capture/README.md) | Saves the iniBuilds A350's displays as test fixtures, watches a flight for what is new on them, and shows what the app reads of a saved capture. Reads the simulator only. |
+
 ## Reference catalogs (`*.md`)
 
 Static research notes mined from FBW source (var names, page-index maps): `a380-simvars-catalog.md`, `a380-fcu-vars.md`, `a380-engine-start.md`, `a380-fault-status-vars.md`, `a380-sd-pages.md`, `fbw-a380-mfd-source-findings.md`, `ecam-display-readout-notes.md`, `a320-panel-structure.md`.

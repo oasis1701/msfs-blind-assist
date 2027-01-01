@@ -62,12 +62,18 @@ public class A350SdPagesLiveTests
     }
 
     // In flight the door page also draws CAB V/S (1.2.8: its label and unit in white and cyan, the value in green): it read as a bare "400".
-    [Fact(Skip = "needs a 2.0.0 capture: the DOOR page in flight")]
-    public void The_door_page_in_flight_names_the_cabin_vertical_speed()
+    // 2.0.0 read its label alone (OTHH arrival, 2026-12-24). The page was captured at 0 only; a figure ends where 0 does, as on CRUISE.
+    [Theory]
+    [InlineData("0")]
+    [InlineData("1700")]
+    [InlineData("-400")]
+    public void The_door_page_in_flight_names_the_cabin_vertical_speed(string figure)
     {
-        var lines = A350SdText.Build(A350SdPageTests.Unit("door_air"), 11).Split("\r\n");
-        Assert.Contains("Cabin vertical speed: 400 FT/MIN, green", lines);
-        Assert.DoesNotContain("400, green", lines);
+        var unit = A350SdPageTests.Unit("door_air");
+        var drawn = unit with { Texts = unit.Texts.Select(t => t.Text == "0" && Math.Abs(t.Y - 713) < 1 ? t with { Text = figure } : t).ToList() };
+        var lines = A350SdText.Build(drawn, 11).Split("\r\n");
+        Assert.Contains($"Cabin vertical speed: {figure} FT/MIN, green", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("CAB V/S", StringComparison.Ordinal) || l.StartsWith($"{figure},", StringComparison.Ordinal));
     }
 
     // The page variable at STATUS while the draw shows another page (the variable reaching MSFSBA before the draw, or STATUS with nothing

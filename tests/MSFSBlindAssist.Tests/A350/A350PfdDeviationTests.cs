@@ -49,6 +49,27 @@ public class A350PfdDeviationTests
         Assert.Equal("More than 2 dots below glideslope", Line(Read(Left15m), localizer: false));
     }
 
+    // The satellite approach RNAV 34R at OTHH, 2026-12-27: with an FLS the marks are double diamonds, whole or half, on the same scales.
+    [Theory]
+    [InlineData("intercept", "More than 2 dots left of localizer", "1.3 dots below glideslope")]          // half at 152.7 px, whole at -89.2
+    [InlineData("turning_on", "1.4 dots left of localizer", "More than 2 dots below glideslope")]         // whole at 97.9 px, half at -151.6
+    [InlineData("go_around", "More than 2 dots right of localizer", "More than 2 dots above glideslope")]  // both halves
+    public void A_satellite_approachs_double_diamonds_read_as_the_diamonds_do(string moment, string localizer, string glideslope)
+    {
+        var lines = Read("v2_unit_inner_left_fls_" + moment);
+        Assert.Equal(localizer, Line(lines, localizer: true));
+        Assert.Equal(glideslope, Line(lines, localizer: false));
+    }
+
+    // Its block draws the units as texts of their own, cyan: the slope's degree sign is a "d", which read as "Selected speed: d, cyan".
+    [Fact]
+    public void A_satellite_approachs_block_reads_its_slope_in_degrees()
+    {
+        var lines = Read("v2_unit_inner_left_fls_turning_on");
+        Assert.Contains("LS: FLS, OTHH34R 3.0 degrees, 12.5 NM, magenta", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("Selected speed: d", StringComparison.Ordinal) || l is "d, cyan" or "nm, cyan");
+    }
+
     // Fix round 1: at the far end of 06R, about 500 m from the localizer's antenna, each whole diamond against the simulator's NAV
     // RADIAL ERROR (on the localizer, on these captures, one dot measured one degree up to 1.08 degrees): its tenths and its side. The aircraft LEFT of the centerline reads "left of localizer".
     [Theory]
@@ -220,7 +241,7 @@ public class A350PfdDeviationTests
     // Output N keeps the two deviation lines and the LS block's: with the deviation read, it says all three.
     [Fact]
     public void Output_n_says_the_deviation_and_the_ls_block() =>
-        Assert.Equal("0.2 dots left of localizer. More than 2 dots below glideslope. LS: ILS, 109.70, 0.2 NM",
+        Assert.Equal("0.2 dots left of localizer. More than 2 dots below glideslope. LS: ILS, 109.70, 0.2 NM. LS course: 064",
             A350Hotkeys.LandingSystem(Read(Left15m)));
 
     // What a line is found by, now that no label stands in front: the five ways a deviation line ends, and nothing else the PFD says.

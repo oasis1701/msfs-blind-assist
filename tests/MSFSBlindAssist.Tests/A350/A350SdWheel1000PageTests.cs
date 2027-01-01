@@ -41,9 +41,9 @@ public class A350SdWheel1000PageTests
         Assert.Equal(12, lines.Count(l => l.StartsWith("Brake ", StringComparison.Ordinal) && l.Contains(" temperature: ", StringComparison.Ordinal)));
     }
 
-    private static readonly string[] Top = { "X 1000 PSI, cyan", "MORE, grey", "BRAKES, white" };
+    private static readonly string[] Top = { "MORE, grey" };
 
-    private static readonly string[] TopWithMore = { "X 1000 PSI, cyan", "MORE, white", "BRAKES, white" };
+    private static readonly string[] TopWithMore = { "MORE, white" };
 
     /// <summary>The supplies with no hydraulic pressure: every letter amber, each bogie's brakes on both accumulators.</summary>
     private static readonly string[] NoPressure =
@@ -61,12 +61,15 @@ public class A350SdWheel1000PageTests
         {
             "Y SYS BRK, white", "NORM ALTN EMER, green",
             "Brake 1 temperature: 310 °C, amber", "Brake 2 temperature: 310 °C, amber", "Brake 3 temperature: 315 °C, amber",
-            "Brake 4 temperature: 320 °C, amber", "Y ACCU, white",
+            "Brake 4 temperature: 320 °C, amber",
             "G SYS BRK, white",
             "Brake 5 temperature: 315 °C, amber", "Brake 6 temperature: 310 °C, amber", "Brake 7 temperature: 315 °C, amber",
             "Brake 8 temperature: 315 °C, amber", "NORM ALTN EMER, green",
             "Brake 9 temperature: 310 °C, amber", "Brake 10 temperature: 310 °C, amber", "Brake 11 temperature: 320 °C, amber",
-            "Brake 12 temperature: 325 °C, amber", "G ACCU, white",
+            "Brake 12 temperature: 325 °C, amber",
+            "Left spoilers: retracted, amber", "Right spoilers: retracted, amber", "Nose gear: down, green; doors closed, green",
+            "Left main gear: down, green; door closed, green", "Right main gear: down, green; door closed, green", "Brake pressure: 0 PSI, green",
+            "Yellow accumulator: 3500 PSI, green", "Green accumulator: 3500 PSI, green",
             "Brake 12: hottest, amber",
         }).Concat(NoPressure), Wheel("wheel_1000_hot"));
     }
@@ -80,7 +83,7 @@ public class A350SdWheel1000PageTests
             "Y SYS BRK, white", "NORM ALTN EMER, green",
             "Nose left tire pressure: 207 PSI, green", "Nose right tire pressure: 207 PSI, green",
             "Brake 1 temperature: 310 °C, amber", "Brake 2 temperature: 310 °C, amber", "Brake 3 temperature: 315 °C, amber",
-            "Brake 4 temperature: 320 °C, amber", "Y ACCU, white",
+            "Brake 4 temperature: 320 °C, amber",
             "Tire 1 pressure: 207 PSI, green", "Tire 2 pressure: 207 PSI, green", "Tire 3 pressure: 207 PSI, green",
             "Tire 4 pressure: 207 PSI, green",
             "G SYS BRK, white",
@@ -89,9 +92,12 @@ public class A350SdWheel1000PageTests
             "Tire 5 pressure: 207 PSI, green", "Tire 6 pressure: 207 PSI, green", "Tire 7 pressure: 207 PSI, green",
             "Tire 8 pressure: 207 PSI, green",
             "Brake 9 temperature: 310 °C, amber", "Brake 10 temperature: 310 °C, amber", "Brake 11 temperature: 320 °C, amber",
-            "Brake 12 temperature: 325 °C, amber", "G ACCU, white",
+            "Brake 12 temperature: 325 °C, amber",
             "Tire 9 pressure: 207 PSI, green", "Tire 10 pressure: 207 PSI, green", "Tire 11 pressure: 207 PSI, green",
             "Tire 12 pressure: 208 PSI, green",
+            "Left spoilers: retracted, amber", "Right spoilers: retracted, amber", "Nose gear: down, green; doors closed, green",
+            "Left main gear: down, green; door closed, green", "Right main gear: down, green; door closed, green", "Brake pressure: 0 PSI, green",
+            "Yellow accumulator: 3500 PSI, green", "Green accumulator: 3500 PSI, green",
             "Brake 12: hottest, amber",
         }).Concat(NoPressure), Wheel("wheel_1000_hot_more"));
     }
@@ -99,7 +105,7 @@ public class A350SdWheel1000PageTests
     private static readonly string[] BrakesAtPressure =
     {
         "Brake 1 temperature: 180 °C, green", "Brake 2 temperature: 170 °C, green", "Brake 3 temperature: 180 °C, green",
-        "Brake 4 temperature: 180 °C, green", "Y ACCU, white",
+        "Brake 4 temperature: 180 °C, green",
     };
 
     // Both systems at pressure, MORE off: the page draws no supply, and of the gauges' labels only the accumulators' (no Y SYS BRK, G
@@ -112,7 +118,10 @@ public class A350SdWheel1000PageTests
             "Brake 5 temperature: 185 °C, green", "Brake 6 temperature: 185 °C, green", "Brake 7 temperature: 180 °C, green",
             "Brake 8 temperature: 180 °C, green",
             "Brake 9 temperature: 170 °C, green", "Brake 10 temperature: 170 °C, green", "Brake 11 temperature: 175 °C, green",
-            "Brake 12 temperature: 180 °C, green", "G ACCU, white",
+            "Brake 12 temperature: 180 °C, green",
+            "Left spoilers: retracted, green", "Right spoilers: retracted, green", "Nose gear: down, green; doors closed, green",
+            "Left main gear: down, green; door closed, green", "Right main gear: down, green; door closed, green", "Brake pressure: 3400 PSI, green",
+            "Yellow accumulator: 3050 PSI, green", "Green accumulator: 3050 PSI, green",
             "Brake 6: hottest, green",
         }), Wheel("wheel_1000_engines"));
     }
@@ -135,9 +144,12 @@ public class A350SdWheel1000PageTests
             "Tire 5 pressure: 206 PSI, green", "Tire 6 pressure: 207 PSI, green", "Tire 7 pressure: 207 PSI, green",
             "Tire 8 pressure: 206 PSI, green",
             "Brake 9 temperature: 170 °C, green", "Brake 10 temperature: 170 °C, green", "Brake 11 temperature: 175 °C, green",
-            "Brake 12 temperature: 180 °C, green", "G ACCU, white",
+            "Brake 12 temperature: 180 °C, green",
             "Tire 9 pressure: 207 PSI, green", "Tire 10 pressure: 206 PSI, green", "Tire 11 pressure: 206 PSI, green",
             "Tire 12 pressure: 207 PSI, green",
+            "Left spoilers: retracted, green", "Right spoilers: retracted, green", "Nose gear: down, green; doors closed, green",
+            "Left main gear: down, green; door closed, green", "Right main gear: down, green; door closed, green", "Brake pressure: 3400 PSI, green",
+            "Yellow accumulator: 3050 PSI, green", "Green accumulator: 3050 PSI, green",
             "Brake 6: hottest, green",
             "Nose gear hydraulic supply: Y green", "Nose wheel steering hydraulic supply: Y green",
             "Left main gear hydraulic supply: G green", "Right main gear hydraulic supply: G green",
@@ -187,7 +199,10 @@ public class A350SdWheel1000PageTests
     {
         Assert.Equal(new[]
         {
-            "X 1000 PSI, cyan", "MORE, grey", "BRAKES, white", "Y SYS BRK, white", "NORM ALTN EMER, green", "Y ACCU, white", "G ACCU, white",
+            "MORE, grey", "Y SYS BRK, white", "NORM ALTN EMER, green",
+            "Left spoilers: retracted, amber", "Right spoilers: retracted, amber", "Nose gear: down, green; doors closed, green",
+            "Left main gear: down, green; door closed, green", "Right main gear: down, green; door closed, green",
+            "Brake pressure: 0 PSI, green", "Yellow accumulator: 3500 PSI, green", "Green accumulator: 3500 PSI, green",
             "Brake 12: hottest, amber",
             "Nose gear hydraulic supply: Y amber", "Nose wheel steering hydraulic supply: Y amber",
             "Left brakes hydraulic supply: Y ACCU green, G green", "Right brakes hydraulic supply: Y ACCU green, G green",
@@ -222,29 +237,29 @@ public class A350SdWheel1000PageTests
         Assert.Empty(unread.Seen);
     }
 
-    // A WHEEL draw that holds neither variant's brake numbers reads the gears' supplies, which both variants draw at the same places,
+    // A WHEEL draw that holds neither variant's brake numbers reads the gears, their supplies and the gauges, which both variants draw at the same places,
     // and no brake's supply or arc: those stand at places only a known variant gives.
     [Fact]
     public void A_draw_of_neither_variant_reads_no_brake_symbol()
     {
         var own = A350Fixtures.OwnOf("v2_sd_wheel_1000_hot.json", "EWD")!;
         var lost = own with { Texts = own.Texts!.Where(t => !(t.Text.Trim() == "12" && t.ColourName == "white")).ToList() };
-        Assert.Equal(new[]
+        Assert.Equal(A350SdWheelPageTests.Gauges("retracted, amber", "0 PSI", "3500 PSI").Concat(new[]
         {
             "Nose gear hydraulic supply: Y amber", "Nose wheel steering hydraulic supply: Y amber",
             "Left main gear hydraulic supply: G amber", "Right main gear hydraulic supply: G amber",
-        }, A350SdSymbols.Read("WHEEL", lost).Select(A350SdSymbols.Speak));
-        // The capture as drawn, its twelve numbers whole: the arc, the four gears' supplies and the two bogies' brakes.
-        Assert.Equal(7, A350SdSymbols.Read("WHEEL", own).Count);
+        }), A350SdSymbols.Read("WHEEL", lost).Select(A350SdSymbols.Speak));
+        // The capture as drawn, its twelve numbers whole: the eight gauges, the arc, the four gears' supplies and the two bogies' brakes.
+        Assert.Equal(15, A350SdSymbols.Read("WHEEL", own).Count);
         // The same of an A350-900's draw with one of its eight numbers gone: no pair of brakes' supply is read.
         var nine = A350Fixtures.OwnOf("v2_sd_wheel_apu.json", "EWD")!;
         Assert.Contains("Brakes 1 and 2 hydraulic supply: Y ACCU green", A350SdSymbols.Read("WHEEL", nine).Select(A350SdSymbols.Speak));
         var nineLost = nine with { Texts = nine.Texts!.Where(t => !(t.Text.Trim() == "8" && t.ColourName == "white")).ToList() };
-        Assert.Equal(new[]
+        Assert.Equal(A350SdWheelPageTests.Gauges("retracted, amber", "3400 PSI", "3500 PSI").Concat(new[]
         {
             "Nose gear hydraulic supply: Y amber", "Nose wheel steering hydraulic supply: Y amber",
             "Left main gear hydraulic supply: G amber", "Right main gear hydraulic supply: G amber",
-        }, A350SdSymbols.Read("WHEEL", nineLost).Select(A350SdSymbols.Speak));
+        }), A350SdSymbols.Read("WHEEL", nineLost).Select(A350SdSymbols.Speak));
     }
 
     // No WHEEL value is drawn with a decimal (the gauges' 1.8 and 3.5 are scale marks): the lines are the same whatever the culture.

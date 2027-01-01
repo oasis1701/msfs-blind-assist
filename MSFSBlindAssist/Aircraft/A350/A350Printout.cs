@@ -24,9 +24,9 @@ public static class A350Printout
     /// <summary>A printout's title: its first line up to the wide gap before its date ("FM ATC FLIGHT PLAN INITIALIZATION DATA").</summary>
     public static string Title(string? raw)
     {
-        string first = Text(raw).Split("\r\n")[0];
+        string first = Text(raw).Split("\r\n")[0].Trim();
         int gap = first.IndexOf("  ", StringComparison.Ordinal);
-        return (gap > 0 ? first[..gap] : first).Trim();
+        return gap > 0 ? first[..gap] : first;
     }
 
     /// <summary>The paper as a text box shows it: Windows line ends, no blank tail, and <see cref="Empty"/> for no paper.</summary>

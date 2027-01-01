@@ -78,6 +78,8 @@ public sealed class A350EcamAnnouncer
     /// <summary>The lines to speak for this read, in reading order, then any cleared (usually none).</summary>
     public IReadOnlyList<EcamSaid> Observe(A350EwdView view)
     {
+        // A procedure's grey DEACTIVATE is a line only while the cursor stands on it (A350Ewd.Read): moving the cursor says nothing here.
+        view = view with { Warning = view.Warning.Where(l => l.Cells is not [{ Text: "DEACTIVATE", Colour: "grey" }]).ToList() };
         var lines = view.Warning.Select(l => (Id: IdentityOf(l), Text: l.Spoken)).ToList();
         var memos = view.Warning.Where(IsMemo).Select(IdentityOf).ToHashSet();
         var memoColumn = view.Warning.Where(l => l.Cells.Count > 0 && l.Cells.All(A350Ewd.InMemoColumn)).Select(IdentityOf).ToHashSet();

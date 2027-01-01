@@ -29,4 +29,14 @@ public class A350RgbaTests
     [InlineData(1f, 0.467f, 0.914f)]
     public void The_a350s_soft_magentas_read_magenta(float r, float g, float b) =>
         Assert.Equal("magenta", A350Rgba.NameOf(new A350Rgba(r, g, b, 1)));
+
+    // The RMP's green (0.314, 0.725, 0.282: ILS ACTIVE, the datalink pages' values) is darker than the pure one and read as grey,
+    // the colour the same pages draw a key in that does nothing (0.3, 0.3, 0.3). Recorded on 2.0.0, 2026-12-24.
+    [Fact]
+    public void The_rmps_green_reads_green_and_its_grey_grey()
+    {
+        Assert.Equal("green", A350Rgba.NameOf(new A350Rgba(0.3137255f, 0.7254902f, 0.28235295f, 1)));
+        Assert.Equal("grey", A350Rgba.NameOf(new A350Rgba(0.3f, 0.3f, 0.3f, 1)));
+        Assert.Equal("green", A350Rgba.NameOf(new A350Rgba(0.463f, 1f, 0.463f, 1)));   // the ND's lowest terrain elevation
+    }
 }

@@ -60,6 +60,10 @@ new fixture before committing it all the same.
 Every OIS fixture is a capture of the 2.0.0 OIS, named `ois2_<page>_<state>` (the captain's side unless the name says `fo`); the 1.2.7 and
 1.2.8 captures are gone, and `fixtures.test.js` fails if a test reads one or one is left. The `fap_` fixtures above are the FAP's.
 
+The five Terml Chart fixtures `airports_empty`, `airports_set`, `airport_list`, `charts_noclips` and `charts_clip` hold the first
+officer's page of 2026-12-24 (`.charts-page`) in the frame (menu bar, hidden pages) of `ois2_termlchart_airport_open`; the page's
+event attributes are taken out, and the filled boxes' codes, which markup does not carry, are in their `value`.
+
 Captured on 2.0.0 with a chart and a message (2026-12-19, the captain's side, plan v2-07 fix round 2; an icon's
 `svg` is kept as an empty svg with its class and a `data-transform`, which is what names an icon key):
 
@@ -69,6 +73,11 @@ Captured on 2.0.0 with a chart and a message (2026-12-19, the captain's side, pl
 | ois2_termlchart_airport_open | TERML CHART, AIRPORT MANAGEMENT open: the FROM and TO rows, FROM active |
 | ois2_termlchart_clips_open | TERML CHART, CLIPS MANAGER open: two clips, the first active, the pager |
 | ois2_termlchart_charts_open | TERML CHART, the CHARTS panel: categories, available charts, clips, a pager under each column |
+| ois2_termlchart_airports_empty | TERML CHART, AIRPORT MANAGEMENT as a whole page: seven slots, none filled, the plan's airports for FROM, TO and ALTN |
+| ois2_termlchart_airports_set | the same with FROM OMDB and TO OTHH filled |
+| ois2_termlchart_airport_list | the list AIRPORT opens once airports are chosen, its title leading back into AIRPORT MANAGEMENT |
+| ois2_termlchart_charts_noclips | the CHARTS panel for OMDB, REF picked, no clip |
+| ois2_termlchart_charts_clip | the same after ADD CLIP |
 | ois2_enroute_icons | ENROUTE with its aircraft and day / night keys on |
 | ois2_aoc_inbox_message | AOC, INBOX with one message (LOADSHEET PRELIM 0153 DLH, new) |
 | ois2_aoc_message_open | AOC with that message open |

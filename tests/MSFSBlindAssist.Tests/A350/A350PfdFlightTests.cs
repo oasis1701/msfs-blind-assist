@@ -302,6 +302,31 @@ public class A350PfdFlightTests
         Assert.Equal(feet, A350Pfd.RadioAltitude(Own(side, state)));
     }
 
+    // The figure is drawn turned with the bank: at 16 degrees it stands 55 px aside (the ILS 34L intercept at OTHH, 2026-12-24), where it
+    // read as a bare "2040, green" and the aircraft had no radio altitude. Its own coordinates stay.
+    [Fact]
+    public void In_a_turn_the_radio_altitude_reads()
+    {
+        var level = Own("cpt", "alt_star_2000");
+        var turned = level with { Texts = level.Texts.Select(t => t is { LocalX: 359, LocalY: 574 } ? t with { X = t.X + 53, Y = t.Y - 7 } : t).ToList() };
+        Assert.NotEqual(level.Texts, turned.Texts);
+        var lines = A350Pfd.Read(turned);
+        Assert.Contains("Radio altitude: 2040, green", lines);
+        Assert.DoesNotContain("2040, green", lines);
+        Assert.Equal(2040, A350Pfd.RadioAltitude(turned));
+    }
+
+    // The same in a recording: 16 degrees of bank on the ILS 34L intercept at OTHH, 2026-12-24.
+    [Fact]
+    public void In_a_recorded_turn_the_radio_altitude_reads()
+    {
+        var pfd = A350Fixtures.OwnOf("v2_unit_inner_right_flight1_170.json", "PFD")!;
+        var lines = A350Pfd.Read(pfd);
+        Assert.Contains("Bank: 16 degrees right", lines);
+        Assert.Contains("Radio altitude: 2500, green", lines);
+        Assert.Equal(2500, A350Pfd.RadioAltitude(pfd));
+    }
+
     // Above 2500 ft no radio altitude is drawn; in a turn the pitch ladder's white labels cross its place and are none (a "20" read as
     // one said "Radio altitude: 20" and held the ND's waypoint call-outs as below 400 ft).
     [Theory]
@@ -399,11 +424,17 @@ public class A350PfdFlightTests
         "Speed: 215 knots",
         "VFE next: 255, amber",
         "Selected speed: 215, cyan",
+        "VMAX: 250, red",
+        "Short-term managed speed: 250, magenta",
         "Pitch: 3.5 degrees up",
         "Bank: wings level",
+        "Flight director: centered, green",
+        "Slip index: centered, yellow",
         "Altitude: 10000 feet, green",
         "Heading: 240",
         "Selected heading: 240, cyan",
+        "Track: 244, green",
+        "Landing gear: down and locked, green",
     };
 
     private static readonly string[] FlapsFull =
@@ -415,14 +446,22 @@ public class A350PfdFlightTests
         "Selected altitude: 2000, cyan",
         "Speed: 149 knots",
         "Selected speed: 145, cyan",
+        "VMAX: 186, red",
+        "V alpha prot: 114, amber",
+        "Short-term managed speed: above the scale, magenta",
+        "Speed trend: decreasing to 145 knots, yellow",
         "Pitch: 2.2 degrees up",
         "Bank: wings level",
+        "Flight director: centered, green",
+        "Slip index: centered, yellow",
         "Altitude: 1995 feet, green",
         "QNH: 995, cyan",
         "Radio altitude: 1850, green",
         "Heading: 318",
         "Selected heading: 318, cyan",
+        "Track: 322, green",
         "Flaps: FULL, green",
+        "Landing gear: down and locked, green",
     };
 
     [Theory]

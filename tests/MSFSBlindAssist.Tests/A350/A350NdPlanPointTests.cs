@@ -90,8 +90,8 @@ public class A350NdPlanPointTests
         {
             "Ground speed: 0, green", "True airspeed: ---, green", "Wind: ---/---, green", "Range rings: 20, 30, cyan",
             "To waypoint: 1150, white; track 064°, green; 2.8 NM, green", "Vertical display range: 0 10 20 30 40, cyan",
-            "Vertical display altitudes: 15000 10000 5000 0, white", "Waypoint 1150, white", "EDDB, white", "Runway 06R, white; BBI, cyan",
-            "TA ONLY, white", "TEBGO, green", "DB552 (ETP), green",
+            "Vertical display altitudes: 15000 10000 5000 0, white", "LS course: 064, magenta", "Waypoint 1150, white", "EDDB, white", "Runway 06R, white", "Navaid BBI, cyan",
+            "TA ONLY, white", "TEBGO, green",
         }, Read());
         // The sequenced capture: every line as before the task but the point's ("1150, green" then) and the runway's ident ("06R, white"
         // then), the range rings 2.5 to 10 too.
@@ -99,8 +99,8 @@ public class A350NdPlanPointTests
         {
             "Ground speed: 0, green", "True airspeed: ---, green", "Wind: ---/---, green", "Range rings: 5, 7.5, cyan",
             "To waypoint: DB552, white; track 244°, green; 12.8 NM, green", "Vertical display range: 0 2.5 5 7.5 10, cyan",
-            "Vertical display altitudes: FL 30 20 10 0, white", "Vertical display: VIEW ALONG ACFT TRK, white", "Selected heading: 063, cyan",
-            "Waypoint 1150, green", "EDDB, white", "Runway 06R, white", "BBI, cyan", "TA ONLY, white", "NAV PRIMARY, white",
+            "Vertical display altitudes: FL 30 20 10 0, white", "Vertical display: VIEW ALONG ACFT TRK, white", "Selected heading: 063, cyan", "LS course: 064, magenta",
+            "Waypoint 1150, green", "EDDB, white", "Runway 06R, white", "Navaid BBI, cyan", "TA ONLY, white", "NAV PRIMARY, white",
         }, ReadSequenced());
         // The same label with its symbol taken away keeps its plain reading, though its digits are the TO waypoint's name (F3's review,
         // Minor 1: a constraint figure or a ring's number equal to a plan point's name is no waypoint).
@@ -115,12 +115,13 @@ public class A350NdPlanPointTests
 
     // The second flight's departure from EDHI 05 names its first point "500" (v2_pfd_cpt_flight2_ready_for_takeoff, the TO waypoint): on
     // the map the symbol's middle is 13 px left of and 15 px above the label, in the vertical display 7 px left of and 16 px above the
-    // label. Both read as the waypoint they are, as they did while the TO waypoint's name was the proof.
+    // label. Both read as the waypoint they are, the vertical display's on its two scales.
     [Fact]
     public void A_plan_point_named_by_digits_in_the_vertical_display_is_read_as_a_waypoint()
     {
         var lines = ReadReadyForTakeoff();
-        Assert.Equal(2, lines.Count(l => l == "Waypoint 500, white"));
+        Assert.Single(lines, l => l == "Waypoint 500, white");
+        Assert.Contains("Vertical display: 500, white: 1.5 NM, 1000 feet; at or above 500 feet, magenta", lines);
         Assert.DoesNotContain("500, white", lines);
     }
 
@@ -142,7 +143,7 @@ public class A350NdPlanPointTests
         Assert.Single(own.Shapes!, TebgoSymbol);
         var white = own with { Shapes = own.Shapes!.Select(s => TebgoSymbol(s) ? s with { Colour = new A350Rgba(1, 1, 1, 1) } : s).ToList() };
         var lines = A350GroundDisplays.ReadNd(white);
-        Assert.Contains("Circled 2, white", lines);
+        Assert.Contains("Flaps 2 point, white", lines);
         Assert.Contains("TEBGO, green", lines);
         Assert.DoesNotContain(lines, l => l.Contains("Waypoint 2", StringComparison.Ordinal));
     }

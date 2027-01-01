@@ -113,5 +113,35 @@ test('a viewer key is pressed as the tablet\'s own', () => {
   assert.strictEqual(A.clickElement(byKey(els, 'charts-key:Rotate left').idx), 'unavailable');
 });
 
-test('the chart list of an airport', { skip: 'needs a capture: the tablet\'s Terminal Charts with an airport\'s chart list loaded' }, () => {});
 test('a multi-page chart reads page n of m', { skip: 'needs a capture: a multi-page chart open on the tablet' }, () => {});
+
+// A chart's row as the tablet draws it (OMDB and OTHH, live 2026-12-25), made by hand from its markup.
+const chartRow = (id, name, number, cls) => '<div class="charts-chart-item ' + (cls || '') + '" data-id="' + id + '" data-category="apt"><div class="charts-chart-item__description">' +
+  '<div class="charts-chart-item__description-category"></div><div class="charts-chart-item__description-info"><p class="charts-chart-item__description-name">' + name +
+  '</p><p class="charts-chart-item__description-index">' + number + '</p></div></div><div class="charts-chart-item__pin"><svg class="icon-pin"></svg></div></div>';
+const withRows = (sel, inner, rows) => w => {
+  const box = w.document.querySelector(sel);
+  (inner ? box.querySelector(inner) : box).innerHTML = rows.join('');
+  for (const n of [box, ...box.querySelectorAll('*')]) n.removeAttribute('data-vis');
+  box.classList.remove('hidden');
+};
+
+test('the pins box reads its title and its charts while it is open, name and number apart', () => {
+  const { els } = open('efb_charts_terminal', withRows('.charts-pins-box', '.charts-pins-box__rows',
+    [chartRow('OTHH213', 'OTHH ILS RWY 34L', '21-3', 'pinned selected'), chartRow('OMDB109', 'OMDB AIRPORT', '10-9', 'pinned')]));
+  const at = els.findIndex(e => e.text === 'PINS');
+  assert.deepStrictEqual(els.slice(at).map(e => [e.kind, e.text]), [['heading', 'PINS'],
+    ['button', 'OTHH ILS RWY 34L 21-3 (selected)'], ['button', 'Pin OTHH ILS RWY 34L 21-3, on'], ['button', 'OMDB AIRPORT 10-9'], ['button', 'Pin OMDB AIRPORT 10-9, on']]);
+});
+
+test('a chart is opened by a press on its description, the only part the tablet answers, and pinned by its pin', () => {
+  const { A, window, els } = open('efb_charts_terminal', withRows('.charts-sidebar__charts-body', '', [chartRow('OMDB101P', 'AIRPORT BRIEFING (GEN)', '10-1P')]));
+  const hits = [];
+  window.document.querySelector('.charts-chart-item').addEventListener('click', ev => hits.push(ev.target.className));
+  for (const t of ['AIRPORT BRIEFING (GEN) 10-1P', 'Pin AIRPORT BRIEFING (GEN) 10-1P, off']) {
+    const el = els.find(e => e.text === t);
+    assert.ok(el && el.announceChange, t);
+    assert.strictEqual(A.clickElement(el.idx), 'ok');
+  }
+  assert.deepStrictEqual(hits, ['charts-chart-item__description', 'charts-chart-item__pin']);
+});

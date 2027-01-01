@@ -16,6 +16,9 @@ public static class A350RadioCallouts
     public static string ActiveKey(int vhf) => $"A350_COM_ACTIVE_{vhf}";
     public static string StandbyKey(int vhf) => $"A350_COM_STANDBY_{vhf}";
 
+    /// <summary>The rows of an RMP's line 1 to 3: its active and its standby frequency, none for VHF 3 (no mirror).</summary>
+    public static IReadOnlyList<string> KeysOf(int vhf) => vhf > 2 ? Array.Empty<string>() : new[] { ActiveKey(vhf), StandbyKey(vhf) };
+
     /// <summary>Every row: its key, the sim variable, its Ctrl+M label and the unit it is read in.</summary>
     public static readonly IReadOnlyList<(string Key, string Var, string Label, string Units)> Rows = new[]
     {

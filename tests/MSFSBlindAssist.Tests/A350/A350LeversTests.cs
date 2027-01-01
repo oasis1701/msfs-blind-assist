@@ -141,11 +141,14 @@ public class A350LeversTests
 
     // Review 2026-10-29: the SD shows CRUISE (page 13) by itself in cruise, and STS with nothing to show brings it up, but
     // 13 was no word of the row's, so every flight heard "System display page: 13.0" ("13,0" under de-DE). It is said
-    // "Cruise", and never offered as a pick: no ECP key selects it.
+    // "Cruise", and never offered as a pick: no ECP key selects it. C/B (15) likewise (live at OMDB, 2026-12-24: "15.0"): only the ALL
+    // key reaches it, stepping past VIDEO, and no key of its own could be pressed for a pick.
     [Theory]
-    [InlineData("en-US")]
-    [InlineData("de-DE")]
-    public void The_cruise_page_is_said_by_name_but_never_offered(string culture)
+    [InlineData("en-US", 13, "Cruise")]
+    [InlineData("de-DE", 13, "Cruise")]
+    [InlineData("en-US", 15, "C/B")]
+    [InlineData("de-DE", 15, "C/B")]
+    public void A_page_with_no_key_of_its_own_is_said_by_name_but_never_offered(string culture, double page, string word)
     {
         var def = new MSFSBlindAssist.Aircraft.IniBuildsA350Definition();
         var row = def.GetVariables()["A350_SD_PAGE"];
@@ -153,12 +156,22 @@ public class A350LeversTests
         try
         {
             System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(culture);
-            Assert.Equal("System display page: Cruise",
-                new MSFSBlindAssist.SimConnect.SimConnectManager(IntPtr.Zero).FormatVariableValue("A350_SD_PAGE", row, 13));
+            Assert.Equal("System display page: " + word,
+                new MSFSBlindAssist.SimConnect.SimConnectManager(IntPtr.Zero).FormatVariableValue("A350_SD_PAGE", row, page));
         }
         finally { System.Globalization.CultureInfo.CurrentCulture = old; }
-        Assert.DoesNotContain(13.0, row.ValueDescriptions.Keys);
+        Assert.DoesNotContain(page, row.ValueDescriptions.Keys);
     }
+
+    // Live 2026-12-26: 0, no page, came while a flight was left and the next one loaded: "System display page: 0.0". The aircraft's
+    // own page follows seconds later and is said.
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(17, true)]
+    [InlineData(11, false)]   // left to MainForm, which says "System display page: Door"
+    [InlineData(13, false)]
+    public void A_number_that_names_no_page_is_not_said(double page, bool silent) =>
+        Assert.Equal(silent, new MSFSBlindAssist.Aircraft.IniBuildsA350Definition().ProcessSimVarUpdate("A350_SD_PAGE", page, new SpeechCapture()));
 
     /// <summary>The pitch trim switches trim the THS while held, each alone or both together (live 2026-10-27): two
     /// nudges move both together, never a combo left trimming.</summary>

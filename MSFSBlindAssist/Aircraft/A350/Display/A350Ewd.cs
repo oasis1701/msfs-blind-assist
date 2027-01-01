@@ -21,10 +21,17 @@ public sealed record EcamLine(IReadOnlyList<DrawnCell> Cells, float Y, bool Sele
 /// <param name="EngineDark">The engine and warning display (the engine block, the SD page and the permanent data) is dark while
 /// the other reads (the unit's two displays are dark apart, plan v2-01 fix round 1).</param>
 /// <param name="WarningDark">The system display (the warning display and the mailbox) is dark while the other reads.</param>
+/// <param name="PageMenu">The line of the page menu drawn over the permanent data (<see cref="A350SdPageMenu"/>); null while none is
+/// up. The permanent data are then only what it leaves in sight.</param>
+/// <param name="MoreAbove">The warning display's green up arrow: a procedure too long for it has lines above the first one shown.</param>
+/// <param name="MoreBelow">Its green down arrow: lines below the last one shown.</param>
+/// <param name="EngineFrames">The frame the engine display draws round one engine's THR and EGT gauges, a line each
+/// (<see cref="A350Ewd.EngineFrameLines"/>); null or empty with none.</param>
 public sealed record A350EwdView(
     IReadOnlyList<IReadOnlyList<DrawnCell>> Engine, IReadOnlyList<EcamLine> Warning,
     IReadOnlyList<IReadOnlyList<DrawnCell>> SystemDisplay, IReadOnlyList<IReadOnlyList<DrawnCell>> PermanentData,
-    bool Powered, bool EngineDark = false, bool WarningDark = false);
+    bool Powered, bool EngineDark = false, bool WarningDark = false, string? PageMenu = null, bool MoreAbove = false, bool MoreBelow = false,
+    IReadOnlyList<string>? EngineFrames = null);
 
 /// <summary>Turns a draw of the center upper unit into an <see cref="A350EwdView"/> (pure): each of its two displays in its own
 /// coordinates (<see cref="Read"/>), a record belonging to a display by its <c>Display</c>, from a whole unit's capture or from its two
@@ -39,6 +46,7 @@ public static class A350Ewd
 
     /// <summary>A waiting alert's "..." stands about 40 px under its title (live 2.0.0, 2026-12-19): within this it is the title's.</summary>
     private const float MoreBelowReach = 50;
+    private const float CursorMinWidth = 60;   // YES's box, the narrowest, is 138 wide
     /// <summary>A row's glyphs sit above its baseline: about the ECAM font's height.</summary>
     private const float GlyphHeight = 22;
 
@@ -90,14 +98,33 @@ public static class A350Ewd
             sd == null ? Array.Empty<EcamLine>()
                 : WarningLines(sd.Texts, sd.Frames, A350DrawLayout.CtrWarningDisplay),
             ewd == null ? none : A350DrawLayout.Rows(A350DrawLayout.Region(ewdTexts, A350DrawLayout.SystemPage)),
-            ewd == null ? none : OwnPermanentData(ewd),
+            ewd == null ? none : A350DrawLayout.Rows(A350SdPageMenu.InSight(A350DrawLayout.Region(ewdTexts, A350DrawLayout.CtrPermanentData))),
             ewdTexts.Concat(sd?.Texts ?? Array.Empty<DrawnText>()).Any(t => !string.IsNullOrWhiteSpace(t.Text)),
-            EngineDark: ewd == null, WarningDark: sd == null);
+            EngineDark: ewd == null, WarningDark: sd == null, PageMenu: ewd == null ? null : A350SdPageMenu.Line(ewd),
+            MoreAbove: Arrow(sd, 309), MoreBelow: Arrow(sd, 969), EngineFrames: ewd == null ? null : EngineFrameLines(ewd));
     }
 
-    /// <summary>The permanent data line's rows of the engine and warning display's own capture (the gross weight read-out's).</summary>
+    /// <summary>The frame round one engine's THR and EGT gauges on the engine display (own coordinates: x 31 to 369 for engine 1, 447 to
+    /// 785 for engine 2, y 47 to 256): amber while an alert names that engine (vibration, a failure), white while it starts. Said with the
+    /// words of the frame the SD's ENG page draws at the same moments (<see cref="A350SdSymbols"/>). Another colour is not named.</summary>
+    internal static IReadOnlyList<string> EngineFrameLines(A350DrawCapture ewd) =>
+        (ewd.Shapes ?? Array.Empty<DrawnShape>())
+            .Where(s => s.Kind == "stroke" && Math.Abs(s.Y0 - 47) <= 4 && Math.Abs(s.Y1 - 256) <= 4 && Math.Abs(s.X1 - s.X0 - 338) <= 6)
+            .Select(s => (Engine: Math.Abs(s.X0 - 31) <= 4 ? 1 : Math.Abs(s.X0 - 447) <= 4 ? 2 : 0, Colour: A350Rgba.NameOf(s.Colour)))
+            .Where(f => f.Engine > 0 && f.Colour is "amber" or "white").Distinct().OrderBy(f => f.Engine)
+            .Select(f => f.Colour == "amber" ? $"Engine {f.Engine} alert frame: amber" : $"Engine {f.Engine} start sequence: in progress, white")
+            .ToList();
+
+    /// <summary>Whether the warning display's left edge holds its green arrow with its top at <paramref name="top"/>: 30 by 36 px at own x 23,
+    /// up at y 309 beside the title, down at y 969 (HYD G+Y SYS PRESS LO with four pumps failed, OTHH 2026-12-25, against the cockpit).</summary>
+    private static bool Arrow(A350DrawCapture? sd, float top) => sd?.Shapes is { } shapes && shapes.Any(s => s.Kind == "fill"
+        && A350Rgba.NameOf(s.Colour) == "green" && Math.Abs(s.X0 - 23) <= 3 && Math.Abs(s.X1 - 53) <= 3 && Math.Abs(s.Y0 - top) <= 3);
+
+    /// <summary>The permanent data line's rows of the engine and warning display's own capture, for the gross weight read-out: what the
+    /// draw holds, also under the page menu (<see cref="A350SdPageMenu"/>), whose labels are left out. The read-out answers a question
+    /// about the figure; what the screen shows of the line is <see cref="Read"/>'s.</summary>
     public static IReadOnlyList<IReadOnlyList<DrawnCell>> OwnPermanentData(A350DrawCapture engineWarning) =>
-        A350DrawLayout.Rows(A350DrawLayout.Region(engineWarning.Texts, A350DrawLayout.CtrPermanentData));
+        A350DrawLayout.Rows(A350SdPageMenu.WithoutLabels(A350DrawLayout.Region(engineWarning.Texts, A350DrawLayout.CtrPermanentData)));
 
     /// <summary>The system display's own capture, in its own coordinates, which the mailbox reader (<see cref="A350Mailbox"/>) reads;
     /// null when the draw holds no system display.</summary>
@@ -168,7 +195,9 @@ public static class A350Ewd
             int row = RowOf(f);
             if (row < 0) continue;
             string colour = A350Rgba.NameOf(f.Colour);
-            if (f.Wide && colour == "cyan") { selected.Add(row); cursors[row] = f; }
+            // The cursor: cyan on the next action, white once the wheel has moved it elsewhere (OTHH, 2026-12-25: FOR LDG: FLAP LVR 3 boxed
+            // white read as nothing selected). The display's scroll bar is a white frame too, 20 px wide and as tall as the list.
+            if (f.Wide && colour is "cyan" or "white" && f.W >= CursorMinWidth) { selected.Add(row); cursors[row] = f; }
             else if (!f.Wide && f.W < 30 && f.H < 30)   // an action box (15 x 20)
                 boxes[row] = colour == "cyan" ? EcamBox.ToDo : EcamBox.Done;
         }
@@ -229,11 +258,26 @@ public static class A350Ewd
                     ? (left[0].X >= cursor.X && left[0].X <= cursor.X + cursor.W ? "YES"
                         : right[0].X >= cursor.X && right[0].X <= cursor.X + cursor.W ? "NO" : null)
                     : null;
+                // Answered: the ECAM greys the answer not given (PRIM RESET SUCCESSFUL ?, OTHH 2026-12-25: YES white, NO grey).
+                if (choice == null && (left[0].Colour == "grey") != (right[0].Colour == "grey"))
+                {
+                    var answer = left[0].Colour == "grey" ? right[0] : left[0];
+                    main.Add(new EcamLine(new[] { answer with { Text = "Answered " + answer.Text } }, left[0].Y, selected.Contains(i), EcamBox.None));
+                    continue;
+                }
                 main.Add(new EcamLine(new[] { left[0], left[0] with { Text = "or" }, right[0] }, left[0].Y, selected.Contains(i), EcamBox.None, choice));
                 continue;
             }
-            if (left.Count > 0) main.Add(new EcamLine(left, left[0].Y, selected.Contains(i), boxes.GetValueOrDefault(i, EcamBox.None)));
-            if (right.Count > 0) memos.Add(new EcamLine(right, right[0].Y, false, EcamBox.None));
+            // A procedure from ABN PROC (OTHH 2026-12-26): "ACTIVATE..." white with "DEACTIVATE..." grey beside it, the choice not
+            // given, and at its end a cyan DEACTIVATE above CLEAR. Both are the procedure's own, no memos. The wheel turned up onto the
+            // first row boxes DEACTIVATE, and C/L then cancels the procedure (in flight, 2026-12-26): there it is the line selected.
+            bool isDeactivate = right is [{ Text: "DEACTIVATE" }];
+            bool onRight = isDeactivate && cursors.TryGetValue(i, out var box) && right[0].X >= box.X && right[0].X <= box.X + box.W
+                && left.All(c => c.X < box.X);
+            if (isDeactivate && !onRight && left is [{ Text: "ACTIVATE" } activate] && right[0].Colour == "grey" && activate.Colour != "grey") right.Clear();
+            if (left.Count > 0) main.Add(new EcamLine(left, left[0].Y, selected.Contains(i) && !onRight, boxes.GetValueOrDefault(i, EcamBox.None)));
+            if (isDeactivate && right.Count > 0) main.Add(new EcamLine(right, right[0].Y, onRight || (left.Count == 0 && selected.Contains(i)), EcamBox.None));
+            else if (right.Count > 0) memos.Add(new EcamLine(right, right[0].Y, false, EcamBox.None));
         }
         // With a LIMITATIONS block: what the main column holds above it, the block, the memos, then the main column under
         // the block (STS, at the bottom).

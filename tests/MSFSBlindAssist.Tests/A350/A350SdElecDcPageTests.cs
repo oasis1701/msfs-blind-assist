@@ -38,6 +38,8 @@ public class A350SdElecDcPageTests
             "TR 1 voltage: 27 V, green", "TR EMER 1 voltage: 28 V, green", "TR EMER 2 voltage: 29 V, green", "TR 2 voltage: 29 V, green",
             "TR 1 current: 50 A, green", "TR EMER 1 current: 49 A, green", "TR EMER 2 current: 75 A, green", "TR 2 current: 32 A, green",
             "AC 1A, white", "AC EMER 1, white", "AC EMER 2, white", "AC 2A, white",
+            "BAT 1: charging, green", "BAT EMER 1: charging, green", "BAT EMER 2: charging, green", "BAT 2: charging, green",
+            "TR 1 feed: normal, white", "TR EMER 1 feed: normal, white", "TR EMER 2 feed: normal, white",
             "TR 2 feed: normal, white",
         }, Dc("eldc_apu"));
     }
@@ -58,6 +60,8 @@ public class A350SdElecDcPageTests
             "TR 1 voltage: 27 V, green", "TR EMER 1 voltage: 28 V, green", "TR EMER 2 voltage: 29 V, green", "TR 2 voltage: 0 V, amber",
             "TR 1 current: 36 A, green", "TR EMER 1 current: 35 A, green", "TR EMER 2 current: 62 A, green", "TR 2 current: 0 A, green",
             "AC 1A, white", "AC EMER 1, white", "AC EMER 2, white", "AC 2A, amber",
+            "BAT EMER 1: charging, green", "BAT EMER 2: charging, green", "TR 1 feed: normal, white", "TR EMER 1 feed: normal, white",
+            "TR EMER 2 feed: normal, white",
             "TR 2 feed: fault, amber",
         }, Dc("eldc_switched"));
     }
@@ -77,35 +81,41 @@ public class A350SdElecDcPageTests
             "TR 1 voltage: 27 V, green", "TR EMER 1 voltage: 28 V, green", "TR EMER 2 voltage: 29 V, green", "TR 2 voltage: 29 V, green",
             "TR 1 current: 39 A, green", "TR EMER 1 current: 44 A, green", "TR EMER 2 current: 70 A, green", "TR 2 current: 25 A, green",
             "AC 1A, white", "AC EMER 1, white", "AC EMER 2, white", "AC 2A, white",
-            "TR 2 feed: normal, white",
+            "BAT 1: charging, green", "BAT EMER 1: charging, green", "BAT 2: charging, green",
+            "TR 1 feed: normal, white", "TR EMER 1 feed: normal, white", "TR EMER 2 feed: normal, white", "TR 2 feed: normal, white",
         };
         Assert.Equal(expected, Dc("eldc_ext_on"));
         Assert.Equal(expected, Dc("eldc_ext_avail"));
     }
 
-    // TR 2's feed (708, 861): white in v2_sd_eldc_apu, amber in _switched. The small green rings over the batteries (89, 264, 558 and 733,
-    // 472) are drawn only where the battery's current is above 0 A (BAT 2's not in _switched at 0 A with only battery 1 off; BAT EMER 2's
-    // not in _engines or _ext_on at 0 A, its battery still on; BAT EMER 1's in every capture, never at 0 A). No capture has a battery
-    // discharging, so whether a ring means charging, current flowing or connected is not known: no line is said for one, in any capture.
-    // Unproven too: the TR 1, TR EMER 1 and TR EMER 2 feeds (110, 294 and 525, 861), drawn alike in every capture.
+    // TR 2's feed (708, 861): white in v2_sd_eldc_apu, amber in _switched; the other three alike in every capture but _batteries, amber
+    // there. A battery's ring is green while its current is above 0 A, so it charges, and not drawn at 0 A; amber while it feeds
+    // (v2_sd_eldc_batteries, 2026-12-25). Each capture's rings are the batteries' whose own current says so.
     [Theory]
-    [InlineData("eldc_apu", "TR 2 feed: normal, white")]
-    [InlineData("eldc_switched", "TR 2 feed: fault, amber")]
-    [InlineData("eldc_engines", "TR 2 feed: normal, white")]
-    [InlineData("eldc_gen1a_fault", "TR 2 feed: normal, white")]
-    [InlineData("eldc_eng1_only", "TR 2 feed: normal, white")]
-    [InlineData("eldc_eng2_only", "TR 2 feed: normal, white")]
-    [InlineData("eldc_ext_avail", "TR 2 feed: normal, white")]
-    [InlineData("eldc_ext_on", "TR 2 feed: normal, white")]
-    public void Only_tr_2s_feed_is_said_and_no_battery_ring(string fixture, string feed)
+    [InlineData("eldc_apu", "normal, white")]
+    [InlineData("eldc_switched", "fault, amber")]
+    [InlineData("eldc_engines", "normal, white")]
+    [InlineData("eldc_gen1a_fault", "normal, white")]
+    [InlineData("eldc_eng1_only", "normal, white")]
+    [InlineData("eldc_eng2_only", "normal, white")]
+    [InlineData("eldc_ext_avail", "normal, white")]
+    [InlineData("eldc_ext_on", "normal, white")]
+    [InlineData("eldc_batteries", "fault, amber")]
+    public void The_feeds_read_and_a_batterys_ring_says_what_its_current_does(string fixture, string tr2)
     {
         using var unread = A350SdSymbols.WatchUnread();
         var lines = Dc(fixture);
-        Assert.Equal(new[] { feed }, lines.Where(l => l.Contains(" feed: ", StringComparison.Ordinal)));
-        // A battery's lines are its name, its voltage, its current and its OFF: nothing else, no ring.
-        Assert.All(lines.Where(l => l.StartsWith("BAT ", StringComparison.Ordinal)), l => Assert.Matches(
-            @"^BAT (EMER )?\d(, (white|amber)| voltage: \d+ V, \w+| current: \d+ A, \w+|: OFF, white)$", l));
-        Assert.DoesNotContain(lines, l => l.Contains("contactor", StringComparison.OrdinalIgnoreCase));
+        string others = fixture == "eldc_batteries" ? "fault, amber" : "normal, white";
+        Assert.Equal(new[] { $"TR 1 feed: {others}", $"TR EMER 1 feed: {others}", $"TR EMER 2 feed: {others}", $"TR 2 feed: {tr2}" },
+            lines.Where(l => l.Contains(" feed: ", StringComparison.Ordinal)));
+        foreach (var battery in new[] { "BAT 1", "BAT EMER 1", "BAT EMER 2", "BAT 2" })
+        {
+            var current = lines.FirstOrDefault(l => l.StartsWith(battery + " current: ", StringComparison.Ordinal));
+            int amps = current == null ? 0 : int.Parse(current.Split(' ')[^3], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+            string? ring = amps > 0 ? "charging, green" : amps < 0 ? "discharging, amber" : null;
+            Assert.Equal(ring == null ? Array.Empty<string>() : new[] { $"{battery}: {ring}" },
+                lines.Where(l => l.StartsWith(battery + ": ", StringComparison.Ordinal) && !l.Contains(": OFF", StringComparison.Ordinal)));
+        }
         Assert.Empty(unread.Seen);
     }
 

@@ -90,22 +90,22 @@ public class A350WaypointCalloutTests
         Assert.Null(Read(fresh, "DB403"));   // the first agreed read of all is a baseline too
     }
 
-    /// <summary>Why a test of the TO waypoint as an ND draws it waits (fix round 1 of plan v2-04 Task 5): no 2.0.0 capture has a flight
-    /// plan yet. The names below are the 1.2.8 flight's, kept until those captures replace them.</summary>
-    internal const string NeedsFlightPlan = "needs a 2.0.0 capture: a flight plan with a TO waypoint (ND, stand and in flight)";
-
-    [Fact(Skip = NeedsFlightPlan)]
+    // The flight OMDB to OTHH (2026-12-24): lined up, the climb and the arrival.
+    [Fact]
     public void The_name_is_read_from_the_nd_as_drawn()
     {
-        Assert.Equal("BI614", A350GroundDisplays.ToWaypointName(Nd("v2_nd_cpt_flight_plan_stand")));
-        Assert.Equal("BI614", A350GroundDisplays.ToWaypointName(Nd("v2_nd_fo_flight_plan_stand")));
-        Assert.Equal("BI614", A350GroundDisplays.ToWaypointName(Nd("v2_pfd_cpt_flight_plan_climb")));
-        Assert.Equal("DB403", A350GroundDisplays.ToWaypointName(Nd("v2_pfd_cpt_flight_plan_arrival")));
+        Assert.Equal("460", A350GroundDisplays.ToWaypointName(Nd("v2_nd_navaid_min")));
+        Assert.Equal("DB570", A350GroundDisplays.ToWaypointName(ToFirst()));
+        Assert.Equal("DB586", A350GroundDisplays.ToWaypointName(ToNext()));
+        Assert.Equal("EGNUG", A350GroundDisplays.ToWaypointName(Nd("v2_unit_inner_left_flight1_170")));
     }
 
     /// <summary>The captures of a lit ND that do hold a flight plan, its TO waypoint drawn: the departure from EDDB 06R, TO "1150"
-    /// (plan v2-04 Task F3), and the same plan once "1150" was sequenced, TO DB552 (Task F3b; <see cref="A350NdPlanPointTests"/>).</summary>
-    private static readonly string[] WithAFlightPlan = { "v2_nd_cpt_departure_plan_point_1150", "v2_nd_cpt_sequenced_plan_point_1150" };
+    /// (plan v2-04 Task F3), and the same plan once "1150" was sequenced, TO DB552 (Task F3b; <see cref="A350NdPlanPointTests"/>), and lined up at Dubai for OTHH (2026-12-24).</summary>
+    private static readonly string[] WithAFlightPlan = { "v2_nd_cpt_departure_plan_point_1150", "v2_nd_cpt_sequenced_plan_point_1150", "v2_nd_navaid_min", "v2_nd_navaid_min_rose", "v2_nd_time_marker", "v2_nd_arc_wpt_menu", "v2_nd_chrono_running", "v2_nd_chrono_1h30", "v2_nd_cpt_doh_plan_40",
+        "v2_nd_fo_dirto_panel", "v2_nd_fo_dirto_list", "v2_nd_fo_dirto_abeam", "v2_nd_fo_dirto_crsin", "v2_nd_fo_dirto_crsout",
+        "v2_nd_tmpy_route", "v2_nd_arc40_gate_pred", "v2_nd_plan160_gate", "v2_nd_plan320_gate", "v2_nd_plan320_dest", "v2_nd_plan80_dest",
+        "v2_nd_plan40_dest", "v2_nd_plan20_dest", "v2_nd_plan10_dest", "v2_nd_traffic_behind_vd" };
 
     /// <summary>Every 2.0.0 capture of a lit ND today without a flight plan: the v2_nd_ ones on the stand and every in-flight unit's.</summary>
     public static TheoryData<string> CapturesWithoutAFlightPlan()
@@ -137,10 +137,10 @@ public class A350WaypointCalloutTests
 
     private static A350DrawCapture Pfd(string fixture) => A350Fixtures.OwnOf(fixture + ".json", "PFD")!;
 
-    /// <summary>A flight plan's TO waypoint on the stand and, sequenced, the next: captures still to come (<see cref="NeedsFlightPlan"/>).</summary>
-    private static A350DrawCapture ToFirst() => Nd("v2_nd_cpt_flight_plan_stand");
+    /// <summary>The climb out of OMDB (2026-12-24): TO DB570 and, sequenced, TO DB586.</summary>
+    private static A350DrawCapture ToFirst() => Nd("v2_unit_inner_left_flight1_066");
 
-    private static A350DrawCapture ToNext() => Nd("v2_nd_cpt_flight_plan_sequenced");
+    private static A350DrawCapture ToNext() => Nd("v2_unit_inner_left_flight1_076");
 
     // Plan 08's flight (2026-11-03): the owner wants it quiet on the ground and in the flare. The threshold sequenced the TO waypoint to the
     // missed approach's IKONA as the flare began, and it was said. Below 400 ft (the A350's LAND mode height) a change is held: a landing
@@ -186,18 +186,18 @@ public class A350WaypointCalloutTests
     private static A350DrawCapture WithRadioAltitude(string feet)
     {
         var pfd = Pfd("v2_pfd_cpt_flight_level_10000");
-        var ra = new DrawnText(feet, 359, 580, 359, 580, 0, A350Rgba.Of("green")) { Display = pfd.Texts[0].Display };
+        var ra = new DrawnText(feet, 359, 574, 359, 574, 0, A350Rgba.Of("green")) { Display = pfd.Texts[0].Display };
         return pfd with { Texts = pfd.Texts.Append(ra).ToList() };
     }
 
-    [Fact(Skip = NeedsFlightPlan)]
+    [Fact]
     public void On_the_ground_the_definition_says_no_waypoint()
     {
         var ground = Pfd("v2_pfd_cpt_ground");
         Assert.Empty(Fly(false, airborne: false, (ToFirst(), ground), (ToFirst(), ground), (ToNext(), ground), (ToNext(), ground)));
     }
 
-    [Fact(Skip = NeedsFlightPlan)]
+    [Fact]
     public void In_the_flare_the_definition_says_no_waypoint()
     {
         var flare = WithRadioAltitude("40");
@@ -208,7 +208,7 @@ public class A350WaypointCalloutTests
     private static string Sentence(A350DrawCapture nd) => A350Hotkeys.NextWaypoint(
         A350GroundDisplays.ReadNd(nd).First(l => l.StartsWith("To waypoint: ", StringComparison.Ordinal)));
 
-    [Fact(Skip = NeedsFlightPlan)]
+    [Fact]
     public void Above_400_feet_the_definition_still_speaks()
     {
         var final = WithRadioAltitude("450");
@@ -222,7 +222,7 @@ public class A350WaypointCalloutTests
         Assert.Null(A350Pfd.RadioAltitude(Pfd("v2_pfd_cpt_flight_level_10000")));   // above 2500 ft none is drawn
     }
 
-    [Fact(Skip = NeedsFlightPlan)]
+    [Fact]
     public void The_definition_says_the_captains_next_waypoint()
     {
         var said = Assert.Single(Fly(false, ToFirst(), ToFirst(), ToNext(), ToNext()));
@@ -231,16 +231,15 @@ public class A350WaypointCalloutTests
     }
 
     // The climb's capture, said: every part of the TO box in Ctrl+W's words (the fixture's line is pinned by A350HotkeyWordingTests).
-    [Fact(Skip = NeedsFlightPlan)]
+    [Fact]
     public void The_definition_says_the_distance_and_time_as_drawn()
     {
-        Assert.Equal(new[] { "Next waypoint BI614, 6.2 nautical miles, 07:20" }, Fly(false,
-            Nd("v2_pfd_cpt_flight_plan_arrival"), Nd("v2_pfd_cpt_flight_plan_arrival"), Nd("v2_pfd_cpt_flight_plan_climb"), Nd("v2_pfd_cpt_flight_plan_climb")));
+        Assert.Equal(new[] { "Next waypoint DB586, 6.7 nautical miles, 12:09" }, Fly(false, ToFirst(), ToFirst(), ToNext(), ToNext()));
     }
 
     // Plan 01's condition for the seam's body (plan 21): once the definition is disposed (the aircraft switched), a draw the monitor
     // still hands in says nothing.
-    [Fact(Skip = NeedsFlightPlan)]
+    [Fact]
     public void A_disposed_definition_says_no_waypoint()
     {
         var def = new IniBuildsA350Definition();
@@ -254,7 +253,7 @@ public class A350WaypointCalloutTests
         Assert.Empty(said);
     }
 
-    [Fact(Skip = NeedsFlightPlan)]
+    [Fact]
     public void A_muted_row_says_nothing()
     {
         Assert.Empty(Fly(true, ToFirst(), ToFirst(), ToNext(), ToNext()));

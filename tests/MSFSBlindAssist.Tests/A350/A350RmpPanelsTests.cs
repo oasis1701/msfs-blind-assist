@@ -134,7 +134,7 @@ public class A350RmpPanelsTests
         Assert.Equal(new[]
         {
             "VHF 1 active frequency", "VHF 1 standby frequency", "VHF 2 active frequency", "VHF 2 standby frequency",
-            "Captain load light", "Captain RMP off light", "Captain RMP off lower legend light",
+            "Captain load light", "Captain RMP off light", "Captain RMP fault light",
         }, lines.Select(k => vars[k].DisplayName));
         Assert.Equal(A350RadioCallouts.ActiveKey(1), lines[0]);
         Assert.Equal("A350_LT_RMP_LOAD_1_SEQ1_LIGHT", lines[4]);

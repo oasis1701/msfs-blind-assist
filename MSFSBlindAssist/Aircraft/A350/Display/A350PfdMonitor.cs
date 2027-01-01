@@ -50,7 +50,9 @@ public sealed class A350PfdMonitor : IDisposable
     /// read or not).</summary>
     public static readonly IReadOnlyList<(string Gauge, int Index)> Quiet = new[]
     {
+        ("REFUEL_PANEL", 0),
         ("FCU", 0), ("RMP", 1), ("RMP", 2), ("SND", 0), ("BAT", 0), ("HUD", 0), ("HUD", 1),
+        ("ISIS", 0), ("ISIS", 1),   // the two standby units, in either order (IniBuildsA350Definition.StandbyUnit)
     };
 
     public static readonly TimeSpan WantedFor = TimeSpan.FromSeconds(10), QuietEvery = TimeSpan.FromSeconds(15);
@@ -64,6 +66,7 @@ public sealed class A350PfdMonitor : IDisposable
     private readonly A350FmaAnnouncer _fma = new();
     private readonly A350PfdFlagAnnouncer _flags = new();
     private readonly A350FmsMessageAnnouncer _messages = new();
+    private readonly A350FmsNotices _notices = new();   // the FMS page's top line (D-ATIS RECEIVED), said with a window open too
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(string, int), (A350DrawCapture Capture, DateTime At, DateTime Taken)> _latest = new();   // Taken: its tick's start
     private readonly System.Collections.Concurrent.ConcurrentDictionary<A350Screen, (A350ScreenReading Reading, DateTime At, DateTime Taken)> _latestScreen = new();
     private readonly Func<DateTime> _now;
@@ -432,7 +435,7 @@ public sealed class A350PfdMonitor : IDisposable
     {
         var lines = A350MfdPage.Read(screen);
         // ---- end of plan 07's change ----
-        string? message;
+        string? message, notice;
         bool windowOpen;
         lock (_messageGate)
         {
@@ -440,13 +443,21 @@ public sealed class A350PfdMonitor : IDisposable
             {
                 _rebaselineMessages = false;
                 _messages.Reset();
+                _notices.Reset();
             }
             if (MfdDark?.Invoke() == true)
                 return;
             message = _messages.Observe(lines);
+            notice = _notices.Observe(lines);
             windowOpen = MfdWindowOpen?.Invoke() == true;
         }
         bool settling = Settling(at);
+        if (notice != null && !_disposed)
+        {
+            if (settling) A350SpeechLog.Quiet("FMS notice", "settling after a load", notice);
+            else if (_muted(A350FmsMessageAnnouncer.MuteKey)) A350SpeechLog.Quiet("FMS notice", "muted", notice);
+            else _speak(notice);
+        }
         if (message == null || _disposed) return;
         if (settling) A350SpeechLog.Quiet("FMS message", "settling after a load", message);
         else if (windowOpen) A350SpeechLog.Quiet("FMS message", "the MFD window says it", message);

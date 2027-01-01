@@ -63,9 +63,12 @@ public class A350EngineDisplayTests
 
     // Live 1.2.8, engine 2 starting during the pushback with FLEX 67 sent from the OIS (2026-10-28): the flex temperature was drawn
     // right of the thrust limit as "67!C", the E/WD font's "!" being its degree sign (A350SdPage still reads it so).
-    [Fact(Skip = "needs a 2.0.0 capture: a FLEX take-off thrust limit with its temperature")]
+    // Before the take-off to OTHH (2026-12-24): FLEX 79.1 %, the temperature drawn in one text ("67" and the degree sign's glyph with C).
+    [Fact]
     public void The_flex_temperature_is_named_with_its_degree_sign()
     {
+        var lines = A350SdPage.ReadEngineBlock(A350Ewd.Read(Fixture("v2_unit_center_upper_flight1_002")).Engine);
+        Assert.Equal(new[] { "Thrust limit mode: FLEX, cyan", "Thrust limit: 79.1 %, green", "Flex temperature: 67 °C, cyan" }, lines.Take(3));
     }
 
     [Fact]

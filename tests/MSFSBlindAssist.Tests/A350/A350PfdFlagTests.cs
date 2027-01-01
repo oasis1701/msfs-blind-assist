@@ -39,9 +39,10 @@ public class A350PfdFlagTests
     [Fact]
     public void Small_capitals_read_as_capitals()
     {
-        // The font's small capitals are lowercase letters: the red RA flag is drawn "ra" (live 2026-10-30).
+        // The font's small capitals are lowercase letters: the red RA flag is drawn "ra" (live 2026-10-30). It is the radio altimeter's.
         var read = A350Pfd.ReadParts(Pfd(("ra", 360, 580, "red")));
-        Assert.Equal(new[] { "RA, red" }, read.Rest);
+        Assert.Equal(new[] { "Radio altimeter flag: RA, red" }, read.Rest);
+        Assert.True(A350PfdFlagAnnouncer.IsFlag(read.Rest.Single()));
     }
 
     [Fact]

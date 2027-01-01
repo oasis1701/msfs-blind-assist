@@ -150,8 +150,9 @@ public class A350NdWindowEfisTests
     private static readonly A350ArrivalRunways Tjsj = new("TJSJ", new[] { "08", "10", "26", "28" }, "10");
 
     /// <summary>The window on a zoomed Plan ND that draws <paramref name="nd"/>, with the aircraft's own runways and exits as given.</summary>
-    private static A350NdWindow WithRunways(A350ArrivalRunways? runways, A350LandingExits? exits = null, A350DrawCapture? nd = null) =>
-        new(_ => nd, _ => Task.FromResult(nd), _ => false, new A350NdInput(_ => { }), new SpeechCapture(), (_, _, _) => { },
+    private static A350NdWindow WithRunways(A350ArrivalRunways? runways, A350LandingExits? exits = null, A350DrawCapture? nd = null,
+        SpeechCapture? speech = null) =>
+        new(_ => nd, _ => Task.FromResult(nd), _ => false, new A350NdInput(_ => { }), speech ?? new SpeechCapture(), (_, _, _) => { },
             (_, mode) => mode ? A350BtvArming.PlanMode : A350BtvArming.ZoomRange, null, new Rows(),
             aircraftExits: () => Task.FromResult(exits), aircraftRunways: () => Task.FromResult(runways))
         {
@@ -188,6 +189,31 @@ public class A350NdWindowEfisTests
         using var form = WithRunways(null);
         await form.FillRunwaysAsync();
         Assert.Empty(RunwayBox(form).Items);
+    }
+
+    // Arm runway said nothing with no runway chosen (OMDB, 2026-12-27: the box was empty, the arrival's map not loaded).
+    [Theory]
+    [InlineData(true, "Choose a landing runway, then Arm runway.")]
+    [InlineData(false, "No landing runway is listed yet. With an arrival in the flight plan, press Read exits.")]
+    public async Task Arm_runway_with_none_chosen_says_what_to_do(bool listed, string expected)
+    {
+        var speech = new SpeechCapture();
+        using var form = WithRunways(listed ? Tjsj with { Landing = null } : null, speech: speech);
+        await form.FillRunwaysAsync();
+        await form.ArmRunwayAsync();
+        Assert.Equal(new[] { expected }, speech.All);
+    }
+
+    // "Press Read exits" would be the wrong answer while that is what the ND is busy with.
+    [Fact]
+    public async Task Arm_runway_while_the_exits_are_read_says_that_the_nd_is_busy()
+    {
+        var speech = new SpeechCapture();
+        using var form = WithRunways(null, speech: speech);
+        typeof(A350NdWindow).GetField("_arming", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(form, true);
+        await form.ArmRunwayAsync();
+        Assert.Equal(new[] { A350NdWindow.StillBusy }, speech.All);
     }
 
     // The owner, 2026-12-21: after Read exits the box "only shows the runway that is actually selected as the landing runway, so
@@ -282,6 +308,21 @@ public class A350NdWindowEfisTests
         rows.Cstr = "On";
         await form.RefreshAsync(false);   // the monitor's latest is still the draw from before
         Assert.Equal("CSTR: On", form.EfisButtons[0].Text);
+    }
+
+    // OTHH, 2026-12-24: 34L picked from the open Map item list left the pilot on "ARPT SEL tab", the row number 34L had had.
+    [Fact]
+    public async Task A_pick_from_the_map_item_list_puts_the_pilot_on_its_field()
+    {
+        var nd = Nd("v2_nd_mapdata_rwy_list");
+        using var form = new A350NdWindow(_ => nd, _ => Task.FromResult<A350DrawCapture?>(nd), _ => false,
+            new A350NdInput(_ => { }), new SpeechCapture(), (_, _, _) => { }, (_, _) => null, null, new StateRows());
+        await form.RefreshAsync(true);
+        var list = form.Controls.OfType<MSFSBlindAssist.Forms.DisplayListBox>().Single();
+        list.SelectedIndex = Array.IndexOf(Items(form), "34L");
+        nd = Nd("v2_nd_mapdata_34l");
+        await form.RefreshAsync(true);
+        Assert.Equal("Map item: 34L, cyan", Items(form)[list.SelectedIndex]);
     }
 
     // Plan 26's review minor: the ND window differed from the other five (its list named "ND", its title, no taskbar entry).
@@ -412,6 +453,36 @@ public class A350NdWindowEfisTests
         var field = A350NdPage.Read(landing, A350BtvArming.PlanMode, A350BtvArming.ZoomRange)
             .First(l => l.Spoken.StartsWith("BTV EXIT AT:", StringComparison.Ordinal));
         Assert.Equal((field.ClickX, field.ClickY), clicks[0]);
+    }
+
+    // The exit is cleared by CLR, held and let go, then ENTER; an aircraft that takes no key is said, not taken for a cleared exit.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Clear_btv_presses_clr_then_enter(bool taken)
+    {
+        var landing = Nd("v2_nd_cpt_plan_zoom_landing_tab_none");
+        var sent = new List<string>();
+        var speech = new SpeechCapture();
+        var held = new HashSet<string>();
+        var input = new A350NdInput(rpn =>
+            {
+                sent.Add(rpn);
+                if (rpn.StartsWith("1 ", StringComparison.Ordinal)) held.Add(rpn[2..]); else held.Remove(rpn[2..]);
+            }, (_, _) => Task.CompletedTask,
+            screen => Task.FromResult<A350ScreenReading?>(A350NdInputTests.Shown(screen, A350Unit.InnerLeft, 0)),
+            _ => Task.FromResult<IReadOnlyDictionary<A350Unit, A350UnitView>?>(A350NdInputTests.SixViews()), (_, _, _, _) => Task.FromResult("ok"), null,
+            // As the aircraft: it puts every key back but CLR, which stays until it is let go.
+            taken: (_, key, _) => Task.FromResult<bool?>(taken && (key != "CLR" || !held.Any(h => h.EndsWith("_CLR)", StringComparison.Ordinal)))));
+        using var form = new A350NdWindow(_ => landing, _ => Task.FromResult<A350DrawCapture?>(landing), _ => false, input,
+            speech, (_, _, _) => { }, (_, mode) => mode ? A350BtvArming.PlanMode : A350BtvArming.ZoomRange, null, new Rows(), pfdLatest: GroundPfd)
+        {
+            Wait = _ => Task.CompletedTask,
+        };
+        await Run(form, "ClearBtvAsync");
+        Assert.Equal(new[] { "1 (>L:INI_MCDU1_CLR)", "0 (>L:INI_MCDU1_CLR)", "1 (>L:INI_MCDU1_ENTER)" },
+            sent.Where(s => s.Contains("_CLR)", StringComparison.Ordinal) || s.Contains("_ENTER)", StringComparison.Ordinal)));
+        Assert.Equal(!taken, speech.All.Contains(A350MfdInput.KeysNotTakenSaid));
     }
 
     // The owner, 2026-11-21 ("Yes, refuse"): Enter on an entry field with the box empty clicked the field and typed nothing, which left
@@ -596,7 +667,7 @@ public class A350NdWindowEfisTests
         var clicks = new List<(float X, float Y)>();
         using var form = OnDraws(menu, () => menu, clicks);
         Assert.Equal("SET LDG RWY is not available: is the airport in the flight plan?", await Step(form, 0, new A350BtvArming.SetLandingRunway("10")));
-        Assert.Equal((300f, 860f), clicks[^1]);
+        Assert.Contains((300f, 860f), clicks);   // the first beside it; this draw never changes, so others follow
     }
 
     // KJFK 13L (2026-11-21): the runway's name shares its point with taxiways C1 and U1, and a click there opened their menu (SET BTV
@@ -619,7 +690,7 @@ public class A350NdWindowEfisTests
             Wait = _ => Task.CompletedTask,
         };
         Assert.Equal(A350BtvArming.HiddenRunwaySentence(runway), await Step(form, 0, new A350BtvArming.SetLandingRunway(runway)));
-        Assert.Equal((300f, 860f), clicks[^1]);
+        Assert.Contains((300f, 860f), clicks);   // the first beside it; this draw never changes, so others follow
     }
 
     // Re-review M2: a step finds what it clicks in a fresh draw only. With the fresh draw failing, the monitor's draw from before the step

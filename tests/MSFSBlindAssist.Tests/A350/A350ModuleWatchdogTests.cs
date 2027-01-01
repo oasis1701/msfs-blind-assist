@@ -136,7 +136,7 @@ public class A350ModuleWatchdogCalloutTests
     {
         var vars = _def.GetVariables();
         Assert.Equal("INI_UPDATELOOP_HEARTBEAT", vars[A350ModuleWatchdog.HeartbeatKey].Name);
-        Assert.Equal(("ABSOLUTE TIME", "seconds"), (vars[A350ModuleWatchdog.SimTimeKey].Name, vars[A350ModuleWatchdog.SimTimeKey].Units));
+        Assert.Equal(("SIMULATION TIME", "seconds"), (vars[A350ModuleWatchdog.SimTimeKey].Name, vars[A350ModuleWatchdog.SimTimeKey].Units));
         Assert.True(vars[A350ModuleWatchdog.SimTimeKey].ExcludeFromMonitorManager);
         Assert.Equal(A350ModuleWatchdog.MuteLabel, Assert.Single(MSFSBlindAssist.Services.MonitorRowBuilder.Build(vars),
             r => r.Key == A350ModuleWatchdog.HeartbeatKey).Label);

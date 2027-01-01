@@ -22,7 +22,7 @@ public class A350RmpSimFixesTests
     {
         Assert.Equal(new[]
         {
-            "VHF1: active 122.800, white; standby 123.450, cyan",
+            "VHF1: active 122.800, white; standby 123.450, cyan; selected to transmit, green",
             "VHF2: active 121.500, white; standby 124.850, white",
             "VHF3: active DATA, white; standby 121.500, white",
             "SQUAWK : 2000, white",
@@ -31,7 +31,7 @@ public class A350RmpSimFixesTests
     }
 
     // S3 with line 3 selected and its standby DATA (RMP 3 with VHF 3 active 122.800): the label over line 3 is no line either.
-    [Fact(Skip = "needs a 2.0.0 capture: RMP 3 with VHF 3 active 122.800 and its standby DATA selected")]
+    [Fact]
     public void The_stby_label_over_line_3_is_no_line() =>
         Assert.Contains("VHF3: active 122.800, white; standby DATA, cyan", Read("v2_rmp3_vhf3_voice").Select(l => l.Spoken));
 
@@ -53,7 +53,7 @@ public class A350RmpSimFixesTests
     }
 
     // The SQWK page's own STBY, the transponder's mode, stays a line.
-    [Fact(Skip = "needs a 2.0.0 capture: the SQWK page with the transponder in STBY")]
+    [Fact]
     public void The_squawk_pages_stby_stays()
     {
         Assert.Contains("STBY, white", Read("v2_rmp1_sqwk_stby").Select(l => l.Spoken));

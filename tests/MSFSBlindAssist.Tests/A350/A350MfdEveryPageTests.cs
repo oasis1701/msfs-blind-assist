@@ -277,6 +277,19 @@ public class A350MfdEveryPageTests
     [Fact]
     public void Surv_status_reads_each_box_and_both_systems_values() => Check("v2_mfd_surv_status_switching");
 
+    // SURV with failures, which it draws in amber: every system's, then system 1's alone (set on the tablet at the gate, 2026-12-25).
+    [Fact]
+    public void Surv_status_says_what_has_failed() => Check("v2_mfd_surv_status_all_failed");
+
+    [Fact]
+    public void Surv_status_says_which_system_has_failed() => Check("v2_mfd_surv_status_system_1_failed");
+
+    [Fact]
+    public void Surv_controls_say_what_has_failed() => Check("v2_mfd_surv_controls_all_failed");
+
+    [Fact]
+    public void Surv_controls_with_the_transponder_on_its_second_system() => Check("v2_mfd_surv_controls_system_1_failed");
+
     // FCU BKUP EFIS.
     [Fact]
     public void Fcu_backup_efis_reads() => Check("v2_mfd_fcu_bkup_efis");
@@ -540,6 +553,7 @@ public class A350MfdEveryPageTests
             "AIRWAYS FROM, white",
             "VIA: none, cyan",
             "TO: none, cyan",
+            "Scroll down button", "Scroll up button",
         },
         ["v2_mfd_vert_rev_alt"] = new[]
         {
@@ -592,7 +606,7 @@ public class A350MfdEveryPageTests
             "CMS Mach: none, yellow",
             "CMS to: none, yellow",
             "DELETE CMS * button, grey",
-            "INSERT button",
+            "INSERT button, yellow",
         },
         ["v2_mfd_vert_rev_step_alts_tmpy"] = new[]
         {
@@ -604,7 +618,7 @@ public class A350MfdEveryPageTests
             "STEP ALTs tab, selected",
             "STEP ALTs NOT ALLOWED IN DES, amber",
             "RETURN button",
-            "TMPY F-PLN button",
+            "TMPY F-PLN button, yellow",
         },
         ["v2_mfd_vert_rev_spd_cstr_tmpy"] = new[]
         {
@@ -617,7 +631,7 @@ public class A350MfdEveryPageTests
             "SPD CSTR AT: IDEKO, yellow",
             "SPD: none KT, yellow",
             "DELETE * SPD CSTR button, grey",
-            "INSERT button",
+            "INSERT button, yellow",
         },
         ["v2_mfd_position_monitor"] = new[]
         {
@@ -660,7 +674,7 @@ public class A350MfdEveryPageTests
             "IRS 1: NAV, 0.1 NM, green",
             "IRS 2: NAV, 0.1 NM, green",
             "IRS 3: NAV, 0.3 NM, green",
-            "IRS 1 button",
+            "IRS 1 button, selected",
             "IRS 2 button",
             "IRS 3 button",
             "FREEZE * IRS DATA button",
@@ -736,6 +750,7 @@ public class A350MfdEveryPageTests
             "FMS P/N tab, selected",
             "ELEMENT: FMS SOFTWARE menu, cyan",
             "ELEMENT: 1/6, white",
+            "Previous button", "Next button",
             "FMC-A: HNP2DXAL01XE002, green",
             "FMC-B: HNP2DXAL01XE002, green",
             "FMC-C: HNP2DXAL01XE002, green",
@@ -762,6 +777,7 @@ public class A350MfdEveryPageTests
             "PILOT STORED RTEs tab, selected",
             "PILOT STORED RTEs: 1/8, white",
             "RTE IDENT: EDDFKBOS, cyan",
+            "Previous button", "Next button",
             "FROM: EDDF; TO: KBOS, green",
             "IF: EDDF; DIR: OBOKA, green",
             "Z29: TORNU; DIR: VICOT, green",
@@ -771,6 +787,7 @@ public class A350MfdEveryPageTests
             "DIR: INKUR; DIR: CON, green",
             "DIR: RESNO; DIR: 56N020W, green",
             "DIR: 57N030W; DIR: 56N040W, green",
+            "Scroll down button", "Scroll up button",
             "DELETE * STORED RTE button",
             "DELETE ALL * STORED RTEs button",
             "NEW RTE button",
@@ -783,6 +800,8 @@ public class A350MfdEveryPageTests
             "FROM: none, cyan",
             "TO: none, cyan",
             "RTE IDENT: none, cyan",
+            "Previous button", "Next button",
+            "Scroll down button", "Scroll up button",
         },
         ["v2_mfd_data_airport"] = new[]
         {
@@ -806,6 +825,7 @@ public class A350MfdEveryPageTests
             "INIT button",
             "WHAT IF button",
             "DELETE * button, grey",
+            "Scroll down button, grey", "Scroll up button, grey",
             "SWAP * ACTIVE button, grey",
             "XFER TO * MAILBOX button, grey",
             "PRINT * button, grey",
@@ -902,7 +922,7 @@ public class A350MfdEveryPageTests
         },
         ["v2_mfd_atc_emer"] = new[]
         {
-            "EMERGENCY, amber",
+            "EMERGENCY",
             "ADS-C EMERGENCY: ARMED",
             "ADS-C EMERGENCY: OFF, selected, white",
             "MAYDAY button",
@@ -931,22 +951,22 @@ public class A350MfdEveryPageTests
             "REQUEST",
             "DEPARTURE REQUEST, white",
             "Delete request button",
-            "VERTICAL button, grey",
             "REQUEST WILL BE SENT TO, white",
-            "LATERAL button, grey",
             "DEPARTURE ARPT: EDHI, cyan",
-            "SPEED button, grey",
-            "CLEARANCE button",
             "GATE: required, amber",
             "D-ATIS CODE: required, amber",
-            "WHEN CAN WE EXPECT button, grey",
             "ACFT TYPE: A359, cyan",
-            "OTHER button, grey",
             "DESTINATION: LFBO, cyan",
-            "ADD TEXT button, grey",
             "STATION: EDHI, cyan",
             "Scroll up button",
             "Scroll down button",
+            "VERTICAL button, grey",
+            "LATERAL button, grey",
+            "SPEED button, grey",
+            "CLEARANCE button",
+            "WHEN CAN WE EXPECT button, grey",
+            "OTHER button, grey",
+            "ADD TEXT button, grey",
             "(NO NOTIFICATION REQUIRED), white",
             "CANCEL button",
             "XFR TO MAILBOX button, grey",
@@ -956,23 +976,125 @@ public class A350MfdEveryPageTests
             "TRAFFIC",
             "TRAFFIC DATA tab, selected",
             "ITP tab",
-            "ON button",
-            "FLT ID DISPLAY ON ND, white",
+            "FLT ID DISPLAY ON ND: ON button",
             "ACFT BRG / RNG REL ALT, white",
+            "Page up button", "Scroll up button", "Scroll down button", "Page down button",
+        },
+        ["v2_mfd_surv_status_all_failed"] = new[]
+        {
+            "STATUS & SWITCHING",
+            "WXR SYS 1 button, selected",
+            "WXR SYS 2 button",
+            "WXR inop: WX DISPLAY 1 inop, WX DISPLAY 2 inop, green",
+            "TURB 1 inop, TURB 2 inop, green",
+            "PRED W/S 1 inop, PRED W/S 2 inop, green",
+            "TAWS inop, white",
+            "TERR SYS inop, green",
+            "GPWS inop, green",
+            "XPDR and TCAS SYS 1 button, selected",
+            "XPDR and TCAS SYS 2 button",
+            "XPDR inop: XPDR 1 inop, XPDR 2 inop, green",
+            "TCAS inop: TCAS 1 inop, TCAS 2 inop, green",
+        },
+        ["v2_mfd_surv_status_system_1_failed"] = new[]
+        {
+            "STATUS & SWITCHING",
+            "WXR SYS 1 button, selected",
+            "WXR SYS 2 button",
+            "WXR inop: WX DISPLAY 1 inop, WX DISPLAY 2, green",
+            "TURB 1 inop, TURB 2, green",
+            "PRED W/S 1 inop, PRED W/S 2, green",
+            "TAWS, white",
+            "TERR SYS, green",
+            "GPWS, green",
+            "XPDR and TCAS SYS 1 button, selected",
+            "XPDR and TCAS SYS 2 button",
+            "XPDR inop: XPDR 1 inop, XPDR 2, green",
+            "TCAS inop: TCAS 1 inop, TCAS 2, green",
+        },
+        ["v2_mfd_surv_controls_all_failed"] = new[]
+        {
+            "CONTROLS",
+            "WXR inop ELEVN/TILT inop, white",
+            "AUTO check box, checked, unavailable",
+            "WXR/PWS: AUTO, selected, white, inop",
+            "TURB: AUTO, selected, white, inop",
+            "MODE: WX, selected, white, inop",
+            "GAIN: AUTO, selected, white, inop",
+            "ELEVN check box, not checked, unavailable",
+            "TILT check box, not checked, unavailable",
+            "TAWS inop, white",
+            "TERR SYS: ON, selected, white, inop",
+            "GPWS: ON, selected, white, inop",
+            "G/S MODE: ON, selected, white, inop",
+            "FLAP MODE: ON, selected, white, inop",
+            "XPDR inop, white",
+            "MODE: AUTO, selected, green",
+            "MODE: STBY",
+            "ALT RPTG: ON, selected, white, inop",
+            "ADS-B RPTG: ON, selected, white, inop",
+            "SQWK inop: 1466, grey",
+            "IDENT button, grey",
+            "TCAS inop, white",
+            "TA/RA check box, checked, unavailable",
+            "NORM check box, checked, unavailable",
+            "ADS-B TRAFFIC: ON, selected, white, inop",
+            "TA ONLY check box, not checked, unavailable",
+            "ABV check box, not checked, unavailable",
+            "SURV DEFAULT SETTINGS button",
+            "STBY check box, not checked, unavailable",
+            "BLW check box, not checked, unavailable",
+        },
+        ["v2_mfd_surv_controls_system_1_failed"] = new[]
+        {
+            "CONTROLS",
+            "WXR inop ELEVN/TILT inop, white",
+            "AUTO check box, checked, unavailable",
+            "WXR/PWS: AUTO, selected, white, inop",
+            "TURB: AUTO, selected, white, inop",
+            "MODE: WX, selected, white, inop",
+            "GAIN: AUTO, selected, white, inop",
+            "ELEVN check box, not checked, unavailable",
+            "TILT check box, not checked, unavailable",
+            "TAWS, white",
+            "TERR SYS: ON, selected, green",
+            "TERR SYS: OFF",
+            "GPWS: ON, selected, green",
+            "GPWS: OFF",
+            "G/S MODE: ON, selected, green",
+            "G/S MODE: OFF",
+            "FLAP MODE: ON, selected, green",
+            "FLAP MODE: OFF",
+            "XPDR, white",
+            "MODE: AUTO, selected, green",
+            "MODE: STBY",
+            "ALT RPTG: ON, selected, white, inop",
+            "ADS-B RPTG: ON, selected, white, inop",
+            "SQWK: 1466, cyan",
+            "IDENT button, grey",
+            "TCAS inop, white",
+            "TA/RA check box, checked, unavailable",
+            "NORM check box, checked, unavailable",
+            "ADS-B TRAFFIC: ON, selected, white, inop",
+            "TA ONLY check box, not checked, unavailable",
+            "ABV check box, not checked, unavailable",
+            "SURV DEFAULT SETTINGS button",
+            "STBY check box, not checked, unavailable",
+            "BLW check box, not checked, unavailable",
         },
         ["v2_mfd_surv_status_switching"] = new[]
         {
             "STATUS & SWITCHING",
-            "SYS 1 button",
-            "SYS 2 button",
+            "WXR SYS 1 button, selected",
+            "WXR SYS 2 button",
             "WXR: WX DISPLAY 1, WX DISPLAY 2, green",
             "TURB 1, TURB 2, green",
             "PRED W/S 1, PRED W/S 2, green",
             "TAWS, white",
             "TERR SYS, green",
             "GPWS, green",
-            "SYS 1 button",
-            "SYS 2 button",
+            "XPDR and TCAS SYS 1 button, selected",
+            "XPDR and TCAS SYS 2 button",
             "XPDR: XPDR 1, XPDR 2, green",
             "TCAS: TCAS 1, TCAS 2, green",
         },
