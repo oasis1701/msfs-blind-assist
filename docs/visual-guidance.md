@@ -120,6 +120,8 @@ All exposed in the Hand Fly Options dialog (`Forms/Settings/HandFlyPanel.cs`):
 | `VisualGuidanceCurrentToneWaveform` | Sine | Current-tone waveform. Pick a different shape from the desired tone so the two stay distinguishable at zero-beat. |
 | `VisualGuidanceCurrentToneVolume` | 5 % | Current-tone volume. Lower it to make the desired tone dominant; don't gate the current tone off. |
 | `VisualGuidanceHardPanTone` | off | When ON, both tones snap to full left / full right once bank exceeds ~1°, instead of proportional pan. Use on stereo speakers where partial pan is hard to distinguish from centred. Headphones generally don't need this. |
+| `VisualGuidanceCenteredToneEnabled` | off | Optional "centered tone change". When ON, the desired tone switches to `VisualGuidanceCenteredToneWaveform` while laterally centered (commanded bank within ~1.5°) and back to its normal waveform off centerline — an extra timbre cue for centered vs not, on top of the pan. Only the desired tone changes (stays distinct from the current tone). When off, the waveform never changes. |
+| `VisualGuidanceCenteredToneWaveform` | Square | The waveform the desired tone uses while centered, when the option above is on. |
 
 Both tones always play when visual guidance is active; there is no single-tone mode.
 
@@ -182,6 +184,8 @@ Every distance, along-track position and path height is measured from the runway
 - The navdata has one elevation per runway, the same at both ends, and none for a displaced threshold, so moving the threshold changes no height.
 
 The glide path's angle (`glideslopeAngleDeg`, VG-31) is `VisualGuidanceVertical.PathAngleDeg`: the ILS glideslope's (`ils.gs_pitch`) when it is believable (2° to 8°), else the PAPI's or VASI's (`runway_end.left_vasi_pitch`, else `right_vasi_pitch`, read as `Runway.PapiAngleDeg`), else 3°. About 1,600 runway ends in each build have a PAPI angle other than 3° and no ILS angle, most at 3.5° or 4.0°; until 2026-11-06 visual guidance flew 3° there, 320 ft under a 4° PAPI at 3 nm. The ILS wins when both are there: it is what the sim's glideslope flies, and the MSFS 2024 navdata has PAPIs that disagree with their ILS (288 of 2,863 ends; London City's PAPIs read 3.0 beside its 5.5° ILS, LOWL 26's 9.0). The PAPI's position is not in the navdata, so the path still starts at the threshold plus the glidepath bias, not at the PAPI.
+
+Visual guidance reads its vertical speed from `VERTICAL SPEED`, the indicated figure, filtered like a VSI: on the COWS DA40 it lagged the aeroplane by about two seconds (2026-10-12). The waypoint flight director reads the true one, `VELOCITY WORLD Y`, from a field of its own in the same stream (WFD-16). Moving visual guidance to it changes what its math works on, so it needs measuring first (VG-18).
 
 ### Glidepath altitude calibration
 

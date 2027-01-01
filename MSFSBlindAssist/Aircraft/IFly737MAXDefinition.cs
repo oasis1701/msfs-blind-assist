@@ -34,6 +34,24 @@ public partial class IFly737MAXDefinition : BaseAircraftDefinition
     // Measured on the PMDG 737 and validated in-sim; same airframe class.
     public override double TaxiTurnLeadSeconds => 0.4;
 
+    // Waypoint Flight Director: 737-class narrowbody — rolls about as briskly as an A320, so the
+    // baseline profile fits but for the two values below.
+    //
+    // NOTE the taxi-turn lead above is NOT evidence for BankRateLeadSec: that 0.4 s is a measured
+    // GROUND-steering figure dominated by the pilot's own rollout anticipation, whereas the FD's
+    // lead models airframe roll rate in flight. The PMDG 777 shows the same split (taxi 0.3 s,
+    // FD lead 1.3 s) — don't derive one from the other. Best-effort default; calibrate in-sim.
+    // Bank cap from the type: the 737 AFDS commands up to 30° in LNAV above 200 ft AGL (8° below),
+    // and the FMC plans turns at ~25° to keep 5° spare for correction — so 30 is the real ceiling,
+    // not the Airbus-derived 25 this inherited from the baseline. Approach-AoA fallback 5.0:
+    // published 737 approach attitude is ~2.5° pitch on a 3° path ≈ 5-5.5° AoA. CLASS-1 figures;
+    // gain/lead still estimates.
+    public override WaypointFlightDirectorProfile GetWaypointFlightDirectorProfile() => new()
+    {
+        MaxBankDeg            = 30.0,   // AFDS LNAV limit above 200 ft AGL
+        TypicalApproachAoaDeg = 5.0
+    };
+
     // Visual guidance and the landing flare assist: the defaults, with the MAX 8's own wheel
     // offset. Read from its flight_model.cfg, the same in all four variants (2026-11-09):
     // the main wheels hang 13.0 ft below the datum at 3° of pitch (12.6 level, 13.2 at 5°).

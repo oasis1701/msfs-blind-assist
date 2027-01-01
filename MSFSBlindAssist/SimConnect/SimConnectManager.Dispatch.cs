@@ -826,6 +826,33 @@ public partial class SimConnectManager
                     Description = ""
                 });
 
+                // Autopilot master (0/1) — consumed only by the Waypoint Flight Director's
+                // optional AP auto-mute. Emitted before AGL so it's applied for this frame.
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_AP_MASTER",
+                    Value = vgData.AutopilotMaster,
+                    Description = ""
+                });
+
+                // Indicated airspeed — consumed only by the FD's speed-restriction cue. Emitted
+                // before AGL so it is applied for this frame.
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_IAS",
+                    Value = vgData.IndicatedAirspeedKnots,
+                    Description = ""
+                });
+
+                // True vertical velocity — consumed only by the FD's projected crossing altitude
+                // (WFD-16). Emitted before AGL so it is applied for this frame.
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_VERTICAL_VELOCITY",
+                    Value = vgData.VerticalVelocityFPM,
+                    Description = ""
+                });
+
                 // AGL last — its handler triggers ProcessUpdate() with all the above already
                 // applied to this frame's caches.
                 SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs

@@ -18,17 +18,14 @@ The app runs from `MSFSBlindAssist\bin\x64\{Debug|Release}\net10.0-windows\`. Pr
 - [CORE-1] Always build the `.sln` or pass `-p:Platform=x64`; never the bare `.csproj`, which defaults to AnyCPU and writes to `bin\Debug\…`, so the x64 exe the app runs from never updates. Full: docs/invariants/core.md#core-1
 - [CORE-2] Keep `RuntimeIdentifier=win-x64` (else the build ships every platform's SQLite binaries) and `AppendRuntimeIdentifierToOutputPath=false` (else it writes to a `win-x64\` folder the app, release.yml and PostBuild never use) in the csproj. `dotnet publish` writes `win-x64\publish\`; other `win-x64\` build output predates 2026-08-25: stale. Full: docs/invariants/core.md#core-2
 - [CORE-3] The exe is file-locked while MSFSBA runs (MSB3021): close the app before building an exe the user will run. Full: docs/invariants/core.md#core-3
-- [CORE-4] `dotnet build MSFSBlindAssist.sln` builds only `tools/PMDGDispatchTester`, `tools/ChangelogBuilder`, `tools/GuideBuilder` and `tools/LayoutBundle`; the other 18 `tools/*` projects (`CDUTest`, the probes and the sweeps, listed in docs/development.md) build on their own, never as part of the solution. Full: docs/invariants/core.md#core-4
+- [CORE-4] `dotnet build MSFSBlindAssist.sln` builds only `tools/PMDGDispatchTester`, `tools/ChangelogBuilder`, `tools/GuideBuilder` and `tools/LayoutBundle`; the other 19 `tools/*` projects (`CDUTest`, the probes and the sweeps, listed in docs/development.md) build on their own, never as part of the solution. Full: docs/invariants/core.md#core-4
 
 ## Testing
 
 Pure-logic code is covered by an xUnit characterization suite at `tests/MSFSBlindAssist.Tests`
 (run: `dotnet test tests/MSFSBlindAssist.Tests/MSFSBlindAssist.Tests.csproj -c Debug -p:Platform=x64`).
 CI (`.github/workflows/tests.yml`) runs it on every PR and on pushes to main.
-Sim-facing behavior cannot be unit-tested: when changing SimConnect/UI paths, build, then
-describe an in-sim test plan in the PR — the human owner of the repo runs it. New pure logic
-(formatters, parsers, geometry, classifiers) should get characterization tests; don't add
-speculative tests for sim-driven paths.
+The repo's owner runs a PR's in-sim test plan; don't add speculative tests for sim-driven paths.
 
 - [CORE-5] Sim-facing paths are verified only in a live sim: a PR touching them describes an in-sim test plan. Pure logic gets characterization tests in `tests/MSFSBlindAssist.Tests` (CI-enforced). Full: docs/invariants/core.md#core-5
 
@@ -143,6 +140,7 @@ Each area's rules load automatically when Claude reads its code; their full text
 | [volanta.md](docs/volanta.md) | Extras, Volanta: Volanta's public web map read in a hidden WebView2, the traffic, friends and ATC tabs, logging in | volanta |
 | [updates.md](docs/updates.md) | Release and preview channels, the updater, release workflows, the startup data check | updates |
 | [visual-guidance.md](docs/visual-guidance.md) | Visual guidance, hand fly, liftoff handoff | visual-guidance, visual-guidance-runway |
+| [waypoint-flight-director.md](docs/waypoint-flight-director.md) | The en-route audio flight director | waypoint-flight-director |
 | [audio.md](docs/audio.md) | Which Windows audio endpoint guidance tones play on | audio-output |
 | [fenix-increment-decrement.md](docs/fenix-increment-decrement.md) | Fenix knob and push/pull counters (FCU, EFIS and ISIS baro) | — |
 | [a32nx.md](docs/a32nx.md) | FlyByWire A32NX, Fenix A320, Headwind A330: panels, MCDU, DCDU, cockpit controls | a32nx-fenix, fenix-data, fenix-channel, fenix-channel-displays, fenix-windows, fcu-callouts, tcas-ra, a32nx-mcdu, fbw-arinc |

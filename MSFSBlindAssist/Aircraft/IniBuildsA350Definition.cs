@@ -482,6 +482,20 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
         FlareTriggerWheelHeightFt = 40.0,
     };
 
+    // Waypoint Flight Director: stated like every definition's (WFD-3). Unmeasured: the heavy-widebody class values the Headwind A330 takes.
+    // Never tune BankRateLeadSec from the taxi lead above; calibrate in-sim against the aircraft's own HDG turns.
+    public override WaypointFlightDirectorProfile GetWaypointFlightDirectorProfile() => new()
+    {
+        KRollDegPerDegTrack = 0.9,
+        MaxBankDeg = 25.0,
+        MaxPitchDeg = 10.0,
+        CaptureRadiusNm = 0.8,
+        LowSpeedFloorKts = 60.0,
+        BankRateLeadSec = 1.4,
+        TypicalApproachAoaDeg = 4.5,
+        TonePitchRangeDeg = 10.0,   // == MaxPitchDeg (WFD-2)
+    };
+
     public override FCUControlType GetAltitudeControlType() => FCUControlType.SetValue;
     public override FCUControlType GetHeadingControlType() => FCUControlType.SetValue;
     public override FCUControlType GetSpeedControlType() => FCUControlType.SetValue;

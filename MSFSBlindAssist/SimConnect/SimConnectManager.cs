@@ -782,6 +782,21 @@ public partial class SimConnectManager
         // guidance's flight recording only: the vertical cue has not used it since the redesign
         // (VG-25); it works from the level attitude it measures.
         public double AlphaRadians;
+        // Autopilot master engaged (0/1). Consumed only by the Waypoint Flight Director for its
+        // optional AP auto-mute (silence the FD tones while the AP is flying). VG ignores it.
+        public double AutopilotMaster;
+        // Indicated airspeed (knots). Consumed only by the Waypoint Flight Director, to compare
+        // against a leg's ARINC speed restriction. IAS is the right measure and ground speed is
+        // not: ARINC 424 §5.72 encodes the limit in knots IAS, and ATC issues speed adjustments in
+        // IAS — a 240 kt restriction met at 240 kt ground speed is a bust in any wind.
+        public double IndicatedAirspeedKnots;
+        // VELOCITY WORLD Y in fpm: the TRUE vertical velocity, + up. Consumed only by the Waypoint
+        // Flight Director (WFD-16); VerticalSpeedFPM above is the indicated, VSI-filtered VERTICAL SPEED,
+        // which visual guidance reads.
+        //
+        // ⚠️ APPEND new fields at the END, never insert: the struct is read positionally against
+        // the AddToDataDefinition order, so inserting shifts every later field's value.
+        public double VerticalVelocityFPM;
     }
 
     /// <summary>How many NAV radios the glideslope needle is read from (NAV 1 to 4).</summary>

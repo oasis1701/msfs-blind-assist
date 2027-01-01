@@ -102,6 +102,27 @@ public class HeadwindA330Definition : FlyByWireA320Definition
     // D / Shift+D script runs on.
     public override string FlightInfoMcduView => "A339X_MCDU";
 
+    // Waypoint Flight Director: heavy widebody twin. This override is REQUIRED, not cosmetic —
+    // HeadwindA330Definition derives from FlyByWireA320Definition, which states an EXPLICIT
+    // narrowbody profile. Without this the A330 silently inherited a narrowbody's roll gain,
+    // 0.5 NM capture radius and 40 kt speed floor, hard to spot because the inherited value
+    // reads as deliberate.
+    //
+    // Positioned between the A320 and the A380 (its taxi-turn lead sits there too, 1.7 s vs 1.6/1.8),
+    // i.e. 777/787 class. Best-effort class defaults; calibrate in-sim.
+    public override WaypointFlightDirectorProfile GetWaypointFlightDirectorProfile() => new()
+    {
+        KRollDegPerDegTrack = 0.9,
+        // Airbus FG Roll Limit 2 tops out at 25° (15-25 with TAS) — same family, same ceiling.
+        MaxBankDeg          = 25.0,
+        MaxPitchDeg         = 10.0,
+        CaptureRadiusNm     = 0.8,
+        LowSpeedFloorKts    = 60.0,
+        BankRateLeadSec     = 1.4,
+        TypicalApproachAoaDeg = 4.5,
+        TonePitchRangeDeg   = 10.0   // == MaxPitchDeg, so the tone spans the whole command range
+    };
+
     // Visual-guidance profile — A330-900neo (widebody). Heavier and faster on approach
     // than the A320, but the same Airbus FBW law and ~3° standard glideslope. The rate
     // caps are the measured ones every airliner has (2.5 and 3; VisualGuidanceToneRateTests):
