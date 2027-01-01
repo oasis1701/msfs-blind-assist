@@ -382,25 +382,6 @@ public class NavigationCalculator
     }
 
     /// <summary>
-    /// Calculates extension heading for repositioning when too close to threshold.
-    /// Returns the reciprocal of the runway heading to fly away from the runway.
-    /// </summary>
-    /// <param name="localizerTrueHeading">Localizer true heading in degrees</param>
-    /// <param name="magneticVariation">Magnetic variation in degrees</param>
-    /// <returns>Magnetic heading to fly for extension (reciprocal of runway heading)</returns>
-    public static double CalculateExtensionHeading(double localizerTrueHeading, double magneticVariation)
-    {
-        // Convert localizer true heading to magnetic
-        double runwayMagneticHeading = localizerTrueHeading - magneticVariation;
-        runwayMagneticHeading = (runwayMagneticHeading + 360.0) % 360.0;
-
-        // Calculate reciprocal (opposite direction)
-        double extensionHeading = (runwayMagneticHeading + 180.0) % 360.0;
-
-        return extensionHeading;
-    }
-
-    /// <summary>
     /// Calculates intercept heading to join the localizer centerline at a specified angle.
     /// Finds the perpendicular point on centerline, projects forward along centerline,
     /// then calculates heading from aircraft to that aim point.
