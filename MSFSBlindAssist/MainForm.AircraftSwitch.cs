@@ -374,23 +374,8 @@ public partial class MainForm
             StartNearestCityAnnouncementTimer();
 
             // Start weather auto-announcement timer
-            _prevPrecipState = -1;
-            _prevPrecipRate = -1;
-            _prevInCloud = -1;
-            _prevVisibility = -1;
-            _prevVisLow = false;
-            _prevAsPrecip = null;
-            _iceAccretionTracker.Reset();
-            // Same rationale as the ice reset: flight 1 can end in moderate turbulence;
-            // without a reconnect re-baseline, flight 2's first calm poll would announce
-            // a phantom "Smooth air" transition.
-            activeSkyWeatherMonitor?.ResetTurbulenceTracker();
-            _announcedSigmetKeys.Clear();
-            _announcedPirepKeys.Clear();
-            _sigmetKeysClearedAt = DateTime.UtcNow;
-            _routeAdvisoryProximity.Reset();
-            _emptyRouteFeedTicks = 0;
-            _turnaroundDetector.Reset();
+            ResetWeatherBaselines();
+            ResetWeatherAlerts();
             surroundingsMonitor?.Reset();
             // The aircraft definition's OWN baselines. MainForm's trackers above are reset for
             // exactly this reason; the definition object also survives a reconnect, so its
@@ -415,6 +400,7 @@ public partial class MainForm
 
             // Stop event batching timer and clear queue
             eventBatchTimer?.Stop();
+            _groundStateGate.Reset();
 
             // Stop nearest city announcement timer
             nearestCityAnnouncementTimer?.Stop();
@@ -731,8 +717,7 @@ public partial class MainForm
         // the only one the announcer speaks from (off it a line is lost unheard, [A380C-22]).
         a350DisplayService.Spoken += line => SafeBeginInvoke(() => announcer.Announce(line));
         // Why nothing can be read is said only in an A350 flight (the menu or another aircraft finds no A350).
-        a350DisplayService.A350Flight = () => simConnectManager is { IsConnected: true } sim && sim.FlightRunning
-            && sim.CurrentAircraftTitle.Contains("A350", StringComparison.OrdinalIgnoreCase);
+        a350DisplayService.A350Flight = () => simConnectManager is { IsConnected: true } sim && Aircraft.IniBuildsA350Definition.InA350Flight(sim);
         // What the displays show straight from the sim (engine N2, baro settings): answered from the streamed cache.
         var avars = new Aircraft.A350.Display.A350AVarAnswers(key => simConnectManager?.GetCachedVariableValue(key),
             ask => Log.Info("A350Display", "the displays asked an A: var MSFSBA does not stream: " + ask));

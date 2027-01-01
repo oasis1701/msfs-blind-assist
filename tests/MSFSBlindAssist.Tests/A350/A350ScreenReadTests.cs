@@ -66,6 +66,104 @@ public class A350ScreenReadTests
     private static async Task<A350ScreenReading> Read(A350DisplayService service, A350Screen screen) =>
         Assert.Single((await service.ReadAsync(screen))!);
 
+    // Live 2026-12-26: a flight with another A350 loaded, the reader found the aircraft a second before its screens were all built. It
+    // kept the one unit there was, and every display stayed "not available yet" until MSFSBA was restarted.
+    [Fact]
+    public async Task An_A350_found_before_its_screens_were_built_is_looked_for_again()
+    {
+        var units = Units("v2_units_ground", (InnerLeft, "v2_unit_inner_left_ground"));
+        var all = units.Rows;
+        units.Rows = all.Where(r => r.Ptr == OuterRight).ToList();
+        units.AttachWith = () => { units.Rows = all; return null; };
+        using var service = Service(units);
+        Assert.True((await Read(service, A350Screen.CaptainPfd)).Failed);
+        Assert.Equal(0, units.Attaches);   // the next read looks, so one read costs one look at most
+        Assert.NotNull((await Read(service, A350Screen.CaptainPfd)).Shown);
+        await Read(service, A350Screen.CaptainPfd);
+        Assert.Equal(1, units.Attaches);   // all six there: never again
+    }
+
+    [Fact]
+    public async Task While_screens_stay_missing_the_looks_come_further_apart()
+    {
+        var units = Units("v2_units_ground");
+        units.Rows = units.Rows.Take(1).ToList();
+        var now = T0;
+        using var service = new A350DisplayService(units) { Clock = () => now };
+        var looks = new List<int>();
+        for (int second = 0; second <= 80; second++)
+        {
+            now = T0.AddSeconds(second);
+            int before = units.Attaches;
+            await Read(service, A350Screen.CaptainPfd);
+            if (units.Attaches > before) looks.Add(second);
+        }
+        Assert.Equal(new[] { 1, 4, 10, 22, 46, 76 }, looks);   // 3, 6, 12, 24, then every 30 seconds
+    }
+
+    // The menu and a flight still loading have no whole aircraft to find: the look waits for the flight.
+    [Fact]
+    public async Task Without_a_flight_missing_screens_are_not_looked_for()
+    {
+        var units = Units("v2_units_ground");
+        units.Rows = units.Rows.Take(1).ToList();
+        bool flight = false;
+        using var service = new A350DisplayService(units) { Clock = () => T0, A350Flight = () => flight };
+        for (int n = 0; n < 3; n++) await Read(service, A350Screen.CaptainPfd);
+        Assert.Equal(0, units.Attaches);
+        flight = true;
+        await Read(service, A350Screen.CaptainPfd);
+        Assert.Equal(1, units.Attaches);
+    }
+
+    // The gauges that are no unit (three RMPs, two HUDs) are built one by one too. A torn draw is no missing one.
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public async Task A_gauge_not_built_yet_is_looked_for_as_a_unit_is(bool torn, int looks)
+    {
+        var units = new A350FakeEngine();
+        units.DrawWith = (_, display, index) =>
+            index == 2 && units.Attaches == 0 ? A350FakeEngine.Failed(display, torn) : A350FakeEngine.Drawn(display);
+        using var service = new A350DisplayService(units) { Clock = () => T0 };
+        await service.DrawAsync(("RMP", 2));
+        var second = Assert.Single((await service.DrawAsync(("RMP", 2)))!);
+        Assert.Equal((looks == 1, looks), (second.Ok, units.Attaches));
+    }
+
+    // An A350 built without the first officer's standby display never has its gauge: a look every 30 seconds went on all flight.
+    [Fact]
+    public async Task A_gauge_the_A350_is_built_without_is_looked_for_only_so_often_a_flight()
+    {
+        var units = new A350FakeEngine();
+        (string, int)? late = null;
+        units.DrawWith = (_, display, index) => index == 1 || (display, index) == late ? A350FakeEngine.Failed(display, false) : A350FakeEngine.Drawn(display);
+        var now = T0;
+        bool flight = true;
+        using var service = new A350DisplayService(units) { Clock = () => now, A350Flight = () => flight };
+        async Task<int> LooksOver(int minutes)
+        {
+            int before = units.Attaches;
+            for (int n = 0; n < minutes * 12; n++, now = now.AddSeconds(5)) await service.DrawAsync(("ISIS", 0), ("ISIS", 1));
+            return units.Attaches - before;
+        }
+        Assert.Equal(A350DisplayService.GaugeLooks, await LooksOver(10));
+        Assert.Equal(0, await LooksOver(10));
+        // Another one that goes missing later is looked for all the same, and at once.
+        late = ("ISIS", 0);
+        await LooksOver(1);
+        late = null;
+        now = now.AddSeconds(30);
+        await service.DrawAsync(("ISIS", 0), ("ISIS", 1));   // that it is back is known only after this draw
+        Assert.InRange(units.Attaches, A350DisplayService.GaugeLooks + 3, A350DisplayService.GaugeLooks + 6);
+        Assert.Equal(0, await LooksOver(10));
+        // The next flight's A350 may have it.
+        flight = false;
+        Assert.Equal(0, await LooksOver(1));
+        flight = true;
+        Assert.Equal(A350DisplayService.GaugeLooks, await LooksOver(10));
+    }
+
     [Fact]
     public async Task A_screen_at_home_reads_without_a_place()
     {

@@ -46,11 +46,12 @@ public sealed class Pmdg737FmaEnvironment : IFmaEnvironment
     /// The data manager is replaced on every connect and aircraft switch, so it is read afresh here every
     /// time. The connection is checked first: a disconnect leaves the old manager in place, still ready,
     /// with its last snapshot, so without the check a closed sim would send the monitor searching for two
-    /// minutes and then say "unavailable". Disconnected, the monitor waits silently for the next connection.
+    /// minutes and then say "unavailable". Disconnected, the monitor waits silently for the next connection;
+    /// without a flight ([SIM-22]) for the next flight.
     /// </summary>
     public FmaSdkSnapshot? ReadSdk()
     {
-        if (!_sim.IsConnected) return null;
+        if (!(_sim.IsConnected && _sim.FlightRunning)) return null;
         if (_sim.PMDGDataManager is not PMDGNG3DataManager { IsReady: true } dm) return null;
         return new FmaSdkSnapshot(
             FdCaptain: dm.GetFieldValue("MCP_FDSw_0") > 0.5,

@@ -343,6 +343,36 @@ public class A350DisplayServiceReadsTests
         }
     }
 
+    // Live 2026-12-25: a flight left for the main menu took its displays away one after the other, and "A350 refuel panel display
+    // cannot be read at the moment" was said over the menu. In a flight it is said; the next flight counts from its own start.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_display_gone_with_its_flight_is_not_said(bool ticks)
+    {
+        bool flight = true;
+        var engine = new A350FakeEngine { DrawWith = (_, display, _) => A350FakeEngine.Failed(display) };
+        DateTime now = new(2026, 12, 25, 23, 52, 47, DateTimeKind.Utc);
+        var said = new List<string>();
+        using var service = new A350DisplayService(engine) { Clock = () => now, A350Flight = () => flight };
+        service.Spoken += said.Add;
+        async Task Read(int times)
+        {
+            for (int n = 0; n < times; n++, now = now.AddSeconds(3))
+                if (ticks) await service.ReadAsync(Array.Empty<A350Screen>(), new[] { ("FCU", 0) });
+                else await service.DrawAsync(("FCU", 0));
+        }
+
+        await Read(3);        // six seconds of failures in the flight
+        flight = false;
+        await Read(20);
+        flight = true;
+        await Read(3);        // and six in the next one
+        Assert.Empty(said);
+        await Read(3);
+        Assert.Equal(new[] { A350DisplayStatus.Unreadable("FCU", 0) }, said);
+    }
+
     // The A350 is looked for again when it is gone, never more often than A350ReaderStatus allows.
     [Fact]
     public async Task A_look_that_finds_nothing_is_not_repeated_at_once()

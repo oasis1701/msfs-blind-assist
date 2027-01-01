@@ -13,14 +13,19 @@ namespace MSFSBlindAssist.SimConnect;
 public partial class SimConnectManager
 {
     private readonly SimStateTracker _simState = new();
+    private bool _cameraDefined;
 
-    /// <summary>Whether a flight runs, from the "Sim" system event: false while no flight runs (the menus, a
-    /// flight's load), true until it says otherwise; safe to read from any thread.</summary>
-    public bool FlightRunning => _simState.SimRunning;
+    /// <summary>Whether a flight runs, from the "Sim" system event and the camera: false while no flight runs (the
+    /// menus, a flight's load), true until they say otherwise; safe to read from any thread.</summary>
+    public bool FlightRunning => _simState.FlightRunning;
 
     /// <summary>A pause or slew change worth speaking, raised on the UI thread. Never raised for the
     /// state found at connect.</summary>
     public event EventHandler<SimStateChange>? SimStateChanged;
+
+    /// <summary>The pilot left the flight for the main menu or the world map, raised on the UI thread. Not raised by the
+    /// pause menu or its Restart, nor by a menu found at connect, unless the last connection ended in a flight.</summary>
+    public event EventHandler? FlightLeft;
 
     /// <summary>The sim rate changed to the value given, raised on the UI thread. Never raised for the
     /// rate found at connect.</summary>
@@ -34,10 +39,13 @@ public partial class SimConnectManager
     private void RegisterSimStateDefinitions()
     {
         var sc = simConnect!;
+        _cameraDefined = false;
         try
         {
             Register(DATA_DEFINITIONS.DEF_SLEW_STATE, "IS SLEW ACTIVE", "bool");
             Register(DATA_DEFINITIONS.DEF_SIM_RATE, "SIMULATION RATE", "number");
+            Register(DATA_DEFINITIONS.DEF_CAMERA_STATE, "CAMERA STATE", "number");
+            _cameraDefined = true;
         }
         catch (Exception ex)
         {
@@ -59,7 +67,7 @@ public partial class SimConnectManager
     /// </summary>
     private void SetupSimStateMonitoring()
     {
-        _simState.Reset();
+        _simState.Reset(cameraFollows: _cameraDefined);
         var sc = simConnect!;
         try
         {
@@ -70,9 +78,11 @@ public partial class SimConnectManager
 
             RequestOnChange(DATA_DEFINITIONS.DEF_SLEW_STATE, DATA_REQUESTS.REQUEST_SLEW_STATE);
             RequestOnChange(DATA_DEFINITIONS.DEF_SIM_RATE, DATA_REQUESTS.REQUEST_SIM_RATE);
+            RequestOnChange(DATA_DEFINITIONS.DEF_CAMERA_STATE, DATA_REQUESTS.REQUEST_CAMERA_STATE);
         }
         catch (Exception ex)
         {
+            _simState.Reset(cameraFollows: false);
             Log.Debug("SimConnect", $"Sim state monitoring setup failed (no pause, slew or sim rate announcements this session): {ex.Message}");
         }
 
@@ -87,7 +97,9 @@ public partial class SimConnectManager
         {
             case SYSTEM_EVENT_ID.Sim:
                 Log.Debug("SimConnect", $"Sim system event: {(data.dwData != 0 ? "running" : "stopped")}");
+                bool ran = _simState.FlightRunning;
                 _simState.OnSimRunning(data.dwData != 0);
+                AskAsFlightBegins(ran);
                 break;
             case SYSTEM_EVENT_ID.PauseEx1:
                 // Raw flags logged: the FS2020 values are unmeasured (SimStateTracker).
@@ -98,6 +110,34 @@ public partial class SimConnectManager
     }
 
     private void ProcessSlewState(double value) => RaiseSimStateChanged(_simState.OnSlew(value != 0));
+
+    private void ProcessCameraState(double state)
+    {
+        // The first answer of a connection made in a flight begins none: the aircraft is asked for as it connects.
+        bool was = _simState.FlightRunning || _simState.CameraPending;
+        bool left = _simState.OnCameraState(state);
+        bool runs = _simState.FlightRunning;
+        Log.Debug("SimConnect", $"Camera state {state}{(runs == was ? "" : runs ? ": a flight runs" : ": a flight no longer runs")}{(left ? ", left" : "")}");
+        if (left) FlightLeft?.Invoke(this, EventArgs.Empty);
+        AskAsFlightBegins(was);
+    }
+
+    /// <summary>Raises <see cref="FlightLeft"/> for a main menu that had to stand first, as closing the pause menu shows it for
+    /// a moment ([SIM-26]). Call on every tick, on the UI thread.</summary>
+    public void CheckFlightLeft()
+    {
+        if (!_simState.LeftMeanwhile()) return;
+        Log.Debug("SimConnect", "The main menu stays: a flight no longer runs, left");
+        FlightLeft?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>AircraftLoaded can come before the new aircraft's title does: asks once more as its flight begins, after the later
+    /// of the camera and "Sim", whose order at a load is not fixed.</summary>
+    private void AskAsFlightBegins(bool ranBefore)
+    {
+        if (!ranBefore && _simState.FlightRunning)
+            RequestAircraftInfo();
+    }
 
     private void ProcessSimRate(double rate)
     {

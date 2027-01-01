@@ -99,6 +99,26 @@ public partial class MainForm
         if (text != null) announcer.AnnounceImmediate(text);
     }
 
+    /// <summary>
+    /// The pilot left the flight for the main menu or the world map: the guidance started in it ends, without a word.
+    /// Left on, its tone went on over the menu, and the next flight was steered to the last one's stand ([SIM-26]).
+    /// </summary>
+    private void OnFlightLeft(object? sender, EventArgs e)
+    {
+        StopTaxiAndDockingGuidance();
+        visualGuidanceManager.Stop(announce: false);
+        takeoffAssistManager.Reset();
+        handFlyManager.Reset();
+        ResetWeatherAlerts();
+    }
+
+    private void StopTaxiAndDockingGuidance()
+    {
+        taxiGuidanceManager.StopGuidance();
+        dockingGuidanceManager?.SetDestinationGate(null);
+        simConnectManager.StopTaxiGuidanceMonitoring();
+    }
+
     /// <summary>The sim rate changed. Interrupting for the same reason: stepping through rates should
     /// end on the rate reached.</summary>
     private void OnSimRateChanged(object? sender, double rate)
@@ -172,6 +192,13 @@ public partial class MainForm
             }
             return;
         }
+
+        // The ground state is a flight's own or nobody's ([SIM-22]): the aircraft at the main menu neither takes off nor
+        // lands, for the call-out below or for anything that follows the change.
+        if (e.VarName == "SIM_ON_GROUND" && !_flightBegins
+            && !_groundStateGate.Accept(e.Value >= 0.5, simConnectManager.GetCachedVariableValue("GROUND_VELOCITY"),
+                simConnectManager.FlightRunning, Environment.TickCount64))
+            return;
 
         // FBW A380 engine-mode-selector watchdog: the cockpit ENG START knob only fans
         // ignition to engines 1+2 on builds whose template defaults ENGINE_COUNT=2 (the
@@ -487,6 +514,46 @@ public partial class MainForm
         }
     }
 
+    /// <summary>Whether ground guidance is to pass over a position (<see cref="Services.GroundStateGate.HoldsGuidance"/>);
+    /// remembers the last one it took.</summary>
+    private bool GuidanceHeld(SimConnectManager.AircraftPosition pos)
+    {
+        double metres = _lastGuidancePosition is { } last
+            ? Navigation.NavigationCalculator.CalculateDistance(last.Latitude, last.Longitude, pos.Latitude, pos.Longitude) * 1852
+            : 0;
+        if (_groundStateGate.HoldsGuidance(simConnectManager.FlightRunning, metres, Environment.TickCount64)) return true;
+        _lastGuidancePosition = (pos.Latitude, pos.Longitude);
+        return false;
+    }
+
+    /// <summary>The ground state a flight begins with, once it has settled (<see cref="Services.GroundStateGate"/>): handed
+    /// to everything that follows it, but as no landing (<see cref="Services.GroundStateChange"/>). "Airborne" is said for a flight that begins in the
+    /// air; "On ground" is not.</summary>
+    private void BeginFlightGroundState()
+    {
+        const string key = "SIM_ON_GROUND";
+        if (!_groundStateGate.IsDue(simConnectManager.FlightRunning, Environment.TickCount64)
+            || simConnectManager.GetCachedVariableValue(key) is not double value
+            || _groundStateGate.IsDropping(value >= 0.5, simConnectManager.GetCachedVariableValue("GROUND_VELOCITY"),
+                Environment.TickCount64)
+            || !currentAircraft.GetVariables().TryGetValue(key, out var definition))
+            return;
+
+        bool say = _groundStateGate.Begin(value >= 0.5);
+        simVarMonitor.SetBaseline(key, say ? 1 - value : value);
+        _flightBegins = true;
+        try
+        {
+            OnSimVarUpdated(this, new SimVarUpdateEventArgs
+            {
+                VarName = key,
+                Value = value,
+                Description = simConnectManager.FormatVariableValue(key, definition, value),
+            });
+        }
+        finally { _flightBegins = false; }
+    }
+
     /// <summary>
     /// CONSUMER: Process batched events from the queue on UI thread.
     /// Called by eventBatchTimer every EVENT_BATCH_INTERVAL_MS (~33ms).
@@ -494,6 +561,9 @@ public partial class MainForm
     /// </summary>
     private void ProcessEventBatch(object? sender, EventArgs e)
     {
+        simConnectManager.CheckFlightLeft();
+        BeginFlightGroundState();
+
         int processedCount = 0;
         int batchStartQueueSize = queuedEventCount;
 
@@ -542,7 +612,9 @@ public partial class MainForm
         {
             // Metres under the aircraft's metric altitude (the A380's FCU MTRS, the A350's METRIC ALT), as the A / Q
             // read-outs below.
-            altitudeCalloutAnnouncer.ProcessAltitude(e.Value, _lastOnGround, metric: currentAircraft?.MetricAltitude == true);
+            // Not without a flight ([SIM-22]): the menu's aircraft stands elsewhere.
+            if (!simConnectManager.FlightRunning) altitudeCalloutAnnouncer.ResetBaseline();
+            else altitudeCalloutAnnouncer.ProcessAltitude(e.Value, _lastOnGround, metric: currentAircraft?.MetricAltitude == true);
             // 1 Hz gate for the manual-landing flare assist: starts/stops its dedicated
             // SIM_FRAME feed when armed + within the approach altitude window. No-op
             // (single flag compare) when the assist isn't armed.
@@ -565,7 +637,8 @@ public partial class MainForm
         // (_lastOnGround, cached from SIM_ON_GROUND) — GS callouts are on-ground only.
         if (e.VarName == "GROUND_VELOCITY")
         {
-            groundSpeedAnnouncer.ProcessGroundSpeed(e.Value, _lastOnGround, takeoffAssistManager.IsActive);
+            if (!simConnectManager.FlightRunning) groundSpeedAnnouncer.ResetBaseline();
+            else groundSpeedAnnouncer.ProcessGroundSpeed(e.Value, _lastOnGround, takeoffAssistManager.IsActive);
             // Taxiway-name augmentation is fetched ONLY for the active flight's departure and
             // destination (the airports you actually taxi at, both force-fresh) plus on demand when
             // you type an ICAO into the gate-teleport dialog. The old 50 NM geofence scan was removed
@@ -667,6 +740,10 @@ public partial class MainForm
             takeoffAssistManager.ProcessSpeedUpdate(e.Value,
                 aircraftCallsOwnSpeeds: currentAircraft.PlaysOwnTakeoffSpeedCallouts);
         }
+
+        // Taxi, landing exit and docking guidance take no position from a load ([SIM-22]): it hands out the next flight's.
+        if (e is { VarName: "TAXI_GUIDANCE_POSITION", PositionData: { } framePos } && GuidanceHeld(framePos))
+            return true;
 
         // Handle taxi guidance position updates (active during Taxiing, LiningUp,
         // LandingRollout AND both backtrack phases). LandingRollout is critical:
@@ -775,8 +852,7 @@ public partial class MainForm
         if (e.VarName == "SIM_ON_GROUND")
         {
             bool onGround = e.Value >= 0.5;
-            bool justTouchedDown = onGround && !_lastOnGround;
-            bool justLiftedOff = !onGround && _lastOnGround;
+            var change = new GroundStateChange(onGround, _lastOnGround, _flightBegins);
             _lastOnGround = onGround;
             // Mirror to SimConnectManager so other components (LandingExitForm,
             // etc.) that have a SimConnectManager reference can read the latest
@@ -792,7 +868,7 @@ public partial class MainForm
             // flight 2 gets its full cycle (approach/enter/leave) even for an advisory
             // key that survived the turnaround in the AS feed. Touch-and-goes and
             // bounce flickers never fire (dwell gate inside the detector).
-            if (_turnaroundDetector.ObserveEdge(justTouchedDown, justLiftedOff, DateTime.UtcNow))
+            if (_turnaroundDetector.ObserveEdge(change, DateTime.UtcNow))
             {
                 _routeAdvisoryProximity.Reset();
                 _emptyRouteFeedTicks = 0;
@@ -804,10 +880,11 @@ public partial class MainForm
             // the landing-exit planner / taxi guidance take over the rollout and
             // taxi guidance respectively, so the dual-tone guidance no longer
             // has a useful job. Keeping it running would compete with the taxi
-            // steering tone audibly. Only fires on the airborne→on-ground edge,
+            // steering tone audibly. Only fires on the airborne→on-ground edge
+            // (a Restart from the approach onto the runway is one too),
             // so a user who manually engages visual guidance on the ramp for any
             // reason (preflight test, etc.) is not surprised by auto-deactivation.
-            if (justTouchedDown && visualGuidanceManager.IsActive)
+            if (change.NowOnGround && visualGuidanceManager.IsActive)
             {
                 visualGuidanceManager.Toggle();
             }
@@ -815,7 +892,7 @@ public partial class MainForm
             // Open the peak-g capture window at the touchdown edge, seeded with the g at contact,
             // so the ReadLastLandingPeakG hotkey reports the impact spike. The landing RATE itself
             // is read live from the persistent PLANE_TOUCHDOWN_NORMAL_VELOCITY cache by its hotkey.
-            if (justTouchedDown)
+            if (change.TouchedDown)
             {
                 landingRateAnnouncer.OnTouchdown(
                     simConnectManager.GetCachedVariableValue("G_FORCE") ?? 1.0);
@@ -825,7 +902,7 @@ public partial class MainForm
             // flicker-settled case (the aircraft came back to ground inside the
             // confirm window), so the roll-bump never hands off. The token bump
             // also invalidates an already-requested fresh-position confirm.
-            if (justTouchedDown)
+            if (change.NowOnGround)
             {
                 _liftoffHandoffTimer?.Stop();
                 _liftoffHandoffConfirmToken++;
@@ -852,7 +929,7 @@ public partial class MainForm
             // skips the redundant HandFly activation.
             // Naturally one-shot: the handoff turns TA off, so it can't re-fire until
             // TA is re-armed on the ground.
-            if (justLiftedOff
+            if (change.NowAirborne
                 && SettingsManager.Current.HandFlyAutoActivateOnTakeoff
                 && takeoffAssistManager.IsActive
                 && (simConnectManager.GetCachedVariableValue("GROUND_VELOCITY") ?? double.MaxValue) >= LIFTOFF_HANDOFF_MIN_GS_KTS)
@@ -861,10 +938,11 @@ public partial class MainForm
                 _liftoffHandoffTimer?.Start();
             }
 
-            // A liftoff during landing-exit guidance: a touch-and-go, a go-around - or a bounce. ARM the check; it
+            // A liftoff during landing-exit guidance: a touch-and-go, a go-around - or a bounce; or a flight that begins
+            // in the air with the last one's still running (the pause menu's Restart). ARM the check; it
             // decides when LandingExitGoAround.ConfirmMs is up, against a fresh sample
             // (EndLandingExitGuidanceIfGoAround). Until then the rollout carries on, as it always did.
-            if (justLiftedOff && taxiGuidanceManager.IsLandingExitGuidance)
+            if (change.ChecksExitGuidance && taxiGuidanceManager.IsLandingExitGuidance)
             {
                 _goAroundTimer?.Stop();         // reset the window
                 _goAroundTimer?.Start();
@@ -1216,6 +1294,7 @@ public partial class MainForm
                 hotkeyManager.ExitOutputHotkeyMode();
 
                 handFlyManager.Toggle();                // "Hand fly mode active" (clipped below)
+                _handFlyAutoEnd.Started();
             }
 
             // The Toggles AnnounceImmediate, and AnnounceImmediate interrupts — so speak
@@ -2625,6 +2704,13 @@ public partial class MainForm
         var settings = MSFSBlindAssist.Settings.SettingsManager.Current;
         if (!simConnectManager.IsConnected) return;
 
+        // No flight ([SIM-22]): nothing about the weather around it, and the next flight starts afresh.
+        if (!simConnectManager.FlightRunning)
+        {
+            ResetWeatherBaselines();
+            return;
+        }
+
         if (settings.WeatherAutoAnnounceEnabled)
             CheckAmbientWeatherChanges();
 
@@ -2634,6 +2720,36 @@ public partial class MainForm
 
         if (settings.AnnounceRouteAdvisoriesEnabled && !_routeAdvisoryCheckRunning)
             _ = CheckRouteAdvisoriesAsync();
+    }
+
+    /// <summary>The SIGMETs, pilot reports and route advisories said so far: forgotten on a connection and as a flight is left,
+    /// as they are news at a new departure. Not merely while no flight runs: "Sim" stops for seconds at a teleport and may stop
+    /// in MSFS 2020's pause menu, and all of them would be said again.</summary>
+    private void ResetWeatherAlerts()
+    {
+        _announcedSigmetKeys.Clear();
+        _announcedPirepKeys.Clear();
+        _sigmetKeysClearedAt = DateTime.UtcNow;
+        _routeAdvisoryProximity.Reset();
+        _emptyRouteFeedTicks = 0;
+        _turnaroundDetector.Reset();   // with the tracker: a landing from before it would reset it again at the lift-off
+    }
+
+    /// <summary>What the weather announcements compare with: forgotten on a connection and while no flight runs, so the first
+    /// check of a flight says no change in cloud, visibility, rain or ice.</summary>
+    private void ResetWeatherBaselines()
+    {
+        _prevPrecipState = -1;
+        _prevPrecipRate = -1;
+        _prevInCloud = -1;
+        _prevVisibility = -1;
+        _prevVisLow = false;
+        _prevAsPrecip = null;
+        _iceAccretionTracker.Reset();
+        // Same rationale as the ice reset: flight 1 can end in moderate turbulence;
+        // without a reconnect re-baseline, flight 2's first calm poll would announce
+        // a phantom "Smooth air" transition.
+        activeSkyWeatherMonitor?.ResetTurbulenceTracker();
     }
 
     private async void CheckAmbientWeatherChanges()
@@ -2676,6 +2792,7 @@ public partial class MainForm
     private void AnnounceAmbientChanges(MSFSBlindAssist.SimConnect.SimConnectManager.AmbientWeatherData data,
         string? asPrecip = null)
     {
+        if (!simConnectManager.FlightRunning) return;   // left while the weather was being read
         // Cloud entry/exit — always from SimConnect (AS doesn't expose in-cloud).
         double inCloud = data.InCloud;
         if (_prevInCloud >= 0 && Math.Abs(inCloud - _prevInCloud) > 0.5)
@@ -2791,14 +2908,14 @@ public partial class MainForm
                 _sigmetKeysClearedAt = DateTime.UtcNow;
             }
 
-            if (!IsHandleCreated || IsDisposed) return;
+            if (!IsHandleCreated || IsDisposed || !simConnectManager.FlightRunning) return;
 
             if (checkSigmets)
             {
                 var advisories = await MSFSBlindAssist.Services.WeatherService.GetNearbyAdvisoriesAsync(
                     pos.Latitude, pos.Longitude, rangeNm);
 
-                if (!IsHandleCreated || IsDisposed) return;
+                if (!IsHandleCreated || IsDisposed || !simConnectManager.FlightRunning) return;
 
                 foreach (var adv in advisories)
                 {
@@ -2820,7 +2937,7 @@ public partial class MainForm
                 var pireps = await MSFSBlindAssist.Services.WeatherService.GetNearbyPirepsAsync(
                     pos.Latitude, pos.Longitude, rangeNm);
 
-                if (!IsHandleCreated || IsDisposed) return;
+                if (!IsHandleCreated || IsDisposed || !simConnectManager.FlightRunning) return;
 
                 foreach (var p in pireps)
                 {
@@ -2883,7 +3000,7 @@ public partial class MainForm
 
             var advisories = MSFSBlindAssist.Services.ActiveSkyFormatting.ParseRouteAdvisories(raw);
 
-            if (!IsHandleCreated || IsDisposed) return;
+            if (!IsHandleCreated || IsDisposed || !simConnectManager.FlightRunning) return;
 
             // M3 (final review): a single successfully-fetched empty feed ("No airmet/sigmet…")
             // must not prune every tracked zone in one tick — symmetric with LeaveConfirmTicks, a
@@ -2914,7 +3031,7 @@ public partial class MainForm
                     weatherActiveSky, advisories, locPos, _routeAdvisoryProximity.IsInside);
             if (facts.Count != advisories.Count) return;
 
-            if (!IsHandleCreated || IsDisposed) return;
+            if (!IsHandleCreated || IsDisposed || !simConnectManager.FlightRunning) return;
 
             // Clamp defensively: the NumericUpDown enforces 10-500 in the settings UI, but a
             // hand-edited settings JSON must not hand the tracker a 0/negative or absurd ring.
@@ -2955,6 +3072,9 @@ public partial class MainForm
                 Log.Debug("MainForm", "Nearest city announcement skipped: Not connected to simulator");
                 return;
             }
+
+            // The timer says nothing without a flight ([SIM-22]): the position is not one's.
+            if (!userInitiated && !simConnectManager.FlightRunning) return;
 
             if (!offlineLocationService.IsAvailable)
             {

@@ -36,7 +36,12 @@ internal sealed class TurnaroundLiftoffDetector
         return turnaround;
     }
 
-    /// <summary>Connect / aircraft switch: the proximity tracker is reset there
+    /// <summary>The ground state a flight begins with is no touchdown ([SIM-22]): counted as one, a new flight
+    /// begun on the ground had its advisories said again as it lifted off.</summary>
+    public bool ObserveEdge(GroundStateChange change, DateTime utcNow)
+        => ObserveEdge(change.TouchedDown, change.NowAirborne, utcNow);
+
+    /// <summary>Connect / aircraft switch / flight left: the proximity tracker is reset there
     /// anyway; a stale touchdown stamp must not fire a bonus reset later.</summary>
     public void Reset() => _touchdownAtUtc = null;
 }

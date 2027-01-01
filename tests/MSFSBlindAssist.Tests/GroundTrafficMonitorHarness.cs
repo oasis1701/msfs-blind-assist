@@ -134,6 +134,7 @@ internal sealed class FakeGroundTrafficSim : IGroundTrafficSimSource
     public List<AiTrafficDataEventArgs> Traffic { get; } = new();
     public SimConnectManager.AircraftPosition? Position { get; set; }
     public bool IsConnected { get; set; } = true;
+    public bool FlightRunning { get; set; } = true;
     public bool? LastKnownOnGround { get; set; } = true;
     public SimConnectManager.AircraftPosition? LastKnownPosition => Position;
 

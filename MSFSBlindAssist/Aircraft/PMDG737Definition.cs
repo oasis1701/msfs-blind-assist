@@ -4432,11 +4432,21 @@ public class PMDG737Definition : BaseAircraftDefinition, IPMDGAircraft
     /// already-engaged autopilot.
     /// </summary>
     public override bool? IsAutopilotEngaged(SimConnect.SimConnectManager simConnect)
-    {
-        var dm = simConnect.PMDGDataManager;
-        if (dm is not { IsReady: true }) return null;
-        return AutopilotEngagedFields.Any(f => dm.GetFieldValue(f) > 0.5);
-    }
+        => AutopilotEngagedIn(Annunciators(simConnect));
+
+    /// <summary>CMD A or CMD B: in CWS the pilot steers.</summary>
+    public override bool? IsAutopilotFlying(SimConnect.SimConnectManager simConnect)
+        => AutopilotFlyingIn(Annunciators(simConnect));
+
+    /// <summary>Reads an SDK field, or null before the first snapshot.</summary>
+    private static Func<string, double>? Annunciators(SimConnect.SimConnectManager simConnect)
+        => simConnect.PMDGDataManager is { IsReady: true } dm ? dm.GetFieldValue : null;
+
+    internal static bool? AutopilotEngagedIn(Func<string, double>? read)
+        => read is null ? null : AutopilotEngagedFields.Any(f => read(f) > 0.5);
+
+    internal static bool? AutopilotFlyingIn(Func<string, double>? read)
+        => read is null ? null : read("MCP_annunCMD_A") > 0.5 || read("MCP_annunCMD_B") > 0.5;
 
     /// <summary>CMD A is a toggle read back through the 1 Hz CDA snapshot: presses 3 s apart, so a retry
     /// never reads the snapshot from before the press and switches the autopilot off again.</summary>

@@ -12,6 +12,8 @@ namespace MSFSBlindAssist.Services;
 internal interface IGroundTrafficSimSource
 {
     bool IsConnected { get; }
+    /// <summary>[SIM-22]: false at the main menu, on the world map and while a flight loads.</summary>
+    bool FlightRunning { get; }
     bool? LastKnownOnGround { get; set; }
     SimConnectManager.AircraftPosition? LastKnownPosition { get; }
     void RequestAircraftPosition();
@@ -28,6 +30,7 @@ internal sealed class SimConnectGroundTrafficSource : IGroundTrafficSimSource
     private readonly SimConnectManager _sim;
     public SimConnectGroundTrafficSource(SimConnectManager sim) => _sim = sim;
     public bool IsConnected => _sim.IsConnected;
+    public bool FlightRunning => _sim.FlightRunning;
     public bool? LastKnownOnGround { get => _sim.LastKnownOnGround; set => _sim.LastKnownOnGround = value; }
     public SimConnectManager.AircraftPosition? LastKnownPosition => _sim.LastKnownPosition;
     public void RequestAircraftPosition() => _sim.RequestAircraftPosition();

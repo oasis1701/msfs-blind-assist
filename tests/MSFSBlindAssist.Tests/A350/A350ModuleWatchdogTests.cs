@@ -80,6 +80,18 @@ public class A350ModuleWatchdogTests
         Assert.Equal(A350ModuleWatchdog.Stopped, Look(7));
     }
 
+    // MSFS 2024's main menu, 2026-12-24: the module gone, the sim's clock still running.
+    [Fact]
+    public void Leaving_the_flight_for_the_menu_is_never_a_stop()
+    {
+        Look(7);
+        for (int s = 0; s < 60; s++)
+            Assert.Null(_dog.Observe(7, _sim += 1, _wall += 1000, flightRunning: false));
+
+        for (int s = 0; s < 10; s++) Assert.Null(Look(7));   // the next flight: a full watch from its start
+        Assert.Equal(A350ModuleWatchdog.Stopped, Look(7));
+    }
+
     [Fact]
     public void Nothing_is_judged_without_both_values()
     {
@@ -110,6 +122,7 @@ public class A350ModuleWatchdogCalloutTests
             ReadFresh = (_, _, _) => Task.FromResult<double?>(null),
             Cached = (_, key) => _cache.TryGetValue(key, out var v) ? v : null,
             IsMuted = key => _muted.Contains(key),
+            FlightRunning = _ => true,   // a flight in the A350
             ActiveBatches = _ => new[] { 0 },
         };
         _def.Attach(new MSFSBlindAssist.SimConnect.SimConnectManager(IntPtr.Zero));

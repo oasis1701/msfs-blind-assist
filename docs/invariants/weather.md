@@ -75,6 +75,6 @@ Split from WX-11 on 2026-10-09: one mechanism per ID. Amended 2026-10-15: the `B
 
 ## WX-15
 
-- The route-advisory proximity tracker also resets on a turnaround liftoff: the `SIM_ON_GROUND` edge in `MainForm.Announcers.cs` calls `_routeAdvisoryProximity.Reset()` when `TurnaroundLiftoffDetector.ObserveEdge` fires (a touchdown, at least 5 minutes on the ground, then a liftoff); without it a surviving advisory key's Inside latch suppresses flight 2's Approach call. Touch-and-goes, bounces and the session's first departure never fire it (`TurnaroundLiftoffDetectorTests`); no test reaches the handler's wiring. → [weather.md](../weather.md)
+- The route-advisory proximity tracker also resets on a turnaround liftoff: the `SIM_ON_GROUND` edge in `MainForm.Announcers.cs` calls `_routeAdvisoryProximity.Reset()` when `TurnaroundLiftoffDetector.ObserveEdge` fires (a touchdown, at least 5 minutes on the ground, then a liftoff); without it a surviving advisory key's Inside latch suppresses flight 2's Approach call. Touch-and-goes, bounces and the session's first departure never fire it (`TurnaroundLiftoffDetectorTests`); no test reaches the handler's wiring. The ground state a flight begins with is no touchdown (`GroundStateChange.TouchedDown`, [SIM-22](core-simconnect.md#sim-22)), and the detector is reset wherever the tracker is (`ResetWeatherAlerts`, `SwitchAircraft`): a flight begun from the menu otherwise had its advisories said a second time as it lifted off. → [weather.md](../weather.md)
 
 Split from WX-11 on 2026-10-09: one mechanism per ID.

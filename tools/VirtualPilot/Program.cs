@@ -5116,6 +5116,7 @@ sealed class FakeTrafficSource : IGroundTrafficSimSource
     public List<SimTraffic> Traffic = new();
     public MSFSBlindAssist.SimConnect.SimConnectManager.AircraftPosition? Position;
     public bool IsConnected => true;
+    public bool FlightRunning => true;
     public bool? LastKnownOnGround { get; set; } = true;
     public MSFSBlindAssist.SimConnect.SimConnectManager.AircraftPosition? LastKnownPosition => Position;
     public void RequestAircraftPosition() { }
