@@ -414,7 +414,9 @@ public partial class SimConnectManager
 
     // Last known aircraft position
     private AircraftPosition? lastKnownPosition;
-    /// <summary>Returns the most recently received own-aircraft position without making a new request.</summary>
+    /// <summary>Returns the most recently received own-aircraft position without making a new request. In a quiet cruise
+    /// nothing asks for one and it can be hours old: what speaks or shows something about the place the aircraft is at asks
+    /// first (<see cref="FreshAircraftPosition"/>), or asks on its own timer.</summary>
     public AircraftPosition? LastKnownPosition => lastKnownPosition;
 
     // Latest SIM_ON_GROUND sample as a tri-state (null = never sampled, true =

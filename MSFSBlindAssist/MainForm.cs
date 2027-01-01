@@ -1023,6 +1023,8 @@ public partial class MainForm : Form
                 taxiGuidanceManager.State,
                 simConnectManager.LastKnownPosition?.GroundSpeedKnots,
                 taxiGuidanceManager.IsLandingExitTaxiSteering);
+        // Paused, the aircraft stands still and every reminder came round again ("Move up" each 21 s in active pause, 2026-12-24).
+        groundTrafficMonitor.PausedCheck = () => simConnectManager.IsPaused;
         // The runway watch has its OWN gate: takeoff assist switches on at lineup alignment, and the
         // line-up wait is exactly when traffic landing on or entering the runway matters most, so the
         // watch keeps running until the takeoff roll reaches 30 kt; an unknown ground speed cuts it too
@@ -1167,7 +1169,7 @@ public partial class MainForm : Form
         // AS code may run at all, and even when it's on but AS isn't running, each
         // poll would be a ~1.2 s parallel-probe timeout.
         activeSkyWeatherMonitor = new MSFSBlindAssist.Services.ActiveSkyWeatherMonitor(
-            new MSFSBlindAssist.Services.ActiveSkyClient(), announcer);
+            new MSFSBlindAssist.Services.ActiveSkyClient(), announcer) { FlightRuns = () => simConnectManager.FlightRunning };
         activeSkyWeatherMonitor.IntervalMinutes =
             MSFSBlindAssist.Settings.SettingsManager.Current.WeatherAutoAnnounceIntervalMinutes;
         activeSkyWeatherMonitor.Enabled = MSFSBlindAssist.Services.ActiveSkyWeatherMonitor

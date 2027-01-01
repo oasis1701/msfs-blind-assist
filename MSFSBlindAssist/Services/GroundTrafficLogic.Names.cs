@@ -28,6 +28,18 @@ internal static partial class GroundTrafficLogic
         return icao;
     }
 
+    /// <summary>
+    /// The type a localisation key of the simulator's names ("ATCCOM.AC_MODEL B77W.0.text" → "B77W"): "" when
+    /// it names none (a maker, words, a key cut short), null when <paramref name="raw"/> is no such key. A key
+    /// itself is never a type to speak or to list: "A7-VKL, ATCCOM, behind" (2026-12-26).
+    /// </summary>
+    internal static string? TypeInLocKey(string? raw)
+    {
+        if (GroundTrafficAircraftSizes.LocKeyText(raw) is not { } text) return null;
+        if (SpokenTypeName(text) != null || (RxDesignator.IsMatch(text) && text.Any(char.IsDigit))) return text;
+        return GroundTrafficAircraftSizes.ResolveIcao("", text, "");
+    }
+
     private static readonly Regex RxWord = new(@"[A-Za-z]{3,}", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <summary>

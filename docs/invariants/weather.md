@@ -78,3 +78,19 @@ Split from WX-11 on 2026-10-09: one mechanism per ID. Amended 2026-10-15: the `B
 - The route-advisory proximity tracker also resets on a turnaround liftoff: the `SIM_ON_GROUND` edge in `MainForm.Announcers.cs` calls `_routeAdvisoryProximity.Reset()` when `TurnaroundLiftoffDetector.ObserveEdge` fires (a touchdown, at least 5 minutes on the ground, then a liftoff); without it a surviving advisory key's Inside latch suppresses flight 2's Approach call. Touch-and-goes, bounces and the session's first departure never fire it (`TurnaroundLiftoffDetectorTests`); no test reaches the handler's wiring. → [weather.md](../weather.md)
 
 Split from WX-11 on 2026-10-09: one mechanism per ID.
+
+## WX-16
+
+- `ActiveSkyWeatherMonitor` says a refreshed report only while `FlightRuns` (a menu may pass: see full) and only when its words differ from those last said for that station (`Take`; the last eight). The refresh is found by the METAR of the aircraft's own position, the sentence reads the nearest station's. Else `RefreshDue` keeps the OLD baseline.
+
+Measured on 2026-12-23 and 24 (UAE8MK out of Dubai, ActiveSky live): "Decoded weather at OMAB" five times in eight minutes and "OMAH" four times in seven, word for word the same. `DetectRefresh` compares the METAR at the aircraft's position, which ActiveSky computes anew as the aircraft moves, while `BuildAnnouncement` reads the closest station's. In a flight the baseline advances on a refresh that is not said, and the pilot's announcement interval counts only what was said. The words are remembered station by station (`StationsRemembered`, eight): with only the last sentence, a nearest station that alternates between two airports was read at every change.
+
+At the main menu and while a flight loads (`FlightRuns`, `SimConnectManager.FlightRunning`) the position is the menu's own, and stations nobody flies to were read (DGTK, KNGZ). A refresh found there does not move the baseline: a poll late in the load already sees the departure's weather, and taking it in there lost that report. Only the very first poll sets the baseline wherever it falls. The ActiveSky mode change still speaks there.
+
+The monitor is silent there only as far as `FlightRunning` tells a flight from a menu. The "Sim" system event alone does not: MSFS 2024 keeps it at 1 at its main menu and, while a flight loads, puts it to 0 for the first seconds only (21 loads between 2026-12-25 and 27: 0.3 to 2.3 s, of loads lasting 65 and 106 s where the end was measured). On "Sim" alone a report can still be read over the menu or the loading screen, and is then not read again at the stand until its words change.
+
+## WX-17
+
+- ActiveSky's own error sentence (`ActiveSkyFormatting.IsErrorAnswer`) is no route advisory: `CheckRouteAdvisoriesAsync` freezes that tick and says nothing, while the radar's route-advisory box still shows the sentence, never "No advisories on route".
+
+Heard on 2026-12-24, 20 seconds after ActiveSky was started again beside a running flight: "Route advisory: Error: A flight plan is not loaded in Active sky and a valid position has not been specified." ActiveSky answers this with HTTP 200 until its SimBrief link has loaded a plan. `ParseRouteAdvisories` keeps unknown text as one verbatim block on purpose, so the text became an advisory with that sentence as its key. The frozen tick is the one a failed fetch gets, so no tracked area is lost over a restart.

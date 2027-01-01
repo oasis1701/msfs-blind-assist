@@ -228,6 +228,62 @@ public class SurfaceChangeGateTests
         Assert.Equal(SurfaceFamily.Grass, gate.AnnouncedFamily);
     }
 
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(double.NaN)]
+    public void Until_the_aircraft_rolls_the_baseline_follows_the_scenery_as_it_loads(double standing)
+    {
+        // Placed at a stand, the first reading is the bare ground under an airport still loading: "Back on pavement." was said
+        // on the first metres of a taxi that never left it (EFHK, VCBI, 2026-12-28).
+        var gate = new SurfaceChangeGate();
+        Assert.Null(gate.Evaluate(Grass, true, onGround: true, groundSpeedKts: standing, metresSinceLast: 0));
+        Assert.Null(gate.Evaluate(Concrete, true, onGround: true, groundSpeedKts: standing, metresSinceLast: 0));
+        Assert.Equal(SurfaceFamily.Paved, gate.AnnouncedFamily);
+        Assert.Null(Drive(gate, Concrete, 60));
+        Assert.Equal("Off the pavement, on grass.", Drive(gate, Grass, 60));
+
+        gate.Reset();   // placed again: it stands again
+        Assert.Null(gate.Evaluate(Grass, true, onGround: true, groundSpeedKts: standing, metresSinceLast: 0));
+        Assert.Null(gate.Evaluate(Concrete, true, onGround: true, groundSpeedKts: standing, metresSinceLast: 0));
+        Assert.Null(Drive(gate, Concrete, 60));
+    }
+
+    [Fact]
+    public void An_aircraft_settling_on_the_ground_has_not_rolled()
+    {
+        // Measured at EDDM on 2026-12-28 after a teleport: 1.0 and 1.3 kt while it dropped onto its wheels, 0.8 m moved in all.
+        // At LMML that speed froze the bare ground as the baseline, 40 s before the apron was there.
+        var gate = new SurfaceChangeGate();
+        Assert.Null(gate.Evaluate(Grass, true, onGround: true, groundSpeedKts: 1.0, metresSinceLast: 0.8));
+        Assert.Null(gate.Evaluate(Grass, true, onGround: true, groundSpeedKts: 1.3, metresSinceLast: 0.1));
+        Assert.Null(gate.Evaluate(Concrete, true, onGround: true, groundSpeedKts: 0, metresSinceLast: 0));
+        Assert.Equal(SurfaceFamily.Paved, gate.AnnouncedFamily);
+        Assert.Null(Drive(gate, Concrete, 60));
+    }
+
+    [Fact]
+    public void Rolling_off_the_pavement_from_the_first_metre_is_said()
+    {
+        // Standing on the pavement is a baseline already: the first metres off it are not a new one.
+        var gate = new SurfaceChangeGate();
+        Assert.Null(gate.Evaluate(Concrete, true, onGround: true, groundSpeedKts: 0, metresSinceLast: 0));
+        Assert.Equal("Off the pavement, on grass.", Drive(gate, Grass, 60, gs: 3));
+    }
+
+    [Fact]
+    public void Stopping_on_the_grass_within_the_first_metres_does_not_make_it_the_baseline()
+    {
+        // From a pad at the apron's edge: 3 m across it, a stop to check the brakes, then on over the grass.
+        var gate = new SurfaceChangeGate();
+        Assert.Null(gate.Evaluate(Concrete, true, onGround: true, groundSpeedKts: 0, metresSinceLast: 0));
+        Assert.Null(Drive(gate, Concrete, 2, gs: 2));
+        Assert.Null(Drive(gate, Grass, 2, gs: 2));
+        Assert.Null(gate.Evaluate(Grass, true, onGround: true, groundSpeedKts: 0, metresSinceLast: 0));
+        Assert.Equal(SurfaceFamily.Paved, gate.AnnouncedFamily);
+        Assert.Equal("Off the pavement, on grass.", Drive(gate, Grass, 20, gs: 3));
+        Assert.Equal("Back on pavement.", Drive(gate, Concrete, 20, gs: 3));
+    }
+
     [Fact]
     public void Unpaved_is_its_own_family_and_is_named_as_such()
     {

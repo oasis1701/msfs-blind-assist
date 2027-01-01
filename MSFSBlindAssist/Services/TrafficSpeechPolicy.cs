@@ -17,8 +17,9 @@ public enum TrafficCalloutKind
     QueuePosition,  // "Number 3 in the departure queue."
 }
 
-/// <summary>A candidate line; <see cref="OnEmitted"/> commits its one-shot state and runs ONLY if it is spoken.</summary>
-public sealed record TrafficCallout(TrafficCalloutKind Kind, double DistFt, string Message, Action OnEmitted);
+/// <summary>A candidate line; <see cref="OnEmitted"/> commits its one-shot state and runs ONLY if it is spoken.
+/// <paramref name="Answers"/>: the pilot's own request is being answered, which a pause does not hold back.</summary>
+public sealed record TrafficCallout(TrafficCalloutKind Kind, double DistFt, string Message, Action OnEmitted, bool Answers = false);
 
 /// <summary>What one evaluation speaks: at most one interrupt, at most one alert line, and every informational line.</summary>
 public sealed record SpeechPlan(TrafficCallout? Interrupt, TrafficCallout? Alert, IReadOnlyList<TrafficCallout> Info)

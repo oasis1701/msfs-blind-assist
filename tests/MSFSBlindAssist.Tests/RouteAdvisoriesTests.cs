@@ -32,6 +32,23 @@ public class RouteAdvisoriesTests
     public void Blank_input_parses_to_empty(string raw)
         => Assert.Empty(ActiveSkyFormatting.ParseRouteAdvisories(raw));
 
+    /// <summary>What ActiveSky answered just after it was started again (2026-12-24): it was spoken as a route advisory.</summary>
+    private const string AsError = "Error: A flight plan is not loaded in Active sky and a valid position has not been specified.";
+
+    [Theory]
+    [InlineData(AsError, true)]
+    [InlineData("  error: anything", true)]
+    [InlineData(NoHit, false)]
+    [InlineData(OneBlock, false)]
+    [InlineData("", false)]
+    public void An_error_answer_is_told_from_advisories(string raw, bool error)
+        => Assert.Equal(error, ActiveSkyFormatting.IsErrorAnswer(raw));
+
+    [Fact]
+    public void An_error_answer_still_reads_in_the_radar_box()
+        => Assert.Contains(AsError, ActiveSkyFormatting.BuildRouteAdvisoriesText(
+            ActiveSkyFormatting.ParseRouteAdvisories(AsError), decode: true));
+
     [Fact]
     public void Single_block_keeps_lines_and_keys_on_first_line()
     {

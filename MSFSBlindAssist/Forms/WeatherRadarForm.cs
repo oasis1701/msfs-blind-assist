@@ -381,6 +381,7 @@ public class WeatherRadarForm : Form
 
             // Get aircraft position (needed for advisories and winds aloft)
             (double lat, double lon, int altFt) = await GetPositionAsync();
+            if (IsDisposed) return;   // closed while the simulator was asked
 
             // Nearby Advisories stays aviationweather.gov-sourced (live real-world data,
             // exact geometry). When AS runs a non-Live mode the sim's weather diverges
@@ -435,23 +436,11 @@ public class WeatherRadarForm : Form
 
     private async Task<(double lat, double lon, int altFt)> GetPositionAsync()
     {
-        var last = _simConnect.LastKnownPosition;
-        double lat = last?.Latitude ?? 0;
-        double lon = last?.Longitude ?? 0;
-        int altFt  = (int)(last?.Altitude ?? 0);
-
-        if (lat == 0 && lon == 0 && _simConnect.IsConnected)
-        {
-            var tcs = new TaskCompletionSource<SimConnectManager.AircraftPosition>();
-            _simConnect.RequestAircraftPositionAsync(p => tcs.TrySetResult(p));
-            _ = Task.Delay(5000).ContinueWith(_ => tcs.TrySetResult(default));
-            var pos = await tcs.Task;
-            lat   = pos.Latitude;
-            lon   = pos.Longitude;
-            altFt = (int)pos.Altitude;
-        }
-
-        return (lat, lon, altFt);
+        // Asked for at every refresh: nothing else asks in a quiet cruise, and the lists stayed those of the place where some
+        // feature last did. The last known one only for a simulator that does not answer (closed, or loading). The answer is
+        // the last known position from here on, which the route advisories of this refresh are placed from.
+        var pos = await _simConnect.GetFreshPositionAsync(timeoutMs: 5000) ?? _simConnect.LastKnownPosition;
+        return pos is { } p ? (p.Latitude, p.Longitude, (int)p.Altitude) : (0, 0, 0);
     }
 
     // ── Ambient weather ───────────────────────────────────────────────────────

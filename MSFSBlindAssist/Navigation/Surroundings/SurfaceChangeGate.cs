@@ -75,9 +75,17 @@ public sealed class SurfaceChangeGate
     /// <summary>Below this a surface change is a reposition, slew or scenery load, not taxiing.</summary>
     public const double MinSpeedKts = 1.0;
 
+    /// <summary>Driven this far, the aircraft has rolled: pavement read before that is where it was placed.</summary>
+    public const double RolledMetres = 5.0;
+
+    /// <summary>Moved no further than this, the aircraft still stands where it was placed, whatever its speed says: one
+    /// settling onto its wheels after a teleport shows over 1 kt and moves less than a metre.</summary>
+    public const double PlacedMetres = 1.5;
+
     private SurfaceFamily _spoken = SurfaceFamily.Unknown;   // what the pilot was last told
     private SurfaceFamily _pending = SurfaceFamily.Unknown;  // what we are accumulating evidence for
     private double _pendingMetres;
+    private double _rolledMetres;                            // since the last Reset
 
     /// <summary>What the pilot has been told they are on. Unknown before the first callout.</summary>
     public SurfaceFamily AnnouncedFamily => _spoken;
@@ -89,6 +97,7 @@ public sealed class SurfaceChangeGate
         _spoken = SurfaceFamily.Unknown;
         _pending = SurfaceFamily.Unknown;
         _pendingMetres = 0;
+        _rolledMetres = 0;
     }
 
     /// <summary>
@@ -105,8 +114,13 @@ public sealed class SurfaceChangeGate
         // An unknown value is no evidence; never announced, never resets what the pilot was told.
         if (family == SurfaceFamily.Unknown) { _pending = SurfaceFamily.Unknown; _pendingMetres = 0; return null; }
 
-        // The first family is the silent baseline: spawning on grass is not leaving a taxiway.
-        if (_spoken == SurfaceFamily.Unknown) { _spoken = family; _pending = SurfaceFamily.Unknown; _pendingMetres = 0; return null; }
+        // The first family is the silent baseline: spawning on grass is not leaving a taxiway. It follows the readings, because
+        // under an airport still loading the first one is the bare ground: onto the pavement until the aircraft has rolled, even
+        // at speed; off it only while the aircraft stands where it was placed, or a stop on the grass would hide the excursion.
+        bool moving = groundSpeedKts >= MinSpeedKts;
+        bool settling = family == SurfaceFamily.Paved ? _rolledMetres < RolledMetres : !moving && _rolledMetres < PlacedMetres;
+        if (moving && double.IsFinite(metresSinceLast)) _rolledMetres += Math.Max(0, metresSinceLast);
+        if (_spoken == SurfaceFamily.Unknown || settling) { _spoken = family; _pending = SurfaceFamily.Unknown; _pendingMetres = 0; return null; }
 
         if (family == _spoken) { _pending = SurfaceFamily.Unknown; _pendingMetres = 0; return null; }
 

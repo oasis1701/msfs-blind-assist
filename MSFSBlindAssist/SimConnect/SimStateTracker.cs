@@ -64,6 +64,10 @@ public sealed class SimStateTracker
     /// load); true until one says otherwise.</summary>
     public bool SimRunning => _simRunning;
 
+    /// <summary>Whether the pilot has paused the simulator, by the Esc menu or active pause: never by the full-pause bit, which
+    /// MSFS 2024 raises on its own ([SIM-21]). For the UI thread.</summary>
+    public bool Paused => _paused == true || _activePause == true;
+
     /// <summary>Forgets every state: the next delivery of each signal seeds silently. Call per connection.</summary>
     public void Reset()
     {

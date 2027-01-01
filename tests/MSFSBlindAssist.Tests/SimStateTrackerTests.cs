@@ -57,6 +57,24 @@ public class SimStateTrackerTests
         Assert.Equal(SimStateChange.Unpaused, tracker.OnPauseFlags(0));
     }
 
+    // What waits while the sim is paused goes by this: the Esc menu and active pause, the state found at connect included, never
+    // the full-pause bit MSFS 2024 raises on its own.
+    [Theory]
+    [InlineData(0u, false)]
+    [InlineData(1u, false)]
+    [InlineData(4u, true)]
+    [InlineData(8u, true)]
+    [InlineData(9u, true)]
+    public void Paused_is_the_menu_or_active_pause(uint flags, bool paused)
+    {
+        var tracker = new SimStateTracker();
+        Assert.False(tracker.Paused);
+        tracker.OnPauseFlags(flags);
+        Assert.Equal(paused, tracker.Paused);
+        tracker.OnPauseFlags(0);
+        Assert.False(tracker.Paused);
+    }
+
     [Fact]
     public void The_full_pause_flag_alone_is_never_spoken()
     {

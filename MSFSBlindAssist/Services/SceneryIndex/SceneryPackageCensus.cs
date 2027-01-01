@@ -26,7 +26,15 @@ public sealed class SceneryPackageCensus
 
     // Bump when a document means something different from an older build's. 2: schema-1 rows could
     // hold a short count scanned mid-install and frozen under the final layout.json stamp.
-    internal const int CurrentSchemaVersion = 2;
+    // 3: a world-wide pack's row holds no cells (MaxCells); older files hold tens of millions of them.
+    internal const int CurrentSchemaVersion = 3;
+
+    /// <summary>A package on more cells than this covers a country or a continent (street lights, powerlines, solar farms),
+    /// never models one airport, and is kept with no cells. Measured 2026-12-24 over 264 packages: the largest add-on
+    /// for a place has 1,717 cells, the ten world-wide packs 77,000 to 11.7 million. Kept whole, those ten made census.json
+    /// 500 MB and held over 1 GB of memory for as long as the app ran.</summary>
+    internal const int MaxCells = 20_000;
+
     private const string CacheFileName = "census.json";
 
     private readonly string _cacheDir;
@@ -57,7 +65,8 @@ public sealed class SceneryPackageCensus
         public string Path { get; set; } = "";
         public long LayoutLength { get; set; }
         public long LayoutTicks { get; set; }
-        /// <summary>[latCell, lonCell, count] per occupied cell. Empty is a real answer; missing is not.</summary>
+        /// <summary>[latCell, lonCell, count] per occupied cell. Empty is a real answer (no placements, or a pack over
+        /// <see cref="MaxCells"/>); missing is not.</summary>
         public List<int[]>? Cells { get; set; }
     }
 
@@ -198,7 +207,7 @@ public sealed class SceneryPackageCensus
     {
         var cells = new Dictionary<(int Lat, int Lon), int>();
         string leaf = Path.GetFileName(dir.TrimEnd('\\', '/'));
-        bool complete;
+        bool complete, worldwide = false;
         try
         {
             var walk = SceneryPackageDisk.WalkBgls(dir, $"census: {leaf}", stream =>
@@ -209,8 +218,14 @@ public sealed class SceneryPackageCensus
                     var key = ((int)Math.Floor(p.Lat / CellDegrees), (int)Math.Floor(p.Lon / CellDegrees));
                     cells[key] = cells.GetValueOrDefault(key) + 1;
                 }
-                return readToTheEnd;
-            });
+                if (cells.Count > MaxCells)
+                {
+                    worldwide = true;
+                    cells = new();
+                    Log.Info("SceneryIndex", $"census: {leaf}: over {MaxCells} cells, a world-wide pack, not counted at any airport");
+                }
+                return readToTheEnd || worldwide;
+            }, () => worldwide);                                // the answer is known: the other files are not opened
             // Every file found is not every file the package has.
             int unfinished = SceneryPackageDisk.UnfinishedLayoutFiles(dir, walk);
             if (unfinished > 0)
@@ -260,9 +275,11 @@ public sealed class SceneryPackageCensus
         string path = Path.Combine(_cacheDir, CacheFileName);
         try
         {
-            if (File.Exists(path))
+            // Another schema's file is told from its first bytes: schema 2's could be 500 MB.
+            if (File.Exists(path) && !IsAnotherSchema(path))
             {
-                var cached = JsonSerializer.Deserialize<CacheFile>(File.ReadAllText(path));
+                using var stream = SceneryPackageDisk.OpenShared(path);
+                var cached = JsonSerializer.Deserialize<CacheFile>(stream);
                 // Another schema is rebuilt, never partly believed.
                 if (cached is { Packages: not null } && cached.SchemaVersion == CurrentSchemaVersion)
                 {
@@ -275,6 +292,18 @@ public sealed class SceneryPackageCensus
         }
         catch (Exception ex) { Log.Warn("SceneryIndex", $"rebuilding {CacheFileName}: {ex.Message}"); }
         return new CacheFile { SchemaVersion = CurrentSchemaVersion, Packages = new List<PackageCells>() };
+    }
+
+    /// <summary>Whether the file OPENS with another schema's number, as <see cref="Persist"/> writes it first. Any other
+    /// opening is left to the full read.</summary>
+    internal static bool IsAnotherSchema(string path)
+    {
+        var head = new byte[64];
+        using var stream = SceneryPackageDisk.OpenShared(path);
+        int read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        var match = System.Text.RegularExpressions.Regex.Match(System.Text.Encoding.UTF8.GetString(head, 0, read),
+            "^\\uFEFF?\\s*\\{\\s*\"SchemaVersion\"\\s*:\\s*(\\d{1,6})\\s*,");
+        return match.Success && int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) != CurrentSchemaVersion;
     }
 
     /// <summary>Whole file or nothing (<see cref="SceneryPackageDisk.PersistJson"/>).</summary>

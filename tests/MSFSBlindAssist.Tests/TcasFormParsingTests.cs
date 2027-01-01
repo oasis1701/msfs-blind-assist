@@ -88,6 +88,17 @@ public class TcasFormParsingTests
     public void ShortenAircraftType_empty_input_returns_empty()
         => Assert.Equal("", TcasForm.ShortenAircraftType(""));
 
+    [Theory]
+    [InlineData("ATCCOM.AC_MODEL B77W.0.text", "B77W")]
+    [InlineData("TT:ATCCOM.AC_MODEL_SKY9.0.text", "SKY9")]
+    [InlineData("ATCCOM.ATC_NAME BEECHCRAFT.0.te", "")]
+    [InlineData("ATCCOM.AC_MODEL_TWIN_THING_MODE", "")]
+    [InlineData("ATCCOM.AC_MODEL TWIN THING.0", "")]
+    [InlineData("ATCCOM.AC", "")]
+    [InlineData("ATCCOM", "")]
+    public void ShortenAircraftType_reads_the_type_inside_a_localisation_key_and_never_the_key(string raw, string expected)
+        => Assert.Equal(expected, TcasForm.ShortenAircraftType(raw));
+
     // --- FormatRoute -----------------------------------------------------------------------
 
     [Fact]

@@ -306,10 +306,12 @@ public class TcasForm : Form
     }
 
     /// <summary>
-    /// Converts an aircraft type string to a concise ICAO identifier.
+    /// Converts an aircraft type string to a concise ICAO identifier. Of a localisation key only the type
+    /// inside it is read ("" when it names none): its first word is "ATCCOM", never an aircraft.
     /// </summary>
     internal static string ShortenAircraftType(string raw)
     {
+        raw = GroundTrafficLogic.TypeInLocKey(raw) ?? raw;
         if (string.IsNullOrWhiteSpace(raw)) return "";
         raw = raw.Trim();
 
